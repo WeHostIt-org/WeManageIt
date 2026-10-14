@@ -5,6 +5,7 @@
 ARG ALPINE_VERSION=3.24
 ARG DOCKER_CLI_VERSION=28
 ARG TRIVY_VERSION=0.74.0
+ARG HELM_VERSION=3.19.0
 
 FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /src/web
@@ -41,16 +42,32 @@ RUN set -eu; \
     echo "$sum  /tmp/trivy.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy
 
+# Helm, for Kubernetes chart previews, installs and upgrades, checked against
+# the release checksums published on get.helm.sh.
+FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS helm
+ARG TARGETARCH HELM_VERSION
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) sum=a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496 ;; \
+      arm64) sum=440cf7add0aee27ebc93fada965523c1dc2e0ab340d4348da2215737fc0d76ad ;; \
+      *) echo "no Helm build for $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    wget -qO /tmp/helm.tar.gz "https://get.helm.sh/helm-v${HELM_VERSION}-linux-${TARGETARCH}.tar.gz"; \
+    echo "$sum  /tmp/helm.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/helm.tar.gz -C /tmp; \
+    install -m 0755 /tmp/linux-${TARGETARCH}/helm /usr/local/bin/helm
+
 FROM alpine:${ALPINE_VERSION}
 ARG VERSION=dev
 # git fetches repositories, deno runs Actions, trivy makes SBOMs and finds
-# vulnerabilities, tini reaps the git, deno, docker and trivy processes the
-# server starts.
+# vulnerabilities, helm renders and installs charts, tini reaps the git,
+# deno, docker, trivy and helm processes the server starts.
 RUN apk add --no-cache ca-certificates git deno tini tzdata
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
+COPY --from=helm /usr/local/bin/helm /usr/local/bin/helm
 COPY --from=server /out/wemanageit /app/wemanageit
 COPY --from=server /out/wmi /usr/local/bin/wmi
 COPY --from=web /src/web/dist /app/web

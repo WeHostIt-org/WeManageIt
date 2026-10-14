@@ -1424,6 +1424,144 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
     }
 
+    /// List Helm repositories.
+    ///
+    /// Classic chart repositories (https) and OCI registries (oci://), with their username and whether a password is stored; passwords are never returned.
+    ///
+    /// `GET /api/kubernetes/helm/repositories` · requires any role.
+    pub async fn list_helm_repositories(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/kubernetes/helm/repositories", query, None).await
+    }
+
+    /// Add a Helm repository.
+    ///
+    /// name, url (https://… with an index.yaml, or oci://registry/path), username and password (sealed). Plain http only for loopback addresses.
+    ///
+    /// `POST /api/kubernetes/helm/repositories` · requires administrator.
+    ///
+    /// Body schema: `KubernetesHelmRepoInput` in the OpenAPI contract.
+    pub async fn add_helm_repository<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/kubernetes/helm/repositories", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a Helm repository.
+    ///
+    /// An empty password keeps the stored one; version must be current (409). Clears the cached index.
+    ///
+    /// `PUT /api/kubernetes/helm/repositories/{repo}` · requires administrator.
+    ///
+    /// Body schema: `KubernetesHelmRepoInput` in the OpenAPI contract.
+    pub async fn change_helm_repository<B: Serialize + ?Sized>(&self, repo: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/kubernetes/helm/repositories/{repo}", &[("repo", repo)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Helm repository.
+    ///
+    /// Releases installed from it keep running; they can no longer be upgraded from it.
+    ///
+    /// `DELETE /api/kubernetes/helm/repositories/{repo}` · requires administrator.
+    pub async fn remove_helm_repository(&self, repo: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/kubernetes/helm/repositories/{repo}", &[("repo", repo)]), &[], None).await
+    }
+
+    /// Search Helm charts.
+    ///
+    /// q matches chart names and descriptions in classic repositories (indexes are cached for ten minutes; repository limits one). Each chart at its newest version; problems name repositories that could not be read. OCI registries cannot be searched; name the chart.
+    ///
+    /// `GET /api/kubernetes/helm/charts` · requires any role.
+    pub async fn search_helm_charts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/kubernetes/helm/charts", query, None).await
+    }
+
+    /// List chart versions.
+    ///
+    /// repo is an ID or name. Versions newest first, with app version, creation and deprecation (classic) or registry tags (OCI).
+    ///
+    /// `GET /api/kubernetes/helm/repositories/{repo}/charts/{chart}` · requires any role.
+    pub async fn list_chart_versions(&self, repo: &str, chart: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/kubernetes/helm/repositories/{repo}/charts/{chart}", &[("repo", repo), ("chart", chart)]), query, None).await
+    }
+
+    /// Read a chart's default values.
+    ///
+    /// version is required. The chart's values.yaml and README.md, from its archive.
+    ///
+    /// `GET /api/kubernetes/helm/repositories/{repo}/charts/{chart}/values` · requires any role.
+    pub async fn read_chart_s_default_values(&self, repo: &str, chart: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values", &[("repo", repo), ("chart", chart)]), query, None).await
+    }
+
+    /// Preview a Helm release.
+    ///
+    /// Needs deploy in the namespace. Renders the chart (helm template) with the values and checks every object like a manifest (403, 409). source is a repository and chart with an optional version (the newest stable when empty), or git (a saved repository you may read, a folder and an optional pinned commit). Secret values in the manifest are hidden unless you may read them.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview` · requires any role.
+    ///
+    /// Body schema: `KubernetesReleaseInput` in the OpenAPI contract.
+    pub async fn preview_helm_release<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Install a Helm release.
+    ///
+    /// As the preview, then helm upgrade --install with the chart archive (credentials never reach helm). The source and values (sealed) are recorded. 409 when the release exists.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases` · requires any role.
+    ///
+    /// Body schema: `KubernetesReleaseInput` in the OpenAPI contract.
+    pub async fn install_helm_release<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Upgrade a Helm release.
+    ///
+    /// As installing, for an existing release; reuseValues keeps the values recorded at its last deployment from WeManageIt.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}` · requires any role.
+    ///
+    /// Body schema: `KubernetesReleaseInput` in the OpenAPI contract.
+    pub async fn upgrade_helm_release<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Uninstall a Helm release.
+    ///
+    /// Needs deploy in the namespace. helm uninstall, and the recorded source is removed.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}` · requires any role.
+    pub async fn uninstall_helm_release(&self, id: &str, ns: &str, name: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], None).await
+    }
+
+    /// Check a Helm release against its source.
+    ///
+    /// Releases WeManageIt installed only (404 otherwise). source lists objects whose rendering at the deployed version or commit differs from the deployed release; cluster lists objects changed in or missing from the cluster; newer is a newer chart version or commit for unpinned sources.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift` · requires any role.
+    pub async fn check_helm_release_against_its_source(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// Change how a Helm release follows its source.
+    ///
+    /// follow upgrades to newer chart versions or commits; enforce re-applies the deployed version when the release drifts. Checked every 5 minutes and on webhook calls, acting with your role (you become the release's owner).
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source` · requires any role.
+    ///
+    /// Body schema: `KubernetesSourceUpdate` in the OpenAPI contract.
+    pub async fn change_how_helm_release_follows_its_source<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Helm release webhook.
+    ///
+    /// Needs deploy in the namespace. The path and secret of the release's webhook: POST /hooks/kubernetes-helm/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 checks the release at once. Audited.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook` · requires any role.
+    pub async fn read_helm_release_webhook(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
     /// List Kubernetes workloads.
     ///
     /// Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.

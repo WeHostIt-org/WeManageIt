@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -41,6 +42,21 @@ type Module struct {
 	// Policy checks objects against the governance policies of the
 	// environment's groups and returns what they refuse.
 	Policy func(ctx context.Context, environmentID string, objects []map[string]any) ([]string, error)
+	// Vault seals repository passwords, release values and webhook secrets.
+	Vault *platform.Vault
+	// HTTP fetches chart repositories; HelmBin is the helm program.
+	HTTP    *http.Client
+	HelmBin string
+	// GitFiles reads a folder of a saved Git repository at a commit (the
+	// branch head when empty); GitHead is the branch head.
+	GitFiles func(ctx context.Context, repository, commit, dir string) (string, map[string][]byte, error)
+	GitHead  func(ctx context.Context, repository string) (string, error)
+	// GitID resolves a repository name or ID to its ID.
+	GitID func(ctx context.Context, repository string) (string, error)
+	// Interval and CheckEvery pace the background loop.
+	Interval, CheckEvery time.Duration
+	indexCache           sync.Map
+	running              sync.WaitGroup
 }
 
 // New prepares the volume protection tables.
@@ -60,6 +76,9 @@ func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module, queue *j
 		return nil, err
 	}
 	if _, err = tx.Exec(ctx, webhookSchema); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, helmRepoSchema+helmSourceSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Environments: e, Jobs: queue}, tx.Commit(ctx)
@@ -131,6 +150,20 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}", m.removeStack)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}", m.workloadAction)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/helm/releases", m.listReleases)
+	mux.HandleFunc("GET /api/kubernetes/helm/repositories", m.listHelmRepos)
+	mux.HandleFunc("POST /api/kubernetes/helm/repositories", m.saveHelmRepo)
+	mux.HandleFunc("PUT /api/kubernetes/helm/repositories/{repo}", m.saveHelmRepo)
+	mux.HandleFunc("DELETE /api/kubernetes/helm/repositories/{repo}", m.deleteHelmRepo)
+	mux.HandleFunc("GET /api/kubernetes/helm/charts", m.searchCharts)
+	mux.HandleFunc("GET /api/kubernetes/helm/repositories/{repo}/charts/{chart}", m.chartVersions)
+	mux.HandleFunc("GET /api/kubernetes/helm/repositories/{repo}/charts/{chart}/values", m.chartValues)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview", m.previewRelease)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases", m.installRelease)
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", m.installRelease)
+	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", m.uninstallRelease)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift", m.releaseDrift)
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source", m.saveReleaseSource)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook", m.releaseHook)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", m.release)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/claims", m.createClaim)
 	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size", m.resizeClaim)
@@ -167,6 +200,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 // webhooks, authenticated by their own tokens.
 func (m *Module) RegisterPublic(mux *http.ServeMux) {
 	mux.HandleFunc("POST /hooks/kubernetes/{id}", m.deliver)
+	mux.HandleFunc("POST /hooks/kubernetes-helm/{id}", m.deliverRelease)
 }
 
 // TLSConfig verifies the API server with the stored CA, or system roots.

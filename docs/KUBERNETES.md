@@ -80,6 +80,43 @@ A webhook is called with `POST /hooks/kubernetes/<id>` and its token in `X-WMI-T
 
 Helm releases are read from the Secrets Helm keeps them in, so the connection needs to read Secrets. The list shows each release's status, chart, chart and app version and revision; opening one shows its revision history, notes, the objects in its manifest, the manifest and the values it was installed with. Values often hold passwords, so values (and Secret values in the manifest) are shown only to people who may read Secret values, and those reads are audited. Workloads that belong to a release say so, and edits to them need a confirmed override.
 
+## Helm
+
+The **Helm** tab lists every Helm release with its status, chart, versions and revision, and the chart repositories.
+
+### Chart repositories
+
+Administrators add repositories once for every cluster:
+
+- **Chart repositories** at an `https://` address with an `index.yaml`; their index is read (and cached for ten minutes) to search charts and list versions.
+- **OCI registries** at `oci://registry/path`. Registries cannot be searched, so you type the chart's name; versions are its tags, and registries that answer with a bearer-token challenge get the repository's credentials there.
+
+A username and password or token are optional; the password is sealed and never shown again (leaving it empty when changing a repository keeps it). Plain `http://` is accepted only for loopback addresses.
+
+### Installing and upgrading
+
+**Install a chart** (the user role in a namespace):
+
+1. **Chart:** a repository and chart (search by name and description, or type it for OCI) and a version (the newest stable one when not chosen), or a **Git folder**: a saved Git repository you may read, the folder holding `Chart.yaml`, and optionally a pinned commit.
+2. **Release:** the namespace and release name.
+3. **Values:** only what differs from the chart's defaults, in a YAML editor; the chart's default `values.yaml` is shown alongside and can be copied in.
+4. **Preview** renders the chart (`helm template`) and checks every object it makes like any manifest: your role in the namespace, the cluster's networking and storage rules, and governance policies. It lists the objects and shows the rendered manifest (with Secret values hidden unless your role may read them).
+5. **Install** runs `helm upgrade --install` with exactly that chart and values.
+
+WeManageIt downloads the chart itself (from the repository or registry, with its credentials, or from Git) and hands helm a local archive, so credentials never appear on helm's command line. Each run has its own temporary folder with a kubeconfig for the cluster, removed afterwards, and keeps at most ten revisions. Clusters connected through an agent are read-only and cannot install charts. The Core image includes helm; set `HELM_BIN` to use another one.
+
+**Upgrade** opens the same form with the release's source. People whose role does not show the values (they often hold passwords) can keep the values the release was last deployed with from WeManageIt. **Uninstall** runs `helm uninstall`. Installs, upgrades and uninstalls are audited with their source and version.
+
+### Following and keeping releases in step
+
+WeManageIt records the source and values (sealed) of releases it installs. For those:
+
+- **Check against its source** renders the source at the deployed version or commit and compares it with the deployed release (*differs from the source*: changed values or a changed chart), compares the deployed objects with the cluster (*changed in the cluster*: edited or deleted objects), and names a newer chart version or commit.
+- **Follow new chart versions** (or commits, for Git charts without a pinned commit) upgrades the release when something newer appears.
+- **Keep it in step with its source** re-applies the deployed version when the cluster or the rendering drifts. This enforces the release's compliance with its source.
+
+Followed and kept releases are checked every 5 minutes, and at once when the release's **webhook** is called: `POST /hooks/kubernetes-helm/<id>` with the secret in `X-WMI-Token` or `X-Gitlab-Token`, or a GitHub, Gitea or Forgejo `X-Hub-Signature-256` over the body, so a push to the chart's repository or a CI job can trigger it. Checks act with the role of the person who last set these switches, checked every time; if they lose the role, checks stop with that reason. Each check records its result, and upgrades it makes are audited as the system with that person named. One Core does this work at a time.
+
 ## Manifests
 
 **From YAML** (on lists that create things, and **Edit YAML** on objects) opens the manifest editor: YAML with highlighting, **Preview changes**, then **Apply**. Several documents can be separated by `---`, and List kinds are read as their items (at most 200 objects, 1 MiB). Objects without a namespace go to the namespace shown.
@@ -249,6 +286,10 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 | `DELETE …/namespaces/{ns}/stacks/{stack}` | Remove a stack |
 | `POST …/namespaces/{ns}/workloads/{kind}/{name}/restart`, `…/scale` | Restart or scale a workload |
 | `GET …/kubernetes/helm/releases`, `GET …/namespaces/{ns}/helm/releases/{name}` | Helm releases |
+| `GET`/`POST /api/kubernetes/helm/repositories`, `PUT`/`DELETE …/{repo}` | Chart repositories |
+| `GET /api/kubernetes/helm/charts?q=`, `…/repositories/{repo}/charts/{chart}`, `…/values?version=` | Search charts, versions, default values |
+| `POST …/namespaces/{ns}/helm/preview`, `POST …/helm/releases`, `PUT`/`DELETE …/helm/releases/{name}` | Preview, install, upgrade, uninstall |
+| `GET …/helm/releases/{name}/drift`, `PUT …/source`, `GET …/hook`, `POST /hooks/kubernetes-helm/{id}` | Drift, following and keeping in step, webhook |
 | `POST …/kubernetes/apply` | Apply YAML, or preview it with `dryRun` |
 | `GET`/`DELETE …/namespaces/{ns}/objects/{kind}/{name}` | Any namespaced object as YAML; delete it |
 | `POST …/namespaces/{ns}/configmaps`, `GET`/`PATCH …/configmaps/{name}` | ConfigMaps from a form; values and users; change keys |

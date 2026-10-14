@@ -2044,6 +2044,210 @@
     "Status": 200
   },
   {
+    "Name": "listHelmRepositories",
+    "Method": "GET",
+    "Path": "/api/kubernetes/helm/repositories",
+    "Title": "List Helm repositories",
+    "Note": "Classic chart repositories (https) and OCI registries (oci://), with their username and whether a password is stored; passwords are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesHelmRepo[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addHelmRepository",
+    "Method": "POST",
+    "Path": "/api/kubernetes/helm/repositories",
+    "Title": "Add a Helm repository",
+    "Note": "name, url (https://… with an index.yaml, or oci://registry/path), username and password (sealed). Plain http only for loopback addresses.",
+    "Access": "admin",
+    "Input": "KubernetesHelmRepoInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeHelmRepository",
+    "Method": "PUT",
+    "Path": "/api/kubernetes/helm/repositories/{repo}",
+    "Title": "Change a Helm repository",
+    "Note": "An empty password keeps the stored one; version must be current (409). Clears the cached index.",
+    "Access": "admin",
+    "Input": "KubernetesHelmRepoInput",
+    "Output": "ID",
+    "Params": [
+      "repo"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeHelmRepository",
+    "Method": "DELETE",
+    "Path": "/api/kubernetes/helm/repositories/{repo}",
+    "Title": "Remove a Helm repository",
+    "Note": "Releases installed from it keep running; they can no longer be upgraded from it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "repo"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "searchHelmCharts",
+    "Method": "GET",
+    "Path": "/api/kubernetes/helm/charts",
+    "Title": "Search Helm charts",
+    "Note": "q matches chart names and descriptions in classic repositories (indexes are cached for ten minutes; repository limits one). Each chart at its newest version; problems name repositories that could not be read. OCI registries cannot be searched; name the chart.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesChartSearch",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listChartVersions",
+    "Method": "GET",
+    "Path": "/api/kubernetes/helm/repositories/{repo}/charts/{chart}",
+    "Title": "List chart versions",
+    "Note": "repo is an ID or name. Versions newest first, with app version, creation and deprecation (classic) or registry tags (OCI).",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesChartVersion[]",
+    "Params": [
+      "repo",
+      "chart"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readChartSDefaultValues",
+    "Method": "GET",
+    "Path": "/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",
+    "Title": "Read a chart's default values",
+    "Note": "version is required. The chart's values.yaml and README.md, from its archive.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesChartInfo",
+    "Params": [
+      "repo",
+      "chart"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewHelmRelease",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview",
+    "Title": "Preview a Helm release",
+    "Note": "Needs deploy in the namespace. Renders the chart (helm template) with the values and checks every object like a manifest (403, 409). source is a repository and chart with an optional version (the newest stable when empty), or git (a saved repository you may read, a folder and an optional pinned commit). Secret values in the manifest are hidden unless you may read them.",
+    "Access": "user",
+    "Input": "KubernetesReleaseInput",
+    "Output": "KubernetesReleaseResult",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "installHelmRelease",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases",
+    "Title": "Install a Helm release",
+    "Note": "As the preview, then helm upgrade --install with the chart archive (credentials never reach helm). The source and values (sealed) are recorded. 409 when the release exists.",
+    "Access": "user",
+    "Input": "KubernetesReleaseInput",
+    "Output": "KubernetesReleaseResult",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "upgradeHelmRelease",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",
+    "Title": "Upgrade a Helm release",
+    "Note": "As installing, for an existing release; reuseValues keeps the values recorded at its last deployment from WeManageIt.",
+    "Access": "user",
+    "Input": "KubernetesReleaseInput",
+    "Output": "KubernetesReleaseResult",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uninstallHelmRelease",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",
+    "Title": "Uninstall a Helm release",
+    "Note": "Needs deploy in the namespace. helm uninstall, and the recorded source is removed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkHelmReleaseAgainstItsSource",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift",
+    "Title": "Check a Helm release against its source",
+    "Note": "Releases WeManageIt installed only (404 otherwise). source lists objects whose rendering at the deployed version or commit differs from the deployed release; cluster lists objects changed in or missing from the cluster; newer is a newer chart version or commit for unpinned sources.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesDrift",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeHowHelmReleaseFollowsItsSource",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source",
+    "Title": "Change how a Helm release follows its source",
+    "Note": "follow upgrades to newer chart versions or commits; enforce re-applies the deployed version when the release drifts. Checked every 5 minutes and on webhook calls, acting with your role (you become the release's owner).",
+    "Access": "user",
+    "Input": "KubernetesSourceUpdate",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readHelmReleaseWebhook",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook",
+    "Title": "Read a Helm release webhook",
+    "Note": "Needs deploy in the namespace. The path and secret of the release's webhook: POST /hooks/kubernetes-helm/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 checks the release at once. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesReleaseHook",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubernetesWorkloads",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/workloads",

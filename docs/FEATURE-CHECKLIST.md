@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 268 | 56 |
+| Infrastructure | 279 | 45 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **787** | **192** |
+| **Total** | **798** | **181** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -436,6 +436,20 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0476 — Attach Secrets to applications: keys as variables, every key with a prefix, keys as files, or as an image pull Secret.
 - [x] WMI-0477 — Persist folders through volumes: a new claim (one per replica for StatefulSets), an existing claim, or scratch space.
 - [x] WMI-0478 — Webhook-triggered application operations: restart, or roll to a new image tag (any repository when allowed), with hashed tokens, the creator's re-checked role, audit and rate limiting.
+
+**Helm support**
+
+- [x] WMI-0479 — Browse configured Helm repositories: chart repositories over HTTPS (index.yaml, cached) and OCI registries, with sealed credentials and bearer-token registry sign-in.
+- [x] WMI-0480 — Search charts by name and description across repositories, naming repositories that could not be read.
+- [x] WMI-0481 — Select chart versions, newest first with app versions and deprecation, defaulting to the newest stable version.
+- [x] WMI-0482 — View a chart version's default values.yaml (and README) from its archive.
+- [x] WMI-0483 — Override Helm values in a YAML editor beside the chart's defaults, or keep the values a release was last deployed with.
+- [x] WMI-0484 — Preview the generated manifest (helm template), with every rendered object checked against roles, cluster rules and governance policies.
+- [x] WMI-0487 — Upgrade releases from the same form with their recorded source, and uninstall them.
+- [x] WMI-0488 — Deploy Helm charts directly from a folder of a saved Git repository, at the branch head or a pinned commit, for people allowed to read the repository.
+- [x] WMI-0489 — OCI-based Helm registries: chart versions from registry tags and charts from registry blobs, downloaded by WeManageIt so credentials never reach helm.
+- [x] WMI-0490 — GitOps updates for Helm: releases follow new chart versions or commits, checked every 5 minutes and through a release webhook (token, GitLab token or GitHub-style signature).
+- [x] WMI-0491 — Enforce Helm release compliance with source: drift against the rendered source and the cluster, re-applied automatically when kept in step.
 
 ### Automation
 
@@ -1228,20 +1242,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0451 — Extend Kubernetes management operations across managed-cloud and on-prem environments; basic connections and read-only overview already exist.
 - [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
 - [ ] WMI-0454 — Provision Talos Kubernetes via Sidero Omni integration.
-
-**Helm support**
-
-- [ ] WMI-0479 — Browse configured Helm repositories.
-- [ ] WMI-0480 — Search charts.
-- [ ] WMI-0481 — Select chart versions.
-- [ ] WMI-0482 — View default `values.yaml`.
-- [ ] WMI-0483 — Override Helm values.
-- [ ] WMI-0484 — Preview generated manifest.
-- [ ] WMI-0487 — Upgrade/update releases.
-- [ ] WMI-0488 — Deploy Helm charts sourced directly from Git.
-- [ ] WMI-0489 — OCI-based Helm registries where configured.
-- [ ] WMI-0490 — GitOps polling/webhook updates for Helm.
-- [ ] WMI-0491 — Enforce Helm release compliance with source.
 
 **GitOps deployment**
 

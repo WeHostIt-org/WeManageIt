@@ -125,6 +125,7 @@ type Access struct {
 	Settings ClusterSettings `json:"-"`
 	username string
 	userID   string
+	userRole string
 }
 
 // RoleIn is the person's role in a namespace ("" for none); ns "" asks
@@ -244,7 +245,7 @@ var levelRoles = map[string]string{"read": "helpdesk", "execute": "operator", "w
 
 // AccessFor works out what a person may do in a cluster.
 func (m *Module) AccessFor(ctx context.Context, u platform.User, env string) Access {
-	a := Access{Settings: m.Settings(ctx, env), Grants: []Grant{}, username: u.Username, userID: u.ID}
+	a := Access{Settings: m.Settings(ctx, env), Grants: []Grant{}, username: u.Username, userID: u.ID, userRole: u.Role}
 	if u.Role == "admin" {
 		a.Admin = true
 		return a

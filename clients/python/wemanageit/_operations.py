@@ -1362,6 +1362,138 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", {"id": id, "ns": ns, "name": name}), query, None)
 
+    def list_helm_repositories(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Helm repositories.
+
+        Classic chart repositories (https) and OCI registries (oci://), with their username and whether a password is stored; passwords are never returned.
+
+        ``GET /api/kubernetes/helm/repositories`` · requires any role.
+        """
+        return self.call("GET", "/api/kubernetes/helm/repositories", query, None)
+
+    def add_helm_repository(self, body: Any) -> Any:
+        """Add a Helm repository.
+
+        name, url (https://… with an index.yaml, or oci://registry/path), username and password (sealed). Plain http only for loopback addresses.
+
+        ``POST /api/kubernetes/helm/repositories`` · requires administrator.
+        Body schema: ``KubernetesHelmRepoInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/kubernetes/helm/repositories", None, body)
+
+    def change_helm_repository(self, repo: str, body: Any) -> Any:
+        """Change a Helm repository.
+
+        An empty password keeps the stored one; version must be current (409). Clears the cached index.
+
+        ``PUT /api/kubernetes/helm/repositories/{repo}`` · requires administrator.
+        Body schema: ``KubernetesHelmRepoInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/kubernetes/helm/repositories/{repo}", {"repo": repo}), None, body)
+
+    def remove_helm_repository(self, repo: str) -> Any:
+        """Remove a Helm repository.
+
+        Releases installed from it keep running; they can no longer be upgraded from it.
+
+        ``DELETE /api/kubernetes/helm/repositories/{repo}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/kubernetes/helm/repositories/{repo}", {"repo": repo}), None, None)
+
+    def search_helm_charts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search Helm charts.
+
+        q matches chart names and descriptions in classic repositories (indexes are cached for ten minutes; repository limits one). Each chart at its newest version; problems name repositories that could not be read. OCI registries cannot be searched; name the chart.
+
+        ``GET /api/kubernetes/helm/charts`` · requires any role.
+        """
+        return self.call("GET", "/api/kubernetes/helm/charts", query, None)
+
+    def list_chart_versions(self, repo: str, chart: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List chart versions.
+
+        repo is an ID or name. Versions newest first, with app version, creation and deprecation (classic) or registry tags (OCI).
+
+        ``GET /api/kubernetes/helm/repositories/{repo}/charts/{chart}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/kubernetes/helm/repositories/{repo}/charts/{chart}", {"repo": repo, "chart": chart}), query, None)
+
+    def read_chart_s_default_values(self, repo: str, chart: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a chart's default values.
+
+        version is required. The chart's values.yaml and README.md, from its archive.
+
+        ``GET /api/kubernetes/helm/repositories/{repo}/charts/{chart}/values`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values", {"repo": repo, "chart": chart}), query, None)
+
+    def preview_helm_release(self, id: str, ns: str, body: Any) -> Any:
+        """Preview a Helm release.
+
+        Needs deploy in the namespace. Renders the chart (helm template) with the values and checks every object like a manifest (403, 409). source is a repository and chart with an optional version (the newest stable when empty), or git (a saved repository you may read, a folder and an optional pinned commit). Secret values in the manifest are hidden unless you may read them.
+
+        ``POST /api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview`` · requires any role.
+        Body schema: ``KubernetesReleaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview", {"id": id, "ns": ns}), None, body)
+
+    def install_helm_release(self, id: str, ns: str, body: Any) -> Any:
+        """Install a Helm release.
+
+        As the preview, then helm upgrade --install with the chart archive (credentials never reach helm). The source and values (sealed) are recorded. 409 when the release exists.
+
+        ``POST /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases`` · requires any role.
+        Body schema: ``KubernetesReleaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases", {"id": id, "ns": ns}), None, body)
+
+    def upgrade_helm_release(self, id: str, ns: str, name: str, body: Any) -> Any:
+        """Upgrade a Helm release.
+
+        As installing, for an existing release; reuseValues keeps the values recorded at its last deployment from WeManageIt.
+
+        ``PUT /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}`` · requires any role.
+        Body schema: ``KubernetesReleaseInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", {"id": id, "ns": ns, "name": name}), None, body)
+
+    def uninstall_helm_release(self, id: str, ns: str, name: str) -> Any:
+        """Uninstall a Helm release.
+
+        Needs deploy in the namespace. helm uninstall, and the recorded source is removed.
+
+        ``DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", {"id": id, "ns": ns, "name": name}), None, None)
+
+    def check_helm_release_against_its_source(self, id: str, ns: str, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check a Helm release against its source.
+
+        Releases WeManageIt installed only (404 otherwise). source lists objects whose rendering at the deployed version or commit differs from the deployed release; cluster lists objects changed in or missing from the cluster; newer is a newer chart version or commit for unpinned sources.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift", {"id": id, "ns": ns, "name": name}), query, None)
+
+    def change_how_helm_release_follows_its_source(self, id: str, ns: str, name: str, body: Any) -> Any:
+        """Change how a Helm release follows its source.
+
+        follow upgrades to newer chart versions or commits; enforce re-applies the deployed version when the release drifts. Checked every 5 minutes and on webhook calls, acting with your role (you become the release's owner).
+
+        ``PUT /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source`` · requires any role.
+        Body schema: ``KubernetesSourceUpdate`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source", {"id": id, "ns": ns, "name": name}), None, body)
+
+    def read_helm_release_webhook(self, id: str, ns: str, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Helm release webhook.
+
+        Needs deploy in the namespace. The path and secret of the release's webhook: POST /hooks/kubernetes-helm/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 checks the release at once. Audited.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook", {"id": id, "ns": ns, "name": name}), query, None)
+
     def list_kubernetes_workloads(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Kubernetes workloads.
 

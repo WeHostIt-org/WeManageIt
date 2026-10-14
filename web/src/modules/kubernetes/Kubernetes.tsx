@@ -19,6 +19,7 @@ import { ConfigSection } from "./Config";
 import { NetworkingTab } from "./Networking";
 import { StorageTab } from "./Storage";
 import { ApplicationsTab } from "./Applications";
+import { HelmTab } from "./Helm";
 import type { Me } from "./Access";
 import "./kubernetes.css";
 import {
@@ -339,6 +340,7 @@ export default function Kubernetes({
           { id: "overview", label: "Cluster" },
           { id: "namespaces", label: "Namespaces" },
           { id: "applications", label: "Applications" },
+          { id: "helm", label: "Helm" },
           {
             id: "workloads",
             label: "Workloads",
@@ -378,6 +380,18 @@ export default function Kubernetes({
               me={me}
               generation={generation}
               onOpen={onOpen}
+            />
+          </>
+        )}
+        {tab === "helm" && overview && (
+          <>
+            {scopeBar}
+            <HelmTab
+              cluster={current.id}
+              namespace={namespace}
+              namespaces={overview.namespaces}
+              me={me}
+              generation={generation}
             />
           </>
         )}

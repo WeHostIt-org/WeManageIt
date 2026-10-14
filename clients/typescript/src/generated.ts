@@ -312,6 +312,9 @@ export type KubernetesApplyInput = { dryRun?: boolean; namespace?: string; yaml:
 export type KubernetesApplyResult = { changes: ({ action: string; after: string; before: string; kind: string; name: string; namespace: string; })[] | null; dryRun: boolean; };
 export type KubernetesAttachInput = { as: string; container?: string; keys?: Record<string, string> | null; mountPath?: string; name: string; override?: boolean; prefix?: string; source: string; };
 export type KubernetesBindingPlan = { bindings: (Record<string, unknown> | null)[] | null; clusterRoles: (Record<string, unknown> | null)[] | null; stale: string[] | null; };
+export type KubernetesChartInfo = { readme: string; values: string; };
+export type KubernetesChartSearch = { charts: ({ appVersion: string; created: string; deprecated: boolean; description: string; icon: string; name: string; repository: string; version: string; })[]; problems: string[]; };
+export type KubernetesChartVersion = { appVersion: string; created: string; deprecated: boolean; description: string; icon: string; name: string; repository: string; version: string; };
 export type KubernetesClaimInput = { accessModes?: string[] | null; name: string; size: string; storageClass?: string; volumeMode?: string; };
 export type KubernetesClaimSize = { size: string; };
 export type KubernetesConfig = { created: string; immutable: boolean; keys: string[] | null; manager: string; name: string; namespace: string; size: number; type: string; };
@@ -319,9 +322,12 @@ export type KubernetesConfigCreated = { name: string; };
 export type KubernetesConfigDetail = { binary: string[] | null; canEdit: boolean; canReveal: boolean; created: string; data: Record<string, string> | null; hidden: boolean; immutable: boolean; labels: Record<string, string> | null; manager: string; name: string; namespace: string; resourceVersion: string; type: string; usedBy: ({ how: string; kind: string; name: string; })[] | null; yaml: string; };
 export type KubernetesConfigInput = { data?: Record<string, string> | null; immutable?: boolean; labels?: Record<string, string> | null; name: string; registry?: { email?: string; password?: string; server?: string; username?: string; } | null; tls?: { certificate?: string; key?: string; } | null; type?: string; };
 export type KubernetesConfigUpdate = { labels?: Record<string, string> | null; remove?: string[] | null; resourceVersion?: string; set?: Record<string, string> | null; };
+export type KubernetesDrift = { checked: string; cluster: ({ kind: string; name: string; reason: string; })[] | null; inSync: boolean; newer: string; source: ({ kind: string; name: string; reason: string; })[] | null; };
 export type KubernetesForm = { ingress: { annotations: Record<string, string> | null; class: string; labels: Record<string, string> | null; name: string; rules: ({ host: string; path: string; pathType: string; port: string; service: string; })[] | null; tls: ({ hosts: string[] | null; secret: string; })[] | null; }; manager: string; service: { externalName: string; labels: Record<string, string> | null; name: string; ports: ({ name: string; nodePort: number; port: number; protocol: string; targetPort: string; })[] | null; selector: Record<string, string> | null; type: string; }; };
-export type KubernetesHelmDetail = { appVersion: string; chart: string; chartVersion: string; description: string; history: ({ appVersion: string; chartVersion: string; description: string; revision: number; status: string; updated: string; })[] | null; manifest: string; name: string; namespace: string; notes: string; objects: ({ kind: string; name: string; })[] | null; revision: number; source: Record<string, unknown> | null; status: string; updated: string; values: string; valuesHidden: boolean; };
+export type KubernetesHelmDetail = { appVersion: string; chart: string; chartVersion: string; description: string; history: ({ appVersion: string; chartVersion: string; description: string; revision: number; status: string; updated: string; })[] | null; manifest: string; name: string; namespace: string; notes: string; objects: ({ kind: string; name: string; })[] | null; revision: number; source: { chart: string; deployedCommit: string; deployedVersion: string; enforce: boolean; follow: boolean; git: { commit: string; path: string; repository: string; } | null; hookPath: string; id: string; lastCheck: string | null; lastResult: string; owner: string; repository: string; version: string; } | null; status: string; updated: string; values: string; valuesHidden: boolean; };
 export type KubernetesHelmRelease = { appVersion: string; chart: string; chartVersion: string; description: string; name: string; namespace: string; revision: number; status: string; updated: string; };
+export type KubernetesHelmRepo = { hasPassword: boolean; id: string; name: string; oci: boolean; url: string; username: string; version: number; };
+export type KubernetesHelmRepoInput = { name: string; password?: string; url: string; username?: string; version?: number; };
 export type KubernetesIngress = { addresses: string[] | null; class: string; hosts: string[] | null; manager: string; name: string; namespace: string; paths: ({ host: string; path: string; port: string; service: string; })[] | null; tls: string[] | null; };
 export type KubernetesIngressClass = { allowed: boolean; controller: string; default: boolean; name: string; };
 export type KubernetesIngressInput = { annotations?: Record<string, string> | null; class?: string; labels?: Record<string, string> | null; name?: string; rules?: ({ host?: string; path?: string; pathType?: string; port?: string; service?: string; })[] | null; tls?: ({ hosts?: string[] | null; secret?: string; })[] | null; };
@@ -336,12 +342,16 @@ export type KubernetesObject = { hidden: boolean; manager: string; object: Recor
 export type KubernetesOverview = { namespaces: string[] | null; nodes: ({ architecture: string; cpus: number; kubeletVersion: string; memory: number; name: string; osImage: string; ready: boolean; roles: string[] | null; runtime: string; })[] | null; platform: string; podTotal: number; pods: Record<string, number> | null; snapshotAt: string | null; truncated: boolean; version: string; };
 export type KubernetesPod = { conditions: ({ message: string; reason: string; status: string; type: string; })[] | null; containers: ({ image: string; imageId: string; init: boolean; lastExitCode: number | null; lastReason: string; lastState: string; limits: Record<string, string> | null; name: string; ready: boolean; reason: string; requests: Record<string, string> | null; restartCount: number; state: string; })[] | null; created: string; events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; ip: string; name: string; namespace: string; node: string; owner: string; phase: string; qos: string; ready: string; reason: string; restarts: number; };
 export type KubernetesProtectionPlan = { createdAt?: string; createdBy?: string; environmentId?: string; id?: string; keep: number; mode: string; name: string; namespace: string; pvcs: string[] | null; runs?: ({ consistency?: string; createdAt?: string; evidence?: string; finishedAt?: string | null; id?: string; jobId?: string; kind?: string; requestedBy?: string; snapshots?: ({ pvc?: string; ready?: boolean; restoreSize?: string; snapshot?: string; storageClass?: string; })[] | null; sourceRun?: string; status?: string; targetNamespace?: string; })[] | null; snapshotClass?: string; verified?: boolean; verify?: { command?: string[] | null; image?: string; timeoutSeconds?: number; } | null; version?: number; workloads?: string[] | null; };
+export type KubernetesReleaseHook = { path: string; secret: string; };
+export type KubernetesReleaseInput = { name?: string; reuseValues?: boolean; source?: { chart?: string; deployedCommit?: string; deployedVersion?: string; enforce?: boolean; follow?: boolean; git?: { commit?: string; path?: string; repository?: string; } | null; hookPath?: string; id?: string; lastCheck?: string | null; lastResult?: string; owner?: string; repository?: string; version?: string; }; values?: string; };
+export type KubernetesReleaseResult = { commit: string; manifest: string; objects: ({ kind: string; name: string; })[] | null; output: string; version: string; };
 export type KubernetesRestoreRequest = { sourceRun?: string; targetNamespace?: string; };
 export type KubernetesScale = { replicas?: number; };
 export type KubernetesService = { clusterIP: string; endpoints: number | null; external: string[] | null; manager: string; name: string; namespace: string; ports: string[] | null; selector: Record<string, string> | null; type: string; };
 export type KubernetesServiceInput = { externalName?: string; labels?: Record<string, string> | null; name?: string; ports?: ({ name?: string; nodePort?: number; port?: number; protocol?: string; targetPort?: string; })[] | null; selector?: Record<string, string> | null; type?: string; };
 export type KubernetesSettings = { bindings?: boolean; blockLoadBalancers?: boolean; blockNodePorts?: boolean; defaultNamespaceAdminOnly?: boolean; ingressAdminOnly?: boolean; ingressClasses?: string[] | null; ingressNamespaces?: Record<string, string[] | null> | null; overcommitLimit?: number; restricted?: boolean; showSecrets?: boolean; storageClasses?: Record<string, { accessModes?: string[] | null; capacity?: string; disabled?: boolean; maxSize?: string; }> | null; updatedAt?: string | null; version?: number; };
 export type KubernetesSettingsResult = { problem: string; settings: KubernetesSettings; };
+export type KubernetesSourceUpdate = { enforce?: boolean; follow?: boolean; };
 export type KubernetesStorage = { claims: ({ accessModes: string[] | null; capacity: string; name: string; namespace: string; phase: string; requested: string; storageClass: string; usedBy: string[] | null; volume: string; })[] | null; readAt: string; volumes: ({ accessModes: string[] | null; capacity: string; claim: string; name: string; phase: string; reclaimPolicy: string; storageClass: string; })[] | null; volumesHidden: boolean; };
 export type KubernetesStorageClass = { accessModes: string[] | null; bindingMode: string; capacity: string; claimed: number; default: boolean; enabled: boolean; expansion: boolean; maxSize: string; modesKnown: boolean; name: string; parameters: Record<string, string> | null; provisioner: string; reclaimPolicy: string; };
 export type KubernetesSyncResult = { applied: number; log: string[] | null; removed: number; };
@@ -1523,6 +1533,90 @@ export interface Operations {
    * `GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}` · requires any role.
    */
   readHelmRelease(id: string, ns: string, name: string, query?: Query): Promise<KubernetesHelmDetail>;
+  /**
+   * List Helm repositories.
+   * Classic chart repositories (https) and OCI registries (oci://), with their username and whether a password is stored; passwords are never returned.
+   * `GET /api/kubernetes/helm/repositories` · requires any role.
+   */
+  listHelmRepositories(query?: Query): Promise<KubernetesHelmRepo[]>;
+  /**
+   * Add a Helm repository.
+   * name, url (https://… with an index.yaml, or oci://registry/path), username and password (sealed). Plain http only for loopback addresses.
+   * `POST /api/kubernetes/helm/repositories` · requires administrator.
+   */
+  addHelmRepository(body: KubernetesHelmRepoInput): Promise<ID>;
+  /**
+   * Change a Helm repository.
+   * An empty password keeps the stored one; version must be current (409). Clears the cached index.
+   * `PUT /api/kubernetes/helm/repositories/{repo}` · requires administrator.
+   */
+  changeHelmRepository(repo: string, body: KubernetesHelmRepoInput): Promise<ID>;
+  /**
+   * Remove a Helm repository.
+   * Releases installed from it keep running; they can no longer be upgraded from it.
+   * `DELETE /api/kubernetes/helm/repositories/{repo}` · requires administrator.
+   */
+  removeHelmRepository(repo: string): Promise<OK>;
+  /**
+   * Search Helm charts.
+   * q matches chart names and descriptions in classic repositories (indexes are cached for ten minutes; repository limits one). Each chart at its newest version; problems name repositories that could not be read. OCI registries cannot be searched; name the chart.
+   * `GET /api/kubernetes/helm/charts` · requires any role.
+   */
+  searchHelmCharts(query?: Query): Promise<KubernetesChartSearch>;
+  /**
+   * List chart versions.
+   * repo is an ID or name. Versions newest first, with app version, creation and deprecation (classic) or registry tags (OCI).
+   * `GET /api/kubernetes/helm/repositories/{repo}/charts/{chart}` · requires any role.
+   */
+  listChartVersions(repo: string, chart: string, query?: Query): Promise<KubernetesChartVersion[]>;
+  /**
+   * Read a chart's default values.
+   * version is required. The chart's values.yaml and README.md, from its archive.
+   * `GET /api/kubernetes/helm/repositories/{repo}/charts/{chart}/values` · requires any role.
+   */
+  readChartSDefaultValues(repo: string, chart: string, query?: Query): Promise<KubernetesChartInfo>;
+  /**
+   * Preview a Helm release.
+   * Needs deploy in the namespace. Renders the chart (helm template) with the values and checks every object like a manifest (403, 409). source is a repository and chart with an optional version (the newest stable when empty), or git (a saved repository you may read, a folder and an optional pinned commit). Secret values in the manifest are hidden unless you may read them.
+   * `POST /api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview` · requires any role.
+   */
+  previewHelmRelease(id: string, ns: string, body: KubernetesReleaseInput): Promise<KubernetesReleaseResult>;
+  /**
+   * Install a Helm release.
+   * As the preview, then helm upgrade --install with the chart archive (credentials never reach helm). The source and values (sealed) are recorded. 409 when the release exists.
+   * `POST /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases` · requires any role.
+   */
+  installHelmRelease(id: string, ns: string, body: KubernetesReleaseInput): Promise<KubernetesReleaseResult>;
+  /**
+   * Upgrade a Helm release.
+   * As installing, for an existing release; reuseValues keeps the values recorded at its last deployment from WeManageIt.
+   * `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}` · requires any role.
+   */
+  upgradeHelmRelease(id: string, ns: string, name: string, body: KubernetesReleaseInput): Promise<KubernetesReleaseResult>;
+  /**
+   * Uninstall a Helm release.
+   * Needs deploy in the namespace. helm uninstall, and the recorded source is removed.
+   * `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}` · requires any role.
+   */
+  uninstallHelmRelease(id: string, ns: string, name: string): Promise<OK>;
+  /**
+   * Check a Helm release against its source.
+   * Releases WeManageIt installed only (404 otherwise). source lists objects whose rendering at the deployed version or commit differs from the deployed release; cluster lists objects changed in or missing from the cluster; newer is a newer chart version or commit for unpinned sources.
+   * `GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift` · requires any role.
+   */
+  checkHelmReleaseAgainstItsSource(id: string, ns: string, name: string, query?: Query): Promise<KubernetesDrift>;
+  /**
+   * Change how a Helm release follows its source.
+   * follow upgrades to newer chart versions or commits; enforce re-applies the deployed version when the release drifts. Checked every 5 minutes and on webhook calls, acting with your role (you become the release's owner).
+   * `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source` · requires any role.
+   */
+  changeHowHelmReleaseFollowsItsSource(id: string, ns: string, name: string, body: KubernetesSourceUpdate): Promise<OK>;
+  /**
+   * Read a Helm release webhook.
+   * Needs deploy in the namespace. The path and secret of the release's webhook: POST /hooks/kubernetes-helm/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 checks the release at once. Audited.
+   * `GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook` · requires any role.
+   */
+  readHelmReleaseWebhook(id: string, ns: string, name: string, query?: Query): Promise<KubernetesReleaseHook>;
   /**
    * List Kubernetes workloads.
    * Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.
@@ -4993,6 +5087,7 @@ export interface Operations {
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
+  addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
   addPangolinConnection: ["POST","/api/pangolin/connections",[],true],
   addPluginCatalog: ["POST","/api/marketplace/catalogs",[],true],
@@ -5029,6 +5124,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
+  changeHelmRepository: ["PUT","/api/kubernetes/helm/repositories/{repo}",["repo"],true],
+  changeHowHelmReleaseFollowsItsSource: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source",["id","ns","name"],true],
   changeIngress: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],true],
   changeKubernetesApplication: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],true],
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
@@ -5044,6 +5141,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkForNewRelease: ["POST","/api/versions/check",[],false],
   checkGovernancePolicy: ["POST","/api/fleets/policies/{id}/check",["id"],false],
+  checkHelmReleaseAgainstItsSource: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift",["id","ns","name"],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
@@ -5200,6 +5298,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inspectDockerVolume: ["GET","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   inspectImage: ["GET","/api/environments/{id}/images/{image}/inspect",["id","image"],false],
   inspectWhoCanUseResource: ["GET","/api/authentication/access",[],false],
+  installHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases",["id","ns"],true],
   installOrUpdatePlugin: ["POST","/api/plugins/install",[],true],
   inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
@@ -5229,6 +5328,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listBuilders: ["GET","/api/builders",[],false],
   listCITests: ["GET","/api/ci-tests",[],false],
   listCatalogs: ["GET","/api/templates/catalogs",[],false],
+  listChartVersions: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}",["repo","chart"],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listContainerGroups: ["GET","/api/aci/connections/{id}/groups",["id"],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
@@ -5268,6 +5368,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listHTTPRoutes: ["GET","/api/http-routes",[],false],
   listHeldSnapshots: ["GET","/api/backup-holds",[],false],
   listHelmReleases: ["GET","/api/environments/{id}/kubernetes/helm/releases",["id"],false],
+  listHelmRepositories: ["GET","/api/kubernetes/helm/repositories",[],false],
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
   listImageBuilds: ["GET","/api/builds",[],false],
   listImports: ["GET","/api/imports",[],false],
@@ -5365,6 +5466,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
   previewGitPull: ["GET","/api/workspaces/{id}/git/plan",["id"],false],
   previewGroupMembers: ["POST","/api/fleets/preview",[],true],
+  previewHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview",["id","ns"],true],
   previewKubernetesRoleBindings: ["GET","/api/environments/{id}/kubernetes/access/bindings",["id"],false],
   previewMovingPeopleToAnotherProvider: ["POST","/api/authentication/providers/{id}/migrations/preview",["id"],true],
   previewOffboarding: ["POST","/api/authentication/offboarding/preview",[],true],
@@ -5410,6 +5512,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readBandwidthLimits: ["GET","/api/backup-limits",[],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
   readCIResults: ["GET","/api/ci-results",[],false],
+  readChartSDefaultValues: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",["repo","chart"],false],
   readCodebase: ["GET","/api/action-codebases/{hash}",["hash"],false],
   readComposeServiceLogs: ["GET","/api/stacks/{id}/logs",["id"],false],
   readConfigMap: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],false],
@@ -5440,6 +5543,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readGuestUpdateRules: ["GET","/api/proxmox-updates/settings",[],false],
   readHTTPRoute: ["GET","/api/http-routes/{id}",["id"],false],
   readHelmRelease: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
+  readHelmReleaseWebhook: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook",["id","ns","name"],false],
   readHistoricalServerMetrics: ["GET","/api/monitoring/history",[],false],
   readHostUptimeAndRestartNeeds: ["GET","/api/environments/{id}/host/status",["id"],false],
   readImageLayers: ["GET","/api/environments/{id}/images/{image}/history",["id","image"],false],
@@ -5527,6 +5631,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   removeFolderOrItemPermission: ["DELETE","/api/workspaces/{id}/permissions/{permission}",["id","permission"],false],
+  removeHelmRepository: ["DELETE","/api/kubernetes/helm/repositories/{repo}",["repo"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
   removeKubernetesAccess: ["DELETE","/api/environments/{id}/kubernetes/access/{entry}",["id","entry"],false],
   removeKubernetesApplication: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
@@ -5618,6 +5723,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveYourNotificationSettings: ["PUT","/api/notifications/settings",[],true],
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
   scanServer: ["POST","/api/vulnerabilities/scan",[],true],
+  searchHelmCharts: ["GET","/api/kubernetes/helm/charts",[],false],
   searchWorkspace: ["GET","/api/search",[],false],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
@@ -5660,6 +5766,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
   undoPangolinOperation: ["POST","/api/pangolin/operations/{id}/undo",["id"],false],
+  uninstallHelmRelease: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
   uninstallPlugin: ["DELETE","/api/plugins/{id}",["id"],false],
   unpublishWorkloadFromPangolin: ["POST","/api/pangolin/connections/{id}/unpublish",["id"],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
@@ -5710,6 +5817,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
   updateWorkerGroup: ["PUT","/api/worker-groups/{name}",["name"],true],
   updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],
+  upgradeHelmRelease: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],true],
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
   uploadPluginBundle: ["POST","/api/plugins/uploads",[],true],

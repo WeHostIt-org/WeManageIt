@@ -56,7 +56,7 @@ type AppDetail = Application & {
   };
   hooks: Webhook[];
 };
-type Release = {
+export type Release = {
   name: string;
   namespace: string;
   revision: number;
@@ -80,9 +80,19 @@ type ReleaseDetail = Release & {
   valuesHidden: boolean;
   manifest: string;
   objects: { kind: string; name: string }[];
+  source: {
+    repository: string;
+    chart: string;
+    version: string;
+    git: { repository: string; path: string; commit: string } | null;
+    follow: boolean;
+    enforce: boolean;
+    lastResult?: string;
+    owner?: string;
+  } | null;
 };
 
-const releaseTone = (s: string) =>
+export const releaseTone = (s: string) =>
   s === "deployed"
     ? "good"
     : s === "failed"
@@ -533,7 +543,7 @@ function AppDialog({
   );
 }
 
-function ReleaseDialog({
+export function ReleaseDialog({
   base,
   release,
   onClose,
