@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   FileUp,
+  KeyRound,
   Lock,
   PackageCheck,
   RefreshCw,
@@ -462,8 +463,16 @@ function Listing({
       entries[0];
     if (!lead)
       return (
-        <Empty title="No plugins yet">
-          Add a catalog or upload a plugin bundle under Catalogs.
+        <Empty
+          title="No plugins yet"
+          action={
+            <button type="button" onClick={() => onView({ kind: "catalogs" })}>
+              Open Catalogs
+            </button>
+          }
+        >
+          Official plugins appear once the WeManageIt catalog has an access
+          token. You can also add other catalogs or upload a plugin bundle.
         </Empty>
       );
     return (
@@ -1252,6 +1261,120 @@ function Uninstall({
   );
 }
 
+const tokenTypes = [
+  { value: "deploy", label: "GitLab deploy token" },
+  {
+    value: "private",
+    label: "GitLab access token (personal, project or group)",
+  },
+  { value: "bearer", label: "Bearer token" },
+];
+
+function TokenFields({
+  token,
+  type,
+  saved,
+  onToken,
+  onType,
+}: {
+  token: string;
+  type: string;
+  saved: boolean;
+  onToken: (v: string) => void;
+  onType: (v: string) => void;
+}) {
+  return (
+    <>
+      <Field
+        label="Access token"
+        hint="For catalogs behind authentication. A GitLab deploy token needs read_package_registry. It is encrypted and only sent to the catalog's own host."
+      >
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={token}
+          placeholder={saved ? "Saved. Leave blank to clear it." : ""}
+          onChange={(e) => onToken(e.target.value)}
+        />
+      </Field>
+      <Field label="Token type">
+        <select value={type} onChange={(e) => onType(e.target.value)}>
+          {tokenTypes.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </>
+  );
+}
+
+function TokenDialog({
+  catalog,
+  onClose,
+  onSaved,
+}: {
+  catalog: Catalog;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [token, setToken] = useState(""),
+    [type, setType] = useState(catalog.tokenType || "deploy"),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/marketplace/catalogs/${catalog.id}/token`, "PUT", {
+        token,
+        tokenType: type,
+      });
+      await onSaved();
+      onClose();
+    } catch (err) {
+      setError(message(err));
+      await onSaved();
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`Access token for ${catalog.name}`} onClose={onClose}>
+      <form className="catalog-form" onSubmit={save}>
+        {catalog.official && (
+          <p className="muted">
+            WeHostIt publishes the official catalog to its GitLab package
+            registry. Use a deploy token with read_package_registry for the
+            wemanageit-plugins project.
+          </p>
+        )}
+        <TokenFields
+          token={token}
+          type={type}
+          saved={catalog.tokenSaved}
+          onToken={setToken}
+          onType={setType}
+        />
+        <ErrorBox error={error} />
+        <div className="review-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={busy}>
+            {busy
+              ? "Checking…"
+              : token || !catalog.tokenSaved
+                ? "Save and check"
+                : "Clear the token"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function Catalogs({
   catalogs,
   onChanged,
@@ -1266,6 +1389,9 @@ function Catalogs({
     [url, setUrl] = useState(""),
     [key, setKey] = useState(""),
     [tier, setTier] = useState<"community" | "private">("community"),
+    [token, setToken] = useState(""),
+    [tokenType, setTokenType] = useState("deploy"),
+    [tokenFor, setTokenFor] = useState<Catalog | null>(null),
     [busy, setBusy] = useState(""),
     [error, setError] = useState("");
   const file = useRef<HTMLInputElement>(null);
@@ -1279,11 +1405,14 @@ function Catalogs({
         url,
         publicKey: key,
         tier,
+        token,
+        tokenType: token ? tokenType : "",
       });
       setAdding(false);
       setName("");
       setUrl("");
       setKey("");
+      setToken("");
       await onChanged();
     } catch (err) {
       setError(message(err));
@@ -1336,9 +1465,9 @@ function Catalogs({
         <div>
           <h2 id="catalogs-title">Catalogs</h2>
           <p>
-            Signed catalogs add plugins beyond WeManageIt's own. Each index is
-            checked against its publisher's key, and each bundle against the
-            index.
+            Each catalog's index is checked against its publisher's key, and
+            each bundle against the index. The WeManageIt catalog is the
+            official one, published by WeHostIt.
           </p>
         </div>
         <div className="catalog-tools">
@@ -1419,6 +1548,13 @@ function Catalogs({
                 </option>
               </select>
             </Field>
+            <TokenFields
+              token={token}
+              type={tokenType}
+              saved={false}
+              onToken={setToken}
+              onType={setTokenType}
+            />
             <div className="review-actions">
               <button type="button" onClick={() => setAdding(false)}>
                 Cancel
@@ -1445,44 +1581,44 @@ function Catalogs({
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <th scope="row">
-                  WeManageIt
-                  <small className="catalog-url">
-                    Official plugins that ship with this version
-                  </small>
-                </th>
-                <td>
-                  <Trust tier="official" />
-                </td>
-                <td>Built in</td>
-                <td>
-                  <Status tone="good">Part of Core</Status>
-                </td>
-                <td />
-              </tr>
               {catalogs.map((c) => (
                 <tr key={c.id}>
                   <th scope="row">
                     {c.name}
-                    <small className="catalog-url">{c.url}</small>
+                    <small className="catalog-url">
+                      {c.official ? "Official plugins from WeHostIt" : c.url}
+                      {c.tokenSaved && " · access token saved"}
+                    </small>
                   </th>
                   <td>
                     <Trust tier={c.tier} />
                   </td>
                   <td>{c.plugins}</td>
                   <td>
-                    {c.error ? (
+                    {c.official && !c.publicKey ? (
+                      <Status tone="warn">No official key in this build</Status>
+                    ) : c.error ? (
                       <Status tone="bad">{c.error}</Status>
                     ) : c.fetchedAt ? (
                       <Status tone="good">
                         <Ago at={c.fetchedAt} />
                       </Status>
+                    ) : c.official && !c.tokenSaved ? (
+                      <Status tone="warn">Needs an access token</Status>
                     ) : (
                       <Status tone="unknown">Never</Status>
                     )}
                   </td>
                   <td className="catalog-actions">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Access token for ${c.name}`}
+                      title="Access token"
+                      onClick={() => setTokenFor(c)}
+                    >
+                      <KeyRound size={16} aria-hidden="true" />
+                    </button>
                     <button
                       type="button"
                       className="icon-button"
@@ -1492,15 +1628,17 @@ function Catalogs({
                     >
                       <RefreshCw size={16} aria-hidden="true" />
                     </button>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={`Remove ${c.name}`}
-                      disabled={busy === c.id}
-                      onClick={() => act(c.id, "remove")}
-                    >
-                      <Trash2 size={16} aria-hidden="true" />
-                    </button>
+                    {!c.official && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Remove ${c.name}`}
+                        disabled={busy === c.id}
+                        onClick={() => act(c.id, "remove")}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -1508,6 +1646,13 @@ function Catalogs({
           </table>
         </div>
       </Panel>
+      {tokenFor && (
+        <TokenDialog
+          catalog={tokenFor}
+          onClose={() => setTokenFor(null)}
+          onSaved={onChanged}
+        />
+      )}
     </section>
   );
 }

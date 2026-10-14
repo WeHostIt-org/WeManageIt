@@ -1,8 +1,9 @@
 // Package plugins installs and runs plugins that add integrations: each
 // adds a page under Integrations, drawn by Core from its manifest, whose
 // data comes from sandboxed Deno handlers that reach only the hosts the
-// plugin declared. Plugins come from WeManageIt's own catalog, from signed
-// catalogs an administrator adds, or from an uploaded bundle.
+// plugin declared. Plugins come from WeManageIt's official catalog (built
+// by the wemanageit-plugins repository), from signed catalogs an
+// administrator adds, or from an uploaded bundle.
 package plugins
 
 import (
@@ -12,7 +13,6 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,7 +24,7 @@ import (
 )
 
 const schema = `CREATE TABLE IF NOT EXISTS plugin_catalogs(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL UNIQUE,public_key text NOT NULL,
- tier text NOT NULL DEFAULT 'community',index_json jsonb,fetched_at timestamptz,last_error text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+ tier text NOT NULL DEFAULT 'community',official boolean NOT NULL DEFAULT false,token text NOT NULL DEFAULT '',token_type text NOT NULL DEFAULT '',index_json jsonb,fetched_at timestamptz,last_error text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS plugins(id text PRIMARY KEY,version text NOT NULL,tier text NOT NULL,source text NOT NULL,source_name text NOT NULL,
  manifest jsonb NOT NULL,digest text NOT NULL,bundle bytea NOT NULL,sha256 text NOT NULL,installed_by text NOT NULL,installed_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(),connection text NOT NULL DEFAULT '',tested_at timestamptz,test_ok boolean,test_error text NOT NULL DEFAULT '',
@@ -32,9 +32,9 @@ CREATE TABLE IF NOT EXISTS plugins(id text PRIMARY KEY,version text NOT NULL,tie
 CREATE TABLE IF NOT EXISTS plugin_uploads(id uuid PRIMARY KEY,bundle bytea NOT NULL,sha256 text NOT NULL,manifest jsonb NOT NULL,uploaded_by text NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now());`
 
-// Tiers say how far a plugin is trusted: official plugins ship with
-// WeManageIt; catalogs are community or, for an organization's own,
-// private; uploaded bundles are local.
+// Tiers say how far a plugin is trusted: official plugins come from
+// WeHostIt's signed catalog; other catalogs are community or, for an
+// organization's own, private; uploaded bundles are local.
 const (
 	TierOfficial  = "official"
 	TierCommunity = "community"
@@ -53,13 +53,10 @@ type Module struct {
 	DenoDir string
 	// HTTP fetches catalogs and bundles.
 	HTTP *http.Client
-	// Builtin is WeManageIt's own catalog; tests replace it.
-	Builtin []*pluginkit.Bundle
+	// OfficialURL and OfficialKey locate and verify the official catalog.
+	OfficialURL, OfficialKey string
 	// ReadTimeout and WriteTimeout bound a handler run.
 	ReadTimeout, WriteTimeout time.Duration
-
-	builtinOnce sync.Once
-	builtinErr  error
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -78,7 +75,8 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, Deno: func() string { return "deno" },
-		HTTP: &http.Client{Timeout: 30 * time.Second}, ReadTimeout: 30 * time.Second, WriteTimeout: 120 * time.Second}, nil
+		HTTP: &http.Client{Timeout: 30 * time.Second}, ReadTimeout: 30 * time.Second, WriteTimeout: 120 * time.Second,
+		OfficialURL: DefaultOfficialURL, OfficialKey: DefaultOfficialKey}, nil
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -87,6 +85,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/marketplace/catalogs", m.addCatalog)
 	mux.HandleFunc("DELETE /api/marketplace/catalogs/{id}", m.removeCatalog)
 	mux.HandleFunc("POST /api/marketplace/catalogs/{id}/refresh", m.refreshCatalog)
+	mux.HandleFunc("PUT /api/marketplace/catalogs/{id}/token", m.saveToken)
 	mux.HandleFunc("POST /api/plugins/uploads", m.upload)
 	mux.HandleFunc("POST /api/plugins/install", m.install)
 	mux.HandleFunc("GET /api/plugins", m.list)

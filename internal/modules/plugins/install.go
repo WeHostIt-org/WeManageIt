@@ -16,7 +16,7 @@ import (
 
 // InstallInput installs or updates a plugin: the offer reviewed (its
 // source, ID and version) and the manifest digest the review showed.
-// Source is builtin, a catalog's ID, or upload:<id> for an uploaded bundle.
+// Source is a catalog's ID, or upload:<id> for an uploaded bundle.
 type InstallInput struct {
 	Source  string `json:"source"`
 	ID      string `json:"id"`
@@ -60,7 +60,7 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	if err = m.ownedByBuiltin(b.Manifest.ID); err != nil {
+	if err = m.ownedByOfficial(r.Context(), b.Manifest.ID); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
@@ -76,13 +76,14 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, Upload{ID: id, Source: "upload:" + id, Manifest: *b.Manifest, Digest: b.Manifest.Digest(), SHA256: sum, Size: len(body)})
 }
 
-func (m *Module) ownedByBuiltin(id string) error {
-	builtin, err := m.builtin()
-	if err != nil {
+// ownedByOfficial refuses uploads that reuse an official plugin's ID.
+func (m *Module) ownedByOfficial(ctx context.Context, id string) error {
+	c, err := m.catalog(ctx, OfficialID)
+	if err != nil || c.index == nil {
 		return err
 	}
-	for _, b := range builtin {
-		if b.Manifest.ID == id {
+	for _, e := range c.index.Plugins {
+		if e.Manifest.ID == id {
 			return fmt.Errorf("%s is an official plugin; install it from the Marketplace", id)
 		}
 	}
@@ -156,22 +157,6 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 	}
 	var packed []byte
 	switch {
-	case p.Source == SourceBuiltin:
-		builtin, err := m.builtin()
-		if err != nil {
-			return err
-		}
-		for _, b := range builtin {
-			if b.Manifest.ID == p.ID {
-				if packed, err = b.Pack(); err != nil {
-					return err
-				}
-			}
-		}
-		if packed == nil {
-			return errors.New("This official plugin is not part of this WeManageIt version")
-		}
-		fmt.Fprintf(out, "Packing official plugin %s %s\n", p.ID, p.Version)
 	case strings.HasPrefix(p.Source, "upload:"):
 		var sum string
 		if err := m.DB.QueryRow(ctx, `SELECT bundle,sha256 FROM plugin_uploads WHERE id::text=$1`, strings.TrimPrefix(p.Source, "upload:")).Scan(&packed, &sum); err != nil {
@@ -180,7 +165,11 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 		fmt.Fprintf(out, "Reading uploaded plugin %s %s (sha256 %s)\n", p.ID, p.Version, sum)
 	default:
 		fmt.Fprintf(out, "Downloading %s\n", p.Bundle)
-		b, err := m.fetch(ctx, p.Bundle, pluginkit.MaxBundle)
+		c, err := m.catalog(ctx, p.Source)
+		if err != nil {
+			return err
+		}
+		b, err := m.fetch(ctx, p.Bundle, pluginkit.MaxBundle, access{c.URL, c.token, c.TokenType})
 		if err != nil {
 			return err
 		}

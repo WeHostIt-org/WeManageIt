@@ -23,27 +23,6 @@ import (
 	"wemanageit/internal/pluginkit"
 )
 
-func TestBuiltinPlugins(t *testing.T) {
-	m := &Module{}
-	list, err := m.builtin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ids := map[string]bool{}
-	for _, b := range list {
-		ids[b.Manifest.ID] = true
-		if _, err := b.Pack(); err != nil {
-			t.Fatalf("%s: %v", b.Manifest.ID, err)
-		}
-		if b.Manifest.Page == nil {
-			t.Errorf("%s adds no page", b.Manifest.ID)
-		}
-	}
-	if !ids["wemanageit.mailcow"] || !ids["wemanageit.cloudflare"] {
-		t.Fatalf("official plugins: %v", ids)
-	}
-}
-
 func TestCheckValues(t *testing.T) {
 	fields := []pluginkit.Field{
 		{ID: "url", Label: "Address", Type: "url", Required: true},
@@ -157,7 +136,6 @@ func helloBundle(t *testing.T, version, handler string) *pluginkit.Bundle {
 func TestCatalogInstall(t *testing.T) {
 	m, db := testModule(t)
 	ctx := context.Background()
-	m.Builtin = []*pluginkit.Bundle{}
 	b := helloBundle(t, "1.0.0", "export const ping = () => ({hello: 'world'});")
 	packed, _ := b.Pack()
 	pub, priv, _ := pluginkit.GenerateKey(rand.Reader)
@@ -283,7 +261,6 @@ func TestCatalogInstall(t *testing.T) {
 func TestUploadInstall(t *testing.T) {
 	m, _ := testModule(t)
 	ctx := context.Background()
-	m.Builtin = []*pluginkit.Bundle{}
 	packed, _ := helloBundle(t, "2.0.0", "export const ping = () => ({});").Pack()
 	w := serve(t, m.upload, "POST", "/", packed, nil)
 	if w.Code != 200 {
@@ -320,28 +297,28 @@ func deno(t *testing.T) string {
 	return path
 }
 
-func installBuiltin(t *testing.T, m *Module, id string) Installed {
+// installBundle installs a plugin the way an uploaded bundle is.
+func installBundle(t *testing.T, m *Module, b *pluginkit.Bundle) Installed {
 	t.Helper()
 	ctx := context.Background()
-	list, err := m.builtin()
+	packed, err := b.Pack()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, b := range list {
-		if b.Manifest.ID == id {
-			raw, _ := json.Marshal(installPayload{InstallInput: InstallInput{Source: SourceBuiltin, ID: id, Version: b.Manifest.Version, Digest: b.Manifest.Digest()}, Tier: TierOfficial, SourceName: "WeManageIt", Actor: "admin"})
-			if err := m.runInstall(ctx, raw, io.Discard); err != nil {
-				t.Fatal(err)
-			}
-			p, _, err := m.Plugin(ctx, id)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return p
-		}
+	w := serve(t, m.upload, "POST", "/", packed, nil)
+	var up Upload
+	if err := json.Unmarshal(w.Body.Bytes(), &up); err != nil || w.Code != 200 {
+		t.Fatalf("upload: %d %s", w.Code, w.Body)
 	}
-	t.Fatalf("no official plugin %s", id)
-	return Installed{}
+	raw, _ := json.Marshal(installPayload{InstallInput: InstallInput{Source: up.Source, ID: up.Manifest.ID, Version: up.Manifest.Version, Digest: up.Digest}, Tier: TierLocal, SourceName: "Uploaded file", Actor: "admin"})
+	if err := m.runInstall(ctx, raw, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := m.Plugin(ctx, up.Manifest.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 // TestSandbox checks that handlers reach only declared hosts and their own
@@ -363,8 +340,7 @@ export const env = () => Deno.env.get("WMI_SANDBOX_SECRET");
 export const file = () => Deno.readFileSync(` + "`" + secretFile + "`" + `).length;
 export const steal = () => { console.log("noise"); return {fine: true}; };`
 	b := helloBundle(t, "1.0.0", handler)
-	m.Builtin = []*pluginkit.Bundle{b}
-	p := installBuiltin(t, m, b.Manifest.ID)
+	p := installBundle(t, m, b)
 	w := serve(t, m.saveConnection, "PUT", "/", ConnectionInput{Values: map[string]string{"url": allowed.URL}, Revision: p.Revision}, map[string]string{"id": p.ID})
 	if w.Code != 200 {
 		t.Fatalf("connection: %s", w.Body)
@@ -385,82 +361,101 @@ export const steal = () => { console.log("noise"); return {fine: true}; };`
 	}
 }
 
-// TestMailcowHandlers runs the official Mailcow plugin against a stand-in
-// for mailcow's API.
-func TestMailcowHandlers(t *testing.T) {
+// TestOfficialCatalog covers the catalog every installation has: it needs
+// this build's key and a read token, sends the token only to its own host,
+// cannot be removed, and reserves its plugins' IDs.
+func TestOfficialCatalog(t *testing.T) {
 	m, _ := testModule(t)
-	path := deno(t)
-	m.Deno = func() string { return path }
 	ctx := context.Background()
+	b := helloBundle(t, "1.0.0", "export const ping = () => ({hello: 'official'});")
+	packed, _ := b.Pack()
+	pub, priv, _ := pluginkit.GenerateKey(rand.Reader)
+	index, _ := json.Marshal(pluginkit.Index{Name: "WeManageIt", Plugins: []pluginkit.Entry{{Manifest: *b.Manifest, Bundle: "hello.wmip", SHA256: pluginkit.SHA256(packed), Size: len(packed)}}})
+	sig, _ := pluginkit.Sign(index, priv)
 	var mu sync.Mutex
-	var posts []string
-	mailboxes := []map[string]any{
-		{"username": "alice@example.com", "name": "Alice", "domain": "example.com", "quota": 3221225472, "quota_used": 1048576, "percent_in_use": "0", "messages": 12, "active": 1, "last_imap_login": 1760000000},
-	}
+	seen := map[string]string{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-API-Key") != "key-1" {
+		mu.Lock()
+		seen[r.URL.Path] = r.Header.Get("Deploy-Token")
+		mu.Unlock()
+		if r.Header.Get("Deploy-Token") != "read-token" {
 			w.WriteHeader(401)
 			return
 		}
-		mu.Lock()
-		defer mu.Unlock()
-		switch {
-		case r.URL.Path == "/api/v1/get/status/version":
-			io.WriteString(w, `{"version":"2025-01"}`)
-		case r.URL.Path == "/api/v1/get/status/containers":
-			io.WriteString(w, `{"postfix-mailcow":{"container":"postfix-mailcow","state":"running","image":"mailcow/postfix:1.80","started_at":"2025-01-01T00:00:00Z"},"sogo-mailcow":{"container":"sogo-mailcow","state":"exited"}}`)
-		case r.URL.Path == "/api/v1/get/status/vmail":
-			io.WriteString(w, `{"used":"1.2G","total":"50G","used_percent":"3%"}`)
-		case r.URL.Path == "/api/v1/get/mailbox/all":
-			json.NewEncoder(w).Encode(mailboxes)
-		case r.Method == "POST":
-			body, _ := io.ReadAll(r.Body)
-			posts = append(posts, r.URL.Path+" "+string(body))
-			if strings.Contains(string(body), `"local_part":"bad"`) {
-				io.WriteString(w, `[{"type":"danger","msg":["mailbox_invalid","bad"]}]`)
-				return
-			}
-			io.WriteString(w, `[{"type":"success","msg":["ok"]}]`)
+		switch r.URL.Path {
+		case "/catalog/index.json":
+			w.Write(index)
+		case "/catalog/index.json.sig":
+			io.WriteString(w, sig)
+		case "/catalog/hello.wmip":
+			w.Write(packed)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer srv.Close()
-	p := installBuiltin(t, m, "wemanageit.mailcow")
-	if p.Configured {
-		t.Fatal("mailcow needs an address and key before it is configured")
+
+	// Without this build's key, the catalog explains itself.
+	m.OfficialURL, m.OfficialKey = srv.URL+"/catalog/index.json", ""
+	_, cats, notes, err := m.Offers(ctx)
+	if err != nil || len(cats) != 1 || !cats[0].Official || cats[0].Tier != TierOfficial || len(notes) != 1 || !strings.Contains(notes[0], "WMI_OFFICIAL_CATALOG_KEY") {
+		t.Fatalf("official catalog without a key: %+v %v %v", cats, notes, err)
 	}
-	if _, err := m.Run(ctx, p.ID, "status", nil); err == nil {
-		t.Fatal("handlers must not run before the plugin is connected")
+	m.OfficialKey = pub
+	if _, _, notes, _ = m.Offers(ctx); len(notes) != 1 || !strings.Contains(notes[0], "access token") {
+		t.Fatalf("a token is asked for: %v", notes)
 	}
-	serve(t, m.saveConnection, "PUT", "/", ConnectionInput{Values: map[string]string{"url": srv.URL, "apiKey": "wrong"}, Revision: p.Revision}, map[string]string{"id": p.ID})
-	w := serve(t, m.testConnection, "POST", "/", nil, map[string]string{"id": p.ID})
-	if !strings.Contains(w.Body.String(), "refused the API key") {
-		t.Fatalf("wrong key: %s", w.Body)
+	// The Marketplace tries once without a token and records the refusal.
+	w := serve(t, m.marketplace, "GET", "/", nil, nil)
+	if !strings.Contains(w.Body.String(), "needs an access token") {
+		t.Fatalf("refusal recorded: %s", w.Body)
 	}
-	p, _, _ = m.Plugin(ctx, p.ID)
-	serve(t, m.saveConnection, "PUT", "/", ConnectionInput{Values: map[string]string{"url": srv.URL, "apiKey": "key-1"}, Revision: p.Revision}, map[string]string{"id": p.ID})
-	w = serve(t, m.testConnection, "POST", "/", nil, map[string]string{"id": p.ID})
-	var test TestResult
-	json.Unmarshal(w.Body.Bytes(), &test)
-	if !test.OK || !strings.Contains(string(test.Result), `"containers":"1 of 2 running"`) || !strings.Contains(string(test.Result), "2025-01") {
-		t.Fatalf("test: %s", w.Body)
+	if w := serve(t, m.saveToken, "PUT", "/", TokenInput{Token: "wrong", TokenType: "deploy"}, map[string]string{"id": OfficialID}); w.Code != 400 {
+		t.Fatalf("a wrong token: %d %s", w.Code, w.Body)
 	}
-	res, err := m.Run(ctx, p.ID, "mailboxes", nil)
-	if err != nil || res.Error != "" || !strings.Contains(string(res.Result), `"status":"Active"`) || !strings.Contains(string(res.Result), `"lastLogin":"2025-10-09`) {
-		t.Fatalf("mailboxes: %+v %v", res, err)
+	if w := serve(t, m.saveToken, "PUT", "/", TokenInput{Token: "read-token", TokenType: "deploy"}, map[string]string{"id": OfficialID}); w.Code != 200 {
+		t.Fatalf("save token: %d %s", w.Code, w.Body)
 	}
-	w = serve(t, m.call, "POST", "/", CallInput{Args: map[string]any{"csv": "address,name,password,quotaMiB\nbob@example.com,Bob,long-enough-pw,1024\nbad@example.com,Bad,long-enough-pw,1\nnoatsign,X,long-enough-pw,1"}}, map[string]string{"id": p.ID, "handler": "importCsv"})
-	if !strings.Contains(w.Body.String(), "Created 1 of 3 mailboxes") || !strings.Contains(w.Body.String(), "mailbox_invalid") {
-		t.Fatalf("import: %s", w.Body)
+	if w := serve(t, m.listCatalogs, "GET", "/", nil, nil); strings.Contains(w.Body.String(), "read-token") || !strings.Contains(w.Body.String(), `"tokenSaved":true`) {
+		t.Fatalf("the token must never be returned: %s", w.Body)
 	}
-	res, _ = m.Run(ctx, p.ID, "exportCsv", map[string]any{"domain": "example.com"})
-	if !strings.Contains(string(res.Result), `alice@example.com,Alice,3072,1,12,Active`) {
-		t.Fatalf("export: %s", res.Result)
+	offers, _, notes, err := m.Offers(ctx)
+	if err != nil || len(offers) != 1 || offers[0].Tier != TierOfficial || offers[0].Source != OfficialID || len(notes) != 0 {
+		t.Fatalf("official offers: %+v %v %v", offers, notes, err)
+	}
+
+	// Install downloads with the token; the catalog stays put.
+	raw, _ := json.Marshal(installPayload{InstallInput: InstallInput{Source: OfficialID, ID: b.Manifest.ID, Version: "1.0.0", Digest: offers[0].Digest}, Tier: TierOfficial, SourceName: OfficialName, Bundle: srv.URL + "/catalog/hello.wmip", SHA256: offers[0].entry.SHA256, Actor: "admin"})
+	if err := m.runInstall(ctx, raw, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if p, _, err := m.Plugin(ctx, b.Manifest.ID); err != nil || p.Tier != TierOfficial {
+		t.Fatalf("installed official plugin: %+v %v", p, err)
+	}
+	if w := serve(t, m.removeCatalog, "DELETE", "/", nil, map[string]string{"id": OfficialID}); w.Code != 400 {
+		t.Fatalf("the official catalog cannot be removed: %d", w.Code)
+	}
+	if w := serve(t, m.upload, "POST", "/", packed, nil); w.Code != 400 || !strings.Contains(w.Body.String(), "official plugin") {
+		t.Fatalf("an upload may not reuse an official ID: %d %s", w.Code, w.Body)
+	}
+	if w := serve(t, m.addCatalog, "POST", "/", CatalogInput{Name: "Copy", URL: m.OfficialURL, PublicKey: pub}, nil); w.Code != 400 {
+		t.Fatalf("the official address cannot be added again: %d", w.Code)
+	}
+
+	// The token never leaves the catalog's host.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Deploy-Token") != "" {
+			t.Error("the token was sent to another host")
+		}
+		w.WriteHeader(404)
+	}))
+	defer other.Close()
+	if _, err := m.fetch(ctx, other.URL+"/x", 10, access{m.OfficialURL, "read-token", "deploy"}); err == nil {
+		t.Fatal("expected a 404")
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(posts) != 2 || !strings.HasPrefix(posts[0], "/api/v1/add/mailbox ") || !strings.Contains(posts[0], `"quota":1024`) {
-		t.Fatalf("posts: %v", posts)
+	if seen["/catalog/hello.wmip"] != "read-token" {
+		t.Fatalf("bundle fetched without the token: %v", seen)
 	}
 }
