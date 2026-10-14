@@ -41,6 +41,9 @@ type Module struct {
 	// Apply and Delete change Kubernetes objects.
 	Apply  func(ctx context.Context, environmentID string, objects []map[string]any, out io.Writer) error
 	Delete func(ctx context.Context, environmentID string, objects []map[string]any, out io.Writer) error
+	// KubeGate refuses Kubernetes deployments where a cluster deploys
+	// from Git only; source is builtin, community or custom.
+	KubeGate func(ctx context.Context, environmentID, namespace string, u platform.User, source string) error
 	// HTTP fetches community template lists; nil uses a client with a
 	// timeout.
 	HTTP *http.Client

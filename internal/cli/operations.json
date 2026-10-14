@@ -1365,6 +1365,1117 @@
     "Status": 200
   },
   {
+    "Name": "readKubernetesAccess",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/access",
+    "Title": "Read Kubernetes access",
+    "Note": "Your role in the cluster (helpdesk, operator, user or admin), where it comes from, and what you may do cluster-wide and in each namespace (read, logs, exec, operate, deploy, secrets, manage). Cluster administrators also get the settings and access entries. 403 without any access.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "giveKubernetesAccess",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/access",
+    "Title": "Give Kubernetes access",
+    "Note": "Cluster administrators only. principal is user:\u003cid\u003e or group:\u003cid\u003e; role helpdesk, operator, user or admin (admin is cluster-wide); namespaces limit the role (none: the whole cluster); expiresAt optional. problem is set when the cluster role bindings could not be updated.",
+    "Access": "user",
+    "Input": "KubernetesAccessEntry",
+    "Output": "KubernetesAccessResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeKubernetesAccess",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/access/{entry}",
+    "Title": "Remove Kubernetes access",
+    "Note": "Cluster administrators only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAccessResult",
+    "Params": [
+      "id",
+      "entry"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeKubernetesClusterSettings",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/settings",
+    "Title": "Change Kubernetes cluster settings",
+    "Note": "Cluster administrators only. restricted (only access entries, server permissions and administrators reach the cluster), defaultNamespaceAdminOnly, showSecrets (users and operators may read Secret values) and bindings (keep wemanageit ClusterRoles and role bindings in the cluster). version must be the current one (409 otherwise).",
+    "Access": "user",
+    "Input": "KubernetesSettings",
+    "Output": "KubernetesSettingsResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewKubernetesRoleBindings",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/access/bindings",
+    "Title": "Preview Kubernetes role bindings",
+    "Note": "Cluster administrators only. The wemanageit:\u003crole\u003e ClusterRoles, the bindings of the groups impersonated requests carry (wemanageit:cluster:\u003crole\u003e, wemanageit:ns:\u003cnamespace\u003e:\u003crole\u003e) and stale managed bindings that a sync removes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesBindingPlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyKubernetesRoleBindings",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/access/sync",
+    "Title": "Apply Kubernetes role bindings",
+    "Note": "Cluster administrators only. Applies the ClusterRoles and bindings with server-side apply and removes stale ones. Directly connected clusters only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesSyncResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesNamespaces",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces",
+    "Title": "List Kubernetes namespaces",
+    "Note": "The namespaces you may read, with phase, labels, system flag, the WeManageIt quota and container defaults, every ResourceQuota's hard limits and use, the people and groups given access to each, and what you may do there (verbs). capacity (people with a cluster-wide role) compares node allocatable CPU and memory with what quotas promise, the namespaces without a CPU and memory quota, and the overcommit limit.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesNamespaces",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createKubernetesNamespace",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces",
+    "Title": "Create a Kubernetes namespace",
+    "Note": "Cluster administrators only. name, labels, an optional quota (CPU, memory, CPU and memory limits, storage, pods, Services, claims) as ResourceQuota wemanageit-quota, container defaults (default requests and limits, largest per container) as LimitRange wemanageit-limits, and access for people or groups (helpdesk, operator or user) in the new namespace. 409 when it exists or its quota passes the overcommit limit.",
+    "Access": "user",
+    "Input": "KubernetesNamespaceInput",
+    "Output": "KubernetesNamespaceResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteKubernetesNamespace",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}",
+    "Title": "Delete a Kubernetes namespace",
+    "Note": "Cluster administrators only, with confirm set to the namespace name. Deletes everything in it. System namespaces (default, kube-system, kube-public, kube-node-lease) are refused. Access entries lose the namespace.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAccessResult",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setNamespaceQuotaAndContainerDefaults",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/limits",
+    "Title": "Set a namespace quota and container defaults",
+    "Note": "Cluster administrators only. Replaces the WeManageIt quota and container defaults; empty ones are removed. 409 when the quota passes the overcommit limit.",
+    "Access": "user",
+    "Input": "KubernetesLimitsInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setWhoMayUseNamespace",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/access",
+    "Title": "Set who may use a namespace",
+    "Note": "Cluster administrators only. Replaces the namespace-limited access entries naming this namespace with one entry per person or group (helpdesk, operator or user). Cluster-wide entries are not affected.",
+    "Access": "user",
+    "Input": "KubernetesNamespaceAccess",
+    "Output": "KubernetesAccessResult",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyKubernetesManifests",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/apply",
+    "Title": "Apply Kubernetes manifests",
+    "Note": "YAML or JSON documents (List kinds are flattened, at most 200 objects and 1 MiB), or url: an https address on the public internet to read them from; namespace fills in objects without one. Where the cluster deploys from Git only, the YAML editor and URLs are refused (409) unless its code-only settings allow them. Each object needs deploy in its namespace (user role), and cluster-scoped objects, Roles, RoleBindings, quotas and limit ranges need a cluster administrator (403). The cluster's rules and the governance policies of the environment's groups are checked first (409). Applied with server-side apply as field manager wemanageit; dryRun applies with dryRun=All and changes nothing. Each change has its action (create, update, unchanged) and the object before and after as YAML, with Secret values hidden unless you may read them.",
+    "Access": "user",
+    "Input": "KubernetesApplyInput",
+    "Output": "KubernetesApplyResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesObject",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",
+    "Title": "Read a Kubernetes object",
+    "Note": "Any namespaced kind; apiVersion is required for kinds other than the common ones. The object without server-managed fields, as JSON and YAML, and the controller managing it. Secret values are hidden (hidden) unless you may read them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesObject",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteKubernetesObject",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",
+    "Title": "Delete a Kubernetes object",
+    "Note": "Needs deploy in the namespace (cluster administrators for Roles, RoleBindings, quotas and limit ranges). Objects a controller manages (Helm, Argo CD, Flux) are refused with 409 unless override=true.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createConfigMap",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps",
+    "Title": "Create a ConfigMap",
+    "Note": "name, data (keys of letters, digits, '-', '_' and '.'), labels and immutable. Needs deploy in the namespace. 409 when it exists or a policy refuses it.",
+    "Access": "user",
+    "Input": "KubernetesConfigInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readConfigMap",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",
+    "Title": "Read a ConfigMap",
+    "Note": "Values, binary keys, labels, immutability, manager, resourceVersion, YAML and the workloads using it (usedBy: env for all keys as variables, key for chosen keys, files for a volume).",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesConfigDetail",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeConfigMap",
+    "Method": "PATCH",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",
+    "Title": "Change a ConfigMap",
+    "Note": "set adds or replaces keys, remove deletes them, labels replaces the labels; resourceVersion detects changes made meanwhile (409). Immutable ConfigMaps are refused, and controller-managed ones unless override=true.",
+    "Access": "user",
+    "Input": "KubernetesConfigUpdate",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "useConfigMapOrSecretInWorkload",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach",
+    "Title": "Use a ConfigMap or Secret in a workload",
+    "Note": "kind is Deployment, StatefulSet, DaemonSet, CronJob or Job. Adds source (ConfigMap or Secret) name to the pod template as env (every key as a variable, with an optional prefix), keys (chosen keys as named variables) or files (a read-only volume at mountPath, optionally only some keys), in one container or all, which rolls the workload out. Refused (409) for controller-managed workloads unless override, and when a variable or mount path is already used.",
+    "Access": "user",
+    "Input": "KubernetesAttachInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createSecret",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/secrets",
+    "Title": "Create a Secret",
+    "Note": "Needs deploy in the namespace. type Opaque (data keys and values), kubernetes.io/basic-auth (username, password), kubernetes.io/ssh-auth (ssh-privatekey), kubernetes.io/dockerconfigjson (registry: server, username, password, email) or kubernetes.io/tls (tls: PEM certificate and key); labels and immutable. Values are base64-encoded for the cluster and never logged.",
+    "Access": "user",
+    "Input": "KubernetesConfigInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSecret",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",
+    "Title": "Read a Secret",
+    "Note": "Keys, type, labels, manager, resourceVersion and the workloads using it (env, key, files, pull). Values are included only when your role may read Secret values (cluster administrators, or users and operators when the cluster allows it); otherwise hidden is set and values are empty. Reads that return values are audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesConfigDetail",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSecret",
+    "Method": "PATCH",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",
+    "Title": "Change a Secret",
+    "Note": "Needs deploy in the namespace, not the right to read it: set adds or replaces keys, remove deletes them, other keys stay as they are. resourceVersion detects changes made meanwhile (409); immutable Secrets are refused, and controller-managed ones unless override=true.",
+    "Access": "user",
+    "Input": "KubernetesConfigUpdate",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIngressClasses",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/ingressclasses",
+    "Title": "List ingress classes",
+    "Note": "The cluster's IngressClasses with their controller, whether each is the default, and whether the cluster settings allow people below cluster administrator to use it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesIngressClass[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createService",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/services",
+    "Title": "Create a Service",
+    "Note": "Needs deploy in the namespace. type ClusterIP, NodePort, LoadBalancer (selector and 1-50 ports: name, port, targetPort as a number or container port name, protocol TCP, UDP or SCTP, nodePort 30000-32767) or ExternalName (externalName). The cluster may refuse load balancers and node ports below cluster administrator, and governance policies may refuse Service types (409).",
+    "Access": "user",
+    "Input": "KubernetesServiceInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServiceForm",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",
+    "Title": "Read a Service form",
+    "Note": "The Service in the shape the create and change forms take, and the controller managing it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesForm",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeService",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",
+    "Title": "Change a Service",
+    "Note": "As creating, for an existing Service; controller-managed Services need override=true.",
+    "Access": "user",
+    "Input": "KubernetesServiceInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createIngress",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses",
+    "Title": "Create an Ingress",
+    "Note": "Needs deploy in the namespace. class, routes (host, path, pathType Prefix, Exact or ImplementationSpecific, Service and port number or name), TLS (hosts and a TLS Secret), annotations and labels. Refused (409) when the cluster keeps Ingresses to administrators, does not allow the class (or the default class) in the namespace, or makes Ingress unavailable there.",
+    "Access": "user",
+    "Input": "KubernetesIngressInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readIngressForm",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",
+    "Title": "Read an Ingress form",
+    "Note": "The Ingress in the shape the create and change forms take, and the controller managing it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesForm",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeIngress",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",
+    "Title": "Change an Ingress",
+    "Note": "As creating, for an existing Ingress; controller-managed Ingresses need override=true.",
+    "Access": "user",
+    "Input": "KubernetesIngressInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listStorageClasses",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/storageclasses",
+    "Title": "List storage classes",
+    "Note": "Storage classes with provisioner, default, volume expansion, reclaim policy, binding mode, parameters, the access modes they support (from the cluster settings, a wemanageit.io/access-modes annotation or known provisioners; modesKnown is false for a guess), the cluster rules (enabled, maxSize, capacity) and the size every claim of the class requests. People below cluster administrator see only enabled classes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesStorageClass[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createVolumeClaim",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/claims",
+    "Title": "Create a volume claim",
+    "Note": "Needs deploy in the namespace. name, storageClass (the default when empty), size, accessModes and volumeMode (Filesystem or Block). Refused (409) for disabled classes, access modes the class does not support, sizes over the class maximum and claims past the class capacity times the overcommit limit.",
+    "Access": "user",
+    "Input": "KubernetesClaimInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "resizeVolumeClaim",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size",
+    "Title": "Resize a volume claim",
+    "Note": "Grows a claim to size. Refused (409) when the storage class does not allow volume expansion, for shrinking, over the class maximum or past its capacity.",
+    "Access": "user",
+    "Input": "KubernetesClaimSize",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "attachVolumeClaimToWorkload",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims",
+    "Title": "Attach a volume claim to a workload",
+    "Note": "Mounts claim at mountPath (optionally subPath and readOnly) in one container or all, adding the volume once; the workload rolls out. Mount paths in use are refused, as are controller-managed workloads unless override.",
+    "Access": "user",
+    "Input": "KubernetesMountInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "detachVolumeClaimFromWorkload",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}",
+    "Title": "Detach a volume claim from a workload",
+    "Note": "Removes the claim's volume and its mounts from the workload; the claim and its data stay. override=true for controller-managed workloads.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name",
+      "claim"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesApplications",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/applications",
+    "Title": "List Kubernetes applications",
+    "Note": "Deployments, StatefulSets and DaemonSets as applications, every namespace or one with namespace: stack (app.kubernetes.io/part-of), images, state and status words, ready and desired replicas, the Services selecting them, URLs from their Ingresses, the managing controller, and editable when made with the application form.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesApplication[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createKubernetesApplication",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications",
+    "Title": "Create a Kubernetes application",
+    "Note": "Needs deploy in the namespace. spec: name, kind (Deployment, StatefulSet or DaemonSet), image, replicas, stack, command and args, env (values or ConfigMap or Secret keys), envFrom (every key of a ConfigMap or Secret, with a prefix), ports, expose (ClusterIP, NodePort, LoadBalancer) as a Service, an Ingress (host, path, class, TLS), volumes (claim: a new claim of a size, class and access mode, one per replica for StatefulSets; existing claim; configmap; secret; scratch), resources, an HTTP health check, a pull Secret and labels. The objects are checked like any manifest; dryRun returns the changes without storing anything. 409 when a workload of that name exists.",
+    "Access": "user",
+    "Input": "KubernetesAppInput",
+    "Output": "KubernetesAppResult",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesApplication",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",
+    "Title": "Read a Kubernetes application",
+    "Note": "The application, its form (spec, when made with the form), its objects, the workload with pods and events, and its webhooks.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAppDetail",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeKubernetesApplication",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",
+    "Title": "Change a Kubernetes application",
+    "Note": "Applications made with the form only (409 otherwise; edit their YAML). The kind cannot change. Objects the new form no longer has are removed (removed), except volume claims, which keep their data (kept). dryRun previews.",
+    "Access": "user",
+    "Input": "KubernetesAppInput",
+    "Output": "KubernetesAppResult",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeKubernetesApplication",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",
+    "Title": "Remove a Kubernetes application",
+    "Note": "Deletes the application's objects and webhooks; volume claims only with claims=true. Controller-managed workloads need override=true.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAppRemoved",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createApplicationWebhook",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks",
+    "Title": "Create an application webhook",
+    "Note": "action restart (operate) or image (deploy; rolls the first container to the image a delivery names, a new tag of the same repository unless anyImage). The token is shown once; deliveries POST to /hooks/kubernetes/{id} with X-WMI-Token (or ?token=) and act with the creator's role, checked again each time. Deliveries are audited and at most one every 5 seconds.",
+    "Access": "user",
+    "Input": "KubernetesWebhookInput",
+    "Output": "KubernetesWebhookCreated",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteApplicationWebhook",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks/{hook}",
+    "Title": "Delete an application webhook",
+    "Note": "Needs operate in the namespace.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name",
+      "hook"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeKubernetesStack",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}",
+    "Title": "Remove a Kubernetes stack",
+    "Note": "Removes every application of the stack made with the form in the namespace; volume claims only with claims=true.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAppRemoved",
+    "Params": [
+      "id",
+      "ns",
+      "stack"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restartOrScaleWorkload",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}",
+    "Title": "Restart or scale a workload",
+    "Note": "Needs operate in the namespace. action restart rolls the pods out again; scale sets replicas (0-1000; not for DaemonSets).",
+    "Access": "user",
+    "Input": "KubernetesScale",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name",
+      "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listHelmReleases",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/helm/releases",
+    "Title": "List Helm releases",
+    "Note": "Every namespace, or one with namespace: each release's latest revision with status, chart, chart and app version and when it was deployed, read from Helm's release Secrets.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesHelmRelease[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readHelmRelease",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",
+    "Title": "Read a Helm release",
+    "Note": "The release with its revision history, notes, the objects in its manifest and the manifest. Values (and Secret values in the manifest) are shown only to people who may read Secret values; reads that show values are audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesHelmDetail",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listHelmRepositories",
+    "Method": "GET",
+    "Path": "/api/kubernetes/helm/repositories",
+    "Title": "List Helm repositories",
+    "Note": "Classic chart repositories (https) and OCI registries (oci://), with their username and whether a password is stored; passwords are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesHelmRepo[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addHelmRepository",
+    "Method": "POST",
+    "Path": "/api/kubernetes/helm/repositories",
+    "Title": "Add a Helm repository",
+    "Note": "name, url (https://… with an index.yaml, or oci://registry/path), username and password (sealed). Plain http only for loopback addresses.",
+    "Access": "admin",
+    "Input": "KubernetesHelmRepoInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeHelmRepository",
+    "Method": "PUT",
+    "Path": "/api/kubernetes/helm/repositories/{repo}",
+    "Title": "Change a Helm repository",
+    "Note": "An empty password keeps the stored one; version must be current (409). Clears the cached index.",
+    "Access": "admin",
+    "Input": "KubernetesHelmRepoInput",
+    "Output": "ID",
+    "Params": [
+      "repo"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeHelmRepository",
+    "Method": "DELETE",
+    "Path": "/api/kubernetes/helm/repositories/{repo}",
+    "Title": "Remove a Helm repository",
+    "Note": "Releases installed from it keep running; they can no longer be upgraded from it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "repo"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "searchHelmCharts",
+    "Method": "GET",
+    "Path": "/api/kubernetes/helm/charts",
+    "Title": "Search Helm charts",
+    "Note": "q matches chart names and descriptions in classic repositories (indexes are cached for ten minutes; repository limits one). Each chart at its newest version; problems name repositories that could not be read. OCI registries cannot be searched; name the chart.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesChartSearch",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listChartVersions",
+    "Method": "GET",
+    "Path": "/api/kubernetes/helm/repositories/{repo}/charts/{chart}",
+    "Title": "List chart versions",
+    "Note": "repo is an ID or name. Versions newest first, with app version, creation and deprecation (classic) or registry tags (OCI).",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesChartVersion[]",
+    "Params": [
+      "repo",
+      "chart"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readChartSDefaultValues",
+    "Method": "GET",
+    "Path": "/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",
+    "Title": "Read a chart's default values",
+    "Note": "version is required. The chart's values.yaml and README.md, from its archive.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesChartInfo",
+    "Params": [
+      "repo",
+      "chart"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewHelmRelease",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview",
+    "Title": "Preview a Helm release",
+    "Note": "Needs deploy in the namespace. Renders the chart (helm template) with the values and checks every object like a manifest (403, 409). source is a repository and chart with an optional version (the newest stable when empty), or git (a saved repository you may read, a folder and an optional pinned commit). Secret values in the manifest are hidden unless you may read them.",
+    "Access": "user",
+    "Input": "KubernetesReleaseInput",
+    "Output": "KubernetesReleaseResult",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "installHelmRelease",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases",
+    "Title": "Install a Helm release",
+    "Note": "As the preview, then helm upgrade --install with the chart archive (credentials never reach helm). The source and values (sealed) are recorded. 409 when the release exists.",
+    "Access": "user",
+    "Input": "KubernetesReleaseInput",
+    "Output": "KubernetesReleaseResult",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "upgradeHelmRelease",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",
+    "Title": "Upgrade a Helm release",
+    "Note": "As installing, for an existing release; reuseValues keeps the values recorded at its last deployment from WeManageIt.",
+    "Access": "user",
+    "Input": "KubernetesReleaseInput",
+    "Output": "KubernetesReleaseResult",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uninstallHelmRelease",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",
+    "Title": "Uninstall a Helm release",
+    "Note": "Needs deploy in the namespace. helm uninstall, and the recorded source is removed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkHelmReleaseAgainstItsSource",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift",
+    "Title": "Check a Helm release against its source",
+    "Note": "Releases WeManageIt installed only (404 otherwise). source lists objects whose rendering at the deployed version or commit differs from the deployed release; cluster lists objects changed in or missing from the cluster; newer is a newer chart version or commit for unpinned sources.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesDrift",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeHowHelmReleaseFollowsItsSource",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source",
+    "Title": "Change how a Helm release follows its source",
+    "Note": "follow upgrades to newer chart versions or commits; enforce re-applies the deployed version when the release drifts. Checked every 5 minutes and on webhook calls, acting with your role (you become the release's owner).",
+    "Access": "user",
+    "Input": "KubernetesSourceUpdate",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readHelmReleaseWebhook",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook",
+    "Title": "Read a Helm release webhook",
+    "Note": "Needs deploy in the namespace. The path and secret of the release's webhook: POST /hooks/kubernetes-helm/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 checks the release at once. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesReleaseHook",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listGitOpsDeployments",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/gitops",
+    "Title": "List GitOps deployments",
+    "Note": "deployments: manifests from Git folders synced into the cluster (in namespaces you may read), with their repository, folder, pin, default namespace, pruning, automatic sync and self-healing, owner, last commit, check, result, log and applied objects. releases: Helm releases WeManageIt installed, with their sources.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGitOps",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createGitOpsDeployment",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/gitops",
+    "Title": "Create a GitOps deployment",
+    "Note": "Needs deploy in namespace (where objects without a namespace go) and read on the Git repository. Every .yaml, .yml and .json manifest in the folder (Kustomize overlays are refused) is labelled wemanageit.io/gitops=\u003cid\u003e, checked like any manifest and applied at once; the result or problem is returned. auto syncs when the branch moves (checked every 5 minutes); heal re-applies at every check; prune deletes objects removed from Git that this deployment made. Syncs act with your role from now on.",
+    "Access": "user",
+    "Input": "KubernetesGitSyncInput",
+    "Output": "KubernetesGitSyncSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewGitOpsDeployment",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/gitops/preview",
+    "Title": "Preview a GitOps deployment",
+    "Note": "What a deployment would apply and prune, as a dry run, without saving it; sync names an existing deployment to compare with.",
+    "Access": "user",
+    "Input": "KubernetesGitSyncInput",
+    "Output": "KubernetesGitSyncResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeGitOpsDeployment",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/gitops/{sync}",
+    "Title": "Change a GitOps deployment",
+    "Note": "As creating; also needs deploy where it deployed before. Syncs at once.",
+    "Access": "user",
+    "Input": "KubernetesGitSyncInput",
+    "Output": "KubernetesGitSyncSaved",
+    "Params": [
+      "id",
+      "sync"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeGitOpsDeployment",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/gitops/{sync}",
+    "Title": "Remove a GitOps deployment",
+    "Note": "Stops syncing. With prune=true also deletes the objects it applied that still carry its label.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGitSyncRemoved",
+    "Params": [
+      "id",
+      "sync"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "syncGitOpsDeployment",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/gitops/{sync}/sync",
+    "Title": "Sync a GitOps deployment",
+    "Note": "Needs operate in its namespace. Applies the folder now, as the deployment's owner.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGitSyncResult",
+    "Params": [
+      "id",
+      "sync"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readGitOpsDeploymentWebhook",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/gitops/{sync}/hook",
+    "Title": "Read a GitOps deployment webhook",
+    "Note": "Needs deploy in its namespace. POST /hooks/kubernetes-git/{id} with X-WMI-Token, X-Gitlab-Token or a GitHub-style X-Hub-Signature-256 syncs it at once. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesReleaseHook",
+    "Params": [
+      "id",
+      "sync"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesNodeResources",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/resources",
+    "Title": "Read Kubernetes node resources",
+    "Note": "Nodes with readiness, cordoning, roles, conditions under pressure, taints, allocatable CPU, memory and pods, what running pods request and limit, and current usage from the Kubernetes Metrics API (metrics is metrics-server when it answered); namespaces (those you may read) with pods, requests and usage; and the cluster's Prometheus server, without its token.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesResources",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesCPUAndMemoryHistory",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/metrics",
+    "Title": "Read Kubernetes CPU and memory history",
+    "Note": "scope cluster (a cluster-wide role), node (name), namespace (name) or pod (name as namespace/pod); range 1h, 6h, 24h or 7d. CPU in cores and memory in bytes, up to 240 points, with the capacity they are measured against (allocatable, or a namespace quota). From Prometheus when the cluster has one (source prometheus), otherwise from WeManageIt's minute samples of the Metrics API, kept for 7 days (pods need Prometheus). problems explains missing data.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesMetricSeries",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "connectPrometheusToKubernetesCluster",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/prometheus",
+    "Title": "Connect Prometheus to a Kubernetes cluster",
+    "Note": "Cluster administrators only. url (http or https), an optional bearer token (sealed; empty keeps the stored one) and CA certificate. Checked with a query before saving (502 when it does not answer). An empty url removes it.",
+    "Access": "user",
+    "Input": "KubernetesPrometheusInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesWorkloads",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/workloads",
+    "Title": "List Kubernetes workloads",
+    "Note": "Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesWorkloads",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesServices",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/services",
+    "Title": "List Kubernetes Services",
+    "Note": "Every namespace, or one with namespace: type, cluster IP, ports, selector, external addresses (external IPs, load balancer, external name), the controller managing it and ready endpoints from EndpointSlices (null when they cannot be read).",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesService[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesIngresses",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/ingresses",
+    "Title": "List Kubernetes Ingresses",
+    "Note": "Every namespace, or one with namespace: class, hosts, routes (host, path, Service and port), TLS hosts and load balancer addresses.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesIngress[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesConfigMaps",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/configmaps",
+    "Title": "List Kubernetes ConfigMaps",
+    "Note": "Every namespace, or one with namespace: key names, total size, immutability and manager. Never values.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesConfig[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesSecrets",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/secrets",
+    "Title": "List Kubernetes Secrets",
+    "Note": "Every namespace, or one with namespace: type, key names, approximate decoded size, immutability and manager. Never values.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesConfig[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesVolumes",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/storage",
+    "Title": "List Kubernetes volumes",
+    "Note": "Persistent volume claims (every namespace, or one with namespace) with phase, requested and bound capacity, class, access modes, bound volume and the pods mounting them; and PersistentVolumes (with a namespace, those bound to it). volumesHidden is set when the connection cannot list PersistentVolumes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesStorage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readKubernetesNamespace",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}",
@@ -1384,7 +2495,7 @@
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}",
     "Title": "Read a Kubernetes workload",
-    "Note": "kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.",
+    "Note": "kind is Deployment, StatefulSet, DaemonSet, Job or CronJob. The workload with its rollout state, the pods its selector matches (a Job's pods; a CronJob's recent Jobs, newest first, in jobs, and their pods) and its 50 most recent events.",
     "Access": "user",
     "Input": "",
     "Output": "KubernetesWorkload",
@@ -1409,6 +2520,386 @@
       "id",
       "ns",
       "pod"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "askForPodConsole",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",
+    "Title": "Ask for a pod console",
+    "Note": "Needs exec in the namespace (operator role and above), container terminals enabled in the terminal settings and an environment that allows terminals; clusters connected through an agent are refused. container is required; shell is an absolute path (default bash, else sh); cols and rows size the terminal. Returns a single-use ticket, valid for one minute, for you on this cluster.",
+    "Access": "user",
+    "Input": "KubernetesExecInput",
+    "Output": "KubernetesExecTicket",
+    "Params": [
+      "id",
+      "ns",
+      "pod"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readThroughKubernetesAPIProxy",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Title": "Read through the Kubernetes API proxy",
+    "Note": "The Kubernetes API for kubectl and other clients, as you: path is the API path (api/v1/…, apis/…, version). Authenticate with a WeManageIt API key as a bearer token (the request protection header is not needed then). Needs a role in the cluster, role bindings kept in the cluster (409 otherwise) and a direct connection. Requests impersonate you (user wemanageit:\u003cusername\u003e, groups for your roles); your own Authorization and Impersonate-* headers are dropped. Creates, replacements and server-side apply pass the cluster's WeManageIt rules and governance policies (403); exec, attach and port forwarding follow the terminal settings. Writes are audited as kubernetes.proxy. Responses, including watches and upgrades, are the cluster's.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAPIObject",
+    "Params": [
+      "id",
+      "path..."
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "postThroughKubernetesAPIProxy",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Title": "Post through the Kubernetes API proxy",
+    "Note": "See GET; the same checks apply.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAPIObject",
+    "Params": [
+      "id",
+      "path..."
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "putThroughKubernetesAPIProxy",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Title": "Put through the Kubernetes API proxy",
+    "Note": "See GET; the same checks apply.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAPIObject",
+    "Params": [
+      "id",
+      "path..."
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "patchThroughKubernetesAPIProxy",
+    "Method": "PATCH",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Title": "Patch through the Kubernetes API proxy",
+    "Note": "See GET; the same checks apply.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAPIObject",
+    "Params": [
+      "id",
+      "path..."
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteThroughKubernetesAPIProxy",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Title": "Delete through the Kubernetes API proxy",
+    "Note": "See GET; the same checks apply.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAPIObject",
+    "Params": [
+      "id",
+      "path..."
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runKubectlCommand",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/kubectl",
+    "Title": "Run a kubectl command",
+    "Note": "command without the leading kubectl, split like a shell (quotes, backslashes); input is what -f - reads. Runs kubectl on Core through the API proxy as you, with the same requirements, for at most 2 minutes, keeping 1 MiB of output. Available: get, describe, logs, top, explain, api-resources, api-versions, version, cluster-info, auth, events, create, apply, delete, replace, patch, label, annotate, scale, rollout, set, expose, run, autoscale, cordon, uncordon, drain, taint, exec, wait, diff, certificate. Refused (400): other credentials or servers (--kubeconfig, --context, --server, --token, --as…), local files (-f other than -, -k, --from-file, -o …-file), interactive flags (-i, -t, --attach) and following (-w, --watch, logs -f). Audited as kubernetes.kubectl.",
+    "Access": "user",
+    "Input": "KubernetesKubectlInput",
+    "Output": "KubernetesKubectlResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readPodSecurityLevels",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/podsecurity",
+    "Title": "Read Pod Security levels",
+    "Note": "For each namespace you can read: its enforce, audit and warn levels (privileged, baseline, restricted or none), its running pods, how many of them the baseline and restricted levels would refuse, and why (up to 50 pods). default is the level namespaces WeManageIt creates get.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesPodSecurity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setPodSecurityLevels",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity",
+    "Title": "Set Pod Security levels",
+    "Note": "Needs manage in the namespace. Sets the pod-security.kubernetes.io labels (with -version latest); an empty level removes the label. Kubernetes keeps running pods; new ones must meet the enforce level.",
+    "Access": "user",
+    "Input": "KubernetesPodSecurityInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readGatekeeperSState",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/gatekeeper",
+    "Title": "Read Gatekeeper's state",
+    "Note": "Whether Gatekeeper's ConstraintTemplate API is served, its controller and audit deployments, the running and offered version, and whether WeManageIt installed it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGatekeeper",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "installOrUpgradeGatekeeper",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/gatekeeper",
+    "Title": "Install or upgrade Gatekeeper",
+    "Note": "Cluster administrators. Downloads the pinned Gatekeeper release manifest, refuses it unless its SHA-256 matches, and applies it with server-side apply, labelled as WeManageIt's. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGatekeeper",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeGatekeeper",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/gatekeeper",
+    "Title": "Remove Gatekeeper",
+    "Note": "Cluster administrators. Deletes the objects WeManageIt installed, which removes every constraint. 409 while policies use the gatekeeper engine, or when WeManageIt did not install it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGatekeeper",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdmissionPolicies",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/policies",
+    "Title": "List admission policies",
+    "Note": "Policy definitions with their state in the cluster (pending, applied, waiting, error, disabled), message, Gatekeeper violations and last application; the rule catalog; which engines the cluster offers; when policies were last reconciled.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesPolicies",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createAdmissionPolicy",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/policies",
+    "Title": "Create an admission policy",
+    "Note": "Cluster administrators. template is require-limits, allowed-registries (params.registries), no-latest, no-privileged, required-labels (params.labels) or custom (custom: YAML of ValidatingAdmissionPolicies and bindings, or Gatekeeper ConstraintTemplates and constraints). engine vap or gatekeeper (409 when the cluster lacks it); action deny, warn or audit; namespaces limits it (otherwise all but kube-system). dryRun returns {yaml} with the objects instead. Applied at once and kept in step by the background loop.",
+    "Access": "user",
+    "Input": "KubernetesPolicyInput",
+    "Output": "KubernetesPolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeAdmissionPolicy",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/policies/{policy}",
+    "Title": "Change an admission policy",
+    "Note": "As creating; the name stays. enabled false removes it from the cluster and keeps the definition.",
+    "Access": "user",
+    "Input": "KubernetesPolicyInput",
+    "Output": "KubernetesPolicy",
+    "Params": [
+      "id",
+      "policy"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteAdmissionPolicy",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/policies/{policy}",
+    "Title": "Delete an admission policy",
+    "Note": "Cluster administrators. Removes it from WeManageIt and the cluster.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "policy"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reconcileAdmissionPoliciesNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/policies/reconcile",
+    "Title": "Reconcile admission policies now",
+    "Note": "Cluster administrators. Applies every enabled policy, restores objects changed in the cluster (reported in the policy's message and audited as kubernetes.policy.restore), removes ones no policy wants and reads Gatekeeper violations. The background loop does the same at the check interval.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesPolicies",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readClusterSPlatformAndLifecycle",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/lifecycle",
+    "Title": "Read a cluster's platform and lifecycle",
+    "Note": "platform is detected from the nodes (Amazon EKS, Azure AKS, Google GKE, Talos, k3s, RKE2, OpenShift or Kubernetes) with an OS image and kubelet version. For clusters connected with cloud credentials (managed), the provider's view: state, control plane version, offered upgrades and node pools; problem explains a provider error.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesLifecycle",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "upgradeManagedCluster",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/lifecycle/upgrade",
+    "Title": "Upgrade a managed cluster",
+    "Note": "Cluster administrators, for clusters connected with cloud credentials (409 otherwise). Starts a control plane upgrade, or a node pool's when nodePool is set, at the provider (EKS UpdateClusterVersion and UpdateNodegroupVersion, AKS managed cluster and agent pool versions, GKE updateMaster and node pool update). Audited.",
+    "Access": "user",
+    "Input": "KubernetesUpgradeInput",
+    "Output": "KubernetesUpgradeStarted",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "cordonUncordonOrDrainNode",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/nodes/{node}/{action}",
+    "Title": "Cordon, uncordon or drain a node",
+    "Note": "Cluster administrators. action cordon or uncordon sets whether new pods are scheduled there ({ok}); drain cordons the node and evicts its pods through the Eviction API, so PodDisruptionBudgets are respected: evicted pods, blocked ones with the reason, and skipped DaemonSet and static pods.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesDrain",
+    "Params": [
+      "id",
+      "node",
+      "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "connectManagedCluster",
+    "Method": "POST",
+    "Path": "/api/kubernetes/cloud",
+    "Title": "Connect a managed cluster",
+    "Note": "auth.provider eks (region, accessKeyId, secretAccessKey), aks (tenantId, clientId, clientSecret of a service principal, subscriptionId, resourceGroup) or gke (project, location, serviceAccountJson); auth.cluster is its name at the provider. Core reads the API address and CA from the provider, stores the credentials sealed and signs in with short-lived tokens: a presigned STS request for EKS, an Entra ID token for AKS, a Google OAuth token for GKE. The connection is checked before it is kept (502 with the reason).",
+    "Access": "admin",
+    "Input": "KubernetesCloudImport",
+    "Output": "Environment",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSideroOmniConnection",
+    "Method": "GET",
+    "Path": "/api/kubernetes/omni",
+    "Title": "Read the Sidero Omni connection",
+    "Note": "Whether Omni is connected, its address, its machine classes, and the Talos clusters WeManageIt provisioned with their state (provisioning, ready, error) and the environment each became.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "KubernetesOmni",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "connectSideroOmni",
+    "Method": "PUT",
+    "Path": "/api/kubernetes/omni",
+    "Title": "Connect Sidero Omni",
+    "Note": "endpoint is Omni's https address; key a service account key (omnictl serviceaccount create). Checked by listing machine classes (502 when refused); the key is stored sealed. Audited.",
+    "Access": "admin",
+    "Input": "KubernetesOmniConnection",
+    "Output": "KubernetesOmni",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectSideroOmni",
+    "Method": "DELETE",
+    "Path": "/api/kubernetes/omni",
+    "Title": "Disconnect Sidero Omni",
+    "Note": "Forgets the address and key. Clusters stay in Omni.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "provisionTalosClusterWithOmni",
+    "Method": "POST",
+    "Path": "/api/kubernetes/omni/clusters",
+    "Title": "Provision a Talos cluster with Omni",
+    "Note": "Builds an Omni cluster template (Kubernetes and Talos versions, 1, 3 or 5 control plane machines and up to 200 workers from machine classes), validates and syncs it with omnictl. The background loop watches it; when Omni reports it ready, WeManageIt fetches a service account kubeconfig and connects it as a Kubernetes environment tagged talos and omni.",
+    "Access": "admin",
+    "Input": "KubernetesOmniClusterInput",
+    "Output": "KubernetesOmni",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkTalosClusterNow",
+    "Method": "POST",
+    "Path": "/api/kubernetes/omni/clusters/{cluster}/check",
+    "Title": "Check a Talos cluster now",
+    "Note": "Asks Omni for the cluster's state at once, and connects it when ready.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "KubernetesOmni",
+    "Params": [
+      "cluster"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteTalosCluster",
+    "Method": "DELETE",
+    "Path": "/api/kubernetes/omni/clusters/{cluster}",
+    "Title": "Delete a Talos cluster",
+    "Note": "Deletes the cluster template in Omni, which tears the cluster down and frees its machines, and removes its environment from WeManageIt. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "cluster"
     ],
     "Status": 200
   },

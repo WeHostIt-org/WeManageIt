@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { CloudFields, OmniPanel, type CloudAuth } from "../kubernetes/Cloud";
 import {
   Plus,
   Server,
@@ -51,9 +52,9 @@ export function EnvironmentForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [type, setType] = useState<"docker" | "kubernetes" | "kubeconfig">(
-      existing?.kind === "kubernetes" ? "kubernetes" : "docker",
-    ),
+  const [type, setType] = useState<
+      "docker" | "kubernetes" | "kubeconfig" | "cloud"
+    >(existing?.kind === "kubernetes" ? "kubernetes" : "docker"),
     [endpoint, setEndpoint] = useState(
       existing?.endpoint || "unix:///var/run/docker.sock",
     ),
@@ -63,7 +64,8 @@ export function EnvironmentForm({
     [auth, setAuth] = useState<"token" | "certificate">("token"),
     [kubeconfig, setKubeconfig] = useState(""),
     [contexts, setContexts] = useState<ContextInfo[] | null>(null),
-    [context, setContext] = useState("");
+    [context, setContext] = useState(""),
+    [cloud, setCloud] = useState<CloudAuth>({ provider: "eks" });
   const agent = endpoint.startsWith("agent://");
   const remote = type === "docker" && endpoint.startsWith("https:");
   const credentials = !existing?.hasTLS || replaceTLS;
@@ -92,7 +94,13 @@ export function EnvironmentForm({
     setBusy(true);
     setError("");
     try {
-      if (type === "kubeconfig") {
+      if (type === "cloud") {
+        await api("/kubernetes/cloud", "POST", {
+          name: f.get("name"),
+          tags,
+          auth: cloud,
+        });
+      } else if (type === "kubeconfig") {
         await api("/kubeconfig/import", "POST", {
           name: f.get("name"),
           kubeconfig,
@@ -178,6 +186,14 @@ export function EnvironmentForm({
               />
               Import kubeconfig
             </label>
+            <label>
+              <input
+                type="radio"
+                checked={type === "cloud"}
+                onChange={() => setType("cloud")}
+              />
+              Managed cluster (EKS, AKS, GKE)
+            </label>
           </fieldset>
         )}
         <Field
@@ -196,7 +212,9 @@ export function EnvironmentForm({
             maxLength={80}
           />
         </Field>
-        {type === "kubeconfig" ? (
+        {type === "cloud" ? (
+          <CloudFields auth={cloud} onChange={setCloud} />
+        ) : type === "kubeconfig" ? (
           <>
             <Field
               label="Kubeconfig"
@@ -596,6 +614,7 @@ export default function Environments({
           configuration.
         </Empty>
       )}
+      {admin && <OmniPanel onChanged={onRefresh} />}
       {edit && (
         <EnvironmentForm
           existing={edit === true ? undefined : edit}

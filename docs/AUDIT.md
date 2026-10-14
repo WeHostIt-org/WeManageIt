@@ -29,7 +29,7 @@ Before an API operation that can change something runs, an entry with outcome `s
 | `failed` | 5xx, with the error message |
 | `interrupted` | Core stopped before the response finished; set at the next start |
 
-Configuration changes made with `platform.AuditTx` (general settings, authentication settings, audit settings and destinations, and everything added since) write their entry in the same transaction as the change, with the values **before and after**. Values under secret-looking names (passwords, secrets, tokens, keys, credentials, certificates, cookies, recovery codes) and strings that look like WeManageIt keys or PEM blocks are replaced by `[redacted]` in every detail and body before they are stored or forwarded.
+Configuration changes made with `platform.AuditTx` (general settings, authentication settings, audit settings and destinations, and everything added since) write their entry in the same transaction as the change, with the values **before and after**. Values under secret-looking names (passwords, secrets, tokens, keys, credentials, certificates, cookies, recovery codes) and strings that look like WeManageIt keys or PEM blocks are replaced by `[redacted]` in every detail and body before they are stored or forwarded. Bodies whose keys are names people choose, so name-based redaction cannot catch the values, are not recorded at all: Kubernetes Secret forms and changes and manifest applies record which keys and objects changed instead.
 
 ### Refused requests
 

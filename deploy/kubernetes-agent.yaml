@@ -32,15 +32,34 @@ metadata:
   namespace: wemanageit
 automountServiceAccountToken: true
 ---
-# Read-only access to what WeManageIt shows today. Nothing can be changed.
+# Read-only access to what WeManageIt shows. Nothing can be changed, and
+# Secrets are left out: their lists would carry the values.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: wemanageit-agent-read
 rules:
   - apiGroups: [""]
-    resources: ["nodes", "namespaces", "pods"]
+    resources: ["nodes", "namespaces", "pods", "pods/log", "services", "configmaps", "persistentvolumeclaims", "persistentvolumes", "events", "resourcequotas", "limitranges"]
     verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "ingressclasses", "networkpolicies"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["storageclasses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["nodes", "pods"]
+    verbs: ["get", "list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
