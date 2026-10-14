@@ -43,6 +43,9 @@ type Module struct {
 	Jobs         *jobs.Module
 	// Alert raises (or, with raise false, resolves) a Swarm health alert.
 	Alert func(ctx context.Context, key, swarmID, name, level, title, message string, raise bool) error
+	// RegistryAuth returns the X-Registry-Auth header for an image pulled
+	// through a manager environment.
+	RegistryAuth func(ctx context.Context, environmentID, image string) (string, string, error)
 	// RegistryConfig returns registry credentials (a Docker config.json)
 	// for stack deployments through a manager environment.
 	RegistryConfig func(ctx context.Context, environmentID string) ([]byte, error)
@@ -88,6 +91,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/swarms/{id}/nodes/{node}", m.inspectNode)
 	mux.HandleFunc("PUT /api/swarms/{id}/nodes/{node}", m.updateNode)
 	mux.HandleFunc("DELETE /api/swarms/{id}/nodes/{node}", m.removeNode)
+	m.registerServices(mux)
 }
 
 // Manager is a manager node Core uses to reach a Swarm.
@@ -306,9 +310,31 @@ func (m *Module) Connect(ctx context.Context, id string) (*Conn, error) {
 			failures = append(failures, mgr.Name+" now belongs to a different Swarm ("+info.Cluster.ID+")")
 			continue
 		}
+		e.Security = m.restrictions(ctx, s)
+		e.Name = s.Name
 		return &Conn{Engine: e, Swarm: s, Manager: mgr, NodeID: info.NodeID, Failures: failures}, nil
 	}
 	return nil, &Unreachable{Failures: failures}
+}
+
+// restrictions combines the security restrictions of every manager server:
+// services can land on any node, so the strictest applies.
+func (m *Module) restrictions(ctx context.Context, s Swarm) environments.Security {
+	var out environments.Security
+	for _, mgr := range s.Managers {
+		env, _, err := m.Environments.Get(ctx, mgr.EnvironmentID)
+		if err != nil {
+			continue
+		}
+		r := env.Security
+		out.DenyBindMounts = out.DenyBindMounts || r.DenyBindMounts
+		out.DenyPrivileged = out.DenyPrivileged || r.DenyPrivileged
+		out.DenyHostNamespaces = out.DenyHostNamespaces || r.DenyHostNamespaces
+		out.DenyDevices = out.DenyDevices || r.DenyDevices
+		out.DenyCapabilities = out.DenyCapabilities || r.DenyCapabilities
+		out.DenyTerminals = out.DenyTerminals || r.DenyTerminals
+	}
+	return out
 }
 
 // Unreachable is returned when no manager of a Swarm answered.

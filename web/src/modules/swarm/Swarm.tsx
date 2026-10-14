@@ -19,6 +19,9 @@ import {
   Tabs,
 } from "../../components/workspace";
 import Nodes from "./Nodes";
+import ServiceEditor from "./ServiceEditor";
+import { ServicePage, ServicesTab, TasksTab, type Access } from "./Services";
+import type { ServiceInput } from "./serviceTypes";
 import {
   healthTone,
   healthWord,
@@ -37,6 +40,10 @@ export default function Swarm({
   user: User;
 }) {
   const admin = user.role === "admin";
+  const access: Access = {
+    admin,
+    operator: admin || user.role === "operator",
+  };
   const [swarms, setSwarms] = useState<SwarmRow[] | null>(null),
     [error, setError] = useState(""),
     [open, setOpen] = useState<string>(() => {
@@ -178,7 +185,7 @@ export default function Swarm({
         <SwarmWorkspace
           key={current.id}
           swarm={current}
-          admin={admin}
+          access={access}
           onBack={() => {
             choose("");
             void load();
@@ -208,15 +215,21 @@ export default function Swarm({
   );
 }
 
+// Sub is a page opened over the Swarm's tabs, which stay mounted beneath
+// so Back returns to them as they were.
+type Sub =
+  | { kind: "service"; name: string }
+  | { kind: "edit"; input?: ServiceInput; back?: Sub };
+
 function SwarmWorkspace({
   swarm,
-  admin,
+  access,
   onBack,
   onEdit,
   onChanged,
 }: {
   swarm: SwarmRow;
-  admin: boolean;
+  access: Access;
   onBack: () => void;
   onEdit: () => void;
   onChanged: () => void;
@@ -225,7 +238,11 @@ function SwarmWorkspace({
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false),
     [tab, setTab] = useState("overview"),
-    [join, setJoin] = useState(false);
+    [join, setJoin] = useState(false),
+    [sub, setSub] = useState<Sub | null>(null),
+    [notice, setNotice] = useState(""),
+    [generation, setGeneration] = useState(0);
+  const admin = access.admin;
   async function check() {
     setLoading(true);
     try {
@@ -246,229 +263,287 @@ function SwarmWorkspace({
   const tabs: { id: string; label: string; badge?: ReactNode }[] = [
     { id: "overview", label: "Overview" },
     { id: "nodes", label: "Nodes", badge: health?.nodes.total },
+    { id: "services", label: "Services", badge: health?.services },
+    { id: "tasks", label: "Tasks" },
   ];
+  const crumbs = [
+    { label: "Infrastructure" },
+    { label: "Docker Swarm", onClick: onBack },
+    { label: swarm.name, onClick: () => setSub(null) },
+  ];
+  const close = () => {
+    setSub(null);
+    setGeneration((g) => g + 1);
+    void check();
+  };
   return (
-    <div className="workspace-page">
-      <ResourceHeader
-        crumbs={[
-          { label: "Infrastructure" },
-          { label: "Docker Swarm", onClick: onBack },
-          { label: swarm.name },
-        ]}
-        title={swarm.name}
-        kind="Docker Swarm"
-        meta={
-          <>
-            <Status tone={healthTone[state]}>{healthWord[state]}</Status>
-            {health?.via && <> · through {health.via}</>}
-            {health ? (
-              <>
-                {" · "}
-                <Ago at={health.checkedAt} prefix="checked " />
-              </>
-            ) : (
-              loading && " · checking"
-            )}
-          </>
-        }
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={() => void check()}
-              disabled={loading}
-            >
-              <RefreshCw size={17} aria-hidden="true" />
-              Check now
-            </button>
-            {admin && (
-              <>
-                <button type="button" onClick={() => setJoin(true)}>
-                  <KeyRound size={17} aria-hidden="true" />
-                  Join commands
-                </button>
-                <button type="button" onClick={onEdit}>
-                  <Pencil size={17} aria-hidden="true" />
-                  Managers
-                </button>
-              </>
-            )}
-          </>
-        }
-      />
-      <ErrorBox error={error} />
-      {health && (
-        <MetricStrip
-          label="Swarm summary"
-          items={[
-            {
-              label: "Nodes ready",
-              value: `${health.nodes.ready} / ${health.nodes.total}`,
-              detail:
-                health.nodes.total === 0
-                  ? "Unknown"
-                  : [
-                      health.nodes.down && `${health.nodes.down} down`,
-                      health.nodes.drained && `${health.nodes.drained} drained`,
-                      health.nodes.paused && `${health.nodes.paused} paused`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "All available",
-            },
-            {
-              label: "Managers",
-              value:
-                health.nodes.managers > 0
-                  ? `${health.nodes.managersReachable} / ${health.nodes.managers}`
-                  : "Unknown",
-              detail:
-                health.nodes.managers === 0
-                  ? "Not read"
-                  : health.quorum
-                    ? "Quorum held"
-                    : "Quorum lost",
-            },
-            {
-              label: "Services",
-              value: health.nodes.total ? String(health.services) : "Unknown",
-              detail: health.servicesDegraded
-                ? `${health.servicesDegraded} below desired`
-                : "All at desired",
-            },
-            {
-              label: "Tasks running",
-              value: health.nodes.total
-                ? `${health.tasks.running} / ${health.tasks.desired}`
-                : "Unknown",
-              detail: health.tasks.completed
-                ? `${health.tasks.completed} completed`
-                : undefined,
-            },
-          ]}
+    <>
+      {sub?.kind === "service" && (
+        <ServicePage
+          key={sub.name}
+          swarm={swarm.id}
+          name={sub.name}
+          crumbs={[...crumbs, { label: "Services", onClick: close }]}
+          access={access}
+          notice={notice}
+          onBack={close}
+          onEdit={(d) => setSub({ kind: "edit", input: d.input, back: sub })}
         />
       )}
-      <Tabs
-        label={`${swarm.name} sections`}
-        tabs={tabs}
-        active={tab}
-        onChange={setTab}
-      >
-        {tab === "overview" && (
-          <div className="workspace-columns">
-            <div className="workspace-main">
-              <Panel
-                title="Health"
-                flush={!!health?.problems.length}
-                meta={health ? healthWord[health.state] : undefined}
+      {sub?.kind === "edit" && (
+        <ServiceEditor
+          swarm={swarm.id}
+          crumbs={[...crumbs, { label: "Services", onClick: close }]}
+          initial={sub.input}
+          onClose={() => setSub(sub.back ?? null)}
+          onSaved={(name, warnings) => {
+            setNotice(
+              warnings.length
+                ? "Saved. Docker warned: " + warnings.join(" ")
+                : "Saved. Docker is rolling the change out.",
+            );
+            setSub({ kind: "service", name });
+          }}
+        />
+      )}
+      <div className="workspace-page" hidden={!!sub}>
+        <ResourceHeader
+          crumbs={[
+            { label: "Infrastructure" },
+            { label: "Docker Swarm", onClick: onBack },
+            { label: swarm.name },
+          ]}
+          title={swarm.name}
+          kind="Docker Swarm"
+          meta={
+            <>
+              <Status tone={healthTone[state]}>{healthWord[state]}</Status>
+              {health?.via && <> · through {health.via}</>}
+              {health ? (
+                <>
+                  {" · "}
+                  <Ago at={health.checkedAt} prefix="checked " />
+                </>
+              ) : (
+                loading && " · checking"
+              )}
+            </>
+          }
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={() => void check()}
+                disabled={loading}
               >
-                {!health && !error && (
-                  <p className="panel-note">Reading the Swarm…</p>
-                )}
-                {health && health.problems.length === 0 && (
-                  <p className="panel-text">{health.summary}.</p>
-                )}
-                {health && health.problems.length > 0 && (
-                  <ul className="attention-list">
-                    {health.problems.map((p) => (
-                      <li key={p}>
-                        <AlertTriangle size={18} aria-hidden="true" />
-                        <div>
-                          <strong>{p}</strong>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Panel>
-              <Panel
-                title="Manager servers"
-                flush
-                meta={
-                  health
-                    ? `${reachable} of ${health.managers.length} reachable`
-                    : `${swarm.managers.length} configured`
-                }
-              >
-                <div
-                  className="table-scroll"
-                  tabIndex={0}
-                  aria-label="Manager servers"
-                >
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">Server</th>
-                        <th scope="col">Connection</th>
-                        <th scope="col">Raft</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(health?.managers ?? swarm.managers).map((m, i) => {
-                        const h = health?.managers[i];
-                        return (
-                          <tr key={m.environmentId}>
-                            <th scope="row">
-                              {m.name}
-                              <small className="row-detail">
-                                {i === 0 ? "Tried first" : `Fallback ${i}`}
-                              </small>
-                            </th>
-                            <td>
-                              {!h ? (
-                                <Status tone="unknown">Not checked</Status>
-                              ) : h.reachable ? (
-                                <Status tone="good">
-                                  {health?.via === m.name
-                                    ? "Connected"
-                                    : "Reachable"}
-                                </Status>
-                              ) : (
-                                <>
-                                  <Status tone="bad">Unreachable</Status>
-                                  <small className="row-detail">
-                                    {h.error}
-                                  </small>
-                                </>
-                              )}
-                            </td>
-                            <td>
-                              {h?.leader
-                                ? "Leader"
-                                : h?.reachable
-                                  ? "Follower"
-                                  : "—"}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </Panel>
-            </div>
-            <Panel title="Facts">
-              <Facts
-                items={[
-                  ["Swarm ID", <code key="id">{swarm.clusterId}</code>],
-                  ["Engine", health?.engineVersion || "Unknown"],
-                  ["Description", swarm.description],
-                  ["Connected by", swarm.createdBy],
-                  ["Connected", new Date(swarm.createdAt).toLocaleDateString()],
-                ]}
-              />
-            </Panel>
-          </div>
-        )}
-        {tab === "nodes" && (
-          <Nodes
-            swarm={swarm.id}
-            admin={admin}
-            onChanged={() => void check()}
+                <RefreshCw size={17} aria-hidden="true" />
+                Check now
+              </button>
+              {admin && (
+                <>
+                  <button type="button" onClick={() => setJoin(true)}>
+                    <KeyRound size={17} aria-hidden="true" />
+                    Join commands
+                  </button>
+                  <button type="button" onClick={onEdit}>
+                    <Pencil size={17} aria-hidden="true" />
+                    Managers
+                  </button>
+                </>
+              )}
+            </>
+          }
+        />
+        <ErrorBox error={error} />
+        {health && (
+          <MetricStrip
+            label="Swarm summary"
+            items={[
+              {
+                label: "Nodes ready",
+                value: `${health.nodes.ready} / ${health.nodes.total}`,
+                detail:
+                  health.nodes.total === 0
+                    ? "Unknown"
+                    : [
+                        health.nodes.down && `${health.nodes.down} down`,
+                        health.nodes.drained &&
+                          `${health.nodes.drained} drained`,
+                        health.nodes.paused && `${health.nodes.paused} paused`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "All available",
+              },
+              {
+                label: "Managers",
+                value:
+                  health.nodes.managers > 0
+                    ? `${health.nodes.managersReachable} / ${health.nodes.managers}`
+                    : "Unknown",
+                detail:
+                  health.nodes.managers === 0
+                    ? "Not read"
+                    : health.quorum
+                      ? "Quorum held"
+                      : "Quorum lost",
+              },
+              {
+                label: "Services",
+                value: health.nodes.total ? String(health.services) : "Unknown",
+                detail: health.servicesDegraded
+                  ? `${health.servicesDegraded} below desired`
+                  : "All at desired",
+              },
+              {
+                label: "Tasks running",
+                value: health.nodes.total
+                  ? `${health.tasks.running} / ${health.tasks.desired}`
+                  : "Unknown",
+                detail: health.tasks.completed
+                  ? `${health.tasks.completed} completed`
+                  : undefined,
+              },
+            ]}
           />
         )}
-      </Tabs>
-      {join && <JoinCommands swarm={swarm.id} onClose={() => setJoin(false)} />}
-    </div>
+        <Tabs
+          label={`${swarm.name} sections`}
+          tabs={tabs}
+          active={tab}
+          onChange={setTab}
+        >
+          {tab === "overview" && (
+            <div className="workspace-columns">
+              <div className="workspace-main">
+                <Panel
+                  title="Health"
+                  flush={!!health?.problems.length}
+                  meta={health ? healthWord[health.state] : undefined}
+                >
+                  {!health && !error && (
+                    <p className="panel-note">Reading the Swarm…</p>
+                  )}
+                  {health && health.problems.length === 0 && (
+                    <p className="panel-text">{health.summary}.</p>
+                  )}
+                  {health && health.problems.length > 0 && (
+                    <ul className="attention-list">
+                      {health.problems.map((p) => (
+                        <li key={p}>
+                          <AlertTriangle size={18} aria-hidden="true" />
+                          <div>
+                            <strong>{p}</strong>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Panel>
+                <Panel
+                  title="Manager servers"
+                  flush
+                  meta={
+                    health
+                      ? `${reachable} of ${health.managers.length} reachable`
+                      : `${swarm.managers.length} configured`
+                  }
+                >
+                  <div
+                    className="table-scroll"
+                    tabIndex={0}
+                    aria-label="Manager servers"
+                  >
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">Server</th>
+                          <th scope="col">Connection</th>
+                          <th scope="col">Raft</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(health?.managers ?? swarm.managers).map((m, i) => {
+                          const h = health?.managers[i];
+                          return (
+                            <tr key={m.environmentId}>
+                              <th scope="row">
+                                {m.name}
+                                <small className="row-detail">
+                                  {i === 0 ? "Tried first" : `Fallback ${i}`}
+                                </small>
+                              </th>
+                              <td>
+                                {!h ? (
+                                  <Status tone="unknown">Not checked</Status>
+                                ) : h.reachable ? (
+                                  <Status tone="good">
+                                    {health?.via === m.name
+                                      ? "Connected"
+                                      : "Reachable"}
+                                  </Status>
+                                ) : (
+                                  <>
+                                    <Status tone="bad">Unreachable</Status>
+                                    <small className="row-detail">
+                                      {h.error}
+                                    </small>
+                                  </>
+                                )}
+                              </td>
+                              <td>
+                                {h?.leader
+                                  ? "Leader"
+                                  : h?.reachable
+                                    ? "Follower"
+                                    : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </Panel>
+              </div>
+              <Panel title="Facts">
+                <Facts
+                  items={[
+                    ["Swarm ID", <code key="id">{swarm.clusterId}</code>],
+                    ["Engine", health?.engineVersion || "Unknown"],
+                    ["Description", swarm.description],
+                    ["Connected by", swarm.createdBy],
+                    [
+                      "Connected",
+                      new Date(swarm.createdAt).toLocaleDateString(),
+                    ],
+                  ]}
+                />
+              </Panel>
+            </div>
+          )}
+          {tab === "nodes" && (
+            <Nodes
+              swarm={swarm.id}
+              admin={admin}
+              onChanged={() => void check()}
+            />
+          )}
+          {tab === "services" && (
+            <ServicesTab
+              key={generation}
+              swarm={swarm.id}
+              access={access}
+              onOpen={(name) => setSub({ kind: "service", name })}
+              onCreate={() => setSub({ kind: "edit" })}
+            />
+          )}
+          {tab === "tasks" && <TasksTab key={generation} swarm={swarm.id} />}
+        </Tabs>
+        {join && (
+          <JoinCommands swarm={swarm.id} onClose={() => setJoin(false)} />
+        )}
+      </div>
+    </>
   );
 }
 

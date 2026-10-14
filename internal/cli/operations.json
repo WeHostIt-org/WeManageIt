@@ -1582,6 +1582,168 @@
     "Status": 200
   },
   {
+    "Name": "listSwarmServices",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/services",
+    "Title": "List Swarm services",
+    "Note": "Every service with its image, mode (replicated, global, replicated-job, global-job) and replicas, Docker's running, desired and completed task counts, published ports, labels, the stack it belongs to, update state, and whether it can be rolled back. stack=\u003cname\u003e keeps one stack's services.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmService[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createSwarmService",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/services",
+    "Title": "Create a Swarm service",
+    "Note": "name, image and mode with replicas; command, args, env, workdir, user, service and container labels; ports (target, published, protocol tcp/udp/sctp, mode ingress or host); networks with aliases; mounts (volume, bind, tmpfs or cluster); configs and secrets by name as files (target, uid, gid, octal mode); placement (constraints such as node.role==worker, spread preferences, maxReplicas per node); resources (cpuLimit and cpuReservation in CPUs, memoryLimit and memoryReservation in bytes, pidsLimit); restart, update and rollback policies (durations such as 10s). Registry credentials for the manager server apply to the image. Security restrictions of every manager server apply: bind mounts, the host network, added capabilities, sysctls and unconfined profiles can be refused (403).",
+    "Access": "admin",
+    "Input": "SwarmServiceInput",
+    "Output": "SwarmServiceSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readSwarmService",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/services/{service}",
+    "Title": "Read a Swarm service",
+    "Note": "The service row, its definition as the form reads it (input; environment values masked for people who are not administrators) and its tasks, current first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmServiceDetail",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSwarmService",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}/services/{service}",
+    "Title": "Change a Swarm service",
+    "Note": "The same fields as create, with the version read. Settings the form does not cover (health checks, DNS, extra hosts and others) are kept; masked environment values keep their current value. 409 when the service changed since it was read. Docker rolls the change out with the update policy.",
+    "Access": "admin",
+    "Input": "SwarmServiceInput",
+    "Output": "SwarmServiceSaved",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmService",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/services/{service}",
+    "Title": "Remove a Swarm service",
+    "Note": "Removes the service and its tasks.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "inspectSwarmService",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/services/{service}/inspect",
+    "Title": "Inspect a Swarm service",
+    "Note": "Docker's raw service object, with its previous definition; environment values are masked for people who are not administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DockerObject",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAndSearchServiceSLogs",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/services/{service}/logs",
+    "Title": "Read and search a service's logs",
+    "Note": "docker service logs across all its tasks, each line prefixed with its task (service.slot@node). The same options as container logs: tail 1–10000 lines (default 500), since, until, timestamps, stream, and q with regex, ignoreCase and invert. Uses the logs role from Settings. 409 for services whose log driver Docker cannot read back.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Logs",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "scaleSwarmService",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/services/{service}/scale",
+    "Title": "Scale a Swarm service",
+    "Note": "Sets a replicated service's replicas (0–1000). 409 for global services and jobs.",
+    "Access": "operator",
+    "Input": "SwarmScale",
+    "Output": "SwarmServiceSaved",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restartSwarmService",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/services/{service}/restart",
+    "Title": "Restart a Swarm service",
+    "Note": "Replaces every task with the same definition, as docker service update --force does, following the update policy.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "SwarmServiceSaved",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rollBackSwarmService",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/services/{service}/rollback",
+    "Title": "Roll back a Swarm service",
+    "Note": "Returns to the definition before the last update, following the rollback policy. 409 when there is none.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "SwarmServiceSaved",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSwarmTasks",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/tasks",
+    "Title": "List Swarm tasks",
+    "Note": "Tasks of every service (or service=\u003cname or ID\u003e) with their service, slot, node, desired and current state, message, error, container and exit code, and counts of current and desired states across them. state=\u003cstate\u003e keeps one current state; state=current keeps tasks not being shut down.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmTasks",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubeconfigContexts",
     "Method": "POST",
     "Path": "/api/kubeconfig/contexts",

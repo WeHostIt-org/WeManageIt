@@ -238,6 +238,67 @@ func (m *swarmManager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.schedule(id)
 			write(map[string]any{"Warnings": []string{}})
 		}
+	case parts[0] == "configs" || parts[0] == "secrets":
+		objects := s.configs
+		if parts[0] == "secrets" {
+			objects = s.secrets
+		}
+		switch {
+		case len(parts) == 1 && r.Method == "GET":
+			list := []any{}
+			for _, o := range objects {
+				out := map[string]any{"ID": o["ID"], "Version": o["Version"], "Spec": map[string]any{}, "CreatedAt": o["CreatedAt"]}
+				for k, v := range o["Spec"].(map[string]any) {
+					// Docker never returns secret data.
+					if k != "Data" || parts[0] == "configs" {
+						out["Spec"].(map[string]any)[k] = v
+					}
+				}
+				list = append(list, out)
+			}
+			write(list)
+		case len(parts) == 2 && parts[1] == "create":
+			var spec map[string]any
+			json.Unmarshal(body, &spec)
+			if findSwarmObject(objects, spec["Name"].(string), specName) != nil {
+				fail(409, "rpc error: code = AlreadyExists desc = "+parts[0]+" "+spec["Name"].(string)+" already exists")
+				return
+			}
+			id := s.id()
+			objects[id] = map[string]any{"ID": id, "Version": map[string]any{"Index": 1}, "Spec": spec, "CreatedAt": "2026-10-14T10:00:00Z"}
+			w.WriteHeader(201)
+			write(map[string]any{"ID": id})
+		default:
+			o := findSwarmObject(objects, parts[1], specName)
+			if o == nil {
+				fail(404, parts[0]+" "+parts[1]+" not found")
+				return
+			}
+			switch {
+			case r.Method == "GET":
+				write(o)
+			case r.Method == "DELETE":
+				for _, svc := range s.services {
+					cs := svc["Spec"].(map[string]any)["TaskTemplate"].(map[string]any)["ContainerSpec"].(map[string]any)
+					key := map[string]string{"configs": "Configs", "secrets": "Secrets"}[parts[0]]
+					refs, _ := cs[key].([]any)
+					for _, ref := range refs {
+						for _, v := range ref.(map[string]any) {
+							if v == o["ID"] {
+								fail(400, "rpc error: code = InvalidArgument desc = "+parts[0]+" '"+parts[1]+"' is in use by the following service: "+specName(svc))
+								return
+							}
+						}
+					}
+				}
+				delete(objects, o["ID"].(string))
+			case len(parts) == 3 && parts[2] == "update":
+				var spec map[string]any
+				json.Unmarshal(body, &spec)
+				o["Spec"].(map[string]any)["Labels"] = spec["Labels"]
+				o["Version"] = map[string]any{"Index": o["Version"].(map[string]any)["Index"].(int) + 1}
+			}
+		}
 	case path == "/tasks":
 		var filters map[string][]string
 		json.Unmarshal([]byte(q.Get("filters")), &filters)

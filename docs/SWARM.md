@@ -43,9 +43,53 @@ Administrators **Manage** a node:
 
 **Join commands** (administrators) shows the `docker swarm join` commands for a new worker and a new manager. The join tokens are secrets: anyone holding one can add a node. Every read is audited.
 
+## Services
+
+**Services** lists every service with its task state (running against desired, or "Update paused", "Updating", "Scaled to zero"), mode, image, published ports, the stack it belongs to and when it last changed. A filter searches names, images and stacks.
+
+A service's page shows a metric strip (tasks running, image and whether it is pinned by digest, placement, the update in progress), and tabs:
+
+- **Overview:** what it runs (image, command, working directory, user, environment, ports, networks, mounts, configs and secrets), placement and resources, and its restart, update and rollback policies. Environment values are masked for people who are not administrators.
+- **Tasks:** current tasks with their node, state, Docker's message or error and exit code, then the task history.
+- **Logs:** `docker service logs` across all tasks, each line prefixed with its task (`web.2@worker-1`), with the same tail, time range, stream, search (text or regular expression, case, inverted) and download as container logs. Reading logs follows the logs role in Settings. Services whose log driver Docker cannot read back say so.
+- **Definition:** Docker's raw service object.
+
+### Creating and changing services
+
+Administrators create services with **Create service** and change them with **Edit**. The editor's sections:
+
+| Section | Settings |
+|---|---|
+| General | Name, image, mode (replicated, global, replicated job, global job) and replicas or completions. The mode cannot change after creation. |
+| Command and environment | Entrypoint, arguments (quoted words stay together), working directory, user, environment values. |
+| Ports and networks | Published ports with protocol and mode (the routing mesh on every node, or only the task's node), and overlay networks with aliases. |
+| Storage | Volumes, cluster volumes, host paths and tmpfs, read-only or not. |
+| Placement | Constraints (`node.role==worker`, `node.labels.zone!=b`, all must match), spread preferences over a node attribute, and tasks per node. |
+| Resources | CPU and memory limits and reservations, and a process limit. Reservations cannot exceed limits. |
+| Restart and rollout | Restart condition, delay and attempts; update and rollback parallelism, order (stop-first or start-first), delay and failure action (pause, continue, or roll back for updates). |
+| Labels | Service labels and labels on every task's container. |
+
+Changing a service keeps everything the editor does not show (health checks, DNS, extra hosts, log drivers and others), and environment values left masked keep their current value. The change is made at the version that was read, so a service changed in the meantime is refused (409) instead of overwritten. Docker rolls the change out with the update policy. Registry credentials that apply to the manager server are sent with the image, so private images pull on every node.
+
+The security restrictions of every manager server apply to services, the strictest winning, since tasks can run on any node: bind mounts, the host network, added capabilities and sysctls, and unconfined seccomp or AppArmor profiles can be refused.
+
+### Operating services
+
+Operators and administrators:
+
+- **Scale** a replicated service to 0–1000 replicas. Global services and jobs cannot be scaled.
+- **Restart** replaces every task with the same definition (`docker service update --force`), following the update policy, to pick up a moved image tag or changed configs.
+- **Roll back** returns to the definition before the last update, following the rollback policy.
+
+Administrators **Remove** a service; its volumes, configs, secrets and networks stay.
+
+## Tasks
+
+**Tasks** shows every task in the Swarm, by default those not being shut down, with counts of running, failed or rejected, completed and shut-down tasks, and a filter by state. The metric strip on **Overview** sums running against desired tasks across services.
+
 ## Access
 
-Viewers and operators read Swarms, health and nodes. Connecting, changing and disconnecting Swarms, managing nodes and reading join tokens need an administrator. Docker Swarms are their own resource kind for permissions, with the `logs` and `inspect` specific permissions, and the **Infrastructure administration** right covers them. Every change is recorded in **Activity**.
+Viewers and operators read Swarms, health, nodes, services and tasks; operators also read service logs and scale, restart and roll back services. Connecting, changing and disconnecting Swarms, managing nodes, reading join tokens, and creating, changing and removing services need an administrator. Docker Swarms are their own resource kind for permissions, with the `logs` and `inspect` specific permissions, and the **Infrastructure administration** right covers them. Every change is recorded in **Activity**.
 
 ## API
 
@@ -55,7 +99,9 @@ Routes are under `/api/swarms`. See the [OpenAPI contract](openapi.json).
 - `GET /api/swarms/{id}/health` checks the Swarm now and records the result.
 - `GET /api/swarms/{id}/join` (administrators).
 - `GET /api/swarms/{id}/nodes`, `GET /api/swarms/{id}/nodes/{node}` (Docker's inspection), `PUT /api/swarms/{id}/nodes/{node}` with `availability`, `role` and `labels`, `DELETE /api/swarms/{id}/nodes/{node}` (`?force=1` for a node that is still up).
+- `GET /api/swarms/{id}/services` (`?stack=` for one stack), `POST /api/swarms/{id}/services`, `GET`, `PUT` and `DELETE /api/swarms/{id}/services/{service}`, `GET …/inspect` and `GET …/logs` (container log options), `POST …/scale` with `replicas`, `POST …/restart` and `POST …/rollback`.
+- `GET /api/swarms/{id}/tasks` (`?service=`, `?state=`, `state=current`).
 
 ## Testing
 
-`TestSwarmConnectionsHealthAndNodes` runs Core against fake manager engines sharing one Swarm: connection checks (workers, a manager of another Swarm, duplicates), failover to the second manager, degraded, quorum-loss and no-manager health with the alert levels and their resolution, node changes and removal, and audited join tokens. Live acceptance against real Swarms is tracked by `SWARM-LIVE` in the [feature checklist](FEATURE-CHECKLIST.md#live-acceptance).
+`TestSwarmConnectionsHealthAndNodes` runs Core against fake manager engines sharing one Swarm: connection checks (workers, a manager of another Swarm, duplicates), failover to the second manager, degraded, quorum-loss and no-manager health with the alert levels and their resolution, node changes and removal, and audited join tokens. `TestSwarmServicesAndTasks` checks validation, the service spec Docker receives (placement, resources, policies, ports, networks), masking, edits that keep unknown settings and masked values, stale versions, scaling, restarts, rollbacks, task counts, searched logs named after their tasks, and manager restrictions. Live acceptance against real Swarms is tracked by `SWARM-LIVE` in the [feature checklist](FEATURE-CHECKLIST.md#live-acceptance).

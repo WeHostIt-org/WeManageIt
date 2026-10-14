@@ -1125,6 +1125,111 @@ impl Client {
         self.call("DELETE", &crate::path("/api/swarms/{id}/nodes/{node}", &[("id", id), ("node", node)]), &[], None).await
     }
 
+    /// List Swarm services.
+    ///
+    /// Every service with its image, mode (replicated, global, replicated-job, global-job) and replicas, Docker's running, desired and completed task counts, published ports, labels, the stack it belongs to, update state, and whether it can be rolled back. stack=<name> keeps one stack's services.
+    ///
+    /// `GET /api/swarms/{id}/services` · requires any role.
+    pub async fn list_swarm_services(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/services", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Swarm service.
+    ///
+    /// name, image and mode with replicas; command, args, env, workdir, user, service and container labels; ports (target, published, protocol tcp/udp/sctp, mode ingress or host); networks with aliases; mounts (volume, bind, tmpfs or cluster); configs and secrets by name as files (target, uid, gid, octal mode); placement (constraints such as node.role==worker, spread preferences, maxReplicas per node); resources (cpuLimit and cpuReservation in CPUs, memoryLimit and memoryReservation in bytes, pidsLimit); restart, update and rollback policies (durations such as 10s). Registry credentials for the manager server apply to the image. Security restrictions of every manager server apply: bind mounts, the host network, added capabilities, sysctls and unconfined profiles can be refused (403).
+    ///
+    /// `POST /api/swarms/{id}/services` · requires administrator.
+    ///
+    /// Body schema: `SwarmServiceInput` in the OpenAPI contract.
+    pub async fn create_swarm_service<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/services", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Swarm service.
+    ///
+    /// The service row, its definition as the form reads it (input; environment values masked for people who are not administrators) and its tasks, current first.
+    ///
+    /// `GET /api/swarms/{id}/services/{service}` · requires any role.
+    pub async fn read_swarm_service(&self, id: &str, service: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/services/{service}", &[("id", id), ("service", service)]), query, None).await
+    }
+
+    /// Change a Swarm service.
+    ///
+    /// The same fields as create, with the version read. Settings the form does not cover (health checks, DNS, extra hosts and others) are kept; masked environment values keep their current value. 409 when the service changed since it was read. Docker rolls the change out with the update policy.
+    ///
+    /// `PUT /api/swarms/{id}/services/{service}` · requires administrator.
+    ///
+    /// Body schema: `SwarmServiceInput` in the OpenAPI contract.
+    pub async fn change_swarm_service<B: Serialize + ?Sized>(&self, id: &str, service: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/swarms/{id}/services/{service}", &[("id", id), ("service", service)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Swarm service.
+    ///
+    /// Removes the service and its tasks.
+    ///
+    /// `DELETE /api/swarms/{id}/services/{service}` · requires administrator.
+    pub async fn remove_swarm_service(&self, id: &str, service: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/swarms/{id}/services/{service}", &[("id", id), ("service", service)]), &[], None).await
+    }
+
+    /// Inspect a Swarm service.
+    ///
+    /// Docker's raw service object, with its previous definition; environment values are masked for people who are not administrators.
+    ///
+    /// `GET /api/swarms/{id}/services/{service}/inspect` · requires any role.
+    pub async fn inspect_swarm_service(&self, id: &str, service: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/services/{service}/inspect", &[("id", id), ("service", service)]), query, None).await
+    }
+
+    /// Read and search a service's logs.
+    ///
+    /// docker service logs across all its tasks, each line prefixed with its task (service.slot@node). The same options as container logs: tail 1–10000 lines (default 500), since, until, timestamps, stream, and q with regex, ignoreCase and invert. Uses the logs role from Settings. 409 for services whose log driver Docker cannot read back.
+    ///
+    /// `GET /api/swarms/{id}/services/{service}/logs` · requires any role.
+    pub async fn read_and_search_service_s_logs(&self, id: &str, service: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/services/{service}/logs", &[("id", id), ("service", service)]), query, None).await
+    }
+
+    /// Scale a Swarm service.
+    ///
+    /// Sets a replicated service's replicas (0–1000). 409 for global services and jobs.
+    ///
+    /// `POST /api/swarms/{id}/services/{service}/scale` · requires operator or administrator.
+    ///
+    /// Body schema: `SwarmScale` in the OpenAPI contract.
+    pub async fn scale_swarm_service<B: Serialize + ?Sized>(&self, id: &str, service: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/services/{service}/scale", &[("id", id), ("service", service)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restart a Swarm service.
+    ///
+    /// Replaces every task with the same definition, as docker service update --force does, following the update policy.
+    ///
+    /// `POST /api/swarms/{id}/services/{service}/restart` · requires operator or administrator.
+    pub async fn restart_swarm_service(&self, id: &str, service: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/services/{service}/restart", &[("id", id), ("service", service)]), &[], None).await
+    }
+
+    /// Roll back a Swarm service.
+    ///
+    /// Returns to the definition before the last update, following the rollback policy. 409 when there is none.
+    ///
+    /// `POST /api/swarms/{id}/services/{service}/rollback` · requires operator or administrator.
+    pub async fn roll_back_swarm_service(&self, id: &str, service: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/services/{service}/rollback", &[("id", id), ("service", service)]), &[], None).await
+    }
+
+    /// List Swarm tasks.
+    ///
+    /// Tasks of every service (or service=<name or ID>) with their service, slot, node, desired and current state, message, error, container and exit code, and counts of current and desired states across them. state=<state> keeps one current state; state=current keeps tasks not being shut down.
+    ///
+    /// `GET /api/swarms/{id}/tasks` · requires any role.
+    pub async fn list_swarm_tasks(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/tasks", &[("id", id)]), query, None).await
+    }
+
     /// List kubeconfig contexts.
     ///
     /// Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification).

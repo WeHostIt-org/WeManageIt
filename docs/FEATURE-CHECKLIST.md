@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 213 | 111 |
+| Infrastructure | 219 | 105 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **732** | **247** |
+| **Total** | **738** | **241** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -207,7 +207,13 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0064 — Configure one or more manager nodes used to manage each Swarm.
 - [x] WMI-0065 — View Swarm health.
 - [x] WMI-0066 — View/manage Swarm nodes.
+- [x] WMI-0067 — List Swarm services and inspect service configuration; create/update/remove is WMI-0421.
+- [x] WMI-0069 — View task counts and desired/running/completed state across Swarm services.
+- [x] WMI-0071 — View/search service logs.
 - [x] WMI-0082 — Alert when Swarm health becomes unhealthy/down.
+- [x] WMI-0421 — Create, update and remove Swarm services.
+- [x] WMI-0422 — Scale Swarm service replica counts.
+- [x] WMI-0430 — Manage Swarm service placement and resource configuration.
 
 #### Registries
 
@@ -1120,9 +1126,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Docker Swarm
 
-- [ ] WMI-0067 — List Swarm services and inspect service configuration; create/update/remove is WMI-0421.
-- [ ] WMI-0069 — View task counts and desired/running/completed state across Swarm services.
-- [ ] WMI-0071 — View/search service logs.
 - [ ] WMI-0073 — Deploy container deployments as Swarm services.
 - [ ] WMI-0074 — Deploy Compose-based stacks through `docker stack deploy`.
 - [ ] WMI-0075 — View services/tasks belonging to a Swarm stack.
@@ -1132,11 +1135,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0079 — Use optional template drivers.
 - [ ] WMI-0080 — Rotate immutable Swarm configs/secrets automatically while updating dependent services.
 - [ ] WMI-0081 — Attach Swarm configs/secrets to services.
-- [ ] WMI-0421 — Create, update and remove Swarm services.
-- [ ] WMI-0422 — Scale Swarm service replica counts.
 - [ ] WMI-0425 — Manage Swarm overlay networks.
 - [ ] WMI-0426 — Manage Swarm volumes.
-- [ ] WMI-0430 — Manage Swarm service placement and resource configuration.
 
 #### Kubernetes
 

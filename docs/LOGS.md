@@ -16,6 +16,8 @@ When the line count is reached, the viewer says older lines exist.
 
 **Compose stacks → Services → All logs** or a service's **Logs** merge the logs of the stack's containers in time order, like `docker compose logs`. Each line starts with its container name. The same options apply, plus a service filter. The newest lines across all containers are kept. Swarm service logs arrive with Swarm support.
 
+**Docker Swarm → a service → Logs** reads `docker service logs` across the service's tasks with the same options, each line prefixed with its task and node. See [Docker Swarm](SWARM.md#services).
+
 ## Inspection
 
 **Inspect** shows a container's full Docker inspection. Environment variable values are masked (`KEY=••••••`), since they often hold passwords and tokens. Administrators can **Reveal values**, which is recorded in Activity as `container.inspect.reveal`. Every inspection is audited.
