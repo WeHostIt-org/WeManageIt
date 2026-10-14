@@ -38,7 +38,7 @@ It names its resources as:
 
 | Kind | Covers |
 | --- | --- |
-| Servers | The server, its containers, images, networks, volumes, host details and terminals |
+| Servers | The server, its containers, images, networks, volumes, host details and terminals. On a Kubernetes cluster, read, execute and write give the helpdesk, operator and cluster administrator roles ([Kubernetes access](KUBERNETES.md#access-and-tenancy)) |
 | Compose stacks | The stack and its logs |
 | Builds, Git repositories, checkouts, Procedures, registries, backup policies | The resource and its runs |
 

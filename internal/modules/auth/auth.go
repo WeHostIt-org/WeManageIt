@@ -40,18 +40,22 @@ type Module struct {
 	Notify func(ctx context.Context, key, level, title, message string, details map[string]string) error
 	// Terminal finds an open terminal's server and owner, for terminal and
 	// attach permissions.
-	Terminal  func(id string) (environmentID, owner string, ok bool)
-	accessMu  sync.Mutex
-	accessAt  time.Time
-	accessVal AccessSettings
-	opsOnce   sync.Once
-	opsList   []Operation
-	jwks      keyCache
-	policyMu  sync.Mutex
-	policyAt  time.Time
-	policyVal SecurityPolicy
-	mu        sync.Mutex
-	attempts  map[string][]time.Time
+	Terminal func(id string) (environmentID, owner string, ok bool)
+	// ExtraLevel adds a level another module grants on one resource, such
+	// as read on a Kubernetes cluster for people given access to it there.
+	// It counts for requests and lists but not for ResourceLevel.
+	ExtraLevel func(ctx context.Context, userID, kind, id string) (level int, specific []string)
+	accessMu   sync.Mutex
+	accessAt   time.Time
+	accessVal  AccessSettings
+	opsOnce    sync.Once
+	opsList    []Operation
+	jwks       keyCache
+	policyMu   sync.Mutex
+	policyAt   time.Time
+	policyVal  SecurityPolicy
+	mu         sync.Mutex
+	attempts   map[string][]time.Time
 }
 type credentials struct {
 	Username   string `json:"username"`

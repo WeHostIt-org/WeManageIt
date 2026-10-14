@@ -36,6 +36,22 @@ type Workload struct {
 	Created   time.Time         `json:"created"`
 	// Problems are failing rollout conditions in the controller's words.
 	Problems []string `json:"problems"`
+	// State is healthy, progressing, failing or idle (scaled to zero, a
+	// suspended CronJob).
+	State string `json:"state,omitempty"`
+	// App is the application or stack (app.kubernetes.io labels).
+	App string `json:"app,omitempty"`
+	// Stack is app.kubernetes.io/part-of alone.
+	Stack string `json:"stack,omitempty"`
+	Owner string `json:"owner,omitempty"`
+	// Jobs and CronJobs.
+	Schedule    string     `json:"schedule,omitempty"`
+	Suspended   bool       `json:"suspended,omitempty"`
+	Active      int        `json:"active,omitempty"`
+	Succeeded   int        `json:"succeeded,omitempty"`
+	Failed      int        `json:"failed,omitempty"`
+	LastRun     *time.Time `json:"lastRun,omitempty"`
+	LastSuccess *time.Time `json:"lastSuccess,omitempty"`
 }
 
 type Service struct {
@@ -123,6 +139,8 @@ type Pod struct {
 	Conditions []Condition    `json:"conditions"`
 	Containers []PodContainer `json:"containers"`
 	Events     []Event        `json:"events"`
+	// Console reports whether the person may open consoles in the pod.
+	Console bool `json:"console"`
 }
 
 // WorkloadDetail is a workload with its pods and recent events.
@@ -130,6 +148,8 @@ type WorkloadDetail struct {
 	Workload Workload `json:"workload"`
 	Pods     []PodRow `json:"pods"`
 	Events   []Event  `json:"events"`
+	// Jobs are a CronJob's recent runs, newest first.
+	Jobs []Workload `json:"jobs"`
 }
 
 func (m *Module) cluster(w http.ResponseWriter, r *http.Request) (environments.Environment, *environments.TLSCredentials, string, bool) {
@@ -145,6 +165,13 @@ func (m *Module) cluster(w http.ResponseWriter, r *http.Request) (environments.E
 	ns := r.PathValue("ns")
 	if !dnsLabel.MatchString(ns) {
 		platform.Error(w, 400, "Invalid namespace")
+		return e, nil, "", false
+	}
+	verb := VerbRead
+	if strings.HasSuffix(r.URL.Path, "/logs") {
+		verb = VerbLogs
+	}
+	if _, ok := m.allow(w, r, e.ID, verb, ns); !ok {
 		return e, nil, "", false
 	}
 	return e, c, ns, true
@@ -173,7 +200,7 @@ func manager(m meta) string {
 		return "Argo CD"
 	case m.Labels["kustomize.toolkit.fluxcd.io/name"] != "" || m.Labels["helm.toolkit.fluxcd.io/name"] != "":
 		return "Flux"
-	case m.Labels["app.kubernetes.io/managed-by"] != "":
+	case m.Labels["app.kubernetes.io/managed-by"] != "" && m.Labels["app.kubernetes.io/managed-by"] != managedValue:
 		return m.Labels["app.kubernetes.io/managed-by"]
 	}
 	return ""
@@ -210,7 +237,7 @@ type apiWorkload struct {
 
 func toWorkload(kind string, a apiWorkload) Workload {
 	w := Workload{Kind: kind, Name: a.Metadata.Name, Namespace: a.Metadata.Namespace, Selector: a.Spec.Selector.MatchLabels,
-		Manager: manager(a.Metadata), Created: a.Metadata.CreationTimestamp, Images: []string{}, Problems: []string{}}
+		Manager: manager(a.Metadata), Created: a.Metadata.CreationTimestamp, Images: []string{}, Problems: []string{}, App: appOf(a.Metadata), Stack: a.Metadata.Labels[partOfLabel]}
 	if w.Selector == nil {
 		w.Selector = map[string]string{}
 	}
@@ -236,6 +263,7 @@ func toWorkload(kind string, a apiWorkload) Workload {
 			w.Problems = append(w.Problems, strings.TrimSpace(c.Reason+": "+c.Message))
 		}
 	}
+	w.State = state(w)
 	return w
 }
 
@@ -499,33 +527,72 @@ func (m *Module) workload(w http.ResponseWriter, r *http.Request) {
 			path = k.path
 		}
 	}
+	if kind == "Job" || kind == "CronJob" {
+		path = strings.ToLower(kind) + "s"
+	}
 	if path == "" || !dnsName.MatchString(name) {
 		platform.Error(w, 400, "Unknown workload")
 		return
 	}
-	var a apiWorkload
-	if _, err := m.get(r.Context(), e, c, "/apis/apps/v1/namespaces/"+ns+"/"+path+"/"+name, &a); err != nil {
-		platform.Error(w, 502, err.Error())
-		return
-	}
-	out := WorkloadDetail{Workload: toWorkload(kind, a), Pods: []PodRow{}}
-	var pods struct {
-		Items []apiPod `json:"items"`
-	}
-	if len(out.Workload.Selector) > 0 {
-		selector := []string{}
-		for k, v := range out.Workload.Selector {
-			selector = append(selector, k+"="+v)
-		}
-		sort.Strings(selector)
-		if _, err := m.get(r.Context(), e, c, "/api/v1/namespaces/"+ns+"/pods?labelSelector="+url.QueryEscape(strings.Join(selector, ",")), &pods); err != nil {
+	out := WorkloadDetail{Pods: []PodRow{}, Jobs: []Workload{}}
+	selectors := []map[string]string{}
+	switch kind {
+	case "Job":
+		var j apiJob
+		if _, err := m.get(r.Context(), e, c, "/apis/batch/v1/namespaces/"+ns+"/jobs/"+name, &j); err != nil {
 			platform.Error(w, 502, err.Error())
 			return
 		}
+		out.Workload = fromJob(j)
+		out.Workload.State = state(out.Workload)
+		selectors = append(selectors, map[string]string{"job-name": name})
+	case "CronJob":
+		var cj apiCronJob
+		if _, err := m.get(r.Context(), e, c, "/apis/batch/v1/namespaces/"+ns+"/cronjobs/"+name, &cj); err != nil {
+			platform.Error(w, 502, err.Error())
+			return
+		}
+		out.Workload = fromCronJob(cj)
+		out.Workload.State = state(out.Workload)
+		// Its recent Jobs, newest first, and their pods.
+		var jobs struct {
+			Items []apiJob `json:"items"`
+		}
+		if _, err := m.get(r.Context(), e, c, "/apis/batch/v1/namespaces/"+ns+"/jobs", &jobs); err == nil {
+			for _, j := range jobs.Items {
+				if jw := fromJob(j); jw.Owner == "CronJob/"+name {
+					jw.State = state(jw)
+					out.Jobs = append(out.Jobs, jw)
+				}
+			}
+		}
+		sort.Slice(out.Jobs, func(i, j int) bool { return out.Jobs[i].Created.After(out.Jobs[j].Created) })
+		for _, j := range out.Jobs {
+			selectors = append(selectors, map[string]string{"job-name": j.Name})
+		}
+	default:
+		var a apiWorkload
+		if _, err := m.get(r.Context(), e, c, "/apis/apps/v1/namespaces/"+ns+"/"+path+"/"+name, &a); err != nil {
+			platform.Error(w, 502, err.Error())
+			return
+		}
+		out.Workload = toWorkload(kind, a)
+		if len(out.Workload.Selector) > 0 {
+			selectors = append(selectors, out.Workload.Selector)
+		}
 	}
-	for _, p := range pods.Items {
-		if matches(p.Metadata.Labels, out.Workload.Selector) {
-			out.Pods = append(out.Pods, toRow(p))
+	for _, sel := range selectors {
+		var pods struct {
+			Items []apiPod `json:"items"`
+		}
+		if _, err := m.get(r.Context(), e, c, "/api/v1/namespaces/"+ns+"/pods?labelSelector="+labelSelector(sel), &pods); err != nil {
+			platform.Error(w, 502, err.Error())
+			return
+		}
+		for _, p := range pods.Items {
+			if matches(p.Metadata.Labels, sel) {
+				out.Pods = append(out.Pods, toRow(p))
+			}
 		}
 	}
 	sort.Slice(out.Pods, func(i, j int) bool { return out.Pods[i].Name < out.Pods[j].Name })
@@ -576,6 +643,7 @@ func (m *Module) pod(w http.ResponseWriter, r *http.Request) {
 		add(ct.Name, ct.Image, ct.Resources.Requests, ct.Resources.Limits, false)
 	}
 	out.Events = m.events(r.Context(), e, c, ns, "Pod", name)
+	out.Console = m.AccessFor(r.Context(), platform.CurrentUser(r), e.ID).Can(VerbExec, ns) && m.containerTerminals(r.Context()) && e.Security.CheckTerminal(e.Name) == nil && !strings.HasPrefix(e.Endpoint, "agent://")
 	platform.JSON(w, 200, out)
 }
 

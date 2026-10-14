@@ -87,7 +87,9 @@ func (m *Module) Inner(next http.Handler) http.Handler {
 			}
 			details["query"] = query
 		}
-		if body, ok := captureBody(r); ok {
+		if unrecorded[r.Method+" "+template] {
+			details["body"] = "(not recorded: may carry secret values)"
+		} else if body, ok := captureBody(r); ok {
 			details["body"] = body
 		}
 		// A request raised by a permission or right says which one, and
@@ -161,6 +163,16 @@ func templateMatch(template, path string) bool {
 		}
 	}
 	return true
+}
+
+// unrecorded are operations whose bodies carry values that must not be
+// stored even redacted, because their keys are the person's own names:
+// Kubernetes Secret data and manifests that may contain Secrets. Their
+// handlers record what changed without the values.
+var unrecorded = map[string]bool{
+	"POST /api/environments/{id}/kubernetes/apply":                           true,
+	"POST /api/environments/{id}/kubernetes/namespaces/{ns}/secrets":         true,
+	"PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}": true,
 }
 
 // captureBody reads a JSON body of up to 64 KiB for the record and puts it

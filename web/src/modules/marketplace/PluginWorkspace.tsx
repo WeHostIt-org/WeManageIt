@@ -1,11 +1,10 @@
 // An installed plugin's page under Integrations. Core draws everything from
 // the plugin's manifest: the setup panel, tabs, tables, facts and forms. The
 // data comes from the plugin's sandboxed handlers.
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Copy,
   Download,
-  MoreHorizontal,
   Plug,
   RefreshCw,
   Search,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Modal } from "../../components/ui";
+import RowMenu from "../../components/RowMenu";
 import {
   Ago,
   Facts,
@@ -567,8 +567,11 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
                         {available.length > 0 && (
                           <RowMenu
                             label={label(r)}
-                            actions={available}
-                            onPick={(a) => start(a, r)}
+                            actions={available.map((a) => ({
+                              label: a.label,
+                              danger: a.danger,
+                              onSelect: () => start(a, r),
+                            }))}
                           />
                         )}
                       </td>
@@ -600,111 +603,6 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
         />
       )}
     </Panel>
-  );
-}
-
-function RowMenu({
-  label,
-  actions,
-  onPick,
-}: {
-  label: string;
-  actions: Action[];
-  onPick: (a: Action) => void;
-}) {
-  const [menu, setMenu] = useState<{
-    top: number;
-    right: number;
-    up: boolean;
-  } | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  function place(button: HTMLButtonElement) {
-    const r = button.getBoundingClientRect();
-    const up = r.bottom > window.innerHeight * 0.6;
-    setMenu({
-      top: up ? r.top - 6 : r.bottom + 6,
-      right: window.innerWidth - r.right,
-      up,
-    });
-  }
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setMenu(null);
-    };
-    const away = () => setMenu(null);
-    document.addEventListener("pointerdown", close);
-    window.addEventListener("scroll", away, true);
-    window.addEventListener("resize", away);
-    ref.current
-      ?.querySelector<HTMLButtonElement>(".action-menu-list button")
-      ?.focus({ preventScroll: true });
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      window.removeEventListener("scroll", away, true);
-      window.removeEventListener("resize", away);
-    };
-  }, [menu !== null]);
-  return (
-    <div className="action-menu" ref={ref}>
-      <button
-        type="button"
-        className="icon-button"
-        aria-label={`Actions for ${label}`}
-        aria-haspopup="true"
-        aria-expanded={menu !== null}
-        onClick={(e) => (menu ? setMenu(null) : place(e.currentTarget))}
-      >
-        <MoreHorizontal size={16} aria-hidden="true" />
-      </button>
-      {menu && (
-        <ul
-          className="action-menu-list"
-          style={{
-            right: menu.right,
-            ...(menu.up
-              ? { bottom: window.innerHeight - menu.top }
-              : { top: menu.top }),
-          }}
-          onKeyDown={(e) => {
-            const items = Array.from(
-              e.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
-            );
-            const i = items.indexOf(
-              document.activeElement as HTMLButtonElement,
-            );
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              items[
-                (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
-                  items.length
-              ]?.focus();
-            }
-            if (e.key === "Escape") {
-              setMenu(null);
-              ref.current
-                ?.querySelector<HTMLButtonElement>("button[aria-haspopup]")
-                ?.focus();
-            }
-          }}
-        >
-          {actions.map((a) => (
-            <li key={a.label}>
-              <button
-                type="button"
-                className={a.danger ? "destructive" : ""}
-                onClick={() => {
-                  setMenu(null);
-                  onPick(a);
-                }}
-              >
-                {a.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }
 

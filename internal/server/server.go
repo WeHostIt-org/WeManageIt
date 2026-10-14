@@ -165,7 +165,13 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	kubernetesModule.Agent = agentModule.Kubernetes
+	kubernetesModule.Principals, kubernetesModule.IAMLevel = a.Principals, a.ResourceLevel
+	kubernetesModule.Vault, kubernetesModule.HelmBin, kubernetesModule.Secure = vault, os.Getenv("HELM_BIN"), secure
+	kubernetesModule.KubectlBin, kubernetesModule.OmnictlBin = os.Getenv("KUBECTL_BIN"), os.Getenv("OMNICTL_BIN")
+	env.CloudToken = kubernetesModule.CloudToken
+	a.ExtraLevel = kubernetesModule.ExtraLevel
 	kubernetesModule.Register(private)
+	kubernetesModule.RegisterPublic(public)
 	env.KubernetesHealth = kubernetesModule.Health
 	env.Register(private)
 	registryModule, err := registries.New(migrationCtx, db, vault)
@@ -280,14 +286,64 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return out, nil
 	}
 	fleetModule.Register(private)
+	kubernetesModule.Policy = func(ctx context.Context, id string, objects []map[string]any) ([]string, error) {
+		manifests := make([]fleets.Manifest, 0, len(objects))
+		for _, o := range objects {
+			meta, _ := o["metadata"].(map[string]any)
+			name, _ := meta["name"].(string)
+			ns, _ := meta["namespace"].(string)
+			kind, _ := o["kind"].(string)
+			manifests = append(manifests, fleets.Manifest{Kind: kind, Name: name, Namespace: ns, Object: o})
+		}
+		findings, err := fleetModule.CheckManifests(ctx, id, manifests)
+		out := []string{}
+		for _, f := range findings {
+			out = append(out, strings.TrimPrefix(f.Resource+": "+f.Message, ": "))
+		}
+		return out, err
+	}
 	registryModule.Groups = fleetModule.GroupsOf
 	stackModule.Policy = fleetModule.ComposePolicy
 	fleetModule.Start(context.Background())
+	kubernetesModule.GitID = func(ctx context.Context, repository string) (string, error) {
+		if r, err := gitModule.Repository(ctx, repository); err == nil {
+			return r.ID, nil
+		}
+		byName, err := gitModule.RepositoriesByName(ctx)
+		if err != nil {
+			return "", err
+		}
+		if r, ok := byName[repository]; ok {
+			return r.ID, nil
+		}
+		return "", errors.New("Git repository not found")
+	}
+	kubernetesModule.GitFiles = func(ctx context.Context, repository, commit, dir string) (string, map[string][]byte, error) {
+		id, err := kubernetesModule.GitID(ctx, repository)
+		if err != nil {
+			return "", nil, err
+		}
+		r, c, err := gitModule.Credentials(ctx, id)
+		if err != nil {
+			return "", nil, err
+		}
+		return gitmodule.Files(ctx, r, c, commit, dir)
+	}
+	kubernetesModule.GitHead = func(ctx context.Context, repository string) (string, error) {
+		id, err := kubernetesModule.GitID(ctx, repository)
+		if err != nil {
+			return "", err
+		}
+		_, sha, err := gitModule.Head(ctx, id)
+		return sha, err
+	}
+	kubernetesModule.Start(context.Background())
 	templateModule, err := templates.New(migrationCtx, db, vault, queue, stackModule, fleetModule)
 	if err != nil {
 		return nil, err
 	}
 	templateModule.Apply = kubernetesModule.Apply
+	templateModule.KubeGate = kubernetesModule.TemplateGate
 	templateModule.Delete = kubernetesModule.Delete
 	templateModule.Register(private)
 	automationModule, err := automation.New(migrationCtx, db, queue, gitModule, syncModule)
@@ -1031,7 +1087,10 @@ func Security(next http.Handler) http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
-			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" {
+			// kubectl cannot send the header; with an API key in the
+			// Authorization header, other sites cannot forge its requests.
+			kubectl := strings.Contains(r.URL.Path, "/kubernetes/proxy/") && strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" && !kubectl {
 				if r.Header.Get("X-WMI-Request") != "1" {
 					platform.Error(w, 403, "Missing request protection header")
 					return
