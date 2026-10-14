@@ -39,7 +39,7 @@ export type AgentInput = { name: string; tags?: string[]; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "pangolin_health" | "identity"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "pangolin_health" | "identity" | "swarm_health"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type Alerter = { allow: ({ id: string; kind: string; name: string; })[] | null; block: ({ id: string; kind: string; name: string; })[] | null; configured: string[] | null; destination: { chatId: string; from: string; headers: Record<string, string> | null; host: string; password: string; port: number; secret: string; security: string; targets: string; to: string[] | null; token: string; url: string; username: string; }; enabled: boolean; id: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError: string; lastSent: string | null; minLevel: "info" | "warning" | "critical"; name: string; sendResolved: boolean; types: string[] | null; version: number; };
 export type AlerterInput = { allow?: ({ id?: string; kind?: string; name?: string; })[] | null; block?: ({ id?: string; kind?: string; name?: string; })[] | null; configured?: string[] | null; destination: { chatId?: string; from?: string; headers?: Record<string, string> | null; host?: string; password?: string; port?: number; secret?: string; security?: string; targets?: string; to?: string[] | null; token?: string; url?: string; username?: string; }; enabled?: boolean; id?: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError?: string; lastSent?: string | null; minLevel?: "info" | "warning" | "critical"; name: string; sendResolved?: boolean; types?: string[] | null; version?: number; };
@@ -604,6 +604,37 @@ export type StepUpOptions = { challenge: string; options: Record<string, unknown
 export type StepUpResult = { assurance: string; method: string; proof: string; };
 export type Summary = { alerts: { critical: number; open: number; }; automation: { failing: number; total: number; waiting: number; } | null; backups: { attention: number; failing: number; policies: number; } | null; certificates: { expiring: number; } | null; environments: { docker: number; kubernetes: number; total: number; }; executions: { failed: number; queued: number; running: number; succeeded: number; } | null; generatedAt: string; imageUpdates: { containers: number; images: number; }; schedules: { enabled: number; failed: number; } | null; servers: { asleep: number; offline: number; online: number; revoked: number; total: number; }; };
 export type SuperAdminInput = { superAdmin?: boolean; };
+export type Swarm = { checkedAt: string | null; clusterId: string; createdAt: string; createdBy: string; description: string; health: string; healthSummary: string; id: string; managers: ({ environmentId: string; name: string; })[] | null; name: string; version: number; };
+export type SwarmConfig = { base: string; binary: boolean; createdAt: string; data: string | null; driver: string; id: string; labels: Record<string, string> | null; name: string; stack: string; templating: string; updatedAt: string; usedBy: string[] | null; version: number; };
+export type SwarmConfigInput = { data?: string; driver?: string; driverOptions?: Record<string, string> | null; labels?: Record<string, string> | null; name: string; templating?: string; };
+export type SwarmConverted = { id: string; input: { args: string[] | null; command: string[] | null; configs: ({ gid: string; mode: string; name: string; target: string; uid: string; })[] | null; containerLabels: Record<string, string> | null; env: string[] | null; image: string; labels: Record<string, string> | null; mode: string; mounts: ({ readOnly: boolean; source: string; target: string; type: string; })[] | null; name: string; networks: ({ aliases: string[] | null; target: string; })[] | null; placement: { constraints: string[] | null; maxReplicas: number; preferences: string[] | null; }; ports: ({ mode: string; protocol: string; published: number; target: number; })[] | null; replicas: number | null; resources: { cpuLimit: number; cpuReservation: number; memoryLimit: number; memoryReservation: number; pidsLimit: number; }; restart: { condition: string; delay: string; maxAttempts: number; window: string; }; rollback: { delay: string; failureAction: string; monitor: string; order: string; parallelism: number; }; secrets: ({ gid: string; mode: string; name: string; target: string; uid: string; })[] | null; update: { delay: string; failureAction: string; monitor: string; order: string; parallelism: number; }; user: string; version: number; workdir: string; }; skipped: string[] | null; warnings: string[] | null; };
+export type SwarmFromContainer = { container?: string; deployment?: { args?: string[] | null; bindings?: Record<string, string> | null; build?: string; command?: string[] | null; env?: string[] | null; image?: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name?: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; start?: boolean; } | null; environmentId?: string; name?: string; networks?: ({ aliases?: string[] | null; target?: string; })[] | null; preview?: boolean; replicas?: number | null; };
+export type SwarmHealth = { checkedAt: string; clusterId: string; engineVersion: string; managers: ({ environmentId: string; error: string; leader: boolean; name: string; nodeId: string; reachable: boolean; })[] | null; nodes: { down: number; drained: number; managers: number; managersReachable: number; paused: number; ready: number; total: number; }; problems: string[] | null; quorum: boolean; services: number; servicesDegraded: number; state: string; summary: string; tasks: { completed: number; desired: number; running: number; }; via: string; };
+export type SwarmInput = { description?: string; managers: string[] | null; name: string; version?: number; };
+export type SwarmJoin = { address: string; manager: string; worker: string; };
+export type SwarmLabels = { labels?: Record<string, string> | null; version?: number; };
+export type SwarmNetwork = { attachable: boolean; created: string; driver: string; encrypted: boolean; id: string; ingress: boolean; internal: boolean; labels: Record<string, string> | null; name: string; options: Record<string, string> | null; services: string[] | null; stack: string; subnets: ({ gateway: string; subnet: string; })[] | null; };
+export type SwarmNetworkInput = { attachable?: boolean; driver?: string; encrypted?: boolean; internal?: boolean; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; subnets?: ({ gateway?: string; subnet?: string; })[] | null; };
+export type SwarmNode = { addr: string; architecture: string; availability: string; cpus: number; createdAt: string; engineLabels: Record<string, string> | null; engineVersion: string; hostname: string; id: string; labels: Record<string, string> | null; leader: boolean; managerAddr: string; memory: number; message: string; os: string; reachability: string; role: string; state: string; updatedAt: string; version: number; via: boolean; };
+export type SwarmNodeInput = { availability?: string; labels?: Record<string, string> | null | null; role?: string; };
+export type SwarmRotate = { data: string; labels?: Record<string, string> | null; removeOld?: boolean; };
+export type SwarmRotation = { failed: Record<string, string> | null; id: string; name: string; removed: boolean; retained: string; updated: string[] | null; };
+export type SwarmSaved = { swarm: Swarm; warnings: string[]; };
+export type SwarmScale = { replicas: number; };
+export type SwarmSecret = { base: string; binary: boolean; createdAt: string; data: string | null; driver: string; id: string; labels: Record<string, string> | null; name: string; stack: string; templating: string; updatedAt: string; usedBy: string[] | null; version: number; };
+export type SwarmSecretInput = { data?: string; driver?: string; driverOptions?: Record<string, string> | null; labels?: Record<string, string> | null; name: string; templating?: string; };
+export type SwarmService = { completed: number; createdAt: string; desired: number; id: string; image: string; labels: Record<string, string> | null; mode: string; name: string; ports: ({ mode: string; protocol: string; published: number; target: number; })[] | null; replicas: number | null; rollback: boolean; running: number; stack: string; updateDetail: string; updateState: string; updatedAt: string; version: number; };
+export type SwarmServiceDetail = { completed: number; createdAt: string; desired: number; id: string; image: string; input: { args: string[] | null; command: string[] | null; configs: ({ gid: string; mode: string; name: string; target: string; uid: string; })[] | null; containerLabels: Record<string, string> | null; env: string[] | null; image: string; labels: Record<string, string> | null; mode: string; mounts: ({ readOnly: boolean; source: string; target: string; type: string; })[] | null; name: string; networks: ({ aliases: string[] | null; target: string; })[] | null; placement: { constraints: string[] | null; maxReplicas: number; preferences: string[] | null; }; ports: ({ mode: string; protocol: string; published: number; target: number; })[] | null; replicas: number | null; resources: { cpuLimit: number; cpuReservation: number; memoryLimit: number; memoryReservation: number; pidsLimit: number; }; restart: { condition: string; delay: string; maxAttempts: number; window: string; }; rollback: { delay: string; failureAction: string; monitor: string; order: string; parallelism: number; }; secrets: ({ gid: string; mode: string; name: string; target: string; uid: string; })[] | null; update: { delay: string; failureAction: string; monitor: string; order: string; parallelism: number; }; user: string; version: number; workdir: string; }; labels: Record<string, string> | null; mode: string; name: string; ports: ({ mode: string; protocol: string; published: number; target: number; })[] | null; replicas: number | null; rollback: boolean; running: number; stack: string; tasks: ({ containerId: string; desiredState: string; error: string; exitCode: number | null; id: string; image: string; message: string; node: string; nodeId: string; service: string; serviceId: string; slot: number; state: string; timestamp: string; })[] | null; updateDetail: string; updateState: string; updatedAt: string; version: number; };
+export type SwarmServiceInput = { args?: string[] | null; command?: string[] | null; configs?: ({ gid?: string; mode?: string; name?: string; target?: string; uid?: string; })[] | null; containerLabels?: Record<string, string> | null; env?: string[] | null; image: string; labels?: Record<string, string> | null; mode?: string; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name: string; networks?: ({ aliases?: string[] | null; target?: string; })[] | null; placement?: { constraints?: string[] | null; maxReplicas?: number; preferences?: string[] | null; }; ports?: ({ mode?: string; protocol?: string; published?: number; target?: number; })[] | null; replicas?: number | null; resources?: { cpuLimit?: number; cpuReservation?: number; memoryLimit?: number; memoryReservation?: number; pidsLimit?: number; }; restart?: { condition?: string; delay?: string; maxAttempts?: number; window?: string; }; rollback?: { delay?: string; failureAction?: string; monitor?: string; order?: string; parallelism?: number; }; secrets?: ({ gid?: string; mode?: string; name?: string; target?: string; uid?: string; })[] | null; update?: { delay?: string; failureAction?: string; monitor?: string; order?: string; parallelism?: number; }; user?: string; version?: number; workdir?: string; };
+export type SwarmServiceSaved = { id: string; warnings: string[]; };
+export type SwarmStack = { configs: number; desired: number; lastJob: string; name: string; networks: number; running: number; saved: boolean; secrets: number; services: number; updatedAt: string | null; updatedBy: string; };
+export type SwarmStackDetail = { configList: ({ detail: string; id: string; name: string; })[] | null; configs: number; definition: { compose: string; prune: boolean; resolveImage: string; variables: Record<string, string> | null; } | null; desired: number; lastJob: string; name: string; networkList: ({ detail: string; id: string; name: string; })[] | null; networks: number; running: number; saved: boolean; secretList: ({ detail: string; id: string; name: string; })[] | null; secrets: number; serviceList: ({ completed: number; createdAt: string; desired: number; id: string; image: string; labels: Record<string, string> | null; mode: string; name: string; ports: ({ mode: string; protocol: string; published: number; target: number; })[] | null; replicas: number | null; rollback: boolean; running: number; stack: string; updateDetail: string; updateState: string; updatedAt: string; version: number; })[] | null; services: number; tasks: ({ containerId: string; desiredState: string; error: string; exitCode: number | null; id: string; image: string; message: string; node: string; nodeId: string; service: string; serviceId: string; slot: number; state: string; timestamp: string; })[] | null; updatedAt: string | null; updatedBy: string; };
+export type SwarmStackInput = { compose: string; name: string; prune?: boolean; resolveImage?: string; variables?: Record<string, string> | null; };
+export type SwarmStackRemoved = { failed: string[]; removed: string[]; };
+export type SwarmTasks = { desired: Record<string, number> | null; states: Record<string, number> | null; tasks: ({ containerId: string; desiredState: string; error: string; exitCode: number | null; id: string; image: string; message: string; node: string; nodeId: string; service: string; serviceId: string; slot: number; state: string; timestamp: string; })[] | null; };
+export type SwarmVolumeAvailability = { availability: string; };
+export type SwarmVolumeInput = { availability?: string; driver: string; group?: string; labels?: Record<string, string> | null; limitBytes?: number; name: string; options?: Record<string, string> | null; requiredBytes?: number; scope?: string; sharing?: string; };
+export type SwarmVolumes = { cluster: ({ availability: string; capacityBytes: number; createdAt: string; driver: string; group: string; id: string; labels: Record<string, string> | null; limitBytes: number; name: string; published: ({ node: string; state: string; })[] | null; requiredBytes: number; scope: string; services: string[] | null; sharing: string; version: number; })[] | null; local: ({ name: string; services: string[] | null; })[] | null; supported: boolean; };
 export type SyncResult = { changed: boolean; changes: ({ after: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; before: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; diff: string; error: string; kind: string; name: string; notes: string[] | null; op: string; })[] | null; commit: string; };
 export type TLSGenerate = { days?: number; hostnames: string[] | null; version: number; };
 export type TLSStatus = { authority: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; certFile: string; certificate: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; enabled: boolean; error: string; hostnames: string[] | null; keyFile: string; serving: boolean; source: string; updatedAt: string | null; updatedBy: string; version: number; warnings: string[] | null; };
@@ -1926,6 +1957,288 @@ export interface Operations {
    * `GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs` · requires any role.
    */
   readPodContainerSLogs(id: string, ns: string, pod: string, query?: Query): Promise<Logs>;
+  /**
+   * List Docker Swarms.
+   * Connected Swarms with their manager servers in the order Core tries them, and the health recorded by the last check (healthy, degraded, down or unknown) with its summary and time.
+   * `GET /api/swarms` · requires any role.
+   */
+  listDockerSwarms(query?: Query): Promise<Swarm[]>;
+  /**
+   * Connect a Docker Swarm.
+   * managers are 1–7 Docker servers on the Swarm's manager nodes, tried in order. Every reachable one must be an active manager of the same Swarm, and at least one must answer so the Swarm can be identified; unreachable ones are accepted and listed in warnings. Each Swarm is connected once.
+   * `POST /api/swarms` · requires administrator.
+   */
+  connectDockerSwarm(body: SwarmInput): Promise<SwarmSaved>;
+  /**
+   * Read a Docker Swarm.
+   * The Swarm with its managers and recorded health.
+   * `GET /api/swarms/{id}` · requires any role.
+   */
+  readDockerSwarm(id: string, query?: Query): Promise<Swarm>;
+  /**
+   * Change a Docker Swarm.
+   * Renames the Swarm or changes its managers; the current version is required. 409 when the managers now belong to a different Swarm.
+   * `PUT /api/swarms/{id}` · requires administrator.
+   */
+  changeDockerSwarm(id: string, body: SwarmInput): Promise<SwarmSaved>;
+  /**
+   * Disconnect a Docker Swarm.
+   * Forgets the Swarm and resolves its alert. Nothing changes on the Swarm itself; the manager servers stay.
+   * `DELETE /api/swarms/{id}` · requires administrator.
+   */
+  disconnectDockerSwarm(id: string): Promise<OK>;
+  /**
+   * Check a Swarm's health.
+   * Reads the Swarm now: each manager server's reachability, node readiness and availability, manager quorum, services below their desired task count and paused updates. down when no manager answers or quorum is lost, degraded with any problem, otherwise healthy. The result is recorded, and a swarm_health alert is raised (warning when degraded, critical when down) or resolved.
+   * `GET /api/swarms/{id}/health` · requires any role.
+   */
+  checkSwarmSHealth(id: string, query?: Query): Promise<SwarmHealth>;
+  /**
+   * Read the Swarm join commands.
+   * docker swarm join commands for a new worker and a new manager, with the join tokens and a manager address. The tokens are secrets; every read is audited.
+   * `GET /api/swarms/{id}/join` · requires administrator.
+   */
+  readSwarmJoinCommands(id: string, query?: Query): Promise<SwarmJoin>;
+  /**
+   * List Swarm nodes.
+   * Managers first, then workers by hostname: role, availability, state with its message, address, leader and manager reachability, engine version, platform, CPUs, memory and labels. via marks the node Core is connected through.
+   * `GET /api/swarms/{id}/nodes` · requires any role.
+   */
+  listSwarmNodes(id: string, query?: Query): Promise<SwarmNode[]>;
+  /**
+   * Inspect a Swarm node.
+   * Docker's raw node inspection, by ID or hostname.
+   * `GET /api/swarms/{id}/nodes/{node}` · requires any role.
+   */
+  inspectSwarmNode(id: string, node: string, query?: Query): Promise<DockerObject>;
+  /**
+   * Change a Swarm node.
+   * availability active, pause or drain (drain moves its tasks elsewhere); role worker or manager (promote or demote); labels replace the node's labels, used by placement constraints. Empty fields keep their value. The manager Core is connected through cannot demote itself.
+   * `PUT /api/swarms/{id}/nodes/{node}` · requires administrator.
+   */
+  changeSwarmNode(id: string, node: string, body: SwarmNodeInput): Promise<OK>;
+  /**
+   * Remove a Swarm node.
+   * Removes a node that has left the Swarm. A node that is still up needs force=1; managers must be demoted first.
+   * `DELETE /api/swarms/{id}/nodes/{node}` · requires administrator.
+   */
+  removeSwarmNode(id: string, node: string): Promise<OK>;
+  /**
+   * List Swarm services.
+   * Every service with its image, mode (replicated, global, replicated-job, global-job) and replicas, Docker's running, desired and completed task counts, published ports, labels, the stack it belongs to, update state, and whether it can be rolled back. stack=<name> keeps one stack's services.
+   * `GET /api/swarms/{id}/services` · requires any role.
+   */
+  listSwarmServices(id: string, query?: Query): Promise<SwarmService[]>;
+  /**
+   * Create a Swarm service.
+   * name, image and mode with replicas; command, args, env, workdir, user, service and container labels; ports (target, published, protocol tcp/udp/sctp, mode ingress or host); networks with aliases; mounts (volume, bind, tmpfs or cluster); configs and secrets by name as files (target, uid, gid, octal mode); placement (constraints such as node.role==worker, spread preferences, maxReplicas per node); resources (cpuLimit and cpuReservation in CPUs, memoryLimit and memoryReservation in bytes, pidsLimit); restart, update and rollback policies (durations such as 10s). Registry credentials for the manager server apply to the image. Security restrictions of every manager server apply: bind mounts, the host network, added capabilities, sysctls and unconfined profiles can be refused (403).
+   * `POST /api/swarms/{id}/services` · requires administrator.
+   */
+  createSwarmService(id: string, body: SwarmServiceInput): Promise<SwarmServiceSaved>;
+  /**
+   * Read a Swarm service.
+   * The service row, its definition as the form reads it (input; environment values masked for people who are not administrators) and its tasks, current first.
+   * `GET /api/swarms/{id}/services/{service}` · requires any role.
+   */
+  readSwarmService(id: string, service: string, query?: Query): Promise<SwarmServiceDetail>;
+  /**
+   * Change a Swarm service.
+   * The same fields as create, with the version read. Settings the form does not cover (health checks, DNS, extra hosts and others) are kept; masked environment values keep their current value. 409 when the service changed since it was read. Docker rolls the change out with the update policy.
+   * `PUT /api/swarms/{id}/services/{service}` · requires administrator.
+   */
+  changeSwarmService(id: string, service: string, body: SwarmServiceInput): Promise<SwarmServiceSaved>;
+  /**
+   * Remove a Swarm service.
+   * Removes the service and its tasks.
+   * `DELETE /api/swarms/{id}/services/{service}` · requires administrator.
+   */
+  removeSwarmService(id: string, service: string): Promise<OK>;
+  /**
+   * Inspect a Swarm service.
+   * Docker's raw service object, with its previous definition; environment values are masked for people who are not administrators.
+   * `GET /api/swarms/{id}/services/{service}/inspect` · requires any role.
+   */
+  inspectSwarmService(id: string, service: string, query?: Query): Promise<DockerObject>;
+  /**
+   * Read and search a service's logs.
+   * docker service logs across all its tasks, each line prefixed with its task (service.slot@node). The same options as container logs: tail 1–10000 lines (default 500), since, until, timestamps, stream, and q with regex, ignoreCase and invert. Uses the logs role from Settings. 409 for services whose log driver Docker cannot read back.
+   * `GET /api/swarms/{id}/services/{service}/logs` · requires any role.
+   */
+  readAndSearchServiceSLogs(id: string, service: string, query?: Query): Promise<Logs>;
+  /**
+   * Scale a Swarm service.
+   * Sets a replicated service's replicas (0–1000). 409 for global services and jobs.
+   * `POST /api/swarms/{id}/services/{service}/scale` · requires operator or administrator.
+   */
+  scaleSwarmService(id: string, service: string, body: SwarmScale): Promise<SwarmServiceSaved>;
+  /**
+   * Restart a Swarm service.
+   * Replaces every task with the same definition, as docker service update --force does, following the update policy.
+   * `POST /api/swarms/{id}/services/{service}/restart` · requires operator or administrator.
+   */
+  restartSwarmService(id: string, service: string): Promise<SwarmServiceSaved>;
+  /**
+   * Roll back a Swarm service.
+   * Returns to the definition before the last update, following the rollback policy. 409 when there is none.
+   * `POST /api/swarms/{id}/services/{service}/rollback` · requires operator or administrator.
+   */
+  rollBackSwarmService(id: string, service: string): Promise<SwarmServiceSaved>;
+  /**
+   * List Swarm tasks.
+   * Tasks of every service (or service=<name or ID>) with their service, slot, node, desired and current state, message, error, container and exit code, and counts of current and desired states across them. state=<state> keeps one current state; state=current keeps tasks not being shut down.
+   * `GET /api/swarms/{id}/tasks` · requires any role.
+   */
+  listSwarmTasks(id: string, query?: Query): Promise<SwarmTasks>;
+  /**
+   * Deploy a container as a Swarm service.
+   * Deploys a container deployment as a service: a container's settings on a server (environmentId and container, by ID or name) or a container definition as the container editor saves it (deployment). Image, command, environment, labels, ports (through the routing mesh), mounts, restart policy, and memory, CPU and process limits, working directory, user and entrypoint from docker run options carry over; name, replicas and networks (overlay networks to join instead of the container's network) can be set. skipped lists what could not be carried over. preview=true converts without creating; 200.
+   * `POST /api/swarms/{id}/services/from-container` · requires administrator.
+   */
+  deployContainerAsSwarmService(id: string, body: SwarmFromContainer): Promise<SwarmConverted>;
+  /**
+   * List Swarm stacks.
+   * Stacks found by Docker's com.docker.stack.namespace label on services, networks, configs and secrets, with their service and task counts, plus stacks whose definition WeManageIt keeps (saved), with who deployed them last, when and the execution.
+   * `GET /api/swarms/{id}/stacks` · requires any role.
+   */
+  listSwarmStacks(id: string, query?: Query): Promise<SwarmStack[]>;
+  /**
+   * Deploy a Swarm stack.
+   * Saves the Compose definition (variables sealed) and runs docker stack deploy through the first reachable manager server: directly for local-socket and TLS servers, through a loopback proxy for agent-managed ones. variables are interpolated into the file (masked values keep the saved ones); prune removes services no longer in the file; resolveImage is always (default), changed or never. Registry credentials for the manager server are passed with --with-registry-auth. Security restrictions of every manager server are checked against the file (403) before queueing and again when it runs.
+   * `POST /api/swarms/{id}/stacks` · requires administrator.
+   */
+  deploySwarmStack(id: string, body: SwarmStackInput): Promise<Job>;
+  /**
+   * Read a Swarm stack.
+   * The stack's services, their tasks, networks, configs and secrets; administrators also get the saved definition with variable values masked.
+   * `GET /api/swarms/{id}/stacks/{stack}` · requires any role.
+   */
+  readSwarmStack(id: string, stack: string, query?: Query): Promise<SwarmStackDetail>;
+  /**
+   * Remove a Swarm stack.
+   * Removes the stack's services, then its networks, configs and secrets, as docker stack rm does, and forgets the saved definition. failed lists what Docker refused, such as a network still in use while tasks stop.
+   * `DELETE /api/swarms/{id}/stacks/{stack}` · requires administrator.
+   */
+  removeSwarmStack(id: string, stack: string): Promise<SwarmStackRemoved>;
+  /**
+   * List Swarm configs.
+   * Every config with its labels, template driver, stack, the name its versions share (base) and the services that use it, versions of one config together, newest first.
+   * `GET /api/swarms/{id}/configs` · requires any role.
+   */
+  listSwarmConfigs(id: string, query?: Query): Promise<SwarmConfig[]>;
+  /**
+   * Create a Swarm config.
+   * name, data (text, up to 500 KiB), labels and an optional template driver (templating, such as golang, which renders the file per task).
+   * `POST /api/swarms/{id}/configs` · requires administrator.
+   */
+  createSwarmConfig(id: string, body: SwarmConfigInput): Promise<ID>;
+  /**
+   * Read a Swarm config.
+   * The config with its content (data, when it is text; binary is set otherwise) and the services that use it.
+   * `GET /api/swarms/{id}/configs/{object}` · requires any role.
+   */
+  readSwarmConfig(id: string, object: string, query?: Query): Promise<SwarmConfig>;
+  /**
+   * Change a Swarm config's labels.
+   * Swarm configs are immutable except their labels. The stack and rotation labels are kept. version, when given, must match.
+   * `PUT /api/swarms/{id}/configs/{object}` · requires administrator.
+   */
+  changeSwarmConfigSLabels(id: string, object: string, body: SwarmLabels): Promise<OK>;
+  /**
+   * Remove a Swarm config.
+   * 409 while a service uses it.
+   * `DELETE /api/swarms/{id}/configs/{object}` · requires administrator.
+   */
+  removeSwarmConfig(id: string, object: string): Promise<OK>;
+  /**
+   * Rotate a Swarm config.
+   * Creates the next version (<base>.v<n>, labelled with its base and kept in its stack) with new data, then moves every service using the old version onto it, each rolling out with its update policy. removeOld removes the old version once every service moved; otherwise it is kept for rollback. failed lists services Docker refused to update.
+   * `POST /api/swarms/{id}/configs/{object}/rotate` · requires administrator.
+   */
+  rotateSwarmConfig(id: string, object: string, body: SwarmRotate): Promise<SwarmRotation>;
+  /**
+   * List Swarm secrets.
+   * Every secret with its labels, template driver, external driver, stack, the name its versions share (base) and the services that use it, versions of one secret together, newest first. Secret data is never returned.
+   * `GET /api/swarms/{id}/secrets` · requires any role.
+   */
+  listSwarmSecrets(id: string, query?: Query): Promise<SwarmSecret[]>;
+  /**
+   * Create a Swarm secret.
+   * name, data (text, up to 500 KiB), labels and an optional template driver (templating, such as golang, which renders the file per task). driver and driverOptions keep the secret in an external secret store plugin instead of data.
+   * `POST /api/swarms/{id}/secrets` · requires administrator.
+   */
+  createSwarmSecret(id: string, body: SwarmSecretInput): Promise<ID>;
+  /**
+   * Read a Swarm secret.
+   * The secret's labels, drivers and the services that use it; its data is never returned.
+   * `GET /api/swarms/{id}/secrets/{object}` · requires any role.
+   */
+  readSwarmSecret(id: string, object: string, query?: Query): Promise<SwarmSecret>;
+  /**
+   * Change a Swarm secret's labels.
+   * Swarm secrets are immutable except their labels. The stack and rotation labels are kept. version, when given, must match.
+   * `PUT /api/swarms/{id}/secrets/{object}` · requires administrator.
+   */
+  changeSwarmSecretSLabels(id: string, object: string, body: SwarmLabels): Promise<OK>;
+  /**
+   * Remove a Swarm secret.
+   * 409 while a service uses it.
+   * `DELETE /api/swarms/{id}/secrets/{object}` · requires administrator.
+   */
+  removeSwarmSecret(id: string, object: string): Promise<OK>;
+  /**
+   * Rotate a Swarm secret.
+   * Creates the next version (<base>.v<n>, labelled with its base and kept in its stack) with new data, then moves every service using the old version onto it, each rolling out with its update policy. removeOld removes the old version once every service moved; otherwise it is kept for rollback. failed lists services Docker refused to update. Secrets kept by an external driver are rotated in their store (409).
+   * `POST /api/swarms/{id}/secrets/{object}/rotate` · requires administrator.
+   */
+  rotateSwarmSecret(id: string, object: string, body: SwarmRotate): Promise<SwarmRotation>;
+  /**
+   * List Swarm networks.
+   * Swarm-scoped networks (overlay networks and the ingress network first) with driver, attachable, internal and encrypted flags, subnets, labels, options, stack and the services attached; services publishing through the routing mesh count as using ingress.
+   * `GET /api/swarms/{id}/networks` · requires any role.
+   */
+  listSwarmNetworks(id: string, query?: Query): Promise<SwarmNetwork[]>;
+  /**
+   * Create an overlay network.
+   * driver defaults to overlay. attachable lets standalone containers join; internal cuts it off from outside; encrypted encrypts traffic between nodes (IPsec). subnets take CIDR subnets with an optional gateway inside them.
+   * `POST /api/swarms/{id}/networks` · requires administrator.
+   */
+  createOverlayNetwork(id: string, body: SwarmNetworkInput): Promise<NetworkCreated>;
+  /**
+   * Inspect a Swarm network.
+   * Docker's raw network inspection, by ID or name.
+   * `GET /api/swarms/{id}/networks/{network}` · requires any role.
+   */
+  inspectSwarmNetwork(id: string, network: string, query?: Query): Promise<DockerObject>;
+  /**
+   * Remove a Swarm network.
+   * 409 while services use it. The ingress network and the manager's local networks are not removed from here (400).
+   * `DELETE /api/swarms/{id}/networks/{network}` · requires administrator.
+   */
+  removeSwarmNetwork(id: string, network: string): Promise<OK>;
+  /**
+   * List Swarm volumes.
+   * cluster: CSI cluster volumes with driver, group, access mode (scope single or multi; sharing none, readonly, onewriter or all), availability, capacity range and capacity, the nodes they are published to with state, labels and the services that mount them. local: named local volumes services mount, which exist separately on each node running a task. supported is false when the manager's Docker is older than API 1.42 (Docker 23).
+   * `GET /api/swarms/{id}/volumes` · requires any role.
+   */
+  listSwarmVolumes(id: string, query?: Query): Promise<SwarmVolumes>;
+  /**
+   * Create a cluster volume.
+   * A CSI cluster volume: name, driver (the CSI plugin installed on the nodes), group, scope, sharing, availability, requiredBytes and limitBytes, driver options and labels. 409 on managers older than Docker 23.
+   * `POST /api/swarms/{id}/volumes` · requires administrator.
+   */
+  createClusterVolume(id: string, body: SwarmVolumeInput): Promise<Name>;
+  /**
+   * Change a cluster volume's availability.
+   * active, pause (no new tasks) or drain (tasks moved off, so it can be removed); the only setting Docker lets change.
+   * `PUT /api/swarms/{id}/volumes/{volume}` · requires administrator.
+   */
+  changeClusterVolumeSAvailability(id: string, volume: string, body: SwarmVolumeAvailability): Promise<OK>;
+  /**
+   * Remove a cluster volume.
+   * Drain it first; force=1 removes it anyway. Local volumes are managed on their servers.
+   * `DELETE /api/swarms/{id}/volumes/{volume}` · requires administrator.
+   */
+  removeClusterVolume(id: string, volume: string): Promise<OK>;
   /**
    * List kubeconfig contexts.
    * Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification).
@@ -5374,7 +5687,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
   changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
+  changeClusterVolumeSAvailability: ["PUT","/api/swarms/{id}/volumes/{volume}",["id","volume"],true],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
+  changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
   changeHelmRepository: ["PUT","/api/kubernetes/helm/repositories/{repo}",["repo"],true],
   changeHowHelmReleaseFollowsItsSource: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source",["id","ns","name"],true],
@@ -5384,6 +5699,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
+  changeSwarmConfigSLabels: ["PUT","/api/swarms/{id}/configs/{object}",["id","object"],true],
+  changeSwarmNode: ["PUT","/api/swarms/{id}/nodes/{node}",["id","node"],true],
+  changeSwarmSecretSLabels: ["PUT","/api/swarms/{id}/secrets/{object}",["id","object"],true],
+  changeSwarmService: ["PUT","/api/swarms/{id}/services/{service}",["id","service"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
   checkAzureConnection: ["POST","/api/aci/connections/{id}/check",["id"],false],
@@ -5397,12 +5716,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
+  checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
   commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
+  connectDockerSwarm: ["POST","/api/swarms",[],true],
   connectManagedCluster: ["POST","/api/kubernetes/cloud",[],true],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
   connectPrometheusToKubernetesCluster: ["PUT","/api/environments/{id}/kubernetes/prometheus",["id"],true],
@@ -5422,6 +5743,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createBuilder: ["POST","/api/builders",[],true],
   createCatalog: ["POST","/api/templates/catalogs",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
+  createClusterVolume: ["POST","/api/swarms/{id}/volumes",["id"],true],
   createConfigMap: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps",["id","ns"],true],
   createContainerGroup: ["POST","/api/aci/connections/{id}/groups",["id"],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
@@ -5449,12 +5771,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createOnboardingKey: ["POST","/api/agent-keys",[],true],
   createOrImportStack: ["POST","/api/stacks",[],true],
   createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
+  createOverlayNetwork: ["POST","/api/swarms/{id}/networks",["id"],true],
   createPangolinSiteWithConnector: ["POST","/api/pangolin/connections/{id}/sites",["id"],true],
   createProcedure: ["POST","/api/procedures",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
   createSecret: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets",["id","ns"],true],
   createService: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/services",["id","ns"],true],
+  createSwarmConfig: ["POST","/api/swarms/{id}/configs",["id"],true],
+  createSwarmSecret: ["POST","/api/swarms/{id}/secrets",["id"],true],
+  createSwarmService: ["POST","/api/swarms/{id}/services",["id"],true],
   createVolumeClaim: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/claims",["id","ns"],true],
   createVolumeProtectionPlan: ["POST","/api/environments/{id}/kubernetes/protection",["id"],true],
   createWebhookToken: ["POST","/api/webhook-tokens",[],true],
@@ -5512,14 +5838,17 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
   deployApp: ["POST","/api/apps/{id}/deploy",["id"],true],
   deployApplication: ["POST","/api/templates/deploy",[],true],
+  deployContainerAsSwarmService: ["POST","/api/swarms/{id}/services/from-container",["id"],true],
   deployDraft: ["POST","/api/actions/{id}/deploy",["id"],true],
   deployFleetDeployment: ["POST","/api/fleets/deployments/{id}/deploy",["id"],true],
+  deploySwarmStack: ["POST","/api/swarms/{id}/stacks",["id"],true],
   deployWebsiteRelease: ["POST","/api/websites/sites/{id}/releases/{release}/deploy",["id","release"],false],
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
   detachVolumeClaimFromWorkload: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}",["id","ns","kind","name","claim"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
   discardWebsiteDraft: ["DELETE","/api/websites/sites/{id}/draft",["id"],false],
   discardWebsiteFileChange: ["DELETE","/api/websites/sites/{id}/code/file",["id"],false],
+  disconnectDockerSwarm: ["DELETE","/api/swarms/{id}",["id"],false],
   disconnectSideroOmni: ["DELETE","/api/kubernetes/omni",[],false],
   disconnectWebsite: ["DELETE","/api/websites/sites/{id}",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
@@ -5560,6 +5889,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inspectDockerNetwork: ["GET","/api/environments/{id}/networks/{network}",["id","network"],false],
   inspectDockerVolume: ["GET","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   inspectImage: ["GET","/api/environments/{id}/images/{image}/inspect",["id","image"],false],
+  inspectSwarmNetwork: ["GET","/api/swarms/{id}/networks/{network}",["id","network"],false],
+  inspectSwarmNode: ["GET","/api/swarms/{id}/nodes/{node}",["id","node"],false],
+  inspectSwarmService: ["GET","/api/swarms/{id}/services/{service}/inspect",["id","service"],false],
   inspectWhoCanUseResource: ["GET","/api/authentication/access",[],false],
   installHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases",["id","ns"],true],
   installOrUpdatePlugin: ["POST","/api/plugins/install",[],true],
@@ -5605,6 +5937,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
+  listDockerSwarms: ["GET","/api/swarms",[],false],
   listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
   listEdgeJobRuns: ["GET","/api/fleets/edge-jobs/{id}/runs",["id"],false],
   listEdgeJobs: ["GET","/api/fleets/edge-jobs",[],false],
@@ -5692,6 +6025,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
   listStorageClasses: ["GET","/api/environments/{id}/kubernetes/storageclasses",["id"],false],
+  listSwarmConfigs: ["GET","/api/swarms/{id}/configs",["id"],false],
+  listSwarmNetworks: ["GET","/api/swarms/{id}/networks",["id"],false],
+  listSwarmNodes: ["GET","/api/swarms/{id}/nodes",["id"],false],
+  listSwarmSecrets: ["GET","/api/swarms/{id}/secrets",["id"],false],
+  listSwarmServices: ["GET","/api/swarms/{id}/services",["id"],false],
+  listSwarmStacks: ["GET","/api/swarms/{id}/stacks",["id"],false],
+  listSwarmTasks: ["GET","/api/swarms/{id}/tasks",["id"],false],
+  listSwarmVolumes: ["GET","/api/swarms/{id}/volumes",["id"],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
@@ -5770,6 +6111,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readActionsRuntime: ["GET","/api/actions/runtime",[],false],
   readActivityHistory: ["GET","/api/audit",[],false],
   readAllRunningContainersStatistics: ["GET","/api/environments/{id}/stats",["id"],false],
+  readAndSearchServiceSLogs: ["GET","/api/swarms/{id}/services/{service}/logs",["id","service"],false],
   readApp: ["GET","/api/apps/{id}",["id"],false],
   readAppSettings: ["GET","/api/apps/settings",[],false],
   readAppTemplates: ["GET","/api/apps/templates",[],false],
@@ -5801,6 +6143,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDeployedVersion: ["GET","/api/actions/{id}/versions/{version}",["id","version"],false],
   readDeviceVariables: ["GET","/api/fleets/devices/{id}/variables",["id"],false],
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
+  readDockerSwarm: ["GET","/api/swarms/{id}",["id"],false],
   readEachPolicySRecoveryPoints: ["GET","/api/backup-recovery-points",[],false],
   readEditableContainerDefinition: ["GET","/api/environments/{id}/containers/{container}/definition",["id","container"],false],
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
@@ -5869,6 +6212,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSideroOmniConnection: ["GET","/api/kubernetes/omni",[],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
   readSupportedLanguageMatrix: ["GET","/api/actions/languages",[],false],
+  readSwarmConfig: ["GET","/api/swarms/{id}/configs/{object}",["id","object"],false],
+  readSwarmJoinCommands: ["GET","/api/swarms/{id}/join",["id"],false],
+  readSwarmSecret: ["GET","/api/swarms/{id}/secrets/{object}",["id","object"],false],
+  readSwarmService: ["GET","/api/swarms/{id}/services/{service}",["id","service"],false],
+  readSwarmStack: ["GET","/api/swarms/{id}/stacks/{stack}",["id","stack"],false],
   readTelemetrySettings: ["GET","/api/telemetry",[],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
@@ -5907,6 +6255,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   remediateDrift: ["POST","/api/fleets/policies/{id}/remediate",["id"],false],
   removeApplication: ["DELETE","/api/templates/deployments/{id}",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
+  removeClusterVolume: ["DELETE","/api/swarms/{id}/volumes/{volume}",["id","volume"],false],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
@@ -5924,6 +6273,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
+  removeSwarmConfig: ["DELETE","/api/swarms/{id}/configs/{object}",["id","object"],false],
+  removeSwarmNetwork: ["DELETE","/api/swarms/{id}/networks/{network}",["id","network"],false],
+  removeSwarmNode: ["DELETE","/api/swarms/{id}/nodes/{node}",["id","node"],false],
+  removeSwarmSecret: ["DELETE","/api/swarms/{id}/secrets/{object}",["id","object"],false],
+  removeSwarmService: ["DELETE","/api/swarms/{id}/services/{service}",["id","service"],false],
+  removeSwarmStack: ["DELETE","/api/swarms/{id}/stacks/{stack}",["id","stack"],false],
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
@@ -5938,6 +6293,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
   restartFlowRunFromStep: ["POST","/api/flow-runs/{job}/restart",["job"],true],
   restartOrScaleWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}",["id","ns","kind","name","action"],true],
+  restartSwarmService: ["POST","/api/swarms/{id}/services/{service}/restart",["id","service"],false],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   restoreFromBackupRepository: ["POST","/api/backup-repositories/{id}/restore",["id"],true],
   restoreProxmoxBackup: ["POST","/api/proxmox/{id}/backups/restore",["id"],true],
@@ -5957,11 +6313,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeWebhookToken: ["DELETE","/api/webhook-tokens/{id}",["id"],false],
   revokeWorkspaceInvitation: ["DELETE","/api/workspaces/{id}/invitations/{invitation}",["id","invitation"],false],
   rollBackPangolinChange: ["POST","/api/pangolin/changes/{id}/rollback",["id"],false],
+  rollBackSwarmService: ["POST","/api/swarms/{id}/services/{service}/rollback",["id","service"],false],
   rotateGitWebhookSecret: ["POST","/api/git/repositories/{id}/webhook-secret",["id"],false],
   rotatePangolinConnectorSCredentials: ["POST","/api/pangolin/connections/{id}/sites/{site}/rotate",["id","site"],true],
   rotateProcedureWebhookSecret: ["POST","/api/procedures/{id}/webhook-secret",["id"],false],
   rotateRepositorySKey: ["POST","/api/backup-repositories/{id}/keys/rotate",["id"],true],
   rotateRouteSSigningSecret: ["POST","/api/http-routes/{id}/secret",["id"],false],
+  rotateSwarmConfig: ["POST","/api/swarms/{id}/configs/{object}/rotate",["id","object"],true],
+  rotateSwarmSecret: ["POST","/api/swarms/{id}/secrets/{object}/rotate",["id","object"],true],
   rotateWebhookSecret: ["POST","/api/webhooks/{id}/secret",["id"],true],
   runAction: ["POST","/api/actions/{id}/run",["id"],true],
   runActionAndWaitForItsResult: ["POST","/api/actions/{id}/call",["id"],true],
@@ -6004,6 +6363,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveWorkspaceSDeliverySettings: ["PUT","/api/workspaces/{id}/delivery",["id"],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
   saveYourNotificationSettings: ["PUT","/api/notifications/settings",[],true],
+  scaleSwarmService: ["POST","/api/swarms/{id}/services/{service}/scale",["id","service"],true],
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
   scanServer: ["POST","/api/vulnerabilities/scan",[],true],
   searchHelmCharts: ["GET","/api/kubernetes/helm/charts",[],false],

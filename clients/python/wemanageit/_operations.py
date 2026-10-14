@@ -1931,6 +1931,447 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs", {"id": id, "ns": ns, "pod": pod}), query, None)
 
+    def list_docker_swarms(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Docker Swarms.
+
+        Connected Swarms with their manager servers in the order Core tries them, and the health recorded by the last check (healthy, degraded, down or unknown) with its summary and time.
+
+        ``GET /api/swarms`` · requires any role.
+        """
+        return self.call("GET", "/api/swarms", query, None)
+
+    def connect_docker_swarm(self, body: Any) -> Any:
+        """Connect a Docker Swarm.
+
+        managers are 1–7 Docker servers on the Swarm's manager nodes, tried in order. Every reachable one must be an active manager of the same Swarm, and at least one must answer so the Swarm can be identified; unreachable ones are accepted and listed in warnings. Each Swarm is connected once.
+
+        ``POST /api/swarms`` · requires administrator.
+        Body schema: ``SwarmInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/swarms", None, body)
+
+    def read_docker_swarm(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Docker Swarm.
+
+        The Swarm with its managers and recorded health.
+
+        ``GET /api/swarms/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}", {"id": id}), query, None)
+
+    def change_docker_swarm(self, id: str, body: Any) -> Any:
+        """Change a Docker Swarm.
+
+        Renames the Swarm or changes its managers; the current version is required. 409 when the managers now belong to a different Swarm.
+
+        ``PUT /api/swarms/{id}`` · requires administrator.
+        Body schema: ``SwarmInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/swarms/{id}", {"id": id}), None, body)
+
+    def disconnect_docker_swarm(self, id: str) -> Any:
+        """Disconnect a Docker Swarm.
+
+        Forgets the Swarm and resolves its alert. Nothing changes on the Swarm itself; the manager servers stay.
+
+        ``DELETE /api/swarms/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/swarms/{id}", {"id": id}), None, None)
+
+    def check_swarm_s_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check a Swarm's health.
+
+        Reads the Swarm now: each manager server's reachability, node readiness and availability, manager quorum, services below their desired task count and paused updates. down when no manager answers or quorum is lost, degraded with any problem, otherwise healthy. The result is recorded, and a swarm_health alert is raised (warning when degraded, critical when down) or resolved.
+
+        ``GET /api/swarms/{id}/health`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/health", {"id": id}), query, None)
+
+    def read_swarm_join_commands(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Swarm join commands.
+
+        docker swarm join commands for a new worker and a new manager, with the join tokens and a manager address. The tokens are secrets; every read is audited.
+
+        ``GET /api/swarms/{id}/join`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/join", {"id": id}), query, None)
+
+    def list_swarm_nodes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Swarm nodes.
+
+        Managers first, then workers by hostname: role, availability, state with its message, address, leader and manager reachability, engine version, platform, CPUs, memory and labels. via marks the node Core is connected through.
+
+        ``GET /api/swarms/{id}/nodes`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/nodes", {"id": id}), query, None)
+
+    def inspect_swarm_node(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Inspect a Swarm node.
+
+        Docker's raw node inspection, by ID or hostname.
+
+        ``GET /api/swarms/{id}/nodes/{node}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/nodes/{node}", {"id": id, "node": node}), query, None)
+
+    def change_swarm_node(self, id: str, node: str, body: Any) -> Any:
+        """Change a Swarm node.
+
+        availability active, pause or drain (drain moves its tasks elsewhere); role worker or manager (promote or demote); labels replace the node's labels, used by placement constraints. Empty fields keep their value. The manager Core is connected through cannot demote itself.
+
+        ``PUT /api/swarms/{id}/nodes/{node}`` · requires administrator.
+        Body schema: ``SwarmNodeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/swarms/{id}/nodes/{node}", {"id": id, "node": node}), None, body)
+
+    def remove_swarm_node(self, id: str, node: str) -> Any:
+        """Remove a Swarm node.
+
+        Removes a node that has left the Swarm. A node that is still up needs force=1; managers must be demoted first.
+
+        ``DELETE /api/swarms/{id}/nodes/{node}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/swarms/{id}/nodes/{node}", {"id": id, "node": node}), None, None)
+
+    def list_swarm_services(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Swarm services.
+
+        Every service with its image, mode (replicated, global, replicated-job, global-job) and replicas, Docker's running, desired and completed task counts, published ports, labels, the stack it belongs to, update state, and whether it can be rolled back. stack=<name> keeps one stack's services.
+
+        ``GET /api/swarms/{id}/services`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/services", {"id": id}), query, None)
+
+    def create_swarm_service(self, id: str, body: Any) -> Any:
+        """Create a Swarm service.
+
+        name, image and mode with replicas; command, args, env, workdir, user, service and container labels; ports (target, published, protocol tcp/udp/sctp, mode ingress or host); networks with aliases; mounts (volume, bind, tmpfs or cluster); configs and secrets by name as files (target, uid, gid, octal mode); placement (constraints such as node.role==worker, spread preferences, maxReplicas per node); resources (cpuLimit and cpuReservation in CPUs, memoryLimit and memoryReservation in bytes, pidsLimit); restart, update and rollback policies (durations such as 10s). Registry credentials for the manager server apply to the image. Security restrictions of every manager server apply: bind mounts, the host network, added capabilities, sysctls and unconfined profiles can be refused (403).
+
+        ``POST /api/swarms/{id}/services`` · requires administrator.
+        Body schema: ``SwarmServiceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/services", {"id": id}), None, body)
+
+    def read_swarm_service(self, id: str, service: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Swarm service.
+
+        The service row, its definition as the form reads it (input; environment values masked for people who are not administrators) and its tasks, current first.
+
+        ``GET /api/swarms/{id}/services/{service}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/services/{service}", {"id": id, "service": service}), query, None)
+
+    def change_swarm_service(self, id: str, service: str, body: Any) -> Any:
+        """Change a Swarm service.
+
+        The same fields as create, with the version read. Settings the form does not cover (health checks, DNS, extra hosts and others) are kept; masked environment values keep their current value. 409 when the service changed since it was read. Docker rolls the change out with the update policy.
+
+        ``PUT /api/swarms/{id}/services/{service}`` · requires administrator.
+        Body schema: ``SwarmServiceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/swarms/{id}/services/{service}", {"id": id, "service": service}), None, body)
+
+    def remove_swarm_service(self, id: str, service: str) -> Any:
+        """Remove a Swarm service.
+
+        Removes the service and its tasks.
+
+        ``DELETE /api/swarms/{id}/services/{service}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/swarms/{id}/services/{service}", {"id": id, "service": service}), None, None)
+
+    def inspect_swarm_service(self, id: str, service: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Inspect a Swarm service.
+
+        Docker's raw service object, with its previous definition; environment values are masked for people who are not administrators.
+
+        ``GET /api/swarms/{id}/services/{service}/inspect`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/services/{service}/inspect", {"id": id, "service": service}), query, None)
+
+    def read_and_search_service_s_logs(self, id: str, service: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read and search a service's logs.
+
+        docker service logs across all its tasks, each line prefixed with its task (service.slot@node). The same options as container logs: tail 1–10000 lines (default 500), since, until, timestamps, stream, and q with regex, ignoreCase and invert. Uses the logs role from Settings. 409 for services whose log driver Docker cannot read back.
+
+        ``GET /api/swarms/{id}/services/{service}/logs`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/services/{service}/logs", {"id": id, "service": service}), query, None)
+
+    def scale_swarm_service(self, id: str, service: str, body: Any) -> Any:
+        """Scale a Swarm service.
+
+        Sets a replicated service's replicas (0–1000). 409 for global services and jobs.
+
+        ``POST /api/swarms/{id}/services/{service}/scale`` · requires operator or administrator.
+        Body schema: ``SwarmScale`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/services/{service}/scale", {"id": id, "service": service}), None, body)
+
+    def restart_swarm_service(self, id: str, service: str) -> Any:
+        """Restart a Swarm service.
+
+        Replaces every task with the same definition, as docker service update --force does, following the update policy.
+
+        ``POST /api/swarms/{id}/services/{service}/restart`` · requires operator or administrator.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/services/{service}/restart", {"id": id, "service": service}), None, None)
+
+    def roll_back_swarm_service(self, id: str, service: str) -> Any:
+        """Roll back a Swarm service.
+
+        Returns to the definition before the last update, following the rollback policy. 409 when there is none.
+
+        ``POST /api/swarms/{id}/services/{service}/rollback`` · requires operator or administrator.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/services/{service}/rollback", {"id": id, "service": service}), None, None)
+
+    def list_swarm_tasks(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Swarm tasks.
+
+        Tasks of every service (or service=<name or ID>) with their service, slot, node, desired and current state, message, error, container and exit code, and counts of current and desired states across them. state=<state> keeps one current state; state=current keeps tasks not being shut down.
+
+        ``GET /api/swarms/{id}/tasks`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/tasks", {"id": id}), query, None)
+
+    def deploy_container_as_swarm_service(self, id: str, body: Any) -> Any:
+        """Deploy a container as a Swarm service.
+
+        Deploys a container deployment as a service: a container's settings on a server (environmentId and container, by ID or name) or a container definition as the container editor saves it (deployment). Image, command, environment, labels, ports (through the routing mesh), mounts, restart policy, and memory, CPU and process limits, working directory, user and entrypoint from docker run options carry over; name, replicas and networks (overlay networks to join instead of the container's network) can be set. skipped lists what could not be carried over. preview=true converts without creating; 200.
+
+        ``POST /api/swarms/{id}/services/from-container`` · requires administrator.
+        Body schema: ``SwarmFromContainer`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/services/from-container", {"id": id}), None, body)
+
+    def list_swarm_stacks(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Swarm stacks.
+
+        Stacks found by Docker's com.docker.stack.namespace label on services, networks, configs and secrets, with their service and task counts, plus stacks whose definition WeManageIt keeps (saved), with who deployed them last, when and the execution.
+
+        ``GET /api/swarms/{id}/stacks`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/stacks", {"id": id}), query, None)
+
+    def deploy_swarm_stack(self, id: str, body: Any) -> Any:
+        """Deploy a Swarm stack.
+
+        Saves the Compose definition (variables sealed) and runs docker stack deploy through the first reachable manager server: directly for local-socket and TLS servers, through a loopback proxy for agent-managed ones. variables are interpolated into the file (masked values keep the saved ones); prune removes services no longer in the file; resolveImage is always (default), changed or never. Registry credentials for the manager server are passed with --with-registry-auth. Security restrictions of every manager server are checked against the file (403) before queueing and again when it runs.
+
+        ``POST /api/swarms/{id}/stacks`` · requires administrator.
+        Body schema: ``SwarmStackInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/stacks", {"id": id}), None, body)
+
+    def read_swarm_stack(self, id: str, stack: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Swarm stack.
+
+        The stack's services, their tasks, networks, configs and secrets; administrators also get the saved definition with variable values masked.
+
+        ``GET /api/swarms/{id}/stacks/{stack}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/stacks/{stack}", {"id": id, "stack": stack}), query, None)
+
+    def remove_swarm_stack(self, id: str, stack: str) -> Any:
+        """Remove a Swarm stack.
+
+        Removes the stack's services, then its networks, configs and secrets, as docker stack rm does, and forgets the saved definition. failed lists what Docker refused, such as a network still in use while tasks stop.
+
+        ``DELETE /api/swarms/{id}/stacks/{stack}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/swarms/{id}/stacks/{stack}", {"id": id, "stack": stack}), None, None)
+
+    def list_swarm_configs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Swarm configs.
+
+        Every config with its labels, template driver, stack, the name its versions share (base) and the services that use it, versions of one config together, newest first.
+
+        ``GET /api/swarms/{id}/configs`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/configs", {"id": id}), query, None)
+
+    def create_swarm_config(self, id: str, body: Any) -> Any:
+        """Create a Swarm config.
+
+        name, data (text, up to 500 KiB), labels and an optional template driver (templating, such as golang, which renders the file per task).
+
+        ``POST /api/swarms/{id}/configs`` · requires administrator.
+        Body schema: ``SwarmConfigInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/configs", {"id": id}), None, body)
+
+    def read_swarm_config(self, id: str, object: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Swarm config.
+
+        The config with its content (data, when it is text; binary is set otherwise) and the services that use it.
+
+        ``GET /api/swarms/{id}/configs/{object}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/configs/{object}", {"id": id, "object": object}), query, None)
+
+    def change_swarm_config_s_labels(self, id: str, object: str, body: Any) -> Any:
+        """Change a Swarm config's labels.
+
+        Swarm configs are immutable except their labels. The stack and rotation labels are kept. version, when given, must match.
+
+        ``PUT /api/swarms/{id}/configs/{object}`` · requires administrator.
+        Body schema: ``SwarmLabels`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/swarms/{id}/configs/{object}", {"id": id, "object": object}), None, body)
+
+    def remove_swarm_config(self, id: str, object: str) -> Any:
+        """Remove a Swarm config.
+
+        409 while a service uses it.
+
+        ``DELETE /api/swarms/{id}/configs/{object}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/swarms/{id}/configs/{object}", {"id": id, "object": object}), None, None)
+
+    def rotate_swarm_config(self, id: str, object: str, body: Any) -> Any:
+        """Rotate a Swarm config.
+
+        Creates the next version (<base>.v<n>, labelled with its base and kept in its stack) with new data, then moves every service using the old version onto it, each rolling out with its update policy. removeOld removes the old version once every service moved; otherwise it is kept for rollback. failed lists services Docker refused to update.
+
+        ``POST /api/swarms/{id}/configs/{object}/rotate`` · requires administrator.
+        Body schema: ``SwarmRotate`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/configs/{object}/rotate", {"id": id, "object": object}), None, body)
+
+    def list_swarm_secrets(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Swarm secrets.
+
+        Every secret with its labels, template driver, external driver, stack, the name its versions share (base) and the services that use it, versions of one secret together, newest first. Secret data is never returned.
+
+        ``GET /api/swarms/{id}/secrets`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/secrets", {"id": id}), query, None)
+
+    def create_swarm_secret(self, id: str, body: Any) -> Any:
+        """Create a Swarm secret.
+
+        name, data (text, up to 500 KiB), labels and an optional template driver (templating, such as golang, which renders the file per task). driver and driverOptions keep the secret in an external secret store plugin instead of data.
+
+        ``POST /api/swarms/{id}/secrets`` · requires administrator.
+        Body schema: ``SwarmSecretInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/secrets", {"id": id}), None, body)
+
+    def read_swarm_secret(self, id: str, object: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Swarm secret.
+
+        The secret's labels, drivers and the services that use it; its data is never returned.
+
+        ``GET /api/swarms/{id}/secrets/{object}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/secrets/{object}", {"id": id, "object": object}), query, None)
+
+    def change_swarm_secret_s_labels(self, id: str, object: str, body: Any) -> Any:
+        """Change a Swarm secret's labels.
+
+        Swarm secrets are immutable except their labels. The stack and rotation labels are kept. version, when given, must match.
+
+        ``PUT /api/swarms/{id}/secrets/{object}`` · requires administrator.
+        Body schema: ``SwarmLabels`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/swarms/{id}/secrets/{object}", {"id": id, "object": object}), None, body)
+
+    def remove_swarm_secret(self, id: str, object: str) -> Any:
+        """Remove a Swarm secret.
+
+        409 while a service uses it.
+
+        ``DELETE /api/swarms/{id}/secrets/{object}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/swarms/{id}/secrets/{object}", {"id": id, "object": object}), None, None)
+
+    def rotate_swarm_secret(self, id: str, object: str, body: Any) -> Any:
+        """Rotate a Swarm secret.
+
+        Creates the next version (<base>.v<n>, labelled with its base and kept in its stack) with new data, then moves every service using the old version onto it, each rolling out with its update policy. removeOld removes the old version once every service moved; otherwise it is kept for rollback. failed lists services Docker refused to update. Secrets kept by an external driver are rotated in their store (409).
+
+        ``POST /api/swarms/{id}/secrets/{object}/rotate`` · requires administrator.
+        Body schema: ``SwarmRotate`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/secrets/{object}/rotate", {"id": id, "object": object}), None, body)
+
+    def list_swarm_networks(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Swarm networks.
+
+        Swarm-scoped networks (overlay networks and the ingress network first) with driver, attachable, internal and encrypted flags, subnets, labels, options, stack and the services attached; services publishing through the routing mesh count as using ingress.
+
+        ``GET /api/swarms/{id}/networks`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/networks", {"id": id}), query, None)
+
+    def create_overlay_network(self, id: str, body: Any) -> Any:
+        """Create an overlay network.
+
+        driver defaults to overlay. attachable lets standalone containers join; internal cuts it off from outside; encrypted encrypts traffic between nodes (IPsec). subnets take CIDR subnets with an optional gateway inside them.
+
+        ``POST /api/swarms/{id}/networks`` · requires administrator.
+        Body schema: ``SwarmNetworkInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/networks", {"id": id}), None, body)
+
+    def inspect_swarm_network(self, id: str, network: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Inspect a Swarm network.
+
+        Docker's raw network inspection, by ID or name.
+
+        ``GET /api/swarms/{id}/networks/{network}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/networks/{network}", {"id": id, "network": network}), query, None)
+
+    def remove_swarm_network(self, id: str, network: str) -> Any:
+        """Remove a Swarm network.
+
+        409 while services use it. The ingress network and the manager's local networks are not removed from here (400).
+
+        ``DELETE /api/swarms/{id}/networks/{network}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/swarms/{id}/networks/{network}", {"id": id, "network": network}), None, None)
+
+    def list_swarm_volumes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Swarm volumes.
+
+        cluster: CSI cluster volumes with driver, group, access mode (scope single or multi; sharing none, readonly, onewriter or all), availability, capacity range and capacity, the nodes they are published to with state, labels and the services that mount them. local: named local volumes services mount, which exist separately on each node running a task. supported is false when the manager's Docker is older than API 1.42 (Docker 23).
+
+        ``GET /api/swarms/{id}/volumes`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/volumes", {"id": id}), query, None)
+
+    def create_cluster_volume(self, id: str, body: Any) -> Any:
+        """Create a cluster volume.
+
+        A CSI cluster volume: name, driver (the CSI plugin installed on the nodes), group, scope, sharing, availability, requiredBytes and limitBytes, driver options and labels. 409 on managers older than Docker 23.
+
+        ``POST /api/swarms/{id}/volumes`` · requires administrator.
+        Body schema: ``SwarmVolumeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/swarms/{id}/volumes", {"id": id}), None, body)
+
+    def change_cluster_volume_s_availability(self, id: str, volume: str, body: Any) -> Any:
+        """Change a cluster volume's availability.
+
+        active, pause (no new tasks) or drain (tasks moved off, so it can be removed); the only setting Docker lets change.
+
+        ``PUT /api/swarms/{id}/volumes/{volume}`` · requires administrator.
+        Body schema: ``SwarmVolumeAvailability`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/swarms/{id}/volumes/{volume}", {"id": id, "volume": volume}), None, body)
+
+    def remove_cluster_volume(self, id: str, volume: str) -> Any:
+        """Remove a cluster volume.
+
+        Drain it first; force=1 removes it anyway. Local volumes are managed on their servers.
+
+        ``DELETE /api/swarms/{id}/volumes/{volume}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/swarms/{id}/volumes/{volume}", {"id": id, "volume": volume}), None, None)
+
     def list_kubeconfig_contexts(self, body: Any) -> Any:
         """List kubeconfig contexts.
 

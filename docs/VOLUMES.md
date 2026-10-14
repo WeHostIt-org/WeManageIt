@@ -35,7 +35,7 @@ Host files are read through the existing `GET /api/environments/{id}/host/files?
 - Changing a volume after creation. Docker cannot change one in place.
 - Copying, backing up or uploading volume data.
 - Restricting bind mounts for non-administrators (WMI-0413). Only administrators can create or edit containers today.
-- Swarm cluster volumes and Kubernetes persistent volumes.
+- Kubernetes persistent volumes. Swarm cluster volumes are on the Swarm's page: see [Docker Swarm](SWARM.md#volumes).
 
 ## Verification
 
