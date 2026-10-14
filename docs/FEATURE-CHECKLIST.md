@@ -967,8 +967,8 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1208 — `wmi plugin init|check|pack|keygen|index|list|install|uninstall` to write, validate, bundle and sign plugins and catalogs, and to review and install them.
 - [x] WMI-1209 — Official Mailcow plugin (in wemanageit-plugins): domains, DKIM keys, mailboxes, aliases, quarantine, mail queue, logs, Fail2ban and IMAP sync jobs, with CSV import and export and domain-wide quotas; from 1.2.0 (plugin API 2), optionally reached through a server's agent.
 - [x] WMI-1210 — Official Cloudflare plugin (in wemanageit-plugins): zones, DNS records and cache purges; from 1.1.0 (plugin API 2), optionally reached through a server's agent.
-- [x] WMI-1211 — Plugin API 2: plugins call the WeManageIt API operations their manifest declares (`ctx.wmi`), through a token issued per handler call that acts as the calling administrator, allows only those operations and ends with the call; the review lists the operations as wider access and refuses ones this WeManageIt does not offer plugins, including managing plugins.
-- [x] WMI-1212 — Plugins reach services only a server can reach: an agent connection field and `host via {field}` egress relay handlers' requests through that server's agent (the `http` agent task, opt-in with `-plugin-relay`), without following redirects and with size limits.
+- [x] WMI-1214 — Plugin API 2: plugins call the WeManageIt API operations their manifest declares (`ctx.wmi`), through a token issued per handler call that acts as the calling administrator, allows only those operations and ends with the call; the review lists the operations as wider access and refuses ones this WeManageIt does not offer plugins, including managing plugins.
+- [x] WMI-1215 — Plugins reach services only a server can reach: an agent connection field and `host via {field}` egress relay handlers' requests through that server's agent (the `http` agent task, opt-in with `-plugin-relay`), without following redirects and with size limits.
 
 ### Backup & recovery
 
