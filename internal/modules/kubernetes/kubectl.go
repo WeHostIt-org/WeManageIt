@@ -2,7 +2,15 @@ package kubernetes
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
 	"errors"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -17,7 +25,7 @@ import (
 
 // The kubectl shell runs one kubectl command at a time on Core, for the
 // person, through the API proxy: each command gets a private kubeconfig
-// pointing at a loopback listener that only it knows the token for, so
+// pointing at a loopback TLS listener that only it knows the token for, so
 // kubectl holds no cluster credentials and the cluster sees the person.
 // Commands are a fixed set of subcommands; flags that would read or write
 // Core's files, pick other credentials or wait for a terminal are refused.
@@ -201,6 +209,24 @@ func (l *limited) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// loopbackCert is a throwaway certificate for one command's listener;
+// kubectl only sends its token over TLS.
+func loopbackCert() (tls.Certificate, []byte, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	serial, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
+	tpl := &x509.Certificate{SerialNumber: serial, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(10 * time.Minute),
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, IsCA: true, BasicConstraintsValid: true,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
+}
+
 // kubectl runs one command for the person.
 func (m *Module) kubectl(w http.ResponseWriter, r *http.Request) {
 	e, c, ok := m.kubeCluster(w, r)
@@ -238,7 +264,14 @@ func (m *Module) kubectl(w http.ResponseWriter, r *http.Request) {
 		}
 		m.serveProxy(pw, pr.WithContext(r.Context()), e, c, a, pr.URL.Path, "kubectl")
 	})}
-	go func() { _ = srv.Serve(ln) }()
+	cert, caPEM, err := loopbackCert()
+	if err != nil {
+		ln.Close()
+		platform.Error(w, 500, "Could not start the kubectl shell")
+		return
+	}
+	srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	go func() { _ = srv.ServeTLS(ln, "", "") }()
 	defer srv.Close()
 	wd, err := newWorkdir()
 	if err != nil {
@@ -247,7 +280,7 @@ func (m *Module) kubectl(w http.ResponseWriter, r *http.Request) {
 	}
 	defer wd.close()
 	cfg, _ := yaml.Marshal(map[string]any{"apiVersion": "v1", "kind": "Config", "current-context": "wmi",
-		"clusters": []any{map[string]any{"name": "wmi", "cluster": map[string]any{"server": "http://" + ln.Addr().String()}}},
+		"clusters": []any{map[string]any{"name": "wmi", "cluster": map[string]any{"server": "https://" + ln.Addr().String(), "certificate-authority-data": base64.StdEncoding.EncodeToString(caPEM)}}},
 		"users":    []any{map[string]any{"name": "wmi", "user": map[string]any{"token": token}}},
 		"contexts": []any{map[string]any{"name": "wmi", "context": map[string]any{"cluster": "wmi", "user": "wmi", "namespace": "default"}}}})
 	kc, err := wd.write("config", cfg)

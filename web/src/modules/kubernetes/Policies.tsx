@@ -623,7 +623,7 @@ function Policies({
                   <td>
                     {p.violations === null
                       ? p.engine === "vap"
-                        ? "In the cluster's audit log"
+                        ? "Not counted"
                         : "—"
                       : p.violations}
                   </td>

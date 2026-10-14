@@ -2,6 +2,9 @@ package kubefake
 
 import (
 	"bytes"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -45,7 +48,10 @@ func plural(s string) string {
 func kubectl(args []string, stdin io.Reader, out io.Writer) error {
 	var cfg struct {
 		Clusters []struct {
-			Cluster struct{ Server string } `yaml:"cluster"`
+			Cluster struct {
+				Server string `yaml:"server"`
+				CA     string `yaml:"certificate-authority-data"`
+			} `yaml:"cluster"`
 		} `yaml:"clusters"`
 		Users []struct {
 			User struct{ Token string } `yaml:"user"`
@@ -59,6 +65,12 @@ func kubectl(args []string, stdin io.Reader, out io.Writer) error {
 		return fmt.Errorf("invalid kubeconfig")
 	}
 	server, token := cfg.Clusters[0].Cluster.Server, cfg.Users[0].User.Token
+	client := http.DefaultClient
+	if ca, err := base64.StdEncoding.DecodeString(cfg.Clusters[0].Cluster.CA); err == nil && len(ca) > 0 {
+		pool := x509.NewCertPool()
+		pool.AppendCertsFromPEM(ca)
+		client = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
+	}
 	ns, pos, rawPath, file := "default", []string{}, "", ""
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
@@ -84,7 +96,7 @@ func kubectl(args []string, stdin io.Reader, out io.Writer) error {
 		if contentType != "" {
 			req.Header.Set("Content-Type", contentType)
 		}
-		res, err := http.DefaultClient.Do(req)
+		res, err := client.Do(req)
 		if err != nil {
 			return nil, err
 		}

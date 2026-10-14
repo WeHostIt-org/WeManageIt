@@ -180,7 +180,7 @@ export function LifecyclePanel({
       meta={
         l?.managed && l.provider
           ? `${providerNames[l.provider as CloudAuth["provider"]]} · ${l.location ?? ""}`
-          : l?.platform
+          : "Detected from the nodes"
       }
       action={
         admin &&
