@@ -352,12 +352,13 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	alertModule.Register(private)
-	swarmModule, err := swarm.New(migrationCtx, db, env, queue)
+	swarmModule, err := swarm.New(migrationCtx, db, vault, env, queue)
 	if err != nil {
 		return nil, err
 	}
 	swarmModule.RegistryConfig = registryModule.DockerConfig
 	swarmModule.RegistryAuth = registryModule.EngineAuth
+	swarmModule.ContainerDefinition = containerModule.Definition
 	swarmModule.Alert = func(ctx context.Context, key, swarmID, name, level, title, message string, raise bool) error {
 		if !raise {
 			return alertModule.Resolve(ctx, key, message)

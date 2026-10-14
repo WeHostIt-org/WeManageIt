@@ -21,6 +21,13 @@ import {
 import Nodes from "./Nodes";
 import ServiceEditor from "./ServiceEditor";
 import { ServicePage, ServicesTab, TasksTab, type Access } from "./Services";
+import {
+  FromContainer,
+  StackEditor,
+  StackPage,
+  StacksTab,
+  type StackDraft,
+} from "./Stacks";
 import type { ServiceInput } from "./serviceTypes";
 import {
   healthTone,
@@ -186,6 +193,7 @@ export default function Swarm({
           key={current.id}
           swarm={current}
           access={access}
+          servers={docker}
           onBack={() => {
             choose("");
             void load();
@@ -218,18 +226,22 @@ export default function Swarm({
 // Sub is a page opened over the Swarm's tabs, which stay mounted beneath
 // so Back returns to them as they were.
 type Sub =
-  | { kind: "service"; name: string }
-  | { kind: "edit"; input?: ServiceInput; back?: Sub };
+  | { kind: "service"; name: string; back?: Sub }
+  | { kind: "edit"; input?: ServiceInput; back?: Sub }
+  | { kind: "stack"; name: string; job?: string }
+  | { kind: "deploy"; draft?: StackDraft; back?: Sub };
 
 function SwarmWorkspace({
   swarm,
   access,
+  servers,
   onBack,
   onEdit,
   onChanged,
 }: {
   swarm: SwarmRow;
   access: Access;
+  servers: Environment[];
   onBack: () => void;
   onEdit: () => void;
   onChanged: () => void;
@@ -241,7 +253,8 @@ function SwarmWorkspace({
     [join, setJoin] = useState(false),
     [sub, setSub] = useState<Sub | null>(null),
     [notice, setNotice] = useState(""),
-    [generation, setGeneration] = useState(0);
+    [generation, setGeneration] = useState(0),
+    [fromContainer, setFromContainer] = useState(false);
   const admin = access.admin;
   async function check() {
     setLoading(true);
@@ -265,6 +278,7 @@ function SwarmWorkspace({
     { id: "nodes", label: "Nodes", badge: health?.nodes.total },
     { id: "services", label: "Services", badge: health?.services },
     { id: "tasks", label: "Tasks" },
+    { id: "stacks", label: "Stacks" },
   ];
   const crumbs = [
     { label: "Infrastructure" },
@@ -283,10 +297,18 @@ function SwarmWorkspace({
           key={sub.name}
           swarm={swarm.id}
           name={sub.name}
-          crumbs={[...crumbs, { label: "Services", onClick: close }]}
+          crumbs={[
+            ...crumbs,
+            ...(sub.back?.kind === "stack"
+              ? [
+                  { label: "Stacks", onClick: close },
+                  { label: sub.back.name, onClick: () => setSub(sub.back!) },
+                ]
+              : [{ label: "Services", onClick: close }]),
+          ]}
           access={access}
           notice={notice}
-          onBack={close}
+          onBack={() => (sub.back ? setSub(sub.back) : close())}
           onEdit={(d) => setSub({ kind: "edit", input: d.input, back: sub })}
         />
       )}
@@ -301,6 +323,42 @@ function SwarmWorkspace({
               warnings.length
                 ? "Saved. Docker warned: " + warnings.join(" ")
                 : "Saved. Docker is rolling the change out.",
+            );
+            setSub({ kind: "service", name });
+          }}
+        />
+      )}
+      {sub?.kind === "stack" && (
+        <StackPage
+          key={sub.name}
+          swarm={swarm.id}
+          name={sub.name}
+          job={sub.job}
+          crumbs={[...crumbs, { label: "Stacks", onClick: close }]}
+          access={access}
+          onBack={close}
+          onEdit={(draft) => setSub({ kind: "deploy", draft, back: sub })}
+          onOpenService={(name) => setSub({ kind: "service", name, back: sub })}
+        />
+      )}
+      {sub?.kind === "deploy" && (
+        <StackEditor
+          swarm={swarm.id}
+          crumbs={[...crumbs, { label: "Stacks", onClick: close }]}
+          draft={sub.draft}
+          onClose={() => setSub(sub.back ?? null)}
+          onDeployed={(name, job) => setSub({ kind: "stack", name, job })}
+        />
+      )}
+      {fromContainer && (
+        <FromContainer
+          swarm={swarm.id}
+          servers={servers}
+          onClose={() => setFromContainer(false)}
+          onCreated={(name) => {
+            setFromContainer(false);
+            setNotice(
+              "Created from the container. Docker is starting its tasks.",
             );
             setSub({ kind: "service", name });
           }}
@@ -535,9 +593,21 @@ function SwarmWorkspace({
               access={access}
               onOpen={(name) => setSub({ kind: "service", name })}
               onCreate={() => setSub({ kind: "edit" })}
+              onFromContainer={
+                servers.length ? () => setFromContainer(true) : undefined
+              }
             />
           )}
           {tab === "tasks" && <TasksTab key={generation} swarm={swarm.id} />}
+          {tab === "stacks" && (
+            <StacksTab
+              key={generation}
+              swarm={swarm.id}
+              access={access}
+              onOpen={(name) => setSub({ kind: "stack", name })}
+              onDeploy={() => setSub({ kind: "deploy" })}
+            />
+          )}
         </Tabs>
         {join && (
           <JoinCommands swarm={swarm.id} onClose={() => setJoin(false)} />

@@ -83,13 +83,41 @@ Operators and administrators:
 
 Administrators **Remove** a service; its volumes, configs, secrets and networks stay.
 
+### Deploying a container as a service
+
+**Services → From a container** (administrators) turns a container on a Docker server into a Swarm service. Choose the server, the container, a name, replicas and the overlay networks to join (a container's local bridge network cannot be joined by a service). **Check what carries over** previews the conversion:
+
+- Carried over: image, command, environment, container labels (not Compose's), published ports (through the routing mesh), volumes and host paths, the restart policy, and from additional docker run options the memory and memory reservation, CPUs, process limit, working directory, user and entrypoint.
+- Listed instead of dropped silently: ports bound to one address only, host paths (which must exist on every node), docker run options with no service equivalent (such as `--privileged` or `--cap-add`), images from saved builds, and shared values (written in as their current values).
+
+The container itself is left as it is. The API also takes a container definition as the container editor saves it.
+
+## Stacks
+
+**Stacks** lists the Swarm's stacks, found by Docker's `com.docker.stack.namespace` label on services, networks, configs and secrets, so stacks deployed with `docker stack deploy` elsewhere appear too. Each shows its tasks, services, networks, configs and secrets, and, for stacks deployed from WeManageIt, who deployed them last and when.
+
+A stack's page has its services (each opens its service page), current tasks, networks, configs and secrets, and, for administrators, the Compose file and deployment settings last deployed from here. **Last deployment** opens that execution's output.
+
+### Deploying a stack
+
+**Deploy a stack** (administrators) runs `docker stack deploy` as an execution:
+
+- **Compose file:** Compose format 3 with `deploy` keys, up to 256 KiB. `build` is ignored by Swarm.
+- **Variables:** `NAME=value` lines interpolated as `${NAME}`. They are stored encrypted with the definition; when redeploying, masked values keep the saved ones.
+- **Resolve images:** always (the default), only when the tag changed, or never.
+- **Remove services left out** adds `--prune`.
+
+The deployment goes through the first reachable manager server: directly over its local socket or Docker over TLS, and for agent-managed servers through a loopback proxy that only answers under a random path, so other local processes cannot use it. Registry credentials that apply to the manager server are passed with `--with-registry-auth`, so every node can pull private images. The security restrictions of every manager server are checked against the Compose file before the deployment is queued and again when it runs. **Edit and redeploy** reopens the saved definition.
+
+**Remove** deletes the stack's services, then its networks, configs and secrets, as `docker stack rm` does, and forgets the saved definition. Volumes stay. Docker can refuse to remove a network while tasks are still stopping; the page lists what was refused, and removing again finishes the job.
+
 ## Tasks
 
 **Tasks** shows every task in the Swarm, by default those not being shut down, with counts of running, failed or rejected, completed and shut-down tasks, and a filter by state. The metric strip on **Overview** sums running against desired tasks across services.
 
 ## Access
 
-Viewers and operators read Swarms, health, nodes, services and tasks; operators also read service logs and scale, restart and roll back services. Connecting, changing and disconnecting Swarms, managing nodes, reading join tokens, and creating, changing and removing services need an administrator. Docker Swarms are their own resource kind for permissions, with the `logs` and `inspect` specific permissions, and the **Infrastructure administration** right covers them. Every change is recorded in **Activity**.
+Viewers and operators read Swarms, health, nodes, services and tasks; operators also read service logs and scale, restart and roll back services. Connecting, changing and disconnecting Swarms, managing nodes, reading join tokens, creating, changing and removing services, and deploying and removing stacks need an administrator. Docker Swarms are their own resource kind for permissions, with the `logs` and `inspect` specific permissions, and the **Infrastructure administration** right covers them. Every change is recorded in **Activity**.
 
 ## API
 
@@ -101,7 +129,9 @@ Routes are under `/api/swarms`. See the [OpenAPI contract](openapi.json).
 - `GET /api/swarms/{id}/nodes`, `GET /api/swarms/{id}/nodes/{node}` (Docker's inspection), `PUT /api/swarms/{id}/nodes/{node}` with `availability`, `role` and `labels`, `DELETE /api/swarms/{id}/nodes/{node}` (`?force=1` for a node that is still up).
 - `GET /api/swarms/{id}/services` (`?stack=` for one stack), `POST /api/swarms/{id}/services`, `GET`, `PUT` and `DELETE /api/swarms/{id}/services/{service}`, `GET …/inspect` and `GET …/logs` (container log options), `POST …/scale` with `replicas`, `POST …/restart` and `POST …/rollback`.
 - `GET /api/swarms/{id}/tasks` (`?service=`, `?state=`, `state=current`).
+- `POST /api/swarms/{id}/services/from-container` with `environmentId` and `container` (or `deployment`), `name`, `replicas`, `networks` and `preview`.
+- `GET /api/swarms/{id}/stacks`, `POST /api/swarms/{id}/stacks` with `name`, `compose`, `variables`, `prune` and `resolveImage` (202 with the execution), `GET` and `DELETE /api/swarms/{id}/stacks/{stack}`.
 
 ## Testing
 
-`TestSwarmConnectionsHealthAndNodes` runs Core against fake manager engines sharing one Swarm: connection checks (workers, a manager of another Swarm, duplicates), failover to the second manager, degraded, quorum-loss and no-manager health with the alert levels and their resolution, node changes and removal, and audited join tokens. `TestSwarmServicesAndTasks` checks validation, the service spec Docker receives (placement, resources, policies, ports, networks), masking, edits that keep unknown settings and masked values, stale versions, scaling, restarts, rollbacks, task counts, searched logs named after their tasks, and manager restrictions. Live acceptance against real Swarms is tracked by `SWARM-LIVE` in the [feature checklist](FEATURE-CHECKLIST.md#live-acceptance).
+`TestSwarmConnectionsHealthAndNodes` runs Core against fake manager engines sharing one Swarm: connection checks (workers, a manager of another Swarm, duplicates), failover to the second manager, degraded, quorum-loss and no-manager health with the alert levels and their resolution, node changes and removal, and audited join tokens. `TestSwarmServicesAndTasks` checks validation, the service spec Docker receives (placement, resources, policies, ports, networks), masking, edits that keep unknown settings and masked values, stale versions, scaling, restarts, rollbacks, task counts, searched logs named after their tasks, and manager restrictions. `TestSwarmStacksAndDeployments` runs stack deployments with a stand-in docker CLI (arguments, TLS environment, variables, masked redeploys, failures), reads stacks by their labels, removes them in order with refusals reported, and converts a server's container and a saved definition into services. `TestEngineProxy` and `TestConvertContainer` cover the agent proxy and the conversion. Live acceptance against real Swarms is tracked by `SWARM-LIVE` in the [feature checklist](FEATURE-CHECKLIST.md#live-acceptance).

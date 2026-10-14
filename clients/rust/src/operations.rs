@@ -1230,6 +1230,56 @@ impl Client {
         self.call("GET", &crate::path("/api/swarms/{id}/tasks", &[("id", id)]), query, None).await
     }
 
+    /// Deploy a container as a Swarm service.
+    ///
+    /// Deploys a container deployment as a service: a container's settings on a server (environmentId and container, by ID or name) or a container definition as the container editor saves it (deployment). Image, command, environment, labels, ports (through the routing mesh), mounts, restart policy, and memory, CPU and process limits, working directory, user and entrypoint from docker run options carry over; name, replicas and networks (overlay networks to join instead of the container's network) can be set. skipped lists what could not be carried over. preview=true converts without creating; 200.
+    ///
+    /// `POST /api/swarms/{id}/services/from-container` · requires administrator.
+    ///
+    /// Body schema: `SwarmFromContainer` in the OpenAPI contract.
+    pub async fn deploy_container_as_swarm_service<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/services/from-container", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Swarm stacks.
+    ///
+    /// Stacks found by Docker's com.docker.stack.namespace label on services, networks, configs and secrets, with their service and task counts, plus stacks whose definition WeManageIt keeps (saved), with who deployed them last, when and the execution.
+    ///
+    /// `GET /api/swarms/{id}/stacks` · requires any role.
+    pub async fn list_swarm_stacks(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/stacks", &[("id", id)]), query, None).await
+    }
+
+    /// Deploy a Swarm stack.
+    ///
+    /// Saves the Compose definition (variables sealed) and runs docker stack deploy through the first reachable manager server: directly for local-socket and TLS servers, through a loopback proxy for agent-managed ones. variables are interpolated into the file (masked values keep the saved ones); prune removes services no longer in the file; resolveImage is always (default), changed or never. Registry credentials for the manager server are passed with --with-registry-auth. Security restrictions of every manager server are checked against the file (403) before queueing and again when it runs.
+    ///
+    /// `POST /api/swarms/{id}/stacks` · requires administrator.
+    ///
+    /// Body schema: `SwarmStackInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn deploy_swarm_stack<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/stacks", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Swarm stack.
+    ///
+    /// The stack's services, their tasks, networks, configs and secrets; administrators also get the saved definition with variable values masked.
+    ///
+    /// `GET /api/swarms/{id}/stacks/{stack}` · requires any role.
+    pub async fn read_swarm_stack(&self, id: &str, stack: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/stacks/{stack}", &[("id", id), ("stack", stack)]), query, None).await
+    }
+
+    /// Remove a Swarm stack.
+    ///
+    /// Removes the stack's services, then its networks, configs and secrets, as docker stack rm does, and forgets the saved definition. failed lists what Docker refused, such as a network still in use while tasks stop.
+    ///
+    /// `DELETE /api/swarms/{id}/stacks/{stack}` · requires administrator.
+    pub async fn remove_swarm_stack(&self, id: &str, stack: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/swarms/{id}/stacks/{stack}", &[("id", id), ("stack", stack)]), &[], None).await
+    }
+
     /// List kubeconfig contexts.
     ///
     /// Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification).

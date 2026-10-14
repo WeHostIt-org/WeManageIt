@@ -1744,6 +1744,78 @@
     "Status": 200
   },
   {
+    "Name": "deployContainerAsSwarmService",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/services/from-container",
+    "Title": "Deploy a container as a Swarm service",
+    "Note": "Deploys a container deployment as a service: a container's settings on a server (environmentId and container, by ID or name) or a container definition as the container editor saves it (deployment). Image, command, environment, labels, ports (through the routing mesh), mounts, restart policy, and memory, CPU and process limits, working directory, user and entrypoint from docker run options carry over; name, replicas and networks (overlay networks to join instead of the container's network) can be set. skipped lists what could not be carried over. preview=true converts without creating; 200.",
+    "Access": "admin",
+    "Input": "SwarmFromContainer",
+    "Output": "SwarmConverted",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "listSwarmStacks",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/stacks",
+    "Title": "List Swarm stacks",
+    "Note": "Stacks found by Docker's com.docker.stack.namespace label on services, networks, configs and secrets, with their service and task counts, plus stacks whose definition WeManageIt keeps (saved), with who deployed them last, when and the execution.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmStack[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deploySwarmStack",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/stacks",
+    "Title": "Deploy a Swarm stack",
+    "Note": "Saves the Compose definition (variables sealed) and runs docker stack deploy through the first reachable manager server: directly for local-socket and TLS servers, through a loopback proxy for agent-managed ones. variables are interpolated into the file (masked values keep the saved ones); prune removes services no longer in the file; resolveImage is always (default), changed or never. Registry credentials for the manager server are passed with --with-registry-auth. Security restrictions of every manager server are checked against the file (403) before queueing and again when it runs.",
+    "Access": "admin",
+    "Input": "SwarmStackInput",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readSwarmStack",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/stacks/{stack}",
+    "Title": "Read a Swarm stack",
+    "Note": "The stack's services, their tasks, networks, configs and secrets; administrators also get the saved definition with variable values masked.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmStackDetail",
+    "Params": [
+      "id",
+      "stack"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmStack",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/stacks/{stack}",
+    "Title": "Remove a Swarm stack",
+    "Note": "Removes the stack's services, then its networks, configs and secrets, as docker stack rm does, and forgets the saved definition. failed lists what Docker refused, such as a network still in use while tasks stop.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SwarmStackRemoved",
+    "Params": [
+      "id",
+      "stack"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubeconfigContexts",
     "Method": "POST",
     "Path": "/api/kubeconfig/contexts",

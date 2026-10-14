@@ -299,6 +299,50 @@ func (m *swarmManager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				o["Version"] = map[string]any{"Index": o["Version"].(map[string]any)["Index"].(int) + 1}
 			}
 		}
+	case path == "/networks" && r.Method == "GET":
+		list := []any{}
+		for _, n := range s.networks {
+			list = append(list, n)
+		}
+		write(list)
+	case path == "/networks/create":
+		var in map[string]any
+		json.Unmarshal(body, &in)
+		if findSwarmObject(s.networks, in["Name"].(string), func(o map[string]any) string { return o["Name"].(string) }) != nil {
+			fail(409, "network with name "+in["Name"].(string)+" already exists")
+			return
+		}
+		id := s.id()
+		in["Id"], in["Scope"], in["Containers"] = id, "swarm", map[string]any{}
+		s.networks[id] = in
+		w.WriteHeader(201)
+		write(map[string]any{"Id": id})
+	case parts[0] == "networks" && len(parts) == 2:
+		n := findSwarmObject(s.networks, parts[1], func(o map[string]any) string { return o["Name"].(string) })
+		if n == nil {
+			fail(404, "network "+parts[1]+" not found")
+			return
+		}
+		if r.Method == "DELETE" {
+			if n["InUse"] == true {
+				fail(403, "error while removing network: network "+n["Name"].(string)+" has active endpoints")
+				return
+			}
+			delete(s.networks, n["Id"].(string))
+			w.WriteHeader(204)
+			return
+		}
+		write(n)
+	case parts[0] == "containers" && len(parts) == 3 && parts[2] == "json":
+		if parts[1] != "legacy" {
+			fail(404, "No such container: "+parts[1])
+			return
+		}
+		write(map[string]any{"Id": fmt.Sprintf("%064d", 7), "Name": "/legacy", "Image": "sha256:abc",
+			"Config":          map[string]any{"Image": "shop/legacy:1.4", "Env": []string{"MODE=prod"}, "Cmd": []string{"serve"}, "Labels": map[string]string{"team": "shop", "io.wemanageit.run-args": `["--memory","256m"]`}},
+			"HostConfig":      map[string]any{"NetworkMode": "bridge", "RestartPolicy": map[string]any{"Name": "always"}, "PortBindings": map[string]any{"80/tcp": []any{map[string]any{"HostIp": "", "HostPort": "8088"}}}, "Memory": 268435456},
+			"Mounts":          []any{map[string]any{"Type": "volume", "Name": "legacy-data", "Source": "/var/lib/docker/volumes/legacy-data/_data", "Destination": "/data", "RW": true}},
+			"NetworkSettings": map[string]any{"Networks": map[string]any{"bridge": map[string]any{}}}, "State": map[string]any{"Running": true}})
 	case path == "/tasks":
 		var filters map[string][]string
 		json.Unmarshal([]byte(q.Get("filters")), &filters)

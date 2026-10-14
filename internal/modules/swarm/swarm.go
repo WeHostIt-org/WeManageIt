@@ -51,13 +51,18 @@ type Module struct {
 	RegistryConfig func(ctx context.Context, environmentID string) ([]byte, error)
 	// Command runs the docker CLI; replaced in tests.
 	Command func(ctx context.Context, name string, args ...string) *exec.Cmd
+	// ContainerDefinition reads a container's settings as the container
+	// editor's form, by ID or name.
+	ContainerDefinition func(ctx context.Context, environmentID, container string) (containers.CreateInput, error)
+	// Vault seals saved stack variables.
+	Vault *platform.Vault
 	// Now is replaced in tests.
 	Now   func() time.Time
 	locks sync.Map
 }
 
 // New prepares the Swarm tables.
-func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module, queue *jobs.Module) (*Module, error) {
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, e *environments.Module, queue *jobs.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -66,10 +71,10 @@ func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module, queue *j
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.swarm.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema); err != nil {
+	if _, err = tx.Exec(ctx, schema+stackSchema); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Environments: e, Jobs: queue}, tx.Commit(ctx)
+	return &Module{DB: db, Vault: vault, Environments: e, Jobs: queue}, tx.Commit(ctx)
 }
 
 func (m *Module) now() time.Time {
@@ -92,6 +97,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/swarms/{id}/nodes/{node}", m.updateNode)
 	mux.HandleFunc("DELETE /api/swarms/{id}/nodes/{node}", m.removeNode)
 	m.registerServices(mux)
+	m.registerStacks(mux)
 }
 
 // Manager is a manager node Core uses to reach a Swarm.

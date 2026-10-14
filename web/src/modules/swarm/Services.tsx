@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
+  Container,
   Pencil,
   Plus,
   RefreshCw,
@@ -41,12 +42,14 @@ export function ServicesTab({
   stack,
   onOpen,
   onCreate,
+  onFromContainer,
 }: {
   swarm: string;
   access: Access;
   stack?: string;
   onOpen: (name: string) => void;
   onCreate?: () => void;
+  onFromContainer?: () => void;
 }) {
   const [services, setServices] = useState<SwarmService[] | null>(null),
     [error, setError] = useState(""),
@@ -96,6 +99,12 @@ export function ServicesTab({
             <RefreshCw size={17} aria-hidden="true" />
             Refresh
           </button>
+          {access.admin && onFromContainer && (
+            <button type="button" onClick={onFromContainer}>
+              <Container size={17} aria-hidden="true" />
+              From a container
+            </button>
+          )}
           {access.admin && onCreate && (
             <button type="button" className="primary" onClick={onCreate}>
               <Plus size={17} aria-hidden="true" />
