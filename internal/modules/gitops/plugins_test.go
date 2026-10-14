@@ -95,9 +95,9 @@ func TestPluginSyncKinds(t *testing.T) {
 	// Conflicts the plugin reports, unknown connections, tables no plugin
 	// adds and typos in Core's tables fail the refresh.
 	for content, want := range map[string]string{
-		strings.Replace(declaration, "edge/shop.yaml", "edge/taken.yaml", 1): "taken is managed by another owner",
-		strings.Replace(declaration, `connection = "Edge"`, `connection = "Other"`, 1): `connection "Other" is not an Edge connection`,
-		"[[mail_domain]]\nname = \"example\"\n": "no installed plugin adds [[mail_domain]]",
+		strings.Replace(declaration, "edge/shop.yaml", "edge/taken.yaml", 1):                                   "taken is managed by another owner",
+		strings.Replace(declaration, `connection = "Edge"`, `connection = "Other"`, 1):                         `connection "Other" is not an Edge connection`,
+		"[[mail_domain]]\nname = \"example\"\n":                                                                "no installed plugin adds [[mail_domain]]",
 		"[[stack]]\nname = \"x\"\nenvironment = \"edge\"\ncompose = \"services: {}\\n\"\ncompsoe = \"typo\"\n": `unknown key "stack.compsoe"`,
 	} {
 		f.remote.push(infraURL, map[string]string{"resources/edge.toml": content, "edge/shop.yaml": "shop: web\n", "edge/taken.yaml": "taken: web\n"})

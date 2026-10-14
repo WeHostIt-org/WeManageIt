@@ -65,6 +65,10 @@ type Module struct {
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
+// pluginTarget is a plugin step's target: its connection (empty for a
+// plugin with one) and the plugin's own ID for it.
+var pluginTarget = regexp.MustCompile(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?\|[^|\s]{1,200}$`)
+
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module, prepare Preparer) (*Module, error) {
 	tx, err := db.Begin(ctx)
 	if err != nil {
@@ -96,10 +100,86 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	// Version 3: Pangolin moved into a plugin; its steps became the
+	// plugin's, targeting "<connection>|<change or recovery>".
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='procedures' AND version=3)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if err = pluginSteps(ctx, tx); err != nil {
+			return nil, err
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO module_migrations VALUES('procedures',3)`); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, Prepare: prepare}, nil
+}
+
+// pluginSteps renames the steps Core ran for Pangolin to the Pangolin
+// plugin's. A target whose change or recovery no longer exists is dropped.
+func pluginSteps(ctx context.Context, tx pgx.Tx) error {
+	tables := map[string]string{"pangolin.change": "pangolin_changes", "pangolin.recovery": "pangolin_recoveries"}
+	steps := map[string]string{"pangolin.change": "plugin:wemanageit.pangolin:change", "pangolin.recovery": "plugin:wemanageit.pangolin:recovery"}
+	for action, table := range tables {
+		var present bool
+		if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, table).Scan(&present); err != nil {
+			return err
+		}
+		if !present {
+			tables[action] = ""
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text,definition FROM procedures WHERE definition::text LIKE '%"pangolin.%'`)
+	if err != nil {
+		return err
+	}
+	definitions := map[string][]Stage{}
+	for rows.Next() {
+		var id string
+		var stages []Stage
+		if err = rows.Scan(&id, &stages); err != nil {
+			rows.Close()
+			return err
+		}
+		definitions[id] = stages
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for id, stages := range definitions {
+		for i := range stages {
+			for j := range stages[i].Steps {
+				s := &stages[i].Steps[j]
+				table, ok := tables[s.Action]
+				if !ok {
+					continue
+				}
+				targets := []string{}
+				for _, t := range s.Targets {
+					if table == "" || !uuidPattern.MatchString(t) {
+						continue
+					}
+					var conn string
+					err := tx.QueryRow(ctx, `SELECT connection_id::text FROM `+table+` WHERE id=$1::uuid`, t).Scan(&conn)
+					if err == nil {
+						targets = append(targets, conn+"|"+t)
+					} else if !errors.Is(err, pgx.ErrNoRows) {
+						return err
+					}
+				}
+				s.Action, s.Targets = steps[s.Action], targets
+			}
+		}
+		if _, err = tx.Exec(ctx, `UPDATE procedures SET definition=$2 WHERE id::text=$1`, id, stages); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func actionKind(action string) string {
@@ -151,7 +231,11 @@ func validate(p Procedure) error {
 			}
 			seen := map[string]bool{}
 			for _, id := range a.Targets {
-				if !uuidPattern.MatchString(id) || seen[strings.ToLower(id)] {
+				valid := uuidPattern.MatchString(id)
+				if strings.HasPrefix(a.Action, "plugin:") {
+					valid = pluginTarget.MatchString(id)
+				}
+				if !valid || seen[strings.ToLower(id)] {
 					return errors.New("Target IDs must be unique UUIDs")
 				}
 				seen[strings.ToLower(id)] = true

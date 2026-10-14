@@ -201,7 +201,7 @@ func (m *Module) panel(w http.ResponseWriter, r *http.Request, p *Installed, sou
 
 // background runs a handler for Core itself: no caller, no page.
 func (m *Module) runFor(ctx context.Context, p *Installed, conn, handler string, args map[string]any, out io.Writer) (json.RawMessage, error) {
-	res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, Log: out}), p.ID, handler, args)
+	res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, Log: out, ForCore: true}), p.ID, handler, args)
 	if err != nil {
 		return nil, err
 	}

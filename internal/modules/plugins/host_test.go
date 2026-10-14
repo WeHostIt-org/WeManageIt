@@ -22,6 +22,7 @@ const edgeManifest = `{"id":"dev.example.edge","name":"Edge","version":"1.0.0","
  "host":["alerts","audit","exposure","identity.read","identity.roles","legacy"],
  "schedules":[{"handler":"sync","every":"1m"}],
  "startup":"recover",
+ "install":"setup",
  "hooks":[{"id":"events","handler":"ingest"}],
  "handlers":{
   "ping":{"file":"main.ts","export":"ping","mode":"read"},
@@ -34,6 +35,7 @@ const edgeManifest = `{"id":"dev.example.edge","name":"Edge","version":"1.0.0","
   "legacy":{"file":"main.ts","export":"legacy","mode":"read"},
   "sync":{"file":"main.ts","export":"sync","mode":"read"},
   "recover":{"file":"main.ts","export":"recover","mode":"write"},
+  "setup":{"file":"main.ts","export":"setup","mode":"write"},
   "ingest":{"file":"main.ts","export":"ingest","mode":"write"},
   "panel":{"file":"main.ts","export":"panel","mode":"read"},
   "targets":{"file":"main.ts","export":"targets","mode":"read"},
@@ -99,6 +101,10 @@ export async function legacy(_, ctx) {
   const tables = await ctx.legacy.tables();
   const rows = await ctx.legacy.rows(tables[0]);
   return { tables, rows, key: await ctx.legacy.unseal(rows[0].api_key) };
+}
+export async function setup(_, ctx) {
+  const r = await ctx.legacy.connection("11111111-2222-4333-8444-555555555555", "Old", { region: "old", key: "old-key" });
+  return { message: "Recreated: " + r.created };
 }
 export async function sync(_, ctx) {
   await ctx.store.put("synced/" + ctx.connectionId, Date.now());
@@ -260,6 +266,25 @@ func TestHostFunctions(t *testing.T) {
 	if out = string(run(conns["eu"], "legacy", nil)); !strings.Contains(out, `"tables":["edge_connections"]`) || !strings.Contains(out, `"key":"old-key"`) {
 		t.Fatalf("legacy: %s", out)
 	}
+	// The install step recreates old connections under their IDs, once; a
+	// failing step leaves the plugin installed.
+	var installLog bytes.Buffer
+	m.afterInstall(ctx, b.Manifest, "admin", &installLog)
+	m.afterInstall(ctx, b.Manifest, "admin", &installLog)
+	if installLog.String() != "Recreated: true\nRecreated: false\n" {
+		t.Fatalf("install step: %q", installLog.String())
+	}
+	if w := serve(t, m.testNamedConnection, "POST", "/", nil, map[string]string{"id": p.ID, "conn": "11111111-2222-4333-8444-555555555555"}); !strings.Contains(w.Body.String(), `"region":"old"`) {
+		t.Fatalf("recreated connection: %s", w.Body)
+	}
+	db.Exec(ctx, `DELETE FROM plugin_connections WHERE id='11111111-2222-4333-8444-555555555555'`)
+	db.Exec(ctx, `UPDATE plugins SET tier='local' WHERE id=$1`, p.ID)
+	installLog.Reset()
+	m.afterInstall(ctx, b.Manifest, "admin", &installLog)
+	if !strings.Contains(installLog.String(), "The plugin's install step failed") || !strings.Contains(installLog.String(), "kept nothing for this plugin") {
+		t.Fatalf("install step without legacy access: %q", installLog.String())
+	}
+	db.Exec(ctx, `UPDATE plugins SET tier='official' WHERE id=$1`, p.ID)
 
 	// Schedules and start-up run per connection, once per interval.
 	started := map[string]bool{}

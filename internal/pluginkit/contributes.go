@@ -114,7 +114,7 @@ var HostFunctions = map[string]string{
 	"exposure":        "Tell vulnerability priorities how workloads are reached",
 	"identity.read":   "Read people, their status, identity-provider subjects and groups",
 	"identity.roles":  "Grant and revoke viewer or operator roles (never administrator)",
-	"legacy":          "Read its settings from an earlier WeManageIt that had it built in",
+	"legacy":          "Read its settings from an earlier WeManageIt that had it built in, and recreate its connections",
 }
 
 // connectionFieldTypes are setup-only field types (API 3): a CA
@@ -129,7 +129,7 @@ func (m *Manifest) HostAllowed(name string) bool {
 
 // extensionProblems checks what API 3 adds.
 func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, name, mode string), fields func(where string, list []Field) map[string]Field, bad func(string, ...any)) {
-	extended := m.Connection.Multiple || len(m.Host) > 0 || len(m.Schedules) > 0 || m.Startup != "" || len(m.Hooks) > 0 || m.Contributes != nil
+	extended := m.Connection.Multiple || len(m.Host) > 0 || len(m.Schedules) > 0 || m.Startup != "" || m.Install != "" || len(m.Hooks) > 0 || m.Contributes != nil
 	for _, f := range conn {
 		extended = extended || connectionFieldTypes[f.Type]
 	}
@@ -168,6 +168,9 @@ func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, 
 	}
 	if m.Startup != "" {
 		handler("startup", m.Startup, "")
+	}
+	if m.Install != "" {
+		handler("install", m.Install, "")
 	}
 	hooks := map[string]bool{}
 	for _, h := range m.Hooks {

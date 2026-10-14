@@ -53,9 +53,12 @@ type Manifest struct {
 	Page        *Page              `json:"page,omitempty"`
 	Handlers    map[string]Handler `json:"handlers"`
 	// Host, Schedules, Startup, Hooks and Contributes extend Core (API 3).
-	Host        []string     `json:"host,omitempty"`
-	Schedules   []Schedule   `json:"schedules,omitempty"`
-	Startup     string       `json:"startup,omitempty"`
+	Host      []string   `json:"host,omitempty"`
+	Schedules []Schedule `json:"schedules,omitempty"`
+	Startup   string     `json:"startup,omitempty"`
+	// Install runs once after the plugin is installed or updated, before it
+	// has a connection, as part of the install's Execution.
+	Install     string       `json:"install,omitempty"`
 	Hooks       []Hook       `json:"hooks,omitempty"`
 	Contributes *Contributes `json:"contributes,omitempty"`
 }

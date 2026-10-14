@@ -200,6 +200,7 @@ function makeContext(call) {
       tables: () => host("legacy.tables"),
       rows: (table, offset = 0) => host("legacy.rows", table, offset),
       unseal: (value) => host("legacy.unseal", value),
+      connection: (id, name, values) => host("legacy.connection", id, name, values),
     },
   });
 }
@@ -251,7 +252,11 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 		// Jobs, schedules and hooks act for someone too (host.go).
 		ctx = platform.WithUser(ctx, m.actingUser(ctx, &p, inv))
 	}
-	if p.Manifest.Connection.Multiple {
+	switch {
+	case inv.Install && handler == p.Manifest.Install:
+		// The install handler runs before there is any connection.
+		values, p.Configured = map[string]string{}, true
+	case p.Manifest.Connection.Multiple:
 		// A named connection's values (connections.go).
 		if values, p.Configured, err = m.connectionValues(ctx, &p, inv.Connection); err != nil {
 			return Result{}, err
@@ -266,7 +271,8 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 	}
 	timeout := m.ReadTimeout
 	switch {
-	case h.Mode == "write":
+	case h.Mode == "write", h.Mode == "read" && inv.ForCore:
+		// Reads Core runs for a contribution may import first, as plans do.
 		timeout = m.WriteTimeout
 	case h.Mode == "job" && h.Timeout > 0:
 		timeout = time.Duration(h.Timeout) * time.Second

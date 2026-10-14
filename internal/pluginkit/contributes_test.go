@@ -18,6 +18,7 @@ const extended = `{
   "host": ["alerts", "audit", "exposure", "identity.read", "identity.roles"],
   "schedules": [{"handler": "sync", "every": "15m"}],
   "startup": "recover",
+  "install": "recover",
   "hooks": [{"id": "events", "handler": "ingest"}],
   "handlers": {
     "ping": {"file": "main.ts", "export": "ping", "mode": "read"},

@@ -44,6 +44,12 @@ type invocation struct {
 	// Log receives ctx.log: a job's Execution output, or nil to keep it
 	// with the handler's own logs.
 	Log io.Writer
+	// Install runs the manifest's install handler, which needs no
+	// connection.
+	Install bool
+	// ForCore marks a run Core makes for a contribution, such as a sync
+	// plan: reads get as long as writes, since they may import first.
+	ForCore bool
 }
 
 type invocationKey struct{}
@@ -274,7 +280,7 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 			return m.Host.RunRestore(ctx, c.str(0), c.str(1), c.str(2), w)
 		}
 		return nil, fmt.Errorf("%s is unavailable", c.Fn)
-	case "legacy.tables", "legacy.rows", "legacy.unseal":
+	case "legacy.tables", "legacy.rows", "legacy.unseal", "legacy.connection":
 		if err := need("legacy"); err != nil {
 			return nil, err
 		}
@@ -289,6 +295,12 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 			var offset int
 			_ = c.arg(1, &offset)
 			return m.legacyRows(ctx, prefix, c.str(0), offset)
+		case "legacy.connection":
+			var values map[string]string
+			if err := c.arg(2, &values); err != nil {
+				return nil, err
+			}
+			return m.legacyConnection(ctx, inv.Plugin, c.str(0), c.str(1), values)
 		}
 		return m.Vault.Open(c.str(0))
 	}
@@ -435,6 +447,30 @@ func (m *Module) identityRevoke(ctx context.Context, plugin, userID, owner strin
 	}
 	return map[string]bool{"changed": true}, tx.Commit(ctx)
 }
+
+// legacyConnection recreates a connection an earlier WeManageIt kept,
+// under its old ID, so what refers to it (such as Procedure steps) still
+// does. An existing connection with that ID is left as it is.
+func (m *Module) legacyConnection(ctx context.Context, manifest *pluginkit.Manifest, id, name string, in map[string]string) (map[string]bool, error) {
+	if !manifest.Connection.Multiple {
+		return nil, errors.New("Only plugins with several connections recreate them")
+	}
+	if !uuidPattern.MatchString(id) || strings.TrimSpace(name) == "" || len(name) > 80 {
+		return nil, errors.New("legacy.connection needs the old connection's ID and name")
+	}
+	values, err := checkValues(manifest.Connection.Fields, in, map[string]string{})
+	if err != nil {
+		return nil, err
+	}
+	raw, _ := json.Marshal(values)
+	tag, err := m.DB.Exec(ctx, `INSERT INTO plugin_connections(id,plugin,name,connection) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, id, manifest.ID, strings.TrimSpace(name), m.Vault.Seal(string(raw)))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{"created": tag.RowsAffected() == 1}, nil
+}
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 var tableName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 
