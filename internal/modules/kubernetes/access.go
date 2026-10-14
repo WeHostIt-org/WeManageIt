@@ -75,7 +75,10 @@ type ClusterSettings struct {
 	ShowSecrets bool `json:"showSecrets"`
 	// Bindings keeps ClusterRoles and role bindings in the cluster in step
 	// with the access entries, for impersonated requests.
-	Bindings bool      `json:"bindings"`
+	Bindings bool `json:"bindings"`
+	// OvercommitLimit caps the CPU and memory namespace quotas may promise,
+	// as a multiple of what the nodes offer (1.5 is 150%); 0 is no limit.
+	OvercommitLimit float64 `json:"overcommitLimit"`
 	Version  int       `json:"version"`
 	Updated  *time.Time `json:"updatedAt,omitempty"`
 }

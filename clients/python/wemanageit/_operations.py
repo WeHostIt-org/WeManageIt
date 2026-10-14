@@ -1000,6 +1000,54 @@ class Operations:
         """
         return self.call("POST", self._path("/api/environments/{id}/kubernetes/access/sync", {"id": id}), None, None)
 
+    def list_kubernetes_namespaces(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Kubernetes namespaces.
+
+        The namespaces you may read, with phase, labels, system flag, the WeManageIt quota and container defaults, every ResourceQuota's hard limits and use, the people and groups given access to each, and what you may do there (verbs). capacity (people with a cluster-wide role) compares node allocatable CPU and memory with what quotas promise, the namespaces without a CPU and memory quota, and the overcommit limit.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces", {"id": id}), query, None)
+
+    def create_kubernetes_namespace(self, id: str, body: Any) -> Any:
+        """Create a Kubernetes namespace.
+
+        Cluster administrators only. name, labels, an optional quota (CPU, memory, CPU and memory limits, storage, pods, Services, claims) as ResourceQuota wemanageit-quota, container defaults (default requests and limits, largest per container) as LimitRange wemanageit-limits, and access for people or groups (helpdesk, operator or user) in the new namespace. 409 when it exists or its quota passes the overcommit limit.
+
+        ``POST /api/environments/{id}/kubernetes/namespaces`` · requires any role.
+        Body schema: ``KubernetesNamespaceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces", {"id": id}), None, body)
+
+    def delete_kubernetes_namespace(self, id: str, ns: str) -> Any:
+        """Delete a Kubernetes namespace.
+
+        Cluster administrators only, with confirm set to the namespace name. Deletes everything in it. System namespaces (default, kube-system, kube-public, kube-node-lease) are refused. Access entries lose the namespace.
+
+        ``DELETE /api/environments/{id}/kubernetes/namespaces/{ns}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}", {"id": id, "ns": ns}), None, None)
+
+    def set_namespace_quota_and_container_defaults(self, id: str, ns: str, body: Any) -> Any:
+        """Set a namespace quota and container defaults.
+
+        Cluster administrators only. Replaces the WeManageIt quota and container defaults; empty ones are removed. 409 when the quota passes the overcommit limit.
+
+        ``PUT /api/environments/{id}/kubernetes/namespaces/{ns}/limits`` · requires any role.
+        Body schema: ``KubernetesLimitsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/limits", {"id": id, "ns": ns}), None, body)
+
+    def set_who_may_use_namespace(self, id: str, ns: str, body: Any) -> Any:
+        """Set who may use a namespace.
+
+        Cluster administrators only. Replaces the namespace-limited access entries naming this namespace with one entry per person or group (helpdesk, operator or user). Cluster-wide entries are not affected.
+
+        ``PUT /api/environments/{id}/kubernetes/namespaces/{ns}/access`` · requires any role.
+        Body schema: ``KubernetesNamespaceAccess`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/access", {"id": id, "ns": ns}), None, body)
+
     def list_kubernetes_workloads(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Kubernetes workloads.
 

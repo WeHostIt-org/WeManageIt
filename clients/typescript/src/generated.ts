@@ -300,19 +300,24 @@ export type JobSettings = { concurrency?: number; coreTags?: string[] | null; pa
 export type KubeContext = { auth: string; cluster: string; current: boolean; name: string; namespace: string; problem: string; server: string; user: string; };
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
-export type KubernetesAccess = { entries: ({ createdAt: string; createdBy: string; expiresAt: string | null; id: string; name: string; namespaces: string[] | null; principal: string; role: string; })[] | null; me: { admin: boolean; cluster: string[] | null; grants: ({ namespaces: string[] | null; role: string; source: string; })[] | null; namespaces: Record<string, string[] | null> | null; role: string; }; roles: ({ name: string; verbs: string[] | null; })[] | null; settings: { bindings: boolean; defaultNamespaceAdminOnly: boolean; restricted: boolean; showSecrets: boolean; updatedAt: string | null; version: number; }; };
+export type KubernetesAccess = { entries: ({ createdAt: string; createdBy: string; expiresAt: string | null; id: string; name: string; namespaces: string[] | null; principal: string; role: string; })[] | null; me: { admin: boolean; cluster: string[] | null; grants: ({ namespaces: string[] | null; role: string; source: string; })[] | null; namespaces: Record<string, string[] | null> | null; role: string; }; roles: ({ name: string; verbs: string[] | null; })[] | null; settings: { bindings: boolean; defaultNamespaceAdminOnly: boolean; overcommitLimit: number; restricted: boolean; showSecrets: boolean; updatedAt: string | null; version: number; }; };
 export type KubernetesAccessEntry = { expiresAt?: string | null; namespaces?: string[] | null; principal: string; role: string; };
 export type KubernetesAccessResult = { id: string; ok: boolean; problem: string; };
 export type KubernetesBindingPlan = { bindings: (Record<string, unknown> | null)[] | null; clusterRoles: (Record<string, unknown> | null)[] | null; stale: string[] | null; };
 export type KubernetesConfig = { created: string; immutable: boolean; keys: string[] | null; manager: string; name: string; namespace: string; size: number; type: string; };
 export type KubernetesIngress = { addresses: string[] | null; class: string; hosts: string[] | null; manager: string; name: string; namespace: string; paths: ({ host: string; path: string; port: string; service: string; })[] | null; tls: string[] | null; };
+export type KubernetesLimitsInput = { defaults?: { limitCpu?: string; limitMemory?: string; maxCpu?: string; maxMemory?: string; requestCpu?: string; requestMemory?: string; }; quota?: { claims?: number; cpu?: string; limitsCpu?: string; limitsMemory?: string; memory?: string; pods?: number; services?: number; storage?: string; }; };
 export type KubernetesNamespace = { claims: ({ capacity: string; name: string; phase: string; storageClass: string; })[] | null; ingresses: ({ class: string; hosts: string[] | null; name: string; })[] | null; name: string; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; readAt: string; services: ({ name: string; ports: string[] | null; selector: Record<string, string> | null; type: string; })[] | null; workloads: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; };
+export type KubernetesNamespaceAccess = { access?: ({ principal?: string; role?: string; })[] | null; };
+export type KubernetesNamespaceInput = { access?: ({ principal?: string; role?: string; })[] | null; defaults?: { limitCpu?: string; limitMemory?: string; maxCpu?: string; maxMemory?: string; requestCpu?: string; requestMemory?: string; }; labels?: Record<string, string> | null; name: string; quota?: { claims?: number; cpu?: string; limitsCpu?: string; limitsMemory?: string; memory?: string; pods?: number; services?: number; storage?: string; }; };
+export type KubernetesNamespaceResult = { name: string; problem: string; };
+export type KubernetesNamespaces = { capacity: { cpu: number; limit: number; memory: number; quotaCpu: number; quotaMemory: number; unbounded: number; } | null; namespaces: ({ access: ({ entry: string; group: boolean; name: string; role: string; })[] | null; created: string; defaults: { limitCpu: string; limitMemory: string; maxCpu: string; maxMemory: string; requestCpu: string; requestMemory: string; } | null; labels: Record<string, string> | null; name: string; phase: string; quota: { claims: number; cpu: string; limitsCpu: string; limitsMemory: string; memory: string; pods: number; services: number; storage: string; } | null; quotas: ({ hard: Record<string, string> | null; name: string; used: Record<string, string> | null; })[] | null; system: boolean; verbs: string[] | null; })[] | null; readAt: string; };
 export type KubernetesOverview = { namespaces: string[] | null; nodes: ({ architecture: string; cpus: number; kubeletVersion: string; memory: number; name: string; osImage: string; ready: boolean; roles: string[] | null; runtime: string; })[] | null; platform: string; podTotal: number; pods: Record<string, number> | null; snapshotAt: string | null; truncated: boolean; version: string; };
 export type KubernetesPod = { conditions: ({ message: string; reason: string; status: string; type: string; })[] | null; containers: ({ image: string; imageId: string; init: boolean; lastExitCode: number | null; lastReason: string; lastState: string; limits: Record<string, string> | null; name: string; ready: boolean; reason: string; requests: Record<string, string> | null; restartCount: number; state: string; })[] | null; created: string; events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; ip: string; name: string; namespace: string; node: string; owner: string; phase: string; qos: string; ready: string; reason: string; restarts: number; };
 export type KubernetesProtectionPlan = { createdAt?: string; createdBy?: string; environmentId?: string; id?: string; keep: number; mode: string; name: string; namespace: string; pvcs: string[] | null; runs?: ({ consistency?: string; createdAt?: string; evidence?: string; finishedAt?: string | null; id?: string; jobId?: string; kind?: string; requestedBy?: string; snapshots?: ({ pvc?: string; ready?: boolean; restoreSize?: string; snapshot?: string; storageClass?: string; })[] | null; sourceRun?: string; status?: string; targetNamespace?: string; })[] | null; snapshotClass?: string; verified?: boolean; verify?: { command?: string[] | null; image?: string; timeoutSeconds?: number; } | null; version?: number; workloads?: string[] | null; };
 export type KubernetesRestoreRequest = { sourceRun?: string; targetNamespace?: string; };
 export type KubernetesService = { clusterIP: string; endpoints: number | null; external: string[] | null; manager: string; name: string; namespace: string; ports: string[] | null; selector: Record<string, string> | null; type: string; };
-export type KubernetesSettings = { bindings?: boolean; defaultNamespaceAdminOnly?: boolean; restricted?: boolean; showSecrets?: boolean; updatedAt?: string | null; version?: number; };
+export type KubernetesSettings = { bindings?: boolean; defaultNamespaceAdminOnly?: boolean; overcommitLimit?: number; restricted?: boolean; showSecrets?: boolean; updatedAt?: string | null; version?: number; };
 export type KubernetesSettingsResult = { problem: string; settings: KubernetesSettings; };
 export type KubernetesStorage = { claims: ({ accessModes: string[] | null; capacity: string; name: string; namespace: string; phase: string; requested: string; storageClass: string; usedBy: string[] | null; volume: string; })[] | null; readAt: string; volumes: ({ accessModes: string[] | null; capacity: string; claim: string; name: string; phase: string; reclaimPolicy: string; storageClass: string; })[] | null; volumesHidden: boolean; };
 export type KubernetesSyncResult = { applied: number; log: string[] | null; removed: number; };
@@ -1264,6 +1269,36 @@ export interface Operations {
    * `POST /api/environments/{id}/kubernetes/access/sync` · requires any role.
    */
   applyKubernetesRoleBindings(id: string): Promise<KubernetesSyncResult>;
+  /**
+   * List Kubernetes namespaces.
+   * The namespaces you may read, with phase, labels, system flag, the WeManageIt quota and container defaults, every ResourceQuota's hard limits and use, the people and groups given access to each, and what you may do there (verbs). capacity (people with a cluster-wide role) compares node allocatable CPU and memory with what quotas promise, the namespaces without a CPU and memory quota, and the overcommit limit.
+   * `GET /api/environments/{id}/kubernetes/namespaces` · requires any role.
+   */
+  listKubernetesNamespaces(id: string, query?: Query): Promise<KubernetesNamespaces>;
+  /**
+   * Create a Kubernetes namespace.
+   * Cluster administrators only. name, labels, an optional quota (CPU, memory, CPU and memory limits, storage, pods, Services, claims) as ResourceQuota wemanageit-quota, container defaults (default requests and limits, largest per container) as LimitRange wemanageit-limits, and access for people or groups (helpdesk, operator or user) in the new namespace. 409 when it exists or its quota passes the overcommit limit.
+   * `POST /api/environments/{id}/kubernetes/namespaces` · requires any role.
+   */
+  createKubernetesNamespace(id: string, body: KubernetesNamespaceInput): Promise<KubernetesNamespaceResult>;
+  /**
+   * Delete a Kubernetes namespace.
+   * Cluster administrators only, with confirm set to the namespace name. Deletes everything in it. System namespaces (default, kube-system, kube-public, kube-node-lease) are refused. Access entries lose the namespace.
+   * `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}` · requires any role.
+   */
+  deleteKubernetesNamespace(id: string, ns: string): Promise<KubernetesAccessResult>;
+  /**
+   * Set a namespace quota and container defaults.
+   * Cluster administrators only. Replaces the WeManageIt quota and container defaults; empty ones are removed. 409 when the quota passes the overcommit limit.
+   * `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/limits` · requires any role.
+   */
+  setNamespaceQuotaAndContainerDefaults(id: string, ns: string, body: KubernetesLimitsInput): Promise<OK>;
+  /**
+   * Set who may use a namespace.
+   * Cluster administrators only. Replaces the namespace-limited access entries naming this namespace with one entry per person or group (helpdesk, operator or user). Cluster-wide entries are not affected.
+   * `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/access` · requires any role.
+   */
+  setWhoMayUseNamespace(id: string, ns: string, body: KubernetesNamespaceAccess): Promise<KubernetesAccessResult>;
   /**
    * List Kubernetes workloads.
    * Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.
@@ -4818,6 +4853,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createGroup: ["POST","/api/workspaces/{id}/groups",["id"],true],
   createHTTPRoute: ["POST","/api/http-routes",[],true],
   createImageBuild: ["POST","/api/builds",[],true],
+  createKubernetesNamespace: ["POST","/api/environments/{id}/kubernetes/namespaces",["id"],true],
   createOnboardingKey: ["POST","/api/agent-keys",[],true],
   createOrImportStack: ["POST","/api/stacks",[],true],
   createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
@@ -4863,6 +4899,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteImageBuild: ["DELETE","/api/builds/{id}",["id"],false],
   deleteImport: ["DELETE","/api/imports/{id}",["id"],false],
   deleteItemForGood: ["DELETE","/api/workspaces/{id}/trash/{entry}",["id","entry"],false],
+  deleteKubernetesNamespace: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}",["id","ns"],false],
   deletePangolinChange: ["DELETE","/api/pangolin/changes/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
@@ -4998,6 +5035,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
   listKubernetesConfigMaps: ["GET","/api/environments/{id}/kubernetes/configmaps",["id"],false],
   listKubernetesIngresses: ["GET","/api/environments/{id}/kubernetes/ingresses",["id"],false],
+  listKubernetesNamespaces: ["GET","/api/environments/{id}/kubernetes/namespaces",["id"],false],
   listKubernetesSecrets: ["GET","/api/environments/{id}/kubernetes/secrets",["id"],false],
   listKubernetesServices: ["GET","/api/environments/{id}/kubernetes/services",["id"],false],
   listKubernetesVolumes: ["GET","/api/environments/{id}/kubernetes/storage",["id"],false],
@@ -5336,6 +5374,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setBandwidthLimit: ["PUT","/api/backup-limits",[],true],
   setDeviceVariables: ["PUT","/api/fleets/devices/{id}/variables",["id"],true],
   setGroupWideAccess: ["PUT","/api/fleets/groups/{id}/access",["id"],true],
+  setNamespaceQuotaAndContainerDefaults: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/limits",["id","ns"],true],
   setPangolinEventRetention: ["PUT","/api/pangolin/connections/{id}/events/retention",["id"],true],
   setPersonSEmailAddress: ["PUT","/api/users/{id}/email",["id"],true],
   setPluginCatalogSReadToken: ["PUT","/api/marketplace/catalogs/{id}/token",["id"],true],
@@ -5343,6 +5382,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setRepositorySReplication: ["PUT","/api/backup-repositories/{id}/replication",["id"],true],
   setScriptIsolation: ["PUT","/api/actions/isolation",[],true],
   setSecurityRestrictions: ["PUT","/api/environments/{id}/security",["id"],true],
+  setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
   shareFolderOrItem: ["POST","/api/workspaces/{id}/permissions",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],

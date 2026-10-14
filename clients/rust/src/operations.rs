@@ -1042,6 +1042,57 @@ impl Client {
         self.call("POST", &crate::path("/api/environments/{id}/kubernetes/access/sync", &[("id", id)]), &[], None).await
     }
 
+    /// List Kubernetes namespaces.
+    ///
+    /// The namespaces you may read, with phase, labels, system flag, the WeManageIt quota and container defaults, every ResourceQuota's hard limits and use, the people and groups given access to each, and what you may do there (verbs). capacity (people with a cluster-wide role) compares node allocatable CPU and memory with what quotas promise, the namespaces without a CPU and memory quota, and the overcommit limit.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces` · requires any role.
+    pub async fn list_kubernetes_namespaces(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Kubernetes namespace.
+    ///
+    /// Cluster administrators only. name, labels, an optional quota (CPU, memory, CPU and memory limits, storage, pods, Services, claims) as ResourceQuota wemanageit-quota, container defaults (default requests and limits, largest per container) as LimitRange wemanageit-limits, and access for people or groups (helpdesk, operator or user) in the new namespace. 409 when it exists or its quota passes the overcommit limit.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces` · requires any role.
+    ///
+    /// Body schema: `KubernetesNamespaceInput` in the OpenAPI contract.
+    pub async fn create_kubernetes_namespace<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Kubernetes namespace.
+    ///
+    /// Cluster administrators only, with confirm set to the namespace name. Deletes everything in it. System namespaces (default, kube-system, kube-public, kube-node-lease) are refused. Access entries lose the namespace.
+    ///
+    /// `DELETE /api/environments/{id}/kubernetes/namespaces/{ns}` · requires any role.
+    pub async fn delete_kubernetes_namespace(&self, id: &str, ns: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}", &[("id", id), ("ns", ns)]), &[], None).await
+    }
+
+    /// Set a namespace quota and container defaults.
+    ///
+    /// Cluster administrators only. Replaces the WeManageIt quota and container defaults; empty ones are removed. 409 when the quota passes the overcommit limit.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/limits` · requires any role.
+    ///
+    /// Body schema: `KubernetesLimitsInput` in the OpenAPI contract.
+    pub async fn set_namespace_quota_and_container_defaults<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/limits", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Set who may use a namespace.
+    ///
+    /// Cluster administrators only. Replaces the namespace-limited access entries naming this namespace with one entry per person or group (helpdesk, operator or user). Cluster-wide entries are not affected.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/access` · requires any role.
+    ///
+    /// Body schema: `KubernetesNamespaceAccess` in the OpenAPI contract.
+    pub async fn set_who_may_use_namespace<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/access", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Kubernetes workloads.
     ///
     /// Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.

@@ -1450,6 +1450,79 @@
     "Status": 200
   },
   {
+    "Name": "listKubernetesNamespaces",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces",
+    "Title": "List Kubernetes namespaces",
+    "Note": "The namespaces you may read, with phase, labels, system flag, the WeManageIt quota and container defaults, every ResourceQuota's hard limits and use, the people and groups given access to each, and what you may do there (verbs). capacity (people with a cluster-wide role) compares node allocatable CPU and memory with what quotas promise, the namespaces without a CPU and memory quota, and the overcommit limit.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesNamespaces",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createKubernetesNamespace",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces",
+    "Title": "Create a Kubernetes namespace",
+    "Note": "Cluster administrators only. name, labels, an optional quota (CPU, memory, CPU and memory limits, storage, pods, Services, claims) as ResourceQuota wemanageit-quota, container defaults (default requests and limits, largest per container) as LimitRange wemanageit-limits, and access for people or groups (helpdesk, operator or user) in the new namespace. 409 when it exists or its quota passes the overcommit limit.",
+    "Access": "user",
+    "Input": "KubernetesNamespaceInput",
+    "Output": "KubernetesNamespaceResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteKubernetesNamespace",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}",
+    "Title": "Delete a Kubernetes namespace",
+    "Note": "Cluster administrators only, with confirm set to the namespace name. Deletes everything in it. System namespaces (default, kube-system, kube-public, kube-node-lease) are refused. Access entries lose the namespace.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAccessResult",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setNamespaceQuotaAndContainerDefaults",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/limits",
+    "Title": "Set a namespace quota and container defaults",
+    "Note": "Cluster administrators only. Replaces the WeManageIt quota and container defaults; empty ones are removed. 409 when the quota passes the overcommit limit.",
+    "Access": "user",
+    "Input": "KubernetesLimitsInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setWhoMayUseNamespace",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/access",
+    "Title": "Set who may use a namespace",
+    "Note": "Cluster administrators only. Replaces the namespace-limited access entries naming this namespace with one entry per person or group (helpdesk, operator or user). Cluster-wide entries are not affected.",
+    "Access": "user",
+    "Input": "KubernetesNamespaceAccess",
+    "Output": "KubernetesAccessResult",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubernetesWorkloads",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/workloads",

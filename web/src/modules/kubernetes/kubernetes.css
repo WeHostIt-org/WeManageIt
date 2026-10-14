@@ -110,3 +110,50 @@
 .kube-namespace-picks .check {
   margin: 0.25rem 0;
 }
+
+/* Forms: grouped fields with a quiet divider between groups. */
+.kube-fieldset {
+  border: 0;
+  border-top: 1px solid var(--divider);
+  margin: 1.25rem 0 0;
+  padding: 1rem 0 0;
+  min-width: 0;
+}
+.kube-fieldset legend {
+  font-weight: 650;
+  padding: 0 0.5rem 0 0;
+}
+.kube-fieldset > .muted {
+  margin: 0 0 0.75rem;
+}
+.kube-access-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+@media (max-width: 560px) {
+  .kube-access-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .kube-access-row select:first-child {
+    grid-column: 1 / -1;
+  }
+}
+.kube-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin-top: var(--gap);
+  padding-top: var(--gap);
+  border-top: 1px solid var(--divider);
+}
+.kube-inline-form .field {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+.kube-inline-form .error-box,
+.kube-inline-form [role="alert"] {
+  flex-basis: 100%;
+}

@@ -37,6 +37,28 @@ Lists read with the connection's own credentials. When it may not list a workloa
 
 The agent's ClusterRole (`deploy/kubernetes-agent.yaml`) grants read access to everything on these tabs except Secrets, whose lists would carry their values; clusters connected through an agent show the Secret list as unavailable.
 
+## Namespaces
+
+The **Namespaces** tab lists the namespaces you may read with their quota and its use, container defaults and who may use them. Cluster administrators also:
+
+- **Create a namespace** with labels, a quota, container defaults, and people or groups who may use it (helpdesk, operator or user in that namespace only).
+- **Change the quota and defaults** of any namespace. WeManageIt keeps one ResourceQuota (`wemanageit-quota`) and one LimitRange (`wemanageit-limits`) per namespace; clearing every field removes them. Quotas set outside WeManageIt are listed and counted too, and Kubernetes applies the strictest.
+- **Change who may use a namespace.** This replaces the namespace-limited access entries naming it; cluster-wide roles are not affected.
+- **Delete a namespace** after typing its name. Kubernetes deletes everything in it. The system namespaces (default, kube-system, kube-public, kube-node-lease) cannot be deleted here, and access entries lose the namespace (entries left with none are removed).
+
+| Quota field | ResourceQuota key |
+| --- | --- |
+| CPU and memory requested | `requests.cpu`, `requests.memory` |
+| CPU and memory limits | `limits.cpu`, `limits.memory` |
+| Storage claimed | `requests.storage` |
+| Pods, Services, volume claims | `pods`, `services`, `persistentvolumeclaims` |
+
+Container defaults are the request and limit a container gets when its manifest names none, and the most one container may ask for.
+
+### Capacity and overcommit
+
+The **Capacity and quotas** panel (people with a cluster-wide role) adds up the CPU and memory the nodes offer (allocatable) and what every namespace's quota promises, and counts the namespaces without a CPU and memory quota, which may use any amount. Cluster administrators set an **overcommit limit**: how much all quotas together may promise, as a share of capacity (100% is no overcommit; 10% to 1000%). A quota that would pass it is refused with the numbers, on creation and on change. Without a limit, quotas may promise any amount.
+
 ## Access and tenancy
 
 Who may do what in a cluster is decided per cluster, and per namespace. Every person has at most one role in each namespace:
@@ -97,6 +119,8 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 | `GET …/kubernetes/namespaces/{ns}` | One namespace's workloads, pods, Services, Ingresses and claims |
 | `GET …/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` | A workload with its pods, events and, for a CronJob, its recent Jobs |
 | `GET …/kubernetes/namespaces/{ns}/pods/{pod}` and `…/logs` | A pod and a container's logs |
+| `GET`/`POST …/kubernetes/namespaces`, `DELETE …/namespaces/{ns}?confirm={ns}` | Namespaces with quotas, defaults, access and capacity; create; delete |
+| `PUT …/namespaces/{ns}/limits`, `PUT …/namespaces/{ns}/access` | A namespace's quota and defaults; who may use it |
 | `GET`/`POST …/kubernetes/access`, `DELETE …/access/{entry}` | Your access; entries (cluster administrators) |
 | `PUT …/kubernetes/settings` | Cluster settings, with the current version |
 | `GET …/kubernetes/access/bindings`, `POST …/access/sync` | Preview and apply the role bindings |

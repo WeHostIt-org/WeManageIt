@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 222 | 102 |
+| Infrastructure | 228 | 96 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **741** | **238** |
+| **Total** | **747** | **232** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -372,6 +372,15 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0544 — Roles mapped to cluster bindings: wemanageit:<role> ClusterRoles and bindings for groups impersonated requests carry (wemanageit:cluster:<role>, wemanageit:ns:<namespace>:<role>), previewed with stale bindings and applied on demand or whenever access changes.
 - [x] WMI-0545 — Per-cluster roles for each person or group, with expiry; several sources add up and the highest role per namespace counts.
 - [x] WMI-0547 — Cluster-level tenancy (a role across the whole cluster) and namespace-level tenancy (roles in chosen namespaces), with restricted clusters and lists, counts and namespaces filtered to what each person may read.
+
+**Kubernetes namespaces**
+
+- [x] WMI-0492 — Create namespaces with labels, a quota, container defaults and the people or groups who may use them.
+- [x] WMI-0494 — Delete namespaces after typing the name, refusing system namespaces and removing the namespace from access entries.
+- [x] WMI-0495 — Assign people and groups a helpdesk, operator or user role in a namespace, replaced as a whole from the namespace.
+- [x] WMI-0496 — Per-namespace CPU, memory, storage and object-count quotas (ResourceQuota) and container defaults and maxima (LimitRange), with quota use, a capacity view of what quotas promise against node allocatable resources and namespaces left unbounded, and an overcommit limit that refuses quotas past it.
+- [x] WMI-0498 — Keep the default namespace to cluster administrators: hidden from everyone else and left out of their role bindings.
+- [x] WMI-0499 — Namespace-level tenancy: namespace-limited roles that filter what people see and are bound per namespace in the cluster.
 
 ### Automation
 
@@ -1199,15 +1208,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 - [ ] WMI-0372 — Git-based Kubernetes manifests.
 - [ ] WMI-0373 — Install Helm releases from configured repositories or Git sources; chart browsing, values editing and upgrades remain the detailed Helm items.
-
-**Kubernetes namespaces**
-
-- [ ] WMI-0492 — Create namespaces.
-- [ ] WMI-0494 — Delete namespaces.
-- [ ] WMI-0495 — Assign user/team access.
-- [ ] WMI-0496 — Configure and enforce CPU, memory and other resource quotas per namespace/team, with clear capacity and overcommit limits.
-- [ ] WMI-0498 — Restrict access to default namespace.
-- [ ] WMI-0499 — Namespace-level tenancy/RBAC.
 
 **Kubernetes networking**
 

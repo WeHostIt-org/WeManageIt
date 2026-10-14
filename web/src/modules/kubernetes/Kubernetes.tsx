@@ -14,6 +14,7 @@ import {
 } from "../../components/workspace";
 import { Protection } from "./Protection";
 import { AccessTab, type AccessView } from "./Access";
+import { NamespacesTab } from "./Namespaces";
 import "./kubernetes.css";
 import {
   ClaimTable,
@@ -167,7 +168,6 @@ export default function Kubernetes({
     deps,
   );
   const me = access.data?.me;
-  void me;
   const workloads = useKube<WorkloadList>(
     current && overview ? withNamespace(`${base}/workloads`, namespace) : null,
     deps,
@@ -332,6 +332,7 @@ export default function Kubernetes({
         label={`${current.name} sections`}
         tabs={[
           { id: "overview", label: "Cluster" },
+          { id: "namespaces", label: "Namespaces" },
           {
             id: "workloads",
             label: "Workloads",
@@ -459,6 +460,22 @@ export default function Kubernetes({
               generation={generation}
             />
           </>
+        )}
+        {tab === "namespaces" && overview && (
+          <NamespacesTab
+            cluster={current.id}
+            me={me}
+            settings={access.data?.settings}
+            generation={generation}
+            onOpen={(n) => {
+              setNamespace(n);
+              setTab("workloads");
+            }}
+            onChanged={() => {
+              void load();
+              setGeneration((g) => g + 1);
+            }}
+          />
         )}
         {tab === "access" && overview && (
           <AccessTab
