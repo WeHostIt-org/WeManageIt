@@ -1,10 +1,10 @@
 # Kubernetes
 
-Kubernetes clusters are environments of their own kind. They are connected directly with a token or client certificate, imported from a kubeconfig, or reached through the WeManageIt agent running in the cluster; see [Connection methods](CONNECTIONS.md#kubernetes). This page describes what you can see and do once a cluster is connected. Volume snapshots, restore drills and restores are in [Kubernetes volume protection](KUBERNETES-PROTECTION.md).
+Kubernetes clusters are environments of their own kind. They are connected directly with a token or client certificate, imported from a kubeconfig, connected as managed EKS, AKS or GKE clusters with the provider's credentials, provisioned as Talos clusters through Sidero Omni, or reached through the WeManageIt agent running in the cluster; see [Connection methods](CONNECTIONS.md#kubernetes). This page describes what you can see and do once a cluster is connected. Volume snapshots, restore drills and restores are in [Kubernetes volume protection](KUBERNETES-PROTECTION.md).
 
 WeManageIt keeps Kubernetes' own hierarchy (cluster, namespace, workload, pod, container) and its own words. Nothing here borrows Compose terms.
 
-Open a cluster from **Infrastructure → Kubernetes**. Its page has a header with the API state and how fresh the reading is, a summary (version, nodes ready, workloads with failing and progressing counts, pods), and tabs. Every tab except **Cluster** and **Volume protection** has a **Namespace** filter: all namespaces, or one.
+Open a cluster from **Infrastructure → Kubernetes**. Its page has a header with the API state and how fresh the reading is, a summary (version, nodes ready, workloads with failing and progressing counts, pods), and tabs. The Applications, Helm, GitOps, Workloads, Networking, Configuration and Storage tabs have a **Namespace** filter: all namespaces, or one.
 
 ## Dashboard
 
