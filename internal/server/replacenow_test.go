@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -119,7 +120,7 @@ func (d *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// TestReplaceNow deploys a container through a real agent: created when
+// TestReplaceNow deploys a container through a real agent, as plugins do: created when
 // absent, replaced with the original kept as a stopped backup, the backup
 // removed without force, and the original restored when the replacement
 // does not start. Bound secrets reach the container but not the output.
@@ -134,7 +135,12 @@ func TestReplaceNow(t *testing.T) {
 		Env: []string{"NEWT_ID=one"}, Bindings: map[string]string{"NEWT_SECRET": "CONNECTOR_SECRET"}, Labels: map[string]string{}, Ports: []containers.Port{}, Mounts: []containers.Mount{}, Command: []string{}}
 	ctx := context.Background()
 	var out bytes.Buffer
-	backup, err := f.app.Pangolin.Deploy(ctx, f.server, spec, &out)
+	// Plugins deploy containers through their host functions.
+	deploy := func(ctx context.Context, server string, in containers.CreateInput, out io.Writer) (string, error) {
+		raw, _ := json.Marshal(in)
+		return f.app.Plugins.Host.DeployContainer(ctx, server, raw, out)
+	}
+	backup, err := deploy(ctx, f.server, spec, &out)
 	d.mu.Lock()
 	first := d.byName["connector"]
 	d.mu.Unlock()
@@ -145,7 +151,7 @@ func TestReplaceNow(t *testing.T) {
 	// Replacing keeps the original stopped, with no restart, as backup.
 	spec.Image = "fosrl/newt:1.17.0"
 	out.Reset()
-	backup, err = f.app.Pangolin.Deploy(ctx, f.server, spec, &out)
+	backup, err = deploy(ctx, f.server, spec, &out)
 	d.mu.Lock()
 	current, kept := d.byName["connector"], d.byName[backup]
 	d.mu.Unlock()
@@ -153,7 +159,7 @@ func TestReplaceNow(t *testing.T) {
 		kept == nil || kept.ID != first.ID || kept.Running || kept.Restart != "no" {
 		t.Fatalf("replace: %v %q %+v %+v\n%s", err, backup, current, kept, out.String())
 	}
-	if err = f.app.Pangolin.Remove(ctx, f.server, backup); err != nil {
+	if err = f.app.Plugins.Host.RemoveContainer(ctx, f.server, backup); err != nil {
 		t.Fatal(err)
 	}
 	d.mu.Lock()
@@ -169,7 +175,7 @@ func TestReplaceNow(t *testing.T) {
 	d.mu.Unlock()
 	spec.Image = "fosrl/newt:9.9.9"
 	out.Reset()
-	if backup, err = f.app.Pangolin.Deploy(ctx, f.server, spec, &out); err == nil || backup != "" {
+	if backup, err = deploy(ctx, f.server, spec, &out); err == nil || backup != "" {
 		t.Fatalf("failed start accepted: %q\n%s", backup, out.String())
 	}
 	d.mu.Lock()

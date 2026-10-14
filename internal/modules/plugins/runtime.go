@@ -188,6 +188,14 @@ function makeContext(call) {
       grant: (user, role, owner) => host("identity.grant", user, role, owner),
       revoke: (user, owner) => host("identity.revoke", user, owner),
     },
+    containers: {
+      deploy: (environmentId, spec) => host("containers.deploy", environmentId, spec),
+      remove: (environmentId, name) => host("containers.remove", environmentId, name),
+    },
+    backups: {
+      plan: (id) => host("backups.plan", id),
+      restore: (id, digest, confirm) => host("backups.restore", id, digest, confirm),
+    },
     legacy: {
       tables: () => host("legacy.tables"),
       rows: (table, offset = 0) => host("legacy.rows", table, offset),

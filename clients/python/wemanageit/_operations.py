@@ -401,31 +401,6 @@ class Operations:
         """
         return self.call("GET", "/api/authentication/elevations", query, None)
 
-    def read_pangolin_identity_alignment(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """Read Pangolin identity alignment.
-
-        Verified provider links, approved person links, role bindings, whether the edition gives people several roles (learned at the first assignment) and recent reconcile runs.
-
-        ``GET /api/pangolin/connections/{id}/identity`` · requires administrator.
-        """
-        return self.call("GET", self._path("/api/pangolin/connections/{id}/identity", {"id": id}), query, None)
-
-    def plan_pangolin_role_alignment(self, id: str) -> Any:
-        """Plan Pangolin role alignment.
-
-        Reads both sides and changes nothing: changes (add or remove a role, remove an organization membership, import grants), drift, blocked items with reasons (missing or renamed roles, collisions, unlinked holders, single-role editions, active containments), corresponding and unlinked people, and what each role reaches, raw TCP/UDP resources apart.
-
-        ``POST /api/pangolin/connections/{id}/identity/plan`` · requires administrator.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/identity/plan", {"id": id}), None, None)
-
-    def list_role_reconcile_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """List role reconcile runs.
-
-        ``GET /api/pangolin/connections/{id}/identity/runs`` · requires administrator.
-        """
-        return self.call("GET", self._path("/api/pangolin/connections/{id}/identity/runs", {"id": id}), query, None)
-
     def list_environments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List environments.
 
@@ -2553,6 +2528,91 @@ class Operations:
         """
         return self.call("POST", self._path("/api/plugins/{id}/call/{handler}", {"id": id, "handler": handler}), None, body)
 
+    def list_what_plugins_add_outside_their_pages(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what plugins add outside their pages.
+
+        Container panels, Identity & access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, with each plugin's configured connections. Others than administrators see container panels only.
+
+        ``GET /api/plugins/contributions`` · requires any role.
+        """
+        return self.call("GET", "/api/plugins/contributions", query, None)
+
+    def list_plugin_s_connections(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a plugin's connections.
+
+        For a plugin with several named connections (connection.multiple). Secret values are never returned: saved names the secret fields that have one.
+
+        ``GET /api/plugins/{id}/connections`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/connections", {"id": id}), query, None)
+
+    def add_plugin_connection(self, id: str, body: Any) -> Any:
+        """Add a plugin connection.
+
+        name is unique for the plugin. values are the manifest's connection fields. Audited.
+
+        ``POST /api/plugins/{id}/connections`` · requires administrator.
+        Body schema: ``PluginNamedConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/connections", {"id": id}), None, body)
+
+    def change_plugin_connection(self, id: str, conn: str, body: Any) -> Any:
+        """Change a plugin connection.
+
+        Current revision required; a blank secret keeps the saved one. Clears the last test. Audited.
+
+        ``PUT /api/plugins/{id}/connections/{conn}`` · requires administrator.
+        Body schema: ``PluginNamedConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/plugins/{id}/connections/{conn}", {"id": id, "conn": conn}), None, body)
+
+    def remove_plugin_connection(self, id: str, conn: str) -> Any:
+        """Remove a plugin connection.
+
+        Nothing changes in the service it reached. Audited.
+
+        ``DELETE /api/plugins/{id}/connections/{conn}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/plugins/{id}/connections/{conn}", {"id": id, "conn": conn}), None, None)
+
+    def test_plugin_connection(self, id: str, conn: str) -> Any:
+        """Test a plugin connection.
+
+        Runs the manifest's test handler for this connection and records the outcome.
+
+        ``POST /api/plugins/{id}/connections/{conn}/test`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/connections/{conn}/test", {"id": id, "conn": conn}), None, None)
+
+    def list_plugin_s_schedule_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a plugin's schedule runs.
+
+        Each schedule's last run per connection: when, and whether it failed.
+
+        ``GET /api/plugins/{id}/schedules`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/schedules", {"id": id}), query, None)
+
+    def draw_plugin_s_identity_access_tab(self, id: str, body: Any) -> Any:
+        """Draw a plugin's Identity & access tab.
+
+        Runs the tab's view handler for the chosen connection; the result holds blocks.
+
+        ``POST /api/plugins/{id}/identity-tab`` · requires administrator.
+        Body schema: ``PluginPanelInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/identity-tab", {"id": id}), None, body)
+
+    def draw_plugin_s_container_panel(self, id: str, plugin: str, body: Any) -> Any:
+        """Draw a plugin's container panel.
+
+        Anyone who may read the server's containers may read it. args name the container (container, project, service); environmentId is added. The panel's actions are handler calls, which need an administrator.
+
+        ``POST /api/environments/{id}/plugin-panels/{plugin}`` · requires any role.
+        Body schema: ``PluginPanelInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/plugin-panels/{plugin}", {"id": id, "plugin": plugin}), None, body)
+
     def relay_plugin_request_through_agent(self, body: Any) -> Any:
         """Relay a plugin request through an agent.
 
@@ -2562,384 +2622,6 @@ class Operations:
         Body schema: ``PluginRelayInput`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/plugin-runtime/relay", None, body)
-
-    def list_pangolin_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """List Pangolin connections.
-
-        Pangolin organizations reached through the Integration API. API keys and CA certificates are never returned: keySaved says a key is saved, keyValue names the shared value holding it instead, privateCa says a CA is pinned. test is the last connection test.
-
-        ``GET /api/pangolin/connections`` · requires administrator.
-        """
-        return self.call("GET", "/api/pangolin/connections", query, None)
-
-    def add_pangolin_connection(self, body: Any) -> Any:
-        """Add a Pangolin connection.
-
-        url is the Integration API's https address (/v1 is added when missing); orgId the organization's ID; apiKey a write-only organization key, or keyValue a shared value holding it. keyKind root needs serverWide, the separate decision to allow server-wide operations; serverWide needs a root key. caPem trusts a private CA. dashboardUrl is used for Open in Pangolin links.
-
-        ``POST /api/pangolin/connections`` · requires administrator.
-        Body schema: ``PangolinConnectionInput`` in the OpenAPI contract.
-        """
-        return self.call("POST", "/api/pangolin/connections", None, body)
-
-    def update_pangolin_connection(self, id: str, body: Any) -> Any:
-        """Update a Pangolin connection.
-
-        Current version required. An empty apiKey keeps the saved key; choosing keyValue drops it. Clears the last test.
-
-        ``PUT /api/pangolin/connections/{id}`` · requires administrator.
-        Body schema: ``PangolinConnectionInput`` in the OpenAPI contract.
-        """
-        return self.call("PUT", self._path("/api/pangolin/connections/{id}", {"id": id}), None, body)
-
-    def remove_pangolin_connection(self, id: str) -> Any:
-        """Remove a Pangolin connection.
-
-        Removes it from WeManageIt; nothing changes in Pangolin.
-
-        ``DELETE /api/pangolin/connections/{id}`` · requires administrator.
-        """
-        return self.call("DELETE", self._path("/api/pangolin/connections/{id}", {"id": id}), None, None)
-
-    def test_pangolin_connection(self, id: str) -> Any:
-        """Test a Pangolin connection.
-
-        Reads the organization, its sites and its domains, changing nothing. Each check is ok, denied (the key lacks the permission) or failed. warning flags an organization key that can also list every organization. Errors never contain the key.
-
-        ``POST /api/pangolin/connections/{id}/test`` · requires administrator.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/test", {"id": id}), None, None)
-
-    def discover_pangolin_connection_s_capabilities(self, id: str) -> Any:
-        """Discover a Pangolin connection's capabilities.
-
-        Read-only probes: routes is public-resource or resource (older releases); edition is Cloud, Enterprise, Community or Unknown with the basis; each capability is available, denied (the key lacks the permission), unsupported (no such route in this release), edition (not licensed) or unchecked (changes, checked when used). Reads are retried up to three times on 429, 502, 503 and 504. 502 when the address serves neither resource route family.
-
-        ``POST /api/pangolin/connections/{id}/capabilities`` · requires administrator.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/capabilities", {"id": id}), None, None)
-
-    def list_pangolin_connection_s_operations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """List a Pangolin connection's operations.
-
-        The 50 latest multi-step changes with each recorded step. state is running, done, failed, interrupted (Core stopped mid-way) or undone.
-
-        ``GET /api/pangolin/connections/{id}/operations`` · requires administrator.
-        """
-        return self.call("GET", self._path("/api/pangolin/connections/{id}/operations", {"id": id}), query, None)
-
-    def undo_pangolin_operation(self, id: str) -> Any:
-        """Undo a Pangolin operation.
-
-        Removes what a failed or interrupted operation created, newest first; objects already gone count as removed. 409 for other states or when a removal fails.
-
-        ``POST /api/pangolin/operations/{id}/undo`` · requires administrator.
-        """
-        return self.call("POST", self._path("/api/pangolin/operations/{id}/undo", {"id": id}), None, None)
-
-    def import_pangolin_organization_s_inventory(self, id: str) -> Any:
-        """Import a Pangolin organization's inventory.
-
-        Reads sites, public resources with their targets, private resources and domains (every page), keeps them with stable Pangolin IDs, and maps targets to workloads. 502 with why when Pangolin cannot be read; the previous import is kept. Imports also run every 15 minutes.
-
-        ``POST /api/pangolin/connections/{id}/sync`` · requires administrator.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/sync", {"id": id}), None, None)
-
-    def read_pangolin_connection_s_inventory(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """Read a Pangolin connection's inventory.
-
-        The last import. stale is set when it is older than 30 minutes or missing; error is why the last import failed. Each target and private resource has a mapping: linked (an administrator chose the workload), matched (one workload on the linked server fits: a container or Compose service by name, a container address, or a published host port), ambiguous (candidates lists them) or unmapped (reason says why). Nothing maps across servers or without a site link.
-
-        ``GET /api/pangolin/connections/{id}/inventory`` · requires administrator.
-        """
-        return self.call("GET", self._path("/api/pangolin/connections/{id}/inventory", {"id": id}), query, None)
-
-    def link_pangolin_site_to_server(self, id: str, site: str, body: Any) -> Any:
-        """Link a Pangolin site to a server.
-
-        environmentId is the server the site's connector reaches; empty removes the link. Targets through the site are mapped again. 404 for a site not imported; 400 for an unknown server.
-
-        ``PUT /api/pangolin/connections/{id}/sites/{site}/link`` · requires administrator.
-        Body schema: ``PangolinSiteLink`` in the OpenAPI contract.
-        """
-        return self.call("PUT", self._path("/api/pangolin/connections/{id}/sites/{site}/link", {"id": id, "site": site}), None, body)
-
-    def link_pangolin_target_to_workload(self, id: str, target: str, body: Any) -> Any:
-        """Link a Pangolin target to a workload.
-
-        Settles an ambiguous or unmapped target: kind container, service (resource is project/service) or host on environmentId. An empty environmentId removes the link.
-
-        ``PUT /api/pangolin/connections/{id}/targets/{target}/link`` · requires administrator.
-        Body schema: ``PangolinTargetLink`` in the OpenAPI contract.
-        """
-        return self.call("PUT", self._path("/api/pangolin/connections/{id}/targets/{target}/link", {"id": id, "target": target}), None, body)
-
-    def read_container_s_networking_and_access(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """Read a container's networking and access.
-
-        container names the container. Every Pangolin public or private resource whose target maps (matched or linked) to the container or its Compose service on this server, across connections with a site linked to it: address, domain, visibility, Pangolin authentication (none for raw TCP/UDP), site and its status, target health, mapping, Open in Pangolin link, and evidence freshness. unmapped counts ambiguous targets that may reach it. Readable by anyone who may read the server's containers.
-
-        ``GET /api/environments/{id}/pangolin-access`` · requires any role.
-        """
-        return self.call("GET", self._path("/api/environments/{id}/pangolin-access", {"id": id}), query, None)
-
-    def plan_publishing_workload_through_pangolin(self, id: str, body: Any) -> Any:
-        """Plan publishing a workload through Pangolin.
-
-        Imports Pangolin's current state, then plans publishing a container or Compose service (project/service) on environmentId: an HTTP resource on domainId and subdomain (method http or https to the target), or a raw tcp/udp proxyPort (no Pangolin authentication), through siteId, which must be linked to that server. address defaults to the container or service name. sso and roleIds set access for HTTP. steps say what changes (nothing for a repeat); conflicts block it (a domain or proxy port in use by an unmanaged resource, an unlinked site, an unverified domain, a stopped workload, a site connector sharing no Docker network with the workload, or a resource owned elsewhere); checks report the workload, port and reachability; hash fingerprints the plan.
-
-        ``POST /api/pangolin/connections/{id}/publish/plan`` · requires administrator.
-        Body schema: ``PangolinPublishInput`` in the OpenAPI contract.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/publish/plan", {"id": id}), None, body)
-
-    def publish_workload_through_pangolin(self, id: str, body: Any) -> Any:
-        """Publish a workload through Pangolin.
-
-        Queues pangolin.publish with the reviewed plan's hash. The execution plans again and fails without changing anything when the hash differs (Pangolin or the server changed since review) or there are conflicts. Each created object is recorded as an operation step and managed for the workload; on failure the output says what was created and the operation can be undone. Repeats change nothing.
-
-        ``POST /api/pangolin/connections/{id}/publish`` · requires administrator.
-        Body schema: ``PangolinPublishRequest`` in the OpenAPI contract.
-        Returns the queued execution; see ``Client.wait_for_job``.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/publish", {"id": id}), None, body)
-
-    def unpublish_workload_from_pangolin(self, id: str, body: Any) -> Any:
-        """Unpublish a workload from Pangolin.
-
-        Queues pangolin.unpublish: deletes the targets, then the resources WeManageIt created for the container or Compose service; adopted objects are released, not deleted, and objects another owner manages are refused. 404 when WeManageIt manages nothing for it.
-
-        ``POST /api/pangolin/connections/{id}/unpublish`` · requires administrator.
-        Body schema: ``PangolinUnpublishInput`` in the OpenAPI contract.
-        Returns the queued execution; see ``Client.wait_for_job``.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/unpublish", {"id": id}), None, body)
-
-    def list_objects_we_manage_it_manages_in_pangolin(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """List objects WeManageIt manages in Pangolin.
-
-        Resources and targets with the workload they serve, their configuration owner (wemanageit or blueprint) and whether WeManageIt created or adopted them.
-
-        ``GET /api/pangolin/connections/{id}/managed`` · requires administrator.
-        """
-        return self.call("GET", self._path("/api/pangolin/connections/{id}/managed", {"id": id}), query, None)
-
-    def list_pangolin_site_connectors(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """List Pangolin site connectors.
-
-        Connectors WeManageIt deployed or adopted, with their state (deploying, running, connecting, failed or adopted), image, container, whether the container runs and whether Pangolin sees the site online. secretValue names the secret shared value holding a deployed connector's secret.
-
-        ``GET /api/pangolin/connections/{id}/connectors`` · requires administrator.
-        """
-        return self.call("GET", self._path("/api/pangolin/connections/{id}/connectors", {"id": id}), query, None)
-
-    def create_pangolin_site_with_connector(self, id: str, body: Any) -> Any:
-        """Create a Pangolin site with a connector.
-
-        Queues pangolin.site: creates a site with fresh credentials (needs the key's create-site permission and the connection's dashboard address), saves the secret as the secret shared value PANGOLIN_SITE_<siteId>_NEWT_SECRET, deploys the Newt connector (image, by default the pinned NewtImage; optional Docker network) on environmentId, links the site to it and waits for it to come online. Nothing is published through it. A failed deployment leaves an operation that can be undone.
-
-        ``POST /api/pangolin/connections/{id}/sites`` · requires administrator.
-        Body schema: ``PangolinProvisionInput`` in the OpenAPI contract.
-        Returns the queued execution; see ``Client.wait_for_job``.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/sites", {"id": id}), None, body)
-
-    def adopt_existing_pangolin_connector(self, id: str, site: str, body: Any) -> Any:
-        """Adopt an existing Pangolin connector.
-
-        Records a running Newt container on environmentId as the site's connector and links the site to that server, changing nothing in its configuration and publishing nothing. Adopted connectors are not rotated or updated by WeManageIt.
-
-        ``POST /api/pangolin/connections/{id}/sites/{site}/adopt`` · requires administrator.
-        Body schema: ``PangolinAdoptInput`` in the OpenAPI contract.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/sites/{site}/adopt", {"id": id, "site": site}), None, body)
-
-    def rotate_pangolin_connector_s_credentials(self, id: str, site: str, body: Any) -> Any:
-        """Rotate a Pangolin connector's credentials.
-
-        Pangolin's Integration API cannot regenerate site credentials: regenerate them in Pangolin, then send the secret (and newtId when it changed). The secret replaces the shared value and pangolin.site redeploys the connector; the previous one is kept stopped until Pangolin sees the site online, then removed. 409 for adopted connectors.
-
-        ``POST /api/pangolin/connections/{id}/sites/{site}/rotate`` · requires administrator.
-        Body schema: ``PangolinRotateInput`` in the OpenAPI contract.
-        Returns the queued execution; see ``Client.wait_for_job``.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/sites/{site}/rotate", {"id": id, "site": site}), None, body)
-
-    def update_pangolin_connector(self, id: str, site: str, body: Any) -> Any:
-        """Update a Pangolin connector.
-
-        Redeploys a deployed connector with image (a version tag or digest), keeping the previous one until the new one runs and restoring it when it does not. 409 for adopted connectors.
-
-        ``POST /api/pangolin/connections/{id}/sites/{site}/update`` · requires administrator.
-        Body schema: ``PangolinUpdateInput`` in the OpenAPI contract.
-        Returns the queued execution; see ``Client.wait_for_job``.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/sites/{site}/update", {"id": id, "site": site}), None, body)
-
-    def list_pangolin_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """List Pangolin changes.
-
-        Reviewed target switches and access changes with their approval and the 20 latest runs (state, the recorded prior state, report, rollback).
-
-        ``GET /api/pangolin/changes`` · requires administrator.
-        """
-        return self.call("GET", "/api/pangolin/changes", query, None)
-
-    def save_pangolin_change(self, body: Any) -> Any:
-        """Save a Pangolin change.
-
-        kind switch adds a target (add, with a health check) or enables targets, waits up to readySeconds (5–3600, default 120) for every one to report healthy, then disables the disable list; kind access sets sso, roleIds or blockAccess. windows and requireWindow limit when it may run; stateful needs acknowledgeStateful. A new or edited change is pending until another administrator approves it.
-
-        ``POST /api/pangolin/changes`` · requires administrator.
-        Body schema: ``PangolinChangeInput`` in the OpenAPI contract.
-        """
-        return self.call("POST", "/api/pangolin/changes", None, body)
-
-    def edit_pangolin_change(self, id: str, body: Any) -> Any:
-        """Edit a Pangolin change.
-
-        Current version required. Editing resets the approval and makes the editor the author.
-
-        ``PUT /api/pangolin/changes/{id}`` · requires administrator.
-        Body schema: ``PangolinChangeInput`` in the OpenAPI contract.
-        """
-        return self.call("PUT", self._path("/api/pangolin/changes/{id}", {"id": id}), None, body)
-
-    def delete_pangolin_change(self, id: str) -> Any:
-        """Delete a Pangolin change.
-
-        Removes the change and its run records; nothing changes in Pangolin.
-
-        ``DELETE /api/pangolin/changes/{id}`` · requires administrator.
-        """
-        return self.call("DELETE", self._path("/api/pangolin/changes/{id}", {"id": id}), None, None)
-
-    def approve_or_reject_pangolin_change(self, id: str, body: Any) -> Any:
-        """Approve or reject a Pangolin change.
-
-        approve true or false, with the change's version. 403 for the change's author: another administrator decides.
-
-        ``POST /api/pangolin/changes/{id}/decision`` · requires administrator.
-        Body schema: ``ProxmoxUpdateDecision`` in the OpenAPI contract.
-        """
-        return self.call("POST", self._path("/api/pangolin/changes/{id}/decision", {"id": id}), None, body)
-
-    def run_pangolin_change(self, id: str) -> Any:
-        """Run a Pangolin change.
-
-        Queues pangolin.change, as the Procedure action pangolin.change does. Runs refuse unapproved, edited-since-approval and out-of-window changes without changing anything. A switch records which targets were enabled, adds or enables the new ones, and only disables old ones once every new one reports healthy; unknown health is not readiness, and on timeout the previous targets are restored. Access changes are read back to verify them.
-
-        ``POST /api/pangolin/changes/{id}/run`` · requires administrator.
-        Returns the queued execution; see ``Client.wait_for_job``.
-        """
-        return self.call("POST", self._path("/api/pangolin/changes/{id}/run", {"id": id}), None, None)
-
-    def roll_back_pangolin_change(self, id: str) -> Any:
-        """Roll back a Pangolin change.
-
-        Restores the state recorded before the latest successful run: removes added targets and re-enables or disables targets as they were, or restores sign-in, blocking and roles. 409 when the latest run did not succeed or was already rolled back.
-
-        ``POST /api/pangolin/changes/{id}/rollback`` · requires administrator.
-        Returns the queued execution; see ``Client.wait_for_job``.
-        """
-        return self.call("POST", self._path("/api/pangolin/changes/{id}/rollback", {"id": id}), None, None)
-
-    def list_pangolin_containments(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """List Pangolin containments.
-
-        Restrictions vulnerability mitigations put on Pangolin resources: their spec, the policy they replaced (prior), state (pending, applied, released or failed), until and why they were released.
-
-        ``GET /api/pangolin/connections/{id}/containments`` · requires administrator.
-        """
-        return self.call("GET", self._path("/api/pangolin/connections/{id}/containments", {"id": id}), query, None)
-
-    def list_pangolin_recoveries(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """List Pangolin recoveries.
-
-        Application recoveries with their approval, state (ready, running, drilled, switched, failed or rolled-back), report and record: the backup snapshot restored, the targets before and after, and the access policy kept for rollback.
-
-        ``GET /api/pangolin/connections/{id}/recoveries`` · requires administrator.
-        """
-        return self.call("GET", self._path("/api/pangolin/connections/{id}/recoveries", {"id": id}), query, None)
-
-    def plan_pangolin_recovery(self, body: Any) -> Any:
-        """Plan a Pangolin recovery.
-
-        spec.restorePlanId and restoreDigest name a reviewed backup restore plan (Backups → restore) to the recovery server (restoreConfirm for original-location plans); container or service names the restored workload there. A drill (drill true) restores and waits for the workload to report healthy, and never touches Pangolin; a recovery also needs target, a new target through a site linked to the recovery server. readySeconds (10–3600, default 300) bounds the readiness wait. Recoveries that move traffic need another administrator's approval.
-
-        ``POST /api/pangolin/recoveries`` · requires administrator.
-        Body schema: ``PangolinRecoveryInput`` in the OpenAPI contract.
-        """
-        return self.call("POST", "/api/pangolin/recoveries", None, body)
-
-    def approve_pangolin_recovery(self, id: str, body: Any) -> Any:
-        """Approve a Pangolin recovery.
-
-        approve true or false with the version; 403 for its author.
-
-        ``POST /api/pangolin/recoveries/{id}/decision`` · requires administrator.
-        Body schema: ``ProxmoxUpdateDecision`` in the OpenAPI contract.
-        """
-        return self.call("POST", self._path("/api/pangolin/recoveries/{id}/decision", {"id": id}), None, body)
-
-    def run_pangolin_recovery(self, id: str) -> Any:
-        """Run a Pangolin recovery.
-
-        Queues pangolin.recovery, as the Procedure action pangolin.recovery does. Drills refuse to run when Pangolin already reaches the workload. The restore plan runs (once); every container of the workload must run and report healthy through its Docker health check (no health check means readiness cannot be shown, and nothing switches); then a recovery adds the health-checked target, waits until Pangolin reports it healthy and disables the old targets, restoring them if it never is, and verifies sign-in, blocking and roles are unchanged. ?rollback=true returns traffic to the recorded targets once.
-
-        ``POST /api/pangolin/recoveries/{id}/run`` · requires administrator.
-        Returns the queued execution; see ``Client.wait_for_job``.
-        """
-        return self.call("POST", self._path("/api/pangolin/recoveries/{id}/run", {"id": id}), None, None)
-
-    def plan_protecting_self_hosted_pangolin(self, body: Any) -> Any:
-        """Plan protecting a self-hosted Pangolin.
-
-        Finds the Pangolin, Gerbil, Traefik and connector containers on environmentId and returns a backup policy to review and save with POST /api/backup-policies: configPath (and extraPaths) as a path source; for SQLite, docker pause/unpause hooks around the backup so the database and its write-ahead log are copied consistently (post hooks always run); for PostgreSQL, a pg_dump command source; and a docker inspect command source recording the exact images in pangolin-versions.txt. docker sets how the Docker CLI runs (sudo docker, podman). warnings flag moving image tags and, with connectionId, WeManageIt being reachable only through this Pangolin.
-
-        ``POST /api/pangolin/protection/plan`` · requires administrator.
-        Body schema: ``PangolinProtectInput`` in the OpenAPI contract.
-        """
-        return self.call("POST", "/api/pangolin/protection/plan", None, body)
-
-    def export_pangolin_configuration_evidence(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """Export Pangolin configuration evidence.
-
-        The last imported inventory, marked configuration-evidence: it has no database, keys, certificates, users or secrets and cannot restore Pangolin.
-
-        ``GET /api/pangolin/connections/{id}/export`` · requires administrator.
-        """
-        return self.call("GET", self._path("/api/pangolin/connections/{id}/export", {"id": id}), query, None)
-
-    def read_pangolin_events(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """Read Pangolin events.
-
-        The 200 latest events: health changes WeManageIt saw at imports (sites going offline or online, targets turning unhealthy or healthy; unknown health is neither), and Pangolin's access, request, connection and action events, streamed or polled. streaming, polling (available or unavailable in this edition), the last times, stale (nothing for 30 minutes), note (catching up, gaps, edition limits) and retentionDays.
-
-        ``GET /api/pangolin/connections/{id}/events`` · requires administrator.
-        """
-        return self.call("GET", self._path("/api/pangolin/connections/{id}/events", {"id": id}), query, None)
-
-    def stream_pangolin_events_to_we_manage_it(self, id: str, body: Any) -> Any:
-        """Stream Pangolin events to WeManageIt.
-
-        Creates an HTTP event streaming destination in Pangolin (where the edition has streaming) sending action, access and connection logs to url (by default the public origin; https only) + /hooks/pangolin/{id}/events with a new bearer token, kept only as a hash. 502 explains edition or permission limits.
-
-        ``POST /api/pangolin/connections/{id}/events/stream`` · requires administrator.
-        Body schema: ``PangolinStreamInput`` in the OpenAPI contract.
-        """
-        return self.call("POST", self._path("/api/pangolin/connections/{id}/events/stream", {"id": id}), None, body)
-
-    def set_pangolin_event_retention(self, id: str, body: Any) -> Any:
-        """Set Pangolin event retention.
-
-        Keeps events retentionDays (1–3650, default 90) and prunes older ones.
-
-        ``PUT /api/pangolin/connections/{id}/events/retention`` · requires administrator.
-        Body schema: ``PangolinRetention`` in the OpenAPI contract.
-        """
-        return self.call("PUT", self._path("/api/pangolin/connections/{id}/events/retention", {"id": id}), None, body)
 
     def list_proxmox_backup_servers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox Backup Servers.

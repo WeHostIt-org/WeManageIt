@@ -59,8 +59,8 @@ type Module struct {
 	// Ingress reads how workloads are reached through ingress such as
 	// Pangolin, for priorities.
 	Ingress func(ctx context.Context) (IngressEvidence, error)
-	// Containment restricts ingress (Pangolin access) while a mitigation
-	// lasts.
+	// Containment restricts ingress (through a plugin, such as Pangolin)
+	// while a mitigation lasts.
 	Containment Containment
 	// AIClient calls the Claude API; nil uses http.DefaultClient.
 	AIClient *http.Client
@@ -393,6 +393,17 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, `ALTER TABLE vuln_exceptions ADD COLUMN containment jsonb,ADD COLUMN restore_when text NOT NULL DEFAULT 'expiry';INSERT INTO module_migrations VALUES('vulnerabilities',5);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=6)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		// Containment moved to plugins: Pangolin's specs name the Pangolin
+		// plugin and the connection, keeping the rest as the plugin's values.
+		if _, err = tx.Exec(ctx, `UPDATE vuln_exceptions SET containment=jsonb_build_object('plugin','wemanageit.pangolin','connection',containment->>'connectionId','values',containment)
+ WHERE containment IS NOT NULL AND jsonb_typeof(containment)='object' AND NOT containment ? 'plugin';INSERT INTO module_migrations VALUES('vulnerabilities',6);`); err != nil {
 			return nil, err
 		}
 	}

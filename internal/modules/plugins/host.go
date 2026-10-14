@@ -87,6 +87,15 @@ type Host struct {
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
 	// Environment checks a server exists, for container panels.
 	Environment func(ctx context.Context, id string) error
+	// DeployContainer creates or replaces a container straight away, the
+	// original kept stopped as a backup (named in the result) and restored
+	// when the replacement does not run; RemoveContainer removes a stopped
+	// one. The input is the container editor's model.
+	DeployContainer func(ctx context.Context, environmentID string, in json.RawMessage, out io.Writer) (string, error)
+	RemoveContainer func(ctx context.Context, environmentID, name string) error
+	// RestorePlan reads a reviewed backup restore plan; RunRestore runs it.
+	RestorePlan func(ctx context.Context, id string) (any, error)
+	RunRestore  func(ctx context.Context, id, digest, confirm string, out io.Writer) (any, error)
 }
 
 // hostCall is one request from a handler.
@@ -233,6 +242,38 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 			return m.identityGrant(ctx, plugin, c.str(0), c.str(1), c.str(2))
 		}
 		return m.identityRevoke(ctx, plugin, c.str(0), c.str(1))
+	case "containers.deploy", "containers.remove", "backups.plan", "backups.restore":
+		permission := "containers"
+		if strings.HasPrefix(c.Fn, "backups.") {
+			permission = "backups.restore"
+		}
+		if err := need(permission); err != nil {
+			return nil, err
+		}
+		// These change servers: only for an active administrator.
+		if u := platform.ContextUser(ctx); u.Role != "admin" {
+			return nil, fmt.Errorf("%s needs an administrator; this run acts for nobody who is one", c.Fn)
+		}
+		w := inv.Log
+		if w == nil {
+			w = logs
+		}
+		switch {
+		case c.Fn == "containers.deploy" && m.Host.DeployContainer != nil:
+			var spec json.RawMessage
+			if len(c.Args) > 1 {
+				spec = c.Args[1]
+			}
+			backup, err := m.Host.DeployContainer(ctx, c.str(0), spec, w)
+			return map[string]string{"backup": backup}, err
+		case c.Fn == "containers.remove" && m.Host.RemoveContainer != nil:
+			return nil, m.Host.RemoveContainer(ctx, c.str(0), c.str(1))
+		case c.Fn == "backups.plan" && m.Host.RestorePlan != nil:
+			return m.Host.RestorePlan(ctx, c.str(0))
+		case c.Fn == "backups.restore" && m.Host.RunRestore != nil:
+			return m.Host.RunRestore(ctx, c.str(0), c.str(1), c.str(2), w)
+		}
+		return nil, fmt.Errorf("%s is unavailable", c.Fn)
 	case "legacy.tables", "legacy.rows", "legacy.unseal":
 		if err := need("legacy"); err != nil {
 			return nil, err

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
 	"log"
 	"net/http"
@@ -44,7 +43,6 @@ import (
 	"wemanageit/internal/modules/mcp"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
-	"wemanageit/internal/modules/pangolin"
 	"wemanageit/internal/modules/pbs"
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
@@ -68,8 +66,11 @@ import (
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type App struct {
@@ -103,7 +104,6 @@ type App struct {
 	Swarm    *swarm.Module
 	Versions *versions.Module
 	Proxmox  *proxmox.Module
-	Pangolin *pangolin.Module
 	// Plugins installs and runs Marketplace plugins.
 	Plugins    *plugins.Module
 	Workspaces *workspaces.Module
@@ -193,26 +193,36 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	pbsModule.Register(private)
-	pangolinModule, err := pangolin.New(migrationCtx, db, vault)
+	// Plugins add Integrations pages whose handlers run in Deno like Actions,
+	// and API 3 plugins extend Core: alerts, Procedure steps, Resource Sync
+	// tables, vulnerability ingress and containment, identity and hooks.
+	pluginModule, err := plugins.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err
 	}
-	pangolinModule.Environments = env
-	pangolinModule.Jobs = queue
-	pangolinModule.Recent = a.Recent
-	pangolinModule.Register(private)
-	pangolinModule.RegisterPublic(public)
+	pluginModule.RegisterPublic(public)
+	pluginModule.Host.StepUp = a.Recent
+	pluginModule.Host.Environment = func(ctx context.Context, id string) error {
+		_, _, err := env.Get(ctx, id)
+		return err
+	}
+	pluginModule.Host.SharedValue = func(ctx context.Context, name string) (string, error) {
+		values, err := sharedvalues.Resolve(ctx, db, vault, map[string]string{"VALUE": name})
+		return values["VALUE"], err
+	}
+	// Pangolin was built in before it became a plugin; the plugin reads
+	// what was kept from that time.
+	pluginModule.Host.Legacy = map[string]string{"wemanageit.pangolin": "pangolin_"}
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(private)
-	pangolinModule.Deploy = containerModule.ReplaceNow
-	pangolinModule.Remove = containerModule.RemoveNow
-	pangolinModule.Containers = func(ctx context.Context, id string) ([]pangolin.Container, error) {
-		rows, err := containerModule.List(ctx, id)
-		if err != nil {
-			return nil, err
+	pluginModule.Host.DeployContainer = func(ctx context.Context, environmentID string, raw json.RawMessage, out io.Writer) (string, error) {
+		var in containers.CreateInput
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return "", errors.New("The container is not valid")
 		}
-		return pangolin.FromDocker(rows), nil
+		return containerModule.ReplaceNow(ctx, environmentID, in, out)
 	}
+	pluginModule.Host.RemoveContainer = containerModule.RemoveNow
 	hostModule, err := hosts.New(migrationCtx, db, env)
 	if err != nil {
 		return nil, err
@@ -255,7 +265,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	gitModule.Register(private, public)
 	syncModule, err := gitops.New(migrationCtx, db, vault, queue, env, gitModule, stackModule, containerModule)
 	if err == nil {
-		syncModule.Pangolin = pangolinModule
+		syncModule.Plugins = pluginModule
 	}
 	if err != nil {
 		return nil, err
@@ -518,34 +528,28 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	buildModule.Gate = vulnModule.GateBuild
 	vulnModule.Register(private)
-	pangolinModule.Changed = func(ctx context.Context) {
+	pluginModule.Host.ExposureChanged = func(ctx context.Context) {
 		if err := vulnModule.Reprioritize(context.WithoutCancel(ctx)); err != nil {
-			log.Printf("Could not update vulnerability priorities after a Pangolin import: %v", err)
+			log.Printf("Could not update vulnerability priorities after a plugin's exposure changed: %v", err)
 		}
 	}
-	vulnModule.Containment = pangolinContainment{pangolinModule}
-	pangolinModule.Alert = func(ctx context.Context, key, environmentID, title, message string, raise bool) error {
-		if !raise {
-			return alertModule.Resolve(ctx, key, message)
-		}
-		e := alerts.Event{Key: key, Type: alerts.PangolinHealth, Level: "warning", Title: title, Message: message, ResourceKind: "environment", ResourceID: environmentID, EnvironmentID: environmentID}
-		if environmentID == "" {
+	vulnModule.Containment = pluginContainment{pluginModule}
+	pluginModule.Host.Raise = func(ctx context.Context, plugin string, in plugins.Alert) error {
+		e := alerts.Event{Key: in.Key, Type: plugins.AlertType(plugin, in.Type), Level: in.Level, Title: in.Title, Message: in.Message, ResourceKind: "environment", ResourceID: in.EnvironmentID, EnvironmentID: in.EnvironmentID}
+		if in.EnvironmentID == "" {
 			e.ResourceKind = ""
 		}
 		return alertModule.Raise(ctx, e)
 	}
-	pangolinModule.RestorePlan = func(ctx context.Context, id string) (pangolin.RestorePlan, error) {
-		p, err := policyModule.Plan(ctx, id)
-		return pangolin.RestorePlan{ID: p.ID, EnvironmentID: p.EnvironmentID, Snapshot: p.Snapshot, Status: p.Status}, err
-	}
-	pangolinModule.Restore = func(ctx context.Context, id, digest, confirm string, out io.Writer) (pangolin.RestorePlan, error) {
-		p, err := policyModule.RunPlanNow(ctx, id, digest, confirm, out)
-		return pangolin.RestorePlan{ID: p.ID, EnvironmentID: p.EnvironmentID, Snapshot: p.Snapshot, Status: p.Status}, err
+	pluginModule.Host.Resolve = alertModule.Resolve
+	pluginModule.Host.RestorePlan = func(ctx context.Context, id string) (any, error) { return policyModule.Plan(ctx, id) }
+	pluginModule.Host.RunRestore = func(ctx context.Context, id, digest, confirm string, out io.Writer) (any, error) {
+		return policyModule.RunPlanNow(ctx, id, digest, confirm, out)
 	}
 	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
-		ev, err := pangolinModule.Exposure(ctx)
-		out := vulnerabilities.IngressEvidence{Workloads: map[string]vulnerabilities.Ingress{}, Incomplete: ev.Incomplete}
-		for k, in := range ev.Workloads {
+		workloads, incomplete, err := pluginModule.Exposure(ctx)
+		out := vulnerabilities.IngressEvidence{Workloads: map[string]vulnerabilities.Ingress{}, Incomplete: incomplete}
+		for k, in := range workloads {
 			out.Workloads[k] = vulnerabilities.Ingress{Level: in.Level, Detail: in.Detail, Source: in.Source, AsOf: in.AsOf, Stale: in.Stale}
 		}
 		return out, err
@@ -574,10 +578,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return policyModule.PrepareProcedureRestoreTest(ctx, id)
 		case action == "vulnerability.scan":
 			return vulnModule.PrepareProcedure(ctx, id)
-		case action == "pangolin.change":
-			return pangolinModule.PrepareChange(ctx, id)
-		case action == "pangolin.recovery":
-			return pangolinModule.PrepareRecovery(ctx, id)
+		case strings.HasPrefix(action, "plugin:"):
+			return pluginModule.PrepareProcedure(ctx, action, id)
 		default:
 			return containerModule.PrepareProcedurePull(ctx, id, image)
 		}
@@ -607,25 +609,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			return nil, err
 		}
 		policies = append(policies, repositories...)
-		changes, err := pangolinModule.Changes(ctx)
+		// Steps plugins add run on the targets their plugin lists.
+		steps, err := pluginModule.ProcedureTargets(ctx)
 		if err != nil {
 			return nil, err
 		}
-		for _, ch := range changes {
-			policies = append(policies, procedures.Target{ID: ch.ID, Name: ch.Name, Kind: "pangolin-change", Tags: []string{}})
+		for _, s := range steps {
+			policies = append(policies, procedures.Target{ID: s.ID, Name: s.Name, Kind: s.Kind, Tags: []string{}})
 		}
-		recoveryRows, err := db.Query(ctx, `SELECT id::text,name FROM pangolin_recoveries ORDER BY name`)
-		if err != nil {
-			return nil, err
-		}
-		for recoveryRows.Next() {
-			var t procedures.Target
-			if recoveryRows.Scan(&t.ID, &t.Name) == nil {
-				t.Kind, t.Tags = "pangolin-recovery", []string{}
-				policies = append(policies, t)
-			}
-		}
-		recoveryRows.Close()
 		// Actions, with their Resources tags for tag filters.
 		rows, err := db.Query(ctx, `SELECT a.id::text,a.name,'action',COALESCE(md.tags,'{}') FROM actions a
  LEFT JOIN resource_metadata md ON md.kind='action' AND md.id=a.id::text ORDER BY a.name`)
@@ -860,12 +851,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	appModule.Guests, appModule.IsGuest = a.GuestAccess, a.IsGuest
 	appModule.GuestProviders = func(ctx context.Context, ids []string) any { return a.GuestProviders(ctx, ids) }
 	appModule.Register(private, public)
-	// Plugins add Integrations pages whose handlers run in Deno like Actions.
-	pluginModule, err := plugins.New(migrationCtx, db, vault, queue)
-	if err != nil {
-		return nil, err
-	}
 	pluginModule.Deno = func() string { return actionModule.Deno }
+	pluginModule.Host.PublicURL = actionModule.PublicURL
 	pluginModule.DenoDir = actionModule.DenoDir
 	// Handlers call the operations their plugin declares, through the same
 	// address as Actions, and relay through agents to hosts they declare.
@@ -1089,7 +1076,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: auditModule.Outer(Security(public)), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	return &App{Handler: auditModule.Outer(Security(public)), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

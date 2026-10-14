@@ -107,12 +107,14 @@ type Containment struct {
 // HostFunctions are what a plugin may ask for in "host", with how the
 // install review describes each.
 var HostFunctions = map[string]string{
-	"alerts":         "Raise and resolve its alerts through your Alerters",
-	"audit":          "Write entries to the audit log",
-	"exposure":       "Tell vulnerability priorities how workloads are reached",
-	"identity.read":  "Read people, their status, identity-provider subjects and groups",
-	"identity.roles": "Grant and revoke viewer or operator roles (never administrator)",
-	"legacy":         "Read its settings from an earlier WeManageIt that had it built in",
+	"alerts":          "Raise and resolve its alerts through your Alerters",
+	"audit":           "Write entries to the audit log",
+	"backups.restore": "Read and run reviewed backup restore plans",
+	"containers":      "Deploy, replace and remove containers on servers, as the administrator using it",
+	"exposure":        "Tell vulnerability priorities how workloads are reached",
+	"identity.read":   "Read people, their status, identity-provider subjects and groups",
+	"identity.roles":  "Grant and revoke viewer or operator roles (never administrator)",
+	"legacy":          "Read its settings from an earlier WeManageIt that had it built in",
 }
 
 // connectionFieldTypes are setup-only field types (API 3): a CA

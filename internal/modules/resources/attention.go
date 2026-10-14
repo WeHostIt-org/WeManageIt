@@ -59,7 +59,6 @@ var alertPages = map[string]string{
 	"stack_state":        "Compose stacks",
 	"backup_run":         "Backups",
 	"backup_maintenance": "Backups",
-	"pangolin_health":    "Pangolin",
 }
 
 // attention gathers open warning and critical alerts, approvals waiting for
