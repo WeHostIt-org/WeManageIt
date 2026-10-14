@@ -2660,6 +2660,17 @@ impl Client {
         self.call("POST", &crate::path("/api/plugins/{id}/call/{handler}", &[("id", id), ("handler", handler)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Relay a plugin request through an agent.
+    ///
+    /// For running plugin handlers only: needs the call's wmip_ token. url must be on a host the plugin's manifest relays through an agent (egress "host via {field}"); the server chosen in that field makes the request, without following redirects. body is base64, at most 2 MiB; the response body is at most 8 MiB. 502 when the agent cannot relay, such as one started without -plugin-relay.
+    ///
+    /// `POST /api/plugin-runtime/relay` · requires administrator.
+    ///
+    /// Body schema: `PluginRelayInput` in the OpenAPI contract.
+    pub async fn relay_plugin_request_through_agent<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/plugin-runtime/relay", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Pangolin connections.
     ///
     /// Pangolin organizations reached through the Integration API. API keys and CA certificates are never returned: keySaved says a key is saved, keyValue names the shared value holding it instead, privateCa says a CA is pinned. test is the last connection test.

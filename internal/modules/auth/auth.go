@@ -23,6 +23,10 @@ type Module struct {
 	SecureCookie bool
 	// RunTokens verifies short-lived "wmia_" bearer tokens issued to running Actions.
 	RunTokens func(ctx context.Context, token string) (platform.User, bool)
+	// PluginTokens verifies short-lived "wmip_" bearer tokens issued to a
+	// running plugin handler, for this request: a status of 0 lets it
+	// through as the user, otherwise the status and message are returned.
+	PluginTokens func(r *http.Request, token string) (u platform.User, status int, message string)
 	// SendMail sends account email, such as password resets, through the
 	// configured SMTP server.
 	SendMail func(ctx context.Context, server MailServer, to, subject, body string) error

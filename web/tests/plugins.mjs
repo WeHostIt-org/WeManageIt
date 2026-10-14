@@ -239,7 +239,9 @@ try {
   dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("It can reach");
   await expect(dialog).toContainText("the Service address you enter in setup");
-  await expect(dialog).toContainText("No access to WeManageIt's API");
+  await expect(dialog).toContainText("List environments");
+  await expect(dialog).toContainText("GET /api/environments");
+  await expect(dialog).toContainText("Acts as you");
   await dialog.getByRole("button", { name: "Install Fixture Mail" }).click();
   await expect(dialog).toContainText("Installed Fixture Mail 1.0.0.", {
     timeout: 30000,
@@ -248,7 +250,9 @@ try {
   await expect(
     nav().getByRole("button", { name: "Fixture Mail", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  checks.push("reviewed install that adds an Integrations page");
+  checks.push(
+    "reviewed install that adds an Integrations page and a WeManageIt operation",
+  );
 
   // Setup: a wrong key is reported; secrets are never shown again.
   await page.getByLabel(/Service address/).fill(serviceURL);
@@ -267,6 +271,8 @@ try {
     timeout: 30000,
   });
   await expect(page.getByText("2025-09")).toBeVisible({ timeout: 30000 });
+  // The handler called WeManageIt with the operation it declared.
+  await expect(page.getByText(/^\d+ servers?$/)).toBeVisible();
   checks.push("setup panel with a failing and a passing test");
 
   // Tabs, tables and row actions come from the manifest.

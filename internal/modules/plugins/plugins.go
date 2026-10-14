@@ -57,6 +57,12 @@ type Module struct {
 	OfficialURL, OfficialKey string
 	// ReadTimeout and WriteTimeout bound a handler run.
 	ReadTimeout, WriteTimeout time.Duration
+	// Operations lists the API operations plugins may be granted; APIBase
+	// is the address handlers call the API at.
+	Operations func() []Operation
+	APIBase    func() string
+	// Agents relays requests to hosts a plugin reaches through an agent.
+	Agents Relayer
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -68,7 +74,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.plugins.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema); err != nil {
+	if _, err = tx.Exec(ctx, schema+accessSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -94,6 +100,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/plugins/{id}/connection", m.saveConnection)
 	mux.HandleFunc("POST /api/plugins/{id}/connection/test", m.testConnection)
 	mux.HandleFunc("POST /api/plugins/{id}/call/{handler}", m.call)
+	mux.HandleFunc("POST /api/plugin-runtime/relay", m.relayCall)
 	if m.Jobs != nil {
 		m.Jobs.Handle("plugin.install", m.runInstall)
 	}
@@ -122,6 +129,8 @@ type Installed struct {
 	TestOK     *bool             `json:"testOk"`
 	TestError  string            `json:"testError"`
 	Revision   int               `json:"revision"`
+	// Operations are the WeManageIt operations the plugin may call.
+	Operations []Operation `json:"operations"`
 }
 
 const installedColumns = `id,version,tier,source,source_name,manifest,digest,sha256,installed_by,installed_at,updated_at,connection,tested_at,test_ok,test_error,revision`
@@ -145,6 +154,7 @@ func (m *Module) scan(row pgx.Row) (Installed, map[string]string, error) {
 		_ = json.Unmarshal([]byte(plain), &values)
 	}
 	p.Values, p.Saved, p.Configured = map[string]string{}, []string{}, true
+	p.Operations = m.describe(p.Manifest.Operations())
 	for _, f := range p.Manifest.Connection.Fields {
 		v := values[f.ID]
 		switch {

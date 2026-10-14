@@ -57,6 +57,7 @@ Options:
 - `wemanageit_agent_checkouts`, with `wemanageit_agent_checkouts_writable_paths`.
 - `wemanageit_agent_projects`: a directory for Git deployments with the repository's files.
 - `wemanageit_agent_builds`: image builds.
+- `wemanageit_agent_plugin_relay`: plugin relays.
 - `wemanageit_agent_async` and `wemanageit_agent_checkin`.
 - `wemanageit_agent_core_ca`: Core's CA.
 - `wemanageit_agent_socket`.

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -422,6 +423,20 @@ func (m *Module) Stats(ctx context.Context, id string) (*http.Response, error) {
 // and an HTTP status; agents predating host management reject the task kind.
 func (m *Module) Host(ctx context.Context, id, action, path string) (*http.Response, error) {
 	return m.stream(ctx, id, agentprotocol.Task{Kind: "host", Action: action, Path: path})
+}
+
+// Relay makes a plugin's HTTP request from a server, to a service only it
+// can reach (the agent needs -plugin-relay). target is an absolute http or
+// https URL; the body is at most 2 MiB and redirects are not followed.
+func (m *Module) Relay(ctx context.Context, id, method, target string, header http.Header, body []byte) (*http.Response, error) {
+	if len(body) > 2<<20 {
+		return nil, errors.New("Relayed request body too large")
+	}
+	res, err := m.stream(ctx, id, agentprotocol.Task{Kind: "http", Method: method, Path: target, Header: header, Body: body})
+	if err != nil && strings.Contains(err.Error(), "Unknown agent operation") {
+		return nil, errors.New("This server's agent predates plugin relays; upgrade it and start it with -plugin-relay")
+	}
+	return res, err
 }
 
 func (m *Module) ComposeV2(ctx context.Context, id, action, project, definition string, options []byte, out io.Writer) error {

@@ -19,11 +19,14 @@ import (
 // The official catalog is published by the wemanageit-plugins repository's
 // CI to its public GitLab package registry and signed with WeHostIt's key.
 // Every installation has it and reads it without a token; a token can be
-// set for a private mirror.
+// set for a private mirror. It has two channels: stable lists only plugin
+// API 1 versions, for WeManageIt before plugin API 2, which refuses a
+// catalog listing anything newer; v2 lists every version, and this Core
+// offers the newest one of each plugin it can run.
 const (
 	OfficialID         = "00000000-0000-4000-8000-000000000001"
 	OfficialName       = "WeManageIt"
-	DefaultOfficialURL = "https://git.wehostit.org/api/v4/projects/wehostit_public%2Fwemanageit-plugins/packages/generic/catalog/stable/index.json"
+	DefaultOfficialURL = "https://git.wehostit.org/api/v4/projects/wehostit_public%2Fwemanageit-plugins/packages/generic/catalog/v2/index.json"
 	// DefaultOfficialKey is the official catalog's public key; the private
 	// key signs it in wemanageit-plugins CI. WMI_OFFICIAL_CATALOG_KEY
 	// overrides it.
@@ -84,6 +87,8 @@ type Offer struct {
 	Source     string             `json:"source"`
 	SourceName string             `json:"sourceName"`
 	Size       int                `json:"size"`
+	// Operations are the WeManageIt operations the plugin asks for.
+	Operations []Operation `json:"operations"`
 	entry      *pluginkit.Entry
 	catalogURL string
 }
@@ -176,6 +181,9 @@ func (m *Module) Offers(ctx context.Context) ([]Offer, []Catalog, []string, erro
 			}
 			continue
 		}
+		for _, s := range c.index.Skipped {
+			notes = append(notes, fmt.Sprintf("%s offers %s; update WeManageIt to install it.", c.Name, s))
+		}
 		newest := map[string]*pluginkit.Entry{}
 		for i := range c.index.Plugins {
 			e := &c.index.Plugins[i]
@@ -189,7 +197,7 @@ func (m *Module) Offers(ctx context.Context) ([]Offer, []Catalog, []string, erro
 				continue
 			}
 			owner[id] = c.ID
-			out = append(out, Offer{Manifest: e.Manifest, Digest: e.Manifest.Digest(), Tier: c.Tier, Source: c.ID, SourceName: c.Name, Size: e.Size, entry: e, catalogURL: c.URL})
+			out = append(out, Offer{Manifest: e.Manifest, Digest: e.Manifest.Digest(), Tier: c.Tier, Source: c.ID, SourceName: c.Name, Size: e.Size, Operations: m.describe(e.Manifest.Operations()), entry: e, catalogURL: c.URL})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
