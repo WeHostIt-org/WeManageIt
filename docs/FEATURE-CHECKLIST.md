@@ -11,16 +11,16 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 208 | 116 |
+| Infrastructure | 214 | 110 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **727** | **252** |
+| **Total** | **733** | **246** |
 
-Also: 62 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -348,6 +348,19 @@ Also: 62 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0446 — Published internal catalogs of templates with predefined values, limited to environment groups.
 - [x] WMI-0447 — Self-service deployment from published catalogs by operators of a group's environments, with their own deployments listed, followed and removed.
 - [x] WMI-0599 — Self-service guardrails from governance policies: disable, allowed catalogs, name prefix, per-person limit and administrator approval, plus enforced policy checks of rendered definitions.
+
+#### Kubernetes
+
+[Kubernetes](KUBERNETES.md) · Live check: `K8S-LIVE`
+
+**Kubernetes dashboard**
+
+- [x] WMI-0457 — Cluster-wide workload overview of Deployments, StatefulSets, DaemonSets, Jobs and CronJobs with a rollout state (healthy, progressing, failing, idle), health counts, CronJob runs and application rollout health grouped by app.kubernetes.io labels.
+- [x] WMI-0458 — Service overview across namespaces: type, ports, cluster and external addresses, and ready endpoints from EndpointSlices, with services lacking ready endpoints called out.
+- [x] WMI-0459 — Ingress overview: class, host and path routes to Services, TLS hosts and load balancer addresses.
+- [x] WMI-0460 — ConfigMap overview with key names, sizes, immutability and managing controller, never values.
+- [x] WMI-0461 — Secret overview with type, key names and sizes, never values.
+- [x] WMI-0462 — Volume overview: claims with bound and requested size, class, access modes and the pods mounting them, and PersistentVolumes with their claim and reclaim policy.
 
 ### Automation
 
@@ -1141,15 +1154,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
 - [ ] WMI-0454 — Provision Talos Kubernetes via Sidero Omni integration.
 
-**Kubernetes dashboard**
-
-- [ ] WMI-0457 — Extend the pod-phase overview to Deployment, StatefulSet, DaemonSet, Job and application rollout health.
-- [ ] WMI-0458 — Service overview.
-- [ ] WMI-0459 — Ingress overview.
-- [ ] WMI-0460 — ConfigMap overview.
-- [ ] WMI-0461 — Secret overview.
-- [ ] WMI-0462 — Volume overview.
-
 **Kubernetes application/workload deployment**
 
 - [ ] WMI-0464 — Create applications using guided forms.
@@ -1540,6 +1544,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks; health-checked rollback to the previous image on real engines and agents, and held data decisions after a failed update.
 - [ ] IMPORT-LIVE — Import real Komodo (API and exported TOML) and Portainer CE/BE installations onto real Docker hosts and agent-managed servers, including Edge environments, private registries and Git accounts, large inventories, and deploying the imported workloads.
 - [ ] ISO-LIVE — Run sandboxed Actions on a Linux Core image with bubblewrap and on Linux workers (Debian, Alpine), with network off and allowlists, extra paths and memory limits; run container sandboxes with runsc and read-only roots on real Docker servers; and confirm older workers refuse sandboxed runs.
+- [ ] K8S-LIVE — In real clusters (k3s, EKS, GKE, AKS) with RBAC-limited and impersonating accounts: the cluster dashboard, namespace, ConfigMap, Secret, networking and storage management, application deployment and editing, Helm releases from repositories, OCI and Git, GitOps reconciliation, metrics-server and Prometheus charts, pod exec and the kubectl shell, access bindings and admission policies.
 - [ ] K8S-PROTECT-LIVE — In real clusters with CSI drivers (k3s with Longhorn, EKS EBS, GKE PD): snapshot plans, application quiescing, restore drills into isolated namespaces and restores of PVCs, with snapshot classes and retention.
 - [ ] LOGS-LIVE — Verify logs, Compose service logs, inspection masking, one-off commands, docker run options (limits, GPUs, devices, health checks) and build deployments on real Docker engines and agent-managed servers.
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.

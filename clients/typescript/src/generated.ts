@@ -300,12 +300,17 @@ export type JobSettings = { concurrency?: number; coreTags?: string[] | null; pa
 export type KubeContext = { auth: string; cluster: string; current: boolean; name: string; namespace: string; problem: string; server: string; user: string; };
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
-export type KubernetesNamespace = { claims: ({ capacity: string; name: string; phase: string; storageClass: string; })[] | null; ingresses: ({ class: string; hosts: string[] | null; name: string; })[] | null; name: string; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; readAt: string; services: ({ name: string; ports: string[] | null; selector: Record<string, string> | null; type: string; })[] | null; workloads: ({ available: number; created: string; desired: number; images: string[] | null; kind: string; manager: string; name: string; namespace: string; problems: string[] | null; ready: number; revision: string; selector: Record<string, string> | null; updated: number; })[] | null; };
+export type KubernetesConfig = { created: string; immutable: boolean; keys: string[] | null; manager: string; name: string; namespace: string; size: number; type: string; };
+export type KubernetesIngress = { addresses: string[] | null; class: string; hosts: string[] | null; manager: string; name: string; namespace: string; paths: ({ host: string; path: string; port: string; service: string; })[] | null; tls: string[] | null; };
+export type KubernetesNamespace = { claims: ({ capacity: string; name: string; phase: string; storageClass: string; })[] | null; ingresses: ({ class: string; hosts: string[] | null; name: string; })[] | null; name: string; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; readAt: string; services: ({ name: string; ports: string[] | null; selector: Record<string, string> | null; type: string; })[] | null; workloads: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; };
 export type KubernetesOverview = { namespaces: string[] | null; nodes: ({ architecture: string; cpus: number; kubeletVersion: string; memory: number; name: string; osImage: string; ready: boolean; roles: string[] | null; runtime: string; })[] | null; platform: string; podTotal: number; pods: Record<string, number> | null; snapshotAt: string | null; truncated: boolean; version: string; };
 export type KubernetesPod = { conditions: ({ message: string; reason: string; status: string; type: string; })[] | null; containers: ({ image: string; imageId: string; init: boolean; lastExitCode: number | null; lastReason: string; lastState: string; limits: Record<string, string> | null; name: string; ready: boolean; reason: string; requests: Record<string, string> | null; restartCount: number; state: string; })[] | null; created: string; events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; ip: string; name: string; namespace: string; node: string; owner: string; phase: string; qos: string; ready: string; reason: string; restarts: number; };
 export type KubernetesProtectionPlan = { createdAt?: string; createdBy?: string; environmentId?: string; id?: string; keep: number; mode: string; name: string; namespace: string; pvcs: string[] | null; runs?: ({ consistency?: string; createdAt?: string; evidence?: string; finishedAt?: string | null; id?: string; jobId?: string; kind?: string; requestedBy?: string; snapshots?: ({ pvc?: string; ready?: boolean; restoreSize?: string; snapshot?: string; storageClass?: string; })[] | null; sourceRun?: string; status?: string; targetNamespace?: string; })[] | null; snapshotClass?: string; verified?: boolean; verify?: { command?: string[] | null; image?: string; timeoutSeconds?: number; } | null; version?: number; workloads?: string[] | null; };
 export type KubernetesRestoreRequest = { sourceRun?: string; targetNamespace?: string; };
-export type KubernetesWorkload = { events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; workload: { available: number; created: string; desired: number; images: string[] | null; kind: string; manager: string; name: string; namespace: string; problems: string[] | null; ready: number; revision: string; selector: Record<string, string> | null; updated: number; }; };
+export type KubernetesService = { clusterIP: string; endpoints: number | null; external: string[] | null; manager: string; name: string; namespace: string; ports: string[] | null; selector: Record<string, string> | null; type: string; };
+export type KubernetesStorage = { claims: ({ accessModes: string[] | null; capacity: string; name: string; namespace: string; phase: string; requested: string; storageClass: string; usedBy: string[] | null; volume: string; })[] | null; readAt: string; volumes: ({ accessModes: string[] | null; capacity: string; claim: string; name: string; phase: string; reclaimPolicy: string; storageClass: string; })[] | null; volumesHidden: boolean; };
+export type KubernetesWorkload = { events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; jobs: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; workload: { active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; state: string; succeeded: number; suspended: boolean; updated: number; }; };
+export type KubernetesWorkloads = { apps: ({ name: string; namespace: string; state: string; workloads: string[] | null; })[] | null; health: { failing: number; healthy: number; idle: number; progressing: number; }; missing: string[] | null; readAt: string; workloads: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; };
 export type Lifecycle = { dormant: ({ createdAt: string; expiresAt: string | null; id: string; lastSeen: string | null; owner: string; reason: string; role: string; status: string; username: string; })[] | null; dormantDays: number; expiring: ({ createdAt: string; expiresAt: string | null; id: string; lastSeen: string | null; owner: string; reason: string; role: string; status: string; username: string; })[] | null; pending: ({ createdAt: string; expiresAt: string | null; id: string; lastSeen: string | null; owner: string; reason: string; role: string; status: string; username: string; })[] | null; suspended: ({ createdAt: string; expiresAt: string | null; id: string; lastSeen: string | null; owner: string; reason: string; role: string; status: string; username: string; })[] | null; unowned: ({ createdAt: string; expiresAt: string | null; id: string; lastSeen: string | null; owner: string; reason: string; role: string; status: string; username: string; })[] | null; };
 export type LocalImage = { containers: number; created: string; dangling: boolean; digests: string[] | null; id: string; size: number; tags: string[] | null; };
 export type Logs = { limited: boolean; lines: number; logs: string; matched: number; };
@@ -1217,6 +1222,42 @@ export interface Operations {
    */
   readKubernetesClusterOverview(id: string, query?: Query): Promise<KubernetesOverview>;
   /**
+   * List Kubernetes workloads.
+   * Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.
+   * `GET /api/environments/{id}/kubernetes/workloads` · requires any role.
+   */
+  listKubernetesWorkloads(id: string, query?: Query): Promise<KubernetesWorkloads>;
+  /**
+   * List Kubernetes Services.
+   * Every namespace, or one with namespace: type, cluster IP, ports, selector, external addresses (external IPs, load balancer, external name), the controller managing it and ready endpoints from EndpointSlices (null when they cannot be read).
+   * `GET /api/environments/{id}/kubernetes/services` · requires any role.
+   */
+  listKubernetesServices(id: string, query?: Query): Promise<KubernetesService[]>;
+  /**
+   * List Kubernetes Ingresses.
+   * Every namespace, or one with namespace: class, hosts, routes (host, path, Service and port), TLS hosts and load balancer addresses.
+   * `GET /api/environments/{id}/kubernetes/ingresses` · requires any role.
+   */
+  listKubernetesIngresses(id: string, query?: Query): Promise<KubernetesIngress[]>;
+  /**
+   * List Kubernetes ConfigMaps.
+   * Every namespace, or one with namespace: key names, total size, immutability and manager. Never values.
+   * `GET /api/environments/{id}/kubernetes/configmaps` · requires any role.
+   */
+  listKubernetesConfigMaps(id: string, query?: Query): Promise<KubernetesConfig[]>;
+  /**
+   * List Kubernetes Secrets.
+   * Every namespace, or one with namespace: type, key names, approximate decoded size, immutability and manager. Never values.
+   * `GET /api/environments/{id}/kubernetes/secrets` · requires any role.
+   */
+  listKubernetesSecrets(id: string, query?: Query): Promise<KubernetesConfig[]>;
+  /**
+   * List Kubernetes volumes.
+   * Persistent volume claims (every namespace, or one with namespace) with phase, requested and bound capacity, class, access modes, bound volume and the pods mounting them; and PersistentVolumes (with a namespace, those bound to it). volumesHidden is set when the connection cannot list PersistentVolumes.
+   * `GET /api/environments/{id}/kubernetes/storage` · requires any role.
+   */
+  listKubernetesVolumes(id: string, query?: Query): Promise<KubernetesStorage>;
+  /**
    * Read a Kubernetes namespace.
    * Deployments, StatefulSets and DaemonSets with desired, ready, updated and available replicas, rollout revision, images, selector, the controller managing the manifest (Helm, Argo CD, Flux) and failing conditions; pods with readiness, restarts, node, owner and waiting reason; services, ingresses and persistent volume claims. Read-only; ingresses and claims are left out when the cluster role does not grant them.
    * `GET /api/environments/{id}/kubernetes/namespaces/{ns}` · requires any role.
@@ -1224,7 +1265,7 @@ export interface Operations {
   readKubernetesNamespace(id: string, ns: string, query?: Query): Promise<KubernetesNamespace>;
   /**
    * Read a Kubernetes workload.
-   * kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.
+   * kind is Deployment, StatefulSet, DaemonSet, Job or CronJob. The workload with its rollout state, the pods its selector matches (a Job's pods; a CronJob's recent Jobs, newest first, in jobs, and their pods) and its 50 most recent events.
    * `GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` · requires any role.
    */
   readKubernetesWorkload(id: string, ns: string, kind: string, name: string, query?: Query): Promise<KubernetesWorkload>;
@@ -4909,6 +4950,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listInvitations: ["GET","/api/authentication/invitations",[],false],
   listItemVersions: ["GET","/api/item-versions",[],false],
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
+  listKubernetesConfigMaps: ["GET","/api/environments/{id}/kubernetes/configmaps",["id"],false],
+  listKubernetesIngresses: ["GET","/api/environments/{id}/kubernetes/ingresses",["id"],false],
+  listKubernetesSecrets: ["GET","/api/environments/{id}/kubernetes/secrets",["id"],false],
+  listKubernetesServices: ["GET","/api/environments/{id}/kubernetes/services",["id"],false],
+  listKubernetesVolumes: ["GET","/api/environments/{id}/kubernetes/storage",["id"],false],
+  listKubernetesWorkloads: ["GET","/api/environments/{id}/kubernetes/workloads",["id"],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listManagedServers: ["GET","/api/agents",[],false],
   listObjectsWeManageItManagesInPangolin: ["GET","/api/pangolin/connections/{id}/managed",["id"],false],

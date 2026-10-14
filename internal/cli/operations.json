@@ -1365,6 +1365,90 @@
     "Status": 200
   },
   {
+    "Name": "listKubernetesWorkloads",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/workloads",
+    "Title": "List Kubernetes workloads",
+    "Note": "Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesWorkloads",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesServices",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/services",
+    "Title": "List Kubernetes Services",
+    "Note": "Every namespace, or one with namespace: type, cluster IP, ports, selector, external addresses (external IPs, load balancer, external name), the controller managing it and ready endpoints from EndpointSlices (null when they cannot be read).",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesService[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesIngresses",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/ingresses",
+    "Title": "List Kubernetes Ingresses",
+    "Note": "Every namespace, or one with namespace: class, hosts, routes (host, path, Service and port), TLS hosts and load balancer addresses.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesIngress[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesConfigMaps",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/configmaps",
+    "Title": "List Kubernetes ConfigMaps",
+    "Note": "Every namespace, or one with namespace: key names, total size, immutability and manager. Never values.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesConfig[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesSecrets",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/secrets",
+    "Title": "List Kubernetes Secrets",
+    "Note": "Every namespace, or one with namespace: type, key names, approximate decoded size, immutability and manager. Never values.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesConfig[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listKubernetesVolumes",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/storage",
+    "Title": "List Kubernetes volumes",
+    "Note": "Persistent volume claims (every namespace, or one with namespace) with phase, requested and bound capacity, class, access modes, bound volume and the pods mounting them; and PersistentVolumes (with a namespace, those bound to it). volumesHidden is set when the connection cannot list PersistentVolumes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesStorage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readKubernetesNamespace",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}",
@@ -1384,7 +1468,7 @@
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}",
     "Title": "Read a Kubernetes workload",
-    "Note": "kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.",
+    "Note": "kind is Deployment, StatefulSet, DaemonSet, Job or CronJob. The workload with its rollout state, the pods its selector matches (a Job's pods; a CronJob's recent Jobs, newest first, in jobs, and their pods) and its 50 most recent events.",
     "Access": "user",
     "Input": "",
     "Output": "KubernetesWorkload",

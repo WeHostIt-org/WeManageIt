@@ -944,6 +944,60 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/kubernetes", {"id": id}), query, None)
 
+    def list_kubernetes_workloads(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Kubernetes workloads.
+
+        Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.
+
+        ``GET /api/environments/{id}/kubernetes/workloads`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/workloads", {"id": id}), query, None)
+
+    def list_kubernetes_services(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Kubernetes Services.
+
+        Every namespace, or one with namespace: type, cluster IP, ports, selector, external addresses (external IPs, load balancer, external name), the controller managing it and ready endpoints from EndpointSlices (null when they cannot be read).
+
+        ``GET /api/environments/{id}/kubernetes/services`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/services", {"id": id}), query, None)
+
+    def list_kubernetes_ingresses(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Kubernetes Ingresses.
+
+        Every namespace, or one with namespace: class, hosts, routes (host, path, Service and port), TLS hosts and load balancer addresses.
+
+        ``GET /api/environments/{id}/kubernetes/ingresses`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/ingresses", {"id": id}), query, None)
+
+    def list_kubernetes_config_maps(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Kubernetes ConfigMaps.
+
+        Every namespace, or one with namespace: key names, total size, immutability and manager. Never values.
+
+        ``GET /api/environments/{id}/kubernetes/configmaps`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/configmaps", {"id": id}), query, None)
+
+    def list_kubernetes_secrets(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Kubernetes Secrets.
+
+        Every namespace, or one with namespace: type, key names, approximate decoded size, immutability and manager. Never values.
+
+        ``GET /api/environments/{id}/kubernetes/secrets`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/secrets", {"id": id}), query, None)
+
+    def list_kubernetes_volumes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Kubernetes volumes.
+
+        Persistent volume claims (every namespace, or one with namespace) with phase, requested and bound capacity, class, access modes, bound volume and the pods mounting them; and PersistentVolumes (with a namespace, those bound to it). volumesHidden is set when the connection cannot list PersistentVolumes.
+
+        ``GET /api/environments/{id}/kubernetes/storage`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/storage", {"id": id}), query, None)
+
     def read_kubernetes_namespace(self, id: str, ns: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Kubernetes namespace.
 
@@ -956,7 +1010,7 @@ class Operations:
     def read_kubernetes_workload(self, id: str, ns: str, kind: str, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Kubernetes workload.
 
-        kind is Deployment, StatefulSet or DaemonSet. The workload with the pods its selector matches and its 50 most recent events.
+        kind is Deployment, StatefulSet, DaemonSet, Job or CronJob. The workload with its rollout state, the pods its selector matches (a Job's pods; a CronJob's recent Jobs, newest first, in jobs, and their pods) and its 50 most recent events.
 
         ``GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}`` · requires any role.
         """

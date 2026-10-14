@@ -21,6 +21,12 @@ import {
 } from "../../components/workspace";
 import LogViewer from "../containers/LogViewer";
 import {
+  WorkloadTable,
+  stateTone,
+  workloadStatus,
+  type KubeWorkloadRow,
+} from "./Dashboard";
+import {
   PodTable,
   rollout,
   podTone,
@@ -90,11 +96,17 @@ export function WorkloadWorkspace({
       workload: KubeWorkload;
       pods: KubePodRow[];
       events: Event[];
+      jobs: KubeWorkloadRow[];
     } | null>(null),
     [error, setError] = useState(""),
     [at, setAt] = useState<number>();
   const load = () =>
-    api<{ workload: KubeWorkload; pods: KubePodRow[]; events: Event[] }>(
+    api<{
+      workload: KubeWorkload;
+      pods: KubePodRow[];
+      events: Event[];
+      jobs: KubeWorkloadRow[];
+    }>(
       `/environments/${environment.id}/kubernetes/namespaces/${namespace}/workloads/${kind}/${encodeURIComponent(name)}`,
     )
       .then((d) => {
@@ -109,7 +121,15 @@ export function WorkloadWorkspace({
     return () => clearInterval(t);
   }, [environment.id, namespace, kind, name]);
   const w = data?.workload;
-  const r = w ? rollout(w) : null;
+  const batch = kind === "Job" || kind === "CronJob";
+  const r = w
+    ? batch && w.state
+      ? {
+          tone: stateTone[w.state],
+          text: workloadStatus(w as KubeWorkloadRow),
+        }
+      : rollout(w)
+    : null;
   return (
     <div className="workspace-page">
       <ResourceHeader
@@ -148,22 +168,76 @@ export function WorkloadWorkspace({
       {w && (
         <>
           <MetricStrip
-            label={`${name} rollout`}
-            items={[
-              { label: "Desired", value: String(w.desired) },
-              {
-                label: "Ready",
-                value: String(w.ready),
-                detail: `${w.available} available`,
-              },
-              {
-                label: "Updated",
-                value: String(w.updated),
-                detail: "Running the current template",
-              },
-              { label: "Revision", value: w.revision || "—" },
-            ]}
+            label={`${name} ${batch ? "runs" : "rollout"}`}
+            items={
+              kind === "CronJob"
+                ? [
+                    { label: "Schedule", value: w.schedule || "—" },
+                    {
+                      label: "Last run",
+                      value: w.lastRun ? <Ago at={w.lastRun} /> : "Never",
+                    },
+                    {
+                      label: "Last success",
+                      value: w.lastSuccess ? (
+                        <Ago at={w.lastSuccess} />
+                      ) : (
+                        "Never"
+                      ),
+                    },
+                    { label: "Active runs", value: String(w.active ?? 0) },
+                  ]
+                : kind === "Job"
+                  ? [
+                      { label: "Completions", value: String(w.desired) },
+                      { label: "Succeeded", value: String(w.succeeded ?? 0) },
+                      {
+                        label: "Failed attempts",
+                        value: String(w.failed ?? 0),
+                      },
+                      { label: "Active", value: String(w.active ?? 0) },
+                    ]
+                  : [
+                      { label: "Desired", value: String(w.desired) },
+                      {
+                        label: "Ready",
+                        value: String(w.ready),
+                        detail: `${w.available} available`,
+                      },
+                      {
+                        label: "Updated",
+                        value: String(w.updated),
+                        detail: "Running the current template",
+                      },
+                      { label: "Revision", value: w.revision || "—" },
+                    ]
+            }
           />
+          {kind === "CronJob" && (
+            <Panel title="Recent runs" flush meta={`${data!.jobs.length}`}>
+              {data!.jobs.length === 0 ? (
+                <p className="panel-note">
+                  No runs kept. Kubernetes keeps a CronJob's latest Jobs
+                  according to its history limits.
+                </p>
+              ) : (
+                <WorkloadTable
+                  rows={data!.jobs}
+                  all={false}
+                  onOpen={(j) =>
+                    onOpen({
+                      kind: "workload",
+                      environment: environment.id,
+                      namespace,
+                      workloadKind: "Job",
+                      name: j.name,
+                      tab: "overview",
+                    })
+                  }
+                />
+              )}
+            </Panel>
+          )}
           {w.manager && (
             <p className="notice" role="note">
               Managed by {w.manager}. Change its manifest there; edits made

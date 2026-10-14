@@ -36,7 +36,7 @@ Async agents count as online until a check-in is overdue (twice the interval plu
 
 ## Kubernetes
 
-Kubernetes environments show health (nodes, CPU and memory capacity, running pods) and an overview: version, nodes with readiness, roles, kubelet version and capacity, namespaces, and pod phases for up to 2000 pods. Managing workloads, Helm and the other Kubernetes features are separate, planned work.
+Kubernetes environments show health (nodes, CPU and memory capacity, running pods) and an overview: version, nodes with readiness, roles, kubelet version and capacity, namespaces, and pod phases for up to 2000 pods. What you can see and manage in a connected cluster is described in [Kubernetes](KUBERNETES.md).
 
 **Direct connections** need the API server's HTTPS address and either a bearer token (for example a service account token) or a client certificate and key. The cluster CA is optional when the server uses a publicly trusted certificate. Certificate verification cannot be turned off. Credentials are encrypted and never returned.
 
@@ -46,7 +46,7 @@ Kubernetes environments show health (nodes, CPU and memory capacity, running pod
 - **Credentials or CA given as file paths:** embed them with `kubectl config view --minify --flatten --raw`.
 - **`insecure-skip-tls-verify`, proxies and basic authentication.**
 
-The account only needs read access to nodes, namespaces and pods. A matching ClusterRole is in the agent manifest.
+For the dashboard the account needs read access to nodes, namespaces, pods, workloads, Services, EndpointSlices, Ingresses, ConfigMaps, Secrets, claims and volumes. A matching ClusterRole (without Secrets) is in the agent manifest.
 
 **Kubernetes agent:** for clusters Core cannot reach, run the agent inside the cluster:
 
@@ -57,7 +57,7 @@ The account only needs read access to nodes, namespaces and pods. A matching Clu
 What the agent does and is allowed to do:
 
 - **Enrollment:** it enrolls like any server, and its environment is a Kubernetes cluster.
-- **Requests:** it serves only read-only (`GET`) requests to `/version`, `/api` and `/apis`. It uses its service account token, which it re-reads on every request because tokens rotate, and the ClusterRole only grants `get`, `list` and `watch`.
+- **Requests:** it serves only read-only (`GET`) requests to `/version`, `/api` and `/apis`. It uses its service account token, which it re-reads on every request because tokens rotate, and the ClusterRole only grants `get`, `list` and `watch`, and leaves out Secrets.
 - **Pod setup:** it runs as a non-root user with a read-only root filesystem and no capabilities, and keeps its identity on a small persistent volume.
 - **Intermittent links:** add `-async` and `-checkin=5m` to the arguments.
 

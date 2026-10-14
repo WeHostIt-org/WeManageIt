@@ -77,6 +77,12 @@ type Overview struct {
 
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes", m.overview)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/workloads", m.listWorkloads)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/services", m.listServices)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/ingresses", m.listIngresses)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/configmaps", m.listConfigMaps)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/secrets", m.listSecrets)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/storage", m.listStorage)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}", m.namespace)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}", m.workload)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}", m.pod)

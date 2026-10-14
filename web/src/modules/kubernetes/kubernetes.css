@@ -1,0 +1,54 @@
+/* Kubernetes: the cluster workspace inside Graphite. Lists are flush
+   tables in panels; state is icon plus words; the namespace scope sits on
+   its own row above the tabs because it applies to all of them. */
+
+.kube-scope {
+  margin: 0;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--divider);
+}
+.kube-scope select {
+  min-width: 14rem;
+}
+
+/* Applications: name and context on the left, state on the right; the
+   state drops under the name on narrow screens. */
+.kube-apps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kube-apps li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name state"
+    "detail state";
+  column-gap: 1rem;
+  align-items: center;
+  padding: var(--row-pad) var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
+.kube-apps li:last-child {
+  border-bottom: 0;
+}
+.kube-apps .row-link {
+  grid-area: name;
+  justify-self: start;
+}
+.kube-apps .row-detail {
+  grid-area: detail;
+}
+.kube-apps .status-text {
+  grid-area: state;
+}
+@media (max-width: 560px) {
+  .kube-apps li {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "name" "detail" "state";
+    row-gap: 0.25rem;
+  }
+  .kube-apps .status-text {
+    justify-self: start;
+  }
+}
