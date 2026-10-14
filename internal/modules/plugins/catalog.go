@@ -24,9 +24,10 @@ const (
 	OfficialID         = "00000000-0000-4000-8000-000000000001"
 	OfficialName       = "WeManageIt"
 	DefaultOfficialURL = "https://git.wehostit.org/api/v4/projects/wehostit_public%2Fwemanageit-plugins/packages/generic/catalog/stable/index.json"
-	// DefaultOfficialKey is the official catalog's public key. It is empty
-	// until WeHostIt publishes one; WMI_OFFICIAL_CATALOG_KEY sets it.
-	DefaultOfficialKey = ""
+	// DefaultOfficialKey is the official catalog's public key; the private
+	// key signs it in wemanageit-plugins CI. WMI_OFFICIAL_CATALOG_KEY
+	// overrides it.
+	DefaultOfficialKey = "ed25519:8anMiKOI6s+RlqRWDL89ZpilqjvYxOaHH7k5jiTXHVI="
 )
 
 // Token types say how a catalog's read token is sent: GitLab deploy
