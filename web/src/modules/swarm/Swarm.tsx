@@ -19,6 +19,7 @@ import {
   Tabs,
 } from "../../components/workspace";
 import Nodes from "./Nodes";
+import { ObjectsTab } from "./Objects";
 import ServiceEditor from "./ServiceEditor";
 import { ServicePage, ServicesTab, TasksTab, type Access } from "./Services";
 import {
@@ -279,6 +280,8 @@ function SwarmWorkspace({
     { id: "services", label: "Services", badge: health?.services },
     { id: "tasks", label: "Tasks" },
     { id: "stacks", label: "Stacks" },
+    { id: "configs", label: "Configs" },
+    { id: "secrets", label: "Secrets" },
   ];
   const crumbs = [
     { label: "Infrastructure" },
@@ -599,6 +602,14 @@ function SwarmWorkspace({
             />
           )}
           {tab === "tasks" && <TasksTab key={generation} swarm={swarm.id} />}
+          {(tab === "configs" || tab === "secrets") && (
+            <ObjectsTab
+              key={tab + generation}
+              swarm={swarm.id}
+              kind={tab}
+              access={access}
+            />
+          )}
           {tab === "stacks" && (
             <StacksTab
               key={generation}

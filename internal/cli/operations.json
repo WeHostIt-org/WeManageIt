@@ -1816,6 +1816,182 @@
     "Status": 200
   },
   {
+    "Name": "listSwarmConfigs",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/configs",
+    "Title": "List Swarm configs",
+    "Note": "Every config with its labels, template driver, stack, the name its versions share (base) and the services that use it, versions of one config together, newest first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmConfig[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createSwarmConfig",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/configs",
+    "Title": "Create a Swarm config",
+    "Note": "name, data (text, up to 500 KiB), labels and an optional template driver (templating, such as golang, which renders the file per task).",
+    "Access": "admin",
+    "Input": "SwarmConfigInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readSwarmConfig",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/configs/{object}",
+    "Title": "Read a Swarm config",
+    "Note": "The config with its content (data, when it is text; binary is set otherwise) and the services that use it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmConfig",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSwarmConfigSLabels",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}/configs/{object}",
+    "Title": "Change a Swarm config's labels",
+    "Note": "Swarm configs are immutable except their labels. The stack and rotation labels are kept. version, when given, must match.",
+    "Access": "admin",
+    "Input": "SwarmLabels",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmConfig",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/configs/{object}",
+    "Title": "Remove a Swarm config",
+    "Note": "409 while a service uses it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateSwarmConfig",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/configs/{object}/rotate",
+    "Title": "Rotate a Swarm config",
+    "Note": "Creates the next version (\u003cbase\u003e.v\u003cn\u003e, labelled with its base and kept in its stack) with new data, then moves every service using the old version onto it, each rolling out with its update policy. removeOld removes the old version once every service moved; otherwise it is kept for rollback. failed lists services Docker refused to update.",
+    "Access": "admin",
+    "Input": "SwarmRotate",
+    "Output": "SwarmRotation",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSwarmSecrets",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/secrets",
+    "Title": "List Swarm secrets",
+    "Note": "Every secret with its labels, template driver, external driver, stack, the name its versions share (base) and the services that use it, versions of one secret together, newest first. Secret data is never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmSecret[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createSwarmSecret",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/secrets",
+    "Title": "Create a Swarm secret",
+    "Note": "name, data (text, up to 500 KiB), labels and an optional template driver (templating, such as golang, which renders the file per task). driver and driverOptions keep the secret in an external secret store plugin instead of data.",
+    "Access": "admin",
+    "Input": "SwarmSecretInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readSwarmSecret",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/secrets/{object}",
+    "Title": "Read a Swarm secret",
+    "Note": "The secret's labels, drivers and the services that use it; its data is never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmSecret",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSwarmSecretSLabels",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}/secrets/{object}",
+    "Title": "Change a Swarm secret's labels",
+    "Note": "Swarm secrets are immutable except their labels. The stack and rotation labels are kept. version, when given, must match.",
+    "Access": "admin",
+    "Input": "SwarmLabels",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmSecret",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/secrets/{object}",
+    "Title": "Remove a Swarm secret",
+    "Note": "409 while a service uses it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateSwarmSecret",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/secrets/{object}/rotate",
+    "Title": "Rotate a Swarm secret",
+    "Note": "Creates the next version (\u003cbase\u003e.v\u003cn\u003e, labelled with its base and kept in its stack) with new data, then moves every service using the old version onto it, each rolling out with its update policy. removeOld removes the old version once every service moved; otherwise it is kept for rollback. failed lists services Docker refused to update. Secrets kept by an external driver are rotated in their store (409).",
+    "Access": "admin",
+    "Input": "SwarmRotate",
+    "Output": "SwarmRotation",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubeconfigContexts",
     "Method": "POST",
     "Path": "/api/kubeconfig/contexts",

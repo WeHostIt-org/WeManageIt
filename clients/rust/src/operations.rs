@@ -1280,6 +1280,126 @@ impl Client {
         self.call("DELETE", &crate::path("/api/swarms/{id}/stacks/{stack}", &[("id", id), ("stack", stack)]), &[], None).await
     }
 
+    /// List Swarm configs.
+    ///
+    /// Every config with its labels, template driver, stack, the name its versions share (base) and the services that use it, versions of one config together, newest first.
+    ///
+    /// `GET /api/swarms/{id}/configs` · requires any role.
+    pub async fn list_swarm_configs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/configs", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Swarm config.
+    ///
+    /// name, data (text, up to 500 KiB), labels and an optional template driver (templating, such as golang, which renders the file per task).
+    ///
+    /// `POST /api/swarms/{id}/configs` · requires administrator.
+    ///
+    /// Body schema: `SwarmConfigInput` in the OpenAPI contract.
+    pub async fn create_swarm_config<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/configs", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Swarm config.
+    ///
+    /// The config with its content (data, when it is text; binary is set otherwise) and the services that use it.
+    ///
+    /// `GET /api/swarms/{id}/configs/{object}` · requires any role.
+    pub async fn read_swarm_config(&self, id: &str, object: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/configs/{object}", &[("id", id), ("object", object)]), query, None).await
+    }
+
+    /// Change a Swarm config's labels.
+    ///
+    /// Swarm configs are immutable except their labels. The stack and rotation labels are kept. version, when given, must match.
+    ///
+    /// `PUT /api/swarms/{id}/configs/{object}` · requires administrator.
+    ///
+    /// Body schema: `SwarmLabels` in the OpenAPI contract.
+    pub async fn change_swarm_config_s_labels<B: Serialize + ?Sized>(&self, id: &str, object: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/swarms/{id}/configs/{object}", &[("id", id), ("object", object)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Swarm config.
+    ///
+    /// 409 while a service uses it.
+    ///
+    /// `DELETE /api/swarms/{id}/configs/{object}` · requires administrator.
+    pub async fn remove_swarm_config(&self, id: &str, object: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/swarms/{id}/configs/{object}", &[("id", id), ("object", object)]), &[], None).await
+    }
+
+    /// Rotate a Swarm config.
+    ///
+    /// Creates the next version (<base>.v<n>, labelled with its base and kept in its stack) with new data, then moves every service using the old version onto it, each rolling out with its update policy. removeOld removes the old version once every service moved; otherwise it is kept for rollback. failed lists services Docker refused to update.
+    ///
+    /// `POST /api/swarms/{id}/configs/{object}/rotate` · requires administrator.
+    ///
+    /// Body schema: `SwarmRotate` in the OpenAPI contract.
+    pub async fn rotate_swarm_config<B: Serialize + ?Sized>(&self, id: &str, object: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/configs/{object}/rotate", &[("id", id), ("object", object)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Swarm secrets.
+    ///
+    /// Every secret with its labels, template driver, external driver, stack, the name its versions share (base) and the services that use it, versions of one secret together, newest first. Secret data is never returned.
+    ///
+    /// `GET /api/swarms/{id}/secrets` · requires any role.
+    pub async fn list_swarm_secrets(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/secrets", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Swarm secret.
+    ///
+    /// name, data (text, up to 500 KiB), labels and an optional template driver (templating, such as golang, which renders the file per task). driver and driverOptions keep the secret in an external secret store plugin instead of data.
+    ///
+    /// `POST /api/swarms/{id}/secrets` · requires administrator.
+    ///
+    /// Body schema: `SwarmSecretInput` in the OpenAPI contract.
+    pub async fn create_swarm_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/secrets", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Swarm secret.
+    ///
+    /// The secret's labels, drivers and the services that use it; its data is never returned.
+    ///
+    /// `GET /api/swarms/{id}/secrets/{object}` · requires any role.
+    pub async fn read_swarm_secret(&self, id: &str, object: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/secrets/{object}", &[("id", id), ("object", object)]), query, None).await
+    }
+
+    /// Change a Swarm secret's labels.
+    ///
+    /// Swarm secrets are immutable except their labels. The stack and rotation labels are kept. version, when given, must match.
+    ///
+    /// `PUT /api/swarms/{id}/secrets/{object}` · requires administrator.
+    ///
+    /// Body schema: `SwarmLabels` in the OpenAPI contract.
+    pub async fn change_swarm_secret_s_labels<B: Serialize + ?Sized>(&self, id: &str, object: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/swarms/{id}/secrets/{object}", &[("id", id), ("object", object)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Swarm secret.
+    ///
+    /// 409 while a service uses it.
+    ///
+    /// `DELETE /api/swarms/{id}/secrets/{object}` · requires administrator.
+    pub async fn remove_swarm_secret(&self, id: &str, object: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/swarms/{id}/secrets/{object}", &[("id", id), ("object", object)]), &[], None).await
+    }
+
+    /// Rotate a Swarm secret.
+    ///
+    /// Creates the next version (<base>.v<n>, labelled with its base and kept in its stack) with new data, then moves every service using the old version onto it, each rolling out with its update policy. removeOld removes the old version once every service moved; otherwise it is kept for rollback. failed lists services Docker refused to update. Secrets kept by an external driver are rotated in their store (409).
+    ///
+    /// `POST /api/swarms/{id}/secrets/{object}/rotate` · requires administrator.
+    ///
+    /// Body schema: `SwarmRotate` in the OpenAPI contract.
+    pub async fn rotate_swarm_secret<B: Serialize + ?Sized>(&self, id: &str, object: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/swarms/{id}/secrets/{object}/rotate", &[("id", id), ("object", object)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List kubeconfig contexts.
     ///
     /// Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification).

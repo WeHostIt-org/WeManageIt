@@ -4,6 +4,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { ResourceHeader, type Crumb } from "../../components/workspace";
 import { lines, pairs } from "./types";
+import { FileReferences, useObjectNames } from "./Objects";
 import {
   emptyInput,
   type ServiceInput,
@@ -116,18 +117,12 @@ export default function ServiceEditor({
   initial,
   onClose,
   onSaved,
-  extra,
 }: {
   swarm: string;
   crumbs: Crumb[];
   initial?: ServiceInput;
   onClose: () => void;
   onSaved: (name: string, warnings: string[]) => void;
-  // extra renders additional sections (configs and secrets).
-  extra?: (
-    value: ServiceInput,
-    set: (patch: Partial<ServiceInput>) => void,
-  ) => ReactNode;
 }) {
   const editing = !!initial;
   const [v, setV] = useState<ServiceInput>(initial ?? emptyInput()),
@@ -147,6 +142,8 @@ export default function ServiceEditor({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const set = (patch: Partial<ServiceInput>) => setV({ ...v, ...patch });
+  const configNames = useObjectNames(swarm, "configs"),
+    secretNames = useObjectNames(swarm, "secrets");
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -183,9 +180,7 @@ export default function ServiceEditor({
     ["svc-command", "Command and environment"],
     ["svc-network", "Ports and networks"],
     ["svc-storage", "Storage"],
-    ...(extra
-      ? ([["svc-files", "Configs and secrets"]] as [string, string][])
-      : []),
+    ["svc-files", "Configs and secrets"],
     ["svc-placement", "Placement"],
     ["svc-resources", "Resources"],
     ["svc-policies", "Restart and rollout"],
@@ -609,7 +604,27 @@ export default function ServiceEditor({
               <Plus size={16} aria-hidden="true" /> Add mount
             </button>
           </Section>
-          {extra && extra(v, set)}
+          <Section id="svc-files" title="Configs and secrets">
+            <p className="field-hint">
+              Each task gets them as files. Configs default to /name and secrets
+              to /run/secrets/name, readable by everyone in the container (0444)
+              unless you set a mode and owner.
+            </p>
+            <h3>Configs</h3>
+            <FileReferences
+              kind="configs"
+              value={v.configs}
+              options={configNames}
+              onChange={(configs) => set({ configs })}
+            />
+            <h3>Secrets</h3>
+            <FileReferences
+              kind="secrets"
+              value={v.secrets}
+              options={secretNames}
+              onChange={(secrets) => set({ secrets })}
+            />
+          </Section>
           <Section id="svc-placement" title="Placement">
             <div className="form-grid">
               <Field

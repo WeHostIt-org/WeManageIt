@@ -98,6 +98,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/swarms/{id}/nodes/{node}", m.removeNode)
 	m.registerServices(mux)
 	m.registerStacks(mux)
+	m.registerObjects(mux)
 }
 
 // Manager is a manager node Core uses to reach a Swarm.

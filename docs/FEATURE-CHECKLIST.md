@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 222 | 102 |
+| Infrastructure | 228 | 96 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **741** | **238** |
+| **Total** | **747** | **232** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -213,6 +213,12 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0073 — Deploy container deployments as Swarm services.
 - [x] WMI-0074 — Deploy Compose-based stacks through `docker stack deploy`.
 - [x] WMI-0075 — View services/tasks belonging to a Swarm stack.
+- [x] WMI-0076 — Manage Swarm configs.
+- [x] WMI-0077 — Manage Swarm secrets.
+- [x] WMI-0078 — Create configs and secrets with labels.
+- [x] WMI-0079 — Use optional template drivers.
+- [x] WMI-0080 — Rotate immutable Swarm configs/secrets automatically while updating dependent services.
+- [x] WMI-0081 — Attach Swarm configs/secrets to services.
 - [x] WMI-0082 — Alert when Swarm health becomes unhealthy/down.
 - [x] WMI-0421 — Create, update and remove Swarm services.
 - [x] WMI-0422 — Scale Swarm service replica counts.
@@ -1129,12 +1135,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Docker Swarm
 
-- [ ] WMI-0076 — Manage Swarm configs.
-- [ ] WMI-0077 — Manage Swarm secrets.
-- [ ] WMI-0078 — Create configs and secrets with labels.
-- [ ] WMI-0079 — Use optional template drivers.
-- [ ] WMI-0080 — Rotate immutable Swarm configs/secrets automatically while updating dependent services.
-- [ ] WMI-0081 — Attach Swarm configs/secrets to services.
 - [ ] WMI-0425 — Manage Swarm overlay networks.
 - [ ] WMI-0426 — Manage Swarm volumes.
 
