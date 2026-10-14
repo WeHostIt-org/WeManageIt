@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 254 | 70 |
+| Infrastructure | 268 | 56 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **773** | **206** |
+| **Total** | **787** | **192** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -419,6 +419,23 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0511 — Configure volume sizes: claims created with a size, grown later, and a largest size per claim per class.
 - [x] WMI-0512 — Respect storage class capabilities: claims asking for unsupported access modes, growing without volume expansion and shrinking are refused, from forms, YAML and StatefulSet templates.
 - [x] WMI-0513 — Resource overcommit controls: one overcommit limit for namespace CPU and memory quotas against node capacity and for claims of a class against its declared capacity.
+- [x] WMI-0509 — Create persistent volume claims through application workflows: new volumes in the application form (claims, or StatefulSet claim templates) and claims from the Storage tab attached to workloads.
+
+**Kubernetes application/workload deployment**
+
+- [x] WMI-0464 — Create applications with a guided form: image, kind, replicas, stack, command, variables, ports, Service and Ingress, volumes, resources, health check and pull Secret, previewed as a dry run before applying.
+- [x] WMI-0465 — Deploy raw YAML manifests, checked against roles, cluster rules and governance policies and previewed with a server-side dry run.
+- [x] WMI-0466 — Web-based manifest editor with YAML highlighting, per-object diffs of a dry run and applying exactly what was previewed.
+- [x] WMI-0469 — Edit applications in the form they were made with (kept on the workload), removing objects the form no longer has while keeping volume claims, or through YAML.
+- [x] WMI-0470 — Inspect applications: state, kind, stack, image, addresses, how they were made, objects, pods, events and webhooks.
+- [x] WMI-0471 — Inspect Helm releases from their release Secrets: status, chart and app versions, revision history, notes, objects and manifest, with values only for people who may read Secret values.
+- [x] WMI-0472 — Remove applications with their Service, Ingress and webhooks, deleting volume claims only when chosen and confirmed.
+- [x] WMI-0473 — Group applications into stacks (app.kubernetes.io/part-of), listed together and removable as a whole.
+- [x] WMI-0474 — Configure environment variables as values or ConfigMap and Secret keys in the application form.
+- [x] WMI-0475 — Attach ConfigMaps to applications: keys as variables, every key with a prefix, or keys as files.
+- [x] WMI-0476 — Attach Secrets to applications: keys as variables, every key with a prefix, keys as files, or as an image pull Secret.
+- [x] WMI-0477 — Persist folders through volumes: a new claim (one per replica for StatefulSets), an existing claim, or scratch space.
+- [x] WMI-0478 — Webhook-triggered application operations: restart, or roll to a new image tag (any repository when allowed), with hashed tokens, the creator's re-checked role, audit and rate limiting.
 
 ### Automation
 
@@ -1212,22 +1229,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
 - [ ] WMI-0454 — Provision Talos Kubernetes via Sidero Omni integration.
 
-**Kubernetes application/workload deployment**
-
-- [ ] WMI-0464 — Create applications using guided forms.
-- [ ] WMI-0465 — Deploy raw YAML manifests.
-- [ ] WMI-0466 — Web-based manifest editor.
-- [ ] WMI-0469 — Edit applications.
-- [ ] WMI-0470 — Inspect applications.
-- [ ] WMI-0471 — Inspect Helm releases.
-- [ ] WMI-0472 — Remove applications.
-- [ ] WMI-0473 — Group multiple applications into a stack.
-- [ ] WMI-0474 — Configure environment variables.
-- [ ] WMI-0475 — Attach ConfigMaps.
-- [ ] WMI-0476 — Attach Secrets.
-- [ ] WMI-0477 — Persist folders through volumes.
-- [ ] WMI-0478 — Webhook-triggered application operations.
-
 **Helm support**
 
 - [ ] WMI-0479 — Browse configured Helm repositories.
@@ -1246,10 +1247,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 - [ ] WMI-0372 — Git-based Kubernetes manifests.
 - [ ] WMI-0373 — Install Helm releases from configured repositories or Git sources; chart browsing, values editing and upgrades remain the detailed Helm items.
-
-**Kubernetes storage**
-
-- [ ] WMI-0509 — Create persistent volumes/claims through application workflows.
 
 **Kubernetes metrics**
 

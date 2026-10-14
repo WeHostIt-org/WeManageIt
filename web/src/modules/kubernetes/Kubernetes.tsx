@@ -18,6 +18,7 @@ import { NamespacesTab } from "./Namespaces";
 import { ConfigSection } from "./Config";
 import { NetworkingTab } from "./Networking";
 import { StorageTab } from "./Storage";
+import { ApplicationsTab } from "./Applications";
 import type { Me } from "./Access";
 import "./kubernetes.css";
 import {
@@ -337,6 +338,7 @@ export default function Kubernetes({
         tabs={[
           { id: "overview", label: "Cluster" },
           { id: "namespaces", label: "Namespaces" },
+          { id: "applications", label: "Applications" },
           {
             id: "workloads",
             label: "Workloads",
@@ -365,6 +367,19 @@ export default function Kubernetes({
               setTab("workloads");
             }}
           />
+        )}
+        {tab === "applications" && overview && (
+          <>
+            {scopeBar}
+            <ApplicationsTab
+              cluster={current.id}
+              namespace={namespace}
+              namespaces={overview.namespaces}
+              me={me}
+              generation={generation}
+              onOpen={onOpen}
+            />
+          </>
         )}
         {tab === "workloads" && overview && (
           <>

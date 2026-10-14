@@ -59,6 +59,9 @@ func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module, queue *j
 	if _, err = tx.Exec(ctx, accessSchema); err != nil {
 		return nil, err
 	}
+	if _, err = tx.Exec(ctx, webhookSchema); err != nil {
+		return nil, err
+	}
 	return &Module{DB: db, Environments: e, Jobs: queue}, tx.Commit(ctx)
 }
 
@@ -118,6 +121,17 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/secrets", m.createSecret)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/ingressclasses", m.listIngressClasses)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/storageclasses", m.listStorageClasses)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/applications", m.listApplications)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/applications", m.saveApplication)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", m.application)
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", m.saveApplication)
+	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", m.removeApplication)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks", m.createWebhook)
+	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks/{hook}", m.deleteWebhook)
+	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}", m.removeStack)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}", m.workloadAction)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/helm/releases", m.listReleases)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", m.release)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/claims", m.createClaim)
 	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size", m.resizeClaim)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims", m.mountClaim)
@@ -147,6 +161,12 @@ func (m *Module) Register(mux *http.ServeMux) {
 			m.Jobs.Handle(kind, m.runProtection)
 		}
 	}
+}
+
+// RegisterPublic adds the routes reached without a session: application
+// webhooks, authenticated by their own tokens.
+func (m *Module) RegisterPublic(mux *http.ServeMux) {
+	mux.HandleFunc("POST /hooks/kubernetes/{id}", m.deliver)
 }
 
 // TLSConfig verifies the API server with the stored CA, or system roots.

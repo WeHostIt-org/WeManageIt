@@ -37,6 +37,49 @@ Lists read with the connection's own credentials. When it may not list a workloa
 
 The agent's ClusterRole (`deploy/kubernetes-agent.yaml`) grants read access to everything on these tabs except Secrets, whose lists would carry their values; clusters connected through an agent show the Secret list as unavailable.
 
+## Applications
+
+The **Applications** tab lists Deployments, StatefulSets and DaemonSets as applications, grouped by stack (`app.kubernetes.io/part-of`), with their state, image and where they are reachable: the Services that select them and the addresses of their Ingresses. Helm releases are listed below them.
+
+### The application form
+
+**Create application** turns an image into a running application without writing YAML. People with the user role in a namespace fill in:
+
+| Section | Fields |
+| --- | --- |
+| Application | Namespace, name, image, stack, Deployment / StatefulSet / DaemonSet, replicas |
+| Command | An optional command and arguments, overriding the image's |
+| Environment variables | Values, keys of a ConfigMap or Secret, or every key of a ConfigMap or Secret with an optional prefix |
+| Network | Container ports; whether the application is reachable inside the cluster, on every node or through a load balancer (a Service named after it); and optionally a web address (an Ingress with host, path, class and HTTPS with the controller's certificate or a TLS Secret) |
+| Folders kept in volumes | A new volume of a size, class and access mode (one per replica for StatefulSets), an existing claim, a ConfigMap's or Secret's keys as files, or scratch space lost with the pod |
+| Resources and health | Requests and limits, an HTTP path that says the application is ready, and an image pull Secret |
+
+**Preview** runs everything as a dry run and lists each object it creates or changes, with a diff; **Create application** then applies exactly what was previewed (editing the form after previewing asks for a new preview). Every object goes through the same checks as YAML: roles, networking and storage rules, governance policies.
+
+The objects are labelled `wemanageit.io/application: <name>` and `app.kubernetes.io/name`, and `app.kubernetes.io/part-of: <stack>` when it has a stack. The form itself is kept on the workload (`wemanageit.io/application-spec`), so **Change** opens the application in the same form again. Changing removes objects the form no longer has (a Service, an Ingress), but never volume claims: those are kept with their data and named, to delete on the Storage tab when no longer needed. An application cannot change between Deployment, StatefulSet and DaemonSet. Workloads not made with the form are changed through **Edit YAML**.
+
+### Inspecting, operating and removing
+
+Opening an application shows its state, kind, stack, image, addresses, how it was made (the form, a manifest, or the controller managing it), its objects, pods and recent events, and its webhooks; **Open workload** goes to the workload page.
+
+- **Restart** rolls new pods out one by one; **Scale** sets the replicas (0 stops it without removing it). Both need the operator role.
+- **Remove** deletes the application's workload, Service, Ingress and webhooks. Its volume claims are deleted only when chosen, after typing the name, since their data goes with them.
+- **Remove stack** does the same for every application of a stack made with the form.
+- **Deploy YAML** opens the manifest editor for anything else.
+
+### Webhooks
+
+An application's webhooks let CI or a registry act on it:
+
+- **Restart the application** (operator role).
+- **Roll to the image named in the request** (user role): `{"image": "registry.example.com/shop/web:2.6"}` sets the first container's image. Only new tags of the same repository are accepted, unless the webhook allows any repository; the new image goes through the governance policies.
+
+A webhook is called with `POST /hooks/kubernetes/<id>` and its token in `X-WMI-Token` (or `?token=`). The token is shown once and stored hashed. Each call acts with the role of the person who made the webhook, checked again every time, so it stops when they lose access. Calls are audited, at most one every 5 seconds is accepted, and the application shows the last call and its result. Removing the application removes its webhooks.
+
+### Helm releases
+
+Helm releases are read from the Secrets Helm keeps them in, so the connection needs to read Secrets. The list shows each release's status, chart, chart and app version and revision; opening one shows its revision history, notes, the objects in its manifest, the manifest and the values it was installed with. Values often hold passwords, so values (and Secret values in the manifest) are shown only to people who may read Secret values, and those reads are audited. Workloads that belong to a release say so, and edits to them need a confirmed override.
+
 ## Manifests
 
 **From YAML** (on lists that create things, and **Edit YAML** on objects) opens the manifest editor: YAML with highlighting, **Preview changes**, then **Apply**. Several documents can be separated by `---`, and List kinds are read as their items (at most 200 objects, 1 MiB). Objects without a namespace go to the namespace shown.
@@ -200,6 +243,12 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 | `GET …/kubernetes/namespaces/{ns}` | One namespace's workloads, pods, Services, Ingresses and claims |
 | `GET …/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` | A workload with its pods, events and, for a CronJob, its recent Jobs |
 | `GET …/kubernetes/namespaces/{ns}/pods/{pod}` and `…/logs` | A pod and a container's logs |
+| `GET …/kubernetes/applications`, `POST …/namespaces/{ns}/applications` | Applications; create one from the form (`dryRun` previews) |
+| `GET`/`PUT`/`DELETE …/namespaces/{ns}/applications/{name}` | Inspect, change and remove an application (`claims=true` deletes its claims) |
+| `POST …/applications/{name}/webhooks`, `DELETE …/webhooks/{hook}`, `POST /hooks/kubernetes/{id}` | Application webhooks and their calls |
+| `DELETE …/namespaces/{ns}/stacks/{stack}` | Remove a stack |
+| `POST …/namespaces/{ns}/workloads/{kind}/{name}/restart`, `…/scale` | Restart or scale a workload |
+| `GET …/kubernetes/helm/releases`, `GET …/namespaces/{ns}/helm/releases/{name}` | Helm releases |
 | `POST …/kubernetes/apply` | Apply YAML, or preview it with `dryRun` |
 | `GET`/`DELETE …/namespaces/{ns}/objects/{kind}/{name}` | Any namespaced object as YAML; delete it |
 | `POST …/namespaces/{ns}/configmaps`, `GET`/`PATCH …/configmaps/{name}` | ConfigMaps from a form; values and users; change keys |

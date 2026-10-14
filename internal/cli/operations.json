@@ -1870,6 +1870,180 @@
     "Status": 200
   },
   {
+    "Name": "listKubernetesApplications",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/applications",
+    "Title": "List Kubernetes applications",
+    "Note": "Deployments, StatefulSets and DaemonSets as applications, every namespace or one with namespace: stack (app.kubernetes.io/part-of), images, state and status words, ready and desired replicas, the Services selecting them, URLs from their Ingresses, the managing controller, and editable when made with the application form.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesApplication[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createKubernetesApplication",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications",
+    "Title": "Create a Kubernetes application",
+    "Note": "Needs deploy in the namespace. spec: name, kind (Deployment, StatefulSet or DaemonSet), image, replicas, stack, command and args, env (values or ConfigMap or Secret keys), envFrom (every key of a ConfigMap or Secret, with a prefix), ports, expose (ClusterIP, NodePort, LoadBalancer) as a Service, an Ingress (host, path, class, TLS), volumes (claim: a new claim of a size, class and access mode, one per replica for StatefulSets; existing claim; configmap; secret; scratch), resources, an HTTP health check, a pull Secret and labels. The objects are checked like any manifest; dryRun returns the changes without storing anything. 409 when a workload of that name exists.",
+    "Access": "user",
+    "Input": "KubernetesAppInput",
+    "Output": "KubernetesAppResult",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKubernetesApplication",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",
+    "Title": "Read a Kubernetes application",
+    "Note": "The application, its form (spec, when made with the form), its objects, the workload with pods and events, and its webhooks.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAppDetail",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeKubernetesApplication",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",
+    "Title": "Change a Kubernetes application",
+    "Note": "Applications made with the form only (409 otherwise; edit their YAML). The kind cannot change. Objects the new form no longer has are removed (removed), except volume claims, which keep their data (kept). dryRun previews.",
+    "Access": "user",
+    "Input": "KubernetesAppInput",
+    "Output": "KubernetesAppResult",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeKubernetesApplication",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",
+    "Title": "Remove a Kubernetes application",
+    "Note": "Deletes the application's objects and webhooks; volume claims only with claims=true. Controller-managed workloads need override=true.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAppRemoved",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createApplicationWebhook",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks",
+    "Title": "Create an application webhook",
+    "Note": "action restart (operate) or image (deploy; rolls the first container to the image a delivery names, a new tag of the same repository unless anyImage). The token is shown once; deliveries POST to /hooks/kubernetes/{id} with X-WMI-Token (or ?token=) and act with the creator's role, checked again each time. Deliveries are audited and at most one every 5 seconds.",
+    "Access": "user",
+    "Input": "KubernetesWebhookInput",
+    "Output": "KubernetesWebhookCreated",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteApplicationWebhook",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks/{hook}",
+    "Title": "Delete an application webhook",
+    "Note": "Needs operate in the namespace.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "name",
+      "hook"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeKubernetesStack",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}",
+    "Title": "Remove a Kubernetes stack",
+    "Note": "Removes every application of the stack made with the form in the namespace; volume claims only with claims=true.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesAppRemoved",
+    "Params": [
+      "id",
+      "ns",
+      "stack"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restartOrScaleWorkload",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}",
+    "Title": "Restart or scale a workload",
+    "Note": "Needs operate in the namespace. action restart rolls the pods out again; scale sets replicas (0-1000; not for DaemonSets).",
+    "Access": "user",
+    "Input": "KubernetesScale",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns",
+      "kind",
+      "name",
+      "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listHelmReleases",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/helm/releases",
+    "Title": "List Helm releases",
+    "Note": "Every namespace, or one with namespace: each release's latest revision with status, chart, chart and app version and when it was deployed, read from Helm's release Secrets.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesHelmRelease[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readHelmRelease",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",
+    "Title": "Read a Helm release",
+    "Note": "The release with its revision history, notes, the objects in its manifest and the manifest. Values (and Secret values in the manifest) are shown only to people who may read Secret values; reads that show values are audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesHelmDetail",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubernetesWorkloads",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/workloads",

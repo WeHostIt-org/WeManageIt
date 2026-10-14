@@ -1259,6 +1259,109 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}", {"id": id, "ns": ns, "kind": kind, "name": name, "claim": claim}), None, None)
 
+    def list_kubernetes_applications(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Kubernetes applications.
+
+        Deployments, StatefulSets and DaemonSets as applications, every namespace or one with namespace: stack (app.kubernetes.io/part-of), images, state and status words, ready and desired replicas, the Services selecting them, URLs from their Ingresses, the managing controller, and editable when made with the application form.
+
+        ``GET /api/environments/{id}/kubernetes/applications`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/applications", {"id": id}), query, None)
+
+    def create_kubernetes_application(self, id: str, ns: str, body: Any) -> Any:
+        """Create a Kubernetes application.
+
+        Needs deploy in the namespace. spec: name, kind (Deployment, StatefulSet or DaemonSet), image, replicas, stack, command and args, env (values or ConfigMap or Secret keys), envFrom (every key of a ConfigMap or Secret, with a prefix), ports, expose (ClusterIP, NodePort, LoadBalancer) as a Service, an Ingress (host, path, class, TLS), volumes (claim: a new claim of a size, class and access mode, one per replica for StatefulSets; existing claim; configmap; secret; scratch), resources, an HTTP health check, a pull Secret and labels. The objects are checked like any manifest; dryRun returns the changes without storing anything. 409 when a workload of that name exists.
+
+        ``POST /api/environments/{id}/kubernetes/namespaces/{ns}/applications`` · requires any role.
+        Body schema: ``KubernetesAppInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications", {"id": id, "ns": ns}), None, body)
+
+    def read_kubernetes_application(self, id: str, ns: str, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Kubernetes application.
+
+        The application, its form (spec, when made with the form), its objects, the workload with pods and events, and its webhooks.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", {"id": id, "ns": ns, "name": name}), query, None)
+
+    def change_kubernetes_application(self, id: str, ns: str, name: str, body: Any) -> Any:
+        """Change a Kubernetes application.
+
+        Applications made with the form only (409 otherwise; edit their YAML). The kind cannot change. Objects the new form no longer has are removed (removed), except volume claims, which keep their data (kept). dryRun previews.
+
+        ``PUT /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}`` · requires any role.
+        Body schema: ``KubernetesAppInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", {"id": id, "ns": ns, "name": name}), None, body)
+
+    def remove_kubernetes_application(self, id: str, ns: str, name: str) -> Any:
+        """Remove a Kubernetes application.
+
+        Deletes the application's objects and webhooks; volume claims only with claims=true. Controller-managed workloads need override=true.
+
+        ``DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", {"id": id, "ns": ns, "name": name}), None, None)
+
+    def create_application_webhook(self, id: str, ns: str, name: str, body: Any) -> Any:
+        """Create an application webhook.
+
+        action restart (operate) or image (deploy; rolls the first container to the image a delivery names, a new tag of the same repository unless anyImage). The token is shown once; deliveries POST to /hooks/kubernetes/{id} with X-WMI-Token (or ?token=) and act with the creator's role, checked again each time. Deliveries are audited and at most one every 5 seconds.
+
+        ``POST /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks`` · requires any role.
+        Body schema: ``KubernetesWebhookInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks", {"id": id, "ns": ns, "name": name}), None, body)
+
+    def delete_application_webhook(self, id: str, ns: str, name: str, hook: str) -> Any:
+        """Delete an application webhook.
+
+        Needs operate in the namespace.
+
+        ``DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks/{hook}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks/{hook}", {"id": id, "ns": ns, "name": name, "hook": hook}), None, None)
+
+    def remove_kubernetes_stack(self, id: str, ns: str, stack: str) -> Any:
+        """Remove a Kubernetes stack.
+
+        Removes every application of the stack made with the form in the namespace; volume claims only with claims=true.
+
+        ``DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}", {"id": id, "ns": ns, "stack": stack}), None, None)
+
+    def restart_or_scale_workload(self, id: str, ns: str, kind: str, name: str, action: str, body: Any) -> Any:
+        """Restart or scale a workload.
+
+        Needs operate in the namespace. action restart rolls the pods out again; scale sets replicas (0-1000; not for DaemonSets).
+
+        ``POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}`` · requires any role.
+        Body schema: ``KubernetesScale`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}", {"id": id, "ns": ns, "kind": kind, "name": name, "action": action}), None, body)
+
+    def list_helm_releases(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Helm releases.
+
+        Every namespace, or one with namespace: each release's latest revision with status, chart, chart and app version and when it was deployed, read from Helm's release Secrets.
+
+        ``GET /api/environments/{id}/kubernetes/helm/releases`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/helm/releases", {"id": id}), query, None)
+
+    def read_helm_release(self, id: str, ns: str, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Helm release.
+
+        The release with its revision history, notes, the objects in its manifest and the manifest. Values (and Secret values in the manifest) are shown only to people who may read Secret values; reads that show values are audited.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", {"id": id, "ns": ns, "name": name}), query, None)
+
     def list_kubernetes_workloads(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Kubernetes workloads.
 

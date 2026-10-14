@@ -514,6 +514,8 @@ func (s *Server) object(w http.ResponseWriter, r *http.Request, body []byte, res
 			if ok {
 				o = merge(clone(old), patch).(map[string]any)
 			}
+		} else if strings.HasPrefix(r.Header.Get("Content-Type"), "application/strategic-merge-patch") {
+			o = strategic(clone(old), patch).(map[string]any)
 		} else {
 			o = merge(clone(old), patch).(map[string]any)
 		}
@@ -550,6 +552,51 @@ func (s *Server) object(w http.ResponseWriter, r *http.Request, body []byte, res
 	default:
 		status(w, 405, "MethodNotAllowed", "method not allowed")
 	}
+}
+
+// strategic is a merge patch that merges lists of objects by name, as
+// Kubernetes does for containers, ports and volumes.
+func strategic(dst any, patch any) any {
+	if pl, ok := patch.([]any); ok {
+		dl, ok := dst.([]any)
+		if !ok || len(pl) == 0 {
+			return patch
+		}
+		out := append([]any{}, dl...)
+		for _, p := range pl {
+			pm, ok := p.(map[string]any)
+			name, named := pm["name"].(string)
+			if !ok || !named {
+				return patch
+			}
+			found := false
+			for i, d := range out {
+				if dm, ok := d.(map[string]any); ok && dm["name"] == name {
+					out[i], found = strategic(dm, pm), true
+				}
+			}
+			if !found {
+				out = append(out, pm)
+			}
+		}
+		return out
+	}
+	p, ok := patch.(map[string]any)
+	if !ok {
+		return patch
+	}
+	d, ok := dst.(map[string]any)
+	if !ok {
+		d = map[string]any{}
+	}
+	for k, v := range p {
+		if v == nil {
+			delete(d, k)
+			continue
+		}
+		d[k] = strategic(d[k], v)
+	}
+	return d
 }
 
 // merge applies a JSON merge patch.

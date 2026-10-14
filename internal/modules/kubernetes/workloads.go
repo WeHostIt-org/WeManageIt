@@ -40,7 +40,9 @@ type Workload struct {
 	// suspended CronJob).
 	State string `json:"state,omitempty"`
 	// App is the application or stack (app.kubernetes.io labels).
-	App   string `json:"app,omitempty"`
+	App string `json:"app,omitempty"`
+	// Stack is app.kubernetes.io/part-of alone.
+	Stack string `json:"stack,omitempty"`
 	Owner string `json:"owner,omitempty"`
 	// Jobs and CronJobs.
 	Schedule    string     `json:"schedule,omitempty"`
@@ -196,7 +198,7 @@ func manager(m meta) string {
 		return "Argo CD"
 	case m.Labels["kustomize.toolkit.fluxcd.io/name"] != "" || m.Labels["helm.toolkit.fluxcd.io/name"] != "":
 		return "Flux"
-	case m.Labels["app.kubernetes.io/managed-by"] != "":
+	case m.Labels["app.kubernetes.io/managed-by"] != "" && m.Labels["app.kubernetes.io/managed-by"] != managedValue:
 		return m.Labels["app.kubernetes.io/managed-by"]
 	}
 	return ""
@@ -233,7 +235,7 @@ type apiWorkload struct {
 
 func toWorkload(kind string, a apiWorkload) Workload {
 	w := Workload{Kind: kind, Name: a.Metadata.Name, Namespace: a.Metadata.Namespace, Selector: a.Spec.Selector.MatchLabels,
-		Manager: manager(a.Metadata), Created: a.Metadata.CreationTimestamp, Images: []string{}, Problems: []string{}, App: appOf(a.Metadata)}
+		Manager: manager(a.Metadata), Created: a.Metadata.CreationTimestamp, Images: []string{}, Problems: []string{}, App: appOf(a.Metadata), Stack: a.Metadata.Labels[partOfLabel]}
 	if w.Selector == nil {
 		w.Selector = map[string]string{}
 	}

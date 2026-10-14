@@ -168,6 +168,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	kubernetesModule.Principals, kubernetesModule.IAMLevel = a.Principals, a.ResourceLevel
 	a.ExtraLevel = kubernetesModule.ExtraLevel
 	kubernetesModule.Register(private)
+	kubernetesModule.RegisterPublic(public)
 	env.KubernetesHealth = kubernetesModule.Health
 	env.Register(private)
 	registryModule, err := registries.New(migrationCtx, db, vault)
