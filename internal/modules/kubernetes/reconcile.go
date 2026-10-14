@@ -6,8 +6,8 @@ import (
 )
 
 // The background loop checks Helm releases that follow their source or
-// are kept to it, GitOps deployments that sync automatically, and admission
-// policy definitions. One
+// are kept to it, GitOps deployments that sync automatically, admission
+// policy definitions, and Talos clusters being provisioned through Omni. One
 // Core at a time does this work, holding a Postgres advisory lock.
 
 // Start runs the loop until ctx ends.
@@ -76,6 +76,7 @@ func (m *Module) reconcileDue(ctx context.Context) {
 	}
 	m.reconcileSyncs(ctx)
 	m.reconcilePoliciesDue(ctx)
+	m.reconcileOmni(ctx)
 	every := m.SampleEvery
 	if every <= 0 {
 		every = time.Minute - time.Second

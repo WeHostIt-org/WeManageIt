@@ -45,6 +45,30 @@ type TLSCredentials struct {
 	Key         string `json:"key"`
 	// Token is a Kubernetes bearer token (service account or user).
 	Token string `json:"token,omitempty"`
+	// Cloud signs in to a managed cluster (EKS, AKS or GKE) with the
+	// provider's credentials; Get fills Token with a short-lived token.
+	Cloud *CloudAuth `json:"cloud,omitempty"`
+}
+
+// CloudAuth are a managed cluster's provider and credentials.
+type CloudAuth struct {
+	// Provider is eks, aks or gke; Cluster is its name there.
+	Provider string `json:"provider"`
+	Cluster  string `json:"cluster"`
+	// EKS: the region and an access key.
+	Region          string `json:"region,omitempty"`
+	AccessKeyID     string `json:"accessKeyId,omitempty"`
+	SecretAccessKey string `json:"secretAccessKey,omitempty"`
+	// AKS: a service principal, and where the cluster is.
+	TenantID       string `json:"tenantId,omitempty"`
+	ClientID       string `json:"clientId,omitempty"`
+	ClientSecret   string `json:"clientSecret,omitempty"`
+	SubscriptionID string `json:"subscriptionId,omitempty"`
+	ResourceGroup  string `json:"resourceGroup,omitempty"`
+	// GKE: a service account key, and where the cluster is.
+	Project            string `json:"project,omitempty"`
+	Location           string `json:"location,omitempty"`
+	ServiceAccountJSON string `json:"serviceAccountJson,omitempty"`
 }
 type Input struct {
 	Name     string          `json:"name"`
@@ -67,6 +91,8 @@ type Module struct {
 	AgentStats       func(ctx context.Context, id string) (*http.Response, error)
 	// AgentAsleep reports whether an asynchronous agent is between check-ins.
 	AgentAsleep func(ctx context.Context, id string) bool
+	// CloudToken signs in to a managed cluster and returns a bearer token.
+	CloudToken func(ctx context.Context, environmentID string, a CloudAuth) (string, error)
 	// KubernetesHealth summarises a cluster in the engine health shape.
 	KubernetesHealth func(ctx context.Context, e Environment, c *TLSCredentials) (map[string]any, error)
 }
@@ -159,7 +185,7 @@ func validateKubernetes(in Input) error {
 			return errors.New("Invalid client certificate or private key")
 		}
 	}
-	if in.TLS.Token == "" && in.TLS.Certificate == "" {
+	if in.TLS.Token == "" && in.TLS.Certificate == "" && in.TLS.Cloud == nil {
 		return errors.New("Kubernetes connections need a bearer token or a client certificate")
 	}
 	if len(in.TLS.Token) > 16<<10 || strings.ContainsAny(in.TLS.Token, " \r\n") {
@@ -316,8 +342,15 @@ func (m *Module) Get(ctx context.Context, id string) (Environment, *TLSCredentia
 		return e, nil, err
 	}
 	var c TLSCredentials
-	err = json.Unmarshal([]byte(s), &c)
-	return e, &c, err
+	if err = json.Unmarshal([]byte(s), &c); err != nil {
+		return e, &c, err
+	}
+	if c.Cloud != nil && m.CloudToken != nil {
+		if c.Token, err = m.CloudToken(ctx, e.ID, *c.Cloud); err != nil {
+			return e, &c, err
+		}
+	}
+	return e, &c, nil
 }
 func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {

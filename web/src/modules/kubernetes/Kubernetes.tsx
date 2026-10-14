@@ -24,6 +24,7 @@ import { GitOpsTab } from "./GitOps";
 import { MetricsTab } from "./Metrics";
 import { KubectlTab } from "./Kubectl";
 import { PoliciesTab } from "./Policies";
+import { LifecyclePanel, NodeMenu } from "./Cloud";
 import type { Me } from "./Access";
 import "./kubernetes.css";
 import {
@@ -52,6 +53,7 @@ type Overview = {
   nodes: {
     name: string;
     ready: boolean;
+    unschedulable: boolean;
     roles: string[];
     kubeletVersion: string;
     osImage: string;
@@ -365,6 +367,9 @@ export default function Kubernetes({
       >
         {tab === "overview" && overview && (
           <ClusterTab
+            cluster={current.id}
+            admin={!!me?.admin && !agent}
+            onReload={() => void load()}
             overview={overview}
             workloads={workloads.data}
             onNamespace={(n) => {
@@ -587,11 +592,17 @@ export default function Kubernetes({
 }
 
 function ClusterTab({
+  cluster,
+  admin,
+  onReload,
   overview,
   workloads,
   onNamespace,
   onApp,
 }: {
+  cluster: string;
+  admin: boolean;
+  onReload: () => void;
   overview: Overview;
   workloads: WorkloadList | null;
   onNamespace: (n: string) => void;
@@ -599,6 +610,7 @@ function ClusterTab({
 }) {
   return (
     <>
+      <LifecyclePanel cluster={cluster} admin={admin} />
       <Panel title="Nodes" flush meta={`${overview.nodes.length} total`}>
         <div className="table-scroll" tabIndex={0} aria-label="Nodes">
           <table aria-label="Nodes">
@@ -609,6 +621,11 @@ function ClusterTab({
                 <th scope="col">Roles</th>
                 <th scope="col">Kubelet</th>
                 <th scope="col">Capacity</th>
+                {admin && (
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -626,12 +643,27 @@ function ClusterTab({
                     <Status tone={n.ready ? "good" : "bad"}>
                       {n.ready ? "Ready" : "Not ready"}
                     </Status>
+                    {n.unschedulable && (
+                      <small className="row-detail">
+                        Cordoned: no new pods
+                      </small>
+                    )}
                   </td>
                   <td>{n.roles.join(", ") || "—"}</td>
                   <td className="mono-cell">{n.kubeletVersion}</td>
                   <td>
                     {n.cpus} CPU · {bytes(n.memory)}
                   </td>
+                  {admin && (
+                    <td>
+                      <NodeMenu
+                        cluster={cluster}
+                        node={n.name}
+                        unschedulable={n.unschedulable}
+                        onDone={onReload}
+                      />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

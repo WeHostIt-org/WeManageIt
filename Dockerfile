@@ -7,6 +7,7 @@ ARG DOCKER_CLI_VERSION=28
 ARG TRIVY_VERSION=0.74.0
 ARG HELM_VERSION=3.19.0
 ARG KUBECTL_VERSION=1.34.1
+ARG OMNICTL_VERSION=1.12.2
 
 FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /src/web
@@ -43,10 +44,11 @@ RUN set -eu; \
     echo "$sum  /tmp/trivy.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy
 
-# Helm, for Kubernetes chart previews, installs and upgrades, and kubectl, for
-# the browser kubectl shell, checked against the published release checksums.
+# Helm, for Kubernetes chart previews, installs and upgrades, kubectl, for
+# the browser kubectl shell, and omnictl, for Talos clusters from Sidero Omni,
+# checked against the published release checksums.
 FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS helm
-ARG TARGETARCH HELM_VERSION KUBECTL_VERSION
+ARG TARGETARCH HELM_VERSION KUBECTL_VERSION OMNICTL_VERSION
 RUN set -eu; \
     case "$TARGETARCH" in \
       amd64) sum=a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496 ;; \
@@ -63,20 +65,27 @@ RUN set -eu; \
     esac; \
     wget -qO /tmp/kubectl "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl"; \
     echo "$sum  /tmp/kubectl" | sha256sum -c -; \
-    install -m 0755 /tmp/kubectl /usr/local/bin/kubectl
+    install -m 0755 /tmp/kubectl /usr/local/bin/kubectl; \
+    case "$TARGETARCH" in \
+      amd64) sum=7e79fcfa6e8ad20b92bcfe3026d01edefcc65ce2fef927f54310a0ec0dfff0c4 ;; \
+      arm64) sum=333585c3d161d4f6a8280f1da26a1fb0e271252ebcc10c395b48d54192a373f4 ;; \
+    esac; \
+    wget -qO /tmp/omnictl "https://github.com/siderolabs/omni/releases/download/v${OMNICTL_VERSION}/omnictl-linux-${TARGETARCH}"; \
+    echo "$sum  /tmp/omnictl" | sha256sum -c -; \
+    install -m 0755 /tmp/omnictl /usr/local/bin/omnictl
 
 FROM alpine:${ALPINE_VERSION}
 ARG VERSION=dev
 # git fetches repositories, deno runs Actions, trivy makes SBOMs and finds
 # vulnerabilities, helm renders and installs charts, kubectl runs the
-# browser kubectl shell, tini reaps the git, deno, docker, trivy, helm and
-# kubectl processes the server starts.
+# browser kubectl shell, omnictl provisions Talos clusters, tini reaps the
+# git, deno, docker, trivy, helm, kubectl and omnictl processes Core starts.
 RUN apk add --no-cache ca-certificates git deno tini tzdata
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
-COPY --from=helm /usr/local/bin/helm /usr/local/bin/kubectl /usr/local/bin/
+COPY --from=helm /usr/local/bin/helm /usr/local/bin/kubectl /usr/local/bin/omnictl /usr/local/bin/
 COPY --from=server /out/wemanageit /app/wemanageit
 COPY --from=server /out/wmi /usr/local/bin/wmi
 COPY --from=web /src/web/dist /app/web

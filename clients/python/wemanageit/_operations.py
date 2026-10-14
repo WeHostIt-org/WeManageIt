@@ -1827,6 +1827,101 @@ class Operations:
         """
         return self.call("POST", self._path("/api/environments/{id}/kubernetes/policies/reconcile", {"id": id}), None, None)
 
+    def read_cluster_s_platform_and_lifecycle(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a cluster's platform and lifecycle.
+
+        platform is detected from the nodes (Amazon EKS, Azure AKS, Google GKE, Talos, k3s, RKE2, OpenShift or Kubernetes) with an OS image and kubelet version. For clusters connected with cloud credentials (managed), the provider's view: state, control plane version, offered upgrades and node pools; problem explains a provider error.
+
+        ``GET /api/environments/{id}/kubernetes/lifecycle`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/lifecycle", {"id": id}), query, None)
+
+    def upgrade_managed_cluster(self, id: str, body: Any) -> Any:
+        """Upgrade a managed cluster.
+
+        Cluster administrators, for clusters connected with cloud credentials (409 otherwise). Starts a control plane upgrade, or a node pool's when nodePool is set, at the provider (EKS UpdateClusterVersion and UpdateNodegroupVersion, AKS managed cluster and agent pool versions, GKE updateMaster and node pool update). Audited.
+
+        ``POST /api/environments/{id}/kubernetes/lifecycle/upgrade`` · requires any role.
+        Body schema: ``KubernetesUpgradeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/lifecycle/upgrade", {"id": id}), None, body)
+
+    def cordon_uncordon_or_drain_node(self, id: str, node: str, action: str) -> Any:
+        """Cordon, uncordon or drain a node.
+
+        Cluster administrators. action cordon or uncordon sets whether new pods are scheduled there ({ok}); drain cordons the node and evicts its pods through the Eviction API, so PodDisruptionBudgets are respected: evicted pods, blocked ones with the reason, and skipped DaemonSet and static pods.
+
+        ``POST /api/environments/{id}/kubernetes/nodes/{node}/{action}`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/nodes/{node}/{action}", {"id": id, "node": node, "action": action}), None, None)
+
+    def connect_managed_cluster(self, body: Any) -> Any:
+        """Connect a managed cluster.
+
+        auth.provider eks (region, accessKeyId, secretAccessKey), aks (tenantId, clientId, clientSecret of a service principal, subscriptionId, resourceGroup) or gke (project, location, serviceAccountJson); auth.cluster is its name at the provider. Core reads the API address and CA from the provider, stores the credentials sealed and signs in with short-lived tokens: a presigned STS request for EKS, an Entra ID token for AKS, a Google OAuth token for GKE. The connection is checked before it is kept (502 with the reason).
+
+        ``POST /api/kubernetes/cloud`` · requires administrator.
+        Body schema: ``KubernetesCloudImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/kubernetes/cloud", None, body)
+
+    def read_sidero_omni_connection(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Sidero Omni connection.
+
+        Whether Omni is connected, its address, its machine classes, and the Talos clusters WeManageIt provisioned with their state (provisioning, ready, error) and the environment each became.
+
+        ``GET /api/kubernetes/omni`` · requires administrator.
+        """
+        return self.call("GET", "/api/kubernetes/omni", query, None)
+
+    def connect_sidero_omni(self, body: Any) -> Any:
+        """Connect Sidero Omni.
+
+        endpoint is Omni's https address; key a service account key (omnictl serviceaccount create). Checked by listing machine classes (502 when refused); the key is stored sealed. Audited.
+
+        ``PUT /api/kubernetes/omni`` · requires administrator.
+        Body schema: ``KubernetesOmniConnection`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/kubernetes/omni", None, body)
+
+    def disconnect_sidero_omni(self) -> Any:
+        """Disconnect Sidero Omni.
+
+        Forgets the address and key. Clusters stay in Omni.
+
+        ``DELETE /api/kubernetes/omni`` · requires administrator.
+        """
+        return self.call("DELETE", "/api/kubernetes/omni", None, None)
+
+    def provision_talos_cluster_with_omni(self, body: Any) -> Any:
+        """Provision a Talos cluster with Omni.
+
+        Builds an Omni cluster template (Kubernetes and Talos versions, 1, 3 or 5 control plane machines and up to 200 workers from machine classes), validates and syncs it with omnictl. The background loop watches it; when Omni reports it ready, WeManageIt fetches a service account kubeconfig and connects it as a Kubernetes environment tagged talos and omni.
+
+        ``POST /api/kubernetes/omni/clusters`` · requires administrator.
+        Body schema: ``KubernetesOmniClusterInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/kubernetes/omni/clusters", None, body)
+
+    def check_talos_cluster_now(self, cluster: str) -> Any:
+        """Check a Talos cluster now.
+
+        Asks Omni for the cluster's state at once, and connects it when ready.
+
+        ``POST /api/kubernetes/omni/clusters/{cluster}/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/kubernetes/omni/clusters/{cluster}/check", {"cluster": cluster}), None, None)
+
+    def delete_talos_cluster(self, cluster: str) -> Any:
+        """Delete a Talos cluster.
+
+        Deletes the cluster template in Omni, which tears the cluster down and frees its machines, and removes its environment from WeManageIt. Audited.
+
+        ``DELETE /api/kubernetes/omni/clusters/{cluster}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/kubernetes/omni/clusters/{cluster}", {"cluster": cluster}), None, None)
+
     def read_pod_container_s_logs(self, id: str, ns: str, pod: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a pod container's logs.
 

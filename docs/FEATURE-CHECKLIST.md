@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 299 | 25 |
+| Infrastructure | 302 | 22 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **818** | **161** |
+| **Total** | **821** | **158** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -488,6 +488,12 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0602 — An option keeps the YAML editor, with its preview, in code-only namespaces.
 - [x] WMI-0603 — An option lets the organisation's own (custom) templates deploy to code-only namespaces; built-in and community templates stay refused.
 - [x] WMI-0604 — Manifests can be applied from https URLs on the public internet (up to 1 MiB, audited with the URL), and an option permits them in code-only namespaces.
+
+**Kubernetes environment management**
+
+- [x] WMI-0451 — Management across managed-cloud and on-prem clusters: the platform detected from the nodes (EKS, AKS, GKE, Talos, k3s, RKE2, OpenShift), and cordoning, uncordoning and draining nodes through the Eviction API, respecting PodDisruptionBudgets, on any platform.
+- [x] WMI-0452 — EKS, AKS and GKE connected with the provider's credentials and short-lived tokens (presigned STS, Entra ID, Google OAuth from a service account JWT), the provider's cluster state, versions, upgrades and node pools, and control plane and node pool upgrades; real-provider acceptance stays in CONN-LIVE.
+- [x] WMI-0454 — Talos clusters provisioned through Sidero Omni: an Omni connection with a service account key, cluster templates from machine classes synced with omnictl, connection as a Kubernetes environment once Omni reports them ready, and deletion.
 
 ### Automation
 
@@ -1273,14 +1279,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0426 — Manage Swarm volumes.
 - [ ] WMI-0430 — Manage Swarm service placement and resource configuration.
 
-#### Kubernetes
-
-**Kubernetes environment management**
-
-- [ ] WMI-0451 — Extend Kubernetes management operations across managed-cloud and on-prem environments; basic connections and read-only overview already exist.
-- [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
-- [ ] WMI-0454 — Provision Talos Kubernetes via Sidero Omni integration.
-
 ### Automation
 
 #### Triggers
@@ -1528,7 +1526,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] CHK-LIVE — Verify checkouts on real Linux servers with the systemd drop-in and its sandbox, large repositories near the archive limit, long-running builds, and agents reconnecting during a transfer.
 - [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
 - [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
-- [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, and kubeconfig files from managed providers.
+- [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, kubeconfig files from managed providers, managed clusters connected with EKS, AKS and GKE credentials, and Talos clusters provisioned through a real Sidero Omni.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
 - [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
@@ -1544,7 +1542,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks; health-checked rollback to the previous image on real engines and agents, and held data decisions after a failed update.
 - [ ] IMPORT-LIVE — Import real Komodo (API and exported TOML) and Portainer CE/BE installations onto real Docker hosts and agent-managed servers, including Edge environments, private registries and Git accounts, large inventories, and deploying the imported workloads.
 - [ ] ISO-LIVE — Run sandboxed Actions on a Linux Core image with bubblewrap and on Linux workers (Debian, Alpine), with network off and allowlists, extra paths and memory limits; run container sandboxes with runsc and read-only roots on real Docker servers; and confirm older workers refuse sandboxed runs.
-- [ ] K8S-LIVE — In real clusters (k3s, EKS, GKE, AKS) with RBAC-limited and impersonating accounts: the cluster dashboard, namespace, ConfigMap, Secret, networking and storage management, application deployment and editing, Helm releases from repositories, OCI and Git, GitOps reconciliation, metrics-server and Prometheus charts, pod exec and the kubectl shell, access bindings and admission policies.
+- [ ] K8S-LIVE — In real clusters (k3s, EKS, GKE, AKS, Talos from Omni) with RBAC-limited and impersonating accounts: provider sign-in, upgrades and node drains, the cluster dashboard, namespace, ConfigMap, Secret, networking and storage management, application deployment and editing, Helm releases from repositories, OCI and Git, GitOps reconciliation, metrics-server and Prometheus charts, pod exec and the kubectl shell, access bindings and admission policies.
 - [ ] K8S-PROTECT-LIVE — In real clusters with CSI drivers (k3s with Longhorn, EKS EBS, GKE PD): snapshot plans, application quiescing, restore drills into isolated namespaces and restores of PVCs, with snapshot classes and retention.
 - [ ] LOGS-LIVE — Verify logs, Compose service logs, inspection masking, one-off commands, docker run options (limits, GPUs, devices, health checks) and build deployments on real Docker engines and agent-managed servers.
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.

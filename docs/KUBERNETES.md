@@ -37,6 +37,27 @@ Lists read with the connection's own credentials. When it may not list a workloa
 
 The agent's ClusterRole (`deploy/kubernetes-agent.yaml`) grants read access to everything on these tabs except Secrets, whose lists would carry their values; clusters connected through an agent show the Secret list as unavailable.
 
+## Platform and lifecycle
+
+The Cluster tab's **Platform** panel names the platform the nodes run (Amazon EKS, Azure AKS, Google GKE, Talos, k3s, RKE2, OpenShift or Kubernetes), with their OS image and kubelet version.
+
+For managed clusters connected with the provider's credentials ([Connection methods](CONNECTIONS.md#kubernetes)) it adds the provider's view: the cluster's state, its control plane version, the upgrades the provider offers, and its node pools with their state, version, size, machine type and autoscaling. Cluster administrators can **upgrade** the control plane, one minor version at a time, and then each node pool. WeManageIt starts the upgrade at the provider; the provider replaces nodes and the panel follows its state. Clusters connected with a token show their platform and suggest connecting them with the provider's credentials.
+
+### Nodes
+
+Cluster administrators can act on any node from the Cluster tab, on any platform:
+
+- **Cordon** stops new pods being scheduled there; **Uncordon** allows them again.
+- **Drain** cordons the node and evicts its pods through the Eviction API, so PodDisruptionBudgets are respected. Pods a budget protects are reported as blocked, to drain again later; DaemonSet and static pods stay, as with `kubectl drain`.
+
+Each action is audited.
+
+### Talos clusters from Sidero Omni
+
+[Sidero Omni](https://omni.siderolabs.com) runs Talos Linux clusters on registered machines. Administrators connect Omni on the Environments page with its address and a service account key (`omnictl serviceaccount create wemanageit --role Operator`), stored encrypted. **New cluster** builds an Omni cluster template: the Kubernetes and Talos versions, 1, 3 or 5 control plane machines and up to 200 workers, each from a machine class. Core validates and syncs it with `omnictl` (bundled with Core).
+
+The background loop asks Omni about clusters being provisioned at the check interval, or at once with **Check now**. When Omni reports a cluster ready, WeManageIt asks Omni for a service account kubeconfig and connects the cluster as a Kubernetes environment, tagged `talos` and `omni`. **Delete cluster** deletes the template in Omni, which tears the cluster down and frees its machines, and removes the environment.
+
 ## Metrics
 
 The **Metrics** tab shows CPU and memory for the cluster, a node or a namespace, and the resources of every node.
@@ -397,6 +418,10 @@ Commands are limited to the ones that make sense without a terminal or files: ge
 | `GET …/kubernetes/podsecurity`, `PUT …/namespaces/{ns}/podsecurity` | Pod Security levels and what they would refuse; set them |
 | `GET`/`POST …/kubernetes/policies`, `PUT`/`DELETE …/policies/{policy}`, `POST …/policies/reconcile` | Admission policies |
 | `GET`/`POST`/`DELETE …/kubernetes/gatekeeper` | Gatekeeper's state; install or upgrade; remove |
+| `GET …/kubernetes/lifecycle`, `POST …/lifecycle/upgrade` | Platform, provider state and node pools; upgrades |
+| `POST …/kubernetes/nodes/{node}/{action}` | Cordon, uncordon or drain a node |
+| `POST /api/kubernetes/cloud` | Connect an EKS, AKS or GKE cluster with provider credentials |
+| `GET`/`PUT`/`DELETE /api/kubernetes/omni`, `POST …/omni/clusters`, `POST …/clusters/{cluster}/check`, `DELETE …/clusters/{cluster}` | Sidero Omni and Talos clusters |
 | `* …/kubernetes/proxy/{path}` | The Kubernetes API as you, for kubectl with an API key |
 | `POST …/kubernetes/kubectl` | Run a kubectl command in the browser |
 | `GET …/kubernetes/applications`, `POST …/namespaces/{ns}/applications` | Applications; create one from the form (`dryRun` previews) |

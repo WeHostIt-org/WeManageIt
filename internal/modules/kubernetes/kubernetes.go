@@ -56,6 +56,11 @@ type Module struct {
 	GatekeeperURL, GatekeeperSHA256 string
 	// ManifestHTTP reads manifest URLs; nil reaches only public addresses.
 	ManifestHTTP *http.Client
+	// CloudEndpoints replaces cloud provider addresses in tests (sts, eks,
+	// aad, arm, google-token, gke); OmnictlBin is the omnictl program.
+	CloudEndpoints map[string]string
+	OmnictlBin     string
+	cloudTokens    sync.Map
 	// GitFiles reads a folder of a saved Git repository at a commit (the
 	// branch head when empty); GitHead is the branch head.
 	GitFiles func(ctx context.Context, repository, commit, dir string) (string, map[string][]byte, error)
@@ -89,7 +94,7 @@ func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module, queue *j
 	if _, err = tx.Exec(ctx, webhookSchema); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, helmRepoSchema+helmSourceSchema+gitopsSchema+metricsSchema+policySchema); err != nil {
+	if _, err = tx.Exec(ctx, helmRepoSchema+helmSourceSchema+gitopsSchema+metricsSchema+policySchema+omniSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Environments: e, Jobs: queue}, tx.Commit(ctx)
@@ -98,6 +103,7 @@ func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module, queue *j
 type Node struct {
 	Name           string   `json:"name"`
 	Ready          bool     `json:"ready"`
+	Unschedulable  bool     `json:"unschedulable"`
 	Roles          []string `json:"roles"`
 	KubeletVersion string   `json:"kubeletVersion"`
 	OSImage        string   `json:"osImage"`
@@ -209,6 +215,16 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/environments/{id}/kubernetes/proxy/{path...}", m.proxy)
 	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/proxy/{path...}", m.proxy)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/kubectl", m.kubectl)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/lifecycle", m.lifecycle)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/lifecycle/upgrade", m.upgradeCluster)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/nodes/{node}/{action}", m.nodeAction)
+	mux.HandleFunc("POST /api/kubernetes/cloud", m.importCloud)
+	mux.HandleFunc("GET /api/kubernetes/omni", m.omni)
+	mux.HandleFunc("PUT /api/kubernetes/omni", m.connectOmni)
+	mux.HandleFunc("DELETE /api/kubernetes/omni", m.disconnectOmni)
+	mux.HandleFunc("POST /api/kubernetes/omni/clusters", m.createOmniCluster)
+	mux.HandleFunc("POST /api/kubernetes/omni/clusters/{cluster}/check", m.checkOmniNow)
+	mux.HandleFunc("DELETE /api/kubernetes/omni/clusters/{cluster}", m.deleteOmniCluster)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/podsecurity", m.podSecurity)
 	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity", m.setPodSecurity)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/gatekeeper", m.gatekeeper)
@@ -374,6 +390,9 @@ func (m *Module) Read(ctx context.Context, e environments.Environment, c *enviro
 				Name   string            `json:"name"`
 				Labels map[string]string `json:"labels"`
 			} `json:"metadata"`
+			Spec struct {
+				Unschedulable bool `json:"unschedulable"`
+			} `json:"spec"`
 			Status struct {
 				Capacity   map[string]string `json:"capacity"`
 				Conditions []struct{ Type, Status string }
@@ -390,7 +409,7 @@ func (m *Module) Read(ctx context.Context, e environments.Environment, c *enviro
 		return o, err
 	}
 	for _, n := range nodes.Items {
-		node := Node{Name: n.Metadata.Name, Roles: []string{}, KubeletVersion: n.Status.NodeInfo.KubeletVersion, OSImage: n.Status.NodeInfo.OSImage, Architecture: n.Status.NodeInfo.Architecture, Runtime: n.Status.NodeInfo.ContainerRuntimeVersion, CPUs: cpu(n.Status.Capacity["cpu"]), Memory: bytes(n.Status.Capacity["memory"])}
+		node := Node{Name: n.Metadata.Name, Unschedulable: n.Spec.Unschedulable, Roles: []string{}, KubeletVersion: n.Status.NodeInfo.KubeletVersion, OSImage: n.Status.NodeInfo.OSImage, Architecture: n.Status.NodeInfo.Architecture, Runtime: n.Status.NodeInfo.ContainerRuntimeVersion, CPUs: cpu(n.Status.Capacity["cpu"]), Memory: bytes(n.Status.Capacity["memory"])}
 		for label := range n.Metadata.Labels {
 			if role, ok := strings.CutPrefix(label, "node-role.kubernetes.io/"); ok && role != "" {
 				node.Roles = append(node.Roles, role)

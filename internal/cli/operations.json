@@ -2772,6 +2772,138 @@
     "Status": 200
   },
   {
+    "Name": "readClusterSPlatformAndLifecycle",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/lifecycle",
+    "Title": "Read a cluster's platform and lifecycle",
+    "Note": "platform is detected from the nodes (Amazon EKS, Azure AKS, Google GKE, Talos, k3s, RKE2, OpenShift or Kubernetes) with an OS image and kubelet version. For clusters connected with cloud credentials (managed), the provider's view: state, control plane version, offered upgrades and node pools; problem explains a provider error.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesLifecycle",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "upgradeManagedCluster",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/lifecycle/upgrade",
+    "Title": "Upgrade a managed cluster",
+    "Note": "Cluster administrators, for clusters connected with cloud credentials (409 otherwise). Starts a control plane upgrade, or a node pool's when nodePool is set, at the provider (EKS UpdateClusterVersion and UpdateNodegroupVersion, AKS managed cluster and agent pool versions, GKE updateMaster and node pool update). Audited.",
+    "Access": "user",
+    "Input": "KubernetesUpgradeInput",
+    "Output": "KubernetesUpgradeStarted",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "cordonUncordonOrDrainNode",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/nodes/{node}/{action}",
+    "Title": "Cordon, uncordon or drain a node",
+    "Note": "Cluster administrators. action cordon or uncordon sets whether new pods are scheduled there ({ok}); drain cordons the node and evicts its pods through the Eviction API, so PodDisruptionBudgets are respected: evicted pods, blocked ones with the reason, and skipped DaemonSet and static pods.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesDrain",
+    "Params": [
+      "id",
+      "node",
+      "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "connectManagedCluster",
+    "Method": "POST",
+    "Path": "/api/kubernetes/cloud",
+    "Title": "Connect a managed cluster",
+    "Note": "auth.provider eks (region, accessKeyId, secretAccessKey), aks (tenantId, clientId, clientSecret of a service principal, subscriptionId, resourceGroup) or gke (project, location, serviceAccountJson); auth.cluster is its name at the provider. Core reads the API address and CA from the provider, stores the credentials sealed and signs in with short-lived tokens: a presigned STS request for EKS, an Entra ID token for AKS, a Google OAuth token for GKE. The connection is checked before it is kept (502 with the reason).",
+    "Access": "admin",
+    "Input": "KubernetesCloudImport",
+    "Output": "Environment",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSideroOmniConnection",
+    "Method": "GET",
+    "Path": "/api/kubernetes/omni",
+    "Title": "Read the Sidero Omni connection",
+    "Note": "Whether Omni is connected, its address, its machine classes, and the Talos clusters WeManageIt provisioned with their state (provisioning, ready, error) and the environment each became.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "KubernetesOmni",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "connectSideroOmni",
+    "Method": "PUT",
+    "Path": "/api/kubernetes/omni",
+    "Title": "Connect Sidero Omni",
+    "Note": "endpoint is Omni's https address; key a service account key (omnictl serviceaccount create). Checked by listing machine classes (502 when refused); the key is stored sealed. Audited.",
+    "Access": "admin",
+    "Input": "KubernetesOmniConnection",
+    "Output": "KubernetesOmni",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectSideroOmni",
+    "Method": "DELETE",
+    "Path": "/api/kubernetes/omni",
+    "Title": "Disconnect Sidero Omni",
+    "Note": "Forgets the address and key. Clusters stay in Omni.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "provisionTalosClusterWithOmni",
+    "Method": "POST",
+    "Path": "/api/kubernetes/omni/clusters",
+    "Title": "Provision a Talos cluster with Omni",
+    "Note": "Builds an Omni cluster template (Kubernetes and Talos versions, 1, 3 or 5 control plane machines and up to 200 workers from machine classes), validates and syncs it with omnictl. The background loop watches it; when Omni reports it ready, WeManageIt fetches a service account kubeconfig and connects it as a Kubernetes environment tagged talos and omni.",
+    "Access": "admin",
+    "Input": "KubernetesOmniClusterInput",
+    "Output": "KubernetesOmni",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkTalosClusterNow",
+    "Method": "POST",
+    "Path": "/api/kubernetes/omni/clusters/{cluster}/check",
+    "Title": "Check a Talos cluster now",
+    "Note": "Asks Omni for the cluster's state at once, and connects it when ready.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "KubernetesOmni",
+    "Params": [
+      "cluster"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteTalosCluster",
+    "Method": "DELETE",
+    "Path": "/api/kubernetes/omni/clusters/{cluster}",
+    "Title": "Delete a Talos cluster",
+    "Note": "Deletes the cluster template in Omni, which tears the cluster down and frees its machines, and removes its environment from WeManageIt. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "cluster"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readPodContainerSLogs",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",

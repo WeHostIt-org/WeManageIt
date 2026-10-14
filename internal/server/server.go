@@ -167,7 +167,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	kubernetesModule.Agent = agentModule.Kubernetes
 	kubernetesModule.Principals, kubernetesModule.IAMLevel = a.Principals, a.ResourceLevel
 	kubernetesModule.Vault, kubernetesModule.HelmBin, kubernetesModule.Secure = vault, os.Getenv("HELM_BIN"), secure
-	kubernetesModule.KubectlBin = os.Getenv("KUBECTL_BIN")
+	kubernetesModule.KubectlBin, kubernetesModule.OmnictlBin = os.Getenv("KUBECTL_BIN"), os.Getenv("OMNICTL_BIN")
+	env.CloudToken = kubernetesModule.CloudToken
 	a.ExtraLevel = kubernetesModule.ExtraLevel
 	kubernetesModule.Register(private)
 	kubernetesModule.RegisterPublic(public)

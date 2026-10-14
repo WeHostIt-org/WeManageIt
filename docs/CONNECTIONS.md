@@ -10,6 +10,8 @@ WeManageIt reaches environments in several ways. Source product names identify r
 | **Async agent** (Edge Async) | Servers on intermittent, metered or outbound-only links | Agent with `-async -checkin 5m` |
 | **Kubernetes API** | A cluster reachable from Core | **Connect environment → Kubernetes API** (address, CA, token or client certificate) |
 | **Kubeconfig import** | The same, from an existing kubeconfig | **Connect environment → Import kubeconfig** |
+| **Managed cluster** | EKS, AKS or GKE, signed in to with the provider's credentials | **Connect environment → Managed cluster** |
+| **Talos from Sidero Omni** | Talos clusters WeManageIt provisions through Omni | **Environments → Talos clusters from Sidero Omni** |
 | **Kubernetes agent** | A cluster Core cannot reach directly | `deploy/kubernetes-agent.yaml` |
 
 Docker pages (Containers, Images, Compose stacks, Hosts, Terminals and Registries pulls) only list Docker environments. Clusters appear under **Environments** and the **Kubernetes** page.
@@ -42,9 +44,19 @@ Kubernetes environments show health (nodes, CPU and memory capacity, running pod
 
 **Kubeconfig import** reads a kubeconfig, lists its contexts and imports one after the cluster answers with its credentials. Only that context's credentials are stored, and the file itself is not kept. Some contexts can't be imported, and the reason is shown:
 
-- **Exec or auth-provider plugins** (`aws eks get-token`, `gke-gcloud-auth-plugin`): Core cannot run them. Use a service account token instead.
+- **Exec or auth-provider plugins** (`aws eks get-token`, `gke-gcloud-auth-plugin`, `kubelogin`): Core cannot run them. Connect the cluster as a managed cluster instead, or use a service account token.
 - **Credentials or CA given as file paths:** embed them with `kubectl config view --minify --flatten --raw`.
 - **`insecure-skip-tls-verify`, proxies and basic authentication.**
+
+**Managed clusters** (EKS, AKS, GKE) are connected with the provider's own credentials, stored encrypted. Core reads the cluster's API address and CA from the provider and signs in with short-lived tokens, the way each provider's own tools do:
+
+- **Amazon EKS:** an AWS access key and the region. The cluster token is a presigned STS `GetCallerIdentity` request for the cluster (as `aws eks get-token` makes), renewed every 14 minutes; map the key's IAM identity to a Kubernetes group with an EKS access entry.
+- **Azure AKS:** a service principal (tenant, client ID and secret) and the subscription and resource group, for clusters with Entra ID integration. Core gets Entra ID tokens for the AKS server application and for Azure Resource Manager.
+- **Google GKE:** a service account JSON key, the project and the region or zone. Core signs a JWT for a Google OAuth access token.
+
+The cluster's **Platform** panel then shows the provider's state, the control plane version, offered upgrades and node pools, and cluster administrators can start control plane and node pool upgrades. See [Kubernetes](KUBERNETES.md#platform-and-lifecycle).
+
+**Talos clusters from Sidero Omni:** connect Omni with its address and a service account key, then create clusters from Omni machine classes. WeManageIt connects each cluster as a Kubernetes environment when Omni reports it ready. See [Kubernetes](KUBERNETES.md#talos-clusters-from-sidero-omni).
 
 For the dashboard the account needs read access to nodes, namespaces, pods, workloads, Services, EndpointSlices, Ingresses, ConfigMaps, Secrets, claims and volumes. A matching ClusterRole (without Secrets) is in the agent manifest.
 
@@ -77,7 +89,6 @@ See the [OpenAPI contract](openapi.json).
 ## Not included
 
 - Portainer Agent protocol compatibility (WMI-0319).
-- Kubernetes management beyond the overview: workloads, Helm, namespaces, RBAC and the other Kubernetes items.
 - Writing to clusters through the agent.
 - Edge stacks and Edge jobs.
 
@@ -107,4 +118,6 @@ Live acceptance (`CONN-LIVE`) still requires:
 
 - async agents over real intermittent links;
 - the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens;
-- kubeconfig files from managed providers.
+- kubeconfig files from managed providers;
+- managed clusters connected with EKS access keys, AKS service principals and GKE service account keys, and their upgrades;
+- Talos clusters provisioned through a real Sidero Omni instance.
