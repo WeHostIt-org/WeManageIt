@@ -11,16 +11,16 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 208 | 116 |
+| Infrastructure | 213 | 111 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **727** | **252** |
+| **Total** | **732** | **247** |
 
-Also: 62 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -198,6 +198,16 @@ Also: 62 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0397 — Attach volumes to workloads.
 - [x] WMI-0398 — Restrict volume management for non-admin users.
 - [x] WMI-0399 — Browse applicable host storage when Host Management is enabled.
+
+#### Docker Swarm
+
+[Docker Swarm](SWARM.md) · Live check: `SWARM-LIVE`
+
+- [x] WMI-0063 — Connect multiple Docker Swarms.
+- [x] WMI-0064 — Configure one or more manager nodes used to manage each Swarm.
+- [x] WMI-0065 — View Swarm health.
+- [x] WMI-0066 — View/manage Swarm nodes.
+- [x] WMI-0082 — Alert when Swarm health becomes unhealthy/down.
 
 #### Registries
 
@@ -1110,10 +1120,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Docker Swarm
 
-- [ ] WMI-0063 — Connect multiple Docker Swarms.
-- [ ] WMI-0064 — Configure one or more manager nodes used to manage each Swarm.
-- [ ] WMI-0065 — View Swarm health.
-- [ ] WMI-0066 — View/manage Swarm nodes.
 - [ ] WMI-0067 — List Swarm services and inspect service configuration; create/update/remove is WMI-0421.
 - [ ] WMI-0069 — View task counts and desired/running/completed state across Swarm services.
 - [ ] WMI-0071 — View/search service logs.
@@ -1126,7 +1132,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0079 — Use optional template drivers.
 - [ ] WMI-0080 — Rotate immutable Swarm configs/secrets automatically while updating dependent services.
 - [ ] WMI-0081 — Attach Swarm configs/secrets to services.
-- [ ] WMI-0082 — Alert when Swarm health becomes unhealthy/down.
 - [ ] WMI-0421 — Create, update and remove Swarm services.
 - [ ] WMI-0422 — Scale Swarm service replica counts.
 - [ ] WMI-0425 — Manage Swarm overlay networks.
@@ -1562,6 +1567,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake, and the input wrappers and results of every runtime inside its default image (including Bun, Nushell and browser automation), on local and agent-managed servers.
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
 - [ ] SV-LIVE — Verify shared-value rotation/removal, Docker runtime environments, Compose build arguments and BuildKit secret mounts on a real Linux host and upgraded agent.
+- [ ] SWARM-LIVE — Against real Docker Swarms (three managers and several workers, Docker 24–27) through local-socket, TLS and agent-managed manager servers: failover while a manager is down, quorum loss, draining and promoting nodes, services with placement, resources, rolling updates and rollback, `docker stack deploy` with private registries, config and secret rotation on running services, overlay networks across nodes and CSI cluster volumes.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
 - [ ] TLS-LIVE — Serve Core over HTTPS in the Docker image and on a Linux host with a generated certificate trusted on real browsers and phones, uploaded public-CA certificates, certbot-renewed files, the HTTP redirect and HSTS; and check environment restrictions against real Docker engines and agents with Compose files using overrides, env files and interpolation.
 - [ ] TPL-LIVE — Deploy built-in, custom and imported community templates to real Docker hosts and agent-managed servers and to real clusters (k3s, EKS, GKE, AKS) with server-side apply; import the public community template lists; run self-service deployments with approval and limits; and remove them.

@@ -40,6 +40,7 @@ import {
   Package,
   Disc3,
   Ship,
+  Hexagon,
   Repeat,
   FolderGit2,
   Network,
@@ -114,6 +115,7 @@ import Images from "./modules/containers/Images";
 import Networks from "./modules/containers/Networks";
 import Volumes from "./modules/containers/Volumes";
 import Kubernetes from "./modules/kubernetes/Kubernetes";
+import SwarmPage from "./modules/swarm/Swarm";
 import Stacks from "./modules/stacks/Stacks";
 import { SharedValues } from "./modules/stacks/StackConfiguration";
 import Settings from "./modules/settings/Settings";
@@ -855,6 +857,7 @@ export default function App() {
     ["Fleets", Satellite],
     ["App templates", LayoutTemplate],
     ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
+    ["Docker Swarm", Hexagon],
     ["Servers", Server],
     ["Hosts", Cpu],
     ["Monitoring", Gauge],
@@ -1315,6 +1318,9 @@ export default function App() {
                 onSelect={setCluster}
                 onOpen={openDetail}
               />
+            )}
+            {page === "Docker Swarm" && (
+              <SwarmPage environments={environments} user={user} />
             )}
             {page === "Monitoring" && <Monitoring admin={admin} />}
             {page === "Alerts" && (

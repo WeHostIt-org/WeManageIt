@@ -1020,6 +1020,111 @@ impl Client {
         self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs", &[("id", id), ("ns", ns), ("pod", pod)]), query, None).await
     }
 
+    /// List Docker Swarms.
+    ///
+    /// Connected Swarms with their manager servers in the order Core tries them, and the health recorded by the last check (healthy, degraded, down or unknown) with its summary and time.
+    ///
+    /// `GET /api/swarms` · requires any role.
+    pub async fn list_docker_swarms(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/swarms", query, None).await
+    }
+
+    /// Connect a Docker Swarm.
+    ///
+    /// managers are 1–7 Docker servers on the Swarm's manager nodes, tried in order. Every reachable one must be an active manager of the same Swarm, and at least one must answer so the Swarm can be identified; unreachable ones are accepted and listed in warnings. Each Swarm is connected once.
+    ///
+    /// `POST /api/swarms` · requires administrator.
+    ///
+    /// Body schema: `SwarmInput` in the OpenAPI contract.
+    pub async fn connect_docker_swarm<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/swarms", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Docker Swarm.
+    ///
+    /// The Swarm with its managers and recorded health.
+    ///
+    /// `GET /api/swarms/{id}` · requires any role.
+    pub async fn read_docker_swarm(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a Docker Swarm.
+    ///
+    /// Renames the Swarm or changes its managers; the current version is required. 409 when the managers now belong to a different Swarm.
+    ///
+    /// `PUT /api/swarms/{id}` · requires administrator.
+    ///
+    /// Body schema: `SwarmInput` in the OpenAPI contract.
+    pub async fn change_docker_swarm<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/swarms/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Disconnect a Docker Swarm.
+    ///
+    /// Forgets the Swarm and resolves its alert. Nothing changes on the Swarm itself; the manager servers stay.
+    ///
+    /// `DELETE /api/swarms/{id}` · requires administrator.
+    pub async fn disconnect_docker_swarm(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/swarms/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Check a Swarm's health.
+    ///
+    /// Reads the Swarm now: each manager server's reachability, node readiness and availability, manager quorum, services below their desired task count and paused updates. down when no manager answers or quorum is lost, degraded with any problem, otherwise healthy. The result is recorded, and a swarm_health alert is raised (warning when degraded, critical when down) or resolved.
+    ///
+    /// `GET /api/swarms/{id}/health` · requires any role.
+    pub async fn check_swarm_s_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/health", &[("id", id)]), query, None).await
+    }
+
+    /// Read the Swarm join commands.
+    ///
+    /// docker swarm join commands for a new worker and a new manager, with the join tokens and a manager address. The tokens are secrets; every read is audited.
+    ///
+    /// `GET /api/swarms/{id}/join` · requires administrator.
+    pub async fn read_swarm_join_commands(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/join", &[("id", id)]), query, None).await
+    }
+
+    /// List Swarm nodes.
+    ///
+    /// Managers first, then workers by hostname: role, availability, state with its message, address, leader and manager reachability, engine version, platform, CPUs, memory and labels. via marks the node Core is connected through.
+    ///
+    /// `GET /api/swarms/{id}/nodes` · requires any role.
+    pub async fn list_swarm_nodes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/nodes", &[("id", id)]), query, None).await
+    }
+
+    /// Inspect a Swarm node.
+    ///
+    /// Docker's raw node inspection, by ID or hostname.
+    ///
+    /// `GET /api/swarms/{id}/nodes/{node}` · requires any role.
+    pub async fn inspect_swarm_node(&self, id: &str, node: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/swarms/{id}/nodes/{node}", &[("id", id), ("node", node)]), query, None).await
+    }
+
+    /// Change a Swarm node.
+    ///
+    /// availability active, pause or drain (drain moves its tasks elsewhere); role worker or manager (promote or demote); labels replace the node's labels, used by placement constraints. Empty fields keep their value. The manager Core is connected through cannot demote itself.
+    ///
+    /// `PUT /api/swarms/{id}/nodes/{node}` · requires administrator.
+    ///
+    /// Body schema: `SwarmNodeInput` in the OpenAPI contract.
+    pub async fn change_swarm_node<B: Serialize + ?Sized>(&self, id: &str, node: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/swarms/{id}/nodes/{node}", &[("id", id), ("node", node)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Swarm node.
+    ///
+    /// Removes a node that has left the Swarm. A node that is still up needs force=1; managers must be demoted first.
+    ///
+    /// `DELETE /api/swarms/{id}/nodes/{node}` · requires administrator.
+    pub async fn remove_swarm_node(&self, id: &str, node: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/swarms/{id}/nodes/{node}", &[("id", id), ("node", node)]), &[], None).await
+    }
+
     /// List kubeconfig contexts.
     ///
     /// Parses a kubeconfig and reports each context's cluster, server and authentication, with the reason a context cannot be imported (exec plugins, file paths, disabled verification).

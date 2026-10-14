@@ -91,6 +91,7 @@ GitLab CI publishes versioned server and agent images (`<registry>/<project>/ser
 - Connection methods: standard and asynchronous (Edge Async) agents with check-in snapshots and wake-on-demand, Kubernetes clusters connected by token, kubeconfig import or an in-cluster read-only agent, and a cluster overview. See [Connection methods](docs/CONNECTIONS.md).
 - Docker volumes: list with the containers using them and sizes, inspect, create (driver options such as NFS, labels), remove and prune volumes, attach them to containers, and browse their files when host management is on. See [Volumes](docs/VOLUMES.md).
 - Docker networks: list, inspect, create (driver, subnets, options, labels), remove and prune networks, and connect or disconnect containers with aliases and fixed addresses. See [Networks](docs/NETWORKS.md).
+- Docker Swarm: connect several Swarms through one or more manager servers each, with failover between them; health (nodes, manager quorum, services below their desired tasks) with alerts; nodes with availability, role and labels, and join commands. See [Docker Swarm](docs/SWARM.md).
 - Image builds: Docker images from Git (branch or pinned commit), a Dockerfile written in the UI or a context on a server, with Buildx or `docker build`, build arguments, write-only secrets, labels, flags, pre-build commands, tag templates and registry pushes; run manually, from Procedures or by Git webhooks that cancel superseded builds. See [Image builds](docs/BUILDS.md).
 - Podman engines through their Docker-compatible API (see [Podman](docs/PODMAN.md)), and Azure Container Instances container groups (see [Azure containers](docs/AZURE-CONTAINERS.md)).
 - Builders: run builds and checkouts on a pool of servers, spread by load, or on temporary AWS EC2 instances (on-demand or Spot) that are terminated after each run. See [Builders](docs/BUILDERS.md).
@@ -106,7 +107,7 @@ GitLab CI publishes versioned server and agent images (`<registry>/<project>/ser
 
 ## Deliberate first-release boundaries
 
-This is an early implementation for evaluation on non-critical environments. Kubernetes, Swarm, Podman-specific compatibility, notification delivery for monitoring alerts, private registry credentials, terminals, automatic/scheduled GitOps reconciliation and drift detection, builds, schedules, SSO/MFA, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
+This is an early implementation for evaluation on non-critical environments. Kubernetes, Podman-specific compatibility, notification delivery for monitoring alerts, private registry credentials, terminals, automatic/scheduled GitOps reconciliation and drift detection, builds, schedules, SSO/MFA, backups, granular resource permissions, and the broader requirements remain planned. A compatible Docker API does not establish Podman support.
 
 All environments are visible to all workspace users. Only administrators create workloads or change configuration; operators may operate existing containers and read logs; viewers see inventory and health. Inspect data and Compose definitions can contain secrets and are administrator-only. Container inventory can still expose names, image names, ports and labels. There is no per-environment tenancy yet.
 

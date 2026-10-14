@@ -51,6 +51,7 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | GET /environments/{id}/images; GET .../images/{image}/inspect, .../history | Viewer (list); Admin (inspect, layers) | Local images with usage counts; raw inspection; layer history |
 | DELETE /environments/{id}/images/{image}; POST .../images/prune; POST .../images/updates | Admin (remove, prune); Operator (updates) | Remove or untag; prune dangling or unused images (202 Job); compare local digests with registries |
 | GET /environments/{id}/kubernetes; POST /kubeconfig/contexts, /kubeconfig/import | Viewer (overview); Admin (import) | Kubernetes cluster overview; list and import kubeconfig contexts |
+| GET /swarms, /swarms/{id}, /swarms/{id}/health, /swarms/{id}/nodes; POST /swarms; PUT, DELETE /swarms/{id}; GET /swarms/{id}/join; PUT, DELETE /swarms/{id}/nodes/{node} | Viewer (read); Admin (connect, change, nodes, join tokens) | Docker Swarms through their manager servers; see [SWARM.md](SWARM.md) |
 | POST /agents/{id}/wake | Operator | Ask an asynchronous server to stay connected after its next check-in |
 | GET /gitops/automations; PUT, DELETE /gitops/automations/{kind}/{id}; POST .../run | Admin | GitOps automation for repositories and Resource Syncs: polling, reconciliation, automatic apply, change windows, Git-only locks; run now (202 Job) |
 | GET, POST /registries; PUT, DELETE /registries/{id} | Admin | Container registry credentials (versioned; secrets write-only or read from a file on Core), scoped to all or chosen environments |

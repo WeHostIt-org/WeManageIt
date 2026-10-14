@@ -980,6 +980,108 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs", {"id": id, "ns": ns, "pod": pod}), query, None)
 
+    def list_docker_swarms(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Docker Swarms.
+
+        Connected Swarms with their manager servers in the order Core tries them, and the health recorded by the last check (healthy, degraded, down or unknown) with its summary and time.
+
+        ``GET /api/swarms`` · requires any role.
+        """
+        return self.call("GET", "/api/swarms", query, None)
+
+    def connect_docker_swarm(self, body: Any) -> Any:
+        """Connect a Docker Swarm.
+
+        managers are 1–7 Docker servers on the Swarm's manager nodes, tried in order. Every reachable one must be an active manager of the same Swarm, and at least one must answer so the Swarm can be identified; unreachable ones are accepted and listed in warnings. Each Swarm is connected once.
+
+        ``POST /api/swarms`` · requires administrator.
+        Body schema: ``SwarmInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/swarms", None, body)
+
+    def read_docker_swarm(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Docker Swarm.
+
+        The Swarm with its managers and recorded health.
+
+        ``GET /api/swarms/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}", {"id": id}), query, None)
+
+    def change_docker_swarm(self, id: str, body: Any) -> Any:
+        """Change a Docker Swarm.
+
+        Renames the Swarm or changes its managers; the current version is required. 409 when the managers now belong to a different Swarm.
+
+        ``PUT /api/swarms/{id}`` · requires administrator.
+        Body schema: ``SwarmInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/swarms/{id}", {"id": id}), None, body)
+
+    def disconnect_docker_swarm(self, id: str) -> Any:
+        """Disconnect a Docker Swarm.
+
+        Forgets the Swarm and resolves its alert. Nothing changes on the Swarm itself; the manager servers stay.
+
+        ``DELETE /api/swarms/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/swarms/{id}", {"id": id}), None, None)
+
+    def check_swarm_s_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check a Swarm's health.
+
+        Reads the Swarm now: each manager server's reachability, node readiness and availability, manager quorum, services below their desired task count and paused updates. down when no manager answers or quorum is lost, degraded with any problem, otherwise healthy. The result is recorded, and a swarm_health alert is raised (warning when degraded, critical when down) or resolved.
+
+        ``GET /api/swarms/{id}/health`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/health", {"id": id}), query, None)
+
+    def read_swarm_join_commands(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Swarm join commands.
+
+        docker swarm join commands for a new worker and a new manager, with the join tokens and a manager address. The tokens are secrets; every read is audited.
+
+        ``GET /api/swarms/{id}/join`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/join", {"id": id}), query, None)
+
+    def list_swarm_nodes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Swarm nodes.
+
+        Managers first, then workers by hostname: role, availability, state with its message, address, leader and manager reachability, engine version, platform, CPUs, memory and labels. via marks the node Core is connected through.
+
+        ``GET /api/swarms/{id}/nodes`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/nodes", {"id": id}), query, None)
+
+    def inspect_swarm_node(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Inspect a Swarm node.
+
+        Docker's raw node inspection, by ID or hostname.
+
+        ``GET /api/swarms/{id}/nodes/{node}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/swarms/{id}/nodes/{node}", {"id": id, "node": node}), query, None)
+
+    def change_swarm_node(self, id: str, node: str, body: Any) -> Any:
+        """Change a Swarm node.
+
+        availability active, pause or drain (drain moves its tasks elsewhere); role worker or manager (promote or demote); labels replace the node's labels, used by placement constraints. Empty fields keep their value. The manager Core is connected through cannot demote itself.
+
+        ``PUT /api/swarms/{id}/nodes/{node}`` · requires administrator.
+        Body schema: ``SwarmNodeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/swarms/{id}/nodes/{node}", {"id": id, "node": node}), None, body)
+
+    def remove_swarm_node(self, id: str, node: str) -> Any:
+        """Remove a Swarm node.
+
+        Removes a node that has left the Swarm. A node that is still up needs force=1; managers must be demoted first.
+
+        ``DELETE /api/swarms/{id}/nodes/{node}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/swarms/{id}/nodes/{node}", {"id": id, "node": node}), None, None)
+
     def list_kubeconfig_contexts(self, body: Any) -> Any:
         """List kubeconfig contexts.
 

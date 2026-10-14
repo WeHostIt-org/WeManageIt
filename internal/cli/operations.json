@@ -1429,6 +1429,159 @@
     "Status": 200
   },
   {
+    "Name": "listDockerSwarms",
+    "Method": "GET",
+    "Path": "/api/swarms",
+    "Title": "List Docker Swarms",
+    "Note": "Connected Swarms with their manager servers in the order Core tries them, and the health recorded by the last check (healthy, degraded, down or unknown) with its summary and time.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Swarm[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "connectDockerSwarm",
+    "Method": "POST",
+    "Path": "/api/swarms",
+    "Title": "Connect a Docker Swarm",
+    "Note": "managers are 1–7 Docker servers on the Swarm's manager nodes, tried in order. Every reachable one must be an active manager of the same Swarm, and at least one must answer so the Swarm can be identified; unreachable ones are accepted and listed in warnings. Each Swarm is connected once.",
+    "Access": "admin",
+    "Input": "SwarmInput",
+    "Output": "SwarmSaved",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDockerSwarm",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}",
+    "Title": "Read a Docker Swarm",
+    "Note": "The Swarm with its managers and recorded health.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Swarm",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDockerSwarm",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}",
+    "Title": "Change a Docker Swarm",
+    "Note": "Renames the Swarm or changes its managers; the current version is required. 409 when the managers now belong to a different Swarm.",
+    "Access": "admin",
+    "Input": "SwarmInput",
+    "Output": "SwarmSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectDockerSwarm",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}",
+    "Title": "Disconnect a Docker Swarm",
+    "Note": "Forgets the Swarm and resolves its alert. Nothing changes on the Swarm itself; the manager servers stay.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkSwarmSHealth",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/health",
+    "Title": "Check a Swarm's health",
+    "Note": "Reads the Swarm now: each manager server's reachability, node readiness and availability, manager quorum, services below their desired task count and paused updates. down when no manager answers or quorum is lost, degraded with any problem, otherwise healthy. The result is recorded, and a swarm_health alert is raised (warning when degraded, critical when down) or resolved.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmHealth",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSwarmJoinCommands",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/join",
+    "Title": "Read the Swarm join commands",
+    "Note": "docker swarm join commands for a new worker and a new manager, with the join tokens and a manager address. The tokens are secrets; every read is audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SwarmJoin",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSwarmNodes",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/nodes",
+    "Title": "List Swarm nodes",
+    "Note": "Managers first, then workers by hostname: role, availability, state with its message, address, leader and manager reachability, engine version, platform, CPUs, memory and labels. via marks the node Core is connected through.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmNode[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "inspectSwarmNode",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/nodes/{node}",
+    "Title": "Inspect a Swarm node",
+    "Note": "Docker's raw node inspection, by ID or hostname.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DockerObject",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSwarmNode",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}/nodes/{node}",
+    "Title": "Change a Swarm node",
+    "Note": "availability active, pause or drain (drain moves its tasks elsewhere); role worker or manager (promote or demote); labels replace the node's labels, used by placement constraints. Empty fields keep their value. The manager Core is connected through cannot demote itself.",
+    "Access": "admin",
+    "Input": "SwarmNodeInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmNode",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/nodes/{node}",
+    "Title": "Remove a Swarm node",
+    "Note": "Removes a node that has left the Swarm. A node that is still up needs force=1; managers must be demoted first.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubeconfigContexts",
     "Method": "POST",
     "Path": "/api/kubeconfig/contexts",

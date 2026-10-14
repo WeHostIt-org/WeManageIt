@@ -18,6 +18,7 @@ export const pageAreas = {
   Fleets: "Infrastructure",
   "App templates": "Infrastructure",
   Kubernetes: "Infrastructure",
+  "Docker Swarm": "Infrastructure",
   Servers: "Infrastructure",
   Hosts: "Infrastructure",
   Proxmox: "Infrastructure",
