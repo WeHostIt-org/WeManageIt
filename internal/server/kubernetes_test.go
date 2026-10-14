@@ -241,7 +241,7 @@ func TestConnectionMethods(t *testing.T) {
 	if len(wl.Pods) != 1 || wl.Pods[0].Name != "web-1" || wl.Events[0].Reason != "BackOff" || wl.Events[0].Count != 12 {
 		t.Fatalf("workload %+v", wl)
 	}
-	call(viewer, "GET", "/api/environments/"+manual.ID+"/kubernetes/namespaces/shop/workloads/CronJob/web", nil, 400)
+	call(viewer, "GET", "/api/environments/"+manual.ID+"/kubernetes/namespaces/shop/workloads/ReplicaSet/web", nil, 400)
 	var pod struct {
 		Node, IP, QoS string
 		Containers    []struct {
