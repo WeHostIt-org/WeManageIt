@@ -21,9 +21,11 @@ import (
 )
 
 // wrapper runs one handler: it reads the call from stdin's first line,
-// keeps stdout for the result (console output goes to stderr) and reports
+// keeps stdout for JSON lines (console output goes to stderr) and reports
 // errors as data. With a token (core), it gives the handler ctx.wmi and
-// sends requests to relayed hosts through Core.
+// sends requests to relayed hosts through Core. For API 3 the rest of
+// stdin and stdout carry host function calls (host.go); the last stdout
+// line is the outcome.
 const wrapper = `// The call is the first line on stdin.
 const readLine = async () => {
   const reader = Deno.stdin.readable.getReader();
@@ -45,7 +47,6 @@ const readLine = async () => {
 };
 const call = JSON.parse(await readLine());
 for (const k of ["log", "info", "debug", "table"]) console[k] = (...a) => console.error(...a);
-const write = (v) => Deno.stdout.write(new TextEncoder().encode(JSON.stringify(v)));
 const core = call.core ?? null;
 const directFetch = globalThis.fetch;
 const toBase64 = (bytes) => {
@@ -106,17 +107,107 @@ const wmiClient = () => {
   }
   return wmi;
 };
+// The rest of stdin answers host function calls.
+let reader = null, buffered = "";
+async function line() {
+  for (;;) {
+    const i = buffered.indexOf("\n");
+    if (i >= 0) {
+      const l = buffered.slice(0, i);
+      buffered = buffered.slice(i + 1);
+      return l;
+    }
+    reader ??= Deno.stdin.readable.pipeThrough(new TextDecoderStream()).getReader();
+    const { value, done } = await reader.read();
+    if (done) {
+      const l = buffered;
+      buffered = "";
+      return l || null;
+    }
+    buffered += value;
+  }
+}
+const out = Deno.stdout.writable.getWriter();
+const encoder = new TextEncoder();
+let sending = Promise.resolve();
+const send = (v) => (sending = sending.then(() => out.write(encoder.encode(JSON.stringify(v) + "\n"))));
+let sequence = 0, pumping = false;
+const pending = new Map();
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  while (pending.size) {
+    const l = await line();
+    if (l === null) {
+      for (const p of pending.values()) p.reject(new Error("Core stopped answering"));
+      pending.clear();
+      break;
+    }
+    const answer = JSON.parse(l);
+    const p = pending.get(answer.id);
+    if (!p) continue;
+    pending.delete(answer.id);
+    if (answer.error !== undefined) p.reject(new Error(answer.error));
+    else p.resolve(answer.result ?? null);
+  }
+  pumping = false;
+}
+function host(fn, ...args) {
+  const id = ++sequence;
+  const answer = new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+  send({ rpc: id, fn, args });
+  pump();
+  return answer;
+}
 // makeContext builds the handler's second argument.
-const makeContext = (call) => ({ connection: call.connection, handler: call.handler, wmi: wmiClient() });
+function makeContext(call) {
+  const ctx = { connection: call.connection, handler: call.handler, wmi: wmiClient() };
+  if (!call.host) return ctx;
+  return Object.assign(ctx, {
+    connectionId: call.host.connectionId ?? "",
+    caller: call.host.caller ?? null,
+    store: {
+      get: (key) => host("store.get", key),
+      put: (key, value, o = {}) => host("store.put", key, value, o.version ?? null),
+      delete: (key, o = {}) => host("store.delete", key, o.version ?? null),
+      list: (prefix = "", o = {}) => host("store.list", prefix, o.after ?? "", o.limit ?? 1000),
+    },
+    secrets: {
+      get: (name) => host("secrets.get", name),
+      put: (name, value) => host("secrets.put", name, value),
+      delete: (name) => host("secrets.delete", name),
+    },
+    log: (...a) => void send({ rpc: 0, fn: "log", args: [a.map((x) => typeof x === "string" ? x : JSON.stringify(x)).join(" ")] }),
+    hookUrl: (id) => call.host.hooks?.[id] ?? "",
+    alerts: { raise: (a) => host("alerts.raise", a), resolve: (key, message = "") => host("alerts.resolve", key, message) },
+    audit: (e) => host("audit", e),
+    exposureChanged: () => host("exposure.changed"),
+    identity: {
+      users: () => host("identity.users"),
+      providers: () => host("identity.providers"),
+      grant: (user, role, owner) => host("identity.grant", user, role, owner),
+      revoke: (user, owner) => host("identity.revoke", user, owner),
+    },
+    legacy: {
+      tables: () => host("legacy.tables"),
+      rows: (table, offset = 0) => host("legacy.rows", table, offset),
+      unseal: (value) => host("legacy.unseal", value),
+    },
+  });
+}
+let outcome;
 try {
   const mod = await import("./" + call.file);
   const fn = mod[call.export];
   if (typeof fn !== "function") throw new Error(call.file + " does not export " + call.export);
   const result = await fn(call.args ?? {}, makeContext(call));
-  await write({ ok: true, result: result === undefined ? null : result });
+  outcome = { ok: true, result: result === undefined ? null : result };
 } catch (e) {
-  await write({ ok: false, error: String(e?.message ?? e) });
+  outcome = { ok: false, error: String(e?.message ?? e) };
 }
+await send(outcome);
+await out.close();
+Deno.exit(0);
 `
 
 const wrapperFile = "__wmi_plugin_main.js"
@@ -145,6 +236,19 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 	if !ok {
 		return Result{}, fmt.Errorf("%s has no handler %q", p.Manifest.Name, handler)
 	}
+	inv, _ := invocationFrom(ctx)
+	inv.Tier = p.Tier
+	ctx = withInvocation(ctx, inv)
+	if platform.ContextUser(ctx).ID == "" {
+		// Jobs, schedules and hooks act for someone too (host.go).
+		ctx = platform.WithUser(ctx, m.actingUser(ctx, &p, inv))
+	}
+	if p.Manifest.Connection.Multiple {
+		// A named connection's values (connections.go).
+		if values, p.Configured, err = m.connectionValues(ctx, &p, inv.Connection); err != nil {
+			return Result{}, err
+		}
+	}
 	if !p.Configured {
 		return Result{}, fmt.Errorf("Connect %s first: its setup is incomplete", p.Manifest.Name)
 	}
@@ -153,8 +257,13 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 		return Result{}, err
 	}
 	timeout := m.ReadTimeout
-	if h.Mode == "write" {
+	switch {
+	case h.Mode == "write":
 		timeout = m.WriteTimeout
+	case h.Mode == "job" && h.Timeout > 0:
+		timeout = time.Duration(h.Timeout) * time.Second
+	case h.Mode == "job":
+		timeout = 10 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -184,16 +293,22 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 			return Result{}, err
 		}
 	}
-	connection := map[string]any{}
-	for _, f := range b.Manifest.Connection.Fields {
-		connection[f.ID] = fieldValue(f, values[f.ID])
+	connection, certificates, err := m.connectionInput(ctx, b.Manifest, values, dir)
+	if err != nil {
+		return Result{}, err
 	}
 	g, err := m.grantCall(ctx, b.Manifest.ID, b.Manifest, values)
 	if err != nil {
 		return Result{Error: err.Error()}, nil
 	}
 	defer g.revoke()
-	input, err := json.Marshal(map[string]any{"file": h.File, "export": h.Export, "handler": name, "args": args, "connection": connection, "core": g.Core})
+	call := map[string]any{"file": h.File, "export": h.Export, "handler": name, "args": args, "connection": connection, "core": g.Core}
+	inv, _ := invocationFrom(ctx)
+	inv.Plugin = b.Manifest
+	if b.Manifest.API >= 3 {
+		call["host"] = m.hostInput(ctx, inv)
+	}
+	input, err := json.Marshal(call)
 	if err != nil {
 		return Result{}, err
 	}
@@ -216,14 +331,16 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 		// Windows networking needs the system root.
 		cmd.Env = append(cmd.Env, "SystemRoot="+os.Getenv("SystemRoot"), "USERPROFILE="+dir)
 	}
-	var stdout limited
+	if certificates != "" {
+		// Requests trust a connection's CA as well as the public roots.
+		cmd.Env = append(cmd.Env, "DENO_CERT="+certificates)
+	}
 	var stderr limited
-	stdout.max, stderr.max = 8<<20, 16<<10
-	cmd.Stdin = bytes.NewReader(append(input, '\n'))
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	stderr.max = 16 << 10
+	cmd.Stderr = &stderr
 	cmd.WaitDelay = 5 * time.Second
 	platform.IsolateCommand(cmd)
-	runErr := cmd.Run()
+	last, over, runErr := m.converse(ctx, cmd, input, inv, &stderr)
 	if ctx.Err() != nil {
 		return Result{}, errors.New("The plugin did not answer in time")
 	}
@@ -232,12 +349,12 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 		Result json.RawMessage `json:"result"`
 		Error  string          `json:"error"`
 	}
-	if stdout.over || json.Unmarshal(stdout.Bytes(), &reply) != nil {
+	if over || json.Unmarshal(last, &reply) != nil {
 		msg := "The plugin's handler failed"
 		if runErr != nil {
 			msg += ": " + runErr.Error()
 		}
-		if stdout.over {
+		if over {
 			msg = "The plugin returned more than 8 MiB"
 		}
 		return Result{Error: msg, Logs: tail(stderr.String())}, nil
@@ -291,6 +408,8 @@ func (l *limited) Write(p []byte) (int, error) {
 // CallInput is a handler call's input.
 type CallInput struct {
 	Args map[string]any `json:"args"`
+	// Connection names the connection of a plugin with several (API 3).
+	Connection string `json:"connection,omitempty"`
 }
 
 // call runs a handler for the plugin's page. Write handlers are recorded
@@ -314,7 +433,17 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, fmt.Sprintf("%s has no handler %q", p.Manifest.Name, handler))
 		return
 	}
-	res, err := m.Run(r.Context(), id, handler, in.Args)
+	if h.StepUp && m.Host.StepUp != nil && !m.Host.StepUp(w, r) {
+		return
+	}
+	u := platform.CurrentUser(r)
+	ctx := withInvocation(r.Context(), invocation{Connection: in.Connection, Caller: &Caller{ID: u.ID, Username: u.Username, Role: u.Role}})
+	if h.Mode == "job" {
+		// Jobs run as Executions (background.go).
+		m.queueJob(w, r, p, handler, in)
+		return
+	}
+	res, err := m.Run(ctx, id, handler, in.Args)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return
