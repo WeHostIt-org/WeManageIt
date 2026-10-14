@@ -2547,7 +2547,7 @@
     "Note": "The Kubernetes API for kubectl and other clients, as you: path is the API path (api/v1/…, apis/…, version). Authenticate with a WeManageIt API key as a bearer token (the request protection header is not needed then). Needs a role in the cluster, role bindings kept in the cluster (409 otherwise) and a direct connection. Requests impersonate you (user wemanageit:\u003cusername\u003e, groups for your roles); your own Authorization and Impersonate-* headers are dropped. Creates, replacements and server-side apply pass the cluster's WeManageIt rules and governance policies (403); exec, attach and port forwarding follow the terminal settings. Writes are audited as kubernetes.proxy. Responses, including watches and upgrades, are the cluster's.",
     "Access": "user",
     "Input": "",
-    "Output": "",
+    "Output": "KubernetesAPIObject",
     "Params": [
       "id",
       "path..."
@@ -2562,7 +2562,7 @@
     "Note": "See GET; the same checks apply.",
     "Access": "user",
     "Input": "",
-    "Output": "",
+    "Output": "KubernetesAPIObject",
     "Params": [
       "id",
       "path..."
@@ -2577,7 +2577,7 @@
     "Note": "See GET; the same checks apply.",
     "Access": "user",
     "Input": "",
-    "Output": "",
+    "Output": "KubernetesAPIObject",
     "Params": [
       "id",
       "path..."
@@ -2592,7 +2592,7 @@
     "Note": "See GET; the same checks apply.",
     "Access": "user",
     "Input": "",
-    "Output": "",
+    "Output": "KubernetesAPIObject",
     "Params": [
       "id",
       "path..."
@@ -2607,7 +2607,7 @@
     "Note": "See GET; the same checks apply.",
     "Access": "user",
     "Input": "",
-    "Output": "",
+    "Output": "KubernetesAPIObject",
     "Params": [
       "id",
       "path..."

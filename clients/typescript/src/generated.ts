@@ -300,6 +300,7 @@ export type JobSettings = { concurrency?: number; coreTags?: string[] | null; pa
 export type KubeContext = { auth: string; cluster: string; current: boolean; name: string; namespace: string; problem: string; server: string; user: string; };
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
+export type KubernetesAPIObject = Record<string, unknown>;
 export type KubernetesAccess = { entries: ({ createdAt: string; createdBy: string; expiresAt: string | null; id: string; name: string; namespaces: string[] | null; principal: string; role: string; })[] | null; me: { admin: boolean; cluster: string[] | null; grants: ({ namespaces: string[] | null; role: string; source: string; })[] | null; namespaces: Record<string, string[] | null> | null; role: string; }; roles: ({ name: string; verbs: string[] | null; })[] | null; settings: { bindings: boolean; blockLoadBalancers: boolean; blockNodePorts: boolean; defaultNamespaceAdminOnly: boolean; ingressAdminOnly: boolean; ingressClasses: string[] | null; ingressNamespaces: Record<string, string[] | null> | null; overcommitLimit: number; restricted: boolean; showSecrets: boolean; storageClasses: Record<string, { accessModes: string[] | null; capacity: string; disabled: boolean; maxSize: string; }> | null; updatedAt: string | null; version: number; }; };
 export type KubernetesAccessEntry = { expiresAt?: string | null; namespaces?: string[] | null; principal: string; role: string; };
 export type KubernetesAccessResult = { id: string; ok: boolean; problem: string; };
@@ -1754,31 +1755,31 @@ export interface Operations {
    * The Kubernetes API for kubectl and other clients, as you: path is the API path (api/v1/…, apis/…, version). Authenticate with a WeManageIt API key as a bearer token (the request protection header is not needed then). Needs a role in the cluster, role bindings kept in the cluster (409 otherwise) and a direct connection. Requests impersonate you (user wemanageit:<username>, groups for your roles); your own Authorization and Impersonate-* headers are dropped. Creates, replacements and server-side apply pass the cluster's WeManageIt rules and governance policies (403); exec, attach and port forwarding follow the terminal settings. Writes are audited as kubernetes.proxy. Responses, including watches and upgrades, are the cluster's.
    * `GET /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
    */
-  readThroughKubernetesAPIProxy(id: string, path...: string, query?: Query): Promise<unknown>;
+  readThroughKubernetesAPIProxy(id: string, path...: string, query?: Query): Promise<KubernetesAPIObject>;
   /**
    * Post through the Kubernetes API proxy.
    * See GET; the same checks apply.
    * `POST /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
    */
-  postThroughKubernetesAPIProxy(id: string, path...: string): Promise<unknown>;
+  postThroughKubernetesAPIProxy(id: string, path...: string): Promise<KubernetesAPIObject>;
   /**
    * Put through the Kubernetes API proxy.
    * See GET; the same checks apply.
    * `PUT /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
    */
-  putThroughKubernetesAPIProxy(id: string, path...: string): Promise<unknown>;
+  putThroughKubernetesAPIProxy(id: string, path...: string): Promise<KubernetesAPIObject>;
   /**
    * Patch through the Kubernetes API proxy.
    * See GET; the same checks apply.
    * `PATCH /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
    */
-  patchThroughKubernetesAPIProxy(id: string, path...: string): Promise<unknown>;
+  patchThroughKubernetesAPIProxy(id: string, path...: string): Promise<KubernetesAPIObject>;
   /**
    * Delete through the Kubernetes API proxy.
    * See GET; the same checks apply.
    * `DELETE /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
    */
-  deleteThroughKubernetesAPIProxy(id: string, path...: string): Promise<unknown>;
+  deleteThroughKubernetesAPIProxy(id: string, path...: string): Promise<KubernetesAPIObject>;
   /**
    * Run a kubectl command.
    * command without the leading kubectl, split like a shell (quotes, backslashes); input is what -f - reads. Runs kubectl on Core through the API proxy as you, with the same requirements, for at most 2 minutes, keeping 1 MiB of output. Available: get, describe, logs, top, explain, api-resources, api-versions, version, cluster-info, auth, events, create, apply, delete, replace, patch, label, annotate, scale, rollout, set, expose, run, autoscale, cordon, uncordon, drain, taint, exec, wait, diff, certificate. Refused (400): other credentials or servers (--kubeconfig, --context, --server, --token, --as…), local files (-f other than -, -k, --from-file, -o …-file), interactive flags (-i, -t, --attach) and following (-w, --watch, logs -f). Audited as kubernetes.kubectl.

@@ -20976,6 +20976,11 @@
         ],
         "type": "object"
       },
+      "KubernetesAPIObject": {
+        "additionalProperties": true,
+        "description": "The cluster's own response: a Kubernetes object, list, status or watch stream.",
+        "type": "object"
+      },
       "KubernetesAccess": {
         "additionalProperties": false,
         "properties": {
@@ -100943,7 +100948,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/"
+                  "$ref": "#/components/schemas/KubernetesAPIObject"
                 }
               }
             },
@@ -101082,7 +101087,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/"
+                  "$ref": "#/components/schemas/KubernetesAPIObject"
                 }
               }
             },
@@ -101231,7 +101236,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/"
+                  "$ref": "#/components/schemas/KubernetesAPIObject"
                 }
               }
             },
@@ -101380,7 +101385,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/"
+                  "$ref": "#/components/schemas/KubernetesAPIObject"
                 }
               }
             },
@@ -101529,7 +101534,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/"
+                  "$ref": "#/components/schemas/KubernetesAPIObject"
                 }
               }
             },
