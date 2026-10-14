@@ -186,8 +186,8 @@ func (m *Module) applyStep(ctx context.Context, s Sync, ws *workspace, step Step
 	case "retain":
 		return false, nil
 	case "release":
-		if step.Kind == "pangolin_blueprint" && m.Pangolin != nil {
-			if err := m.Pangolin.ReleaseBlueprint(ctx, step.connID, step.owner); err != nil {
+		if step.sync != nil && m.Plugins != nil {
+			if err := m.Plugins.ReleaseSync(ctx, *step.sync, step.connID, step.owner); err != nil {
 				return false, err
 			}
 		}
@@ -239,13 +239,6 @@ func (m *Module) applyStep(ctx context.Context, s Sync, ws *workspace, step Step
 			return false, err
 		}
 		fmt.Fprintln(out, "Compose definition saved.")
-	case "pangolin_blueprint":
-		if m.Pangolin == nil {
-			return false, errors.New("Pangolin is unavailable")
-		}
-		if err := m.Pangolin.ApplyBlueprint(ctx, step.connID, step.owner, step.blueprint, out); err != nil {
-			return false, err
-		}
 	case "deployment":
 		env, tls, err := m.Environments.Get(ctx, step.envID)
 		if err != nil {
@@ -262,6 +255,10 @@ func (m *Module) applyStep(ctx context.Context, s Sync, ws *workspace, step Step
 		}
 		release()
 		if err != nil {
+			return false, err
+		}
+	default:
+		if err := m.applyPlugin(ctx, step, out); err != nil {
 			return false, err
 		}
 	}

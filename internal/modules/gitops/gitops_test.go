@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +22,8 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // remote simulates Git servers: each repository URL has commits and a moving head.

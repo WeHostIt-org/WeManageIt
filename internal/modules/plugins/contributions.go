@@ -450,6 +450,8 @@ type SyncPlan struct {
 	// Drift is set when the service differs from what was applied, so an
 	// unchanged declaration is applied again.
 	Drift []string `json:"drift"`
+	// ConnectionID is the connection the declaration names.
+	ConnectionID string `json:"-"`
 }
 
 // connection finds the connection a declaration names.
@@ -480,25 +482,20 @@ func (m *Module) PlanSync(ctx context.Context, k SyncKind, owner string, decl ma
 	if err := json.Unmarshal(raw, &p); err != nil || p.State == "" {
 		return SyncPlan{}, errors.New(k.Plugin.Manifest.Name + " returned no plan")
 	}
+	p.ConnectionID = conn
 	return p, nil
 }
 
-// ApplySync applies a declaration, its log going to out.
-func (m *Module) ApplySync(ctx context.Context, k SyncKind, owner string, decl map[string]any, out io.Writer) error {
-	conn, err := k.connection(decl)
-	if err != nil {
-		return err
-	}
-	_, err = m.runFor(ctx, k.Plugin, conn, k.Spec.Apply, map[string]any{"owner": owner, "declaration": decl}, out)
+// ApplySync applies a declaration planned for connection conn, its log
+// going to out.
+func (m *Module) ApplySync(ctx context.Context, k SyncKind, conn, owner string, decl map[string]any, out io.Writer) error {
+	_, err := m.runFor(ctx, k.Plugin, conn, k.Spec.Apply, map[string]any{"owner": owner, "declaration": decl}, out)
 	return err
 }
 
-// ReleaseSync stops owning what a removed declaration owned.
-func (m *Module) ReleaseSync(ctx context.Context, k SyncKind, owner string, decl map[string]any) error {
-	conn, err := k.connection(decl)
-	if err != nil {
-		return err
-	}
-	_, err = m.runFor(ctx, k.Plugin, conn, k.Spec.Release, map[string]any{"owner": owner, "declaration": decl}, nil)
+// ReleaseSync stops owning what a removed declaration owned on
+// connection conn.
+func (m *Module) ReleaseSync(ctx context.Context, k SyncKind, conn, owner string) error {
+	_, err := m.runFor(ctx, k.Plugin, conn, k.Spec.Release, map[string]any{"owner": owner}, nil)
 	return err
 }

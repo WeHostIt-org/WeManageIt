@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"regexp"
 	"strings"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Step struct {
@@ -102,6 +103,10 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 }
 
 func actionKind(action string) string {
+	// A plugin's step (plugin:<plugin>:<step>) runs on that step's targets.
+	if strings.HasPrefix(action, "plugin:") && strings.Count(action, ":") == 2 {
+		return action
+	}
 	switch action {
 	case "git.sync", "git.deploy":
 		return "git"
@@ -121,10 +126,6 @@ func actionKind(action string) string {
 		return "backup-repository"
 	case "action.run":
 		return "action"
-	case "pangolin.change":
-		return "pangolin-change"
-	case "pangolin.recovery":
-		return "pangolin-recovery"
 	}
 	return ""
 }

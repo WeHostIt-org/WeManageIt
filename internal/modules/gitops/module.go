@@ -6,16 +6,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
-	"wemanageit/internal/modules/pangolin"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Tree is a fetched commit; *git.Tree in production.
@@ -33,8 +33,8 @@ type Module struct {
 	Git          *gitmodule.Module
 	Stacks       *stacks.Module
 	Containers   *containers.Module
-	// Pangolin applies Pangolin blueprints.
-	Pangolin    *pangolin.Module
+	// Plugins plans and applies the tables installed plugins add.
+	Plugins     PluginSyncs
 	open        func(context.Context, gitmodule.Source, string) (Tree, error)
 	deployStack func(context.Context, string, string, environments.Environment, *environments.TLSCredentials, io.Writer) error
 	converge    func(context.Context, environments.Environment, *environments.TLSCredentials, containers.CreateInput, io.Writer) error
