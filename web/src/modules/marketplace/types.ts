@@ -119,6 +119,9 @@ export type Catalog = {
   url: string;
   publicKey: string;
   tier: Tier;
+  official: boolean;
+  tokenSaved: boolean;
+  tokenType: string;
   fetchedAt: string | null;
   error: string;
   plugins: number;
@@ -156,7 +159,7 @@ export const tiers: { id: Tier; label: string; detail: string }[] = [
   {
     id: "official",
     label: "Official",
-    detail: "Ships with WeManageIt and is maintained by WeHostIt.",
+    detail: "Published and signed by WeHostIt in its official catalog.",
   },
   {
     id: "private",

@@ -2,12 +2,10 @@ package plugins
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/url"
 	"sort"
@@ -18,62 +16,63 @@ import (
 	"wemanageit/internal/pluginkit"
 )
 
-// builtinFS holds WeManageIt's official plugins, one directory each.
-//
-//go:embed all:builtin
-var builtinFS embed.FS
+// The official catalog is published by the wemanageit-plugins repository's
+// CI to its public GitLab package registry and signed with WeHostIt's key.
+// Every installation has it and reads it without a token; a token can be
+// set for a private mirror.
+const (
+	OfficialID         = "00000000-0000-4000-8000-000000000001"
+	OfficialName       = "WeManageIt"
+	DefaultOfficialURL = "https://git.wehostit.org/api/v4/projects/wehostit_public%2Fwemanageit-plugins/packages/generic/catalog/stable/index.json"
+	// DefaultOfficialKey is the official catalog's public key; the private
+	// key signs it in wemanageit-plugins CI. WMI_OFFICIAL_CATALOG_KEY
+	// overrides it.
+	DefaultOfficialKey = "ed25519:8anMiKOI6s+RlqRWDL89ZpilqjvYxOaHH7k5jiTXHVI="
+)
 
-// SourceBuiltin is the source of official plugins.
-const SourceBuiltin = "builtin"
+// Token types say how a catalog's read token is sent: GitLab deploy
+// tokens, GitLab personal, project or group access tokens, or a bearer
+// token.
+var tokenHeaders = map[string]string{"deploy": "Deploy-Token", "private": "PRIVATE-TOKEN", "bearer": "Authorization"}
 
-// builtin loads the official plugins once.
-func (m *Module) builtin() ([]*pluginkit.Bundle, error) {
-	m.builtinOnce.Do(func() {
-		if m.Builtin != nil {
-			return
-		}
-		dirs, err := fs.ReadDir(builtinFS, "builtin")
-		if err != nil {
-			m.builtinErr = err
-			return
-		}
-		for _, d := range dirs {
-			if !d.IsDir() {
-				continue
-			}
-			sub, _ := fs.Sub(builtinFS, "builtin/"+d.Name())
-			b, err := pluginkit.Load(sub)
-			if err != nil {
-				m.builtinErr = fmt.Errorf("official plugin %s: %w", d.Name(), err)
-				return
-			}
-			m.Builtin = append(m.Builtin, b)
-		}
-	})
-	return m.Builtin, m.builtinErr
-}
+// refreshAfter is how old the official catalog may get before the
+// Marketplace fetches it again.
+const refreshAfter = 6 * time.Hour
 
-// Catalog is a signed catalog an administrator added.
+// Catalog is a signed catalog: the official one, or one an administrator
+// added. Its read token is never returned; TokenSaved says one is saved.
 type Catalog struct {
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	URL       string     `json:"url"`
-	PublicKey string     `json:"publicKey"`
-	Tier      string     `json:"tier"`
-	FetchedAt *time.Time `json:"fetchedAt"`
-	Error     string     `json:"error"`
-	Plugins   int        `json:"plugins"`
-	index     *pluginkit.Index
-	created   time.Time
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	URL        string     `json:"url"`
+	PublicKey  string     `json:"publicKey"`
+	Tier       string     `json:"tier"`
+	Official   bool       `json:"official"`
+	TokenSaved bool       `json:"tokenSaved"`
+	TokenType  string     `json:"tokenType"`
+	FetchedAt  *time.Time `json:"fetchedAt"`
+	Error      string     `json:"error"`
+	Plugins    int        `json:"plugins"`
+	index      *pluginkit.Index
+	token      string
 }
 
 // CatalogInput adds a catalog: its index address, the publisher's public
-// key, and whether it is the organization's own (private) or not.
+// key, whether it is the organization's own (private) or not, and an
+// optional read token.
 type CatalogInput struct {
 	Name      string `json:"name"`
 	URL       string `json:"url"`
 	PublicKey string `json:"publicKey"`
 	Tier      string `json:"tier"`
+	Token     string `json:"token"`
+	TokenType string `json:"tokenType"`
+}
+
+// TokenInput sets or clears a catalog's read token.
+type TokenInput struct {
+	Token     string `json:"token"`
+	TokenType string `json:"tokenType"`
 }
 
 // Offer is a plugin version that can be installed: the manifest to review
@@ -87,7 +86,6 @@ type Offer struct {
 	Size       int                `json:"size"`
 	entry      *pluginkit.Entry
 	catalogURL string
-	bundle     *pluginkit.Bundle
 }
 
 // Market is the Marketplace page: what can be installed, what is, the
@@ -99,8 +97,23 @@ type Market struct {
 	Notes     []string    `json:"notes"`
 }
 
+// ensureOfficial keeps the official catalog's row in step with this
+// build's address and key, dropping an index verified with other ones.
+func (m *Module) ensureOfficial(ctx context.Context) error {
+	_, err := m.DB.Exec(ctx, `INSERT INTO plugin_catalogs(id,name,url,public_key,tier,official) VALUES($1,$2,$3,$4,'official',true)
+	 ON CONFLICT(id) DO UPDATE SET url=EXCLUDED.url,public_key=EXCLUDED.public_key,
+	  index_json=CASE WHEN plugin_catalogs.url=EXCLUDED.url AND plugin_catalogs.public_key=EXCLUDED.public_key THEN plugin_catalogs.index_json END,
+	  fetched_at=CASE WHEN plugin_catalogs.url=EXCLUDED.url AND plugin_catalogs.public_key=EXCLUDED.public_key THEN plugin_catalogs.fetched_at END,
+	  last_error=CASE WHEN plugin_catalogs.url=EXCLUDED.url AND plugin_catalogs.public_key=EXCLUDED.public_key THEN plugin_catalogs.last_error ELSE '' END`,
+		OfficialID, OfficialName, m.OfficialURL, m.OfficialKey)
+	return err
+}
+
 func (m *Module) catalogs(ctx context.Context) ([]Catalog, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,url,public_key,tier,index_json,fetched_at,last_error,created_at FROM plugin_catalogs ORDER BY created_at,name`)
+	if err := m.ensureOfficial(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,url,public_key,tier,official,token,token_type,index_json,fetched_at,last_error FROM plugin_catalogs ORDER BY official DESC,created_at,name`)
 	if err != nil {
 		return nil, err
 	}
@@ -109,8 +122,15 @@ func (m *Module) catalogs(ctx context.Context) ([]Catalog, error) {
 	for rows.Next() {
 		var c Catalog
 		var index []byte
-		if err := rows.Scan(&c.ID, &c.Name, &c.URL, &c.PublicKey, &c.Tier, &index, &c.FetchedAt, &c.Error, &c.created); err != nil {
+		var sealed string
+		if err := rows.Scan(&c.ID, &c.Name, &c.URL, &c.PublicKey, &c.Tier, &c.Official, &sealed, &c.TokenType, &index, &c.FetchedAt, &c.Error); err != nil {
 			return nil, err
+		}
+		if sealed != "" {
+			if c.token, err = m.Vault.Open(sealed); err != nil {
+				return nil, errors.New("A catalog's token could not be decrypted")
+			}
+			c.TokenSaved = true
 		}
 		if index != nil {
 			c.index = &pluginkit.Index{}
@@ -125,27 +145,35 @@ func (m *Module) catalogs(ctx context.Context) ([]Catalog, error) {
 	return out, rows.Err()
 }
 
-// Offers lists the newest version of each plugin. Official plugins keep
-// their IDs: a catalog offering the same ID is ignored, and between
-// catalogs the one added first keeps an ID.
+func (m *Module) catalog(ctx context.Context, id string) (Catalog, error) {
+	cats, err := m.catalogs(ctx)
+	if err != nil {
+		return Catalog{}, err
+	}
+	for _, c := range cats {
+		if c.ID == id {
+			return c, nil
+		}
+	}
+	return Catalog{}, errors.New("Catalog not found")
+}
+
+// Offers lists the newest version of each plugin. The official catalog
+// comes first and keeps its plugins' IDs; between other catalogs, the one
+// added first keeps an ID.
 func (m *Module) Offers(ctx context.Context) ([]Offer, []Catalog, []string, error) {
 	notes := []string{}
-	builtin, err := m.builtin()
+	cats, err := m.catalogs(ctx)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	out := []Offer{}
 	owner := map[string]string{}
-	for _, b := range builtin {
-		owner[b.Manifest.ID] = SourceBuiltin
-		out = append(out, Offer{Manifest: *b.Manifest, Digest: b.Manifest.Digest(), Tier: TierOfficial, Source: SourceBuiltin, SourceName: "WeManageIt", bundle: b})
-	}
-	cats, err := m.catalogs(ctx)
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	for _, c := range cats {
 		if c.index == nil {
+			if c.Official {
+				notes = append(notes, officialNote(c))
+			}
 			continue
 		}
 		newest := map[string]*pluginkit.Entry{}
@@ -167,14 +195,21 @@ func (m *Module) Offers(ctx context.Context) ([]Offer, []Catalog, []string, erro
 	sort.Slice(out, func(i, j int) bool {
 		return strings.ToLower(out[i].Manifest.Name) < strings.ToLower(out[j].Manifest.Name)
 	})
-	sort.Strings(notes)
 	return out, cats, notes, nil
 }
 
-func sourceLabel(source string, cats []Catalog) string {
-	if source == SourceBuiltin {
-		return "WeManageIt"
+// officialNote explains why official plugins are missing.
+func officialNote(c Catalog) string {
+	switch {
+	case c.PublicKey == "":
+		return "Official plugins are not available: this WeManageIt build has no official catalog key. Set WMI_OFFICIAL_CATALOG_KEY."
+	case c.Error != "":
+		return "Official plugins could not be loaded: " + c.Error + ". Refresh the WeManageIt catalog under Catalogs to try again."
 	}
+	return "Official plugins have not been loaded yet. Refresh the WeManageIt catalog under Catalogs."
+}
+
+func sourceLabel(source string, cats []Catalog) string {
 	for _, c := range cats {
 		if c.ID == source {
 			return c.Name
@@ -186,6 +221,14 @@ func sourceLabel(source string, cats []Catalog) string {
 func (m *Module) marketplace(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
+	}
+	// The official catalog is fetched when it is stale, or has never been
+	// tried; a failure is recorded and shown, and Refresh tries again.
+	if c, err := m.catalog(r.Context(), OfficialID); err == nil && c.PublicKey != "" &&
+		((c.FetchedAt == nil && c.Error == "") || (c.FetchedAt != nil && time.Since(*c.FetchedAt) > refreshAfter)) {
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		_ = m.refresh(ctx, c)
+		cancel()
 	}
 	offers, cats, notes, err := m.Offers(r.Context())
 	if err != nil {
@@ -221,22 +264,47 @@ func checkURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-// get reads up to limit bytes from an address.
-func (m *Module) fetch(ctx context.Context, raw string, limit int64) ([]byte, error) {
-	if _, err := checkURL(raw); err != nil {
+// access is how a catalog is read: its address and read token. The token
+// is only sent to the catalog's own host.
+type access struct {
+	url, token, tokenType string
+}
+
+// fetch reads up to limit bytes from an address.
+func (m *Module) fetch(ctx context.Context, raw string, limit int64, a access) ([]byte, error) {
+	u, err := checkURL(raw)
+	if err != nil {
 		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", raw, nil)
 	if err != nil {
 		return nil, err
 	}
+	if base, err := url.Parse(a.url); err == nil && a.token != "" && strings.EqualFold(base.Host, u.Host) {
+		header := tokenHeaders[a.tokenType]
+		if header == "" {
+			header = tokenHeaders["deploy"]
+		}
+		value := a.token
+		if a.tokenType == "bearer" {
+			value = "Bearer " + a.token
+		}
+		req.Header.Set(header, value)
+	}
 	resp, err := m.HTTP.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("Could not reach %s", raw)
+		return nil, fmt.Errorf("Could not reach %s", u.Host)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("%s answered %s", raw, resp.Status)
+	switch {
+	case (resp.StatusCode == 401 || resp.StatusCode == 403) && a.token == "":
+		return nil, fmt.Errorf("%s needs an access token (%s)", u.Host, resp.Status)
+	case resp.StatusCode == 401 || resp.StatusCode == 403:
+		return nil, fmt.Errorf("%s refused the access token (%s)", u.Host, resp.Status)
+	case resp.StatusCode == 404 && a.token == "":
+		return nil, fmt.Errorf("%s answered 404; the catalog may need an access token", u.Host)
+	case resp.StatusCode != 200:
+		return nil, fmt.Errorf("%s answered %s", u.Host, resp.Status)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
@@ -249,20 +317,23 @@ func (m *Module) fetch(ctx context.Context, raw string, limit int64) ([]byte, er
 }
 
 // load fetches and verifies a catalog's index and signature.
-func (m *Module) load(ctx context.Context, raw, key string) (*pluginkit.Index, error) {
-	index, err := m.fetch(ctx, raw, 4<<20)
+func (m *Module) load(ctx context.Context, a access, key string) (*pluginkit.Index, error) {
+	if key == "" {
+		return nil, errors.New("No public key is configured for this catalog")
+	}
+	index, err := m.fetch(ctx, a.url, 4<<20, a)
 	if err != nil {
 		return nil, err
 	}
-	sig, err := m.fetch(ctx, raw+".sig", 4<<10)
+	sig, err := m.fetch(ctx, signatureURL(a.url), 4<<10, a)
 	if err != nil {
-		return nil, fmt.Errorf("The catalog has no signature (%s.sig): %w", raw, err)
+		return nil, fmt.Errorf("The catalog has no signature: %w", err)
 	}
 	x, err := pluginkit.Verify(index, string(sig), key)
 	if err != nil {
 		return nil, err
 	}
-	base, _ := url.Parse(raw)
+	base, _ := url.Parse(a.url)
 	for _, e := range x.Plugins {
 		ref, err := url.Parse(e.Bundle)
 		if err != nil {
@@ -275,6 +346,38 @@ func (m *Module) load(ctx context.Context, raw, key string) (*pluginkit.Index, e
 	return x, nil
 }
 
+// signatureURL is the index's address with .sig added to its path, keeping
+// any query.
+func signatureURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw + ".sig"
+	}
+	u.Path += ".sig"
+	if u.RawPath != "" {
+		u.RawPath += ".sig"
+	}
+	return u.String()
+}
+
+// refresh fetches a catalog again. A failure keeps the last index it
+// verified and records the error.
+func (m *Module) refresh(ctx context.Context, c Catalog) error {
+	x, err := m.load(ctx, access{c.URL, c.token, c.TokenType}, c.PublicKey)
+	if err != nil {
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE plugin_catalogs SET last_error=$2 WHERE id::text=$1`, c.ID, err.Error())
+		return err
+	}
+	index, _ := json.Marshal(x)
+	_, err = m.DB.Exec(ctx, `UPDATE plugin_catalogs SET index_json=$2,fetched_at=now(),last_error='' WHERE id::text=$1`, c.ID, index)
+	return err
+}
+
+func validTokenType(t string) bool {
+	_, ok := tokenHeaders[t]
+	return ok || t == ""
+}
+
 func (m *Module) addCatalog(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
@@ -283,16 +386,22 @@ func (m *Module) addCatalog(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	in.Name, in.URL, in.PublicKey = strings.TrimSpace(in.Name), strings.TrimSpace(in.URL), strings.TrimSpace(in.PublicKey)
+	in.Name, in.URL, in.PublicKey, in.Token = strings.TrimSpace(in.Name), strings.TrimSpace(in.URL), strings.TrimSpace(in.PublicKey), strings.TrimSpace(in.Token)
 	if in.Tier == "" {
 		in.Tier = TierCommunity
 	}
-	if in.Name == "" || len(in.Name) > 60 {
+	switch {
+	case in.Name == "" || len(in.Name) > 60:
 		platform.Error(w, 400, "Use a name up to 60 characters")
 		return
-	}
-	if in.Tier != TierCommunity && in.Tier != TierPrivate {
+	case strings.EqualFold(in.Name, OfficialName) || in.URL == m.OfficialURL:
+		platform.Error(w, 400, "That is the official catalog, which every installation already has")
+		return
+	case in.Tier != TierCommunity && in.Tier != TierPrivate:
 		platform.Error(w, 400, "Choose community, or private for your organization's own catalog")
+		return
+	case !validTokenType(in.TokenType):
+		platform.Error(w, 400, "Choose a deploy, private or bearer token")
 		return
 	}
 	if _, err := checkURL(in.URL); err != nil {
@@ -303,14 +412,18 @@ func (m *Module) addCatalog(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "The public key "+err.Error())
 		return
 	}
-	x, err := m.load(r.Context(), in.URL, in.PublicKey)
+	x, err := m.load(r.Context(), access{in.URL, in.Token, in.TokenType}, in.PublicKey)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
 	index, _ := json.Marshal(x)
+	sealed := ""
+	if in.Token != "" {
+		sealed = m.Vault.Seal(in.Token)
+	}
 	id := platform.ID()
-	_, err = m.DB.Exec(r.Context(), `INSERT INTO plugin_catalogs(id,name,url,public_key,tier,index_json,fetched_at) VALUES($1,$2,$3,$4,$5,$6,now())`, id, in.Name, in.URL, in.PublicKey, in.Tier, index)
+	_, err = m.DB.Exec(r.Context(), `INSERT INTO plugin_catalogs(id,name,url,public_key,tier,token,token_type,index_json,fetched_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now())`, id, in.Name, in.URL, in.PublicKey, in.Tier, sealed, in.TokenType, index)
 	if err != nil {
 		platform.Error(w, 409, "A catalog with this name or address already exists")
 		return
@@ -319,11 +432,53 @@ func (m *Module) addCatalog(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]string{"id": id})
 }
 
+// saveToken sets or clears a catalog's read token, then fetches it again.
+// The token is saved even when the fetch fails, so the error shows why.
+func (m *Module) saveToken(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in TokenInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Token = strings.TrimSpace(in.Token)
+	if !validTokenType(in.TokenType) {
+		platform.Error(w, 400, "Choose a deploy, private or bearer token")
+		return
+	}
+	id := r.PathValue("id")
+	sealed := ""
+	if in.Token != "" {
+		sealed = m.Vault.Seal(in.Token)
+	}
+	tag, err := m.DB.Exec(r.Context(), `UPDATE plugin_catalogs SET token=$2,token_type=$3,last_error='' WHERE id::text=$1`, id, sealed, in.TokenType)
+	if err != nil || tag.RowsAffected() == 0 {
+		platform.Error(w, 404, "Catalog not found")
+		return
+	}
+	platform.Audit(m.DB, r, "plugin.catalog.token", id, "success")
+	c, err := m.catalog(r.Context(), id)
+	if err != nil {
+		platform.Error(w, 500, err.Error())
+		return
+	}
+	if err = m.refresh(r.Context(), c); err != nil {
+		platform.Error(w, 400, "Saved the token, but the catalog could not be read: "+err.Error())
+		return
+	}
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
 func (m *Module) removeCatalog(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM plugin_catalogs WHERE id::text=$1`, r.PathValue("id"))
+	if r.PathValue("id") == OfficialID {
+		platform.Error(w, 400, "The official catalog cannot be removed; clear its token to stop using it")
+		return
+	}
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM plugin_catalogs WHERE id::text=$1 AND NOT official`, r.PathValue("id"))
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 404, "Catalog not found")
 		return
@@ -332,27 +487,17 @@ func (m *Module) removeCatalog(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
-// refreshCatalog fetches a catalog again. A failure keeps the last index
-// it verified and records the error.
 func (m *Module) refreshCatalog(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	var raw, key string
-	id := r.PathValue("id")
-	if err := m.DB.QueryRow(r.Context(), `SELECT url,public_key FROM plugin_catalogs WHERE id::text=$1`, id).Scan(&raw, &key); err != nil {
-		platform.Error(w, 404, "Catalog not found")
-		return
-	}
-	x, err := m.load(r.Context(), raw, key)
+	c, err := m.catalog(r.Context(), r.PathValue("id"))
 	if err != nil {
-		_, _ = m.DB.Exec(r.Context(), `UPDATE plugin_catalogs SET last_error=$2 WHERE id::text=$1`, id, err.Error())
-		platform.Error(w, 400, err.Error())
+		platform.Error(w, 404, err.Error())
 		return
 	}
-	index, _ := json.Marshal(x)
-	if _, err = m.DB.Exec(r.Context(), `UPDATE plugin_catalogs SET index_json=$2,fetched_at=now(),last_error='' WHERE id::text=$1`, id, index); err != nil {
-		platform.Error(w, 500, "Could not save the catalog")
+	if err = m.refresh(r.Context(), c); err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
 	platform.JSON(w, 200, map[string]bool{"ok": true})
