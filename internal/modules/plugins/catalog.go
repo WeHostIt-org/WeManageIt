@@ -84,6 +84,8 @@ type Offer struct {
 	Source     string             `json:"source"`
 	SourceName string             `json:"sourceName"`
 	Size       int                `json:"size"`
+	// Operations are the WeManageIt operations the plugin asks for.
+	Operations []Operation `json:"operations"`
 	entry      *pluginkit.Entry
 	catalogURL string
 }
@@ -189,7 +191,7 @@ func (m *Module) Offers(ctx context.Context) ([]Offer, []Catalog, []string, erro
 				continue
 			}
 			owner[id] = c.ID
-			out = append(out, Offer{Manifest: e.Manifest, Digest: e.Manifest.Digest(), Tier: c.Tier, Source: c.ID, SourceName: c.Name, Size: e.Size, entry: e, catalogURL: c.URL})
+			out = append(out, Offer{Manifest: e.Manifest, Digest: e.Manifest.Digest(), Tier: c.Tier, Source: c.ID, SourceName: c.Name, Size: e.Size, Operations: m.describe(e.Manifest.Operations()), entry: e, catalogURL: c.URL})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {

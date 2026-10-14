@@ -794,7 +794,19 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	pluginModule.Deno = func() string { return actionModule.Deno }
 	pluginModule.DenoDir = actionModule.DenoDir
+	// Handlers call the operations their plugin declares, through the same
+	// address as Actions, and relay through agents to hosts they declare.
+	pluginModule.APIBase = func() string { return actionModule.APIBase }
+	pluginModule.Operations = sync.OnceValue(func() []plugins.Operation {
+		var out []plugins.Operation
+		for _, op := range apimodule.Operations() {
+			out = append(out, plugins.Operation{Name: op.Name, Method: op.Method, Path: op.Path, Title: op.Title, Access: op.Access})
+		}
+		return out
+	})
+	pluginModule.Agents = agentModule
 	pluginModule.Register(private)
+	a.PluginTokens = pluginModule.VerifyToken
 	scheduleModule.PrepareFlow = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
 		start, v, err := flowModule.PrepareScheduled(ctx, id, args, loose)
 		return start, v, err

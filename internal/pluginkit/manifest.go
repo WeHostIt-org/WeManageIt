@@ -18,8 +18,10 @@ import (
 	"strings"
 )
 
-// API is the plugin API version this Core implements.
-const API = 1
+// API is the newest plugin API version this Core implements. Version 1 is
+// still accepted; version 2 adds permissions (WeManageIt operations), agent
+// fields and egress through an agent.
+const API = 2
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -40,10 +42,29 @@ type Manifest struct {
 	API        int        `json:"api"`
 	Connection Connection `json:"connection"`
 	// Egress lists the only hosts handlers may reach: a host or host:port,
-	// or {field} for the host of a url field in the connection.
-	Egress   []string           `json:"egress"`
-	Page     *Page              `json:"page,omitempty"`
-	Handlers map[string]Handler `json:"handlers"`
+	// or {field} for the host of a url field in the connection. Either may
+	// end in "via {field}", naming an agent field: when the administrator
+	// chooses a server there, requests to the host are relayed through that
+	// server's agent (API 2).
+	Egress []string `json:"egress"`
+	// Permissions are what the plugin may do in WeManageIt itself (API 2).
+	Permissions *Permissions       `json:"permissions,omitempty"`
+	Page        *Page              `json:"page,omitempty"`
+	Handlers    map[string]Handler `json:"handlers"`
+}
+
+// Permissions name the WeManageIt API operations handlers may call, by the
+// names wmi ops lists. Each call acts as the administrator using the plugin
+// and is limited to these operations.
+type Permissions struct {
+	Operations []string `json:"operations,omitempty"`
+}
+
+// Route is where a handler's request to a host goes: straight out, or
+// through the agent of the environment Via names.
+type Route struct {
+	Host string
+	Via  string
 }
 
 // Connection is the setup panel: the fields an administrator fills in, and
@@ -149,7 +170,9 @@ var (
 	versionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$`)
 	namePattern    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
 	tabPattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	hostPattern    = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]{1,5})?$`)
+	// operationPattern matches the API operation names wmi ops lists.
+	operationPattern = regexp.MustCompile(`^[a-z][A-Za-z0-9]{0,79}$`)
+	hostPattern      = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]{1,5})?$`)
 )
 
 // Categories are the Marketplace's shelves.
@@ -185,8 +208,23 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	if !contains(Categories, m.Category) {
 		bad("category must be one of %s", strings.Join(Categories, ", "))
 	}
-	if m.API != API {
-		bad("api must be %d; this WeManageIt implements plugin API %d", API, API)
+	if m.API < 1 || m.API > API {
+		bad("api must be 1-%d; this WeManageIt implements plugin API %d", API, API)
+	}
+	if m.Permissions != nil {
+		if m.API < 2 {
+			bad("permissions need api 2")
+		}
+		if len(m.Permissions.Operations) > 100 {
+			bad("permissions: up to 100 operations")
+		}
+		seen := map[string]bool{}
+		for _, op := range m.Permissions.Operations {
+			if !operationPattern.MatchString(op) || seen[op] {
+				bad("permissions: operation %q must be a unique name as wmi ops lists it, such as listEnvironments", op)
+			}
+			seen[op] = true
+		}
 	}
 	if len(m.Handlers) == 0 || len(m.Handlers) > 200 {
 		bad("handlers: declare 1-200 handlers")
@@ -230,8 +268,13 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 			if strings.TrimSpace(f.Label) == "" {
 				bad("%s: label is required", w)
 			}
-			if !fieldTypes[f.Type] {
-				bad("%s: type must be text, url, secret, number, select, textarea, boolean or email", w)
+			switch {
+			case f.Type == "agent" && where != "connection":
+				bad("%s: agent fields belong in the connection", w)
+			case f.Type == "agent" && m.API < 2:
+				bad("%s: agent fields need api 2", w)
+			case !fieldTypes[f.Type] && f.Type != "agent":
+				bad("%s: type must be text, url, secret, number, select, textarea, boolean, email or agent", w)
 			}
 			if f.Type == "select" && len(f.Options) == 0 {
 				bad("%s: a select needs options", w)
@@ -247,12 +290,22 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 		bad("egress: up to 20 hosts")
 	}
 	for _, e := range m.Egress {
-		if strings.HasPrefix(e, "{") {
-			f, ok := conn[strings.Trim(e, "{}")]
-			if !strings.HasSuffix(e, "}") || !ok || f.Type != "url" {
+		target, via, relayed := strings.Cut(e, " via ")
+		if relayed {
+			f, ok := conn[strings.Trim(via, "{}")]
+			switch {
+			case m.API < 2:
+				bad("egress %q: via needs api 2", e)
+			case !strings.HasPrefix(via, "{") || !strings.HasSuffix(via, "}") || !ok || f.Type != "agent":
+				bad("egress %q: via {field} must name an agent field of the connection", e)
+			}
+		}
+		if strings.HasPrefix(target, "{") {
+			f, ok := conn[strings.Trim(target, "{}")]
+			if !strings.HasSuffix(target, "}") || !ok || f.Type != "url" {
 				bad("egress %q: {field} must name a url field of the connection", e)
 			}
-		} else if !validHost(e) {
+		} else if !validHost(target) {
 			bad("egress %q: use a host name or host:port, without a scheme or path", e)
 		}
 	}
@@ -384,20 +437,45 @@ func (m *Manifest) Digest() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Hosts resolves Egress against connection values: the hosts handlers may
-// reach. A {field} that is empty or not a URL is left out.
-func (m *Manifest) Hosts(values map[string]string) []string {
-	out := []string{}
+// Routes resolves Egress against connection values: the hosts handlers may
+// reach and, for each, the environment whose agent relays it. A {field}
+// that is empty or not a URL is left out; a via field left empty means the
+// host is reached directly.
+func (m *Manifest) Routes(values map[string]string) []Route {
+	out := []Route{}
 	for _, e := range m.Egress {
-		if strings.HasPrefix(e, "{") {
-			if h := URLHost(values[strings.Trim(e, "{}")]); h != "" {
-				out = append(out, h)
-			}
+		target, via, _ := strings.Cut(e, " via ")
+		host := target
+		if strings.HasPrefix(target, "{") {
+			host = URLHost(values[strings.Trim(target, "{}")])
+		}
+		if host == "" {
 			continue
 		}
-		out = append(out, e)
+		r := Route{Host: host}
+		if via != "" {
+			r.Via = strings.TrimSpace(values[strings.Trim(via, "{}")])
+		}
+		out = append(out, r)
 	}
 	return out
+}
+
+// Hosts lists the hosts of Routes.
+func (m *Manifest) Hosts(values map[string]string) []string {
+	out := []string{}
+	for _, r := range m.Routes(values) {
+		out = append(out, r.Host)
+	}
+	return out
+}
+
+// Operations lists the WeManageIt operations the plugin may call.
+func (m *Manifest) Operations() []string {
+	if m.Permissions == nil {
+		return nil
+	}
+	return m.Permissions.Operations
 }
 
 // Writes counts the write handlers.

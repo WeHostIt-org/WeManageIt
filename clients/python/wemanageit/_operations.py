@@ -1161,6 +1161,16 @@ class Operations:
         """
         return self.call("POST", self._path("/api/plugins/{id}/call/{handler}", {"id": id, "handler": handler}), None, body)
 
+    def relay_plugin_request_through_agent(self, body: Any) -> Any:
+        """Relay a plugin request through an agent.
+
+        For running plugin handlers only: needs the call's wmip_ token. url must be on a host the plugin's manifest relays through an agent (egress "host via {field}"); the server chosen in that field makes the request, without following redirects. body is base64, at most 2 MiB; the response body is at most 8 MiB. 502 when the agent cannot relay, such as one started without -plugin-relay.
+
+        ``POST /api/plugin-runtime/relay`` · requires administrator.
+        Body schema: ``PluginRelayInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/plugin-runtime/relay", None, body)
+
     def list_pangolin_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Pangolin connections.
 

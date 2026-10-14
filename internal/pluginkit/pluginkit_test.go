@@ -81,7 +81,12 @@ func TestProblems(t *testing.T) {
 	for name, change := range map[string]func(*Manifest){
 		"id":             func(m *Manifest) { m.ID = "Bad ID" },
 		"version":        func(m *Manifest) { m.Version = "1.0" },
-		"api":            func(m *Manifest) { m.API = 2 },
+		"api":            func(m *Manifest) { m.API = 3 },
+		"permissions v1": func(m *Manifest) { m.Permissions = &Permissions{Operations: []string{"listEnvironments"}} },
+		"agent field v1": func(m *Manifest) {
+			m.Connection.Fields = append(m.Connection.Fields, Field{ID: "server", Label: "Server", Type: "agent"})
+		},
+		"via v1":         func(m *Manifest) { m.Egress = []string{"{url} via {server}"} },
 		"category":       func(m *Manifest) { m.Category = "games" },
 		"missing file":   func(m *Manifest) { m.Handlers["ping"] = Handler{File: "other.ts", Export: "ping", Mode: "read"} },
 		"escaping file":  func(m *Manifest) { m.Handlers["ping"] = Handler{File: "../x.ts", Export: "ping", Mode: "read"} },
@@ -103,6 +108,48 @@ func TestProblems(t *testing.T) {
 	}
 	if _, err := Parse([]byte(`{"id":"x","typo":1}`)); err == nil {
 		t.Fatal("unknown fields must be refused")
+	}
+}
+
+func TestAPI2(t *testing.T) {
+	v2 := func() Manifest {
+		var m Manifest
+		_ = json.Unmarshal([]byte(sample), &m)
+		m.API = 2
+		m.Permissions = &Permissions{Operations: []string{"listEnvironments", "getEnvironment"}}
+		m.Connection.Fields = append(m.Connection.Fields, Field{ID: "server", Label: "Server", Type: "agent"})
+		m.Egress = []string{"{url} via {server}", "127.0.0.1:8080 via {server}", "api.example.com"}
+		return m
+	}
+	m := v2()
+	if p := m.Problems(map[string]bool{"main.ts": true}); len(p) != 0 {
+		t.Fatalf("valid api 2 manifest: %v", p)
+	}
+	routes := m.Routes(map[string]string{"url": "https://mail.internal", "server": "env-1"})
+	want := []Route{{"mail.internal", "env-1"}, {"127.0.0.1:8080", "env-1"}, {"api.example.com", ""}}
+	if len(routes) != len(want) {
+		t.Fatalf("routes: %v", routes)
+	}
+	for i := range want {
+		if routes[i] != want[i] {
+			t.Fatalf("routes: %v", routes)
+		}
+	}
+	if r := m.Routes(map[string]string{"url": "https://mail.internal"}); r[0].Via != "" {
+		t.Fatalf("an empty agent field must route directly: %v", r)
+	}
+	for name, change := range map[string]func(*Manifest){
+		"duplicate operation": func(m *Manifest) { m.Permissions.Operations = []string{"listEnvironments", "listEnvironments"} },
+		"bad operation":       func(m *Manifest) { m.Permissions.Operations = []string{"GET /api/environments"} },
+		"via a url field":     func(m *Manifest) { m.Egress = []string{"api.example.com via {url}"} },
+		"via unknown":         func(m *Manifest) { m.Egress = []string{"api.example.com via {nope}"} },
+		"agent in a form":     func(m *Manifest) { m.Page.Tabs[0].Sections[0].Filters = []Field{{ID: "s", Label: "S", Type: "agent"}} },
+	} {
+		c := v2()
+		change(&c)
+		if p := c.Problems(map[string]bool{"main.ts": true}); len(p) == 0 {
+			t.Errorf("%s: expected a problem", name)
+		}
 	}
 }
 

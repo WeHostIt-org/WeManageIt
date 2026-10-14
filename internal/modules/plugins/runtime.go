@@ -20,17 +20,99 @@ import (
 	"wemanageit/internal/pluginkit"
 )
 
-// wrapper runs one handler: it reads the call from stdin, keeps stdout for
-// the result (console output goes to stderr) and reports errors as data.
-const wrapper = `const text = await new Response(Deno.stdin.readable).text();
-const call = JSON.parse(text);
+// wrapper runs one handler: it reads the call from stdin's first line,
+// keeps stdout for the result (console output goes to stderr) and reports
+// errors as data. With a token (core), it gives the handler ctx.wmi and
+// sends requests to relayed hosts through Core.
+const wrapper = `// The call is the first line on stdin.
+const readLine = async () => {
+  const reader = Deno.stdin.readable.getReader();
+  const parts = [];
+  let size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const end = value.indexOf(10);
+    parts.push(end < 0 ? value : value.subarray(0, end));
+    size += parts[parts.length - 1].length;
+    if (end >= 0) break;
+  }
+  reader.releaseLock();
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.length; }
+  return new TextDecoder().decode(all);
+};
+const call = JSON.parse(await readLine());
 for (const k of ["log", "info", "debug", "table"]) console[k] = (...a) => console.error(...a);
 const write = (v) => Deno.stdout.write(new TextEncoder().encode(JSON.stringify(v)));
+const core = call.core ?? null;
+const directFetch = globalThis.fetch;
+const toBase64 = (bytes) => {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+// Requests to hosts relayed through an agent go to Core's relay; others
+// leave directly, limited to the plugin's declared hosts.
+if (core && core.relay.length > 0) {
+  globalThis.fetch = async (input, init) => {
+    const req = new Request(input, init);
+    const u = new URL(req.url);
+    if (!core.relay.includes(u.host) && !core.relay.includes(u.hostname)) return directFetch(req);
+    const body = req.method === "GET" || req.method === "HEAD" ? "" : toBase64(new Uint8Array(await req.arrayBuffer()));
+    const res = await directFetch(core.base + "/api/plugin-runtime/relay", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + core.token, "Content-Type": "application/json" },
+      body: JSON.stringify({ method: req.method, url: req.url, headers: [...req.headers], body }),
+      signal: req.signal,
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new TypeError(out.error ?? ("The relay answered " + res.status));
+    const empty = req.method === "HEAD" || [101, 204, 205, 304].includes(out.status);
+    return new Response(empty ? null : fromBase64(out.body), { status: out.status, headers: out.headers });
+  };
+}
+// ctx.wmi.<operation>(params, body) calls a declared WeManageIt operation
+// as the administrator using the plugin: params fill the path, the rest
+// become the query, and body is sent as JSON.
+const wmiClient = () => {
+  const wmi = {};
+  for (const [name, op] of Object.entries(core?.operations ?? {})) {
+    wmi[name] = async (params = {}, body) => {
+      const rest = { ...params };
+      const path = op.path.replace(/\{(\w+)(\.\.\.)?\}/g, (_, key, many) => {
+        if (rest[key] === undefined || rest[key] === null || rest[key] === "") throw new Error(name + ": " + key + " is required");
+        const v = String(rest[key]);
+        delete rest[key];
+        return many ? v.split("/").map(encodeURIComponent).join("/") : encodeURIComponent(v);
+      });
+      const query = new URLSearchParams();
+      for (const [k, v] of Object.entries(rest)) {
+        if (v === undefined || v === null) continue;
+        for (const one of Array.isArray(v) ? v : [v]) query.append(k, String(one));
+      }
+      const headers = { "Authorization": "Bearer " + core.token };
+      if (body !== undefined) headers["Content-Type"] = "application/json";
+      const qs = query.toString();
+      const res = await directFetch(core.base + path + (qs ? "?" + qs : ""), { method: op.method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+      if (!res.ok) throw new Error(name + ": " + (data?.error ?? data?.message ?? ("HTTP " + res.status)));
+      return data;
+    };
+  }
+  return wmi;
+};
+// makeContext builds the handler's second argument.
+const makeContext = (call) => ({ connection: call.connection, handler: call.handler, wmi: wmiClient() });
 try {
   const mod = await import("./" + call.file);
   const fn = mod[call.export];
   if (typeof fn !== "function") throw new Error(call.file + " does not export " + call.export);
-  const result = await fn(call.args ?? {}, { connection: call.connection, handler: call.handler });
+  const result = await fn(call.args ?? {}, makeContext(call));
   await write({ ok: true, result: result === undefined ? null : result });
 } catch (e) {
   await write({ ok: false, error: String(e?.message ?? e) });
@@ -106,12 +188,21 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 	for _, f := range b.Manifest.Connection.Fields {
 		connection[f.ID] = fieldValue(f, values[f.ID])
 	}
-	input, err := json.Marshal(map[string]any{"file": h.File, "export": h.Export, "handler": name, "args": args, "connection": connection})
+	g, err := m.grantCall(ctx, b.Manifest.ID, b.Manifest, values)
+	if err != nil {
+		return Result{Error: err.Error()}, nil
+	}
+	defer g.revoke()
+	input, err := json.Marshal(map[string]any{"file": h.File, "export": h.Export, "handler": name, "args": args, "connection": connection, "core": g.Core})
 	if err != nil {
 		return Result{}, err
 	}
 	flags := []string{"run", "--quiet", "--no-prompt", "--no-config", "--no-remote", "--no-npm", "--no-lock", "--allow-read=" + dir}
-	if hosts := b.Manifest.Hosts(values); len(hosts) > 0 {
+	hosts := g.Direct
+	if g.Host != "" {
+		hosts = append(hosts, g.Host)
+	}
+	if len(hosts) > 0 {
 		flags = append(flags, "--allow-net="+strings.Join(hosts, ","))
 	}
 	cmd := exec.CommandContext(ctx, deno, append(flags, wrapperFile)...)
@@ -128,7 +219,7 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 	var stdout limited
 	var stderr limited
 	stdout.max, stderr.max = 8<<20, 16<<10
-	cmd.Stdin = bytes.NewReader(input)
+	cmd.Stdin = bytes.NewReader(append(input, '\n'))
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = 5 * time.Second
 	platform.IsolateCommand(cmd)
@@ -263,6 +354,9 @@ func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	values, err := checkValues(p.Manifest.Connection.Fields, in.Values, old)
+	if err == nil {
+		err = m.checkAgents(r.Context(), p.Manifest.Connection.Fields, values)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return

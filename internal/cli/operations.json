@@ -1680,6 +1680,18 @@
     "Status": 200
   },
   {
+    "Name": "relayPluginRequestThroughAgent",
+    "Method": "POST",
+    "Path": "/api/plugin-runtime/relay",
+    "Title": "Relay a plugin request through an agent",
+    "Note": "For running plugin handlers only: needs the call's wmip_ token. url must be on a host the plugin's manifest relays through an agent (egress \"host via {field}\"); the server chosen in that field makes the request, without following redirects. body is base64, at most 2 MiB; the response body is at most 8 MiB. 502 when the agent cannot relay, such as one started without -plugin-relay.",
+    "Access": "admin",
+    "Input": "PluginRelayInput",
+    "Output": "PluginRelayOutput",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listPangolinConnections",
     "Method": "GET",
     "Path": "/api/pangolin/connections",
