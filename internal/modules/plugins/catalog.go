@@ -17,12 +17,13 @@ import (
 )
 
 // The official catalog is published by the wemanageit-plugins repository's
-// CI to its GitLab package registry and signed with WeHostIt's key. Every
-// installation has it; administrators add the read token.
+// CI to its public GitLab package registry and signed with WeHostIt's key.
+// Every installation has it and reads it without a token; a token can be
+// set for a private mirror.
 const (
 	OfficialID         = "00000000-0000-4000-8000-000000000001"
 	OfficialName       = "WeManageIt"
-	DefaultOfficialURL = "https://git.wehostit.org/api/v4/projects/wehostit_staff%2Fwemanageit-plugins/packages/generic/catalog/stable/index.json"
+	DefaultOfficialURL = "https://git.wehostit.org/api/v4/projects/wehostit_public%2Fwemanageit-plugins/packages/generic/catalog/stable/index.json"
 	// DefaultOfficialKey is the official catalog's public key. It is empty
 	// until WeHostIt publishes one; WMI_OFFICIAL_CATALOG_KEY sets it.
 	DefaultOfficialKey = ""
@@ -202,9 +203,7 @@ func officialNote(c Catalog) string {
 	case c.PublicKey == "":
 		return "Official plugins are not available: this WeManageIt build has no official catalog key. Set WMI_OFFICIAL_CATALOG_KEY."
 	case c.Error != "":
-		return "Official plugins could not be loaded: " + c.Error + ". Check the WeManageIt catalog's access token under Catalogs."
-	case !c.TokenSaved:
-		return "Add an access token to the WeManageIt catalog under Catalogs to see official plugins."
+		return "Official plugins could not be loaded: " + c.Error + ". Refresh the WeManageIt catalog under Catalogs to try again."
 	}
 	return "Official plugins have not been loaded yet. Refresh the WeManageIt catalog under Catalogs."
 }
