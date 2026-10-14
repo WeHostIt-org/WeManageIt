@@ -310,6 +310,10 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 			target.Level = "write"
 		case rest == "containers/{container}/exec":
 			target.Level, target.Specific = "execute", "terminal"
+		case strings.HasPrefix(rest, "kubernetes") && rest != "kubernetes/protection":
+			// The Kubernetes module applies cluster roles and namespaces
+			// itself; here reaching the cluster is enough.
+			target.Level = "read"
 		default:
 			target.Level = level("containers/{container}/{action}", "images/pull", "images/updates", "host/updates/check")
 		}
@@ -630,6 +634,32 @@ func (m *Module) levelOn(ctx context.Context, e effective, policy AccessSettings
 	return level, specific, sources
 }
 
+// Principals are a person's principal names: user:<id>, the Everyone group
+// and the groups they belong to.
+func (m *Module) Principals(ctx context.Context, userID string) []string {
+	return principalsOf(ctx, m.DB, userID)
+}
+
+// ResourceLevel is the level (read, execute, write or "") and specific
+// permissions a person holds on one resource through permissions, groups
+// and role templates, without other modules' extra levels.
+func (m *Module) ResourceLevel(ctx context.Context, userID, kind, id string) (string, []string) {
+	e, err := m.effectiveFor(ctx, userID)
+	if err != nil {
+		return "", nil
+	}
+	level, specific, _ := m.levelOn(ctx, e, m.accessSettings(ctx), kind, id, "")
+	out := []string{}
+	for s := range specific {
+		out = append(out, s)
+	}
+	sort.Strings(out)
+	if level == 0 {
+		return "", out
+	}
+	return Levels[level-1], out
+}
+
 func (m *Module) permits(ctx context.Context, e effective, policy AccessSettings, t resourceTarget) bool {
 	return m.permitsNamed(ctx, e, policy, t, "")
 }
@@ -639,6 +669,14 @@ func (m *Module) permitsNamed(ctx context.Context, e effective, policy AccessSet
 		return false
 	}
 	level, specific, _ := m.levelOn(ctx, e, policy, t.Kind, t.ID, name)
+	if m.ExtraLevel != nil && e.UserID != "" {
+		if extra, more := m.ExtraLevel(ctx, e.UserID, t.Kind, t.ID); extra > 0 {
+			level = max(level, extra)
+			for _, sp := range more {
+				specific[sp] = true
+			}
+		}
+	}
 	// Workspace items take their level from workspace roles and folder and
 	// item permissions; Procedures from either.
 	if isWorkspaceKind(t.Kind) && e.UserID != "" {

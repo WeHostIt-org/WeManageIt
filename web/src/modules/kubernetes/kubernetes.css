@@ -1,0 +1,538 @@
+/* Kubernetes: the cluster workspace inside Graphite. Lists are flush
+   tables in panels; state is icon plus words; the namespace scope sits on
+   its own row above the tabs because it applies to all of them. */
+
+.kube-scope {
+  margin: 0;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--divider);
+}
+.kube-scope select {
+  min-width: 14rem;
+}
+
+/* Applications: name and context on the left, state on the right; the
+   state drops under the name on narrow screens. */
+.kube-apps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kube-apps li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name state"
+    "detail state";
+  column-gap: 1rem;
+  align-items: center;
+  padding: var(--row-pad) var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
+.kube-apps li:last-child {
+  border-bottom: 0;
+}
+.kube-apps .row-link {
+  grid-area: name;
+  justify-self: start;
+}
+.kube-apps .row-detail {
+  grid-area: detail;
+}
+.kube-apps .status-text {
+  grid-area: state;
+}
+@media (max-width: 560px) {
+  .kube-apps li {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "name" "detail" "state";
+    row-gap: 0.25rem;
+  }
+  .kube-apps .status-text {
+    justify-self: start;
+  }
+}
+
+/* Access: role descriptions as a divided list; settings as switches. */
+.kube-roles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kube-roles li {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  padding: var(--row-pad) var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
+.kube-roles li:last-child {
+  border-bottom: 0;
+}
+.kube-roles span {
+  color: var(--secondary);
+}
+@media (max-width: 640px) {
+  .kube-roles li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.kube-switches,
+.kube-scope-choice {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.kube-switches .check,
+.kube-scope-choice .check {
+  margin: 0.75rem 0;
+  align-items: flex-start;
+}
+.kube-switches .check small,
+.kube-scope-choice .check small {
+  display: block;
+  color: var(--secondary);
+}
+.kube-scope-choice legend {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.kube-namespace-picks {
+  list-style: none;
+  margin: 0 0 0 1.75rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.kube-namespace-picks .check {
+  margin: 0.25rem 0;
+}
+
+/* Forms: grouped fields with a quiet divider between groups. */
+.kube-fieldset {
+  border: 0;
+  border-top: 1px solid var(--divider);
+  margin: 1.25rem 0 0;
+  padding: 1rem 0 0;
+  min-width: 0;
+}
+.kube-fieldset legend {
+  font-weight: 650;
+  padding: 0 0.5rem 0 0;
+}
+.kube-fieldset > .muted {
+  margin: 0 0 0.75rem;
+}
+.kube-access-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+@media (max-width: 560px) {
+  .kube-access-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .kube-access-row select:first-child {
+    grid-column: 1 / -1;
+  }
+}
+.kube-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin-top: var(--gap);
+  padding-top: var(--gap);
+  border-top: 1px solid var(--divider);
+}
+.kube-inline-form .field {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+.kube-inline-form .error-box,
+.kube-inline-form [role="alert"] {
+  flex-basis: 100%;
+}
+
+/* The manifest editor and its preview. */
+.kube-editor .code-editor-host {
+  height: min(50vh, 28rem);
+}
+.kube-preview {
+  margin-top: var(--gap);
+  padding-top: var(--gap);
+  border-top: 1px solid var(--divider);
+}
+.kube-preview h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  margin: 0 0 0.75rem;
+  font-size: var(--text-body);
+}
+.kube-change-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.kube-change-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.kube-change-list .row-link[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.kube-preview .code-editor-host {
+  height: min(40vh, 22rem);
+}
+
+/* Key and value rows in ConfigMap and Secret forms. */
+.kube-kv-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr) auto;
+  gap: 0.5rem;
+  align-items: start;
+  margin-bottom: 0.5rem;
+}
+.kube-kv-row.compact {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+}
+.kube-kv-row textarea,
+.kube-kv-row input {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-data);
+}
+.kube-kv-row .check {
+  margin: 0;
+}
+.kube-secret-value {
+  -webkit-text-security: disc;
+}
+.kube-secret-value:focus {
+  -webkit-text-security: none;
+}
+@media (max-width: 560px) {
+  .kube-kv-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .kube-kv-row textarea {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Values in a detail dialog: key over value, divided by rules. */
+.kube-values {
+  margin: var(--gap) 0 0;
+}
+.kube-values > div {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--divider);
+}
+.kube-values dt {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+  margin-bottom: 0.25rem;
+}
+.kube-values dd {
+  margin: 0;
+}
+.kube-values pre {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  background: var(--canvas);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 16rem;
+  overflow-y: auto;
+  font-size: var(--text-data);
+}
+
+/* Service ports and Ingress routes: one row of fields each, wrapping on
+   small screens. */
+.kube-port-row,
+.kube-route-row {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  align-items: center;
+}
+.kube-port-row {
+  grid-template-columns: minmax(6rem, 1fr) 6rem minmax(6rem, 1fr) 6rem auto auto;
+}
+.kube-route-row {
+  grid-template-columns:
+    minmax(8rem, 2fr) minmax(5rem, 1fr) minmax(6rem, 1fr)
+    minmax(7rem, 1.5fr) minmax(5rem, 1fr) auto;
+}
+@media (max-width: 760px) {
+  .kube-port-row,
+  .kube-route-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--divider);
+  }
+}
+.kube-inline-checks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin-left: 1rem;
+}
+.kube-inline-checks .check {
+  margin: 0.25rem 0;
+}
+
+/* The application form: rows of related fields that wrap on small
+   screens. */
+.kube-env-row {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) minmax(8rem, 1fr) minmax(0, 2fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.kube-env-row.nested {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-left: 1.5rem;
+}
+.kube-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.kube-volume {
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--divider);
+}
+.kube-volume .check {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .kube-env-row,
+  .kube-env-row.nested {
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-left: 0;
+  }
+  .kube-env-row > :not(.icon-button) {
+    grid-column: 1;
+  }
+  .kube-env-row > .icon-button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+/* Applications grouped by stack: a quiet group row, not a card. */
+.kube-group-row th,
+.kube-group-row td {
+  background: var(--panel-raised);
+  font-weight: 650;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+.kube-url {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* Webhooks and tokens. */
+.kube-hooks {
+  list-style: none;
+  margin: 0 0 var(--gap);
+  padding: 0;
+}
+.kube-hooks li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--divider);
+}
+.kube-hooks li > div {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.kube-hooks code,
+.kube-token code {
+  overflow-wrap: anywhere;
+}
+.kube-token {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.kube-token p {
+  margin: 0;
+}
+.kube-pre,
+.kube-token pre {
+  margin: 0;
+  padding: 0.75rem;
+  background: var(--canvas);
+  border-radius: 8px;
+  max-height: 24rem;
+  overflow: auto;
+  font-size: var(--text-detail);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  justify-self: stretch;
+}
+
+/* Helm: chart search results as a divided list; default values folded. */
+.kube-search {
+  display: flex;
+  gap: 0.5rem;
+}
+.kube-search input {
+  flex: 1;
+  min-width: 0;
+}
+.kube-chart-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  border-top: 1px solid var(--divider);
+}
+.kube-chart-list li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--divider);
+}
+.kube-chart-list .row-link[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.kube-defaults {
+  margin-top: 0.75rem;
+}
+.kube-defaults summary,
+.kube-preview details summary {
+  cursor: pointer;
+  color: var(--cyan);
+  min-height: 2rem;
+}
+
+/* kubectl: the transcript reads like log output; each command is a line
+   with its output and its result under it. The command line sits below,
+   flush with the panel, like a terminal prompt. */
+.kube-shell {
+  background: var(--surface-152b29);
+  color: var(--text-c8ddcc);
+  font-family: var(--mono, ui-monospace, "Cascadia Code", Consolas, monospace);
+  font-size: var(--text-data);
+  line-height: 1.6;
+  padding: var(--row-pad) var(--panel-pad);
+  max-height: 60vh;
+  min-height: 10rem;
+  overflow: auto;
+}
+.kube-shell code {
+  color: inherit;
+}
+.kube-shell-hint {
+  margin: 0;
+  opacity: 0.8;
+}
+.kube-shell-run + .kube-shell-run {
+  margin-top: 0.75rem;
+}
+.kube-shell-command {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kube-shell-command small {
+  font-weight: 400;
+  opacity: 0.75;
+}
+.kube-shell pre {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.kube-shell-exit {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 0.25rem;
+  font-family: var(--font, inherit);
+  font-size: var(--text-detail);
+}
+.kube-shell .inline-error {
+  margin: 0.25rem 0 0;
+}
+.kube-shell-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding: var(--row-pad) var(--panel-pad);
+  border-top: 1px solid var(--divider);
+}
+.kube-shell-line {
+  display: flex;
+  flex: 1 1 18rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--mono, ui-monospace, "Cascadia Code", Consolas, monospace);
+}
+.kube-shell-line input {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+}
+.kube-shell-form textarea {
+  flex-basis: 100%;
+  font-family: var(--mono, ui-monospace, "Cascadia Code", Consolas, monospace);
+}
+.kube-steps {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+}
+.kube-steps li + li {
+  margin-top: 0.375rem;
+}
+.kube-config {
+  margin: 0;
+  padding: 0.75rem;
+  background: var(--canvas);
+  border-radius: 8px;
+  overflow: auto;
+  font-size: var(--text-detail);
+}
+
+/* Policies: what a stricter Pod Security level would refuse, under the
+   level pickers. */
+.kube-impact {
+  border-top: 1px solid var(--divider);
+  padding-top: 0.75rem;
+  margin-top: 0.75rem;
+}
+.kube-impact p {
+  margin: 0 0 0.375rem;
+}
+.kube-impact ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  max-height: 12rem;
+  overflow-y: auto;
+  font-size: var(--text-detail);
+}

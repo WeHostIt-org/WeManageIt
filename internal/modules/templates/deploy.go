@@ -124,6 +124,11 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in DeployInput) (
 	if in.Namespace = strings.TrimSpace(in.Namespace); in.Namespace == "" && t.Kind == "kubernetes" {
 		in.Namespace = in.Name
 	}
+	if t.Kind == "kubernetes" && m.KubeGate != nil {
+		if err := m.KubeGate(ctx, in.EnvironmentID, in.Namespace, u, t.Source); err != nil {
+			return Deployment{}, &problem{409, err.Error()}
+		}
+	}
 	if t.Kind == "compose" {
 		in.Namespace = ""
 		if !stacks.ValidProject(in.Name) {
