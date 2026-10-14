@@ -43,6 +43,34 @@ export type AccessView = {
   roles: { name: ClusterRole; verbs: Verb[] }[];
 };
 
+export type CodeOnly = {
+  enabled: boolean;
+  namespaces: string[];
+  admins: boolean;
+  editor: boolean;
+  templates: boolean;
+  urls: boolean;
+};
+
+// gitOnly mirrors the server: whether a namespace deploys from Git only
+// for this way of deploying (form, editor, url or helm from a repository).
+export const gitOnly = (
+  settings: ClusterSettings | undefined,
+  me: Me | null | undefined,
+  via: "form" | "editor" | "url" | "helm",
+  ns: string,
+) => {
+  const c = settings?.codeOnly as CodeOnly | undefined;
+  if (!c?.enabled) return false;
+  if (me?.cluster.includes("manage") && !c.admins) return false;
+  if (c.namespaces?.length && !c.namespaces.includes(ns)) return false;
+  if (via === "editor" && c.editor) return false;
+  if (via === "url" && c.urls) return false;
+  return true;
+};
+export const gitOnlyReason =
+  "This namespace deploys from Git only: use a GitOps deployment, or a Helm release from a Git repository";
+
 // can answers whether the person may do verb in a namespace ("" for the
 // whole cluster), from their access summary.
 export const can = (me: Me | null | undefined, verb: Verb, ns = "") =>

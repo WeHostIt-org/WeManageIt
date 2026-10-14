@@ -35,6 +35,16 @@ var (
 	pathNS       = regexp.MustCompile(`^/apis?/(?:[^/]+/)?[^/]+/namespaces/([^/]+)/`)
 )
 
+// kubectlAllowed are writes code-only clusters still take from kubectl:
+// ConfigMaps and Secrets, scaling, evictions, consoles and access reviews.
+var kubectlAllowed = regexp.MustCompile(`/(configmaps|secrets)(/|$)|/(scale|eviction|exec|attach|portforward)$|^/apis/(authorization|authentication).k8s.io/`)
+
+// gitOnlyPath reports whether a request creates or changes what Git
+// deploys.
+func gitOnlyPath(method, path string) bool {
+	return (method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch) && !kubectlAllowed.MatchString(path)
+}
+
 // proxyChecks are what the proxy and the kubectl shell need: some role in
 // the cluster, role bindings kept in the cluster, and a direct connection.
 func (m *Module) proxyChecks(w http.ResponseWriter, r *http.Request, e environments.Environment) (Access, bool) {
@@ -85,6 +95,16 @@ func (m *Module) serveProxy(w http.ResponseWriter, r *http.Request, e environmen
 			return
 		}
 		write = true
+	}
+	if write && gitOnlyPath(r.Method, path) {
+		ns := ""
+		if p := pathNS.FindStringSubmatch(path); p != nil {
+			ns = p[1]
+		}
+		if err := a.gitOnly("kubectl", ns); err != nil {
+			platform.Error(w, 409, err.Error())
+			return
+		}
 	}
 	if write && r.Body != nil {
 		body, err := io.ReadAll(io.LimitReader(r.Body, proxyLimit+1))

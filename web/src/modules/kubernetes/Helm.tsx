@@ -8,7 +8,13 @@ import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, Status } from "../../components/workspace";
 import RowMenu, { type RowAction } from "../../components/RowMenu";
 import { Loading, Section, useKube, withNamespace } from "./Dashboard";
-import { can, type Me } from "./Access";
+import {
+  can,
+  gitOnly,
+  gitOnlyReason,
+  type ClusterSettings,
+  type Me,
+} from "./Access";
 import { ReleaseDialog, releaseTone, type Release } from "./Applications";
 
 const CodeEditor = lazy(() => import("../actions/CodeEditor"));
@@ -184,6 +190,7 @@ function ReleaseForm({
   repos,
   admin,
   upgrade,
+  repoBlocked,
   onClose,
   onDone,
 }: {
@@ -192,6 +199,9 @@ function ReleaseForm({
   namespace: string;
   repos: Repo[];
   admin: boolean;
+  // repoBlocked reports namespaces that deploy from Git only, where
+  // charts must come from a Git folder.
+  repoBlocked: (ns: string) => boolean;
   upgrade?: {
     release: Release;
     source: Source | null;
@@ -206,7 +216,10 @@ function ReleaseForm({
     ),
     [name, setName] = useState(upgrade?.release.name ?? ""),
     [from, setFrom] = useState<"repository" | "git">(
-      upgrade?.source?.git ? "git" : "repository",
+      upgrade?.source?.git ||
+        (!upgrade && repoBlocked(namespace || namespaces[0] || ""))
+        ? "git"
+        : "repository",
     ),
     [repository, setRepository] = useState(
       upgrade?.source?.repository ?? repos[0]?.name ?? "",
@@ -356,6 +369,8 @@ function ReleaseForm({
               <button
                 type="button"
                 aria-pressed={from === "repository"}
+                disabled={repoBlocked(ns)}
+                title={repoBlocked(ns) ? gitOnlyReason : undefined}
                 onClick={() => setFrom("repository")}
               >
                 A repository
@@ -647,8 +662,19 @@ function ReleaseForm({
           </button>
           <button
             className="primary"
-            disabled={busy || !preview || stale}
-            title={!preview || stale ? "Preview the release first" : undefined}
+            disabled={
+              busy ||
+              !preview ||
+              stale ||
+              (from === "repository" && repoBlocked(ns))
+            }
+            title={
+              from === "repository" && repoBlocked(ns)
+                ? gitOnlyReason
+                : !preview || stale
+                  ? "Preview the release first"
+                  : undefined
+            }
           >
             {upgrade ? "Upgrade" : "Install"}
           </button>
@@ -854,12 +880,14 @@ export function HelmTab({
   namespace,
   namespaces,
   me,
+  settings,
   generation,
 }: {
   cluster: string;
   namespace: string;
   namespaces: string[];
   me: Me | undefined;
+  settings?: ClusterSettings;
   generation: number;
 }) {
   const base = `/environments/${cluster}/kubernetes`;
@@ -1127,6 +1155,7 @@ export function HelmTab({
           namespace={namespace}
           repos={repos.data ?? []}
           admin={admin}
+          repoBlocked={(ns) => gitOnly(settings, me, "helm", ns)}
           upgrade={dialog.kind === "upgrade" ? dialog : undefined}
           onClose={() => setDialog(null)}
           onDone={done}

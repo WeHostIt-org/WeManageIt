@@ -318,7 +318,9 @@ func (m *Module) ApplyObjects(ctx context.Context, envID string, objects []map[s
 
 // ApplyInput applies YAML manifests.
 type ApplyInput struct {
-	YAML      string `json:"yaml"`
+	YAML string `json:"yaml"`
+	// URL reads the manifest from an https address instead.
+	URL       string `json:"url"`
 	Namespace string `json:"namespace"`
 	DryRun    bool   `json:"dryRun"`
 }
@@ -360,9 +362,22 @@ func (m *Module) applyManifest(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Manifests are at most 1 MiB")
 		return
 	}
+	via := "editor"
+	if in.URL != "" {
+		text, err := m.fetchManifest(r.Context(), in.URL)
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		in.YAML, via = text, "url"
+	}
 	objects, a, code, err := m.prepare(r, e, in.YAML, in.Namespace)
 	if err != nil {
 		platform.Error(w, code, err.Error())
+		return
+	}
+	if err := a.gitOnlyObjects(via, objects); err != nil {
+		platform.Error(w, 409, err.Error())
 		return
 	}
 	reveal := true
@@ -381,7 +396,11 @@ func (m *Module) applyManifest(w http.ResponseWriter, r *http.Request) {
 		for _, c := range changes {
 			names = append(names, c.Kind+"/"+strings.Trim(c.Namespace+"/"+c.Name, "/"))
 		}
-		m.auditDetails(r, "kubernetes.apply", e.ID, map[string]any{"objects": names})
+		details := map[string]any{"objects": names}
+		if in.URL != "" {
+			details["url"] = in.URL
+		}
+		m.auditDetails(r, "kubernetes.apply", e.ID, details)
 	}
 	platform.JSON(w, 200, ApplyResult{Changes: changes, DryRun: in.DryRun})
 }

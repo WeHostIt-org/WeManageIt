@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 294 | 30 |
+| Infrastructure | 299 | 25 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **813** | **166** |
+| **Total** | **818** | **161** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -480,6 +480,14 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0593 — Admission controls on everything WeManageIt applies (forms, manifests, Helm, GitOps, kubectl): the namespace's enforced Pod Security level, required CPU and memory limits, pinned images and allowed registries, with the reason when refused.
 - [x] WMI-0594 — Install, upgrade and remove OPA Gatekeeper from its pinned release manifest, verified against its checksum, with its controller and audit state.
 - [x] WMI-0595 — Admission policy definitions from a rule catalog or custom YAML, enforced by the cluster as ValidatingAdmissionPolicies or Gatekeeper constraints (refuse, warn or record, per namespace), reconciled in the background: restored when changed in the cluster, removed when switched off or deleted, with Gatekeeper violation counts.
+
+**Code-based deployment enforcement**
+
+- [x] WMI-0600 — Code-only deployment for Kubernetes, for a cluster or chosen namespaces: GitOps deployments and Helm releases from Git folders keep working, while the application, Service, Ingress and claim forms, Helm charts from repositories and kubectl writes are refused, with an exemption for cluster administrators unless they are held to it too.
+- [x] WMI-0601 — Form-based application creation and changes are hidden where namespaces deploy from Git only, and the Helm install starts on a Git folder.
+- [x] WMI-0602 — An option keeps the YAML editor, with its preview, in code-only namespaces.
+- [x] WMI-0603 — An option lets the organisation's own (custom) templates deploy to code-only namespaces; built-in and community templates stay refused.
+- [x] WMI-0604 — Manifests can be applied from https URLs on the public internet (up to 1 MiB, audited with the URL), and an option permits them in code-only namespaces.
 
 ### Automation
 
@@ -1272,14 +1280,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0451 — Extend Kubernetes management operations across managed-cloud and on-prem environments; basic connections and read-only overview already exist.
 - [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
 - [ ] WMI-0454 — Provision Talos Kubernetes via Sidero Omni integration.
-
-**Code-based deployment enforcement**
-
-- [ ] WMI-0600 — Extend Git-only deployment enforcement to Kubernetes manifests and Helm; Docker/Compose Git-only locks are implemented in WMI-0377.
-- [ ] WMI-0601 — Hide form-based application creation.
-- [ ] WMI-0602 — Optionally retain the web editor.
-- [ ] WMI-0603 — Optionally allow custom templates.
-- [ ] WMI-0604 — Optionally permit manifest URLs.
 
 ### Automation
 

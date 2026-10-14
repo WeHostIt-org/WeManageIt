@@ -386,6 +386,7 @@ export default function Kubernetes({
               namespace={namespace}
               namespaces={overview.namespaces}
               me={me}
+              settings={access.data?.settings}
               generation={generation}
               onOpen={onOpen}
             />
@@ -399,6 +400,7 @@ export default function Kubernetes({
               namespace={namespace}
               namespaces={overview.namespaces}
               me={me}
+              settings={access.data?.settings}
               generation={generation}
             />
           </>

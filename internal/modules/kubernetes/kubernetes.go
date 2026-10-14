@@ -54,6 +54,8 @@ type Module struct {
 	// GatekeeperURL and GatekeeperSHA256 replace the pinned Gatekeeper
 	// release manifest in tests.
 	GatekeeperURL, GatekeeperSHA256 string
+	// ManifestHTTP reads manifest URLs; nil reaches only public addresses.
+	ManifestHTTP *http.Client
 	// GitFiles reads a folder of a saved Git repository at a commit (the
 	// branch head when empty); GitHead is the branch head.
 	GitFiles func(ctx context.Context, repository, commit, dir string) (string, map[string][]byte, error)
@@ -145,14 +147,14 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps", m.createConfigMap)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}", m.configMapDetail)
 	mux.HandleFunc("PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}", m.updateConfigMap)
-	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach", m.attach)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach", m.gitOnlyRoute("form", m.attach))
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/secrets", m.createSecret)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/ingressclasses", m.listIngressClasses)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/storageclasses", m.listStorageClasses)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/applications", m.listApplications)
-	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/applications", m.saveApplication)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/applications", m.gitOnlyRoute("form", m.saveApplication))
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", m.application)
-	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", m.saveApplication)
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", m.gitOnlyRoute("form", m.saveApplication))
 	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}", m.removeApplication)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks", m.createWebhook)
 	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks/{hook}", m.deleteWebhook)
@@ -184,16 +186,16 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source", m.saveReleaseSource)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/hook", m.releaseHook)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}", m.release)
-	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/claims", m.createClaim)
-	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size", m.resizeClaim)
-	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims", m.mountClaim)
-	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}", m.unmountClaim)
-	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/services", m.saveService)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/claims", m.gitOnlyRoute("form", m.createClaim))
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size", m.gitOnlyRoute("form", m.resizeClaim))
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims", m.gitOnlyRoute("form", m.mountClaim))
+	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}", m.gitOnlyRoute("form", m.unmountClaim))
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/services", m.gitOnlyRoute("form", m.saveService))
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}", m.readForm)
-	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}", m.saveService)
-	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses", m.saveIngress)
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}", m.gitOnlyRoute("form", m.saveService))
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses", m.gitOnlyRoute("form", m.saveIngress))
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}", m.readForm)
-	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}", m.saveIngress)
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}", m.gitOnlyRoute("form", m.saveIngress))
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}", m.secretDetail)
 	mux.HandleFunc("PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}", m.updateSecret)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}", m.workload)

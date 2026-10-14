@@ -101,6 +101,8 @@ type ClusterSettings struct {
 	RequireLimits bool     `json:"requireLimits"`
 	BlockLatest   bool     `json:"blockLatest"`
 	Registries    []string `json:"registries"`
+	// CodeOnly makes Git the way to deploy (see codeonly.go).
+	CodeOnly CodeOnly `json:"codeOnly"`
 	// StorageClasses are the rules for each storage class, by name.
 	StorageClasses map[string]StorageRule `json:"storageClasses"`
 	Version        int                    `json:"version"`
@@ -568,6 +570,9 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 // plain switches.
 func validateSettings(s *ClusterSettings) error {
 	if err := validateAdmission(s); err != nil {
+		return err
+	}
+	if err := validateCodeOnly(s); err != nil {
 		return err
 	}
 	return validateGovernance(s)

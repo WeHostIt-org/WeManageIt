@@ -15,7 +15,13 @@ import {
   withNamespace,
   type WorkloadState,
 } from "./Dashboard";
-import { can, type Me } from "./Access";
+import {
+  can,
+  type Me,
+  gitOnly,
+  gitOnlyReason,
+  type ClusterSettings,
+} from "./Access";
 import { ManifestDialog } from "./Manifest";
 import { AppForm, type AppSpec } from "./AppForm";
 import { PodTable, type KubePodRow } from "./Kubernetes";
@@ -667,6 +673,7 @@ export function ApplicationsTab({
   namespace,
   namespaces,
   me,
+  settings,
   generation,
   onOpen,
 }: {
@@ -674,6 +681,7 @@ export function ApplicationsTab({
   namespace: string;
   namespaces: string[];
   me: Me | undefined;
+  settings?: ClusterSettings;
   generation: number;
   onOpen: (d: Detail) => void;
 }) {
@@ -687,6 +695,13 @@ export function ApplicationsTab({
     [generation],
   );
   const writable = namespaces.filter((n) => can(me, "deploy", n));
+  // Where the cluster deploys from Git only, forms and the YAML editor
+  // give way to GitOps and Helm from Git.
+  const formable = writable.filter((n) => !gitOnly(settings, me, "form", n));
+  const editable = writable.filter(
+    (n) =>
+      !gitOnly(settings, me, "editor", n) || !gitOnly(settings, me, "url", n),
+  );
   const [dialog, setDialog] = useState<
     | { kind: "create" }
     | { kind: "yaml" }
@@ -738,6 +753,8 @@ export function ApplicationsTab({
       if (a.editable)
         out.push({
           label: "Change",
+          disabled: gitOnly(settings, me, "form", a.namespace),
+          reason: gitOnlyReason,
           onSelect: () =>
             api<AppDetail>(
               `${base}/namespaces/${a.namespace}/applications/${a.name}`,
@@ -755,6 +772,8 @@ export function ApplicationsTab({
         });
       out.push({
         label: "Edit YAML",
+        disabled: gitOnly(settings, me, "editor", a.namespace),
+        reason: gitOnlyReason,
         onSelect: () =>
           api<{ yaml: string }>(
             `${base}/namespaces/${a.namespace}/objects/${a.kind}/${a.name}`,
@@ -814,21 +833,32 @@ export function ApplicationsTab({
         at={apps.at}
         empty={`No applications ${namespace ? "in " + namespace : "in this cluster"}.`}
         action={
-          writable.length > 0 && (
+          writable.length > 0 &&
+          (formable.length > 0 || editable.length > 0 ? (
             <div className="button-row">
-              <button type="button" onClick={() => setDialog({ kind: "yaml" })}>
-                Deploy YAML
-              </button>
-              <button
-                type="button"
-                className="primary"
-                onClick={() => setDialog({ kind: "create" })}
-              >
-                <Plus size={17} aria-hidden="true" />
-                Create application
-              </button>
+              {editable.length > 0 && (
+                <button
+                  type="button"
+                  className={formable.length > 0 ? undefined : "primary"}
+                  onClick={() => setDialog({ kind: "yaml" })}
+                >
+                  Deploy YAML
+                </button>
+              )}
+              {formable.length > 0 && (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => setDialog({ kind: "create" })}
+                >
+                  <Plus size={17} aria-hidden="true" />
+                  Create application
+                </button>
+              )}
             </div>
-          )
+          ) : (
+            <span className="muted">Deploys from Git: use GitOps or Helm</span>
+          ))
         }
       >
         <Loading error={apps.error} ready={!!apps.data} what="applications">
@@ -997,8 +1027,8 @@ export function ApplicationsTab({
       {dialog?.kind === "create" && (
         <AppForm
           cluster={cluster}
-          namespaces={writable}
-          namespace={namespace}
+          namespaces={formable}
+          namespace={formable.includes(namespace) ? namespace : ""}
           stacks={stacks}
           onClose={() => setDialog(null)}
           onDone={done}
@@ -1018,7 +1048,13 @@ export function ApplicationsTab({
       {dialog?.kind === "yaml" && (
         <ManifestDialog
           cluster={cluster}
-          namespace={namespace || writable[0] || "default"}
+          namespace={
+            editable.includes(namespace) ? namespace : editable[0] || "default"
+          }
+          allowEditor={editable.some(
+            (n) => !gitOnly(settings, me, "editor", n),
+          )}
+          allowUrl={editable.some((n) => !gitOnly(settings, me, "url", n))}
           title="Deploy YAML"
           initial={`apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: hello\nspec:\n  replicas: 1\n  selector:\n    matchLabels: {app: hello}\n  template:\n    metadata:\n      labels: {app: hello}\n    spec:\n      containers:\n      - name: hello\n        image: nginxinc/nginx-unprivileged:1.27\n        ports: [{containerPort: 8080}]\n`}
           onClose={() => setDialog(null)}

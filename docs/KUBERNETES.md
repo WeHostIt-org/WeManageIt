@@ -340,6 +340,26 @@ Admission policies are kept in the cluster by WeManageIt and enforced by the clu
 
 **Preview YAML** shows the objects before they are applied. Policies are applied when saved and **reconciled** by the background loop at the check interval, or with **Reconcile now**: objects changed in the cluster are restored (the policy says so and the audit trail records `kubernetes.policy.restore`), policies switched off or deleted are removed, and Gatekeeper's count of running objects that break each constraint is read. A Gatekeeper policy waits until Gatekeeper has created its constraint kind, then is applied on the next check.
 
+### Code-only deployment
+
+Cluster administrators can make a cluster, or chosen namespaces, **deploy from Git only** (Policies tab). GitOps deployments and Helm releases whose chart comes from a Git folder keep working. Refused, with a reason pointing to them (409):
+
+- the application form, and the Service, Ingress and claim forms, including mounting claims and attaching ConfigMaps or Secrets to workloads; the forms are hidden too;
+- Helm installs and upgrades from chart repositories (the install dialog starts on a Git folder);
+- the YAML editor and manifests from URLs;
+- kubectl creating or changing objects through the proxy and the shell;
+- deploying templates.
+
+ConfigMaps and Secrets stay editable, since settings and credentials rarely belong in Git, and restarting, scaling and removing stay possible. Cluster administrators are not held to it, for emergencies, unless **Hold cluster administrators to it too** is ticked. Three exceptions can be allowed:
+
+- **Keep the YAML editor**, with its preview;
+- **Allow manifests from URLs**, for pinned release manifests;
+- **Allow the organisation's own templates**: custom templates from the catalog can deploy; built-in and community templates cannot.
+
+### Manifests from URLs
+
+**Deploy YAML** can read a manifest from an https address on the public internet instead (up to 1 MiB; Core refuses addresses on its own network). The same checks apply as for pasted YAML, and the audit trail records the URL. Pin a version in the URL so it does not change between the preview and the apply.
+
 ### Gatekeeper
 
 Cluster administrators can install [OPA Gatekeeper](https://open-policy-agent.github.io/gatekeeper/) `v3.22.2`: Core downloads its release manifest, refuses it unless its SHA-256 matches the published release, and applies it labelled as WeManageIt's. The panel shows its controller and audit deployments and version, and offers an upgrade when WeManageIt pins a newer release. **Remove** deletes what WeManageIt installed, which removes every constraint; it is refused while policies use Gatekeeper.

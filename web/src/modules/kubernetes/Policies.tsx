@@ -15,6 +15,7 @@ import {
 import RowMenu from "../../components/RowMenu";
 import { useKube } from "./Dashboard";
 import type { ClusterSettings, Me } from "./Access";
+import { CodeOnlyPanel } from "./CodeOnly";
 
 type Level = "" | "privileged" | "baseline" | "restricted";
 const levels: { id: Level; label: string; does: string }[] = [
@@ -135,6 +136,14 @@ export function PoliciesTab({
             onChanged();
             setGeneration((g) => g + 1);
           }}
+        />
+      )}
+      {admin && settings && direct && (
+        <CodeOnlyPanel
+          base={base}
+          namespaces={namespaces}
+          settings={settings}
+          onSaved={onChanged}
         />
       )}
       <Policies

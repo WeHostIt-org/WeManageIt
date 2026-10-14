@@ -444,6 +444,12 @@ func (m *Module) installRelease(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if in.Source.Git == nil {
+		if err := a.gitOnly("helm", ns); err != nil {
+			platform.Error(w, 409, err.Error())
+			return
+		}
+	}
 	ctx := r.Context()
 	existing, _ := m.helmRecords(ctx, e, c, ns, in.Name)
 	if r.Method == "POST" && len(existing) > 0 {

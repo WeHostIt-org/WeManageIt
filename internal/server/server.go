@@ -342,6 +342,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	templateModule.Apply = kubernetesModule.Apply
+	templateModule.KubeGate = kubernetesModule.TemplateGate
 	templateModule.Delete = kubernetesModule.Delete
 	templateModule.Register(private)
 	automationModule, err := automation.New(migrationCtx, db, queue, gitModule, syncModule)

@@ -3,7 +3,7 @@
 // for real until Apply, and Apply sends exactly what was previewed.
 import { Suspense, lazy, useState, type ReactNode } from "react";
 import { api, message } from "../../lib/api";
-import { ErrorBox, Modal } from "../../components/ui";
+import { ErrorBox, Modal, Field } from "../../components/ui";
 import { Status } from "../../components/workspace";
 
 const CodeEditor = lazy(() => import("../actions/CodeEditor"));
@@ -30,6 +30,8 @@ export function ManifestDialog({
   title,
   initial,
   hint,
+  allowEditor = true,
+  allowUrl = true,
   onClose,
   onApplied,
 }: {
@@ -38,9 +40,17 @@ export function ManifestDialog({
   title: string;
   initial: string;
   hint?: string;
+  // The YAML editor and manifest URLs can be switched off where the
+  // cluster deploys from Git only.
+  allowEditor?: boolean;
+  allowUrl?: boolean;
   onClose: () => void;
   onApplied: (changes: Change[]) => void;
 }) {
+  const [mode, setMode] = useState<"yaml" | "url">(
+      allowEditor ? "yaml" : "url",
+    ),
+    [url, setUrl] = useState("");
   const [text, setText] = useState(initial),
     [preview, setPreview] = useState<{
       yaml: string;
@@ -48,18 +58,21 @@ export function ManifestDialog({
     } | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const stale = preview !== null && preview.yaml !== text;
+  const source = mode === "url" ? "url:" + url : text;
+  const stale = preview !== null && preview.yaml !== source;
   async function run(dryRun: boolean) {
     setBusy(true);
     try {
       const r = await api<{ changes: Change[] }>(
         `/environments/${cluster}/kubernetes/apply`,
         "POST",
-        { yaml: text, namespace, dryRun },
+        mode === "url"
+          ? { url: url.trim(), namespace, dryRun }
+          : { yaml: text, namespace, dryRun },
       );
       setError("");
       if (dryRun) {
-        setPreview({ yaml: text, changes: r.changes });
+        setPreview({ yaml: source, changes: r.changes });
       } else onApplied(r.changes);
     } catch (e) {
       setError(message(e));
@@ -73,22 +86,59 @@ export function ManifestDialog({
         {hint ??
           `Objects without a namespace go to ${namespace || "default"}. Preview runs a dry run in the cluster, so its admission checks and defaults apply.`}
       </p>
-      <div className="kube-editor">
-        <Suspense
-          fallback={
-            <div className="code-editor-host loading">Loading editor…</div>
-          }
+      {allowUrl && allowEditor && (
+        <div
+          className="button-row"
+          role="radiogroup"
+          aria-label="Manifest from"
         >
-          <CodeEditor
-            value={text}
-            onChange={setText}
-            declarations=""
-            language="yaml"
-            label="Kubernetes manifest"
-            shortcuts={{ run: () => void run(true) }}
+          <button
+            type="button"
+            aria-pressed={mode === "yaml"}
+            onClick={() => setMode("yaml")}
+          >
+            YAML
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === "url"}
+            onClick={() => setMode("url")}
+          >
+            A URL
+          </button>
+        </div>
+      )}
+      {mode === "url" ? (
+        <Field
+          label="Manifest URL"
+          hint="An https address on the public internet, such as a release's install.yaml; up to 1 MiB. Pin a version in the URL so it does not change under you."
+        >
+          <input
+            type="url"
+            value={url}
+            placeholder="https://"
+            spellCheck={false}
+            onChange={(e) => setUrl(e.target.value)}
           />
-        </Suspense>
-      </div>
+        </Field>
+      ) : (
+        <div className="kube-editor">
+          <Suspense
+            fallback={
+              <div className="code-editor-host loading">Loading editor…</div>
+            }
+          >
+            <CodeEditor
+              value={text}
+              onChange={setText}
+              declarations=""
+              language="yaml"
+              label="Kubernetes manifest"
+              shortcuts={{ run: () => void run(true) }}
+            />
+          </Suspense>
+        </div>
+      )}
       {preview && (
         <ChangePreview
           changes={preview.changes}
@@ -102,7 +152,7 @@ export function ManifestDialog({
         </button>
         <button
           type="button"
-          disabled={busy || !text.trim()}
+          disabled={busy || (mode === "url" ? !url.trim() : !text.trim())}
           onClick={() => void run(true)}
         >
           Preview changes
