@@ -78,9 +78,22 @@ type ClusterSettings struct {
 	Bindings bool `json:"bindings"`
 	// OvercommitLimit caps the CPU and memory namespace quotas may promise,
 	// as a multiple of what the nodes offer (1.5 is 150%); 0 is no limit.
-	OvercommitLimit float64    `json:"overcommitLimit"`
-	Version         int        `json:"version"`
-	Updated         *time.Time `json:"updatedAt,omitempty"`
+	OvercommitLimit float64 `json:"overcommitLimit"`
+	// IngressClasses are the ingress classes people below cluster
+	// administrator may use; empty allows any.
+	IngressClasses []string `json:"ingressClasses"`
+	// IngressNamespaces overrides IngressClasses per namespace; an empty
+	// list makes Ingress unavailable there.
+	IngressNamespaces map[string][]string `json:"ingressNamespaces"`
+	// IngressAdminOnly keeps creating and changing Ingresses to cluster
+	// administrators.
+	IngressAdminOnly bool `json:"ingressAdminOnly"`
+	// BlockLoadBalancers and BlockNodePorts refuse those Service types
+	// from people below cluster administrator.
+	BlockLoadBalancers bool       `json:"blockLoadBalancers"`
+	BlockNodePorts     bool       `json:"blockNodePorts"`
+	Version            int        `json:"version"`
+	Updated            *time.Time `json:"updatedAt,omitempty"`
 }
 
 // Entry gives a person or group a role in a cluster, in some namespaces

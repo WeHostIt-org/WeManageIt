@@ -260,3 +260,38 @@
   overflow-y: auto;
   font-size: var(--text-data);
 }
+
+/* Service ports and Ingress routes: one row of fields each, wrapping on
+   small screens. */
+.kube-port-row,
+.kube-route-row {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  align-items: center;
+}
+.kube-port-row {
+  grid-template-columns: minmax(6rem, 1fr) 6rem minmax(6rem, 1fr) 6rem auto auto;
+}
+.kube-route-row {
+  grid-template-columns:
+    minmax(8rem, 2fr) minmax(5rem, 1fr) minmax(6rem, 1fr)
+    minmax(7rem, 1.5fr) minmax(5rem, 1fr) auto;
+}
+@media (max-width: 760px) {
+  .kube-port-row,
+  .kube-route-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--divider);
+  }
+}
+.kube-inline-checks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin-left: 1rem;
+}
+.kube-inline-checks .check {
+  margin: 0.25rem 0;
+}

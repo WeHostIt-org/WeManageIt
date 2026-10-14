@@ -1682,6 +1682,114 @@
     "Status": 200
   },
   {
+    "Name": "listIngressClasses",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/ingressclasses",
+    "Title": "List ingress classes",
+    "Note": "The cluster's IngressClasses with their controller, whether each is the default, and whether the cluster settings allow people below cluster administrator to use it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesIngressClass[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createService",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/services",
+    "Title": "Create a Service",
+    "Note": "Needs deploy in the namespace. type ClusterIP, NodePort, LoadBalancer (selector and 1-50 ports: name, port, targetPort as a number or container port name, protocol TCP, UDP or SCTP, nodePort 30000-32767) or ExternalName (externalName). The cluster may refuse load balancers and node ports below cluster administrator, and governance policies may refuse Service types (409).",
+    "Access": "user",
+    "Input": "KubernetesServiceInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServiceForm",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",
+    "Title": "Read a Service form",
+    "Note": "The Service in the shape the create and change forms take, and the controller managing it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesForm",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeService",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",
+    "Title": "Change a Service",
+    "Note": "As creating, for an existing Service; controller-managed Services need override=true.",
+    "Access": "user",
+    "Input": "KubernetesServiceInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createIngress",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses",
+    "Title": "Create an Ingress",
+    "Note": "Needs deploy in the namespace. class, routes (host, path, pathType Prefix, Exact or ImplementationSpecific, Service and port number or name), TLS (hosts and a TLS Secret), annotations and labels. Refused (409) when the cluster keeps Ingresses to administrators, does not allow the class (or the default class) in the namespace, or makes Ingress unavailable there.",
+    "Access": "user",
+    "Input": "KubernetesIngressInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readIngressForm",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",
+    "Title": "Read an Ingress form",
+    "Note": "The Ingress in the shape the create and change forms take, and the controller managing it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesForm",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeIngress",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",
+    "Title": "Change an Ingress",
+    "Note": "As creating, for an existing Ingress; controller-managed Ingresses need override=true.",
+    "Access": "user",
+    "Input": "KubernetesIngressInput",
+    "Output": "KubernetesConfigCreated",
+    "Params": [
+      "id",
+      "ns",
+      "name"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubernetesWorkloads",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/workloads",

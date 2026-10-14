@@ -300,7 +300,7 @@ export type JobSettings = { concurrency?: number; coreTags?: string[] | null; pa
 export type KubeContext = { auth: string; cluster: string; current: boolean; name: string; namespace: string; problem: string; server: string; user: string; };
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
-export type KubernetesAccess = { entries: ({ createdAt: string; createdBy: string; expiresAt: string | null; id: string; name: string; namespaces: string[] | null; principal: string; role: string; })[] | null; me: { admin: boolean; cluster: string[] | null; grants: ({ namespaces: string[] | null; role: string; source: string; })[] | null; namespaces: Record<string, string[] | null> | null; role: string; }; roles: ({ name: string; verbs: string[] | null; })[] | null; settings: { bindings: boolean; defaultNamespaceAdminOnly: boolean; overcommitLimit: number; restricted: boolean; showSecrets: boolean; updatedAt: string | null; version: number; }; };
+export type KubernetesAccess = { entries: ({ createdAt: string; createdBy: string; expiresAt: string | null; id: string; name: string; namespaces: string[] | null; principal: string; role: string; })[] | null; me: { admin: boolean; cluster: string[] | null; grants: ({ namespaces: string[] | null; role: string; source: string; })[] | null; namespaces: Record<string, string[] | null> | null; role: string; }; roles: ({ name: string; verbs: string[] | null; })[] | null; settings: { bindings: boolean; blockLoadBalancers: boolean; blockNodePorts: boolean; defaultNamespaceAdminOnly: boolean; ingressAdminOnly: boolean; ingressClasses: string[] | null; ingressNamespaces: Record<string, string[] | null> | null; overcommitLimit: number; restricted: boolean; showSecrets: boolean; updatedAt: string | null; version: number; }; };
 export type KubernetesAccessEntry = { expiresAt?: string | null; namespaces?: string[] | null; principal: string; role: string; };
 export type KubernetesAccessResult = { id: string; ok: boolean; problem: string; };
 export type KubernetesApplyInput = { dryRun?: boolean; namespace?: string; yaml: string; };
@@ -312,7 +312,10 @@ export type KubernetesConfigCreated = { name: string; };
 export type KubernetesConfigDetail = { binary: string[] | null; canEdit: boolean; canReveal: boolean; created: string; data: Record<string, string> | null; hidden: boolean; immutable: boolean; labels: Record<string, string> | null; manager: string; name: string; namespace: string; resourceVersion: string; type: string; usedBy: ({ how: string; kind: string; name: string; })[] | null; yaml: string; };
 export type KubernetesConfigInput = { data?: Record<string, string> | null; immutable?: boolean; labels?: Record<string, string> | null; name: string; registry?: { email?: string; password?: string; server?: string; username?: string; } | null; tls?: { certificate?: string; key?: string; } | null; type?: string; };
 export type KubernetesConfigUpdate = { labels?: Record<string, string> | null; remove?: string[] | null; resourceVersion?: string; set?: Record<string, string> | null; };
+export type KubernetesForm = { ingress: { annotations: Record<string, string> | null; class: string; labels: Record<string, string> | null; name: string; rules: ({ host: string; path: string; pathType: string; port: string; service: string; })[] | null; tls: ({ hosts: string[] | null; secret: string; })[] | null; }; manager: string; service: { externalName: string; labels: Record<string, string> | null; name: string; ports: ({ name: string; nodePort: number; port: number; protocol: string; targetPort: string; })[] | null; selector: Record<string, string> | null; type: string; }; };
 export type KubernetesIngress = { addresses: string[] | null; class: string; hosts: string[] | null; manager: string; name: string; namespace: string; paths: ({ host: string; path: string; port: string; service: string; })[] | null; tls: string[] | null; };
+export type KubernetesIngressClass = { allowed: boolean; controller: string; default: boolean; name: string; };
+export type KubernetesIngressInput = { annotations?: Record<string, string> | null; class?: string; labels?: Record<string, string> | null; name?: string; rules?: ({ host?: string; path?: string; pathType?: string; port?: string; service?: string; })[] | null; tls?: ({ hosts?: string[] | null; secret?: string; })[] | null; };
 export type KubernetesLimitsInput = { defaults?: { limitCpu?: string; limitMemory?: string; maxCpu?: string; maxMemory?: string; requestCpu?: string; requestMemory?: string; }; quota?: { claims?: number; cpu?: string; limitsCpu?: string; limitsMemory?: string; memory?: string; pods?: number; services?: number; storage?: string; }; };
 export type KubernetesNamespace = { claims: ({ capacity: string; name: string; phase: string; storageClass: string; })[] | null; ingresses: ({ class: string; hosts: string[] | null; name: string; })[] | null; name: string; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; readAt: string; services: ({ name: string; ports: string[] | null; selector: Record<string, string> | null; type: string; })[] | null; workloads: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; };
 export type KubernetesNamespaceAccess = { access?: ({ principal?: string; role?: string; })[] | null; };
@@ -325,7 +328,8 @@ export type KubernetesPod = { conditions: ({ message: string; reason: string; st
 export type KubernetesProtectionPlan = { createdAt?: string; createdBy?: string; environmentId?: string; id?: string; keep: number; mode: string; name: string; namespace: string; pvcs: string[] | null; runs?: ({ consistency?: string; createdAt?: string; evidence?: string; finishedAt?: string | null; id?: string; jobId?: string; kind?: string; requestedBy?: string; snapshots?: ({ pvc?: string; ready?: boolean; restoreSize?: string; snapshot?: string; storageClass?: string; })[] | null; sourceRun?: string; status?: string; targetNamespace?: string; })[] | null; snapshotClass?: string; verified?: boolean; verify?: { command?: string[] | null; image?: string; timeoutSeconds?: number; } | null; version?: number; workloads?: string[] | null; };
 export type KubernetesRestoreRequest = { sourceRun?: string; targetNamespace?: string; };
 export type KubernetesService = { clusterIP: string; endpoints: number | null; external: string[] | null; manager: string; name: string; namespace: string; ports: string[] | null; selector: Record<string, string> | null; type: string; };
-export type KubernetesSettings = { bindings?: boolean; defaultNamespaceAdminOnly?: boolean; overcommitLimit?: number; restricted?: boolean; showSecrets?: boolean; updatedAt?: string | null; version?: number; };
+export type KubernetesServiceInput = { externalName?: string; labels?: Record<string, string> | null; name?: string; ports?: ({ name?: string; nodePort?: number; port?: number; protocol?: string; targetPort?: string; })[] | null; selector?: Record<string, string> | null; type?: string; };
+export type KubernetesSettings = { bindings?: boolean; blockLoadBalancers?: boolean; blockNodePorts?: boolean; defaultNamespaceAdminOnly?: boolean; ingressAdminOnly?: boolean; ingressClasses?: string[] | null; ingressNamespaces?: Record<string, string[] | null> | null; overcommitLimit?: number; restricted?: boolean; showSecrets?: boolean; updatedAt?: string | null; version?: number; };
 export type KubernetesSettingsResult = { problem: string; settings: KubernetesSettings; };
 export type KubernetesStorage = { claims: ({ accessModes: string[] | null; capacity: string; name: string; namespace: string; phase: string; requested: string; storageClass: string; usedBy: string[] | null; volume: string; })[] | null; readAt: string; volumes: ({ accessModes: string[] | null; capacity: string; claim: string; name: string; phase: string; reclaimPolicy: string; storageClass: string; })[] | null; volumesHidden: boolean; };
 export type KubernetesSyncResult = { applied: number; log: string[] | null; removed: number; };
@@ -1367,6 +1371,48 @@ export interface Operations {
    * `PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}` · requires any role.
    */
   changeSecret(id: string, ns: string, name: string, body: KubernetesConfigUpdate): Promise<OK>;
+  /**
+   * List ingress classes.
+   * The cluster's IngressClasses with their controller, whether each is the default, and whether the cluster settings allow people below cluster administrator to use it.
+   * `GET /api/environments/{id}/kubernetes/ingressclasses` · requires any role.
+   */
+  listIngressClasses(id: string, query?: Query): Promise<KubernetesIngressClass[]>;
+  /**
+   * Create a Service.
+   * Needs deploy in the namespace. type ClusterIP, NodePort, LoadBalancer (selector and 1-50 ports: name, port, targetPort as a number or container port name, protocol TCP, UDP or SCTP, nodePort 30000-32767) or ExternalName (externalName). The cluster may refuse load balancers and node ports below cluster administrator, and governance policies may refuse Service types (409).
+   * `POST /api/environments/{id}/kubernetes/namespaces/{ns}/services` · requires any role.
+   */
+  createService(id: string, ns: string, body: KubernetesServiceInput): Promise<KubernetesConfigCreated>;
+  /**
+   * Read a Service form.
+   * The Service in the shape the create and change forms take, and the controller managing it.
+   * `GET /api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}` · requires any role.
+   */
+  readServiceForm(id: string, ns: string, name: string, query?: Query): Promise<KubernetesForm>;
+  /**
+   * Change a Service.
+   * As creating, for an existing Service; controller-managed Services need override=true.
+   * `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}` · requires any role.
+   */
+  changeService(id: string, ns: string, name: string, body: KubernetesServiceInput): Promise<KubernetesConfigCreated>;
+  /**
+   * Create an Ingress.
+   * Needs deploy in the namespace. class, routes (host, path, pathType Prefix, Exact or ImplementationSpecific, Service and port number or name), TLS (hosts and a TLS Secret), annotations and labels. Refused (409) when the cluster keeps Ingresses to administrators, does not allow the class (or the default class) in the namespace, or makes Ingress unavailable there.
+   * `POST /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses` · requires any role.
+   */
+  createIngress(id: string, ns: string, body: KubernetesIngressInput): Promise<KubernetesConfigCreated>;
+  /**
+   * Read an Ingress form.
+   * The Ingress in the shape the create and change forms take, and the controller managing it.
+   * `GET /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}` · requires any role.
+   */
+  readIngressForm(id: string, ns: string, name: string, query?: Query): Promise<KubernetesForm>;
+  /**
+   * Change an Ingress.
+   * As creating, for an existing Ingress; controller-managed Ingresses need override=true.
+   * `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}` · requires any role.
+   */
+  changeIngress(id: string, ns: string, name: string, body: KubernetesIngressInput): Promise<KubernetesConfigCreated>;
   /**
    * List Kubernetes workloads.
    * Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.
@@ -4872,9 +4918,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
+  changeIngress: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],true],
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
+  changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
   checkAzureConnection: ["POST","/api/aci/connections/{id}/check",["id"],false],
@@ -4925,6 +4973,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createGroup: ["POST","/api/workspaces/{id}/groups",["id"],true],
   createHTTPRoute: ["POST","/api/http-routes",[],true],
   createImageBuild: ["POST","/api/builds",[],true],
+  createIngress: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses",["id","ns"],true],
   createKubernetesNamespace: ["POST","/api/environments/{id}/kubernetes/namespaces",["id"],true],
   createOnboardingKey: ["POST","/api/agent-keys",[],true],
   createOrImportStack: ["POST","/api/stacks",[],true],
@@ -4934,6 +4983,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
   createSecret: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets",["id","ns"],true],
+  createService: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/services",["id","ns"],true],
   createVolumeProtectionPlan: ["POST","/api/environments/{id}/kubernetes/protection",["id"],true],
   createWebhookToken: ["POST","/api/webhook-tokens",[],true],
   createWorkerGroup: ["POST","/api/worker-groups",[],true],
@@ -5103,6 +5153,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
   listImageBuilds: ["GET","/api/builds",[],false],
   listImports: ["GET","/api/imports",[],false],
+  listIngressClasses: ["GET","/api/environments/{id}/kubernetes/ingressclasses",["id"],false],
   listInstalledPlugins: ["GET","/api/plugins",[],false],
   listInvitations: ["GET","/api/authentication/invitations",[],false],
   listItemVersions: ["GET","/api/item-versions",[],false],
@@ -5273,6 +5324,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readImageLayers: ["GET","/api/environments/{id}/images/{image}/history",["id","image"],false],
   readImageUpdateStatus: ["GET","/api/image-updates",[],false],
   readImportPlan: ["GET","/api/imports/{id}",["id"],false],
+  readIngressForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],false],
   readInstalledPlugin: ["GET","/api/plugins/{id}",["id"],false],
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readKubernetesAccess: ["GET","/api/environments/{id}/kubernetes/access",["id"],false],
@@ -5308,6 +5360,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSecret: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],false],
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
+  readServiceForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],false],
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
   readServiceLogs: ["GET","/api/service-logs",[],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],

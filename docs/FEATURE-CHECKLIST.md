@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 242 | 82 |
+| Infrastructure | 248 | 76 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **761** | **218** |
+| **Total** | **767** | **212** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -401,6 +401,15 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0527 — Expose a Secret to a workload's containers as environment variables: every key (with a prefix) or chosen keys as named variables.
 - [x] WMI-0528 — Mount a Secret into a workload's containers as read-only files, optionally only chosen keys.
 - [x] WMI-0529 — Hide Secret values from everyone but cluster administrators unless the cluster lets users and operators read them; audit reads of values and never record Secret request bodies.
+
+**Kubernetes networking**
+
+- [x] WMI-0500 — Manage Services from forms (ClusterIP, NodePort, LoadBalancer, ExternalName; pod selector from a workload; named ports, target ports, protocols and node ports), YAML, changes and deletion.
+- [x] WMI-0501 — Manage Ingresses from forms (class, host and path routes to Service ports, TLS with a namespace TLS Secret), YAML, changes and deletion.
+- [x] WMI-0502 — Configure the ingress classes people may use, from the cluster's IngressClasses, with an Ingress without a class checked as the default class.
+- [x] WMI-0503 — Permit or refuse external load balancers (and node ports) for people below cluster administrator.
+- [x] WMI-0504 — Restrict creating and changing Ingresses to cluster administrators.
+- [x] WMI-0505 — Configure Ingress availability per namespace: as the cluster allows, not available, or only chosen classes.
 
 ### Automation
 
@@ -1228,15 +1237,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 - [ ] WMI-0372 — Git-based Kubernetes manifests.
 - [ ] WMI-0373 — Install Helm releases from configured repositories or Git sources; chart browsing, values editing and upgrades remain the detailed Helm items.
-
-**Kubernetes networking**
-
-- [ ] WMI-0500 — Manage Services.
-- [ ] WMI-0501 — Manage Ingress resources.
-- [ ] WMI-0502 — Configure allowed ingress controllers/classes.
-- [ ] WMI-0503 — Permit/block external load balancers.
-- [ ] WMI-0504 — Restrict ingress creation to administrators.
-- [ ] WMI-0505 — Configure ingress availability per namespace.
 
 **Kubernetes storage**
 

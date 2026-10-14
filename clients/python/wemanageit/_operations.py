@@ -1144,6 +1144,73 @@ class Operations:
         """
         return self.call("PATCH", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}", {"id": id, "ns": ns, "name": name}), None, body)
 
+    def list_ingress_classes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ingress classes.
+
+        The cluster's IngressClasses with their controller, whether each is the default, and whether the cluster settings allow people below cluster administrator to use it.
+
+        ``GET /api/environments/{id}/kubernetes/ingressclasses`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/ingressclasses", {"id": id}), query, None)
+
+    def create_service(self, id: str, ns: str, body: Any) -> Any:
+        """Create a Service.
+
+        Needs deploy in the namespace. type ClusterIP, NodePort, LoadBalancer (selector and 1-50 ports: name, port, targetPort as a number or container port name, protocol TCP, UDP or SCTP, nodePort 30000-32767) or ExternalName (externalName). The cluster may refuse load balancers and node ports below cluster administrator, and governance policies may refuse Service types (409).
+
+        ``POST /api/environments/{id}/kubernetes/namespaces/{ns}/services`` · requires any role.
+        Body schema: ``KubernetesServiceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/services", {"id": id, "ns": ns}), None, body)
+
+    def read_service_form(self, id: str, ns: str, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Service form.
+
+        The Service in the shape the create and change forms take, and the controller managing it.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}", {"id": id, "ns": ns, "name": name}), query, None)
+
+    def change_service(self, id: str, ns: str, name: str, body: Any) -> Any:
+        """Change a Service.
+
+        As creating, for an existing Service; controller-managed Services need override=true.
+
+        ``PUT /api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}`` · requires any role.
+        Body schema: ``KubernetesServiceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}", {"id": id, "ns": ns, "name": name}), None, body)
+
+    def create_ingress(self, id: str, ns: str, body: Any) -> Any:
+        """Create an Ingress.
+
+        Needs deploy in the namespace. class, routes (host, path, pathType Prefix, Exact or ImplementationSpecific, Service and port number or name), TLS (hosts and a TLS Secret), annotations and labels. Refused (409) when the cluster keeps Ingresses to administrators, does not allow the class (or the default class) in the namespace, or makes Ingress unavailable there.
+
+        ``POST /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses`` · requires any role.
+        Body schema: ``KubernetesIngressInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses", {"id": id, "ns": ns}), None, body)
+
+    def read_ingress_form(self, id: str, ns: str, name: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an Ingress form.
+
+        The Ingress in the shape the create and change forms take, and the controller managing it.
+
+        ``GET /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}", {"id": id, "ns": ns, "name": name}), query, None)
+
+    def change_ingress(self, id: str, ns: str, name: str, body: Any) -> Any:
+        """Change an Ingress.
+
+        As creating, for an existing Ingress; controller-managed Ingresses need override=true.
+
+        ``PUT /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}`` · requires any role.
+        Body schema: ``KubernetesIngressInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}", {"id": id, "ns": ns, "name": name}), None, body)
+
     def list_kubernetes_workloads(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Kubernetes workloads.
 

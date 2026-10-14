@@ -72,6 +72,28 @@ Secrets sit beside ConfigMaps on the **Configuration** tab, with the same namesp
 
 Lists never carry values. Clusters connected through an agent cannot list Secrets, because the agent's role leaves them out.
 
+## Networking
+
+The **Networking** tab lists Services and Ingresses. People with the user role in a namespace manage them there:
+
+- **Services** from a form: ClusterIP, NodePort, LoadBalancer or ExternalName; the pods to send traffic to (pick a workload to use its selector, or write labels); and ports with names, target ports (a number or a container port name), protocols and node ports. Several ports must be named.
+- **Ingresses** from a form: the ingress class (the cluster default, or one the rules allow), routes from a host and path (prefix, exact, or as the controller decides) to a Service port chosen from the Service's ports, and HTTPS for hosts with a TLS Secret from the namespace or the controller's own certificate.
+- Both can be changed, edited as YAML and deleted; controller-managed ones need a confirmed override.
+
+### Networking rules
+
+Cluster administrators set rules for everyone below cluster administrator, under **Networking rules**. They hold for forms, YAML and every other way objects are applied:
+
+| Rule | Effect |
+| --- | --- |
+| **Refuse external load balancers** | LoadBalancer Services are refused |
+| **Refuse node ports** | NodePort Services are refused |
+| **Keep Ingress to cluster administrators** | Nobody else creates or changes Ingresses |
+| **Allowed ingress classes** | Only these classes may be used; none chosen allows every class |
+| **Ingress by namespace** | Per namespace: as the cluster allows, not available, or only chosen classes |
+
+An Ingress without a class is checked as the cluster's default class. Class rules apply to cluster administrators too, so a namespace without Ingress has none.
+
 ## Namespaces
 
 The **Namespaces** tab lists the namespaces you may read with their quota and its use, container defaults and who may use them. Cluster administrators also:
@@ -158,6 +180,8 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 | `GET`/`DELETE …/namespaces/{ns}/objects/{kind}/{name}` | Any namespaced object as YAML; delete it |
 | `POST …/namespaces/{ns}/configmaps`, `GET`/`PATCH …/configmaps/{name}` | ConfigMaps from a form; values and users; change keys |
 | `POST …/namespaces/{ns}/secrets`, `GET`/`PATCH …/secrets/{name}` | Typed Secrets from a form; keys (values when allowed) and users; change keys without reading |
+| `POST …/namespaces/{ns}/services`, `GET`/`PUT …/services/{name}` | Services from a form |
+| `POST …/namespaces/{ns}/ingresses`, `GET`/`PUT …/ingresses/{name}`, `GET …/kubernetes/ingressclasses` | Ingresses from a form; the cluster's ingress classes |
 | `POST …/namespaces/{ns}/workloads/{kind}/{name}/attach` | Use a ConfigMap or Secret in a workload |
 | `GET`/`POST …/kubernetes/namespaces`, `DELETE …/namespaces/{ns}?confirm={ns}` | Namespaces with quotas, defaults, access and capacity; create; delete |
 | `PUT …/namespaces/{ns}/limits`, `PUT …/namespaces/{ns}/access` | A namespace's quota and defaults; who may use it |

@@ -16,6 +16,7 @@ import { Protection } from "./Protection";
 import { AccessTab, type AccessView } from "./Access";
 import { NamespacesTab } from "./Namespaces";
 import { ConfigSection } from "./Config";
+import { NetworkingTab } from "./Networking";
 import type { Me } from "./Access";
 import "./kubernetes.css";
 import {
@@ -437,9 +438,13 @@ export default function Kubernetes({
           <>
             {scopeBar}
             <NetworkingTab
-              base={base}
+              cluster={current.id}
               namespace={namespace}
+              namespaces={overview.namespaces}
+              me={me}
+              settings={access.data?.settings}
               generation={generation}
+              onSettings={() => setGeneration((g) => g + 1)}
             />
           </>
         )}
@@ -631,54 +636,6 @@ function NamespacePods({
     );
   if (!ns.data) return <p className="panel-note">Reading pods…</p>;
   return <PodTable pods={ns.data.pods} onOpen={onOpen} />;
-}
-
-function NetworkingTab({
-  base,
-  namespace,
-  generation,
-}: {
-  base: string;
-  namespace: string;
-  generation: number;
-}) {
-  const services = useKube<ServiceRow[]>(
-    withNamespace(`${base}/services`, namespace),
-    [generation],
-  );
-  const ingresses = useKube<IngressRow[]>(
-    withNamespace(`${base}/ingresses`, namespace),
-    [generation],
-  );
-  const all = namespace === "";
-  return (
-    <>
-      <Section
-        title="Services"
-        count={services.data?.length ?? null}
-        at={services.at}
-        empty="No Services."
-      >
-        <Loading error={services.error} ready={!!services.data} what="Services">
-          <ServiceTable rows={services.data ?? []} all={all} />
-        </Loading>
-      </Section>
-      <Section
-        title="Ingresses"
-        count={ingresses.data?.length ?? null}
-        at={ingresses.at}
-        empty="No Ingresses."
-      >
-        <Loading
-          error={ingresses.error}
-          ready={!!ingresses.data}
-          what="Ingresses"
-        >
-          <IngressTable rows={ingresses.data ?? []} all={all} />
-        </Loading>
-      </Section>
-    </>
-  );
 }
 
 function ConfigTab({

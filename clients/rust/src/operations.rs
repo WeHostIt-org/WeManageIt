@@ -1195,6 +1195,77 @@ impl Client {
         self.call("PATCH", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List ingress classes.
+    ///
+    /// The cluster's IngressClasses with their controller, whether each is the default, and whether the cluster settings allow people below cluster administrator to use it.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/ingressclasses` · requires any role.
+    pub async fn list_ingress_classes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/ingressclasses", &[("id", id)]), query, None).await
+    }
+
+    /// Create a Service.
+    ///
+    /// Needs deploy in the namespace. type ClusterIP, NodePort, LoadBalancer (selector and 1-50 ports: name, port, targetPort as a number or container port name, protocol TCP, UDP or SCTP, nodePort 30000-32767) or ExternalName (externalName). The cluster may refuse load balancers and node ports below cluster administrator, and governance policies may refuse Service types (409).
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/services` · requires any role.
+    ///
+    /// Body schema: `KubernetesServiceInput` in the OpenAPI contract.
+    pub async fn create_service<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/services", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Service form.
+    ///
+    /// The Service in the shape the create and change forms take, and the controller managing it.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}` · requires any role.
+    pub async fn read_service_form(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// Change a Service.
+    ///
+    /// As creating, for an existing Service; controller-managed Services need override=true.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}` · requires any role.
+    ///
+    /// Body schema: `KubernetesServiceInput` in the OpenAPI contract.
+    pub async fn change_service<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Create an Ingress.
+    ///
+    /// Needs deploy in the namespace. class, routes (host, path, pathType Prefix, Exact or ImplementationSpecific, Service and port number or name), TLS (hosts and a TLS Secret), annotations and labels. Refused (409) when the cluster keeps Ingresses to administrators, does not allow the class (or the default class) in the namespace, or makes Ingress unavailable there.
+    ///
+    /// `POST /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses` · requires any role.
+    ///
+    /// Body schema: `KubernetesIngressInput` in the OpenAPI contract.
+    pub async fn create_ingress<B: Serialize + ?Sized>(&self, id: &str, ns: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses", &[("id", id), ("ns", ns)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an Ingress form.
+    ///
+    /// The Ingress in the shape the create and change forms take, and the controller managing it.
+    ///
+    /// `GET /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}` · requires any role.
+    pub async fn read_ingress_form(&self, id: &str, ns: &str, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}", &[("id", id), ("ns", ns), ("name", name)]), query, None).await
+    }
+
+    /// Change an Ingress.
+    ///
+    /// As creating, for an existing Ingress; controller-managed Ingresses need override=true.
+    ///
+    /// `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}` · requires any role.
+    ///
+    /// Body schema: `KubernetesIngressInput` in the OpenAPI contract.
+    pub async fn change_ingress<B: Serialize + ?Sized>(&self, id: &str, ns: &str, name: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}", &[("id", id), ("ns", ns), ("name", name)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Kubernetes workloads.
     ///
     /// Deployments, StatefulSets, DaemonSets, Jobs (except those a CronJob started) and CronJobs across every namespace, or one with namespace. Each has a state (healthy, progressing, failing or idle) counted in health, and the application or stack it belongs to (app.kubernetes.io part-of, instance or name) grouped in apps with its worst state. Kinds the connection cannot list are named in missing.
