@@ -61,5 +61,8 @@ func (m *Module) clusterRules(ctx context.Context, env string, a Access, objects
 	if err := m.networkRules(ctx, env, a, objects); err != nil {
 		return err
 	}
-	return m.storageRules(ctx, env, a, objects)
+	if err := m.storageRules(ctx, env, a, objects); err != nil {
+		return err
+	}
+	return m.admissionRules(ctx, env, a, objects)
 }

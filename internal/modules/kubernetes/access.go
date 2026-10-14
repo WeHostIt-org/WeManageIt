@@ -92,6 +92,15 @@ type ClusterSettings struct {
 	// from people below cluster administrator.
 	BlockLoadBalancers bool `json:"blockLoadBalancers"`
 	BlockNodePorts     bool `json:"blockNodePorts"`
+	// PodSecurity is the Pod Security level enforced in namespaces
+	// WeManageIt creates; empty sets none.
+	PodSecurity string `json:"podSecurity"`
+	// Admission rules WeManageIt applies to its own writes: CPU and memory
+	// limits on every container, no floating image tags, and images only
+	// from Registries when it lists any.
+	RequireLimits bool     `json:"requireLimits"`
+	BlockLatest   bool     `json:"blockLatest"`
+	Registries    []string `json:"registries"`
 	// StorageClasses are the rules for each storage class, by name.
 	StorageClasses map[string]StorageRule `json:"storageClasses"`
 	Version        int                    `json:"version"`
@@ -558,5 +567,8 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 // validateSettings checks fields later features add; access fields are
 // plain switches.
 func validateSettings(s *ClusterSettings) error {
+	if err := validateAdmission(s); err != nil {
+		return err
+	}
 	return validateGovernance(s)
 }

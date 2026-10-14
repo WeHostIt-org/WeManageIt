@@ -2629,6 +2629,149 @@
     "Status": 200
   },
   {
+    "Name": "readPodSecurityLevels",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/podsecurity",
+    "Title": "Read Pod Security levels",
+    "Note": "For each namespace you can read: its enforce, audit and warn levels (privileged, baseline, restricted or none), its running pods, how many of them the baseline and restricted levels would refuse, and why (up to 50 pods). default is the level namespaces WeManageIt creates get.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesPodSecurity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setPodSecurityLevels",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity",
+    "Title": "Set Pod Security levels",
+    "Note": "Needs manage in the namespace. Sets the pod-security.kubernetes.io labels (with -version latest); an empty level removes the label. Kubernetes keeps running pods; new ones must meet the enforce level.",
+    "Access": "user",
+    "Input": "KubernetesPodSecurityInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "ns"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readGatekeeperSState",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/gatekeeper",
+    "Title": "Read Gatekeeper's state",
+    "Note": "Whether Gatekeeper's ConstraintTemplate API is served, its controller and audit deployments, the running and offered version, and whether WeManageIt installed it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGatekeeper",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "installOrUpgradeGatekeeper",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/gatekeeper",
+    "Title": "Install or upgrade Gatekeeper",
+    "Note": "Cluster administrators. Downloads the pinned Gatekeeper release manifest, refuses it unless its SHA-256 matches, and applies it with server-side apply, labelled as WeManageIt's. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGatekeeper",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeGatekeeper",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/gatekeeper",
+    "Title": "Remove Gatekeeper",
+    "Note": "Cluster administrators. Deletes the objects WeManageIt installed, which removes every constraint. 409 while policies use the gatekeeper engine, or when WeManageIt did not install it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesGatekeeper",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdmissionPolicies",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/kubernetes/policies",
+    "Title": "List admission policies",
+    "Note": "Policy definitions with their state in the cluster (pending, applied, waiting, error, disabled), message, Gatekeeper violations and last application; the rule catalog; which engines the cluster offers; when policies were last reconciled.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesPolicies",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createAdmissionPolicy",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/policies",
+    "Title": "Create an admission policy",
+    "Note": "Cluster administrators. template is require-limits, allowed-registries (params.registries), no-latest, no-privileged, required-labels (params.labels) or custom (custom: YAML of ValidatingAdmissionPolicies and bindings, or Gatekeeper ConstraintTemplates and constraints). engine vap or gatekeeper (409 when the cluster lacks it); action deny, warn or audit; namespaces limits it (otherwise all but kube-system). dryRun returns {yaml} with the objects instead. Applied at once and kept in step by the background loop.",
+    "Access": "user",
+    "Input": "KubernetesPolicyInput",
+    "Output": "KubernetesPolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeAdmissionPolicy",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/kubernetes/policies/{policy}",
+    "Title": "Change an admission policy",
+    "Note": "As creating; the name stays. enabled false removes it from the cluster and keeps the definition.",
+    "Access": "user",
+    "Input": "KubernetesPolicyInput",
+    "Output": "KubernetesPolicy",
+    "Params": [
+      "id",
+      "policy"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteAdmissionPolicy",
+    "Method": "DELETE",
+    "Path": "/api/environments/{id}/kubernetes/policies/{policy}",
+    "Title": "Delete an admission policy",
+    "Note": "Cluster administrators. Removes it from WeManageIt and the cluster.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "policy"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reconcileAdmissionPoliciesNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/kubernetes/policies/reconcile",
+    "Title": "Reconcile admission policies now",
+    "Note": "Cluster administrators. Applies every enabled policy, restores objects changed in the cluster (reported in the policy's message and audited as kubernetes.policy.restore), removes ones no policy wants and reads Gatekeeper violations. The background loop does the same at the check interval.",
+    "Access": "user",
+    "Input": "",
+    "Output": "KubernetesPolicies",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readPodContainerSLogs",
     "Method": "GET",
     "Path": "/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",

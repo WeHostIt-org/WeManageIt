@@ -310,6 +310,40 @@ so the cluster enforces the same roles and namespaces. When the default namespac
 
 **Preview** on the Access tab lists the bindings and the stale ones a sync would remove; **Apply to the cluster** applies them with server-side apply (field manager `wemanageit`), labelled `app.kubernetes.io/managed-by: wemanageit`. The connection needs permission to manage ClusterRoles and bindings, and clusters connected through an agent are read-only.
 
+## Policies
+
+The **Policies** tab covers what the cluster lets run: Pod Security levels, the admission rules WeManageIt applies to its own writes, admission policies the cluster enforces for every client, and Gatekeeper.
+
+### Pod Security
+
+Kubernetes' [Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/) come in three levels: **privileged** (anything), **baseline** (no privileged containers, host namespaces, host paths or ports, or extra capabilities) and **restricted** (baseline, plus non-root users, no privilege escalation, all capabilities dropped and the RuntimeDefault seccomp profile). A namespace's `pod-security.kubernetes.io` labels set the level the cluster **enforces**, **warns** about and **records**.
+
+The table lists each namespace's levels and how many of its running pods the baseline and restricted levels would refuse; **Set levels** (cluster administrators) shows which pods break a level, and why, before it is enforced. Running pods keep running; their replacements must meet the level. WeManageIt refuses workloads that break their namespace's enforced level when they are applied, with the reason, where the cluster itself would only warn and refuse their pods later.
+
+### Admission rules
+
+Cluster administrators can make WeManageIt refuse, in everything it applies (forms, manifests, Helm, GitOps and the kubectl proxy and shell):
+
+- containers without CPU and memory **limits**;
+- images that are not **pinned**: no tag, or the latest tag (digests are always accepted);
+- images from registries other than the **allowed registries** (`registry.example.com`, `ghcr.io/team`; images without a registry are Docker Hub, `docker.io`).
+
+The rules also set the **Pod Security level for new namespaces** made from WeManageIt. They only cover what goes through WeManageIt; to hold every client of the cluster to them, add an admission policy.
+
+### Admission policies
+
+Admission policies are kept in the cluster by WeManageIt and enforced by the cluster itself. Each policy is a rule from the catalog (containers set limits, images from allowed registries, images pinned, no privileged containers, workloads carry labels) or custom YAML, with:
+
+- an **engine**: **Kubernetes admission** (ValidatingAdmissionPolicy and binding, Kubernetes 1.30 and later, named `wemanageit-<policy>`) or **Gatekeeper** (a ConstraintTemplate per rule, `wmi<rule>`, and a constraint per policy);
+- what happens **on breach**: refuse the request, allow it with a warning, or allow it and record the breach;
+- the **namespaces** it covers (otherwise all but kube-system).
+
+**Preview YAML** shows the objects before they are applied. Policies are applied when saved and **reconciled** by the background loop at the check interval, or with **Reconcile now**: objects changed in the cluster are restored (the policy says so and the audit trail records `kubernetes.policy.restore`), policies switched off or deleted are removed, and Gatekeeper's count of running objects that break each constraint is read. A Gatekeeper policy waits until Gatekeeper has created its constraint kind, then is applied on the next check.
+
+### Gatekeeper
+
+Cluster administrators can install [OPA Gatekeeper](https://open-policy-agent.github.io/gatekeeper/) `v3.22.2`: Core downloads its release manifest, refuses it unless its SHA-256 matches the published release, and applies it labelled as WeManageIt's. The panel shows its controller and audit deployments and version, and offers an upgrade when WeManageIt pins a newer release. **Remove** deletes what WeManageIt installed, which removes every constraint; it is refused while policies use Gatekeeper.
+
 ## kubectl
 
 The **kubectl** tab runs kubectl commands in the browser, and gives a kubeconfig for kubectl on your own computer. Both go through Core's Kubernetes API proxy, which sends each request to the cluster **as you**: it impersonates the user `wemanageit:<username>` with groups for your roles (see [Roles in the cluster](#roles-in-the-cluster)), so the cluster's own authorization enforces your role and namespaces. Any `Authorization` and `Impersonate-*` headers a client sends are dropped. Because of that, kubectl needs **role bindings** switched on in Access; clusters connected through an agent have no kubectl.
@@ -340,6 +374,9 @@ Commands are limited to the ones that make sense without a terminal or files: ge
 | `GET …/kubernetes/namespaces/{ns}/workloads/{kind}/{name}` | A workload with its pods, events and, for a CronJob, its recent Jobs |
 | `GET …/kubernetes/namespaces/{ns}/pods/{pod}` and `…/logs` | A pod and a container's logs |
 | `POST …/pods/{pod}/exec`, `GET …/kubernetes/exec/{ticket}` | Ask for a console ticket; connect the console (WebSocket) |
+| `GET …/kubernetes/podsecurity`, `PUT …/namespaces/{ns}/podsecurity` | Pod Security levels and what they would refuse; set them |
+| `GET`/`POST …/kubernetes/policies`, `PUT`/`DELETE …/policies/{policy}`, `POST …/policies/reconcile` | Admission policies |
+| `GET`/`POST`/`DELETE …/kubernetes/gatekeeper` | Gatekeeper's state; install or upgrade; remove |
 | `* …/kubernetes/proxy/{path}` | The Kubernetes API as you, for kubectl with an API key |
 | `POST …/kubernetes/kubectl` | Run a kubectl command in the browser |
 | `GET …/kubernetes/applications`, `POST …/namespaces/{ns}/applications` | Applications; create one from the form (`dryRun` previews) |

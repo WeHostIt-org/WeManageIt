@@ -1734,6 +1734,99 @@ class Operations:
         """
         return self.call("POST", self._path("/api/environments/{id}/kubernetes/kubectl", {"id": id}), None, body)
 
+    def read_pod_security_levels(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Pod Security levels.
+
+        For each namespace you can read: its enforce, audit and warn levels (privileged, baseline, restricted or none), its running pods, how many of them the baseline and restricted levels would refuse, and why (up to 50 pods). default is the level namespaces WeManageIt creates get.
+
+        ``GET /api/environments/{id}/kubernetes/podsecurity`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/podsecurity", {"id": id}), query, None)
+
+    def set_pod_security_levels(self, id: str, ns: str, body: Any) -> Any:
+        """Set Pod Security levels.
+
+        Needs manage in the namespace. Sets the pod-security.kubernetes.io labels (with -version latest); an empty level removes the label. Kubernetes keeps running pods; new ones must meet the enforce level.
+
+        ``PUT /api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity`` · requires any role.
+        Body schema: ``KubernetesPodSecurityInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity", {"id": id, "ns": ns}), None, body)
+
+    def read_gatekeeper_s_state(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Gatekeeper's state.
+
+        Whether Gatekeeper's ConstraintTemplate API is served, its controller and audit deployments, the running and offered version, and whether WeManageIt installed it.
+
+        ``GET /api/environments/{id}/kubernetes/gatekeeper`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/gatekeeper", {"id": id}), query, None)
+
+    def install_or_upgrade_gatekeeper(self, id: str) -> Any:
+        """Install or upgrade Gatekeeper.
+
+        Cluster administrators. Downloads the pinned Gatekeeper release manifest, refuses it unless its SHA-256 matches, and applies it with server-side apply, labelled as WeManageIt's. Audited.
+
+        ``POST /api/environments/{id}/kubernetes/gatekeeper`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/gatekeeper", {"id": id}), None, None)
+
+    def remove_gatekeeper(self, id: str) -> Any:
+        """Remove Gatekeeper.
+
+        Cluster administrators. Deletes the objects WeManageIt installed, which removes every constraint. 409 while policies use the gatekeeper engine, or when WeManageIt did not install it.
+
+        ``DELETE /api/environments/{id}/kubernetes/gatekeeper`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/gatekeeper", {"id": id}), None, None)
+
+    def list_admission_policies(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List admission policies.
+
+        Policy definitions with their state in the cluster (pending, applied, waiting, error, disabled), message, Gatekeeper violations and last application; the rule catalog; which engines the cluster offers; when policies were last reconciled.
+
+        ``GET /api/environments/{id}/kubernetes/policies`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/policies", {"id": id}), query, None)
+
+    def create_admission_policy(self, id: str, body: Any) -> Any:
+        """Create an admission policy.
+
+        Cluster administrators. template is require-limits, allowed-registries (params.registries), no-latest, no-privileged, required-labels (params.labels) or custom (custom: YAML of ValidatingAdmissionPolicies and bindings, or Gatekeeper ConstraintTemplates and constraints). engine vap or gatekeeper (409 when the cluster lacks it); action deny, warn or audit; namespaces limits it (otherwise all but kube-system). dryRun returns {yaml} with the objects instead. Applied at once and kept in step by the background loop.
+
+        ``POST /api/environments/{id}/kubernetes/policies`` · requires any role.
+        Body schema: ``KubernetesPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/policies", {"id": id}), None, body)
+
+    def change_admission_policy(self, id: str, policy: str, body: Any) -> Any:
+        """Change an admission policy.
+
+        As creating; the name stays. enabled false removes it from the cluster and keeps the definition.
+
+        ``PUT /api/environments/{id}/kubernetes/policies/{policy}`` · requires any role.
+        Body schema: ``KubernetesPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/policies/{policy}", {"id": id, "policy": policy}), None, body)
+
+    def delete_admission_policy(self, id: str, policy: str) -> Any:
+        """Delete an admission policy.
+
+        Cluster administrators. Removes it from WeManageIt and the cluster.
+
+        ``DELETE /api/environments/{id}/kubernetes/policies/{policy}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/policies/{policy}", {"id": id, "policy": policy}), None, None)
+
+    def reconcile_admission_policies_now(self, id: str) -> Any:
+        """Reconcile admission policies now.
+
+        Cluster administrators. Applies every enabled policy, restores objects changed in the cluster (reported in the policy's message and audited as kubernetes.policy.restore), removes ones no policy wants and reads Gatekeeper violations. The background loop does the same at the check interval.
+
+        ``POST /api/environments/{id}/kubernetes/policies/reconcile`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/policies/reconcile", {"id": id}), None, None)
+
     def read_pod_container_s_logs(self, id: str, ns: str, pod: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a pod container's logs.
 

@@ -11,14 +11,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 290 | 34 |
+| Infrastructure | 294 | 30 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 102 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **809** | **170** |
+| **Total** | **813** | **166** |
 
 Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -473,6 +473,13 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 - [x] WMI-0535 — A kubectl tab runs kubectl commands in the browser (with input for -f -), and an authenticated Kubernetes API proxy serves kubectl on people's own computers with a WeManageIt API key and a ready-made kubeconfig; both reach the cluster as the person.
 - [x] WMI-0537 — WeManageIt permissions enforced by the cluster's own authorization: proxied and shell requests impersonate the person with groups bound to WeManageIt's ClusterRoles per cluster and namespace, callers' own credentials and impersonation are dropped, and whole-object writes also pass the cluster's rules and governance policies, with writes audited.
+
+**Kubernetes admission/security policies**
+
+- [x] WMI-0592 — Pod Security Standards: enforce, warn and record levels per namespace, a level for namespaces WeManageIt creates, and which running pods the baseline and restricted levels would refuse and why.
+- [x] WMI-0593 — Admission controls on everything WeManageIt applies (forms, manifests, Helm, GitOps, kubectl): the namespace's enforced Pod Security level, required CPU and memory limits, pinned images and allowed registries, with the reason when refused.
+- [x] WMI-0594 — Install, upgrade and remove OPA Gatekeeper from its pinned release manifest, verified against its checksum, with its controller and audit state.
+- [x] WMI-0595 — Admission policy definitions from a rule catalog or custom YAML, enforced by the cluster as ValidatingAdmissionPolicies or Gatekeeper constraints (refuse, warn or record, per namespace), reconciled in the background: restored when changed in the cluster, removed when switched off or deleted, with Gatekeeper violation counts.
 
 ### Automation
 
@@ -1265,13 +1272,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-0451 — Extend Kubernetes management operations across managed-cloud and on-prem environments; basic connections and read-only overview already exist.
 - [ ] WMI-0452 — Add EKS/AKS/GKE-specific authentication and lifecycle support beyond current generic token/client-certificate connections; retain real-provider acceptance in CONN-LIVE.
 - [ ] WMI-0454 — Provision Talos Kubernetes via Sidero Omni integration.
-
-**Kubernetes admission/security policies**
-
-- [ ] WMI-0592 — Pod Security Standards.
-- [ ] WMI-0593 — Admission controls.
-- [ ] WMI-0594 — Deploy and manage OPA Gatekeeper for policy enforcement.
-- [ ] WMI-0595 — Manage admission policy definitions and their reconciliation.
 
 **Code-based deployment enforcement**
 

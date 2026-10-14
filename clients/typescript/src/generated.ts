@@ -301,7 +301,7 @@ export type KubeContext = { auth: string; cluster: string; current: boolean; nam
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
 export type KubernetesAPIObject = Record<string, unknown>;
-export type KubernetesAccess = { entries: ({ createdAt: string; createdBy: string; expiresAt: string | null; id: string; name: string; namespaces: string[] | null; principal: string; role: string; })[] | null; me: { admin: boolean; cluster: string[] | null; grants: ({ namespaces: string[] | null; role: string; source: string; })[] | null; namespaces: Record<string, string[] | null> | null; role: string; }; roles: ({ name: string; verbs: string[] | null; })[] | null; settings: { bindings: boolean; blockLoadBalancers: boolean; blockNodePorts: boolean; defaultNamespaceAdminOnly: boolean; ingressAdminOnly: boolean; ingressClasses: string[] | null; ingressNamespaces: Record<string, string[] | null> | null; overcommitLimit: number; restricted: boolean; showSecrets: boolean; storageClasses: Record<string, { accessModes: string[] | null; capacity: string; disabled: boolean; maxSize: string; }> | null; updatedAt: string | null; version: number; }; };
+export type KubernetesAccess = { entries: ({ createdAt: string; createdBy: string; expiresAt: string | null; id: string; name: string; namespaces: string[] | null; principal: string; role: string; })[] | null; me: { admin: boolean; cluster: string[] | null; grants: ({ namespaces: string[] | null; role: string; source: string; })[] | null; namespaces: Record<string, string[] | null> | null; role: string; }; roles: ({ name: string; verbs: string[] | null; })[] | null; settings: { bindings: boolean; blockLatest: boolean; blockLoadBalancers: boolean; blockNodePorts: boolean; defaultNamespaceAdminOnly: boolean; ingressAdminOnly: boolean; ingressClasses: string[] | null; ingressNamespaces: Record<string, string[] | null> | null; overcommitLimit: number; podSecurity: string; registries: string[] | null; requireLimits: boolean; restricted: boolean; showSecrets: boolean; storageClasses: Record<string, { accessModes: string[] | null; capacity: string; disabled: boolean; maxSize: string; }> | null; updatedAt: string | null; version: number; }; };
 export type KubernetesAccessEntry = { expiresAt?: string | null; namespaces?: string[] | null; principal: string; role: string; };
 export type KubernetesAccessResult = { id: string; ok: boolean; problem: string; };
 export type KubernetesAppDetail = { created: string; desired: number; detail: { events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; jobs: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; stack: string; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; workload: { active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; stack: string; state: string; succeeded: number; suspended: boolean; updated: number; }; }; editable: boolean; hooks: ({ action: string; anyImage: boolean; createdAt: string; createdBy: string; id: string; lastResult: string; lastUsedAt: string | null; path: string; })[] | null; images: string[] | null; kind: string; manager: string; name: string; namespace: string; objects: ({ kind: string; name: string; })[] | null; ready: number; services: string[] | null; spec: { args: string[] | null; command: string[] | null; env: ({ from: string; key: string; name: string; source: string; value: string; })[] | null; envFrom: ({ from: string; prefix: string; source: string; })[] | null; expose: string; health: { path: string; port: number; } | null; image: string; ingress: { class: string; host: string; path: string; tls: boolean; tlsSecret: string; } | null; kind: string; labels: Record<string, string> | null; name: string; ports: ({ name: string; port: number; protocol: string; })[] | null; pullSecret: string; replicas: number; resources: { limitCpu: string; limitMemory: string; requestCpu: string; requestMemory: string; }; stack: string; volumes: ({ accessMode: string; keys: string[] | null; mountPath: string; name: string; readOnly: boolean; size: string; source: string; storageClass: string; type: string; })[] | null; } | null; stack: string; state: string; status: string; urls: string[] | null; };
@@ -327,6 +327,7 @@ export type KubernetesDrift = { checked: string; cluster: ({ kind: string; name:
 export type KubernetesExecInput = { cols?: number; container?: string; rows?: number; shell?: string; };
 export type KubernetesExecTicket = { expires: string; id: string; path: string; };
 export type KubernetesForm = { ingress: { annotations: Record<string, string> | null; class: string; labels: Record<string, string> | null; name: string; rules: ({ host: string; path: string; pathType: string; port: string; service: string; })[] | null; tls: ({ hosts: string[] | null; secret: string; })[] | null; }; manager: string; service: { externalName: string; labels: Record<string, string> | null; name: string; ports: ({ name: string; nodePort: number; port: number; protocol: string; targetPort: string; })[] | null; selector: Record<string, string> | null; type: string; }; };
+export type KubernetesGatekeeper = { audit: string; available: string; controller: string; installed: boolean; installedAt: string | null; installedBy: string; managed: boolean; problem: string; ready: boolean; templates: number; version: string; };
 export type KubernetesGitOps = { deployments: ({ auto: boolean; commit: string; heal: boolean; hookPath: string; id: string; lastCheck: string | null; lastCommit: string; lastLog: string; lastResult: string; name: string; namespace: string; objects: ({ apiVersion: string; kind: string; name: string; namespace: string; })[] | null; owner: string; path: string; prune: boolean; repository: string; })[] | null; releases: ({ namespace: string; release: string; source: { chart: string; deployedCommit: string; deployedVersion: string; enforce: boolean; follow: boolean; git: { commit: string; path: string; repository: string; } | null; hookPath: string; id: string; lastCheck: string | null; lastResult: string; owner: string; repository: string; version: string; }; })[] | null; };
 export type KubernetesGitSyncInput = { auto?: boolean; commit?: string; heal?: boolean; name: string; namespace: string; path?: string; prune?: boolean; repository: string; };
 export type KubernetesGitSyncRemoved = { removed: ({ apiVersion: string; kind: string; name: string; namespace: string; })[]; };
@@ -352,6 +353,11 @@ export type KubernetesNamespaces = { capacity: { cpu: number; limit: number; mem
 export type KubernetesObject = { hidden: boolean; manager: string; object: Record<string, unknown> | null; yaml: string; };
 export type KubernetesOverview = { namespaces: string[] | null; nodes: ({ architecture: string; cpus: number; kubeletVersion: string; memory: number; name: string; osImage: string; ready: boolean; roles: string[] | null; runtime: string; })[] | null; platform: string; podTotal: number; pods: Record<string, number> | null; snapshotAt: string | null; truncated: boolean; version: string; };
 export type KubernetesPod = { conditions: ({ message: string; reason: string; status: string; type: string; })[] | null; console: boolean; containers: ({ image: string; imageId: string; init: boolean; lastExitCode: number | null; lastReason: string; lastState: string; limits: Record<string, string> | null; name: string; ready: boolean; reason: string; requests: Record<string, string> | null; restartCount: number; state: string; })[] | null; created: string; events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; ip: string; name: string; namespace: string; node: string; owner: string; phase: string; qos: string; ready: string; reason: string; restarts: number; };
+export type KubernetesPodSecurity = { default: string; namespaces: ({ audit: string; baseline: number; enforce: string; findings: ({ issues: string[] | null; level: string; pod: string; })[] | null; manage: boolean; name: string; pods: number; restricted: number; warn: string; })[] | null; };
+export type KubernetesPodSecurityInput = { audit?: string; enforce?: string; warn?: string; };
+export type KubernetesPolicies = { checkedAt: string | null; engines: Record<string, { available: boolean; reason: string; }> | null; manage: boolean; policies: ({ action: string; appliedAt: string | null; createdAt: string; createdBy: string; custom: string; enabled: boolean; engine: string; id: string; message: string; name: string; namespaces: string[] | null; params: Record<string, string[] | null> | null; state: string; template: string; violations: number | null; })[] | null; templates: ({ description: string; id: string; name: string; params: ({ help: string; label: string; name: string; })[] | null; })[] | null; };
+export type KubernetesPolicy = { action: string; appliedAt: string | null; createdAt: string; createdBy: string; custom: string; enabled: boolean; engine: string; id: string; message: string; name: string; namespaces: string[] | null; params: Record<string, string[] | null> | null; state: string; template: string; violations: number | null; };
+export type KubernetesPolicyInput = { action?: string; custom?: string; dryRun?: boolean; enabled?: boolean | null; engine: string; name: string; namespaces?: string[] | null; params?: Record<string, string[] | null> | null; template: string; };
 export type KubernetesPrometheusInput = { ca?: string; token?: string; url?: string; };
 export type KubernetesProtectionPlan = { createdAt?: string; createdBy?: string; environmentId?: string; id?: string; keep: number; mode: string; name: string; namespace: string; pvcs: string[] | null; runs?: ({ consistency?: string; createdAt?: string; evidence?: string; finishedAt?: string | null; id?: string; jobId?: string; kind?: string; requestedBy?: string; snapshots?: ({ pvc?: string; ready?: boolean; restoreSize?: string; snapshot?: string; storageClass?: string; })[] | null; sourceRun?: string; status?: string; targetNamespace?: string; })[] | null; snapshotClass?: string; verified?: boolean; verify?: { command?: string[] | null; image?: string; timeoutSeconds?: number; } | null; version?: number; workloads?: string[] | null; };
 export type KubernetesReleaseHook = { path: string; secret: string; };
@@ -362,7 +368,7 @@ export type KubernetesRestoreRequest = { sourceRun?: string; targetNamespace?: s
 export type KubernetesScale = { replicas?: number; };
 export type KubernetesService = { clusterIP: string; endpoints: number | null; external: string[] | null; manager: string; name: string; namespace: string; ports: string[] | null; selector: Record<string, string> | null; type: string; };
 export type KubernetesServiceInput = { externalName?: string; labels?: Record<string, string> | null; name?: string; ports?: ({ name?: string; nodePort?: number; port?: number; protocol?: string; targetPort?: string; })[] | null; selector?: Record<string, string> | null; type?: string; };
-export type KubernetesSettings = { bindings?: boolean; blockLoadBalancers?: boolean; blockNodePorts?: boolean; defaultNamespaceAdminOnly?: boolean; ingressAdminOnly?: boolean; ingressClasses?: string[] | null; ingressNamespaces?: Record<string, string[] | null> | null; overcommitLimit?: number; restricted?: boolean; showSecrets?: boolean; storageClasses?: Record<string, { accessModes?: string[] | null; capacity?: string; disabled?: boolean; maxSize?: string; }> | null; updatedAt?: string | null; version?: number; };
+export type KubernetesSettings = { bindings?: boolean; blockLatest?: boolean; blockLoadBalancers?: boolean; blockNodePorts?: boolean; defaultNamespaceAdminOnly?: boolean; ingressAdminOnly?: boolean; ingressClasses?: string[] | null; ingressNamespaces?: Record<string, string[] | null> | null; overcommitLimit?: number; podSecurity?: string; registries?: string[] | null; requireLimits?: boolean; restricted?: boolean; showSecrets?: boolean; storageClasses?: Record<string, { accessModes?: string[] | null; capacity?: string; disabled?: boolean; maxSize?: string; }> | null; updatedAt?: string | null; version?: number; };
 export type KubernetesSettingsResult = { problem: string; settings: KubernetesSettings; };
 export type KubernetesSourceUpdate = { enforce?: boolean; follow?: boolean; };
 export type KubernetesStorage = { claims: ({ accessModes: string[] | null; capacity: string; name: string; namespace: string; phase: string; requested: string; storageClass: string; usedBy: string[] | null; volume: string; })[] | null; readAt: string; volumes: ({ accessModes: string[] | null; capacity: string; claim: string; name: string; phase: string; reclaimPolicy: string; storageClass: string; })[] | null; volumesHidden: boolean; };
@@ -1786,6 +1792,66 @@ export interface Operations {
    * `POST /api/environments/{id}/kubernetes/kubectl` · requires any role.
    */
   runKubectlCommand(id: string, body: KubernetesKubectlInput): Promise<KubernetesKubectlResult>;
+  /**
+   * Read Pod Security levels.
+   * For each namespace you can read: its enforce, audit and warn levels (privileged, baseline, restricted or none), its running pods, how many of them the baseline and restricted levels would refuse, and why (up to 50 pods). default is the level namespaces WeManageIt creates get.
+   * `GET /api/environments/{id}/kubernetes/podsecurity` · requires any role.
+   */
+  readPodSecurityLevels(id: string, query?: Query): Promise<KubernetesPodSecurity>;
+  /**
+   * Set Pod Security levels.
+   * Needs manage in the namespace. Sets the pod-security.kubernetes.io labels (with -version latest); an empty level removes the label. Kubernetes keeps running pods; new ones must meet the enforce level.
+   * `PUT /api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity` · requires any role.
+   */
+  setPodSecurityLevels(id: string, ns: string, body: KubernetesPodSecurityInput): Promise<OK>;
+  /**
+   * Read Gatekeeper's state.
+   * Whether Gatekeeper's ConstraintTemplate API is served, its controller and audit deployments, the running and offered version, and whether WeManageIt installed it.
+   * `GET /api/environments/{id}/kubernetes/gatekeeper` · requires any role.
+   */
+  readGatekeeperSState(id: string, query?: Query): Promise<KubernetesGatekeeper>;
+  /**
+   * Install or upgrade Gatekeeper.
+   * Cluster administrators. Downloads the pinned Gatekeeper release manifest, refuses it unless its SHA-256 matches, and applies it with server-side apply, labelled as WeManageIt's. Audited.
+   * `POST /api/environments/{id}/kubernetes/gatekeeper` · requires any role.
+   */
+  installOrUpgradeGatekeeper(id: string): Promise<KubernetesGatekeeper>;
+  /**
+   * Remove Gatekeeper.
+   * Cluster administrators. Deletes the objects WeManageIt installed, which removes every constraint. 409 while policies use the gatekeeper engine, or when WeManageIt did not install it.
+   * `DELETE /api/environments/{id}/kubernetes/gatekeeper` · requires any role.
+   */
+  removeGatekeeper(id: string): Promise<KubernetesGatekeeper>;
+  /**
+   * List admission policies.
+   * Policy definitions with their state in the cluster (pending, applied, waiting, error, disabled), message, Gatekeeper violations and last application; the rule catalog; which engines the cluster offers; when policies were last reconciled.
+   * `GET /api/environments/{id}/kubernetes/policies` · requires any role.
+   */
+  listAdmissionPolicies(id: string, query?: Query): Promise<KubernetesPolicies>;
+  /**
+   * Create an admission policy.
+   * Cluster administrators. template is require-limits, allowed-registries (params.registries), no-latest, no-privileged, required-labels (params.labels) or custom (custom: YAML of ValidatingAdmissionPolicies and bindings, or Gatekeeper ConstraintTemplates and constraints). engine vap or gatekeeper (409 when the cluster lacks it); action deny, warn or audit; namespaces limits it (otherwise all but kube-system). dryRun returns {yaml} with the objects instead. Applied at once and kept in step by the background loop.
+   * `POST /api/environments/{id}/kubernetes/policies` · requires any role.
+   */
+  createAdmissionPolicy(id: string, body: KubernetesPolicyInput): Promise<KubernetesPolicy>;
+  /**
+   * Change an admission policy.
+   * As creating; the name stays. enabled false removes it from the cluster and keeps the definition.
+   * `PUT /api/environments/{id}/kubernetes/policies/{policy}` · requires any role.
+   */
+  changeAdmissionPolicy(id: string, policy: string, body: KubernetesPolicyInput): Promise<KubernetesPolicy>;
+  /**
+   * Delete an admission policy.
+   * Cluster administrators. Removes it from WeManageIt and the cluster.
+   * `DELETE /api/environments/{id}/kubernetes/policies/{policy}` · requires any role.
+   */
+  deleteAdmissionPolicy(id: string, policy: string): Promise<OK>;
+  /**
+   * Reconcile admission policies now.
+   * Cluster administrators. Applies every enabled policy, restores objects changed in the cluster (reported in the policy's message and audited as kubernetes.policy.restore), removes ones no policy wants and reads Gatekeeper violations. The background loop does the same at the check interval.
+   * `POST /api/environments/{id}/kubernetes/policies/reconcile` · requires any role.
+   */
+  reconcileAdmissionPoliciesNow(id: string): Promise<KubernetesPolicies>;
   /**
    * Read a pod container's logs.
    * container is required. The same options as container logs: tail 1–10000 lines (default 500), since, timestamps, and q with regex, ignoreCase and invert; previous=true reads the instance before the last restart. Uses the logs role from Settings.
@@ -5239,6 +5305,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
+  changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
   changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
   changeHelmRepository: ["PUT","/api/kubernetes/helm/repositories/{repo}",["repo"],true],
@@ -5272,6 +5339,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   connectWebsite: ["POST","/api/websites/sites",[],true],
   copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
   createAction: ["POST","/api/actions",[],true],
+  createAdmissionPolicy: ["POST","/api/environments/{id}/kubernetes/policies",["id"],true],
   createAlerter: ["POST","/api/alerters",[],true],
   createApp: ["POST","/api/apps",[],true],
   createApplicationTemplate: ["POST","/api/templates",[],true],
@@ -5324,6 +5392,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   decideReviewItem: ["PUT","/api/authentication/reviews/{id}/items/{user}",["id","user"],true],
   declineWorkspaceInvitation: ["POST","/api/invitations/{invitation}/decline",["invitation"],false],
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
+  deleteAdmissionPolicy: ["DELETE","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],false],
   deleteAlerter: ["DELETE","/api/alerters/{id}",["id"],false],
   deleteApp: ["DELETE","/api/apps/{id}",["id"],true],
   deleteApplicationTemplate: ["DELETE","/api/templates/{id}",["id"],false],
@@ -5420,6 +5489,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inspectWhoCanUseResource: ["GET","/api/authentication/access",[],false],
   installHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases",["id","ns"],true],
   installOrUpdatePlugin: ["POST","/api/plugins/install",[],true],
+  installOrUpgradeGatekeeper: ["POST","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
@@ -5430,6 +5500,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAccessReviews: ["GET","/api/authentication/reviews",[],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
+  listAdmissionPolicies: ["GET","/api/environments/{id}/kubernetes/policies",["id"],false],
   listAlertDeliveries: ["GET","/api/alert-deliveries",[],false],
   listAlerters: ["GET","/api/alerters",[],false],
   listAlerts: ["GET","/api/alerts",[],false],
@@ -5665,6 +5736,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readFlow: ["GET","/api/flows/{id}",["id"],false],
   readFlowRun: ["GET","/api/flow-runs/{job}",["job"],false],
+  readGatekeeperSState: ["GET","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   readGitOpsDeploymentWebhook: ["GET","/api/environments/{id}/kubernetes/gitops/{sync}/hook",["id","sync"],false],
   readGuestUpdateRules: ["GET","/api/proxmox-updates/settings",[],false],
   readHTTPRoute: ["GET","/api/http-routes/{id}",["id"],false],
@@ -5697,6 +5769,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPangolinEvents: ["GET","/api/pangolin/connections/{id}/events",["id"],false],
   readPangolinIdentityAlignment: ["GET","/api/pangolin/connections/{id}/identity",["id"],false],
   readPodContainerSLogs: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",["id","ns","pod"],false],
+  readPodSecurityLevels: ["GET","/api/environments/{id}/kubernetes/podsecurity",["id"],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readProxmoxBackupServerSInventory: ["GET","/api/pbs/{id}/inventory",["id"],false],
@@ -5745,6 +5818,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceSettings: ["GET","/api/settings",[],false],
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
   readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
+  reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
   redeployItemVersion: ["POST","/api/item-versions/{id}/redeploy",["id"],true],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
@@ -5760,6 +5834,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
   removeFolderOrItemPermission: ["DELETE","/api/workspaces/{id}/permissions/{permission}",["id","permission"],false],
+  removeGatekeeper: ["DELETE","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   removeGitOpsDeployment: ["DELETE","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],false],
   removeHelmRepository: ["DELETE","/api/kubernetes/helm/repositories/{repo}",["repo"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
@@ -5871,6 +5946,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setPangolinEventRetention: ["PUT","/api/pangolin/connections/{id}/events/retention",["id"],true],
   setPersonSEmailAddress: ["PUT","/api/users/{id}/email",["id"],true],
   setPluginCatalogSReadToken: ["PUT","/api/marketplace/catalogs/{id}/token",["id"],true],
+  setPodSecurityLevels: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity",["id","ns"],true],
   setPolicySHealthCheck: ["PUT","/api/backup-policies/{id}/healthcheck",["id"],true],
   setRepositorySReplication: ["PUT","/api/backup-repositories/{id}/replication",["id"],true],
   setScriptIsolation: ["PUT","/api/actions/isolation",[],true],

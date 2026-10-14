@@ -518,3 +518,21 @@
   overflow: auto;
   font-size: var(--text-detail);
 }
+
+/* Policies: what a stricter Pod Security level would refuse, under the
+   level pickers. */
+.kube-impact {
+  border-top: 1px solid var(--divider);
+  padding-top: 0.75rem;
+  margin-top: 0.75rem;
+}
+.kube-impact p {
+  margin: 0 0 0.375rem;
+}
+.kube-impact ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  max-height: 12rem;
+  overflow-y: auto;
+  font-size: var(--text-detail);
+}

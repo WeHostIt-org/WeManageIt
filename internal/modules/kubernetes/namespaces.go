@@ -493,6 +493,9 @@ func (m *Module) createNamespace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	labels := map[string]any{managedLabel: managedValue}
+	if level := a.Settings.PodSecurity; level != "" {
+		labels[pssPrefix+"enforce"], labels[pssPrefix+"enforce-version"] = level, "latest"
+	}
 	for k, v := range in.Labels {
 		labels[k] = v
 	}

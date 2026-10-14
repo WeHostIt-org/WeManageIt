@@ -51,6 +51,9 @@ type Module struct {
 	HelmBin string
 	// KubectlBin is the kubectl program for the browser kubectl shell.
 	KubectlBin string
+	// GatekeeperURL and GatekeeperSHA256 replace the pinned Gatekeeper
+	// release manifest in tests.
+	GatekeeperURL, GatekeeperSHA256 string
 	// GitFiles reads a folder of a saved Git repository at a commit (the
 	// branch head when empty); GitHead is the branch head.
 	GitFiles func(ctx context.Context, repository, commit, dir string) (string, map[string][]byte, error)
@@ -84,7 +87,7 @@ func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module, queue *j
 	if _, err = tx.Exec(ctx, webhookSchema); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, helmRepoSchema+helmSourceSchema+gitopsSchema+metricsSchema); err != nil {
+	if _, err = tx.Exec(ctx, helmRepoSchema+helmSourceSchema+gitopsSchema+metricsSchema+policySchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Environments: e, Jobs: queue}, tx.Commit(ctx)
@@ -204,6 +207,16 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/environments/{id}/kubernetes/proxy/{path...}", m.proxy)
 	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/proxy/{path...}", m.proxy)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/kubectl", m.kubectl)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/podsecurity", m.podSecurity)
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity", m.setPodSecurity)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/gatekeeper", m.gatekeeper)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/gatekeeper", m.installGatekeeper)
+	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/gatekeeper", m.removeGatekeeper)
+	mux.HandleFunc("GET /api/environments/{id}/kubernetes/policies", m.listPolicies)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/policies", m.savePolicy)
+	mux.HandleFunc("POST /api/environments/{id}/kubernetes/policies/reconcile", m.reconcileNow)
+	mux.HandleFunc("PUT /api/environments/{id}/kubernetes/policies/{policy}", m.savePolicy)
+	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/policies/{policy}", m.deletePolicy)
 	mux.HandleFunc("POST /api/kubeconfig/contexts", m.contexts)
 	mux.HandleFunc("POST /api/kubeconfig/import", m.importContext)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/protection", m.protection)
