@@ -100,11 +100,12 @@ const specs: SectionSpec[] = [
         pages: ["App templates"],
       },
       { file: "MOVES.md", label: "Moving workloads" },
+      { file: "KUBERNETES.md", label: "Kubernetes", pages: ["Kubernetes"] },
       {
         file: "KUBERNETES-PROTECTION.md",
         label: "Kubernetes volume protection",
-        pages: ["Kubernetes"],
       },
+      { file: "SWARM.md", label: "Docker Swarm", pages: ["Docker Swarm"] },
       { file: "PROXMOX.md", label: "Proxmox VE", pages: ["Proxmox"] },
       {
         file: "AZURE-CONTAINERS.md",
@@ -203,7 +204,7 @@ const specs: SectionSpec[] = [
         label: "Shared configuration",
         pages: ["Shared configuration"],
       },
-      { file: "PANGOLIN.md", label: "Pangolin", pages: ["Pangolin"] },
+      { file: "PANGOLIN.md", label: "Pangolin" },
       {
         file: "PLUGINS.md",
         label: "Plugins and the Marketplace",
