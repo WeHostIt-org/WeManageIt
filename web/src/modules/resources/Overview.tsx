@@ -64,7 +64,6 @@ const alertIcons: Record<string, typeof Server> = {
   Containers: Box,
   "Compose stacks": Layers3,
   Backups: DatabaseBackup,
-  Pangolin: Waypoints,
 };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

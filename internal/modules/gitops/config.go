@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"github.com/BurntSushi/toml"
 	"sort"
 	"strings"
 	"unicode"
 	"wemanageit/internal/modules/containers"
-	"wemanageit/internal/modules/pangolin"
 	"wemanageit/internal/modules/stacks"
+
+	"github.com/BurntSushi/toml"
 )
 
 // Document is the TOML resource-sync format. Several files are merged in path order.
@@ -19,18 +19,9 @@ type Document struct {
 	Repositories []RepositoryResource `toml:"repository,omitempty"`
 	Deployments  []DeploymentResource `toml:"deployment,omitempty"`
 	Stacks       []StackResource      `toml:"stack,omitempty"`
-	Blueprints   []BlueprintResource  `toml:"pangolin_blueprint,omitempty"`
-}
-
-// BlueprintResource is a Pangolin blueprint applied to a connection: its
-// YAML inline or in a repository file. The blueprint owns the resources it
-// declares; Pangolin creates and updates them by identifier.
-type BlueprintResource struct {
-	Name       string   `toml:"name"`
-	Connection string   `toml:"connection"`
-	Blueprint  string   `toml:"blueprint,multiline,omitempty"`
-	File       string   `toml:"file,omitempty"`
-	After      []string `toml:"after,omitempty"`
+	// Plugins are declarations in tables installed plugins add, such as
+	// [[pangolin_blueprint]] (plugins.go).
+	Plugins []PluginResource `toml:"-"`
 }
 type RepositoryResource struct {
 	Name        string `toml:"name"`
@@ -125,8 +116,19 @@ func Parse(files []File) (Document, error) {
 		if err != nil {
 			return out, fmt.Errorf("%s: %s", f.Path, strings.TrimSpace(err.Error()))
 		}
-		if undecoded := meta.Undecoded(); len(undecoded) > 0 {
-			return out, fmt.Errorf("%s: unknown key %q", f.Path, undecoded[0].String())
+		var raw map[string]any
+		if _, err = toml.Decode(f.Content, &raw); err != nil {
+			return out, fmt.Errorf("%s: %s", f.Path, strings.TrimSpace(err.Error()))
+		}
+		doc.Plugins, err = pluginResources(raw, f.Path)
+		if err != nil {
+			return out, err
+		}
+		for _, key := range meta.Undecoded() {
+			// Tables plugins add are read above; anything else is a typo.
+			if coreKinds[key[0]] {
+				return out, fmt.Errorf("%s: unknown key %q", f.Path, key.String())
+			}
 		}
 		for _, r := range doc.Repositories {
 			if err = unique(seen, "repository", r.Name, f.Path); err != nil {
@@ -143,15 +145,15 @@ func Parse(files []File) (Document, error) {
 				return out, err
 			}
 		}
-		for _, b := range doc.Blueprints {
-			if err = unique(seen, "pangolin_blueprint", b.Name, f.Path); err != nil {
+		for _, p := range doc.Plugins {
+			if err = unique(seen, p.Kind, p.Name, f.Path); err != nil {
 				return out, err
 			}
 		}
 		out.Repositories = append(out.Repositories, doc.Repositories...)
 		out.Deployments = append(out.Deployments, doc.Deployments...)
 		out.Stacks = append(out.Stacks, doc.Stacks...)
-		out.Blueprints = append(out.Blueprints, doc.Blueprints...)
+		out.Plugins = append(out.Plugins, doc.Plugins...)
 	}
 	if len(seen) > maxResources {
 		return out, fmt.Errorf("A resource sync manages at most %d resources", maxResources)
@@ -202,17 +204,9 @@ func (d Document) validate() error {
 			return fmt.Errorf("stack %q: inline Compose exceeds 256 KiB", s.Name)
 		}
 	}
-	for _, b := range d.Blueprints {
-		if b.Connection == "" {
-			return fmt.Errorf("pangolin_blueprint %q: connection is required", b.Name)
-		}
-		if (b.Blueprint == "") == (b.File == "") {
-			return fmt.Errorf("pangolin_blueprint %q: set exactly one of blueprint or file", b.Name)
-		}
-		if b.Blueprint != "" {
-			if _, err := pangolin.ParseBlueprint(b.Blueprint); err != nil {
-				return fmt.Errorf("pangolin_blueprint %q: %s", b.Name, err)
-			}
+	for _, p := range d.Plugins {
+		if file, ok := p.Fields["file"].(string); ok && (strings.Contains(file, "..") || strings.HasPrefix(file, "/")) {
+			return fmt.Errorf("%s %q: file is a relative path in the repository", p.Kind, p.Name)
 		}
 	}
 	_, err := d.Order()
@@ -284,8 +278,8 @@ func (d Document) Order() ([]Node, error) {
 	for i, s := range d.Stacks {
 		add("stack", s.Name, i)
 	}
-	for i, b := range d.Blueprints {
-		add("pangolin_blueprint", b.Name, i)
+	for i, p := range d.Plugins {
+		add(p.Kind, p.Name, i)
 	}
 	exists := map[string]bool{}
 	for _, n := range nodes {
@@ -314,8 +308,8 @@ func (d Document) Order() ([]Node, error) {
 			refs = d.Repositories[n.Index].After
 		case "deployment":
 			refs = d.Deployments[n.Index].After
-		case "pangolin_blueprint":
-			refs = d.Blueprints[n.Index].After
+		default:
+			refs = d.Plugins[n.Index].After
 		case "stack":
 			s := d.Stacks[n.Index]
 			refs = s.After

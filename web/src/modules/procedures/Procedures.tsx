@@ -15,6 +15,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import { useContributions } from "../marketplace/Contributions";
 
 type Step = {
   action: string;
@@ -70,12 +71,6 @@ const actions = [
     "backup-repository",
   ],
   ["vulnerability.scan", "Scan for vulnerabilities", "environment"],
-  ["pangolin.change", "Run an approved Pangolin change", "pangolin-change"],
-  [
-    "pangolin.recovery",
-    "Recover an application and move its Pangolin route",
-    "pangolin-recovery",
-  ],
   ["action.run", "Run an Action", "action"],
 ];
 // ArgumentsField edits an Action step's inputs as JSON; each Action checks
@@ -136,6 +131,13 @@ function Editor({
   close: () => void;
   saved: () => Promise<void>;
 }) {
+  // Steps installed plugins add (plugin:<id>:<step>) run on the targets
+  // their plugin lists.
+  const pluginSteps = useContributions("procedureStep").list ?? [];
+  const steps: string[][] = [
+    ...actions,
+    ...pluginSteps.map((c) => [c.id!, `${c.label} (${c.name})`, c.id!]),
+  ];
   const [name, setName] = useState(procedure?.name || "");
   const [description, setDescription] = useState(procedure?.description || "");
   const [stages, setStages] = useState<Stage[]>(
@@ -263,7 +265,7 @@ function Editor({
                 </div>
               </div>
               {stage.steps.map((step, stepIndex) => {
-                const kind = actions.find((a) => a[0] === step.action)?.[2];
+                const kind = steps.find((a) => a[0] === step.action)?.[2];
                 const candidates = targets.filter((t) => t.kind === kind);
                 return (
                   <div className="procedure-action" key={stepIndex}>
@@ -279,7 +281,7 @@ function Editor({
                             })
                           }
                         >
-                          {actions.map(([value, label]) => (
+                          {steps.map(([value, label]) => (
                             <option key={value} value={value}>
                               {label}
                             </option>

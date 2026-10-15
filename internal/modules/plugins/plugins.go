@@ -63,6 +63,8 @@ type Module struct {
 	APIBase    func() string
 	// Agents relays requests to hosts a plugin reaches through an agent.
 	Agents Relayer
+	// Host is what Core lends API 3 plugins (host.go).
+	Host Host
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -74,7 +76,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.plugins.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+accessSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -101,6 +103,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/plugins/{id}/connection/test", m.testConnection)
 	mux.HandleFunc("POST /api/plugins/{id}/call/{handler}", m.call)
 	mux.HandleFunc("POST /api/plugin-runtime/relay", m.relayCall)
+	m.registerExtensions(mux)
 	if m.Jobs != nil {
 		m.Jobs.Handle("plugin.install", m.runInstall)
 	}

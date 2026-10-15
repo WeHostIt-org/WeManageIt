@@ -560,48 +560,6 @@
     "Status": 200
   },
   {
-    "Name": "readPangolinIdentityAlignment",
-    "Method": "GET",
-    "Path": "/api/pangolin/connections/{id}/identity",
-    "Title": "Read Pangolin identity alignment",
-    "Note": "Verified provider links, approved person links, role bindings, whether the edition gives people several roles (learned at the first assignment) and recent reconcile runs.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinIdentity",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "planPangolinRoleAlignment",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/identity/plan",
-    "Title": "Plan Pangolin role alignment",
-    "Note": "Reads both sides and changes nothing: changes (add or remove a role, remove an organization membership, import grants), drift, blocked items with reasons (missing or renamed roles, collisions, unlinked holders, single-role editions, active containments), corresponding and unlinked people, and what each role reaches, raw TCP/UDP resources apart.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinRolePlan",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "listRoleReconcileRuns",
-    "Method": "GET",
-    "Path": "/api/pangolin/connections/{id}/identity/runs",
-    "Title": "List role reconcile runs",
-    "Note": "",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinRoleRun[]",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
     "Name": "listEnvironments",
     "Method": "GET",
     "Path": "/api/environments",
@@ -3850,6 +3808,134 @@
     "Status": 200
   },
   {
+    "Name": "listWhatPluginsAddOutsideTheirPages",
+    "Method": "GET",
+    "Path": "/api/plugins/contributions",
+    "Title": "List what plugins add outside their pages",
+    "Note": "Container panels, Identity \u0026 access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, with each plugin's configured connections. Others than administrators see container panels only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PluginContribution[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listPluginSConnections",
+    "Method": "GET",
+    "Path": "/api/plugins/{id}/connections",
+    "Title": "List a plugin's connections",
+    "Note": "For a plugin with several named connections (connection.multiple). Secret values are never returned: saved names the secret fields that have one.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PluginNamedConnection[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addPluginConnection",
+    "Method": "POST",
+    "Path": "/api/plugins/{id}/connections",
+    "Title": "Add a plugin connection",
+    "Note": "name is unique for the plugin. values are the manifest's connection fields. Audited.",
+    "Access": "admin",
+    "Input": "PluginNamedConnectionInput",
+    "Output": "PluginConnectionSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changePluginConnection",
+    "Method": "PUT",
+    "Path": "/api/plugins/{id}/connections/{conn}",
+    "Title": "Change a plugin connection",
+    "Note": "Current revision required; a blank secret keeps the saved one. Clears the last test. Audited.",
+    "Access": "admin",
+    "Input": "PluginNamedConnectionInput",
+    "Output": "PluginConnectionSaved",
+    "Params": [
+      "id",
+      "conn"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removePluginConnection",
+    "Method": "DELETE",
+    "Path": "/api/plugins/{id}/connections/{conn}",
+    "Title": "Remove a plugin connection",
+    "Note": "Nothing changes in the service it reached. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "conn"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testPluginConnection",
+    "Method": "POST",
+    "Path": "/api/plugins/{id}/connections/{conn}/test",
+    "Title": "Test a plugin connection",
+    "Note": "Runs the manifest's test handler for this connection and records the outcome.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PluginTest",
+    "Params": [
+      "id",
+      "conn"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPluginSScheduleRuns",
+    "Method": "GET",
+    "Path": "/api/plugins/{id}/schedules",
+    "Title": "List a plugin's schedule runs",
+    "Note": "Each schedule's last run per connection: when, and whether it failed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PluginScheduleRun[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "drawPluginSIdentityAccessTab",
+    "Method": "POST",
+    "Path": "/api/plugins/{id}/identity-tab",
+    "Title": "Draw a plugin's Identity \u0026 access tab",
+    "Note": "Runs the tab's view handler for the chosen connection; the result holds blocks.",
+    "Access": "admin",
+    "Input": "PluginPanelInput",
+    "Output": "PluginResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "drawPluginSContainerPanel",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/plugin-panels/{plugin}",
+    "Title": "Draw a plugin's container panel",
+    "Note": "Anyone who may read the server's containers may read it. args name the container (container, project, service); environmentId is added. The panel's actions are handler calls, which need an administrator.",
+    "Access": "user",
+    "Input": "PluginPanelInput",
+    "Output": "PluginResult",
+    "Params": [
+      "id",
+      "plugin"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "relayPluginRequestThroughAgent",
     "Method": "POST",
     "Path": "/api/plugin-runtime/relay",
@@ -3859,545 +3945,6 @@
     "Input": "PluginRelayInput",
     "Output": "PluginRelayOutput",
     "Params": [],
-    "Status": 200
-  },
-  {
-    "Name": "listPangolinConnections",
-    "Method": "GET",
-    "Path": "/api/pangolin/connections",
-    "Title": "List Pangolin connections",
-    "Note": "Pangolin organizations reached through the Integration API. API keys and CA certificates are never returned: keySaved says a key is saved, keyValue names the shared value holding it instead, privateCa says a CA is pinned. test is the last connection test.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinConnection[]",
-    "Params": [],
-    "Status": 200
-  },
-  {
-    "Name": "addPangolinConnection",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections",
-    "Title": "Add a Pangolin connection",
-    "Note": "url is the Integration API's https address (/v1 is added when missing); orgId the organization's ID; apiKey a write-only organization key, or keyValue a shared value holding it. keyKind root needs serverWide, the separate decision to allow server-wide operations; serverWide needs a root key. caPem trusts a private CA. dashboardUrl is used for Open in Pangolin links.",
-    "Access": "admin",
-    "Input": "PangolinConnectionInput",
-    "Output": "IDVersion",
-    "Params": [],
-    "Status": 200
-  },
-  {
-    "Name": "updatePangolinConnection",
-    "Method": "PUT",
-    "Path": "/api/pangolin/connections/{id}",
-    "Title": "Update a Pangolin connection",
-    "Note": "Current version required. An empty apiKey keeps the saved key; choosing keyValue drops it. Clears the last test.",
-    "Access": "admin",
-    "Input": "PangolinConnectionInput",
-    "Output": "IDVersion",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "removePangolinConnection",
-    "Method": "DELETE",
-    "Path": "/api/pangolin/connections/{id}",
-    "Title": "Remove a Pangolin connection",
-    "Note": "Removes it from WeManageIt; nothing changes in Pangolin.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "OK",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "testPangolinConnection",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/test",
-    "Title": "Test a Pangolin connection",
-    "Note": "Reads the organization, its sites and its domains, changing nothing. Each check is ok, denied (the key lacks the permission) or failed. warning flags an organization key that can also list every organization. Errors never contain the key.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinTest",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "discoverPangolinConnectionSCapabilities",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/capabilities",
-    "Title": "Discover a Pangolin connection's capabilities",
-    "Note": "Read-only probes: routes is public-resource or resource (older releases); edition is Cloud, Enterprise, Community or Unknown with the basis; each capability is available, denied (the key lacks the permission), unsupported (no such route in this release), edition (not licensed) or unchecked (changes, checked when used). Reads are retried up to three times on 429, 502, 503 and 504. 502 when the address serves neither resource route family.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinProfile",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "listPangolinConnectionSOperations",
-    "Method": "GET",
-    "Path": "/api/pangolin/connections/{id}/operations",
-    "Title": "List a Pangolin connection's operations",
-    "Note": "The 50 latest multi-step changes with each recorded step. state is running, done, failed, interrupted (Core stopped mid-way) or undone.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinOperation[]",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "undoPangolinOperation",
-    "Method": "POST",
-    "Path": "/api/pangolin/operations/{id}/undo",
-    "Title": "Undo a Pangolin operation",
-    "Note": "Removes what a failed or interrupted operation created, newest first; objects already gone count as removed. 409 for other states or when a removal fails.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinOperation",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "importPangolinOrganizationSInventory",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/sync",
-    "Title": "Import a Pangolin organization's inventory",
-    "Note": "Reads sites, public resources with their targets, private resources and domains (every page), keeps them with stable Pangolin IDs, and maps targets to workloads. 502 with why when Pangolin cannot be read; the previous import is kept. Imports also run every 15 minutes.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinInventory",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "readPangolinConnectionSInventory",
-    "Method": "GET",
-    "Path": "/api/pangolin/connections/{id}/inventory",
-    "Title": "Read a Pangolin connection's inventory",
-    "Note": "The last import. stale is set when it is older than 30 minutes or missing; error is why the last import failed. Each target and private resource has a mapping: linked (an administrator chose the workload), matched (one workload on the linked server fits: a container or Compose service by name, a container address, or a published host port), ambiguous (candidates lists them) or unmapped (reason says why). Nothing maps across servers or without a site link.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinInventory",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "linkPangolinSiteToServer",
-    "Method": "PUT",
-    "Path": "/api/pangolin/connections/{id}/sites/{site}/link",
-    "Title": "Link a Pangolin site to a server",
-    "Note": "environmentId is the server the site's connector reaches; empty removes the link. Targets through the site are mapped again. 404 for a site not imported; 400 for an unknown server.",
-    "Access": "admin",
-    "Input": "PangolinSiteLink",
-    "Output": "PangolinInventory",
-    "Params": [
-      "id",
-      "site"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "linkPangolinTargetToWorkload",
-    "Method": "PUT",
-    "Path": "/api/pangolin/connections/{id}/targets/{target}/link",
-    "Title": "Link a Pangolin target to a workload",
-    "Note": "Settles an ambiguous or unmapped target: kind container, service (resource is project/service) or host on environmentId. An empty environmentId removes the link.",
-    "Access": "admin",
-    "Input": "PangolinTargetLink",
-    "Output": "PangolinInventory",
-    "Params": [
-      "id",
-      "target"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "readContainerSNetworkingAndAccess",
-    "Method": "GET",
-    "Path": "/api/environments/{id}/pangolin-access",
-    "Title": "Read a container's networking and access",
-    "Note": "container names the container. Every Pangolin public or private resource whose target maps (matched or linked) to the container or its Compose service on this server, across connections with a site linked to it: address, domain, visibility, Pangolin authentication (none for raw TCP/UDP), site and its status, target health, mapping, Open in Pangolin link, and evidence freshness. unmapped counts ambiguous targets that may reach it. Readable by anyone who may read the server's containers.",
-    "Access": "user",
-    "Input": "",
-    "Output": "PangolinAccess",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "planPublishingWorkloadThroughPangolin",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/publish/plan",
-    "Title": "Plan publishing a workload through Pangolin",
-    "Note": "Imports Pangolin's current state, then plans publishing a container or Compose service (project/service) on environmentId: an HTTP resource on domainId and subdomain (method http or https to the target), or a raw tcp/udp proxyPort (no Pangolin authentication), through siteId, which must be linked to that server. address defaults to the container or service name. sso and roleIds set access for HTTP. steps say what changes (nothing for a repeat); conflicts block it (a domain or proxy port in use by an unmanaged resource, an unlinked site, an unverified domain, a stopped workload, a site connector sharing no Docker network with the workload, or a resource owned elsewhere); checks report the workload, port and reachability; hash fingerprints the plan.",
-    "Access": "admin",
-    "Input": "PangolinPublishInput",
-    "Output": "PangolinPlan",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "publishWorkloadThroughPangolin",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/publish",
-    "Title": "Publish a workload through Pangolin",
-    "Note": "Queues pangolin.publish with the reviewed plan's hash. The execution plans again and fails without changing anything when the hash differs (Pangolin or the server changed since review) or there are conflicts. Each created object is recorded as an operation step and managed for the workload; on failure the output says what was created and the operation can be undone. Repeats change nothing.",
-    "Access": "admin",
-    "Input": "PangolinPublishRequest",
-    "Output": "Job",
-    "Params": [
-      "id"
-    ],
-    "Status": 202
-  },
-  {
-    "Name": "unpublishWorkloadFromPangolin",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/unpublish",
-    "Title": "Unpublish a workload from Pangolin",
-    "Note": "Queues pangolin.unpublish: deletes the targets, then the resources WeManageIt created for the container or Compose service; adopted objects are released, not deleted, and objects another owner manages are refused. 404 when WeManageIt manages nothing for it.",
-    "Access": "admin",
-    "Input": "PangolinUnpublishInput",
-    "Output": "Job",
-    "Params": [
-      "id"
-    ],
-    "Status": 202
-  },
-  {
-    "Name": "listObjectsWeManageItManagesInPangolin",
-    "Method": "GET",
-    "Path": "/api/pangolin/connections/{id}/managed",
-    "Title": "List objects WeManageIt manages in Pangolin",
-    "Note": "Resources and targets with the workload they serve, their configuration owner (wemanageit or blueprint) and whether WeManageIt created or adopted them.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinManaged[]",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "listPangolinSiteConnectors",
-    "Method": "GET",
-    "Path": "/api/pangolin/connections/{id}/connectors",
-    "Title": "List Pangolin site connectors",
-    "Note": "Connectors WeManageIt deployed or adopted, with their state (deploying, running, connecting, failed or adopted), image, container, whether the container runs and whether Pangolin sees the site online. secretValue names the secret shared value holding a deployed connector's secret.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinConnector[]",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "createPangolinSiteWithConnector",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/sites",
-    "Title": "Create a Pangolin site with a connector",
-    "Note": "Queues pangolin.site: creates a site with fresh credentials (needs the key's create-site permission and the connection's dashboard address), saves the secret as the secret shared value PANGOLIN_SITE_\u003csiteId\u003e_NEWT_SECRET, deploys the Newt connector (image, by default the pinned NewtImage; optional Docker network) on environmentId, links the site to it and waits for it to come online. Nothing is published through it. A failed deployment leaves an operation that can be undone.",
-    "Access": "admin",
-    "Input": "PangolinProvisionInput",
-    "Output": "Job",
-    "Params": [
-      "id"
-    ],
-    "Status": 202
-  },
-  {
-    "Name": "adoptExistingPangolinConnector",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/sites/{site}/adopt",
-    "Title": "Adopt an existing Pangolin connector",
-    "Note": "Records a running Newt container on environmentId as the site's connector and links the site to that server, changing nothing in its configuration and publishing nothing. Adopted connectors are not rotated or updated by WeManageIt.",
-    "Access": "admin",
-    "Input": "PangolinAdoptInput",
-    "Output": "PangolinConnector[]",
-    "Params": [
-      "id",
-      "site"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "rotatePangolinConnectorSCredentials",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/sites/{site}/rotate",
-    "Title": "Rotate a Pangolin connector's credentials",
-    "Note": "Pangolin's Integration API cannot regenerate site credentials: regenerate them in Pangolin, then send the secret (and newtId when it changed). The secret replaces the shared value and pangolin.site redeploys the connector; the previous one is kept stopped until Pangolin sees the site online, then removed. 409 for adopted connectors.",
-    "Access": "admin",
-    "Input": "PangolinRotateInput",
-    "Output": "Job",
-    "Params": [
-      "id",
-      "site"
-    ],
-    "Status": 202
-  },
-  {
-    "Name": "updatePangolinConnector",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/sites/{site}/update",
-    "Title": "Update a Pangolin connector",
-    "Note": "Redeploys a deployed connector with image (a version tag or digest), keeping the previous one until the new one runs and restoring it when it does not. 409 for adopted connectors.",
-    "Access": "admin",
-    "Input": "PangolinUpdateInput",
-    "Output": "Job",
-    "Params": [
-      "id",
-      "site"
-    ],
-    "Status": 202
-  },
-  {
-    "Name": "listPangolinChanges",
-    "Method": "GET",
-    "Path": "/api/pangolin/changes",
-    "Title": "List Pangolin changes",
-    "Note": "Reviewed target switches and access changes with their approval and the 20 latest runs (state, the recorded prior state, report, rollback).",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinChange[]",
-    "Params": [],
-    "Status": 200
-  },
-  {
-    "Name": "savePangolinChange",
-    "Method": "POST",
-    "Path": "/api/pangolin/changes",
-    "Title": "Save a Pangolin change",
-    "Note": "kind switch adds a target (add, with a health check) or enables targets, waits up to readySeconds (5–3600, default 120) for every one to report healthy, then disables the disable list; kind access sets sso, roleIds or blockAccess. windows and requireWindow limit when it may run; stateful needs acknowledgeStateful. A new or edited change is pending until another administrator approves it.",
-    "Access": "admin",
-    "Input": "PangolinChangeInput",
-    "Output": "PangolinChange",
-    "Params": [],
-    "Status": 200
-  },
-  {
-    "Name": "editPangolinChange",
-    "Method": "PUT",
-    "Path": "/api/pangolin/changes/{id}",
-    "Title": "Edit a Pangolin change",
-    "Note": "Current version required. Editing resets the approval and makes the editor the author.",
-    "Access": "admin",
-    "Input": "PangolinChangeInput",
-    "Output": "PangolinChange",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "deletePangolinChange",
-    "Method": "DELETE",
-    "Path": "/api/pangolin/changes/{id}",
-    "Title": "Delete a Pangolin change",
-    "Note": "Removes the change and its run records; nothing changes in Pangolin.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "OK",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "approveOrRejectPangolinChange",
-    "Method": "POST",
-    "Path": "/api/pangolin/changes/{id}/decision",
-    "Title": "Approve or reject a Pangolin change",
-    "Note": "approve true or false, with the change's version. 403 for the change's author: another administrator decides.",
-    "Access": "admin",
-    "Input": "ProxmoxUpdateDecision",
-    "Output": "PangolinChange",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "runPangolinChange",
-    "Method": "POST",
-    "Path": "/api/pangolin/changes/{id}/run",
-    "Title": "Run a Pangolin change",
-    "Note": "Queues pangolin.change, as the Procedure action pangolin.change does. Runs refuse unapproved, edited-since-approval and out-of-window changes without changing anything. A switch records which targets were enabled, adds or enables the new ones, and only disables old ones once every new one reports healthy; unknown health is not readiness, and on timeout the previous targets are restored. Access changes are read back to verify them.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "Job",
-    "Params": [
-      "id"
-    ],
-    "Status": 202
-  },
-  {
-    "Name": "rollBackPangolinChange",
-    "Method": "POST",
-    "Path": "/api/pangolin/changes/{id}/rollback",
-    "Title": "Roll back a Pangolin change",
-    "Note": "Restores the state recorded before the latest successful run: removes added targets and re-enables or disables targets as they were, or restores sign-in, blocking and roles. 409 when the latest run did not succeed or was already rolled back.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "Job",
-    "Params": [
-      "id"
-    ],
-    "Status": 202
-  },
-  {
-    "Name": "listPangolinContainments",
-    "Method": "GET",
-    "Path": "/api/pangolin/connections/{id}/containments",
-    "Title": "List Pangolin containments",
-    "Note": "Restrictions vulnerability mitigations put on Pangolin resources: their spec, the policy they replaced (prior), state (pending, applied, released or failed), until and why they were released.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinContainment[]",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "listPangolinRecoveries",
-    "Method": "GET",
-    "Path": "/api/pangolin/connections/{id}/recoveries",
-    "Title": "List Pangolin recoveries",
-    "Note": "Application recoveries with their approval, state (ready, running, drilled, switched, failed or rolled-back), report and record: the backup snapshot restored, the targets before and after, and the access policy kept for rollback.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinRecovery[]",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "planPangolinRecovery",
-    "Method": "POST",
-    "Path": "/api/pangolin/recoveries",
-    "Title": "Plan a Pangolin recovery",
-    "Note": "spec.restorePlanId and restoreDigest name a reviewed backup restore plan (Backups → restore) to the recovery server (restoreConfirm for original-location plans); container or service names the restored workload there. A drill (drill true) restores and waits for the workload to report healthy, and never touches Pangolin; a recovery also needs target, a new target through a site linked to the recovery server. readySeconds (10–3600, default 300) bounds the readiness wait. Recoveries that move traffic need another administrator's approval.",
-    "Access": "admin",
-    "Input": "PangolinRecoveryInput",
-    "Output": "PangolinRecovery",
-    "Params": [],
-    "Status": 200
-  },
-  {
-    "Name": "approvePangolinRecovery",
-    "Method": "POST",
-    "Path": "/api/pangolin/recoveries/{id}/decision",
-    "Title": "Approve a Pangolin recovery",
-    "Note": "approve true or false with the version; 403 for its author.",
-    "Access": "admin",
-    "Input": "ProxmoxUpdateDecision",
-    "Output": "PangolinRecovery",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "runPangolinRecovery",
-    "Method": "POST",
-    "Path": "/api/pangolin/recoveries/{id}/run",
-    "Title": "Run a Pangolin recovery",
-    "Note": "Queues pangolin.recovery, as the Procedure action pangolin.recovery does. Drills refuse to run when Pangolin already reaches the workload. The restore plan runs (once); every container of the workload must run and report healthy through its Docker health check (no health check means readiness cannot be shown, and nothing switches); then a recovery adds the health-checked target, waits until Pangolin reports it healthy and disables the old targets, restoring them if it never is, and verifies sign-in, blocking and roles are unchanged. ?rollback=true returns traffic to the recorded targets once.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "Job",
-    "Params": [
-      "id"
-    ],
-    "Status": 202
-  },
-  {
-    "Name": "planProtectingSelfHostedPangolin",
-    "Method": "POST",
-    "Path": "/api/pangolin/protection/plan",
-    "Title": "Plan protecting a self-hosted Pangolin",
-    "Note": "Finds the Pangolin, Gerbil, Traefik and connector containers on environmentId and returns a backup policy to review and save with POST /api/backup-policies: configPath (and extraPaths) as a path source; for SQLite, docker pause/unpause hooks around the backup so the database and its write-ahead log are copied consistently (post hooks always run); for PostgreSQL, a pg_dump command source; and a docker inspect command source recording the exact images in pangolin-versions.txt. docker sets how the Docker CLI runs (sudo docker, podman). warnings flag moving image tags and, with connectionId, WeManageIt being reachable only through this Pangolin.",
-    "Access": "admin",
-    "Input": "PangolinProtectInput",
-    "Output": "PangolinProtection",
-    "Params": [],
-    "Status": 200
-  },
-  {
-    "Name": "exportPangolinConfigurationEvidence",
-    "Method": "GET",
-    "Path": "/api/pangolin/connections/{id}/export",
-    "Title": "Export Pangolin configuration evidence",
-    "Note": "The last imported inventory, marked configuration-evidence: it has no database, keys, certificates, users or secrets and cannot restore Pangolin.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinExport",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "readPangolinEvents",
-    "Method": "GET",
-    "Path": "/api/pangolin/connections/{id}/events",
-    "Title": "Read Pangolin events",
-    "Note": "The 200 latest events: health changes WeManageIt saw at imports (sites going offline or online, targets turning unhealthy or healthy; unknown health is neither), and Pangolin's access, request, connection and action events, streamed or polled. streaming, polling (available or unavailable in this edition), the last times, stale (nothing for 30 minutes), note (catching up, gaps, edition limits) and retentionDays.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PangolinEvents",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "streamPangolinEventsToWeManageIt",
-    "Method": "POST",
-    "Path": "/api/pangolin/connections/{id}/events/stream",
-    "Title": "Stream Pangolin events to WeManageIt",
-    "Note": "Creates an HTTP event streaming destination in Pangolin (where the edition has streaming) sending action, access and connection logs to url (by default the public origin; https only) + /hooks/pangolin/{id}/events with a new bearer token, kept only as a hash. 502 explains edition or permission limits.",
-    "Access": "admin",
-    "Input": "PangolinStreamInput",
-    "Output": "OK",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "setPangolinEventRetention",
-    "Method": "PUT",
-    "Path": "/api/pangolin/connections/{id}/events/retention",
-    "Title": "Set Pangolin event retention",
-    "Note": "Keeps events retentionDays (1–3650, default 90) and prunes older ones.",
-    "Access": "admin",
-    "Input": "PangolinRetention",
-    "Output": "OK",
-    "Params": [
-      "id"
-    ],
     "Status": 200
   },
   {
@@ -10442,7 +9989,7 @@
     "Method": "GET",
     "Path": "/api/vulnerabilities/findings",
     "Title": "List findings",
-    "Note": "Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.",
+    "Note": "Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from the evidence of installed plugins that report exposure (such as Pangolin) for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.",
     "Access": "user",
     "Input": "",
     "Output": "FindingPage",
@@ -10598,7 +10145,7 @@
     "Method": "POST",
     "Path": "/api/vulnerabilities/exceptions",
     "Title": "Request an exception",
-    "Note": "kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it. A restrict-network mitigation may add containment {connectionId, resourceId, restriction block or sign-in, roleIds}: that Pangolin resource is restricted from approval until the mitigation ends or, with restoreWhen fixed, until rescans resolve its findings, and WeManageIt's publishing, blueprints and changes leave it alone meanwhile. Resources configured by Compose labels cannot be contained.",
+    "Note": "kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it. A restrict-network mitigation may add containment {plugin, connection, values}: an installed plugin that contributes containment (such as Pangolin) checks the values and restricts access from approval until the mitigation ends or, with restoreWhen fixed, until rescans resolve its findings.",
     "Access": "operator",
     "Input": "ExceptionRequest",
     "Output": "IDResponse",
@@ -10610,7 +10157,7 @@
     "Method": "PUT",
     "Path": "/api/vulnerabilities/exceptions/{id}/decision",
     "Title": "Approve or reject an exception",
-    "Note": "Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches. Approving a mitigation with a Pangolin containment applies it first (recording the policy it replaces); 502 leaves the mitigation pending when Pangolin refuses.",
+    "Note": "Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches. Approving a mitigation with a containment has its plugin apply it first; 502 leaves the mitigation pending when the plugin cannot.",
     "Access": "admin",
     "Input": "ExceptionDecision",
     "Output": "ExceptionStatus",

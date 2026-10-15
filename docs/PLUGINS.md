@@ -177,6 +177,12 @@ Row actions:
 
 It asks Cloudflare's DNS-over-HTTPS resolver (`cloudflare-dns.com`, declared in the plugin's egress) because handlers cannot use the system resolver.
 
+### Pangolin
+
+Links [Pangolin](https://docs.pangolin.net)'s routing and access to your servers and containers: inventory and workload mapping, publishing, sites and connectors, blueprints in Resource Sync, reviewed changes and recoveries as Procedure steps, vulnerability containment, health alerts, events, and identity and role alignment. It uses plugin API 3, so it also appears under Containers, Identity & access, Procedures, Resource Sync, Alerts and Vulnerabilities. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md).
+
+Pangolin used to be built into WeManageIt. Upgrading keeps the old tables; installing the plugin carries over the connections (under their old IDs), inventory, links, changes, recoveries, events and role alignment, and WeManageIt renames saved Procedure steps, alert types, role sources and mitigations to the plugin's. Turn event streaming on again afterwards: its address moved to `/hooks/plugins/wemanageit.pangolin/events/<connection>`.
+
 ### Cloudflare
 
 Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cannot reach api.cloudflare.com itself, choose a server under **Reach Cloudflare through**; requests then leave from that server, whose agent must run with `-plugin-relay`. Its tabs:
@@ -192,10 +198,10 @@ Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cann
 - **Environment**: handlers run in Deno with no environment variables, no subprocesses, and no remote or npm imports.
 - **Secrets**: a plugin's connection values are passed only to its own handlers and are never returned to the browser.
 - **Time and size**:
-  - read handlers stop after 30 seconds and changes after 2 minutes;
+  - read handlers stop after 30 seconds and changes after 2 minutes; jobs (API 3) after their `timeout`, up to an hour;
   - a result can be up to 8 MiB;
   - a bundle can be up to 5 MiB, with up to 200 files of up to 1 MiB each.
-- **WeManageIt**: a plugin calls only the API operations its manifest declares, and only as the administrator using it (see [Calling WeManageIt](#calling-wemanageit)). Without declared operations it has no access to servers, containers, stacks, secrets or other plugins. No plugin can manage plugins or reach account security routes. Every page is drawn by Core, so a plugin cannot run code in the browser.
+- **WeManageIt**: a plugin calls only the API operations its manifest declares, and only as the administrator using it (see [Calling WeManageIt](#calling-wemanageit)). Without declared operations it has no access to servers, containers, stacks, secrets or other plugins. Host functions (API 3) are listed in the review the same way (see [Extending WeManageIt](#extending-wemanageit-api-3)). No plugin can manage plugins or reach account security routes. Every page is drawn by Core, so a plugin cannot run code in the browser.
 
 Deno must be installed on Core. It is in the Core image; set `DENO_BIN` elsewhere.
 
@@ -219,11 +225,11 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `name`, `publisher`, `summary`, `description`, `license`, `homepage` | Shown in the Marketplace. |
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`. |
-| `api` | `1`, or `2` to use `permissions`, agent fields or `via` egress. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
-| `handlers` | Name → `file`, `export`, `mode` (`read` or `write`) and a `label` for write handlers. |
+| `handlers` | Name → `file`, `export`, `mode` (`read`, `write`, or `job` in API 3) and a `label` for write handlers. API 3 adds `timeout` (job seconds, up to 3600) and `stepUp` (require a recent sign-in). |
 | `page` | `title` and `tabs`; each tab has an `id`, a `label` and `sections`. |
 
 Unknown fields are refused, so typos are caught by `wmi plugin check`.
@@ -231,7 +237,8 @@ Unknown fields are refused, so typos are caught by `wmi plugin check`.
 **Fields** (in setup, action dialogs, forms and table filters):
 
 - `id`, `label`, `type`, `required`, `hint`, `placeholder`, `options` (for `select`) and `default`.
-- Types: `text`, `url`, `secret`, `number`, `select`, `textarea`, `boolean` and `email`; in the connection only, `agent` chooses an agent-managed server (API 2).
+- Types: `text`, `url`, `secret`, `number`, `select`, `textarea`, `boolean` and `email`; in the connection only, `agent` chooses an agent-managed server (API 2), `certificate` takes a PEM CA bundle that handlers' requests trust, and `sharedValue` names a WeManageIt shared value whose value the handler receives (API 3).
+- `optionsFrom` (API 3) fills a `select`'s options from a read handler returning `[{ value, label }]`.
 - Handlers receive numbers and booleans as such.
 
 **Sections:**
@@ -245,6 +252,7 @@ Unknown fields are refused, so typos are caught by `wmi plugin check`.
   - `toolbar` actions and row `actions`;
   - `empty`, the text shown when there are no rows.
 - **`facts`**: `source`, a read handler that returns an object, and `items`.
+- **`view`** (API 3): `source`, a read handler that returns `{ blocks }` (see [Blocks](#blocks)).
 - **`form`**: `fields`, `handler`, `submit` and `help`. A `write` handler's `{ "message": "…" }` is shown as the outcome; a handler's `{ "text": "…" }` is shown with Copy and Download.
 
 **Columns:**
@@ -327,6 +335,63 @@ When a service is reachable only from one of your servers, such as an admin API 
 - **Limits**: a request body up to 2 MiB, a response body up to 8 MiB.
 - **Agents**: the agent must be this version or newer and run with `-plugin-relay` (see [AGENT-SETUP.md](AGENT-SETUP.md#plugin-relays)). Otherwise the handler's request fails with the reason.
 
+## Extending WeManageIt (API 3)
+
+With `"api": 3`, a plugin can keep its own state, run in the background, receive events and appear in WeManageIt beyond its page. Pangolin is built this way. Every addition below is shown in the install and update review.
+
+### Manifest additions
+
+| Field | |
+| --- | --- |
+| `connection.multiple` | Several named connections, such as one per organization. The page gets a connection picker; handlers get the chosen one as `ctx.connection` and `ctx.connectionId`; schedules, start-up handlers and hooks run per connection. |
+| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only). |
+| `schedules` | `[{ "handler", "every" }]`: run a read or job handler every 1 minute to 24 hours, per connection. One instance claims each run. |
+| `startup` | A handler run when Core starts, per connection, such as one marking interrupted work. |
+| `install` | A handler run after each install or update, before there is a connection, as part of the install's Execution. Its `{ "message" }` is logged; a failure is reported and the plugin stays installed. |
+| `hooks` | `[{ "id", "handler" }]`: public ingress at `POST /hooks/plugins/<plugin>/<hook>/<connection>` (`default` for a plugin with one connection). The handler receives `{ body, headers }`, authenticates the sender itself, and returns `{ status, body }`. |
+| `contributes` | Places outside the plugin's page (below). |
+
+### Contributions
+
+| `contributes.` | Appears | Handlers |
+| --- | --- | --- |
+| `alerts` | Alert types `plugin:<id>:<type>`, with their `label` | Raised through `ctx.alerts` |
+| `containerPanel` | A panel on every container, under its `label` | `source` (view), given `{ environmentId, container, project, service }` |
+| `identityTab` | A tab under Identity & access | `source` (view) |
+| `procedureSteps` | Procedure steps `plugin:<id>:<step>` | `targets` (read, returns `[{ id, name }]`) and `run` (job, given `{ target }`) |
+| `syncKinds` | Resource Sync tables, such as `[[pangolin_blueprint]]` | `plan` (read), `apply` (job) and `release` (write) |
+| `exposure` | Ingress evidence for vulnerability priorities | `source` (read, returns `{ workloads, incomplete }`) |
+| `containment` | A network-access mitigation for vulnerability exceptions, with its `fields` | `validate` (read), `apply` and `release` (write) |
+
+### The handler context
+
+```ts
+type Ctx = {
+  connection: Record<string, unknown>; // the chosen connection's values
+  connectionId: string; // "" unless connection.multiple
+  caller: { id: string; username: string; role: string } | null; // null in schedules, start-up and hooks
+  store: Store; // get, put (compare-and-set), delete, list
+  secrets: Secrets; // get, put, delete; encrypted, never shown
+  log(text: string): void; // a job's Execution log
+  hookUrl(hook: string): string; // this connection's public hook address
+  alerts; audit; exposureChanged; identity; containers; backups; legacy; // with the matching host entry
+};
+```
+
+- **Store**: `get(key)` returns `{ value, version }`; `put(key, value, { version })` refuses a stale version (`0` creates); `list(prefix, { limit, after })`. Keys up to 200 characters, values up to 1 MiB, 64 MiB per plugin. Uninstalling deletes it.
+- **Alerts**: `raise({ key, type, title, message, level })` with a declared type, and `resolve(key, message)`.
+- **Audit**: entries are prefixed with the plugin's ID. One with an `actor` is recorded as `<Name>:<actor>`, outcome _external_, for what the service reports.
+- **Identity**: `users()` and `providers()`; with `identity.roles`, `grant(userId, role, owner)` (viewer or operator, never administrator) and `revoke(userId, owner)`, which removes only what the same owner granted.
+- **Containers**: `deploy(environmentId, spec)` creates or replaces a container the way the editor does, and `remove(environmentId, name)`; only for an administrator's call.
+- **Backups**: `plan(id)` reads a reviewed restore plan and `restore(id, digest, confirm)` runs it once.
+- **Legacy**: for official plugins that were part of an earlier WeManageIt: read its former tables (`tables`, `rows`, `unseal`) and recreate a connection under its old ID (`connection(id, name, values)`).
+
+Host functions travel over the handler's own stdin and stdout, so they need no network access and work in schedules and hooks.
+
+### Blocks
+
+A `view` section's handler returns `{ blocks: Block[] }`, which Core draws: `heading`, `text`, `callout`, `facts`, `table` (with row actions), `list`, `steps`, `code`, `badges`, `actions`, `form`, `group`, `tabs` and `link`. An action names a handler, its `args`, optional `fields`, `confirm` and `danger`, and `then`: `refresh` (the default) or `open`, which shows the blocks the handler returns in a dialog, such as a plan to review. A result `{ download: { name, type, content } }` is offered as a file.
+
 ### Publishing a catalog
 
 ```sh
@@ -337,7 +402,7 @@ wmi plugin index site --key catalog.key --name "Example plugins"
 
 `index` writes `site/index.json`, which lists each bundle with its manifest and SHA-256, and `site/index.json.sig`. Serve the directory over HTTPS. Administrators add `https://…/index.json` with your public key.
 
-A catalog entry written for a newer plugin API than a WeManageIt implements is left out there, with a note asking to update WeManageIt. WeManageIt versions before plugin API 2 instead refuse the whole catalog, so keep `api: 1` for plugins in a catalog those versions still read.
+A catalog entry written for a newer plugin API than a WeManageIt implements is left out there, with a note asking to update WeManageIt. WeManageIt versions before plugin API 2 instead refuse the whole catalog, so publish newer plugins in a separate catalog, as the official one does with its `stable` and `v2` channels.
 
 To release a new version, pack it, run `index` again and upload both files. Keep the private key secret and backed up: losing it means administrators must add a new key.
 
@@ -353,13 +418,17 @@ To release a new version, pack it, run `index` again and upload both files. Keep
 | `PUT /api/plugins/{id}/connection`, `POST …/connection/test` | Setup |
 | `POST /api/plugins/{id}/call/{handler}` | Run a handler |
 | `POST /api/plugin-runtime/relay` | A running handler's request through an agent (its call's token only) |
+| `GET/POST /api/plugins/{id}/connections`, `PUT/DELETE …/connections/{conn}`, `POST …/{conn}/test` | Named connections (API 3) |
+| `GET /api/plugins/{id}/schedules` | Each schedule's last run per connection |
+| `GET /api/plugins/contributions` | What installed plugins add outside their pages |
+| `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
+| `POST /hooks/plugins/{plugin}/{hook}/{conn}` | A plugin's public hook (no WeManageIt sign-in; the plugin authenticates the sender) |
 
 See [openapi.json](openapi.json).
 
 ## Not yet supported
 
-- **Contributions beyond a page.** Plugins add a page; they cannot yet add Flow steps, triggers or alert channels.
-- **One connection per plugin.** Several connections, such as two mailcow servers, are not supported.
+- **Some contributions.** Plugins cannot yet add Flow steps, triggers or alert channels.
 - **Process start-up on every call.** Each handler call starts a Deno process, which adds a short delay.
-- **Self-signed certificates.** Services must have certificates that Deno trusts.
+- **Self-signed certificates without a CA.** Services need certificates that Deno trusts, or (API 3) a `certificate` field holding their CA.
 - **No review service.** Catalogs carry their publisher's trust; WeHostIt does not review community plugins.

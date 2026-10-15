@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
 import { api } from "../lib/api";
-import { alertTypes } from "../modules/alerts/Alerts";
+import { useAlertTypes } from "../modules/alerts/Alerts";
 
 type Item = {
   id: number;
@@ -28,7 +28,8 @@ export default function NotificationInbox({
   refreshSeconds: number;
   onAlerts: () => void;
 }) {
-  const panel = useRef<HTMLDetailsElement>(null);
+  const panel = useRef<HTMLDetailsElement>(null),
+    alertTypes = useAlertTypes();
   const [inbox, setInbox] = useState<Inbox | null>(null),
     [settings, setSettings] = useState<Settings | null>(null),
     [editing, setEditing] = useState(false);

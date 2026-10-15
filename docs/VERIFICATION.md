@@ -1016,6 +1016,8 @@ Not covered here: real cloud storage (AWS S3, B2, R2, Google Drive, OneDrive, Az
 
 ## Pangolin integration — 2026-10-12
 
+Superseded: Pangolin is now a plugin (see Plugin API 3 and the Pangolin plugin, 2026-10-14); these Go tests and `pangolin.mjs` were removed with it.
+
 - Complete Go suite with `-timeout 60m`, `go vet`, gofmt, regenerated OpenAPI document and clients (no changes), and builds of the server, `wmi`, `wmi-worker` and the agent for Linux amd64 and arm64, macOS arm64 and Windows amd64.
   - Under the load of the full run, `TestRealGitHTTPSFetch` and `TestCommitAndFiles` (`internal/modules/git`) hit context deadlines and `TestComposeProcessCancellation` (`internal/modules/stacks`) was not cancelled in time. Both packages are unchanged on this branch and passed when rerun on their own.
 - Every Pangolin test runs against `pangolintest`, a stand-in that enforces Pangolin 1.24.0's published OpenAPI contract on every request (routes, query parameters and body schemas) and fails the test on any violation. Enforcing it found three request-shape defects, which are fixed: target updates now send the whole target, resource updates no longer send a mode, and roles are paged by `pageSize`.
@@ -1028,6 +1030,21 @@ Not covered here: real cloud storage (AWS S3, B2, R2, Google Drive, OneDrive, Az
 - Browser (`pangolin.mjs`, against the real server and the stand-in): connections, capabilities, inventory, site links, workload access, publishing, sites, changes, recoveries, protection, events and containment fields.
 
 Not covered here: real Pangolin installations (Community, Enterprise and Cloud), real Newt connectors and tunnels, and Pangolin's own event streaming. These are tracked by PANGOLIN-LIVE.
+
+## Plugin API 3 and the Pangolin plugin — 2026-10-14
+
+Branch `claude/pangolin-plugin-migration-7b3d7f` (on `claude/plugin-core-access`), and wemanageit-plugins branch `pangolin`.
+
+- **Go:** `go build ./...`, `go vet` and gofmt; the OpenAPI document and clients regenerated. `internal/pluginkit`, `internal/modules/plugins`, `procedures`, `gitops`, `alerts`, `vulnerabilities`, `auth`, `api`, `internal/definitions` and `internal/cli` pass against PostgreSQL and Deno.
+- **`internal/pluginkit`:** API 3 manifests: named connections, host functions, schedules (1 minute to 24 hours), start-up and install handlers, hooks, every contribution, `certificate` and `sharedValue` fields, `optionsFrom`, job handlers with timeouts and `view` sections; each rule has a failing case.
+- **`internal/modules/plugins`** (`TestHostFunctions`, end to end in Deno with two named connections): storage with compare-and-set, secrets kept hidden, a job's log in its Execution, alerts of declared types only, audit (caller and external actor), identity grants that never reach administrator and revoke only their own, legacy tables only for official plugins, the install step recreating a connection under its old ID once (and failing without legacy access while the plugin stays installed), schedules and start-up per connection claimed once, hooks authenticated by the plugin, and every contribution adapter.
+- **`internal/modules/procedures`** (`TestPangolinStepsBecomePluginSteps`, `TestSignatureAndDefinitionValidation`): saved `pangolin.change`/`pangolin.recovery` steps become the plugin's with `<connection>|<id>` targets, unknown targets are dropped and other steps are untouched; plugin targets are validated.
+- **`internal/modules/gitops`** (`TestPluginSyncKinds`): plugin tables in Resource Sync, typos still refused.
+- **`internal/server`**, complete with `-timeout 60m -parallel 4`: everything passes except `TestActionsRunWithDeno` ("running Action should hold one credential, found 0"), which fails the same way on the base commit 49416cb. In an earlier run `TestWebsites` timed out under load and passed alone.
+- **Web:** `tsc --noEmit`.
+- **wemanageit-plugins:** `deno task check` (fmt, lint, type check), `scripts/catalog.ts check` for every plugin, and `deno task test` (44 tests). The Pangolin plugin's handlers run against a stand-in that enforces Pangolin 1.24.0's OpenAPI document on every request, covering connections, inventory, publishing, sites, blueprints, changes and containment, recoveries, events, identity alignment, carrying over the built-in integration's tables, and rendering every page. Packing both catalog channels was dry-run: `stable` holds Mailcow and Cloudflare, `v2` all three.
+
+Not covered here: browser suites against the plugin's pages and contributions, a real upgrade of an installation that used the built-in integration, and real Pangolin installations (PANGOLIN-LIVE).
 
 ## Plugin core access and agent relays — 2026-10-14
 

@@ -43,7 +43,7 @@ On Environments, the shield button on a Docker environment opens its **security 
 
 Where they apply:
 
-- **Containers:** the editor's create and replace answer 403 with the reason. Every container created through Core's Docker client is checked again when it is created, which covers queued executions, Procedures, Resource Syncs, moves and Pangolin deployments.
+- **Containers:** the editor's create and replace answer 403 with the reason. Every container created through Core's Docker client is checked again when it is created, which covers queued executions, Procedures, Resource Syncs, moves and plugin deployments (such as Pangolin connectors).
 - **Compose:** a deployment checks every Compose file it uses (the definition, extra files or host files), with the stack's env file and bound variables substituted, and fails before Compose runs. Each file is checked on its own, so an override cannot hide a setting in another file.
 - **Terminals:** opening a terminal or running a command answers 403.
 

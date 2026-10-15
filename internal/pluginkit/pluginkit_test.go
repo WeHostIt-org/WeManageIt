@@ -81,7 +81,7 @@ func TestProblems(t *testing.T) {
 	for name, change := range map[string]func(*Manifest){
 		"id":             func(m *Manifest) { m.ID = "Bad ID" },
 		"version":        func(m *Manifest) { m.Version = "1.0" },
-		"api":            func(m *Manifest) { m.API = 3 },
+		"api":            func(m *Manifest) { m.API = API + 1 },
 		"permissions v1": func(m *Manifest) { m.Permissions = &Permissions{Operations: []string{"listEnvironments"}} },
 		"agent field v1": func(m *Manifest) {
 			m.Connection.Fields = append(m.Connection.Fields, Field{ID: "server", Label: "Server", Type: "agent"})

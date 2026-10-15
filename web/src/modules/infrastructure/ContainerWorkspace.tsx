@@ -28,7 +28,7 @@ import ContainerActions from "../containers/ContainerActions";
 import LogViewer from "../containers/LogViewer";
 import { ContainerStatistics } from "../containers/Statistics";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
-import { WorkloadAccess } from "../pangolin/WorkloadAccess";
+import { ContainerPanels } from "../marketplace/Contributions";
 
 export type ContainerSummary = {
   id: string;
@@ -578,10 +578,9 @@ export default function ContainerWorkspace({
                 />
               </div>
             </Panel>
-            <WorkloadAccess
+            <ContainerPanels
               environmentId={environment.id}
               container={name}
-              admin={admin}
               inline
             />
           </>

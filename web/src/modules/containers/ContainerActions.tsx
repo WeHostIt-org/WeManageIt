@@ -21,7 +21,10 @@ import ContainerEditor, { type Definition } from "./ContainerEditor";
 import LogViewer from "./LogViewer";
 import MoveDialog from "../moves/MoveDialog";
 import { JobDialog, type Job } from "../jobs/Executions";
-import { WorkloadAccess } from "../pangolin/WorkloadAccess";
+import {
+  ContainerPanels,
+  useContributions,
+} from "../marketplace/Contributions";
 import {
   allows,
   api,
@@ -96,6 +99,9 @@ export default function ContainerActions({
     } | null>(null),
     [editing, setEditing] = useState<Definition | null>(null),
     [access, setAccess] = useState(false),
+    // Panels installed plugins add to containers, such as Pangolin's
+    // Networking & access.
+    panels = useContributions("containerPanel").list ?? [],
     [moving, setMoving] = useState(false),
     [signal, setSignal] = useState<string | null>(null),
     [copy, setCopy] = useState<{
@@ -280,7 +286,15 @@ export default function ContainerActions({
           ],
         ]
       : []),
-    ["Networking & access", Globe, () => setAccess(true)],
+    ...(panels.length
+      ? [
+          [
+            panels.length === 1 ? panels[0].label : "Plugin panels",
+            Globe,
+            () => setAccess(true),
+          ] as [string, typeof Square, () => void],
+        ]
+      : []),
     ...(canInspect
       ? [
           ["Inspect", Code2, () => view()] as [
@@ -512,10 +526,9 @@ export default function ContainerActions({
         />
       )}
       {access && (
-        <WorkloadAccess
+        <ContainerPanels
           environmentId={environment}
           container={target.name}
-          admin={admin}
           onClose={() => setAccess(false)}
         />
       )}

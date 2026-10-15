@@ -44,18 +44,26 @@ export function toArgs(fields: Field[] | null | undefined, v: Values) {
   return out;
 }
 
+// Options loads a select's options from the plugin handler optionsFrom
+// names.
+export type Options = (
+  handler: string,
+) => Promise<{ value: string; label: string }[]>;
+
 export function FieldInputs({
   fields,
   values,
   onChange,
   saved = [],
   inline = false,
+  options,
 }: {
   fields: Field[];
   values: Values;
   onChange: (v: Values) => void;
   saved?: string[];
   inline?: boolean;
+  options?: Options;
 }) {
   return (
     <div className={inline ? "plugin-fields inline" : "plugin-fields"}>
@@ -65,6 +73,7 @@ export function FieldInputs({
           field={f}
           value={values[f.id] ?? ""}
           saved={saved.includes(f.id)}
+          options={options}
           onChange={(v) => onChange({ ...values, [f.id]: v })}
         />
       ))}
@@ -76,14 +85,34 @@ function FieldInput({
   field: f,
   value,
   saved,
+  options,
   onChange,
 }: {
   field: Field;
   value: string;
   saved: boolean;
+  options?: Options;
   onChange: (v: string) => void;
 }) {
   const id = useId();
+  const [loaded, setLoaded] = useState<
+      { value: string; label: string }[] | null
+    >(null),
+    [loadError, setLoadError] = useState("");
+  useEffect(() => {
+    if (!f.optionsFrom || !options) return;
+    let live = true;
+    options(f.optionsFrom)
+      .then((list) => {
+        if (!live) return;
+        setLoaded(Array.isArray(list) ? list : []);
+        if (!value && f.required && list?.[0]) onChange(list[0].value);
+      })
+      .catch((e) => live && setLoadError(message(e)));
+    return () => {
+      live = false;
+    };
+  }, [f.optionsFrom, options]);
   const hint = f.hint ? id + "-hint" : undefined;
   if (f.type === "boolean")
     return (
@@ -103,6 +132,10 @@ function FieldInput({
     );
   if (f.type === "agent")
     return <AgentInput field={f} value={value} onChange={onChange} id={id} />;
+  if (f.type === "sharedValue")
+    return (
+      <SharedValueInput field={f} value={value} onChange={onChange} id={id} />
+    );
   const common = {
     id,
     "aria-describedby": hint,
@@ -121,16 +154,28 @@ function FieldInput({
           <span className="plugin-required"> (required)</span>
         )}
       </label>
-      {f.type === "textarea" ? (
+      {f.type === "textarea" || f.type === "certificate" ? (
         <textarea
           {...common}
+          className={f.type === "certificate" ? "plugin-pem" : undefined}
+          spellCheck={f.type === "certificate" ? false : undefined}
+          placeholder={
+            common.placeholder ??
+            (f.type === "certificate"
+              ? "-----BEGIN CERTIFICATE-----"
+              : undefined)
+          }
           rows={5}
           onChange={(e) => onChange(e.target.value)}
         />
       ) : f.type === "select" ? (
-        <select {...common} onChange={(e) => onChange(e.target.value)}>
+        <select
+          {...common}
+          disabled={!!f.optionsFrom && !loaded && !loadError}
+          onChange={(e) => onChange(e.target.value)}
+        >
           {!f.required && <option value="">—</option>}
-          {(f.options ?? []).map((o) => (
+          {[...(f.options ?? []), ...(loaded ?? [])].map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
@@ -154,7 +199,67 @@ function FieldInput({
           onChange={(e) => onChange(e.target.value)}
         />
       )}
-      {f.hint && <small id={hint}>{f.hint}</small>}
+      {loadError ? (
+        <small id={hint}>The choices could not be read: {loadError}</small>
+      ) : (
+        f.hint && <small id={hint}>{f.hint}</small>
+      )}
+    </div>
+  );
+}
+
+// SharedValueInput names a shared value; Core resolves it whenever a
+// handler runs, so the value rotates with the shared value.
+function SharedValueInput({
+  field: f,
+  value,
+  onChange,
+  id,
+}: {
+  field: Field;
+  value: string;
+  onChange: (v: string) => void;
+  id: string;
+}) {
+  const hint = id + "-hint";
+  const [names, setNames] = useState<string[] | null>(null),
+    [error, setError] = useState("");
+  useEffect(() => {
+    api<{ name: string }[]>("/stack-values")
+      .then((all) => setNames(all.map((v) => v.name)))
+      .catch((e) => setError(message(e)));
+  }, []);
+  const known = !value || names?.includes(value);
+  return (
+    <div className="field">
+      <label htmlFor={id}>
+        {f.label}
+        {f.required && <span className="plugin-required"> (required)</span>}
+      </label>
+      <select
+        id={id}
+        aria-describedby={hint}
+        required={f.required}
+        value={value}
+        disabled={!names && !error}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">
+          {f.required ? "Choose a shared value" : "None"}
+        </option>
+        {!known && <option value={value}>{value} (no longer exists)</option>}
+        {(names ?? []).map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+      <small id={hint}>
+        {error
+          ? `Shared values could not be listed: ${error}`
+          : (f.hint ??
+            "Read from Settings › Shared values each time it is used, so it rotates with your other secrets.")}
+      </small>
     </div>
   );
 }

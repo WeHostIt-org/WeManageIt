@@ -18,10 +18,11 @@ import (
 	"strings"
 )
 
-// API is the newest plugin API version this Core implements. Version 1 is
-// still accepted; version 2 adds permissions (WeManageIt operations), agent
-// fields and egress through an agent.
-const API = 2
+// API is the newest plugin API version this Core implements. Older
+// versions are still accepted: version 2 adds permissions (WeManageIt
+// operations), agent fields and egress through an agent; version 3 adds
+// what lets a plugin extend Core (see contributes.go).
+const API = 3
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -51,6 +52,15 @@ type Manifest struct {
 	Permissions *Permissions       `json:"permissions,omitempty"`
 	Page        *Page              `json:"page,omitempty"`
 	Handlers    map[string]Handler `json:"handlers"`
+	// Host, Schedules, Startup, Hooks and Contributes extend Core (API 3).
+	Host      []string   `json:"host,omitempty"`
+	Schedules []Schedule `json:"schedules,omitempty"`
+	Startup   string     `json:"startup,omitempty"`
+	// Install runs once after the plugin is installed or updated, before it
+	// has a connection, as part of the install's Execution.
+	Install     string       `json:"install,omitempty"`
+	Hooks       []Hook       `json:"hooks,omitempty"`
+	Contributes *Contributes `json:"contributes,omitempty"`
 }
 
 // Permissions name the WeManageIt API operations handlers may call, by the
@@ -72,6 +82,8 @@ type Route struct {
 type Connection struct {
 	Fields []Field `json:"fields"`
 	Test   string  `json:"test,omitempty"`
+	// Multiple allows several named connections (API 3).
+	Multiple bool `json:"multiple,omitempty"`
 }
 
 // Field is one input: in the setup panel, or asked for by an action.
@@ -84,6 +96,9 @@ type Field struct {
 	Placeholder string   `json:"placeholder,omitempty"`
 	Options     []Option `json:"options,omitempty"`
 	Default     any      `json:"default,omitempty"`
+	// OptionsFrom is a read handler returning a select's options as
+	// [{value, label}], for choices only the service knows (API 3).
+	OptionsFrom string `json:"optionsFrom,omitempty"`
 }
 
 // Option is one choice of a select field.
@@ -99,6 +114,10 @@ type Handler struct {
 	Export string `json:"export"`
 	Mode   string `json:"mode"`
 	Label  string `json:"label,omitempty"`
+	// Timeout bounds a job handler, in seconds; StepUp requires a recent
+	// sign-in before the handler runs (API 3).
+	Timeout int  `json:"timeout,omitempty"`
+	StepUp  bool `json:"stepUp,omitempty"`
 }
 
 // Page is the plugin's page under Integrations.
@@ -241,8 +260,8 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 		if !namePattern.MatchString(h.Export) {
 			bad("handler %q: export must name a function", name)
 		}
-		if h.Mode != "read" && h.Mode != "write" {
-			bad("handler %q: mode must be read or write", name)
+		if h.Mode != "read" && h.Mode != "write" && h.Mode != "job" {
+			bad("handler %q: mode must be read, write or job", name)
 		}
 	}
 	handler := func(where, name, mode string) {
@@ -250,6 +269,8 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 		switch {
 		case !ok:
 			bad("%s: handler %q is not declared", where, name)
+		case mode == "write" && h.Mode == "job":
+			// A job changes things too, as an Execution.
 		case mode != "" && h.Mode != mode:
 			bad("%s: handler %q must be a %s handler", where, name, mode)
 		}
@@ -273,10 +294,16 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 				bad("%s: agent fields belong in the connection", w)
 			case f.Type == "agent" && m.API < 2:
 				bad("%s: agent fields need api 2", w)
-			case !fieldTypes[f.Type] && f.Type != "agent":
+			case !fieldTypes[f.Type] && f.Type != "agent" && !(where == "connection" && connectionFieldTypes[f.Type]):
 				bad("%s: type must be text, url, secret, number, select, textarea, boolean, email or agent", w)
 			}
-			if f.Type == "select" && len(f.Options) == 0 {
+			if f.OptionsFrom != "" {
+				handler(w+" optionsFrom", f.OptionsFrom, "read")
+				if f.Type != "select" || m.API < 3 {
+					bad("%s: optionsFrom is for select fields, with api 3", w)
+				}
+			}
+			if f.Type == "select" && len(f.Options) == 0 && f.OptionsFrom == "" {
 				bad("%s: a select needs options", w)
 			}
 		}
@@ -357,12 +384,18 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 						bad("%s: a form needs fields", w)
 					}
 					fields(w, v.Fields)
+				case "view":
+					handler(w, v.Source, "read")
+					if m.API < 3 {
+						bad("%s: view sections need api 3", w)
+					}
 				default:
-					bad("%s: type must be table, facts or form", w)
+					bad("%s: type must be table, facts, form or view", w)
 				}
 			}
 		}
 	}
+	m.extensionProblems(conn, handler, fields, bad)
 	sort.Strings(out)
 	return out
 }

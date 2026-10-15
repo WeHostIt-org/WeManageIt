@@ -138,7 +138,10 @@ func TestSchemaMatchesDocumentFormat(t *testing.T) {
 		out := []string{}
 		ty := reflect.TypeOf(v)
 		for i := 0; i < ty.NumField(); i++ {
-			out = append(out, strings.Split(ty.Field(i).Tag.Get("toml"), ",")[0])
+			// Plugin tables are read apart (plugins.go).
+			if key := strings.Split(ty.Field(i).Tag.Get("toml"), ",")[0]; key != "-" {
+				out = append(out, key)
+			}
 		}
 		sort.Strings(out)
 		return out
@@ -163,7 +166,9 @@ func TestSchemaMatchesDocumentFormat(t *testing.T) {
 		if got, want := properties(c.schema), keys(c.model); !reflect.DeepEqual(got, want) {
 			t.Errorf("%T: schema %v, format %v", c.model, got, want)
 		}
-		if c.schema["additionalProperties"] != false {
+		// Other top-level tables are plugin tables; within a resource, unknown
+		// keys are refused.
+		if _, document := c.model.(Document); !document && c.schema["additionalProperties"] != false {
 			t.Errorf("%T: schema allows unknown keys", c.model)
 		}
 	}
