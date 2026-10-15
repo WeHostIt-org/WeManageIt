@@ -515,6 +515,9 @@ func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = m.checkAgents(r.Context(), p.Manifest.Connection.Fields, values)
 	}
+	if err == nil {
+		err = checkRoutes(&p.Manifest, values)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return

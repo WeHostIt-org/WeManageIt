@@ -148,6 +148,9 @@ type grant struct {
 func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifest, values map[string]string) (grant, error) {
 	g := grant{revoke: func() {}}
 	relay := map[string]string{}
+	if err := checkRoutes(mf, values); err != nil {
+		return g, err
+	}
 	for _, r := range mf.Routes(values) {
 		if r.Pin != "" {
 			// Core makes the requests to a pinned host (pinned.go); the

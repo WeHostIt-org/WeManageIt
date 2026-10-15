@@ -120,10 +120,19 @@ func TestPins(t *testing.T) {
 	if r := m.Routes(map[string]string{"url": "https://desk.internal"}); r[0].Pin != "" {
 		t.Fatalf("no fingerprint, no pin: %+v", r)
 	}
+	// One entry may offer both; the connection sets one of the two.
+	m.Egress[0] = "{url} pin {pin} via {server}"
+	if p := m.Problems(nil); len(p) != 0 {
+		t.Fatalf("pin and via in one entry: %v", p)
+	}
+	if r := m.Routes(map[string]string{"url": "https://desk.internal", "server": "env-1"}); r[0] != (Route{Host: "desk.internal", Via: "env-1"}) {
+		t.Fatalf("via: %+v", r[0])
+	}
 	for name, change := range map[string]func(*Manifest){
 		"api 3":             func(m *Manifest) { m.API = 3 },
 		"not a fingerprint": func(m *Manifest) { m.Egress[0] = "{url} pin {url}" },
-		"pin and via":       func(m *Manifest) { m.Egress[0] = "{url} pin {pin} via {server}" },
+		"via before pin":    func(m *Manifest) { m.Egress[0] = "{url} via {server} pin {pin}" },
+		"declared twice":    func(m *Manifest) { m.Egress = append(m.Egress, "{url} via {server}") },
 		"fingerprint field outside the connection": func(m *Manifest) {
 			m.Page.Tabs[0].Sections[0].Actions[0].Fields = []Field{{ID: "f", Label: "F", Type: "fingerprint"}}
 		},

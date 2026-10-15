@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"wemanageit/internal/pluginkit"
 )
 
 // Pinned hosts (API 4): a service with a self-signed certificate, which
@@ -23,6 +25,18 @@ import (
 // pinPrefix marks a relayed host Core reaches itself, with the pin after
 // it.
 const pinPrefix = "pin:"
+
+// checkRoutes refuses connection values that would reach a host both
+// pinned and through an agent: an entry "{url} pin {fp} via {server}"
+// takes one of the two.
+func checkRoutes(mf *pluginkit.Manifest, values map[string]string) error {
+	for _, r := range mf.Routes(values) {
+		if r.Pin != "" && r.Via != "" {
+			return fmt.Errorf("%s is pinned to a certificate and reached through a server's agent; choose one of the two", r.Host)
+		}
+	}
+	return nil
+}
 
 // pinnedRequest makes one request trusting only the server certificate
 // with the fingerprint pin. Redirects are returned, not followed, as the

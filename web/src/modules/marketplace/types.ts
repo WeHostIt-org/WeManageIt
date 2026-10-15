@@ -465,11 +465,15 @@ export function reaches(
   const label = (id: string) => fields.find((x) => x.id === id)?.label ?? id;
   return (m.egress ?? []).map((e) => {
     const [route, via] = e.split(" via ");
-    // API 4: "{url} pin {field}" trusts only the certificate pinned there.
+    // API 4: "{url} pin {field}" trusts only the certificate pinned there;
+    // with "via {server}" too, a connection sets one of the two.
     const [target, pin] = route.split(" pin ");
     if (pin) {
       const [host] = reaches({ ...m, egress: [target] }, values);
-      return `${host}, trusting only the certificate whose fingerprint is set as ${label(pin.slice(1, -1))}`;
+      const pinned = `trusting only the certificate whose fingerprint is set as ${label(pin.slice(1, -1))}`;
+      return via
+        ? `${host}, ${pinned}, or through the server chosen as ${label(via.slice(1, -1))}`
+        : `${host}, ${pinned}`;
     }
     let host = target;
     if (target.startsWith("{")) {

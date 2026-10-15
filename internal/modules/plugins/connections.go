@@ -197,6 +197,9 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	values, err := checkValues(p.Manifest.Connection.Fields, in.Values, old)
+	if err == nil {
+		err = checkRoutes(&p.Manifest, values)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return

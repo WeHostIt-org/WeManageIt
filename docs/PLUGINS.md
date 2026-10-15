@@ -108,8 +108,12 @@ Installed plugins appear in the Integrations navigation with their page title. A
   - Values that are not known show as a dash, never as zero.
 - **Row actions** are in each row's **⋯** menu. A plugin can limit an action to some rows; for example, **Enable** appears only on disabled mailboxes. Actions that ask for input or confirmation open a dialog; others run at once and report their outcome above the table.
 - **Forms** run a handler. A form that returns text, such as a CSV export, shows it with **Copy** and **Download**.
+- **Charts** (API 4) draw a line chart over time or a bar chart per category, with **Show data** for the numbers.
+- **Row details** (API 4): in a table whose first column is a link, choosing a row opens it in a dialog, such as a client with its services and invoices, or a ticket with its thread and a reply form. Replying or another action there refreshes the dialog.
+- **Downloads** (API 4): an action can hand over a file, such as an invoice PDF or a ticket's attachment.
+- **Events** (API 4): a tab lists where the plugin's events come from, each webhook's address and secret, and the latest events with what WeManageIt did about them (see [Events](#events)).
 
-Every call to a handler that changes things is recorded in Activity as `plugin.call` with its outcome. Saving a connection, installing, uninstalling and catalog changes are recorded too.
+Every call to a handler that changes things is recorded in Activity as `plugin.call` with its outcome, and so is every file a handler hands over. Saving a connection, installing, uninstalling and catalog changes are recorded too.
 
 ## Official plugins
 
@@ -193,7 +197,8 @@ Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cann
 
 ## What a plugin can and cannot do
 
-- **Network**: handlers reach only the hosts in the manifest's `egress`: fixed host names, or the host of an address entered in setup. A host declared `via` an agent field is reached from the server chosen in setup, through its agent (see [Reaching services through an agent](#reaching-services-through-an-agent)).
+- **Network**: handlers reach only the hosts in the manifest's `egress`: fixed host names, or the host of an address entered in setup. A host declared `via` an agent field is reached from the server chosen in setup, through its agent (see [Reaching services through an agent](#reaching-services-through-an-agent)). A host declared with `pin` is reached by Core, trusting only one certificate (see [Self-signed certificates](#self-signed-certificates)).
+- **Inbound**: a webhook source (API 4) runs its handler only for requests that prove they know a secret WeManageIt generated and keeps; the handler never sees it. API 3 hooks authenticate callers themselves.
 - **Files**: handlers read only the plugin's own files. They cannot write files.
 - **Environment**: handlers run in Deno with no environment variables, no subprocesses, and no remote or npm imports.
 - **Secrets**: a plugin's connection values are passed only to its own handlers and are never returned to the browser.
@@ -224,8 +229,8 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `id` | 3–64 lowercase letters, digits, dots and hyphens. Use a domain you control, such as `dev.example.mailcow`. |
 | `name`, `publisher`, `summary`, `description`, `license`, `homepage` | Shown in the Marketplace. |
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
-| `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes. |
+| `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`; `billing` and `support` need API 4. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -237,7 +242,7 @@ Unknown fields are refused, so typos are caught by `wmi plugin check`.
 **Fields** (in setup, action dialogs, forms and table filters):
 
 - `id`, `label`, `type`, `required`, `hint`, `placeholder`, `options` (for `select`) and `default`.
-- Types: `text`, `url`, `secret`, `number`, `select`, `textarea`, `boolean` and `email`; in the connection only, `agent` chooses an agent-managed server (API 2), `certificate` takes a PEM CA bundle that handlers' requests trust, and `sharedValue` names a WeManageIt shared value whose value the handler receives (API 3).
+- Types: `text`, `url`, `secret`, `number`, `select`, `textarea`, `boolean` and `email`; in the connection only, `agent` chooses an agent-managed server (API 2), `certificate` takes a PEM CA bundle that handlers' requests trust, `sharedValue` names a WeManageIt shared value whose value the handler receives (API 3), and `fingerprint` takes a certificate's SHA-256 fingerprint for a pinned host (API 4).
 - `optionsFrom` (API 3) fills a `select`'s options from a read handler returning `[{ value, label }]`.
 - Handlers receive numbers and booleans as such.
 
@@ -250,9 +255,11 @@ Unknown fields are refused, so typos are caught by `wmi plugin check`.
   - `search`;
   - `filters`, fields whose values are added to the handler's input;
   - `toolbar` actions and row `actions`;
-  - `empty`, the text shown when there are no rows.
+  - `empty`, the text shown when there are no rows;
+  - `detail` (API 4), what opens for one row (see [Row details](#row-details)).
 - **`facts`**: `source`, a read handler that returns an object, and `items`.
 - **`view`** (API 3): `source`, a read handler that returns `{ blocks }` (see [Blocks](#blocks)).
+- **`chart`** (API 4): `source`, `args` and `filters` as for a table, `chart`, `x`, `series` and `unit` (see [Charts](#charts)).
 - **`form`**: `fields`, `handler`, `submit` and `help`. A `write` handler's `{ "message": "…" }` is shown as the outcome; a handler's `{ "text": "…" }` is shown with Copy and Download.
 
 **Columns:**
@@ -261,7 +268,7 @@ Unknown fields are refused, so typos are caught by `wmi plugin check`.
 - `format`: `text`, `mono`, `number`, `bytes`, `date` (ISO), `status`, `bool` or `list`.
 - `tones` maps a status value to `good`, `warn`, `bad` or `neutral`. The words always show.
 
-**Actions** call write handlers. The input is built in order:
+**Actions** call write handlers, or (API 4) read handlers that hand over a file. The input is built in order:
 
 1. `args`: fixed values;
 2. `bind`: input field to row key;
@@ -390,7 +397,7 @@ Host functions travel over the handler's own stdin and stdout, so they need no n
 
 ### Blocks
 
-A `view` section's handler returns `{ blocks: Block[] }`, which Core draws: `heading`, `text`, `callout`, `facts`, `table` (with row actions), `list`, `steps`, `code`, `badges`, `actions`, `form`, `group`, `tabs` and `link`. An action names a handler, its `args`, optional `fields`, `confirm` and `danger`, and `then`: `refresh` (the default) or `open`, which shows the blocks the handler returns in a dialog, such as a plan to review. A result `{ download: { name, type, content } }` is offered as a file.
+A `view` section's handler returns `{ blocks: Block[] }`, which Core draws: `heading`, `text`, `callout`, `facts`, `table` (with row actions), `list`, `steps`, `code`, `badges`, `actions`, `form`, `group`, `tabs`, `link` and (API 4) `chart`. An action names a handler, its `args`, optional `fields`, `confirm` and `danger`, and `then`: `refresh` (the default), `open`, which shows the blocks the handler returns in a dialog, such as a plan to review, `replace` (API 4), which replaces the open dialog's blocks with them (such as a ticket thread after a reply; outside a dialog it opens one), or `none`. Forms take the same `then`. A result `{ download: { name, type, content } }` is offered as a text file; API 4 adds [files](#files) of any type.
 
 ### Publishing a catalog
 
@@ -405,6 +412,151 @@ wmi plugin index site --key catalog.key --name "Example plugins"
 A catalog entry written for a newer plugin API than a WeManageIt implements is left out there, with a note asking to update WeManageIt. WeManageIt versions before plugin API 2 instead refuse the whole catalog, so publish newer plugins in a separate catalog, as the official one does with its `stable` and `v2` channels.
 
 To release a new version, pack it, run `index` again and upload both files. Keep the private key secret and backed up: losing it means administrators must add a new key.
+
+## Large integrations (API 4)
+
+With `"api": 4`, a plugin can integrate a whole business system, such as a billing system or a help desk: charts of its numbers, one record opened with everything about it, events that raise alerts and start Flows, steps that Flows run, and files to download. Everything from API 3 still applies, including [several connections](#manifest-additions) (`connection.multiple`), which the features below respect. The example in [web/tests/fixtures/plugin-api4](../web/tests/fixtures/plugin-api4) uses every feature without a real service; its handlers keep their data in `ctx.store`.
+
+API 4 plugins are left out by WeManageIt versions that implement API 3 or older, as catalogs do with any newer API.
+
+### Charts
+
+```json
+{ "type": "chart", "title": "Income", "source": "income", "chart": "line", "x": "month",
+  "series": [{ "key": "paid", "label": "Paid" }, { "key": "unpaid", "label": "Unpaid" }], "unit": "USD" }
+```
+
+- The `source` handler returns rows, such as `[{ "month": "2026-05-01", "paid": 120, "unpaid": 0 }]`, up to 500 of them.
+- `line`: `x` is a time, an ISO date or date-time, or milliseconds. Dates without a time of day are shown as they are, whatever the viewer's time zone.
+- `bar`: `x` is a category, such as a status.
+- One or two `series`, drawn as WeManageIt draws its own charts: the first solid cyan, the second dashed or hatched magenta, so colour is never the only difference. Each chart has a legend and **Show data**, a table of the numbers.
+- A `chart` block takes the same fields with `rows` in place of `source`, for a chart inside a view.
+
+### Row details
+
+```json
+"detail": {
+  "title": "Ticket",
+  "bind": { "ticketId": "id" },
+  "sections": [
+    { "type": "facts", "source": "ticket", "items": [...] },
+    { "type": "table", "source": "thread", "columns": [...] },
+    { "type": "form", "handler": "reply", "fields": [{ "id": "message", "label": "Message", "type": "textarea" }] }
+  ]
+}
+```
+
+- On a table, `detail` makes each row's first column a link. It opens a dialog named `<title>: <the row's first column>`.
+- `bind` copies row values into the input of every handler the sections call: their sources, row actions and forms. Here each one gets `ticketId`.
+- The sections are tables, facts, forms, charts and views, as in a tab. A detail's tables cannot open another detail.
+- A form or a write action in a detail refreshes the detail's other sections, so a reply appears in the thread. Closing the detail refreshes the table.
+
+### Files
+
+A handler hands over a file by returning:
+
+```ts
+return { file: { name: "inv-7.pdf", type: "application/pdf", bytes: pdfBytes } }; // a Uint8Array
+return { file: { name: "notes.txt", type: "text/plain", text: "…" } };
+return { file: { name: "x.bin", type: "application/octet-stream", base64: "…" } };
+```
+
+Core checks each file before it leaves:
+- it is at most 5 MiB;
+- its name keeps only its last part, without control characters or quotes;
+- a type a browser could run as a page, such as HTML, SVG, XML or JavaScript, is sent as `application/octet-stream`.
+
+The browser downloads the file, whether it came from a table action, a form, a detail or a block action. Every call that hands over a file is recorded in Activity as `plugin.call`, with the file's name, type and size, even from a read handler. A table action may name a read handler for a download that changes nothing, such as an invoice PDF.
+
+### Events
+
+```json
+"events": [
+  { "id": "ticketOpened", "label": "New ticket", "fields": [{ "key": "ticketId", "label": "Ticket", "type": "string" }] },
+  { "id": "ticketAwaitingReply", "label": "Ticket awaiting a reply for over 2 hours", "alert": { "level": "warning" } }
+],
+"sources": [
+  { "id": "tickets", "label": "Ticket check", "poll": "pollTickets", "every": "5m" },
+  { "id": "service", "label": "Hook from the service", "webhook": { "handler": "webhook", "verify": "hmac-sha256", "header": "X-Signature" } }
+]
+```
+
+**Events** are what the service reports happening:
+- An `id` is a name of letters, digits and `_`, used in alert types `plugin:<plugin>:<event>`.
+- `fields` describe the event's data for whoever builds on it. Their types are `string`, `number`, `boolean`, `object` and `list`.
+- `alert` raises a WeManageIt alert at that level for each event; an event that says `resolve: true` resolves it.
+
+**Sources** are where WeManageIt learns of events, per connection:
+- **Polling**: `poll`, a read handler, runs every `every` (1 minute to 24 hours). It is given the `cursor` it returned last, any JSON up to 4 KiB (`null` the first time), and returns `{ events, cursor }`. Several Core replicas run each poll once.
+- **Webhooks**: each connection has a public address, `POST /hooks/plugin-events/<plugin>/<source>/<connection>` (`default` for a plugin with one connection).
+  - The address answers 404 until an administrator makes a secret for it on the plugin's **Events** tab. **New secret** replaces it at once, needs a recent sign-in, and shows it once.
+  - WeManageIt checks every request before the handler runs. With `verify: "hmac-sha256"`, the hex HMAC-SHA256 of the body with the secret must be in `header`, optionally prefixed `sha256=`. With `token`, the secret must be in `header`, by default `Authorization: Bearer <secret>`. With `query`, it must be in `?token=`, for services that only take an address.
+  - The handler gets `{ body, headers, address }` (without the token header) and returns `{ events }`, optionally with the `status` and `body` to answer. `ctx.webhookUrl("<source>")` gives a handler the connection's address, such as for a setup snippet; the secret never reaches a handler.
+  - Bodies are up to 1 MiB.
+
+**An event** a source returns:
+
+```ts
+{ type: "ticketAwaitingReply", id: "awaiting-t2-1", key: "t2", title: "…", message: "…",
+  data: { ticketId: "t2" }, resolve: false, environmentId: "…" }
+```
+
+WeManageIt records each event once per connection by its `id`, so an event that every poll repeats while a condition lasts counts once. Give it an `id` that changes only when the condition does, such as the last message's number. Events are kept 30 days. For each new event WeManageIt:
+
+1. raises or resolves the event's alert, keyed by type, connection and `key`. There is at most one open alert per key; raising it again at the same level changes nothing.
+2. starts the [triggers](TRIGGERS.md) of kind **Plugin event** that listen for it. Their Flow or Action gets the event: `plugin`, `pluginName`, `connection`, `connectionName`, `event`, `label`, `id`, `key`, `title`, `message`, `resolve`, `data` and `at`. A trigger can limit itself to one connection.
+3. records it in Activity as `plugin.event`, with what it did.
+
+A source returns at most 100 events at a time, with titles up to 200 characters, messages up to 2000 and data up to 64 KiB each. Requests without the secret are answered 401, counted on the Events tab, and recorded in Activity as `plugin.webhook.rejected` at most once a minute per source.
+
+### Flow steps
+
+```json
+"contributes": { "flowSteps": [{
+  "id": "create-order", "label": "Create an order", "description": "…", "handler": "createOrder",
+  "inputs": [{ "id": "clientId", "label": "Client ID", "type": "text", "required": true },
+             { "id": "product", "label": "Product", "type": "select", "options": [...] }],
+  "outputs": [{ "key": "orderId", "label": "Order ID", "type": "string" },
+              { "key": "total", "label": "Total", "type": "number" }]
+}] }
+```
+
+Flows get a **Plugin step** for each one (OpenFlow `type: "plugin"`, `path: "plugin:<plugin>:<step>"`, and `x-wmi-connection` naming the connection by name or ID when the plugin has several).
+
+- **Before the call**, WeManageIt checks the step's inputs against `inputs`: required inputs are given, numbers and booleans have their type (`"2"` becomes `2`), select values are options, and nothing undeclared is passed. A refused input never reaches the plugin.
+- **The call** runs the handler, read or write but not a job, in the Flow's coordinator, as the administrator who started the run. That administrator must still be an active administrator. Retries, timeouts, mocks and skip conditions work as for other steps. Each call is recorded in Activity as `plugin.call`, with the Flow run and step.
+- **After the call**, the result must be an object with each declared output of its declared type. Other keys pass through. Later steps read it as `results.<step>`.
+
+For example, a trigger on **Order accepted** can start a Flow whose plugin steps create and accept the order, then whose Action steps provision its stack.
+
+### Self-signed certificates
+
+Deno does not trust a self-signed server certificate, even one given as its own CA, so the API 3 `certificate` field helps only with a private CA. For a service with its own self-signed certificate, pin it:
+
+```json
+"connection": { "fields": [
+  { "id": "url", "label": "Address", "type": "url", "required": true },
+  { "id": "pin", "label": "Certificate fingerprint", "type": "fingerprint", "hint": "SHA-256, as your browser shows it" }
+] },
+"egress": ["{url} pin {pin}"]
+```
+
+When a fingerprint is set, handlers' requests to the host go to Core, which makes them trusting only the certificate with that SHA-256 fingerprint. Deno is not given the host, so a handler cannot reach it without the pin. Redirects are not followed; request bodies are up to 2 MiB and responses up to 8 MiB. When the field is empty, the host is reached directly with the usual trust.
+
+One entry can offer a pin and an agent, `"{url} pin {pin} via {server}"` in that order: a connection sets one of the two, and saving both is refused, since an agent's request would not use the pin. Each host is declared once in `egress`.
+
+### What the review shows
+
+The install and update review lists, as wider access:
+- the events and their alerts;
+- polling and webhooks, with how each webhook is verified;
+- each Flow step and that it runs as whoever runs the Flow.
+
+What it adds lists the Flow steps, the events triggers can listen for, and the alerts. An update lists events, alerts and sources that are new.
+
+### Handler start-up
+
+Each call still starts a Deno process: about a quarter of a second on a desktop. Core extracts each bundle once, into a directory named by the hash of its files, so Deno's cache keeps their compiled code and does not grow with every call. Copies unused for a week are removed. A pool of warm Deno workers is not used: workers would keep one call's module state for the next, and each call's network access and token are set when its process starts.
 
 ## API
 
@@ -423,12 +575,16 @@ To release a new version, pack it, run `index` again and upload both files. Keep
 | `GET /api/plugins/contributions` | What installed plugins add outside their pages |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
 | `POST /hooks/plugins/{plugin}/{hook}/{conn}` | A plugin's public hook (no WeManageIt sign-in; the plugin authenticates the sender) |
+| `GET /api/plugins/{id}/sources` | Event sources per connection, with webhook addresses and states (API 4) |
+| `POST /api/plugins/{id}/sources/{source}/secret` | Make a webhook's secret, shown once (`{ connection }`; recent sign-in) |
+| `GET /api/plugins/{id}/events?limit=` | The latest events and what WeManageIt did |
+| `POST /hooks/plugin-events/{plugin}/{source}/{conn}` | A webhook source (no WeManageIt sign-in; WeManageIt checks the secret) |
 
 See [openapi.json](openapi.json).
 
 ## Not yet supported
 
-- **Some contributions.** Plugins cannot yet add Flow steps, triggers or alert channels.
-- **Process start-up on every call.** Each handler call starts a Deno process, which adds a short delay.
-- **Self-signed certificates without a CA.** Services need certificates that Deno trusts, or (API 3) a `certificate` field holding their CA.
+- **Alert channels.** Plugins raise alerts but cannot add destinations for Alerters.
+- **Job handlers as Flow steps.** Flow steps run read and write handlers (up to 2 minutes); a job handler, with its Execution and log, is a Procedure step only.
+- **A warm worker pool.** Each handler call starts a Deno process (see [Handler start-up](#handler-start-up)).
 - **No review service.** Catalogs carry their publisher's trust; WeHostIt does not review community plugins.

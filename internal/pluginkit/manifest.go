@@ -341,22 +341,28 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	if len(m.Egress) > 20 {
 		bad("egress: up to 20 hosts")
 	}
+	targets := map[string]bool{}
 	for _, e := range m.Egress {
 		target, via, relayed := strings.Cut(e, " via ")
 		if t, pin, pinned := strings.Cut(target, " pin "); pinned {
 			// API 4: Core makes the requests, trusting only the
-			// certificate whose fingerprint the field holds.
+			// certificate whose fingerprint the field holds. With via
+			// too ("{url} pin {fp} via {server}"), a connection sets one
+			// of the two.
 			target = t
 			f, ok := conn[strings.Trim(pin, "{}")]
 			switch {
 			case m.API < 4:
 				bad("egress %q: pin needs api 4", e)
-			case relayed:
-				bad("egress %q: a host is pinned or reached via an agent, not both", e)
 			case !strings.HasPrefix(pin, "{") || !strings.HasSuffix(pin, "}") || !ok || f.Type != "fingerprint":
-				bad("egress %q: pin {field} must name a fingerprint field of the connection", e)
+				bad("egress %q: pin {field} must name a fingerprint field of the connection, before any via", e)
 			}
 		}
+		// One entry per host, so its route is never ambiguous.
+		if targets[target] {
+			bad("egress %q: %s is declared twice; combine its pin and via in one entry", e, target)
+		}
+		targets[target] = true
 		if relayed {
 			f, ok := conn[strings.Trim(via, "{}")]
 			switch {

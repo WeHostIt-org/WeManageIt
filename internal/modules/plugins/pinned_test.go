@@ -14,6 +14,22 @@ import (
 	"wemanageit/internal/pluginkit"
 )
 
+func TestCheckRoutes(t *testing.T) {
+	m := &pluginkit.Manifest{API: 4, Egress: []string{"{url} pin {pin} via {server}"}}
+	fp := strings.Repeat("ab", 32)
+	for values, ok := range map[[3]string]bool{
+		{"https://a.example", fp, ""}:      true,
+		{"https://a.example", "", "env-1"}: true,
+		{"https://a.example", "", ""}:      true,
+		{"https://a.example", fp, "env-1"}: false,
+	} {
+		err := checkRoutes(m, map[string]string{"url": values[0], "pin": values[1], "server": values[2]})
+		if (err == nil) != ok {
+			t.Errorf("%v: %v", values, err)
+		}
+	}
+}
+
 // TestPinnedHost runs a handler against a service with a self-signed
 // certificate: Core relays its requests and trusts only the pinned
 // certificate, and the handler cannot reach the host itself.
