@@ -200,6 +200,9 @@ func Loopback(raw string) bool {
 type Index struct {
 	Name    string  `json:"name"`
 	Plugins []Entry `json:"plugins"`
+	// Skipped names the entries Verify left out because they need a newer
+	// plugin API (id@version, needs api N).
+	Skipped []string `json:"skipped,omitempty"`
 }
 
 // Entry is one plugin version in a catalog. Bundle is resolved against the
@@ -263,8 +266,17 @@ func Verify(index []byte, signature, public string) (*Index, error) {
 		return nil, errors.New("the catalog index is not valid JSON")
 	}
 	seen := map[string]bool{}
-	for i := range x.Plugins {
-		e := &x.Plugins[i]
+	// Entries written for a newer plugin API are left out rather than
+	// failing the catalog, so a publisher can offer them to newer Cores.
+	all := x.Plugins
+	x.Plugins, x.Skipped = []Entry{}, nil
+	for i := range all {
+		e := &all[i]
+		if e.Manifest.API > API {
+			x.Skipped = append(x.Skipped, fmt.Sprintf("%s %s needs plugin API %d", e.Manifest.ID, e.Manifest.Version, e.Manifest.API))
+			continue
+		}
+		x.Plugins = append(x.Plugins, *e)
 		if err := e.Manifest.Validate(nil); err != nil {
 			return nil, fmt.Errorf("catalog entry %s: %w", e.Manifest.ID, err)
 		}

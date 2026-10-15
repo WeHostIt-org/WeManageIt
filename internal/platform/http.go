@@ -21,7 +21,10 @@ type userKey struct{}
 func WithUser(ctx context.Context, u User) context.Context {
 	return context.WithValue(ctx, userKey{}, u)
 }
-func CurrentUser(r *http.Request) User { u, _ := r.Context().Value(userKey{}).(User); return u }
+func CurrentUser(r *http.Request) User { return ContextUser(r.Context()) }
+
+// ContextUser is the user WithUser put in ctx, or a zero User.
+func ContextUser(ctx context.Context) User { u, _ := ctx.Value(userKey{}).(User); return u }
 func ID() string {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {

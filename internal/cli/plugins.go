@@ -155,11 +155,14 @@ func egress(m *pluginkit.Manifest) []string {
 	}
 	out := []string{}
 	for _, e := range m.Egress {
-		if strings.HasPrefix(e, "{") {
-			out = append(out, "the address in setup field "+strings.Trim(e, "{}"))
-		} else {
-			out = append(out, e)
+		target, via, relayed := strings.Cut(e, " via ")
+		if strings.HasPrefix(target, "{") {
+			target = "the address in setup field " + strings.Trim(target, "{}")
 		}
+		if relayed {
+			target += " through the server in setup field " + strings.Trim(via, "{}")
+		}
+		out = append(out, target)
 	}
 	return out
 }
@@ -284,6 +287,9 @@ type offer struct {
 	Tier       string             `json:"tier"`
 	Source     string             `json:"source"`
 	SourceName string             `json:"sourceName"`
+	Operations []struct {
+		Name, Method, Path, Title, Access string
+	} `json:"operations"`
 }
 
 // pluginInstall reviews and installs a plugin: a local .wmip is uploaded
@@ -317,6 +323,16 @@ func (c *CLI) pluginInstall(ctx context.Context, target string, yes, detach bool
 	}
 	m := o.Manifest
 	fmt.Fprintf(c.Stdout, "%s %s by %s (%s, from %s)\n%s\nReaches: %s\nHandlers: %d (%d change things)\n", m.Name, m.Version, m.Publisher, o.Tier, o.SourceName, m.Summary, strings.Join(egress(&m), ", "), len(m.Handlers), m.Writes())
+	if len(o.Operations) > 0 {
+		fmt.Fprintln(c.Stdout, "Calls WeManageIt as you:")
+		for _, op := range o.Operations {
+			if op.Access == "unavailable" {
+				fmt.Fprintf(c.Stdout, "  %s (not offered to plugins by this WeManageIt)\n", op.Name)
+			} else {
+				fmt.Fprintf(c.Stdout, "  %s: %s %s\n", op.Title, op.Method, op.Path)
+			}
+		}
+	}
 	if !yes {
 		return usageError("review the above and run again with --yes to install")
 	}

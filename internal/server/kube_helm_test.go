@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -34,6 +35,46 @@ func chartArchive(name, version string, templates map[string]string) []byte {
 	tw.Close()
 	zw.Close()
 	return buf.Bytes()
+}
+
+// logLoopState logs what the Kubernetes background loop did and where it
+// waits: its audit records, advisory locks with their sessions' queries,
+// and the goroutines in the kubernetes module.
+func logLoopState(t *testing.T, f *infraFixture) {
+	t.Helper()
+	rows, err := f.app.Audit.DB.Query(f.ctx, `SELECT created_at::text,outcome,coalesce(details::text,'') FROM audit WHERE action='kubernetes.helm.reconcile' ORDER BY id`)
+	if err == nil {
+		for rows.Next() {
+			var at, outcome, details string
+			if rows.Scan(&at, &outcome, &details) == nil {
+				t.Logf("audit %s %s %s", at, outcome, details)
+			}
+		}
+		rows.Close()
+	} else {
+		t.Logf("audit: %v", err)
+	}
+	rows, err = f.app.Audit.DB.Query(f.ctx, `SELECT l.pid,l.granted,coalesce(a.state,''),coalesce(a.wait_event,''),coalesce(a.query,'') FROM pg_locks l
+ LEFT JOIN pg_stat_activity a ON a.pid=l.pid WHERE l.locktype='advisory'`)
+	if err == nil {
+		for rows.Next() {
+			var pid int
+			var granted bool
+			var state, wait, query string
+			if rows.Scan(&pid, &granted, &state, &wait, &query) == nil {
+				t.Logf("advisory lock pid=%d granted=%v state=%s wait=%s query=%.200s", pid, granted, state, wait, query)
+			}
+		}
+		rows.Close()
+	} else {
+		t.Logf("locks: %v", err)
+	}
+	buf := make([]byte, 8<<20)
+	for _, g := range strings.Split(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
+		if strings.Contains(g, "modules/kubernetes") {
+			t.Logf("goroutine %s", g)
+		}
+	}
 }
 
 var webTemplates = map[string]string{
@@ -195,8 +236,8 @@ func TestKubernetesHelm(t *testing.T) {
 		Revision int
 		History  []struct{ Revision int }
 		Source   *struct {
-			Repository, Chart, DeployedVersion, HookPath string
-			Follow, Enforce                              bool
+			Repository, Chart, DeployedVersion, HookPath, LastResult string
+			Follow, Enforce                                          bool
 		}
 	}
 	f.decode(f.call(dev, "GET", base+"/namespaces/shop/helm/releases/web", nil, 200), &detail)
@@ -258,8 +299,10 @@ func TestKubernetesHelm(t *testing.T) {
 	}
 	f.call(dev, "PUT", base+"/namespaces/shop/helm/releases/web/source", map[string]any{"follow": true, "enforce": true}, 200)
 	f.app.Audit.DB.Exec(f.ctx, `UPDATE kube_helm_sources SET last_check=now()-interval '1 hour'`)
-	// The background loop picks it up.
+	// The background loop picks it up. The server's own loop shares the
+	// advisory lock and may hold it on the first pass, so this one retries.
 	f.app.Kubernetes.CheckEvery = time.Second
+	f.app.Kubernetes.Interval = 200 * time.Millisecond
 	f.app.Kubernetes.Start(f.ctx)
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
@@ -270,6 +313,7 @@ func TestKubernetesHelm(t *testing.T) {
 	}
 	f.decode(f.call(dev, "GET", base+"/namespaces/shop/helm/releases/web", nil, 200), &detail)
 	if detail.Source.DeployedVersion != "1.3.0" {
+		logLoopState(t, f)
 		t.Fatalf("follow did not upgrade %+v", detail.Source)
 	}
 

@@ -70,6 +70,7 @@ WeHostIt publishes the official catalog from the public [wemanageit-plugins](htt
 
 - **A token** is only needed when an installation reads a private mirror of the catalog. Set it with the key icon (**Access token**). It is encrypted, never shown again, and only sent to the catalog's own host.
 - **The catalog's address and public key** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key.
+- **Channels**: WeManageIt reads the `v2` channel, which lists every version of each official plugin, and offers the newest one it can run. WeManageIt before plugin API 2 reads `stable`, which lists only plugin API 1 versions, such as Mailcow 1.1.0 and Cloudflare 1.0.0.
 - **The official catalog cannot be removed.**
 
 ### Other catalogs
@@ -118,7 +119,7 @@ Their source, tests and release notes are in [wemanageit-plugins](https://git.we
 
 Manages a [mailcow](https://mailcow.email) installation through its API.
 
-**Setup.** In mailcow, open **System → Configuration → Access → API**. Enable a **read-write** key, and add Core's address to the key's allowed IPs. In WeManageIt, enter mailcow's web address and the key.
+**Setup.** In mailcow, open **System → Configuration → Access → API**. Enable a **read-write** key, and add Core's address to the key's allowed IPs. In WeManageIt, enter mailcow's web address and the key. When only one of your servers can reach mailcow, such as mailcow on that server's private network, choose it under **Reach mailcow through**; its agent must run with `-plugin-relay`. Mailbox links need a direct IMAP connection, so they are off then.
 
 **Tabs:**
 
@@ -136,7 +137,7 @@ Manages a [mailcow](https://mailcow.email) installation through its API.
 
 ### Cloudflare
 
-Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. Its tabs:
+Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cannot reach api.cloudflare.com itself, choose a server under **Reach Cloudflare through**; requests then leave from that server, whose agent must run with `-plugin-relay`. Its tabs:
 
 - **Zones**: zones and their name servers, and purging a zone's cache.
 - **DNS records**: list, add and delete the records of a zone you enter.
@@ -144,7 +145,7 @@ Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. Its tabs:
 
 ## What a plugin can and cannot do
 
-- **Network**: handlers reach only the hosts in the manifest's `egress`. That is fixed host names, or the host of an address entered in setup. Nothing else, including WeManageIt's own API.
+- **Network**: handlers reach only the hosts in the manifest's `egress`: fixed host names, or the host of an address entered in setup. A host declared `via` an agent field is reached from the server chosen in setup, through its agent (see [Reaching services through an agent](#reaching-services-through-an-agent)).
 - **Files**: handlers read only the plugin's own files. They cannot write files.
 - **Environment**: handlers run in Deno with no environment variables, no subprocesses, and no remote or npm imports.
 - **Secrets**: a plugin's connection values are passed only to its own handlers and are never returned to the browser.
@@ -152,7 +153,7 @@ Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. Its tabs:
   - read handlers stop after 30 seconds and changes after 2 minutes;
   - a result can be up to 8 MiB;
   - a bundle can be up to 5 MiB, with up to 200 files of up to 1 MiB each.
-- **WeManageIt**: plugins have no access to servers, containers, stacks, secrets or other plugins. Every page is drawn by Core, so a plugin cannot run code in the browser.
+- **WeManageIt**: a plugin calls only the API operations its manifest declares, and only as the administrator using it (see [Calling WeManageIt](#calling-wemanageit)). Without declared operations it has no access to servers, containers, stacks, secrets or other plugins. No plugin can manage plugins or reach account security routes. Every page is drawn by Core, so a plugin cannot run code in the browser.
 
 Deno must be installed on Core. It is in the Core image; set `DENO_BIN` elsewhere.
 
@@ -176,9 +177,10 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `name`, `publisher`, `summary`, `description`, `license`, `homepage` | Shown in the Marketplace. |
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`. |
-| `api` | `1`. |
+| `api` | `1`, or `2` to use `permissions`, agent fields or `via` egress. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
-| `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. |
+| `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
+| `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
 | `handlers` | Name → `file`, `export`, `mode` (`read` or `write`) and a `label` for write handlers. |
 | `page` | `title` and `tabs`; each tab has an `id`, a `label` and `sections`. |
 
@@ -187,7 +189,7 @@ Unknown fields are refused, so typos are caught by `wmi plugin check`.
 **Fields** (in setup, action dialogs, forms and table filters):
 
 - `id`, `label`, `type`, `required`, `hint`, `placeholder`, `options` (for `select`) and `default`.
-- Types: `text`, `url`, `secret`, `number`, `select`, `textarea`, `boolean` and `email`.
+- Types: `text`, `url`, `secret`, `number`, `select`, `textarea`, `boolean` and `email`; in the connection only, `agent` chooses an agent-managed server (API 2).
 - Handlers receive numbers and booleans as such.
 
 **Sections:**
@@ -220,7 +222,11 @@ Unknown fields are refused, so typos are caught by `wmi plugin check`.
 ### Handlers
 
 ```ts
-type Ctx = { connection: { url: string; token: string }; handler: string };
+type Ctx = {
+  connection: { url: string; token: string };
+  handler: string;
+  wmi: Record<string, (params?: object, body?: unknown) => Promise<any>>;
+};
 
 export async function items(args: Record<string, unknown>, ctx: Ctx) {
   const res = await fetch(`${ctx.connection.url}/items`, {
@@ -240,6 +246,45 @@ How handlers behave:
 - **Imports**: handlers may import their own files (`./lib.ts`), but nothing remote.
 - **No setup gate**: Core runs a handler only after every required setup field has a value.
 
+### Calling WeManageIt
+
+A plugin declares the API operations it needs, by the names `wmi ops` lists:
+
+```json
+"api": 2,
+"permissions": { "operations": ["listEnvironments", "getEnvironment"] }
+```
+
+Handlers call them on `ctx.wmi`:
+
+```ts
+const servers = await ctx.wmi.listEnvironments();
+const one = await ctx.wmi.getEnvironment({ id: servers[0].id });
+```
+
+- **Arguments**: `params` fill the path's `{placeholders}`; the rest become the query string. `body` is sent as JSON.
+- **Results**: a call returns the parsed JSON. A refused call throws an error naming the operation and Core's message.
+- **Who it acts as**: each handler call gets a token that lasts as long as the call. It acts as the administrator who made the call, with that administrator's role, and allows only the declared operations. Writes are recorded in Activity under that administrator.
+- **Review**: the install and update review lists each operation as wider access. An operation this WeManageIt does not offer plugins (managing plugins, or a name it does not know) blocks the install.
+
+### Reaching services through an agent
+
+When a service is reachable only from one of your servers, such as an admin API bound to its private network, declare an agent field and route the host through it:
+
+```json
+"api": 2,
+"connection": { "fields": [
+  { "id": "url", "label": "Address", "type": "url", "required": true },
+  { "id": "server", "label": "Server", "type": "agent" }
+] },
+"egress": ["{url} via {server}"]
+```
+
+- **Setup**: the administrator chooses an agent-managed server. Left empty, the host is reached directly from Core.
+- **Handlers**: `fetch` works as usual. Core sends requests to a relayed host to the chosen server's agent, which makes the request and returns the response. Redirects are returned, not followed.
+- **Limits**: a request body up to 2 MiB, a response body up to 8 MiB.
+- **Agents**: the agent must be this version or newer and run with `-plugin-relay` (see [AGENT-SETUP.md](AGENT-SETUP.md#plugin-relays)). Otherwise the handler's request fails with the reason.
+
 ### Publishing a catalog
 
 ```sh
@@ -249,6 +294,8 @@ wmi plugin index site --key catalog.key --name "Example plugins"
 ```
 
 `index` writes `site/index.json`, which lists each bundle with its manifest and SHA-256, and `site/index.json.sig`. Serve the directory over HTTPS. Administrators add `https://…/index.json` with your public key.
+
+A catalog entry written for a newer plugin API than a WeManageIt implements is left out there, with a note asking to update WeManageIt. WeManageIt versions before plugin API 2 instead refuse the whole catalog, so keep `api: 1` for plugins in a catalog those versions still read.
 
 To release a new version, pack it, run `index` again and upload both files. Keep the private key secret and backed up: losing it means administrators must add a new key.
 
@@ -263,13 +310,13 @@ To release a new version, pack it, run `index` again and upload both files. Keep
 | `GET /api/plugins`, `GET/DELETE /api/plugins/{id}` | Installed plugins |
 | `PUT /api/plugins/{id}/connection`, `POST …/connection/test` | Setup |
 | `POST /api/plugins/{id}/call/{handler}` | Run a handler |
+| `POST /api/plugin-runtime/relay` | A running handler's request through an agent (its call's token only) |
 
 See [openapi.json](openapi.json).
 
 ## Not yet supported
 
 - **Contributions beyond a page.** Plugins add a page; they cannot yet add Flow steps, triggers or alert channels.
-- **WeManageIt access.** Plugins cannot use WeManageIt's API, or reach hosts through an agent: Core must reach the service directly.
 - **One connection per plugin.** Several connections, such as two mailcow servers, are not supported.
 - **Process start-up on every call.** Each handler call starts a Deno process, which adds a short delay.
 - **Self-signed certificates.** Services must have certificates that Deno trusts.

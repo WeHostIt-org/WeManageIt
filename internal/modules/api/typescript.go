@@ -34,6 +34,13 @@ func methodName(title string) string {
 	return b.String()
 }
 
+// templatePath writes a ServeMux wildcard such as {path...} as the plain
+// template {path} used by OpenAPI and the clients. The value is still sent
+// escaped; ServeMux decodes %2F in the wildcard's PathValue.
+func templatePath(path string) string {
+	return strings.ReplaceAll(path, "...}", "}")
+}
+
 func clientRoutes() []clientRoute {
 	out := []clientRoute{}
 	seen := map[string]int{}
@@ -43,8 +50,8 @@ func clientRoutes() []clientRoute {
 		if r.access == "public" || strings.HasPrefix(r.access, "session") || r.status == 101 || r.output == "File" || r.output == "EventStream" || r.input == "DatabaseArchive" || r.input == "IntelFile" {
 			continue
 		}
-		c := clientRoute{name: methodName(r.title), method: r.method, path: r.path, params: []string{}, route: r}
-		for _, p := range strings.Split(r.path, "/") {
+		c := clientRoute{name: methodName(r.title), method: r.method, path: templatePath(r.path), params: []string{}, route: r}
+		for _, p := range strings.Split(c.path, "/") {
 			if strings.HasPrefix(p, "{") {
 				c.params = append(c.params, strings.Trim(p, "{}"))
 			}

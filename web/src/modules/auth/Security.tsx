@@ -224,38 +224,40 @@ export default function Security({ user }: { user: User }) {
               second factor once. Keep them somewhere safe outside this
               workspace.
             </p>
-            <button
-              disabled={busy || (!info.totp && !info.passkey)}
-              onClick={() =>
-                run(async () => {
-                  const result = await api<{ recoveryCodes: string[] }>(
-                    "/me/recovery",
-                    "POST",
-                    {},
-                  );
-                  setCodes(result.recoveryCodes);
-                })
-              }
-            >
-              Replace recovery codes
-            </button>
-            <button
-              disabled={busy || (!info.totp && !info.passkey)}
-              onClick={() =>
-                run(async () => {
-                  if (
-                    await confirmIdentity(
-                      "Confirm with your second factor to check it still works.",
-                    )
-                  )
-                    setNotice(
-                      "Second factor confirmed. For an emergency account, this records that emergency access was tested.",
+            <div className="button-row">
+              <button
+                disabled={busy || (!info.totp && !info.passkey)}
+                onClick={() =>
+                  run(async () => {
+                    const result = await api<{ recoveryCodes: string[] }>(
+                      "/me/recovery",
+                      "POST",
+                      {},
                     );
-                })
-              }
-            >
-              Test my second factor
-            </button>
+                    setCodes(result.recoveryCodes);
+                  })
+                }
+              >
+                Replace recovery codes
+              </button>
+              <button
+                disabled={busy || (!info.totp && !info.passkey)}
+                onClick={() =>
+                  run(async () => {
+                    if (
+                      await confirmIdentity(
+                        "Confirm with your second factor to check it still works.",
+                      )
+                    )
+                      setNotice(
+                        "Second factor confirmed. For an emergency account, this records that emergency access was tested.",
+                      );
+                  })
+                }
+              >
+                Test my second factor
+              </button>
+            </div>
           </section>
           <AccountEmail />
           <section className="panel">

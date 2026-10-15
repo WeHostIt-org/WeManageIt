@@ -114,6 +114,9 @@ func (o LogOptions) matcher() (func(string) bool, error) {
 	return func(line string) bool { return re.MatchString(line) != o.Invert }, nil
 }
 
+// Query is Docker's logs query for these options.
+func (o LogOptions) Query() string { return o.query() }
+
 // query is Docker's logs query for these options. Docker always adds
 // timestamps here so merged service logs can be ordered.
 func (o LogOptions) query() string {

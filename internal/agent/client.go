@@ -73,6 +73,9 @@ type Config struct {
 	// OSCommand starts package managers and the restart; nil runs them on
 	// the system. Tests replace it.
 	OSCommand func(ctx context.Context, name string, args ...string) *exec.Cmd
+	// PluginRelay lets Core relay plugins' HTTP requests through this
+	// server, to services only it can reach.
+	PluginRelay bool
 }
 type storedIdentity struct {
 	Core string
@@ -513,6 +516,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	case "packages":
 		out.header.Set("Content-Type", "application/x-tar")
 		err = c.packages(out)
+	case "http":
+		err = c.relay(ctx, task, out)
 	case "host":
 		var body []byte
 		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)

@@ -88,6 +88,7 @@ export const alertTypes: [string, string][] = [
   ["backup_maintenance", "Repository maintenance"],
   ["pangolin_health", "Pangolin sites and targets"],
   ["identity", "Account security"],
+  ["swarm_health", "Swarm degraded or down"],
 ];
 const kinds: [string, string][] = [
   ["slack", "Slack or Mattermost"],

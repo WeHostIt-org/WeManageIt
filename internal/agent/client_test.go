@@ -221,6 +221,43 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	if statsResponse.StatusCode != 200 || !strings.Contains(string(statsBody), `"memoryTotal":2097152,"memoryUsed":1048576`) {
 		t.Fatalf("stats over agent transport: %d %s", statsResponse.StatusCode, statsBody)
 	}
+	// Plugin relays are off until the agent opts in, then reach the
+	// server's own services without following redirects.
+	if _, err = core.Relay(ctx, client.identity.ID, "GET", "http://127.0.0.1:1/x", nil, nil); err == nil || !strings.Contains(err.Error(), "-plugin-relay") {
+		t.Fatalf("relay without -plugin-relay: %v", err)
+	}
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/moved" {
+			http.Redirect(w, r, "/elsewhere", http.StatusFound)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(201)
+		w.Write([]byte(`{"method":"` + r.Method + `","auth":"` + r.Header.Get("X-Api-Key") + `","body":"` + string(b) + `"}`))
+	}))
+	defer local.Close()
+	client.config.PluginRelay = true
+	relayed, err := core.Relay(ctx, client.identity.ID, "POST", local.URL+"/api", http.Header{"X-Api-Key": {"k1"}}, []byte("hi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	relayBody, _ := io.ReadAll(relayed.Body)
+	relayed.Body.Close()
+	if relayed.StatusCode != 201 || relayed.Header.Get("Content-Type") != "application/json" || string(relayBody) != `{"method":"POST","auth":"k1","body":"hi"}` {
+		t.Fatalf("relay: %d %s", relayed.StatusCode, relayBody)
+	}
+	moved, err := core.Relay(ctx, client.identity.ID, "GET", local.URL+"/moved", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved.Body.Close()
+	if moved.StatusCode != http.StatusFound {
+		t.Fatalf("relays must not follow redirects: %d", moved.StatusCode)
+	}
+	if _, err = core.Relay(ctx, client.identity.ID, "GET", "file:///etc/passwd", nil, nil); err == nil {
+		t.Fatal("relays must only make http and https requests")
+	}
 	config.Core = "https://different.example"
 	if _, err = New(config); err == nil {
 		t.Fatal("identity reused against another Core")

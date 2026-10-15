@@ -635,24 +635,26 @@ export default function Executions() {
               />
               Pause the queue; let running jobs finish
             </label>
-            <button className="primary" disabled={busy}>
-              Save execution settings
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void api<{ pruned: number }>("/jobs/prune", "POST")
-                  .then((r) =>
-                    setNotice(
-                      `Pruned ${r.pruned} finished run(s) past their retention.`,
-                    ),
-                  )
-                  .catch((e) => setNotice(message(e)))
-              }
-            >
-              Prune now
-            </button>
+            <div className="button-row">
+              <button className="primary" disabled={busy}>
+                Save execution settings
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void api<{ pruned: number }>("/jobs/prune", "POST")
+                    .then((r) =>
+                      setNotice(
+                        `Pruned ${r.pruned} finished run(s) past their retention.`,
+                      ),
+                    )
+                    .catch((e) => setNotice(message(e)))
+                }
+              >
+                Prune now
+              </button>
+            </div>
             {notice && (
               <p className="success" role="status">
                 {notice}

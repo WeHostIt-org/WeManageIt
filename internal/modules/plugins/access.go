@@ -1,0 +1,348 @@
+package plugins
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/platform"
+	"wemanageit/internal/pluginkit"
+)
+
+// Plugins reach WeManageIt in two ways, both with a short-lived "wmip_"
+// token issued for one handler call, acting as the administrator who made
+// it: the API operations their manifest declares (ctx.wmi), and services
+// only an agent's server can reach, relayed through that agent.
+
+const accessSchema = `CREATE TABLE IF NOT EXISTS plugin_tokens(digest text PRIMARY KEY,plugin_id text NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+ user_id uuid NOT NULL,operations jsonb NOT NULL,relay jsonb NOT NULL,expires_at timestamptz NOT NULL);`
+
+// Operation is a WeManageIt API operation a plugin may be granted.
+type Operation struct {
+	Name   string `json:"name"`
+	Method string `json:"method"`
+	Path   string `json:"path"`
+	Title  string `json:"title"`
+	Access string `json:"access"`
+}
+
+// Relayer makes HTTP requests from an agent's server.
+type Relayer interface {
+	Relay(ctx context.Context, id, method, target string, header http.Header, body []byte) (*http.Response, error)
+}
+
+// reserved are paths no plugin may be granted: managing plugins, and the
+// relay, which every token reaches anyway.
+var reserved = []string{"/api/plugins", "/api/marketplace", "/api/plugin-runtime"}
+
+const relayPath = "/api/plugin-runtime/relay"
+
+// operations resolves names to the operations plugins may be granted.
+func (m *Module) operations(names []string) ([]Operation, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	known := map[string]Operation{}
+	if m.Operations != nil {
+		for _, op := range m.Operations() {
+			known[op.Name] = op
+		}
+	}
+	out := []Operation{}
+	var unknown []string
+	for _, name := range names {
+		op, ok := known[name]
+		if !ok || grantsReserved(op.Path) {
+			unknown = append(unknown, name)
+			continue
+		}
+		out = append(out, op)
+	}
+	if len(unknown) > 0 {
+		return nil, fmt.Errorf("This WeManageIt has no operation plugins may use named %s; update WeManageIt or the plugin", strings.Join(unknown, ", "))
+	}
+	return out, nil
+}
+
+// describe gives the operations a manifest names, for review. A name this
+// WeManageIt does not offer plugins keeps only its name and Access
+// "unavailable".
+func (m *Module) describe(names []string) []Operation {
+	out := []Operation{}
+	for _, name := range names {
+		op, err := m.operations([]string{name})
+		if err != nil {
+			out = append(out, Operation{Name: name, Access: "unavailable"})
+			continue
+		}
+		out = append(out, op[0])
+	}
+	return out
+}
+
+func grantsReserved(path string) bool {
+	for _, p := range reserved {
+		if path == p || strings.HasPrefix(path, p+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// agentFor finds the agent of an environment chosen in an agent field.
+func (m *Module) agentFor(ctx context.Context, environment string) (string, error) {
+	var name, endpoint string
+	err := m.DB.QueryRow(ctx, `SELECT name,endpoint FROM environments WHERE id::text=$1`, environment).Scan(&name, &endpoint)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errors.New("The server chosen for this plugin no longer exists; choose another in its settings")
+	}
+	if err != nil {
+		return "", err
+	}
+	id, ok := strings.CutPrefix(endpoint, "agent://")
+	if !ok || id == "" {
+		return "", fmt.Errorf("%s is not managed by an agent, so it cannot relay the plugin's requests", name)
+	}
+	return id, nil
+}
+
+// checkAgents checks the servers chosen in agent fields.
+func (m *Module) checkAgents(ctx context.Context, fields []pluginkit.Field, values map[string]string) error {
+	for _, f := range fields {
+		if f.Type == "agent" && values[f.ID] != "" {
+			if _, err := m.agentFor(ctx, values[f.ID]); err != nil {
+				return fmt.Errorf("%s: %w", f.Label, err)
+			}
+		}
+	}
+	return nil
+}
+
+// grant is what one handler call may reach in WeManageIt.
+type grant struct {
+	// Core is the call input's "core": the API's address, the token, the
+	// declared operations by name and the relayed hosts.
+	Core map[string]any
+	// Host is the API's host, added to the handler's network access.
+	Host string
+	// Direct are the hosts the handler reaches itself.
+	Direct []string
+	revoke func()
+}
+
+// grantCall issues the token for one handler call when the plugin declares
+// operations or relayed hosts. Without a user (or an API address) it only
+// resolves the direct hosts.
+func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifest, values map[string]string) (grant, error) {
+	g := grant{revoke: func() {}}
+	relay := map[string]string{}
+	for _, r := range mf.Routes(values) {
+		if r.Via == "" {
+			g.Direct = append(g.Direct, r.Host)
+			continue
+		}
+		agent, err := m.agentFor(ctx, r.Via)
+		if err != nil {
+			return g, err
+		}
+		relay[r.Host] = agent
+	}
+	ops, err := m.operations(mf.Operations())
+	if err != nil {
+		return g, err
+	}
+	if len(ops) == 0 && len(relay) == 0 {
+		return g, nil
+	}
+	base := ""
+	if m.APIBase != nil {
+		base = strings.TrimRight(m.APIBase(), "/")
+	}
+	user := platform.ContextUser(ctx)
+	if base == "" || pluginkit.URLHost(base) == "" {
+		return g, errors.New("WeManageIt's own address is not set, so plugins cannot reach it")
+	}
+	if user.ID == "" {
+		return g, errors.New("This plugin acts in WeManageIt, so an administrator must call it")
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return g, err
+	}
+	token := "wmip_" + hex.EncodeToString(raw)
+	expires := time.Now().Add(m.WriteTimeout)
+	if d, ok := ctx.Deadline(); ok {
+		expires = d
+	}
+	opsJSON, _ := json.Marshal(ops)
+	relayJSON, _ := json.Marshal(relay)
+	if _, err := m.DB.Exec(ctx, `INSERT INTO plugin_tokens VALUES($1,$2,$3,$4,$5,$6)`, tokenDigest(token), id, user.ID, opsJSON, relayJSON, expires); err != nil {
+		return g, errors.New("Could not issue the plugin's credentials")
+	}
+	byName := map[string]map[string]string{}
+	for _, op := range ops {
+		byName[op.Name] = map[string]string{"method": op.Method, "path": op.Path}
+	}
+	hosts := []string{}
+	for h := range relay {
+		hosts = append(hosts, h)
+	}
+	g.Core = map[string]any{"base": base, "token": token, "operations": byName, "relay": hosts}
+	g.Host = pluginkit.URLHost(base)
+	g.revoke = func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = m.DB.Exec(cleanup, `DELETE FROM plugin_tokens WHERE digest=$1 OR expires_at<now()`, tokenDigest(token))
+	}
+	return g, nil
+}
+
+func tokenDigest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
+
+// VerifyToken authenticates a plugin's request to the API: the token must
+// be live and its administrator active, and the request one of the
+// plugin's declared operations or the relay.
+func (m *Module) VerifyToken(r *http.Request, token string) (platform.User, int, string) {
+	var u platform.User
+	var raw []byte
+	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,t.operations FROM plugin_tokens t JOIN users u ON u.id=t.user_id
+WHERE t.digest=$1 AND t.expires_at>now() AND u.status='active'`, tokenDigest(token)).Scan(&u.ID, &u.Username, &u.Role, &raw)
+	if err != nil {
+		return u, 401, "Plugin credentials expired with their call"
+	}
+	if r.Method == "POST" && r.URL.Path == relayPath {
+		return u, 0, ""
+	}
+	var ops []Operation
+	_ = json.Unmarshal(raw, &ops)
+	for _, op := range ops {
+		if op.Method == r.Method && pathMatches(op.Path, r.URL.Path) {
+			return u, 0, ""
+		}
+	}
+	return u, 403, fmt.Sprintf("This plugin may not call %s %s: it is not in the plugin's permissions", r.Method, r.URL.Path)
+}
+
+// pathMatches matches a request path against an operation's path, whose
+// {name} segments match one segment and {name...} the rest.
+func pathMatches(pattern, path string) bool {
+	ps, xs := strings.Split(pattern, "/"), strings.Split(path, "/")
+	for i, p := range ps {
+		if strings.HasPrefix(p, "{") && strings.HasSuffix(p, "...}") {
+			return i < len(xs)
+		}
+		if i >= len(xs) {
+			return false
+		}
+		if strings.HasPrefix(p, "{") && strings.HasSuffix(p, "}") {
+			if xs[i] == "" {
+				return false
+			}
+			continue
+		}
+		if p != xs[i] {
+			return false
+		}
+	}
+	return len(ps) == len(xs)
+}
+
+// RelayInput is a request a handler makes through an agent.
+type RelayInput struct {
+	Method  string     `json:"method"`
+	URL     string     `json:"url"`
+	Headers [][]string `json:"headers"`
+	// Body is base64.
+	Body string `json:"body"`
+}
+
+// RelayOutput is the response the agent's server got.
+type RelayOutput struct {
+	Status  int        `json:"status"`
+	Headers [][]string `json:"headers"`
+	Body    string     `json:"body"`
+}
+
+// relayCall relays a handler's request to a host its token routes through
+// an agent.
+func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || !strings.HasPrefix(token, "wmip_") {
+		platform.Error(w, 403, "Only running plugins use the relay")
+		return
+	}
+	var raw []byte
+	if err := m.DB.QueryRow(r.Context(), `SELECT relay FROM plugin_tokens WHERE digest=$1 AND expires_at>now()`, tokenDigest(token)).Scan(&raw); err != nil {
+		platform.Error(w, 401, "Plugin credentials expired with their call")
+		return
+	}
+	relay := map[string]string{}
+	_ = json.Unmarshal(raw, &relay)
+	r.Body = http.MaxBytesReader(w, r.Body, 3<<20)
+	var in RelayInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	target, err := url.Parse(in.URL)
+	if err != nil || (target.Scheme != "http" && target.Scheme != "https") || target.Host == "" || target.User != nil {
+		platform.Error(w, 400, "Relay an http or https address")
+		return
+	}
+	agent, ok := relay[target.Host]
+	if !ok {
+		agent, ok = relay[target.Hostname()]
+	}
+	if !ok {
+		platform.Error(w, 403, fmt.Sprintf("This plugin does not relay requests to %s", target.Host))
+		return
+	}
+	body, err := base64.StdEncoding.DecodeString(in.Body)
+	if err != nil {
+		platform.Error(w, 400, "The request body must be base64")
+		return
+	}
+	header := http.Header{}
+	for _, kv := range in.Headers {
+		if len(kv) == 2 {
+			header.Add(kv[0], kv[1])
+		}
+	}
+	if m.Agents == nil {
+		platform.Error(w, 503, "Agents are not available")
+		return
+	}
+	res, err := m.Agents.Relay(r.Context(), agent, in.Method, target.String(), header, body)
+	if err != nil {
+		platform.Error(w, 502, err.Error())
+		return
+	}
+	defer res.Body.Close()
+	got, err := io.ReadAll(io.LimitReader(res.Body, 8<<20+1))
+	if err != nil {
+		platform.Error(w, 502, "The relayed response was cut off: "+err.Error())
+		return
+	}
+	if len(got) > 8<<20 {
+		platform.Error(w, 502, "The relayed response is larger than 8 MiB")
+		return
+	}
+	out := RelayOutput{Status: res.StatusCode, Headers: [][]string{}, Body: base64.StdEncoding.EncodeToString(got)}
+	for k, vs := range res.Header {
+		for _, v := range vs {
+			out.Headers = append(out.Headers, []string{k, v})
+		}
+	}
+	platform.JSON(w, 200, out)
+}

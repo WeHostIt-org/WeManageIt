@@ -199,6 +199,26 @@ func (m *Module) definition(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "container.definition", in.ID, "success")
 	platform.JSON(w, 200, definition{form, revision(in)})
 }
+
+// Definition reads a container's settings as the container editor's form,
+// by ID or name.
+func (m *Module) Definition(ctx context.Context, environmentID, container string) (CreateInput, error) {
+	env, creds, err := m.Environments.Get(ctx, environmentID)
+	if err != nil {
+		return CreateInput{}, errors.New("Environment unavailable")
+	}
+	e, err := NewEngine(ctx, env, creds, m.agentTransport())
+	if err != nil {
+		return CreateInput{}, err
+	}
+	defer e.Close()
+	in, err := inspectContainer(ctx, e, url.PathEscape(container))
+	if err != nil {
+		return CreateInput{}, err
+	}
+	return inputFromInspection(in)
+}
+
 func (m *Module) create(w http.ResponseWriter, r *http.Request)  { m.queueContainer(w, r, false) }
 func (m *Module) replace(w http.ResponseWriter, r *http.Request) { m.queueContainer(w, r, true) }
 func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace bool) {
