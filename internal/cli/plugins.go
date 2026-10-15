@@ -191,8 +191,15 @@ func egress(m *pluginkit.Manifest) []string {
 	out := []string{}
 	for _, e := range m.Egress {
 		target, via, relayed := strings.Cut(e, " via ")
+		target, pin, pinned := strings.Cut(target, " pin ")
 		if strings.HasPrefix(target, "{") {
 			target = "the address in setup field " + strings.Trim(target, "{}")
+		}
+		if pinned {
+			target += ", pinned to the certificate in setup field " + strings.Trim(pin, "{}")
+			if relayed {
+				target += ", or"
+			}
 		}
 		if relayed {
 			target += " through the server in setup field " + strings.Trim(via, "{}")

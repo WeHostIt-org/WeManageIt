@@ -24,6 +24,7 @@ Open **Flows** in the Automation area and choose **New Flow**. The graph runs to
 | Branch to one | Runs the first branch whose condition is true, or the default branch. |
 | Branch to all | Runs every branch, in order or in parallel; the result lists their results. |
 | Pass through | Returns the previous result. |
+| Plugin step | Runs a step an installed plugin adds (plugin API 4), such as **Create an order**, for one of its connections. Its inputs are checked against the fields the plugin declares, and its result against the outputs it declares. It runs in the coordinator as the administrator who started the run, and is recorded in Activity as `plugin.call`. See [Plugins: Flow steps](PLUGINS.md#flow-steps). |
 
 A script step's `main` function takes its inputs and returns its result, as in an Action. Scripts use the same [dependencies](ACTIONS.md#dependencies), shared modules and run token as Actions.
 
@@ -82,11 +83,12 @@ Both open the run in **Runs**: the graph shows each step's state, and loop steps
 
 ## OpenFlow
 
-**Export YAML** and **Export JSON** download the definition, and **Import** reads one in either format, showing what is wrong with it. Steps are `value.modules`. Their types are `rawscript`, `script`, `flow`, `forloopflow`, `whileloopflow`, `branchone`, `branchall` and `identity`, with `input_transforms`, `stop_after_if`, `skip_if`, `sleep`, `cache_ttl`, `timeout`, `retry`, `mock`, `continue_on_error` and `suspend`. The flow-wide fields are `failure_module` and `early_return`.
+**Export YAML** and **Export JSON** download the definition, and **Import** reads one in either format, showing what is wrong with it. Steps are `value.modules`. Their types are `rawscript`, `script`, `flow`, `forloopflow`, `whileloopflow`, `branchone`, `branchall`, `identity` and WeManageIt's `plugin`, with `input_transforms`, `stop_after_if`, `skip_if`, `sleep`, `cache_ttl`, `timeout`, `retry`, `mock`, `continue_on_error` and `suspend`. The flow-wide fields are `failure_module` and `early_return`.
 
 WeManageIt adds fields that other OpenFlow readers ignore:
 
 - `x-wmi-runtime` and `x-wmi-settings` on script steps: runtimes OpenFlow has no language for, such as R, browser automation and container images, and their server, image and connection
+- the step type `plugin`, whose `path` is `plugin:<plugin>:<step>`, with `x-wmi-connection` naming the plugin's connection
 - `value.notes` and `value.groups`
 
 `script` and `flow` paths name an Action or Flow of the workspace by name or ID.
