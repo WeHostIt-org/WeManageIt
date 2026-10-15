@@ -492,6 +492,63 @@ func TestSignatureAndDefinitionValidation(t *testing.T) {
 	if validate(p) == nil {
 		t.Fatal("nested procedure accepted")
 	}
+	// A plugin step targets "<connection>|<its ID>"; one connection leaves
+	// the connection empty.
+	p.Stages[0].Steps[0] = Step{Action: "plugin:dev.example.edge:change", Targets: []string{platform.ID() + "|t-1", "|t-2"}}
+	if err := validate(p); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"t-1", "conn|t-1", "|", "|a b", platform.ID()} {
+		p.Stages[0].Steps[0].Targets = []string{bad}
+		if validate(p) == nil {
+			t.Fatalf("plugin target %q accepted", bad)
+		}
+	}
+}
+
+// TestPangolinStepsBecomePluginSteps: Procedures saved when Pangolin was
+// part of Core run the Pangolin plugin's steps on the same changes and
+// recoveries.
+func TestPangolinStepsBecomePluginSteps(t *testing.T) {
+	m, _, user, ids := fixture(t)
+	ctx := context.Background()
+	conn, change, recovery, gone := platform.ID(), platform.ID(), platform.ID(), platform.ID()
+	for _, s := range []string{
+		`CREATE TABLE pangolin_changes(id uuid PRIMARY KEY,connection_id uuid NOT NULL)`,
+		`CREATE TABLE pangolin_recoveries(id uuid PRIMARY KEY,connection_id uuid NOT NULL)`,
+		`INSERT INTO pangolin_changes VALUES('` + change + `','` + conn + `')`,
+		`INSERT INTO pangolin_recoveries VALUES('` + recovery + `','` + conn + `')`,
+		`DELETE FROM module_migrations WHERE module='procedures' AND version=3`,
+	} {
+		if _, err := m.DB.Exec(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := []Stage{{Name: "Fail over", Steps: []Step{
+		{Action: "pangolin.change", Targets: []string{change, gone}},
+		{Action: "pangolin.recovery", Targets: []string{recovery}},
+		{Action: "compose.deploy", Targets: []string{ids[0]}},
+	}}}
+	id := platform.ID()
+	if _, err := m.DB.Exec(ctx, `INSERT INTO procedures(id,name,description,definition,owner_id) VALUES($1,'Old','',$2,$3)`, id, old, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(ctx, m.DB, m.Vault, m.Jobs, m.Prepare); err != nil {
+		t.Fatal(err)
+	}
+	var got []Stage
+	if err := m.DB.QueryRow(ctx, `SELECT definition FROM procedures WHERE id=$1`, id).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	steps := got[0].Steps
+	if steps[0].Action != "plugin:wemanageit.pangolin:change" || strings.Join(steps[0].Targets, ",") != conn+"|"+change ||
+		steps[1].Action != "plugin:wemanageit.pangolin:recovery" || strings.Join(steps[1].Targets, ",") != conn+"|"+recovery ||
+		steps[2].Action != "compose.deploy" || steps[2].Targets[0] != ids[0] {
+		t.Fatalf("migrated steps: %+v", steps)
+	}
+	if err := validate(Procedure{Name: "Old", Stages: got}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestScheduledPreparationUsesCurrentDefinition(t *testing.T) {

@@ -298,11 +298,12 @@ export type Exception = {
   kind: "accept" | "suppress" | "gate" | "mitigate";
   mitigation: string;
   residualRisk: string;
+  // containment restricts access through a plugin while the mitigation
+  // lasts: the plugin, its connection and the values it asked for.
   containment?: {
-    connectionId: string;
-    resourceId: number;
-    restriction: "block" | "sign-in";
-    roleIds: number[];
+    plugin: string;
+    connection: string;
+    values: Record<string, unknown>;
   } | null;
   restoreWhen: string;
   advisory: string;

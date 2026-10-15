@@ -12,7 +12,7 @@ import (
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/fleets"
 	gitmodule "wemanageit/internal/modules/git"
-	"wemanageit/internal/modules/pangolin"
+	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/params"
 )
 
@@ -42,9 +42,10 @@ type Step struct {
 	input   containers.CreateInput
 	state   string
 
-	connID    string
-	owner     string
-	blueprint pangolin.Blueprint
+	connID string
+	owner  string
+	decl   map[string]any
+	sync   *plugins.SyncKind
 }
 type SourceCommit struct {
 	Repository string `json:"repository"`
@@ -88,6 +89,8 @@ type state struct {
 	pins      map[string]string
 	plan      *Plan
 	workspace *workspace
+	// pluginKinds are the tables installed plugins add, loaded once.
+	pluginKinds map[string]plugins.SyncKind
 }
 
 func digest(s string) string {
@@ -176,8 +179,8 @@ func (m *Module) build(ctx context.Context, s Sync, pins map[string]string) (pla
 			} else {
 				step, err = m.planStack(ctx, st, doc.Stacks[n.Index])
 			}
-		case "pangolin_blueprint":
-			step, err = m.planBlueprint(ctx, st, doc.Blueprints[n.Index])
+		default:
+			step, err = m.planPlugin(ctx, st, doc.Plugins[n.Index])
 		}
 		if err != nil {
 			return nil, ws, err
@@ -562,11 +565,9 @@ func (m *Module) planOrphans(ctx context.Context, st *state) {
 		case kind == "stack":
 			step.Action = "delete"
 			step.Notes = []string{"Forgets the saved Compose definition. Running services are not torn down."}
-		case kind == "pangolin_blueprint":
-			step.Action = "release"
-			step.connID, step.owner = envID, "blueprint:"+st.sync.Name+"/"+o.Name
-			step.Environment = ""
-			step.Notes = []string{"Stops configuring these Pangolin resources from Git. Pangolin keeps them as they are."}
+		case !coreKinds[kind] && kind != "repository":
+			// With pruning, a plugin declaration that left Git is released.
+			m.releasePlugin(ctx, st, &step, envID, o.Name)
 		default:
 			step.Action = "release"
 			step.Notes = []string{"Stops managing this container. The container itself is left in place."}

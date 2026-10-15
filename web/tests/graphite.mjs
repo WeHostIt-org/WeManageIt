@@ -1032,7 +1032,6 @@ try {
     { name: "backups", hash: "Backups" },
     { name: "vulnerabilities", hash: "Vulnerabilities" },
     { name: "security", hash: "Security" },
-    { name: "pangolin", hash: "Pangolin" },
     { name: "actions", hash: "Actions" },
     { name: "flows", hash: "Flows" },
     { name: "settings", hash: "Settings" },

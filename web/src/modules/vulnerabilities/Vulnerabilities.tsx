@@ -597,7 +597,7 @@ function Findings({
           onChange={(e) => setIngress(e.target.value)}
         >
           <option value="">Any ingress</option>
-          <option value="public">Public through Pangolin</option>
+          <option value="public">Public through ingress</option>
           <option value="unauthenticated">Public without authentication</option>
           <option value="private">Private access only</option>
         </select>

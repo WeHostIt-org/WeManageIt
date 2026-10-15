@@ -23,7 +23,7 @@ The Websites workspace lets a team edit a website they already run in a WeManage
 
 ## Positioning
 
-- **One place for everything:** containers and Compose stacks, monitoring and alerts, backups and recovery, vulnerability scanning and remediation, automation (Actions, Procedures, Flows, schedules, triggers, apps), GitOps, websites, and integrations such as Proxmox, Kubernetes and Pangolin, plus plugins from the Marketplace (such as Mailcow and Cloudflare), in one tool instead of several.
+- **One place for everything:** containers and Compose stacks, monitoring and alerts, backups and recovery, vulnerability scanning and remediation, automation (Actions, Procedures, Flows, schedules, triggers, apps), GitOps, websites, and integrations such as Proxmox and Kubernetes, plus plugins from the Marketplace (such as Pangolin, Mailcow and Cloudflare), in one tool instead of several.
 - **Free with no tiers:** AGPL-3.0-only, with no paid features and nothing held back for an enterprise edition.
 - **Websites keep their own source:** Git is the source of truth, and Docker only runs the built image. WeManageIt already owns the repositories, builds, registries, containers and redeploys, so an edit can go from form field to commit to running container under the same permissions and audit trail. Sites keep their framework, components and design; there is no conversion to a builder format.
 

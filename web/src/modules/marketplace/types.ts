@@ -13,11 +13,15 @@ export type Field = {
     | "textarea"
     | "boolean"
     | "email"
-    | "agent";
+    | "agent"
+    | "certificate"
+    | "sharedValue";
   required?: boolean;
   hint?: string;
   placeholder?: string;
   options?: { value: string; label: string }[];
+  // optionsFrom is a read handler giving a select's options.
+  optionsFrom?: string;
   default?: unknown;
 };
 
@@ -41,7 +45,7 @@ export type Action = {
 };
 
 export type View = {
-  type: "table" | "facts" | "form";
+  type: "table" | "facts" | "form" | "view";
   title?: string;
   source?: string;
   args?: Record<string, unknown>;
@@ -70,7 +74,7 @@ export type Manifest = {
   license: string;
   homepage?: string;
   api: number;
-  connection: { fields: Field[] | null; test?: string };
+  connection: { fields: Field[] | null; test?: string; multiple?: boolean };
   egress: string[] | null;
   permissions?: { operations?: string[] | null } | null;
   page?: {
@@ -79,8 +83,112 @@ export type Manifest = {
   } | null;
   handlers: Record<
     string,
-    { file: string; export: string; mode: "read" | "write"; label?: string }
+    {
+      file: string;
+      export: string;
+      mode: "read" | "write" | "job";
+      label?: string;
+      timeout?: number;
+      stepUp?: boolean;
+    }
   >;
+  // API 3: what the plugin may use in Core, what it runs on its own and
+  // the places outside its page it adds to.
+  host?: string[] | null;
+  schedules?: { handler: string; every: string }[] | null;
+  startup?: string;
+  hooks?: { id: string; handler: string }[] | null;
+  contributes?: Contributes | null;
+};
+
+export type Contributes = {
+  alerts?: { type: string; label: string }[] | null;
+  containerPanel?: { label: string; source: string } | null;
+  identityTab?: { label: string; source: string } | null;
+  procedureSteps?:
+    { id: string; label: string; targets: string; run: string }[] | null;
+  syncKinds?:
+    | {
+        kind: string;
+        label: string;
+        plan: string;
+        apply: string;
+        release: string;
+      }[]
+    | null;
+  exposure?: { source: string } | null;
+  containment?: {
+    label: string;
+    fields: Field[] | null;
+    validate: string;
+    apply: string;
+    release: string;
+  } | null;
+};
+
+// hostLabels describe what each host function lets a plugin do in Core.
+export const hostLabels: Record<string, string> = {
+  alerts: "Raise and resolve its alerts through your Alerters",
+  audit: "Write entries to the audit log",
+  "backups.restore": "Read and run reviewed backup restore plans",
+  containers:
+    "Deploy, replace and remove containers on servers, as the administrator using it",
+  exposure: "Tell vulnerability priorities how workloads are reached",
+  "identity.read":
+    "Read people, their status, identity-provider subjects and groups",
+  "identity.roles":
+    "Grant and revoke viewer or operator roles (never administrator)",
+  legacy: "Read its settings from an earlier WeManageIt that had it built in",
+};
+
+// contributionLabels describe where an API 3 plugin shows up outside its
+// page.
+export function contributionLabels(m: Manifest) {
+  const c = m.contributes;
+  const out: string[] = [];
+  if (!c) return out;
+  if (c.containerPanel)
+    out.push(`Containers › ${c.containerPanel.label} on every container`);
+  if (c.identityTab) out.push(`Identity & access › ${c.identityTab.label}`);
+  for (const s of c.procedureSteps ?? [])
+    out.push(`Procedures › step “${s.label}”`);
+  for (const k of c.syncKinds ?? [])
+    out.push(`Resource syncs › [[${k.kind}]] (${k.label})`);
+  if (c.exposure) out.push("Vulnerabilities › how workloads are reached");
+  if (c.containment)
+    out.push(`Vulnerabilities › mitigation “${c.containment.label}”`);
+  for (const a of c.alerts ?? []) out.push(`Alerts › ${a.label}`);
+  return out;
+}
+
+// NamedConnection is one of a plugin's connections (connection.multiple).
+export type NamedConnection = {
+  id: string;
+  name: string;
+  configured: boolean;
+  values: Record<string, string>;
+  saved: string[];
+  revision: number;
+  testedAt: string | null;
+  testOk: boolean | null;
+  testError: string;
+};
+
+// Contribution is a place an installed plugin adds to outside its page.
+export type Contribution = {
+  plugin: string;
+  name: string;
+  kind:
+    | "containerPanel"
+    | "identityTab"
+    | "procedureStep"
+    | "syncKind"
+    | "containment"
+    | "alert";
+  id?: string;
+  label: string;
+  fields?: Field[] | null;
+  connections: { id: string; name: string }[];
 };
 
 // Operation is a WeManageIt API operation a plugin asks to call. Access is
@@ -198,7 +306,7 @@ export const categoryLabel = (c: string) =>
   categories.find((x) => x.id === c)?.label ?? "Other";
 
 export const writes = (m: Manifest) =>
-  Object.values(m.handlers).filter((h) => h.mode === "write").length;
+  Object.values(m.handlers).filter((h) => h.mode !== "read").length;
 
 // lands names where a plugin shows up in WeManageIt.
 export const lands = (m: Manifest) =>
@@ -213,6 +321,8 @@ export function adds(m: Manifest) {
     );
   const w = writes(m);
   if (w) parts.push(`${w} action${w === 1 ? "" : "s"}`);
+  const c = contributionLabels(m).length;
+  if (c) parts.push(`${c} place${c === 1 ? "" : "s"} outside its page`);
   return parts;
 }
 

@@ -1,7 +1,8 @@
 import {
   ContainmentFields,
+  useContainmentName,
   type ContainmentSpec,
-} from "../pangolin/ContainmentFields";
+} from "../marketplace/Contributions";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Check,
@@ -357,18 +358,7 @@ export function Exceptions({
                         {x.mitigation}, residual risk {x.residualRisk}
                       </small>
                     )}
-                    {x.containment && (
-                      <small>
-                        Pangolin:{" "}
-                        {x.containment.restriction === "block"
-                          ? "access blocked"
-                          : "sign-in required"}{" "}
-                        on resource {x.containment.resourceId}, restored{" "}
-                        {x.restoreWhen === "fixed"
-                          ? "when fixed"
-                          : "when it ends"}
-                      </small>
-                    )}
+                    {x.containment && <Contained exception={x} />}
                     {x.status === "approved" && x.kind !== "gate" && (
                       <small>{x.findings} findings covered</small>
                     )}
@@ -1258,5 +1248,17 @@ export function PolicyTab({
         </form>
       </section>
     </div>
+  );
+}
+
+// Contained says which plugin restricts access for a mitigation, and when
+// access comes back.
+function Contained({ exception: x }: { exception: Exception }) {
+  const name = useContainmentName(x.containment);
+  return (
+    <small>
+      Access restricted through {name || "a plugin"}, restored{" "}
+      {x.restoreWhen === "fixed" ? "when fixed" : "when it ends"}
+    </small>
   );
 }

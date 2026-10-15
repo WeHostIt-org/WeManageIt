@@ -67,7 +67,6 @@ export const pageAreas = {
   "Git repositories": "Integrations",
   "Git webhooks": "Integrations",
   "Shared configuration": "Integrations",
-  Pangolin: "Integrations",
   Import: "Integrations",
   Sites: "Websites",
   Content: "Websites",

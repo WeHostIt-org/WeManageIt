@@ -39,7 +39,7 @@ export type AgentInput = { name: string; tags?: string[]; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "pangolin_health" | "identity" | "swarm_health"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type Alerter = { allow: ({ id: string; kind: string; name: string; })[] | null; block: ({ id: string; kind: string; name: string; })[] | null; configured: string[] | null; destination: { chatId: string; from: string; headers: Record<string, string> | null; host: string; password: string; port: number; secret: string; security: string; targets: string; to: string[] | null; token: string; url: string; username: string; }; enabled: boolean; id: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError: string; lastSent: string | null; minLevel: "info" | "warning" | "critical"; name: string; sendResolved: boolean; types: string[] | null; version: number; };
 export type AlerterInput = { allow?: ({ id?: string; kind?: string; name?: string; })[] | null; block?: ({ id?: string; kind?: string; name?: string; })[] | null; configured?: string[] | null; destination: { chatId?: string; from?: string; headers?: Record<string, string> | null; host?: string; password?: string; port?: number; secret?: string; security?: string; targets?: string; to?: string[] | null; token?: string; url?: string; username?: string; }; enabled?: boolean; id?: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError?: string; lastSent?: string | null; minLevel?: "info" | "warning" | "critical"; name: string; sendResolved?: boolean; types?: string[] | null; version?: number; };
@@ -400,7 +400,7 @@ export type MappingRestore = { pending: number; rules: number; };
 export type MappingSimulation = { claims?: Record<string, unknown> | null; groups?: string[] | null; providerId: string; rules?: ({ allowAdmin?: boolean; conditions?: ({ claim?: string; op?: string; values?: string[] | null; })[] | null; effect?: string; group?: string; note?: string; providerId?: string; role?: string; target?: string; })[] | null | null; userId?: string; };
 export type MappingSimulationResult = { affected: ({ before: string; decision: { added: string[] | null; changed: boolean; denied: boolean; noAccess: boolean; reason: string; removed: string[] | null; role: string; source: string; stale: boolean; }; groups: string[] | null; userId: string; username: string; })[] | null; incomplete: number; missing: string[] | null; subject: { capped: boolean; denied: boolean; groups: Record<string, boolean> | null; matched: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; problems: string[] | null; role: string; workspaces: Record<string, string> | null; }; subjectClaims: ({ name: string; type: string; value: string; })[] | null; unread: number; };
 export type MappingVersion = { actor: string; createdAt: string; id: number; reason: string; rules: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; };
-export type Marketplace = { catalogs: ({ error: string; fetchedAt: string | null; id: string; name: string; official: boolean; plugins: number; publicKey: string; tier: string; tokenSaved: boolean; tokenType: string; url: string; })[] | null; installed: ({ configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; test: string; }; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; }> | null; homepage: string; id: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; })[] | null; notes: string[] | null; offers: ({ digest: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; test: string; }; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; }> | null; homepage: string; id: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; size: number; source: string; sourceName: string; tier: string; })[] | null; };
+export type Marketplace = { catalogs: ({ error: string; fetchedAt: string | null; id: string; name: string; official: boolean; plugins: number; publicKey: string; tier: string; tokenSaved: boolean; tokenType: string; url: string; })[] | null; installed: ({ configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; })[] | null; notes: string[] | null; offers: ({ digest: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; size: number; source: string; sourceName: string; tier: string; })[] | null; };
 export type Me = { displayName: string; id: string; role: string; username: string; };
 export type Message = { message?: string; };
 export type MetricHistory = { bucketSeconds: number; range: "1h" | "6h" | "24h" | "7d" | "30d"; series: ({ environmentId: string; points: ({ at: string; cpu: number; disk: number | null; memory: number; })[] | null; })[] | null; };
@@ -433,44 +433,6 @@ export type PBSInventory = { datastores: ({ available: number; comment: string; 
 export type PBSServer = { datastores: number; discoveredAt: string | null; error: string; fingerprint: string; id: string; name: string; tokenId: string; url: string; version: number; };
 export type PCIDevice = { address: string; class: string; className: string; deviceId: string; deviceName: string; driver: string; vendorId: string; vendorName: string; };
 export type PEMFile = string;
-export type PangolinAccess = { connections: ({ error: string; id: string; name: string; stale: boolean; syncedAt: string | null; })[] | null; exposures: ({ address: string; authentication: string[] | null; blocked: boolean; connection: string; connectionId: string; domain: string; enabled: boolean; health: string; managed: string; mapping: string; mode: string; name: string; openUrl: string; owner: string; site: string; siteOnline: boolean | null; stale: boolean; syncedAt: string | null; target: string; unauthenticated: boolean; via: string; visibility: string; })[] | null; service: string; unmapped: number; workload: string; };
-export type PangolinAdoptInput = { container: string; environmentId: string; };
-export type PangolinBindingInput = { allowAdminRole?: boolean; group?: string; mode: string; name: string; pangolinRoleId: number; providerId?: string; version?: number; wmiRole?: string; };
-export type PangolinChange = { approval: string; approvedAt: string | null; approvedBy: string; connectionId: string; createdBy: string; id: string; kind: string; name: string; resourceId: number; runs: ({ actor: string; finishedAt: string | null; id: string; prior: { added: number[] | null; blockAccess: boolean; enabled: Record<string, boolean> | null; roleIds: number[] | null; sso: boolean; }; report: string[] | null; rolledBackAt: string | null; startedAt: string; state: string; })[] | null; spec: { acknowledgeStateful: boolean; add: { healthPath: string; ip: string; method: string; port: number; siteId: number; } | null; blockAccess: boolean | null; disable: number[] | null; enable: number[] | null; readySeconds: number; requireWindow: boolean; roleIds: number[] | null | null; sso: boolean | null; stateful: boolean; windows: ({ days: number[] | null; end: string; name: string; start: string; timezone: string; })[] | null; }; version: number; };
-export type PangolinChangeInput = { approval?: string; approvedAt?: string | null; approvedBy?: string; connectionId: string; createdBy?: string; id?: string; kind: string; name: string; resourceId: number; runs?: ({ actor?: string; finishedAt?: string | null; id?: string; prior?: { added?: number[] | null; blockAccess?: boolean; enabled?: Record<string, boolean> | null; roleIds?: number[] | null; sso?: boolean; }; report?: string[] | null; rolledBackAt?: string | null; startedAt?: string; state?: string; })[] | null; spec: { acknowledgeStateful?: boolean; add?: { healthPath?: string; ip?: string; method?: string; port?: number; siteId?: number; } | null; blockAccess?: boolean | null; disable?: number[] | null; enable?: number[] | null; readySeconds?: number; requireWindow?: boolean; roleIds?: number[] | null | null; sso?: boolean | null; stateful?: boolean; windows?: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; }; version?: number; };
-export type PangolinConnection = { dashboardUrl: string; error: string; id: string; keyKind: string; keySaved: boolean; keyValue: string; name: string; orgId: string; privateCa: boolean; profile: { api: string; at: string; capabilities: ({ detail: string; label: string; name: string; state: string; })[] | null; edition: string; editionBasis: string; routes: string; } | null; serverWide: boolean; test: { at: string; checks: ({ detail: string; name: string; state: string; })[] | null; ok: boolean; org: string; warning: string; } | null; testedAt: string | null; url: string; version: number; };
-export type PangolinConnectionInput = { apiKey?: string; caPem?: string; clearCa?: boolean; dashboardUrl?: string; keyKind?: string; keyValue?: string; name: string; orgId: string; serverWide?: boolean; url: string; version?: number; };
-export type PangolinConnector = { adopted: boolean; container: string; deployedAt: string | null; detail: string; environmentId: string; image: string; newtId: string; online: boolean | null; rotatedAt: string | null; running: boolean | null; secretValue: string; siteId: string; state: string; version: string; };
-export type PangolinContainment = { appliedAt: string | null; connectionId: string; detail: string; exceptionId: string; prior: { added: number[] | null; blockAccess: boolean; enabled: Record<string, boolean> | null; roleIds: number[] | null; sso: boolean; } | null; releasedAt: string | null; resourceId: number; spec: { connectionId: string; resourceId: number; restriction: string; roleIds: number[] | null; }; state: string; until: string | null; };
-export type PangolinEvents = { cursor: string | null; events: ({ action: string; actor: string; at: string; detail: unknown; kind: string; source: string; })[] | null; note: string; polledAt: string | null; polling: string; retentionDays: number; stale: boolean; streamedAt: string | null; streaming: boolean; };
-export type PangolinExport = { connection: string; generatedAt: string; inventory: { conflicts: string[] | null; domains: ({ baseDomain: string; domainId: string; type: string; verified: boolean; })[] | null; error: string; private: ({ alias: string | null; destination: string; enabled: boolean | null; mapping: { candidates: ({ kind: string; resource: string; via: string; })[] | null; environmentId: string; environmentName: string; evaluatedAt: string; kind: string; objectId: string; objectKind: string; reason: string; resource: string; siteId: string; state: string; target: { enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; } | null; via: string; }; mode: string; name: string; niceId: string; siteId: number; siteResourceId: number; tcpPortRangeString: string; udpPortRangeString: string; })[] | null; resources: ({ address: string; authentication: string[] | null; blockAccess: boolean; containedBy: string; domainId: string | null; enabled: boolean; fullDomain: string | null; headerAuthId: number | null; health: string | null; http: boolean | null; managedBy: string; mappings: ({ candidates: ({ kind: string; resource: string; via: string; })[] | null; environmentId: string; environmentName: string; evaluatedAt: string; kind: string; objectId: string; objectKind: string; reason: string; resource: string; siteId: string; state: string; target: { enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; } | null; via: string; })[] | null; mode: string; name: string; niceId: string; passwordId: number | null; pincodeId: number | null; protocol: string; proxyPort: number | null; resourceId: number; ssl: boolean; sso: boolean; targets: ({ enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; })[] | null; whitelist: boolean; })[] | null; roles: ({ isAdmin: boolean; name: string; roleId: number; })[] | null; sites: ({ address: string; environmentId: string; environmentName: string; name: string; newtVersion: string; niceId: string; online: boolean; siteId: number; status: string; type: string; })[] | null; stale: boolean; summary: Record<string, number> | null; syncedAt: string | null; }; kind: string; note: string; org: string; };
-export type PangolinIdentity = { bindings: ({ allowAdminRole: boolean; connectionId: string; createdAt: string; createdBy: string; group: string; id: string; mode: string; name: string; pangolinRole: string; pangolinRoleId: number; provider: string; providerId: string; version: number; wmiRole: string; })[] | null; idpLinks: ({ pangolinIdpId: string; provider: string; providerId: string; verifiedAt: string; verifiedBy: string; })[] | null; multiRole: string; runs: ({ actor: string; finishedAt: string | null; id: string; items: ({ action: string; after: string[] | null; attempts: number; before: string[] | null; binding: string; bindingId: string; blocked: string; error: string; mode: string; pangolinUser: string; pangolinUserId: string; reason: string; revocationSeconds: number | null; role: string; roleId: number; since: string | null; state: string; userId: string; username: string; wmiRole: string; })[] | null; planId: string; startedAt: string; state: string; summary: string; })[] | null; userLinks: ({ approvedAt: string; approvedBy: string; pangolinUserId: string; userId: string; username: string; })[] | null; };
-export type PangolinIdpLink = { attest: boolean; pangolinIdpId: string; providerId: string; };
-export type PangolinInventory = { conflicts: string[] | null; domains: ({ baseDomain: string; domainId: string; type: string; verified: boolean; })[] | null; error: string; private: ({ alias: string | null; destination: string; enabled: boolean | null; mapping: { candidates: ({ kind: string; resource: string; via: string; })[] | null; environmentId: string; environmentName: string; evaluatedAt: string; kind: string; objectId: string; objectKind: string; reason: string; resource: string; siteId: string; state: string; target: { enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; } | null; via: string; }; mode: string; name: string; niceId: string; siteId: number; siteResourceId: number; tcpPortRangeString: string; udpPortRangeString: string; })[] | null; resources: ({ address: string; authentication: string[] | null; blockAccess: boolean; containedBy: string; domainId: string | null; enabled: boolean; fullDomain: string | null; headerAuthId: number | null; health: string | null; http: boolean | null; managedBy: string; mappings: ({ candidates: ({ kind: string; resource: string; via: string; })[] | null; environmentId: string; environmentName: string; evaluatedAt: string; kind: string; objectId: string; objectKind: string; reason: string; resource: string; siteId: string; state: string; target: { enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; } | null; via: string; })[] | null; mode: string; name: string; niceId: string; passwordId: number | null; pincodeId: number | null; protocol: string; proxyPort: number | null; resourceId: number; ssl: boolean; sso: boolean; targets: ({ enabled: boolean; hcEnabled: boolean | null; healthStatus: string | null; ip: string; method: string | null; mode: string | null; port: number; resourceId: number; siteId: number; targetId: number; })[] | null; whitelist: boolean; })[] | null; roles: ({ isAdmin: boolean; name: string; roleId: number; })[] | null; sites: ({ address: string; environmentId: string; environmentName: string; name: string; newtVersion: string; niceId: string; online: boolean; siteId: number; status: string; type: string; })[] | null; stale: boolean; summary: Record<string, number> | null; syncedAt: string | null; };
-export type PangolinManaged = { created: boolean; externalId: string; kind: string; owner: string; workload: string; };
-export type PangolinOperation = { actor: string; connectionId: string; error: string; finishedAt: string | null; id: string; kind: string; startedAt: string; state: string; steps: ({ action: string; at: string; id: string; object: string; undo: string; undone: boolean; })[] | null; subject: string; };
-export type PangolinPlan = { address: string; changes: boolean; checks: ({ detail: string; name: string; state: string; })[] | null; conflicts: string[] | null; hash: string; ok: boolean; resourceId: number; steps: string[] | null; target: string; targetId: number; warnings: string[] | null; workload: string; };
-export type PangolinProfile = { api: string; at: string; capabilities: ({ detail: string; label: string; name: string; state: string; })[] | null; edition: string; editionBasis: string; routes: string; };
-export type PangolinProtectInput = { configPath: string; connectionId?: string; database?: string; docker?: { args?: string[] | null; command?: string; }; environmentId: string; extraPaths?: string[] | null; postgresContainer?: string; postgresDatabase?: string; postgresUser?: string; repositoryId: string; schedule?: string; timezone?: string; };
-export type PangolinProtection = { components: ({ container: string; image: string; imageId: string; role: string; })[] | null; notes: string[] | null; policy: Record<string, unknown> | null; warnings: string[] | null; };
-export type PangolinProvisionInput = { environmentId: string; image?: string; name: string; network?: string; };
-export type PangolinPublishInput = { address?: string; container?: string; domainId?: string; environmentId: string; method?: string; name?: string; port: number; protocol?: string; proxyPort?: number; roleIds?: number[] | null; service?: string; siteId: number; sso?: boolean; subdomain?: string; };
-export type PangolinPublishRequest = { address?: string; container?: string; domainId?: string; environmentId: string; hash: string; method?: string; name?: string; port: number; protocol?: string; proxyPort?: number; roleIds?: number[] | null; service?: string; siteId: number; sso?: boolean; subdomain?: string; };
-export type PangolinReconcile = { planId: string; };
-export type PangolinReconcileQueued = { job: Record<string, unknown>; runId: string; };
-export type PangolinRecovery = { approval: string; approvedBy: string; connectionId: string; createdBy: string; finishedAt: string | null; id: string; name: string; record: { environmentId: string; newTarget: string; oldTargets: string[] | null; prior: { added: number[] | null; blockAccess: boolean; enabled: Record<string, boolean> | null; roleIds: number[] | null; sso: boolean; }; restorePlanId: string; seconds: number; snapshot: string; } | null; report: string[] | null; resourceId: number; rolledBackAt: string | null; spec: { container: string; drill: boolean; readySeconds: number; restoreConfirm: string; restoreDigest: string; restorePlanId: string; service: string; target: { healthPath: string; ip: string; method: string; port: number; siteId: number; } | null; }; startedAt: string | null; state: string; version: number; };
-export type PangolinRecoveryInput = { approval?: string; approvedBy?: string; connectionId: string; createdBy?: string; finishedAt?: string | null; id?: string; name: string; record?: { environmentId?: string; newTarget?: string; oldTargets?: string[] | null; prior?: { added?: number[] | null; blockAccess?: boolean; enabled?: Record<string, boolean> | null; roleIds?: number[] | null; sso?: boolean; }; restorePlanId?: string; seconds?: number; snapshot?: string; } | null; report?: string[] | null; resourceId: number; rolledBackAt?: string | null; spec: { container?: string; drill?: boolean; readySeconds?: number; restoreConfirm?: string; restoreDigest?: string; restorePlanId?: string; service?: string; target?: { healthPath?: string; ip?: string; method?: string; port?: number; siteId?: number; } | null; }; startedAt?: string | null; state?: string; version?: number; };
-export type PangolinRetention = { retentionDays: number; };
-export type PangolinRolePlan = { blocked: ({ action: string; before: string[] | null; binding: string; bindingId: string; blocked: string; mode: string; pangolinUser: string; pangolinUserId: string; reason: string; role: string; roleId: number; since: string | null; userId: string; username: string; wmiRole: string; })[] | null; changes: ({ action: string; before: string[] | null; binding: string; bindingId: string; blocked: string; mode: string; pangolinUser: string; pangolinUserId: string; reason: string; role: string; roleId: number; since: string | null; userId: string; username: string; wmiRole: string; })[] | null; connectionId: string; drift: ({ action: string; before: string[] | null; binding: string; bindingId: string; blocked: string; mode: string; pangolinUser: string; pangolinUserId: string; reason: string; role: string; roleId: number; since: string | null; userId: string; username: string; wmiRole: string; })[] | null; edition: string; generatedAt: string; id: string; multiRole: string; notes: string[] | null; people: ({ idpId: string; idpName: string; pangolinUser: string; pangolinUserId: string; roles: string[] | null; status: string; userId: string; username: string; via: string; wmiRole: string; })[] | null; reach: ({ admin: boolean; resources: string[] | null; role: string; roleId: number; unrestricted: string[] | null; })[] | null; unlinked: ({ idpId: string; idpName: string; pangolinUser: string; pangolinUserId: string; roles: string[] | null; status: string; userId: string; username: string; via: string; wmiRole: string; })[] | null; };
-export type PangolinRoleRun = { actor: string; finishedAt: string | null; id: string; items: ({ action: string; after: string[] | null; attempts: number; before: string[] | null; binding: string; bindingId: string; blocked: string; error: string; mode: string; pangolinUser: string; pangolinUserId: string; reason: string; revocationSeconds: number | null; role: string; roleId: number; since: string | null; state: string; userId: string; username: string; wmiRole: string; })[] | null; planId: string; startedAt: string; state: string; summary: string; };
-export type PangolinRotateInput = { newtId?: string; secret: string; };
-export type PangolinSiteLink = { environmentId?: string; };
-export type PangolinStreamInput = { url?: string; };
-export type PangolinTargetLink = { environmentId?: string; kind?: string; resource?: string; };
-export type PangolinTest = { at: string; checks: ({ detail: string; name: string; state: string; })[] | null; ok: boolean; org: string; warning: string; };
-export type PangolinUnpublishInput = { container?: string; environmentId: string; service?: string; };
-export type PangolinUpdateInput = { image: string; };
-export type PangolinUserLink = { pangolinUserId: string; userId: string; };
 export type PasskeyFinish = { clientExtensionResults?: Record<string, unknown>; id: string; rawId: string; response: Record<string, unknown>; type: "public-key"; };
 export type PasskeyOptions = { challenge: string; options: Record<string, unknown>; };
 export type Password = { current?: string; password: string; };
@@ -481,20 +443,26 @@ export type PermissionInput = { expiresAt?: string | null; kind?: string; level?
 export type PlanApproval = { digest: string; };
 export type PlanRequest = { filter?: { artifact?: string; environment?: string; priority?: string[] | null; severity?: string[] | null; }; name: string; };
 export type PlanReview = { note?: string; };
-export type Plugin = { configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; test: string; }; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; }> | null; homepage: string; id: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; };
+export type Plugin = { configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; };
 export type PluginBundle = string;
-export type PluginCallInput = { args?: Record<string, unknown> | null; };
+export type PluginCallInput = { args?: Record<string, unknown> | null; connection?: string; };
 export type PluginCatalog = { error: string; fetchedAt: string | null; id: string; name: string; official: boolean; plugins: number; publicKey: string; tier: string; tokenSaved: boolean; tokenType: string; url: string; };
 export type PluginCatalogInput = { name: string; publicKey: string; tier?: string; token?: string; tokenType?: string; url: string; };
 export type PluginConnectionInput = { revision: number; values: Record<string, string> | null; };
+export type PluginConnectionSaved = { id: string; revision: number; };
+export type PluginContribution = { connections: ({ id: string; name: string; })[] | null; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; id: string; kind: string; label: string; name: string; plugin: string; };
 export type PluginInstallInput = { digest: string; id: string; source: string; version: string; };
+export type PluginNamedConnection = { configured: boolean; id: string; name: string; revision: number; saved: string[] | null; testError: string; testOk: boolean | null; testedAt: string | null; values: Record<string, string> | null; };
+export type PluginNamedConnectionInput = { name: string; revision?: number; values: Record<string, string> | null; };
+export type PluginPanelInput = { args?: Record<string, unknown> | null; connection?: string; };
 export type PluginRelayInput = { body?: string; headers?: (string[] | null)[] | null; method?: string; url?: string; };
 export type PluginRelayOutput = { body: string; headers: (string[] | null)[] | null; status: number; };
 export type PluginResult = { error: string; logs: string; result: unknown; };
 export type PluginRevision = { revision: number; };
+export type PluginScheduleRun = { connection: string; error: string; handler: string; lastAt: string | null; ok: boolean | null; };
 export type PluginTest = { at: string; error: string; ok: boolean; result: unknown; };
 export type PluginTokenInput = { token?: string; tokenType?: string; };
-export type PluginUpload = { digest: string; id: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; test: string; }; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; }> | null; homepage: string; id: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; sha256: string; size: number; source: string; };
+export type PluginUpload = { digest: string; id: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; sha256: string; size: number; source: string; };
 export type PolicyChange = { actor: string; after: unknown; before: unknown; createdAt: string; id: number; kind: string; target: string; };
 export type Procedure = { description?: string; folderId?: string | null; hasSecret?: boolean; id?: string; name?: string; stages?: ({ name?: string; steps?: ({ action?: string; arguments?: Record<string, unknown> | null; image?: string; tags?: string[] | null; targets?: string[] | null; })[] | null; })[] | null; version?: number; webhook?: boolean; workspaceId?: string; };
 export type ProcedureTarget = { id: string; kind: string; name: string; tags: string[] | null; };
@@ -990,23 +958,6 @@ export interface Operations {
    * `GET /api/authentication/elevations` · requires administrator.
    */
   listElevationRequests(query?: Query): Promise<Elevation[]>;
-  /**
-   * Read Pangolin identity alignment.
-   * Verified provider links, approved person links, role bindings, whether the edition gives people several roles (learned at the first assignment) and recent reconcile runs.
-   * `GET /api/pangolin/connections/{id}/identity` · requires administrator.
-   */
-  readPangolinIdentityAlignment(id: string, query?: Query): Promise<PangolinIdentity>;
-  /**
-   * Plan Pangolin role alignment.
-   * Reads both sides and changes nothing: changes (add or remove a role, remove an organization membership, import grants), drift, blocked items with reasons (missing or renamed roles, collisions, unlinked holders, single-role editions, active containments), corresponding and unlinked people, and what each role reaches, raw TCP/UDP resources apart.
-   * `POST /api/pangolin/connections/{id}/identity/plan` · requires administrator.
-   */
-  planPangolinRoleAlignment(id: string): Promise<PangolinRolePlan>;
-  /**
-   * List role reconcile runs.
-   * `GET /api/pangolin/connections/{id}/identity/runs` · requires administrator.
-   */
-  listRoleReconcileRuns(id: string, query?: Query): Promise<PangolinRoleRun[]>;
   /**
    * List environments.
    * Never returns TLS credentials.
@@ -2356,245 +2307,65 @@ export interface Operations {
    */
   callPluginHandler(id: string, handler: string, body: PluginCallInput): Promise<PluginResult>;
   /**
+   * List what plugins add outside their pages.
+   * Container panels, Identity & access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, with each plugin's configured connections. Others than administrators see container panels only.
+   * `GET /api/plugins/contributions` · requires any role.
+   */
+  listWhatPluginsAddOutsideTheirPages(query?: Query): Promise<PluginContribution[]>;
+  /**
+   * List a plugin's connections.
+   * For a plugin with several named connections (connection.multiple). Secret values are never returned: saved names the secret fields that have one.
+   * `GET /api/plugins/{id}/connections` · requires administrator.
+   */
+  listPluginSConnections(id: string, query?: Query): Promise<PluginNamedConnection[]>;
+  /**
+   * Add a plugin connection.
+   * name is unique for the plugin. values are the manifest's connection fields. Audited.
+   * `POST /api/plugins/{id}/connections` · requires administrator.
+   */
+  addPluginConnection(id: string, body: PluginNamedConnectionInput): Promise<PluginConnectionSaved>;
+  /**
+   * Change a plugin connection.
+   * Current revision required; a blank secret keeps the saved one. Clears the last test. Audited.
+   * `PUT /api/plugins/{id}/connections/{conn}` · requires administrator.
+   */
+  changePluginConnection(id: string, conn: string, body: PluginNamedConnectionInput): Promise<PluginConnectionSaved>;
+  /**
+   * Remove a plugin connection.
+   * Nothing changes in the service it reached. Audited.
+   * `DELETE /api/plugins/{id}/connections/{conn}` · requires administrator.
+   */
+  removePluginConnection(id: string, conn: string): Promise<OK>;
+  /**
+   * Test a plugin connection.
+   * Runs the manifest's test handler for this connection and records the outcome.
+   * `POST /api/plugins/{id}/connections/{conn}/test` · requires administrator.
+   */
+  testPluginConnection(id: string, conn: string): Promise<PluginTest>;
+  /**
+   * List a plugin's schedule runs.
+   * Each schedule's last run per connection: when, and whether it failed.
+   * `GET /api/plugins/{id}/schedules` · requires administrator.
+   */
+  listPluginSScheduleRuns(id: string, query?: Query): Promise<PluginScheduleRun[]>;
+  /**
+   * Draw a plugin's Identity & access tab.
+   * Runs the tab's view handler for the chosen connection; the result holds blocks.
+   * `POST /api/plugins/{id}/identity-tab` · requires administrator.
+   */
+  drawPluginSIdentityAccessTab(id: string, body: PluginPanelInput): Promise<PluginResult>;
+  /**
+   * Draw a plugin's container panel.
+   * Anyone who may read the server's containers may read it. args name the container (container, project, service); environmentId is added. The panel's actions are handler calls, which need an administrator.
+   * `POST /api/environments/{id}/plugin-panels/{plugin}` · requires any role.
+   */
+  drawPluginSContainerPanel(id: string, plugin: string, body: PluginPanelInput): Promise<PluginResult>;
+  /**
    * Relay a plugin request through an agent.
    * For running plugin handlers only: needs the call's wmip_ token. url must be on a host the plugin's manifest relays through an agent (egress "host via {field}"); the server chosen in that field makes the request, without following redirects. body is base64, at most 2 MiB; the response body is at most 8 MiB. 502 when the agent cannot relay, such as one started without -plugin-relay.
    * `POST /api/plugin-runtime/relay` · requires administrator.
    */
   relayPluginRequestThroughAgent(body: PluginRelayInput): Promise<PluginRelayOutput>;
-  /**
-   * List Pangolin connections.
-   * Pangolin organizations reached through the Integration API. API keys and CA certificates are never returned: keySaved says a key is saved, keyValue names the shared value holding it instead, privateCa says a CA is pinned. test is the last connection test.
-   * `GET /api/pangolin/connections` · requires administrator.
-   */
-  listPangolinConnections(query?: Query): Promise<PangolinConnection[]>;
-  /**
-   * Add a Pangolin connection.
-   * url is the Integration API's https address (/v1 is added when missing); orgId the organization's ID; apiKey a write-only organization key, or keyValue a shared value holding it. keyKind root needs serverWide, the separate decision to allow server-wide operations; serverWide needs a root key. caPem trusts a private CA. dashboardUrl is used for Open in Pangolin links.
-   * `POST /api/pangolin/connections` · requires administrator.
-   */
-  addPangolinConnection(body: PangolinConnectionInput): Promise<IDVersion>;
-  /**
-   * Update a Pangolin connection.
-   * Current version required. An empty apiKey keeps the saved key; choosing keyValue drops it. Clears the last test.
-   * `PUT /api/pangolin/connections/{id}` · requires administrator.
-   */
-  updatePangolinConnection(id: string, body: PangolinConnectionInput): Promise<IDVersion>;
-  /**
-   * Remove a Pangolin connection.
-   * Removes it from WeManageIt; nothing changes in Pangolin.
-   * `DELETE /api/pangolin/connections/{id}` · requires administrator.
-   */
-  removePangolinConnection(id: string): Promise<OK>;
-  /**
-   * Test a Pangolin connection.
-   * Reads the organization, its sites and its domains, changing nothing. Each check is ok, denied (the key lacks the permission) or failed. warning flags an organization key that can also list every organization. Errors never contain the key.
-   * `POST /api/pangolin/connections/{id}/test` · requires administrator.
-   */
-  testPangolinConnection(id: string): Promise<PangolinTest>;
-  /**
-   * Discover a Pangolin connection's capabilities.
-   * Read-only probes: routes is public-resource or resource (older releases); edition is Cloud, Enterprise, Community or Unknown with the basis; each capability is available, denied (the key lacks the permission), unsupported (no such route in this release), edition (not licensed) or unchecked (changes, checked when used). Reads are retried up to three times on 429, 502, 503 and 504. 502 when the address serves neither resource route family.
-   * `POST /api/pangolin/connections/{id}/capabilities` · requires administrator.
-   */
-  discoverPangolinConnectionSCapabilities(id: string): Promise<PangolinProfile>;
-  /**
-   * List a Pangolin connection's operations.
-   * The 50 latest multi-step changes with each recorded step. state is running, done, failed, interrupted (Core stopped mid-way) or undone.
-   * `GET /api/pangolin/connections/{id}/operations` · requires administrator.
-   */
-  listPangolinConnectionSOperations(id: string, query?: Query): Promise<PangolinOperation[]>;
-  /**
-   * Undo a Pangolin operation.
-   * Removes what a failed or interrupted operation created, newest first; objects already gone count as removed. 409 for other states or when a removal fails.
-   * `POST /api/pangolin/operations/{id}/undo` · requires administrator.
-   */
-  undoPangolinOperation(id: string): Promise<PangolinOperation>;
-  /**
-   * Import a Pangolin organization's inventory.
-   * Reads sites, public resources with their targets, private resources and domains (every page), keeps them with stable Pangolin IDs, and maps targets to workloads. 502 with why when Pangolin cannot be read; the previous import is kept. Imports also run every 15 minutes.
-   * `POST /api/pangolin/connections/{id}/sync` · requires administrator.
-   */
-  importPangolinOrganizationSInventory(id: string): Promise<PangolinInventory>;
-  /**
-   * Read a Pangolin connection's inventory.
-   * The last import. stale is set when it is older than 30 minutes or missing; error is why the last import failed. Each target and private resource has a mapping: linked (an administrator chose the workload), matched (one workload on the linked server fits: a container or Compose service by name, a container address, or a published host port), ambiguous (candidates lists them) or unmapped (reason says why). Nothing maps across servers or without a site link.
-   * `GET /api/pangolin/connections/{id}/inventory` · requires administrator.
-   */
-  readPangolinConnectionSInventory(id: string, query?: Query): Promise<PangolinInventory>;
-  /**
-   * Link a Pangolin site to a server.
-   * environmentId is the server the site's connector reaches; empty removes the link. Targets through the site are mapped again. 404 for a site not imported; 400 for an unknown server.
-   * `PUT /api/pangolin/connections/{id}/sites/{site}/link` · requires administrator.
-   */
-  linkPangolinSiteToServer(id: string, site: string, body: PangolinSiteLink): Promise<PangolinInventory>;
-  /**
-   * Link a Pangolin target to a workload.
-   * Settles an ambiguous or unmapped target: kind container, service (resource is project/service) or host on environmentId. An empty environmentId removes the link.
-   * `PUT /api/pangolin/connections/{id}/targets/{target}/link` · requires administrator.
-   */
-  linkPangolinTargetToWorkload(id: string, target: string, body: PangolinTargetLink): Promise<PangolinInventory>;
-  /**
-   * Read a container's networking and access.
-   * container names the container. Every Pangolin public or private resource whose target maps (matched or linked) to the container or its Compose service on this server, across connections with a site linked to it: address, domain, visibility, Pangolin authentication (none for raw TCP/UDP), site and its status, target health, mapping, Open in Pangolin link, and evidence freshness. unmapped counts ambiguous targets that may reach it. Readable by anyone who may read the server's containers.
-   * `GET /api/environments/{id}/pangolin-access` · requires any role.
-   */
-  readContainerSNetworkingAndAccess(id: string, query?: Query): Promise<PangolinAccess>;
-  /**
-   * Plan publishing a workload through Pangolin.
-   * Imports Pangolin's current state, then plans publishing a container or Compose service (project/service) on environmentId: an HTTP resource on domainId and subdomain (method http or https to the target), or a raw tcp/udp proxyPort (no Pangolin authentication), through siteId, which must be linked to that server. address defaults to the container or service name. sso and roleIds set access for HTTP. steps say what changes (nothing for a repeat); conflicts block it (a domain or proxy port in use by an unmanaged resource, an unlinked site, an unverified domain, a stopped workload, a site connector sharing no Docker network with the workload, or a resource owned elsewhere); checks report the workload, port and reachability; hash fingerprints the plan.
-   * `POST /api/pangolin/connections/{id}/publish/plan` · requires administrator.
-   */
-  planPublishingWorkloadThroughPangolin(id: string, body: PangolinPublishInput): Promise<PangolinPlan>;
-  /**
-   * Publish a workload through Pangolin.
-   * Queues pangolin.publish with the reviewed plan's hash. The execution plans again and fails without changing anything when the hash differs (Pangolin or the server changed since review) or there are conflicts. Each created object is recorded as an operation step and managed for the workload; on failure the output says what was created and the operation can be undone. Repeats change nothing.
-   * `POST /api/pangolin/connections/{id}/publish` · requires administrator.
-   */
-  publishWorkloadThroughPangolin(id: string, body: PangolinPublishRequest): Promise<Job>;
-  /**
-   * Unpublish a workload from Pangolin.
-   * Queues pangolin.unpublish: deletes the targets, then the resources WeManageIt created for the container or Compose service; adopted objects are released, not deleted, and objects another owner manages are refused. 404 when WeManageIt manages nothing for it.
-   * `POST /api/pangolin/connections/{id}/unpublish` · requires administrator.
-   */
-  unpublishWorkloadFromPangolin(id: string, body: PangolinUnpublishInput): Promise<Job>;
-  /**
-   * List objects WeManageIt manages in Pangolin.
-   * Resources and targets with the workload they serve, their configuration owner (wemanageit or blueprint) and whether WeManageIt created or adopted them.
-   * `GET /api/pangolin/connections/{id}/managed` · requires administrator.
-   */
-  listObjectsWeManageItManagesInPangolin(id: string, query?: Query): Promise<PangolinManaged[]>;
-  /**
-   * List Pangolin site connectors.
-   * Connectors WeManageIt deployed or adopted, with their state (deploying, running, connecting, failed or adopted), image, container, whether the container runs and whether Pangolin sees the site online. secretValue names the secret shared value holding a deployed connector's secret.
-   * `GET /api/pangolin/connections/{id}/connectors` · requires administrator.
-   */
-  listPangolinSiteConnectors(id: string, query?: Query): Promise<PangolinConnector[]>;
-  /**
-   * Create a Pangolin site with a connector.
-   * Queues pangolin.site: creates a site with fresh credentials (needs the key's create-site permission and the connection's dashboard address), saves the secret as the secret shared value PANGOLIN_SITE_<siteId>_NEWT_SECRET, deploys the Newt connector (image, by default the pinned NewtImage; optional Docker network) on environmentId, links the site to it and waits for it to come online. Nothing is published through it. A failed deployment leaves an operation that can be undone.
-   * `POST /api/pangolin/connections/{id}/sites` · requires administrator.
-   */
-  createPangolinSiteWithConnector(id: string, body: PangolinProvisionInput): Promise<Job>;
-  /**
-   * Adopt an existing Pangolin connector.
-   * Records a running Newt container on environmentId as the site's connector and links the site to that server, changing nothing in its configuration and publishing nothing. Adopted connectors are not rotated or updated by WeManageIt.
-   * `POST /api/pangolin/connections/{id}/sites/{site}/adopt` · requires administrator.
-   */
-  adoptExistingPangolinConnector(id: string, site: string, body: PangolinAdoptInput): Promise<PangolinConnector[]>;
-  /**
-   * Rotate a Pangolin connector's credentials.
-   * Pangolin's Integration API cannot regenerate site credentials: regenerate them in Pangolin, then send the secret (and newtId when it changed). The secret replaces the shared value and pangolin.site redeploys the connector; the previous one is kept stopped until Pangolin sees the site online, then removed. 409 for adopted connectors.
-   * `POST /api/pangolin/connections/{id}/sites/{site}/rotate` · requires administrator.
-   */
-  rotatePangolinConnectorSCredentials(id: string, site: string, body: PangolinRotateInput): Promise<Job>;
-  /**
-   * Update a Pangolin connector.
-   * Redeploys a deployed connector with image (a version tag or digest), keeping the previous one until the new one runs and restoring it when it does not. 409 for adopted connectors.
-   * `POST /api/pangolin/connections/{id}/sites/{site}/update` · requires administrator.
-   */
-  updatePangolinConnector(id: string, site: string, body: PangolinUpdateInput): Promise<Job>;
-  /**
-   * List Pangolin changes.
-   * Reviewed target switches and access changes with their approval and the 20 latest runs (state, the recorded prior state, report, rollback).
-   * `GET /api/pangolin/changes` · requires administrator.
-   */
-  listPangolinChanges(query?: Query): Promise<PangolinChange[]>;
-  /**
-   * Save a Pangolin change.
-   * kind switch adds a target (add, with a health check) or enables targets, waits up to readySeconds (5–3600, default 120) for every one to report healthy, then disables the disable list; kind access sets sso, roleIds or blockAccess. windows and requireWindow limit when it may run; stateful needs acknowledgeStateful. A new or edited change is pending until another administrator approves it.
-   * `POST /api/pangolin/changes` · requires administrator.
-   */
-  savePangolinChange(body: PangolinChangeInput): Promise<PangolinChange>;
-  /**
-   * Edit a Pangolin change.
-   * Current version required. Editing resets the approval and makes the editor the author.
-   * `PUT /api/pangolin/changes/{id}` · requires administrator.
-   */
-  editPangolinChange(id: string, body: PangolinChangeInput): Promise<PangolinChange>;
-  /**
-   * Delete a Pangolin change.
-   * Removes the change and its run records; nothing changes in Pangolin.
-   * `DELETE /api/pangolin/changes/{id}` · requires administrator.
-   */
-  deletePangolinChange(id: string): Promise<OK>;
-  /**
-   * Approve or reject a Pangolin change.
-   * approve true or false, with the change's version. 403 for the change's author: another administrator decides.
-   * `POST /api/pangolin/changes/{id}/decision` · requires administrator.
-   */
-  approveOrRejectPangolinChange(id: string, body: ProxmoxUpdateDecision): Promise<PangolinChange>;
-  /**
-   * Run a Pangolin change.
-   * Queues pangolin.change, as the Procedure action pangolin.change does. Runs refuse unapproved, edited-since-approval and out-of-window changes without changing anything. A switch records which targets were enabled, adds or enables the new ones, and only disables old ones once every new one reports healthy; unknown health is not readiness, and on timeout the previous targets are restored. Access changes are read back to verify them.
-   * `POST /api/pangolin/changes/{id}/run` · requires administrator.
-   */
-  runPangolinChange(id: string): Promise<Job>;
-  /**
-   * Roll back a Pangolin change.
-   * Restores the state recorded before the latest successful run: removes added targets and re-enables or disables targets as they were, or restores sign-in, blocking and roles. 409 when the latest run did not succeed or was already rolled back.
-   * `POST /api/pangolin/changes/{id}/rollback` · requires administrator.
-   */
-  rollBackPangolinChange(id: string): Promise<Job>;
-  /**
-   * List Pangolin containments.
-   * Restrictions vulnerability mitigations put on Pangolin resources: their spec, the policy they replaced (prior), state (pending, applied, released or failed), until and why they were released.
-   * `GET /api/pangolin/connections/{id}/containments` · requires administrator.
-   */
-  listPangolinContainments(id: string, query?: Query): Promise<PangolinContainment[]>;
-  /**
-   * List Pangolin recoveries.
-   * Application recoveries with their approval, state (ready, running, drilled, switched, failed or rolled-back), report and record: the backup snapshot restored, the targets before and after, and the access policy kept for rollback.
-   * `GET /api/pangolin/connections/{id}/recoveries` · requires administrator.
-   */
-  listPangolinRecoveries(id: string, query?: Query): Promise<PangolinRecovery[]>;
-  /**
-   * Plan a Pangolin recovery.
-   * spec.restorePlanId and restoreDigest name a reviewed backup restore plan (Backups → restore) to the recovery server (restoreConfirm for original-location plans); container or service names the restored workload there. A drill (drill true) restores and waits for the workload to report healthy, and never touches Pangolin; a recovery also needs target, a new target through a site linked to the recovery server. readySeconds (10–3600, default 300) bounds the readiness wait. Recoveries that move traffic need another administrator's approval.
-   * `POST /api/pangolin/recoveries` · requires administrator.
-   */
-  planPangolinRecovery(body: PangolinRecoveryInput): Promise<PangolinRecovery>;
-  /**
-   * Approve a Pangolin recovery.
-   * approve true or false with the version; 403 for its author.
-   * `POST /api/pangolin/recoveries/{id}/decision` · requires administrator.
-   */
-  approvePangolinRecovery(id: string, body: ProxmoxUpdateDecision): Promise<PangolinRecovery>;
-  /**
-   * Run a Pangolin recovery.
-   * Queues pangolin.recovery, as the Procedure action pangolin.recovery does. Drills refuse to run when Pangolin already reaches the workload. The restore plan runs (once); every container of the workload must run and report healthy through its Docker health check (no health check means readiness cannot be shown, and nothing switches); then a recovery adds the health-checked target, waits until Pangolin reports it healthy and disables the old targets, restoring them if it never is, and verifies sign-in, blocking and roles are unchanged. ?rollback=true returns traffic to the recorded targets once.
-   * `POST /api/pangolin/recoveries/{id}/run` · requires administrator.
-   */
-  runPangolinRecovery(id: string): Promise<Job>;
-  /**
-   * Plan protecting a self-hosted Pangolin.
-   * Finds the Pangolin, Gerbil, Traefik and connector containers on environmentId and returns a backup policy to review and save with POST /api/backup-policies: configPath (and extraPaths) as a path source; for SQLite, docker pause/unpause hooks around the backup so the database and its write-ahead log are copied consistently (post hooks always run); for PostgreSQL, a pg_dump command source; and a docker inspect command source recording the exact images in pangolin-versions.txt. docker sets how the Docker CLI runs (sudo docker, podman). warnings flag moving image tags and, with connectionId, WeManageIt being reachable only through this Pangolin.
-   * `POST /api/pangolin/protection/plan` · requires administrator.
-   */
-  planProtectingSelfHostedPangolin(body: PangolinProtectInput): Promise<PangolinProtection>;
-  /**
-   * Export Pangolin configuration evidence.
-   * The last imported inventory, marked configuration-evidence: it has no database, keys, certificates, users or secrets and cannot restore Pangolin.
-   * `GET /api/pangolin/connections/{id}/export` · requires administrator.
-   */
-  exportPangolinConfigurationEvidence(id: string, query?: Query): Promise<PangolinExport>;
-  /**
-   * Read Pangolin events.
-   * The 200 latest events: health changes WeManageIt saw at imports (sites going offline or online, targets turning unhealthy or healthy; unknown health is neither), and Pangolin's access, request, connection and action events, streamed or polled. streaming, polling (available or unavailable in this edition), the last times, stale (nothing for 30 minutes), note (catching up, gaps, edition limits) and retentionDays.
-   * `GET /api/pangolin/connections/{id}/events` · requires administrator.
-   */
-  readPangolinEvents(id: string, query?: Query): Promise<PangolinEvents>;
-  /**
-   * Stream Pangolin events to WeManageIt.
-   * Creates an HTTP event streaming destination in Pangolin (where the edition has streaming) sending action, access and connection logs to url (by default the public origin; https only) + /hooks/pangolin/{id}/events with a new bearer token, kept only as a hash. 502 explains edition or permission limits.
-   * `POST /api/pangolin/connections/{id}/events/stream` · requires administrator.
-   */
-  streamPangolinEventsToWeManageIt(id: string, body: PangolinStreamInput): Promise<OK>;
-  /**
-   * Set Pangolin event retention.
-   * Keeps events retentionDays (1–3650, default 90) and prunes older ones.
-   * `PUT /api/pangolin/connections/{id}/events/retention` · requires administrator.
-   */
-  setPangolinEventRetention(id: string, body: PangolinRetention): Promise<OK>;
   /**
    * List Proxmox Backup Servers.
    * Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.
@@ -5287,7 +5058,7 @@ export interface Operations {
   refreshAdvisoryDatabase(): Promise<Job>;
   /**
    * List findings.
-   * Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from Pangolin evidence for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.
+   * Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from the evidence of installed plugins that report exposure (such as Pangolin) for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.
    * `GET /api/vulnerabilities/findings` · requires any role.
    */
   listFindings(query?: Query): Promise<FindingPage>;
@@ -5359,13 +5130,13 @@ export interface Operations {
   listExceptions(query?: Query): Promise<VulnerabilityException[]>;
   /**
    * Request an exception.
-   * kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it. A restrict-network mitigation may add containment {connectionId, resourceId, restriction block or sign-in, roleIds}: that Pangolin resource is restricted from approval until the mitigation ends or, with restoreWhen fixed, until rescans resolve its findings, and WeManageIt's publishing, blueprints and changes leave it alone meanwhile. Resources configured by Compose labels cannot be contained.
+   * kind accept (risk accepted) or suppress (not applicable) needs an advisory, optionally a package, scoped to all, an environment or an artifact (scopeId). kind gate lets deployments to an environment or of an image (artifact) through the gate. justification up to 2000 characters; expiresAt within a year. Takes effect once an administrator approves it. A restrict-network mitigation may add containment {plugin, connection, values}: an installed plugin that contributes containment (such as Pangolin) checks the values and restricts access from approval until the mitigation ends or, with restoreWhen fixed, until rescans resolve its findings.
    * `POST /api/vulnerabilities/exceptions` · requires operator or administrator.
    */
   requestException(body: ExceptionRequest): Promise<IDResponse>;
   /**
    * Approve or reject an exception.
-   * Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches. Approving a mitigation with a Pangolin containment applies it first (recording the policy it replaces); 502 leaves the mitigation pending when Pangolin refuses.
+   * Approving records the matching findings' versions, fixed versions, highest severity and exploitation as the exception's snapshot; findings that later differ are no longer covered. With secondApprover in the policy, nobody approves their own request. 400 when no finding matches. Approving a mitigation with a containment has its plugin apply it first; 502 leaves the mitigation pending when the plugin cannot.
    * `PUT /api/vulnerabilities/exceptions/{id}/decision` · requires administrator.
    */
   approveOrRejectException(id: string, body: ExceptionDecision): Promise<ExceptionStatus>;
@@ -5659,13 +5430,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
-  addPangolinConnection: ["POST","/api/pangolin/connections",[],true],
   addPluginCatalog: ["POST","/api/marketplace/catalogs",[],true],
+  addPluginConnection: ["POST","/api/plugins/{id}/connections",["id"],true],
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
   addProxmoxBackupServer: ["POST","/api/pbs",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
-  adoptExistingPangolinConnector: ["POST","/api/pangolin/connections/{id}/sites/{site}/adopt",["id","site"],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyKubernetesManifests: ["POST","/api/environments/{id}/kubernetes/apply",["id"],true],
   applyKubernetesRoleBindings: ["POST","/api/environments/{id}/kubernetes/access/sync",["id"],false],
@@ -5675,8 +5445,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approveApplicationDeployment: ["POST","/api/templates/deployments/{id}/approve",["id"],false],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
   approveOrRejectGuestUpdatePlan: ["POST","/api/proxmox-update-plans/{id}/decision",["id"],true],
-  approveOrRejectPangolinChange: ["POST","/api/pangolin/changes/{id}/decision",["id"],true],
-  approvePangolinRecovery: ["POST","/api/pangolin/recoveries/{id}/decision",["id"],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   askForPodConsole: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",["id","ns","pod"],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
@@ -5705,6 +5473,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeKubernetesApplication: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],true],
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
+  changePluginConnection: ["PUT","/api/plugins/{id}/connections/{conn}",["id","conn"],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
   changeSwarmConfigSLabels: ["PUT","/api/swarms/{id}/configs/{object}",["id","object"],true],
@@ -5780,7 +5549,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createOrImportStack: ["POST","/api/stacks",[],true],
   createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
   createOverlayNetwork: ["POST","/api/swarms/{id}/networks",["id"],true],
-  createPangolinSiteWithConnector: ["POST","/api/pangolin/connections/{id}/sites",["id"],true],
   createProcedure: ["POST","/api/procedures",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
@@ -5832,7 +5600,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteItemForGood: ["DELETE","/api/workspaces/{id}/trash/{entry}",["id","entry"],false],
   deleteKubernetesNamespace: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}",["id","ns"],false],
   deleteKubernetesObject: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",["id","ns","kind","name"],false],
-  deletePangolinChange: ["DELETE","/api/pangolin/changes/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
@@ -5860,7 +5627,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   disconnectSideroOmni: ["DELETE","/api/kubernetes/omni",[],false],
   disconnectWebsite: ["DELETE","/api/websites/sites/{id}",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
-  discoverPangolinConnectionSCapabilities: ["POST","/api/pangolin/connections/{id}/capabilities",["id"],false],
   discoverProxmoxBackupServer: ["POST","/api/pbs/{id}/discover",["id"],false],
   discoverProxmoxCluster: ["POST","/api/proxmox/{id}/discover",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
@@ -5869,14 +5635,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
   downloadRestoreTestEvidence: ["GET","/api/backup-restore-tests/{id}/evidence",["id"],false],
   downloadSBOM: ["GET","/api/vulnerabilities/artifacts/{id}/sbom",["id"],false],
+  drawPluginSContainerPanel: ["POST","/api/environments/{id}/plugin-panels/{plugin}",["id","plugin"],true],
+  drawPluginSIdentityAccessTab: ["POST","/api/plugins/{id}/identity-tab",["id"],true],
   duplicateContainer: ["POST","/api/environments/{id}/containers/{container}/duplicate",["id","container"],true],
-  editPangolinChange: ["PUT","/api/pangolin/changes/{id}",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   explainUserSAccess: ["GET","/api/authentication/users/{id}/access",["id"],false],
   exportActivityHistory: ["GET","/api/audit/export",[],false],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
-  exportPangolinConfigurationEvidence: ["GET","/api/pangolin/connections/{id}/export",["id"],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
@@ -5890,7 +5656,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
   importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
-  importPangolinOrganizationSInventory: ["POST","/api/pangolin/connections/{id}/sync",["id"],false],
   importRepositorySSnapshots: ["POST","/api/backup-repositories/{id}/import",["id"],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   inspectContainer: ["GET","/api/environments/{id}/containers/{container}/inspect",["id","container"],false],
@@ -5908,8 +5673,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
-  linkPangolinSiteToServer: ["PUT","/api/pangolin/connections/{id}/sites/{site}/link",["id","site"],true],
-  linkPangolinTargetToWorkload: ["PUT","/api/pangolin/connections/{id}/targets/{target}/link",["id","target"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
   listAccessReviews: ["GET","/api/authentication/reviews",[],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
@@ -5994,17 +5757,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listKubernetesWorkloads: ["GET","/api/environments/{id}/kubernetes/workloads",["id"],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listManagedServers: ["GET","/api/agents",[],false],
-  listObjectsWeManageItManagesInPangolin: ["GET","/api/pangolin/connections/{id}/managed",["id"],false],
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
   listPackageUpdatePlans: ["GET","/api/environments/{id}/host/update-plans",["id"],false],
-  listPangolinChanges: ["GET","/api/pangolin/changes",[],false],
-  listPangolinConnectionSOperations: ["GET","/api/pangolin/connections/{id}/operations",["id"],false],
-  listPangolinConnections: ["GET","/api/pangolin/connections",[],false],
-  listPangolinContainments: ["GET","/api/pangolin/connections/{id}/containments",["id"],false],
-  listPangolinRecoveries: ["GET","/api/pangolin/connections/{id}/recoveries",["id"],false],
-  listPangolinSiteConnectors: ["GET","/api/pangolin/connections/{id}/connectors",["id"],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
   listPluginCatalogs: ["GET","/api/marketplace/catalogs",[],false],
+  listPluginSConnections: ["GET","/api/plugins/{id}/connections",["id"],false],
+  listPluginSScheduleRuns: ["GET","/api/plugins/{id}/schedules",["id"],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
@@ -6022,7 +5780,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listResources: ["GET","/api/resources",[],false],
   listRoleMappingHistory: ["GET","/api/authentication/mappings/versions",[],false],
   listRoleMappings: ["GET","/api/authentication/mappings",[],false],
-  listRoleReconcileRuns: ["GET","/api/pangolin/connections/{id}/identity/runs",["id"],false],
   listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
   listSchedules: ["GET","/api/schedules",[],false],
@@ -6051,6 +5808,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWebsiteReleases: ["GET","/api/websites/sites/{id}/releases",["id"],false],
   listWebsiteRepositoryFiles: ["GET","/api/websites/sites/{id}/code",["id"],false],
   listWebsites: ["GET","/api/websites/sites",[],false],
+  listWhatPluginsAddOutsideTheirPages: ["GET","/api/plugins/contributions",[],false],
   listWorkerGroups: ["GET","/api/worker-groups",[],false],
   listWorkflowRuns: ["GET","/api/actions/{id}/workflow-runs",["id"],false],
   listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
@@ -6074,10 +5832,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planFleetDeployment: ["GET","/api/fleets/deployments/{id}/plan",["id"],false],
   planGuestUpdate: ["POST","/api/proxmox/{id}/update-plans",["id"],true],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
-  planPangolinRecovery: ["POST","/api/pangolin/recoveries",[],true],
-  planPangolinRoleAlignment: ["POST","/api/pangolin/connections/{id}/identity/plan",["id"],false],
-  planProtectingSelfHostedPangolin: ["POST","/api/pangolin/protection/plan",[],true],
-  planPublishingWorkloadThroughPangolin: ["POST","/api/pangolin/connections/{id}/publish/plan",["id"],true],
   postThroughKubernetesAPIProxy: ["POST","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
@@ -6097,7 +5851,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   provisionTalosClusterWithOmni: ["POST","/api/kubernetes/omni/clusters",[],true],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
   publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
-  publishWorkloadThroughPangolin: ["POST","/api/pangolin/connections/{id}/publish",["id"],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   putThroughKubernetesAPIProxy: ["PUT","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
@@ -6140,7 +5893,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readConfigMap: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],false],
   readContainerGroup: ["GET","/api/aci/connections/{id}/groups/{rg}/{name}",["id","rg","name"],false],
   readContainerGroupSLogs: ["GET","/api/aci/connections/{id}/groups/{rg}/{name}/containers/{container}/logs",["id","rg","name","container"],false],
-  readContainerSNetworkingAndAccess: ["GET","/api/environments/{id}/pangolin-access",["id"],false],
   readContainerSRuntimeIdentity: ["GET","/api/environments/{id}/containers/{container}/summary",["id","container"],false],
   readContainerSStatistics: ["GET","/api/environments/{id}/containers/{container}/stats",["id","container"],false],
   readCoreSHTTPSCertificate: ["GET","/api/tls",[],false],
@@ -6192,9 +5944,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
-  readPangolinConnectionSInventory: ["GET","/api/pangolin/connections/{id}/inventory",["id"],false],
-  readPangolinEvents: ["GET","/api/pangolin/connections/{id}/events",["id"],false],
-  readPangolinIdentityAlignment: ["GET","/api/pangolin/connections/{id}/identity",["id"],false],
   readPodContainerSLogs: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",["id","ns","pod"],false],
   readPodSecurityLevels: ["GET","/api/environments/{id}/kubernetes/podsecurity",["id"],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
@@ -6276,8 +6025,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeKubernetesAccess: ["DELETE","/api/environments/{id}/kubernetes/access/{entry}",["id","entry"],false],
   removeKubernetesApplication: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
   removeKubernetesStack: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}",["id","ns","stack"],false],
-  removePangolinConnection: ["DELETE","/api/pangolin/connections/{id}",["id"],false],
   removePluginCatalog: ["DELETE","/api/marketplace/catalogs/{id}",["id"],false],
+  removePluginConnection: ["DELETE","/api/plugins/{id}/connections/{conn}",["id","conn"],false],
   removeProxmoxBackupServer: ["DELETE","/api/pbs/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
@@ -6321,10 +6070,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeServerIdentity: ["POST","/api/agents/{id}/revoke",["id"],false],
   revokeWebhookToken: ["DELETE","/api/webhook-tokens/{id}",["id"],false],
   revokeWorkspaceInvitation: ["DELETE","/api/workspaces/{id}/invitations/{invitation}",["id","invitation"],false],
-  rollBackPangolinChange: ["POST","/api/pangolin/changes/{id}/rollback",["id"],false],
   rollBackSwarmService: ["POST","/api/swarms/{id}/services/{service}/rollback",["id","service"],false],
   rotateGitWebhookSecret: ["POST","/api/git/repositories/{id}/webhook-secret",["id"],false],
-  rotatePangolinConnectorSCredentials: ["POST","/api/pangolin/connections/{id}/sites/{site}/rotate",["id","site"],true],
   rotateProcedureWebhookSecret: ["POST","/api/procedures/{id}/webhook-secret",["id"],false],
   rotateRepositorySKey: ["POST","/api/backup-repositories/{id}/keys/rotate",["id"],true],
   rotateRouteSSigningSecret: ["POST","/api/http-routes/{id}/secret",["id"],false],
@@ -6343,8 +6090,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
   runKubectlCommand: ["POST","/api/environments/{id}/kubernetes/kubectl",["id"],true],
   runPackageUpdatePlan: ["POST","/api/host-update-plans/{id}/run",["id"],true],
-  runPangolinChange: ["POST","/api/pangolin/changes/{id}/run",["id"],false],
-  runPangolinRecovery: ["POST","/api/pangolin/recoveries/{id}/run",["id"],false],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
   runRestoreDrill: ["POST","/api/kubernetes-protection/{plan}/drill",["plan"],true],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
@@ -6359,7 +6104,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveMailServer: ["PUT","/api/authentication/mail",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
-  savePangolinChange: ["POST","/api/pangolin/changes",[],true],
   savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
   saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
@@ -6389,7 +6133,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setDeviceVariables: ["PUT","/api/fleets/devices/{id}/variables",["id"],true],
   setGroupWideAccess: ["PUT","/api/fleets/groups/{id}/access",["id"],true],
   setNamespaceQuotaAndContainerDefaults: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/limits",["id","ns"],true],
-  setPangolinEventRetention: ["PUT","/api/pangolin/connections/{id}/events/retention",["id"],true],
   setPersonSEmailAddress: ["PUT","/api/users/{id}/email",["id"],true],
   setPluginCatalogSReadToken: ["PUT","/api/marketplace/catalogs/{id}/token",["id"],true],
   setPodSecurityLevels: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/podsecurity",["id","ns"],true],
@@ -6403,7 +6146,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
-  streamPangolinEventsToWeManageIt: ["POST","/api/pangolin/connections/{id}/events/stream",["id"],true],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
   syncGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/{sync}/sync",["id","sync"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
@@ -6412,17 +6154,15 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
-  testPangolinConnection: ["POST","/api/pangolin/connections/{id}/test",["id"],false],
+  testPluginConnection: ["POST","/api/plugins/{id}/connections/{conn}/test",["id","conn"],false],
   testPluginSConnection: ["POST","/api/plugins/{id}/connection/test",["id"],false],
   testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
-  undoPangolinOperation: ["POST","/api/pangolin/operations/{id}/undo",["id"],false],
   uninstallHelmRelease: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
   uninstallPlugin: ["DELETE","/api/plugins/{id}",["id"],false],
-  unpublishWorkloadFromPangolin: ["POST","/api/pangolin/connections/{id}/unpublish",["id"],true],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
   updateApp: ["PUT","/api/apps/{id}",["id"],true],
@@ -6457,8 +6197,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateGuest: ["POST","/api/proxmox-update-plans/{id}/run",["id"],true],
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
-  updatePangolinConnection: ["PUT","/api/pangolin/connections/{id}",["id"],true],
-  updatePangolinConnector: ["POST","/api/pangolin/connections/{id}/sites/{site}/update",["id","site"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
   updateProxmoxBackupServer: ["PUT","/api/pbs/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],

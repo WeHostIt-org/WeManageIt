@@ -16,6 +16,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { Deliveries } from "./Deliveries";
+import { useContributions } from "../marketplace/Contributions";
 
 type Delivery = {
   alerter: string;
@@ -86,10 +87,21 @@ export const alertTypes: [string, string][] = [
   ["vulnerability_report", "Vulnerability report"],
   ["backup_run", "Backup run"],
   ["backup_maintenance", "Repository maintenance"],
-  ["pangolin_health", "Pangolin sites and targets"],
   ["identity", "Account security"],
   ["swarm_health", "Swarm degraded or down"],
 ];
+
+// useAlertTypes adds the alert types installed plugins raise, such as
+// Pangolin's sites and targets, to Core's own.
+export function useAlertTypes(): [string, string][] {
+  const plugins = useContributions("alert").list ?? [];
+  return [
+    ...alertTypes,
+    ...plugins.map(
+      (c) => [c.id!, `${c.label} (${c.name})`] as [string, string],
+    ),
+  ];
+}
 const kinds: [string, string][] = [
   ["slack", "Slack or Mattermost"],
   ["discord", "Discord"],
@@ -136,7 +148,8 @@ export default function Alerts({
   environments: Environment[];
 }) {
   const admin = user.role === "admin",
-    operator = user.role !== "viewer";
+    operator = user.role !== "viewer",
+    types = useAlertTypes();
   const [tab, setTab] = useState<"alerts" | "alerters" | "deliveries">(
       "alerts",
     ),
@@ -404,7 +417,7 @@ export default function Alerts({
                       {a.types.length === 0
                         ? "All alert types"
                         : a.types
-                            .map((t) => alertTypes.find(([k]) => k === t)?.[1])
+                            .map((t) => types.find(([k]) => k === t)?.[1] ?? t)
                             .join(", ")}
                       {" · "}
                       {a.minLevel} and above
@@ -620,6 +633,7 @@ function AlerterEditor({
   onClose: () => void;
   onSaved: (name: string) => void;
 }) {
+  const alertTypes = useAlertTypes();
   const [a, setA] = useState<Alerter>({
     ...alerter,
     destination: { ...emptyDestination, ...alerter.destination },

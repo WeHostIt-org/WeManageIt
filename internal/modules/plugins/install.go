@@ -211,12 +211,43 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 	if strings.HasPrefix(p.Source, "upload:") {
 		_, _ = m.DB.Exec(ctx, `DELETE FROM plugin_uploads WHERE id::text=$1`, strings.TrimPrefix(p.Source, "upload:"))
 	}
+	if b.Manifest.API >= 3 && b.Manifest.Install != "" {
+		m.afterInstall(ctx, b.Manifest, p.Actor, out)
+	}
 	if previous != "" {
 		fmt.Fprintf(out, "Updated %s from %s to %s. Its connection was kept; test it again.\n", b.Manifest.Name, previous, p.Version)
 	} else {
 		fmt.Fprintf(out, "Installed %s %s. Open Integrations > %s to connect it.\n", b.Manifest.Name, p.Version, pageTitle(b.Manifest))
 	}
 	return nil
+}
+
+// afterInstall runs the plugin's install handler as the administrator who
+// installed it. Its failure is reported; the plugin stays installed.
+func (m *Module) afterInstall(ctx context.Context, manifest *pluginkit.Manifest, actor string, out io.Writer) {
+	var u Caller
+	_ = m.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE username=$1`, actor).Scan(&u.ID, &u.Username, &u.Role)
+	inv := invocation{Install: true, Log: out}
+	if u.ID != "" {
+		inv.Caller = &u
+	}
+	res, err := m.Run(withInvocation(ctx, inv), manifest.ID, manifest.Install, nil)
+	switch {
+	case err != nil:
+		fmt.Fprintf(out, "The plugin's install step could not run: %v\n", err)
+	case res.Error != "":
+		fmt.Fprintf(out, "The plugin's install step failed: %s\n", res.Error)
+		if res.Logs != "" {
+			fmt.Fprintln(out, res.Logs)
+		}
+	default:
+		var outcome struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(res.Result, &outcome) == nil && outcome.Message != "" {
+			fmt.Fprintln(out, outcome.Message)
+		}
+	}
 }
 
 func pageTitle(m *pluginkit.Manifest) string {

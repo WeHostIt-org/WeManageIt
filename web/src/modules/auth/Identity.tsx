@@ -27,7 +27,7 @@ import {
 } from "./IdentityLifecycle";
 import { ProviderDetail, ProviderList } from "./IdentityProviders";
 import { Mappings } from "./IdentityMappings";
-import { PangolinRoles } from "./IdentityPangolin";
+import { IdentityTab, useContributions } from "../marketplace/Contributions";
 import {
   NewProvider,
   SignInSettingsPanel,
@@ -157,6 +157,8 @@ export function browser(agent: string) {
 /** Identity & access: providers and their policy, users and why they have
  * access, role mappings, invitations and who can do what. */
 export default function Identity() {
+  // Tabs installed plugins add, such as Pangolin roles, as plugin:<id>.
+  const pluginTabs = useContributions("identityTab").list ?? [];
   const [tab, setTab] = useState(() =>
       new URLSearchParams(location.search).get("provider")
         ? "providers"
@@ -283,7 +285,10 @@ export default function Identity() {
           { id: "elevation", label: "Elevation" },
           { id: "sessions", label: "Sessions" },
           { id: "policy", label: "Security policy" },
-          { id: "pangolin", label: "Pangolin roles" },
+          ...pluginTabs.map((c) => ({
+            id: "plugin:" + c.plugin,
+            label: c.label,
+          })),
           { id: "inspector", label: "Who can access" },
         ]}
       >
@@ -348,9 +353,11 @@ export default function Identity() {
           <AllSessions browser={browser} onOpenUser={setOpen} />
         )}
         {tab === "policy" && <SecurityPolicyPanel />}
-        {tab === "pangolin" && (
-          <PangolinRoles providers={providers} users={users ?? []} />
-        )}
+        {pluginTabs
+          .filter((c) => tab === "plugin:" + c.plugin)
+          .map((c) => (
+            <IdentityTab key={c.plugin} contribution={c} />
+          ))}
         {tab === "inspector" && (
           <AccessInspector workspaces={workspaces} onOpenUser={setOpen} />
         )}

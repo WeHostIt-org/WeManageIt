@@ -27,6 +27,7 @@ import (
 // approval, and never exceed the provider's ceiling.
 const identitySchema = `
 ALTER TABLE users ADD COLUMN IF NOT EXISTS role_source text NOT NULL DEFAULT 'manual';
+UPDATE users SET role_source='plugin:wemanageit.pangolin:'||substr(role_source,10) WHERE role_source LIKE 'pangolin:%';
 ALTER TABLE auth_identities ADD COLUMN IF NOT EXISTS groups text[] NOT NULL DEFAULT '{}';
 ALTER TABLE auth_identities ADD COLUMN IF NOT EXISTS groups_at timestamptz;
 ALTER TABLE auth_identities ADD COLUMN IF NOT EXISTS last_login timestamptz;
@@ -333,8 +334,8 @@ func sourceWord(source string) string {
 		return "provider-granted"
 	case strings.HasPrefix(source, "elevation:"):
 		return "temporarily elevated"
-	case strings.HasPrefix(source, "pangolin:"):
-		return "Pangolin-imported"
+	case strings.HasPrefix(source, "plugin:"):
+		return "plugin-granted"
 	}
 	return source
 }
@@ -1632,10 +1633,16 @@ func explain(a Access) []string {
 		out = append(out, line+". It is re-evaluated at each sign-in and directory sync, and removed when no mapping matches.")
 	case strings.HasPrefix(a.RoleSource, "group:"):
 		out = append(out, "The "+a.Role+" role comes from membership of the group "+orDefault(a.RoleSourceName, "(removed)")+". It falls back when the membership ends; groups never lower a role set by hand or by a provider.")
-	case strings.HasPrefix(a.RoleSource, "pangolin:"):
-		out = append(out, "The "+a.Role+" role is imported from Pangolin role membership by a role binding. Pangolin never grants administrator, and the role is removed when the membership ends.")
+	case strings.HasPrefix(a.RoleSource, "plugin:"):
+		out = append(out, "The "+a.Role+" role was granted by the "+pluginOf(a.RoleSource)+" plugin. Plugins never grant administrator, and only the grant's owner removes it.")
 	}
 	return out
+}
+
+// pluginOf names the plugin of a plugin:<plugin>:<owner> role source.
+func pluginOf(source string) string {
+	id, _, _ := strings.Cut(strings.TrimPrefix(source, "plugin:"), ":")
+	return id
 }
 
 // SessionInfo is a signed-in browser session, without its token.

@@ -85,8 +85,9 @@ type ExceptionRequest struct {
 	// other) and ResidualRisk (low, medium or high) are for kind mitigate.
 	Mitigation   string `json:"mitigation"`
 	ResidualRisk string `json:"residualRisk"`
-	// Containment, for a restrict-network mitigation, restricts Pangolin
-	// access when approved; RestoreWhen is expiry (default) or fixed.
+	// Containment, for a restrict-network mitigation, restricts access
+	// through a plugin (such as Pangolin) when approved: {plugin,
+	// connection, values}. RestoreWhen is expiry (default) or fixed.
 	Containment json.RawMessage `json:"containment,omitempty"`
 	RestoreWhen string          `json:"restoreWhen"`
 }
@@ -194,10 +195,10 @@ func (m *Module) requestException(w http.ResponseWriter, r *http.Request) {
 	if len(in.Containment) > 0 && string(in.Containment) != "null" {
 		switch {
 		case in.Kind != "mitigate" || in.Mitigation != "restrict-network":
-			platform.Error(w, 400, "Only restrict-network mitigations restrict Pangolin access")
+			platform.Error(w, 400, "Only restrict-network mitigations restrict access")
 			return
 		case m.Containment == nil:
-			platform.Error(w, 503, "Pangolin containment is unavailable")
+			platform.Error(w, 503, "Restricting access needs a plugin that can, such as Pangolin")
 			return
 		case in.RestoreWhen != "expiry" && in.RestoreWhen != "fixed":
 			platform.Error(w, 400, "Restore access when the mitigation ends (expiry) or when rescans resolve its findings (fixed)")
@@ -263,7 +264,7 @@ func (m *Module) releaseContainments(ctx context.Context, out io.Writer) {
 	rows.Close()
 	for _, e := range ends {
 		if err := m.Containment.Release(ctx, e.id, e.reason); err != nil {
-			fmt.Fprintf(out, "Could not restore Pangolin access for mitigation %s: %v\n", e.id, err)
+			fmt.Fprintf(out, "Could not restore access for mitigation %s: %v\n", e.id, err)
 		}
 	}
 }
@@ -541,11 +542,11 @@ func (m *Module) decideException(w http.ResponseWriter, r *http.Request) {
 	// The restriction is in place before anything is recorded as mitigated.
 	if in.Approve && len(x.Containment) > 0 {
 		if m.Containment == nil {
-			platform.Error(w, 503, "Pangolin containment is unavailable")
+			platform.Error(w, 503, "Restricting access needs a plugin that can, such as Pangolin")
 			return
 		}
 		if err = m.Containment.Apply(ctx, x.ID, x.Containment, x.ExpiresAt); err != nil {
-			platform.Error(w, 502, "Could not restrict Pangolin access, so the mitigation stays pending: "+err.Error())
+			platform.Error(w, 502, "Could not restrict access, so the mitigation stays pending: "+err.Error())
 			return
 		}
 	}

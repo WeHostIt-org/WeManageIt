@@ -48,8 +48,6 @@ const (
 	// passes), measurements and catalog syncs.
 	BackupRun         = "backup_run"
 	BackupMaintenance = "backup_maintenance"
-	// PangolinHealth is a Pangolin site offline or target unhealthy.
-	PangolinHealth = "pangolin_health"
 	// Identity is an account-security event: a new second factor or
 	// recovery codes, a linked sign-in, a privilege change, a suspicious
 	// sign-in, emergency access or temporary elevation. Only
@@ -63,7 +61,15 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, PangolinHealth, Identity, SwarmHealth}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth}
+
+// KnownType says whether rules can select a type: Core's own, or one an
+// installed plugin raises (plugin:<plugin>:<type>).
+func KnownType(t string) bool {
+	return slices.Contains(Types, t) || pluginType.MatchString(t)
+}
+
+var pluginType = regexp.MustCompile(`^plugin:[a-z0-9.-]{3,64}:[A-Za-z][A-Za-z0-9_]{0,63}$`)
 
 // Kinds lists the destinations an Alerter can deliver to.
 var Kinds = []string{"slack", "discord", "telegram", "ntfy", "gotify", "apprise", "email", "webhook"}
@@ -245,6 +251,20 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=5)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		// Pangolin moved to the wemanageit.pangolin plugin: its health alerts
+		// keep their history under the plugin's type, open ones are resolved
+		// (the plugin raises its own once installed), and rules follow.
+		if _, err = tx.Exec(ctx, `UPDATE alerts SET resolved_at=now(),message=message||' (Pangolin moved to a plugin; install it from the Marketplace to follow health again.)' WHERE type='pangolin_health' AND resolved_at IS NULL;
+UPDATE alerts SET type='plugin:wemanageit.pangolin:health' WHERE type='pangolin_health';
+UPDATE alerters SET types=array_replace(types,'pangolin_health','plugin:wemanageit.pangolin:health');
+INSERT INTO module_migrations VALUES('alerts',5);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), seen: map[string]string{}, fails: map[string]int{}, started: time.Now()}, tx.Commit(ctx)
 }
 
@@ -352,7 +372,7 @@ func (m *Module) queue(ctx context.Context, tx pgx.Tx, id int64, e Event, event 
 }
 
 func valid(e Event) error {
-	if e.Key == "" || len(e.Key) > 512 || levels[e.Level] == 0 || e.Title == "" || (e.Type != Test && !slices.Contains(Types, e.Type)) {
+	if e.Key == "" || len(e.Key) > 512 || levels[e.Level] == 0 || e.Title == "" || (e.Type != Test && !KnownType(e.Type)) {
 		return fmt.Errorf("invalid alert %+v", e)
 	}
 	return nil
@@ -677,7 +697,7 @@ func validate(a Alerter) error {
 		return errors.New("The minimum level must be info, warning or critical")
 	}
 	for _, t := range a.Types {
-		if !slices.Contains(Types, t) {
+		if !KnownType(t) {
 			return fmt.Errorf("Unknown alert type %q", t)
 		}
 	}
