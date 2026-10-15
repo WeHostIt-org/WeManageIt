@@ -37,6 +37,12 @@ func chartArchive(name, version string, templates map[string]string) []byte {
 	return buf.Bytes()
 }
 
+// loopWait bounds how long a test waits for the Kubernetes background loop.
+// Its helm and kubectl are this test binary run again, which starts slowly
+// under -race on a busy runner, and an upgrade runs several of them: in CI
+// a pass was still upgrading after 30 seconds.
+const loopWait = 2 * time.Minute
+
 // logLoopState logs what the Kubernetes background loop did and where it
 // waits: its audit records, advisory locks with their sessions' queries,
 // and the goroutines in the kubernetes module.
@@ -304,7 +310,7 @@ func TestKubernetesHelm(t *testing.T) {
 	f.app.Kubernetes.CheckEvery = time.Second
 	f.app.Kubernetes.Interval = 200 * time.Millisecond
 	f.app.Kubernetes.Start(f.ctx)
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(loopWait)
 	for time.Now().Before(deadline) {
 		if img := k.Get("apps/v1", "Deployment", "shop", "web")["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)["containers"].([]any)[0].(map[string]any)["image"]; img == "nginx:1.3.0" {
 			break

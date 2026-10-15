@@ -103,7 +103,7 @@ func TestKubernetesGitOps(t *testing.T) {
 	f.app.Kubernetes.CheckEvery = time.Second
 	f.app.Kubernetes.Interval = 200 * time.Millisecond
 	f.app.Kubernetes.Start(f.ctx)
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(loopWait)
 	for time.Now().Before(deadline) && k.Get("v1", "ConfigMap", "shop", "jobs") != nil {
 		time.Sleep(200 * time.Millisecond)
 	}
