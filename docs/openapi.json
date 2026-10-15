@@ -15868,7 +15868,7 @@
                         "anyOf": [
                           {
                             "additionalProperties": true,
-                            "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                            "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                             "type": "object"
                           },
                           {
@@ -15922,7 +15922,7 @@
                           {
                             "items": {
                               "additionalProperties": true,
-                              "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                              "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                               "type": "object"
                             },
                             "type": "array"
@@ -16131,7 +16131,7 @@
                     "anyOf": [
                       {
                         "additionalProperties": true,
-                        "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                        "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                         "type": "object"
                       },
                       {
@@ -16185,7 +16185,7 @@
                       {
                         "items": {
                           "additionalProperties": true,
-                          "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                          "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                           "type": "object"
                         },
                         "type": "array"
@@ -16281,7 +16281,7 @@
                     "anyOf": [
                       {
                         "additionalProperties": true,
-                        "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                        "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                         "type": "object"
                       },
                       {
@@ -16335,7 +16335,7 @@
                       {
                         "items": {
                           "additionalProperties": true,
-                          "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                          "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                           "type": "object"
                         },
                         "type": "array"
@@ -16450,7 +16450,7 @@
                     "anyOf": [
                       {
                         "additionalProperties": true,
-                        "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                        "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                         "type": "object"
                       },
                       {
@@ -16504,7 +16504,7 @@
                       {
                         "items": {
                           "additionalProperties": true,
-                          "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                          "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                           "type": "object"
                         },
                         "type": "array"
@@ -16650,7 +16650,7 @@
                         "anyOf": [
                           {
                             "additionalProperties": true,
-                            "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                            "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                             "type": "object"
                           },
                           {
@@ -16704,7 +16704,7 @@
                           {
                             "items": {
                               "additionalProperties": true,
-                              "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                              "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                               "type": "object"
                             },
                             "type": "array"
@@ -16958,7 +16958,7 @@
                     "anyOf": [
                       {
                         "additionalProperties": true,
-                        "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                        "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                         "type": "object"
                       },
                       {
@@ -17012,7 +17012,7 @@
                       {
                         "items": {
                           "additionalProperties": true,
-                          "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                          "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                           "type": "object"
                         },
                         "type": "array"
@@ -29675,6 +29675,119 @@
                                     }
                                   ]
                                 },
+                                "flowSteps": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "description": {
+                                            "type": "string"
+                                          },
+                                          "handler": {
+                                            "type": "string"
+                                          },
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "inputs": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "default": {},
+                                                    "hint": {
+                                                      "type": "string"
+                                                    },
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "options": {
+                                                      "anyOf": [
+                                                        {
+                                                          "items": {
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "label": {
+                                                                "type": "string"
+                                                              },
+                                                              "value": {
+                                                                "type": "string"
+                                                              }
+                                                            },
+                                                            "type": "object"
+                                                          },
+                                                          "type": "array"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "optionsFrom": {
+                                                      "type": "string"
+                                                    },
+                                                    "placeholder": {
+                                                      "type": "string"
+                                                    },
+                                                    "required": {
+                                                      "type": "boolean"
+                                                    },
+                                                    "type": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "outputs": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "key": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "identityTab": {
                                   "anyOf": [
                                     {
@@ -29769,6 +29882,69 @@
                             {
                               "items": {
                                 "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "events": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "alert": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "level": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "fields": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "key": {
+                                              "type": "string"
+                                            },
+                                            "label": {
+                                              "type": "string"
+                                            },
+                                            "type": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
                               },
                               "type": "array"
                             },
@@ -30020,6 +30196,9 @@
                                                         }
                                                       ]
                                                     },
+                                                    "chart": {
+                                                      "type": "string"
+                                                    },
                                                     "columns": {
                                                       "anyOf": [
                                                         {
@@ -30052,6 +30231,18 @@
                                                             "type": "object"
                                                           },
                                                           "type": "array"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "detail": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": true,
+                                                          "description": "A table row's detail (plugin API 4): title, bind (input name to row key) and sections, drawn like a tab's sections with the bound values in their input.",
+                                                          "type": "object"
                                                         },
                                                         {
                                                           "type": "null"
@@ -30231,6 +30422,28 @@
                                                     "search": {
                                                       "type": "boolean"
                                                     },
+                                                    "series": {
+                                                      "anyOf": [
+                                                        {
+                                                          "items": {
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "key": {
+                                                                "type": "string"
+                                                              },
+                                                              "label": {
+                                                                "type": "string"
+                                                              }
+                                                            },
+                                                            "type": "object"
+                                                          },
+                                                          "type": "array"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
                                                     "source": {
                                                       "type": "string"
                                                     },
@@ -30367,6 +30580,12 @@
                                                     },
                                                     "type": {
                                                       "type": "string"
+                                                    },
+                                                    "unit": {
+                                                      "type": "string"
+                                                    },
+                                                    "x": {
+                                                      "type": "string"
                                                     }
                                                   },
                                                   "type": "object"
@@ -30439,6 +30658,56 @@
                                   },
                                   "handler": {
                                     "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sources": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "every": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "poll": {
+                                    "type": "string"
+                                  },
+                                  "webhook": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "handler": {
+                                            "type": "string"
+                                          },
+                                          "header": {
+                                            "type": "string"
+                                          },
+                                          "verify": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "type": "object"
@@ -30825,6 +31094,119 @@
                                     }
                                   ]
                                 },
+                                "flowSteps": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "description": {
+                                            "type": "string"
+                                          },
+                                          "handler": {
+                                            "type": "string"
+                                          },
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "inputs": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "default": {},
+                                                    "hint": {
+                                                      "type": "string"
+                                                    },
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "options": {
+                                                      "anyOf": [
+                                                        {
+                                                          "items": {
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "label": {
+                                                                "type": "string"
+                                                              },
+                                                              "value": {
+                                                                "type": "string"
+                                                              }
+                                                            },
+                                                            "type": "object"
+                                                          },
+                                                          "type": "array"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "optionsFrom": {
+                                                      "type": "string"
+                                                    },
+                                                    "placeholder": {
+                                                      "type": "string"
+                                                    },
+                                                    "required": {
+                                                      "type": "boolean"
+                                                    },
+                                                    "type": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "outputs": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "key": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "identityTab": {
                                   "anyOf": [
                                     {
@@ -30919,6 +31301,69 @@
                             {
                               "items": {
                                 "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "events": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "alert": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "level": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "fields": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "key": {
+                                              "type": "string"
+                                            },
+                                            "label": {
+                                              "type": "string"
+                                            },
+                                            "type": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
                               },
                               "type": "array"
                             },
@@ -31170,6 +31615,9 @@
                                                         }
                                                       ]
                                                     },
+                                                    "chart": {
+                                                      "type": "string"
+                                                    },
                                                     "columns": {
                                                       "anyOf": [
                                                         {
@@ -31202,6 +31650,18 @@
                                                             "type": "object"
                                                           },
                                                           "type": "array"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "detail": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": true,
+                                                          "description": "A table row's detail (plugin API 4): title, bind (input name to row key) and sections, drawn like a tab's sections with the bound values in their input.",
+                                                          "type": "object"
                                                         },
                                                         {
                                                           "type": "null"
@@ -31381,6 +31841,28 @@
                                                     "search": {
                                                       "type": "boolean"
                                                     },
+                                                    "series": {
+                                                      "anyOf": [
+                                                        {
+                                                          "items": {
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "key": {
+                                                                "type": "string"
+                                                              },
+                                                              "label": {
+                                                                "type": "string"
+                                                              }
+                                                            },
+                                                            "type": "object"
+                                                          },
+                                                          "type": "array"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
                                                     "source": {
                                                       "type": "string"
                                                     },
@@ -31517,6 +31999,12 @@
                                                     },
                                                     "type": {
                                                       "type": "string"
+                                                    },
+                                                    "unit": {
+                                                      "type": "string"
+                                                    },
+                                                    "x": {
+                                                      "type": "string"
                                                     }
                                                   },
                                                   "type": "object"
@@ -31589,6 +32077,56 @@
                                   },
                                   "handler": {
                                     "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sources": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "every": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "poll": {
+                                    "type": "string"
+                                  },
+                                  "webhook": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "handler": {
+                                            "type": "string"
+                                          },
+                                          "header": {
+                                            "type": "string"
+                                          },
+                                          "verify": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "type": "object"
@@ -32700,7 +33238,7 @@
                 "anyOf": [
                   {
                     "additionalProperties": true,
-                    "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                    "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                     "type": "object"
                   },
                   {
@@ -32754,7 +33292,7 @@
                   {
                     "items": {
                       "additionalProperties": true,
-                      "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall or identity, with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime and x-wmi-settings), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
+                      "description": "An OpenFlow module: id, summary, value (type rawscript, script, flow, forloopflow, whileloopflow, branchone, branchall, identity or plugin (path plugin:\u003cplugin\u003e:\u003cstep\u003e), with content, language, path, input_transforms, iterator, modules, branches, default, parallel, parallelism, skip_failures and x-wmi-runtime, x-wmi-settings and x-wmi-connection), stop_after_if, skip_if, sleep, cache_ttl, timeout, retry, mock and continue_on_error.",
                       "type": "object"
                     },
                     "type": "array"
@@ -33627,6 +34165,119 @@
                           }
                         ]
                       },
+                      "flowSteps": {
+                        "anyOf": [
+                          {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "description": {
+                                  "type": "string"
+                                },
+                                "handler": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "inputs": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "default": {},
+                                          "hint": {
+                                            "type": "string"
+                                          },
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "options": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "value": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "optionsFrom": {
+                                            "type": "string"
+                                          },
+                                          "placeholder": {
+                                            "type": "string"
+                                          },
+                                          "required": {
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "outputs": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "key": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "type": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "identityTab": {
                         "anyOf": [
                           {
@@ -33721,6 +34372,69 @@
                   {
                     "items": {
                       "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "events": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "alert": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "level": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "fields": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
                     },
                     "type": "array"
                   },
@@ -33972,6 +34686,9 @@
                                               }
                                             ]
                                           },
+                                          "chart": {
+                                            "type": "string"
+                                          },
                                           "columns": {
                                             "anyOf": [
                                               {
@@ -34004,6 +34721,18 @@
                                                   "type": "object"
                                                 },
                                                 "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "detail": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": true,
+                                                "description": "A table row's detail (plugin API 4): title, bind (input name to row key) and sections, drawn like a tab's sections with the bound values in their input.",
+                                                "type": "object"
                                               },
                                               {
                                                 "type": "null"
@@ -34183,6 +34912,28 @@
                                           "search": {
                                             "type": "boolean"
                                           },
+                                          "series": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "key": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
                                           "source": {
                                             "type": "string"
                                           },
@@ -34319,6 +35070,12 @@
                                           },
                                           "type": {
                                             "type": "string"
+                                          },
+                                          "unit": {
+                                            "type": "string"
+                                          },
+                                          "x": {
+                                            "type": "string"
                                           }
                                         },
                                         "type": "object"
@@ -34391,6 +35148,56 @@
                         },
                         "handler": {
                           "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sources": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "every": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "poll": {
+                          "type": "string"
+                        },
+                        "webhook": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "handler": {
+                                  "type": "string"
+                                },
+                                "header": {
+                                  "type": "string"
+                                },
+                                "verify": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "type": "object"
@@ -34683,6 +35490,9 @@
               }
             ]
           },
+          "description": {
+            "type": "string"
+          },
           "fields": {
             "anyOf": [
               {
@@ -34752,10 +35562,79 @@
           "label": {
             "type": "string"
           },
+          "level": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
+          "outputs": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "plugin": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PluginEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "connection": {
+            "type": "string"
+          },
+          "connectionName": {
+            "type": "string"
+          },
+          "data": {},
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "resolve": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
             "type": "string"
           }
         },
@@ -35033,6 +35912,103 @@
         },
         "type": "object"
       },
+      "PluginSecretInput": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PluginSource": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "type": "string"
+          },
+          "connectionName": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "events": {
+            "type": "integer"
+          },
+          "every": {
+            "type": "string"
+          },
+          "header": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lastAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastEventAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastRejectedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejected": {
+            "type": "integer"
+          },
+          "secretSet": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "verify": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PluginTest": {
         "additionalProperties": false,
         "properties": {
@@ -35299,6 +36275,119 @@
                           }
                         ]
                       },
+                      "flowSteps": {
+                        "anyOf": [
+                          {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "description": {
+                                  "type": "string"
+                                },
+                                "handler": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "inputs": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "default": {},
+                                          "hint": {
+                                            "type": "string"
+                                          },
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "options": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "value": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "optionsFrom": {
+                                            "type": "string"
+                                          },
+                                          "placeholder": {
+                                            "type": "string"
+                                          },
+                                          "required": {
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "outputs": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "key": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "type": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "identityTab": {
                         "anyOf": [
                           {
@@ -35393,6 +36482,69 @@
                   {
                     "items": {
                       "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "events": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "alert": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "level": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "fields": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
                     },
                     "type": "array"
                   },
@@ -35644,6 +36796,9 @@
                                               }
                                             ]
                                           },
+                                          "chart": {
+                                            "type": "string"
+                                          },
                                           "columns": {
                                             "anyOf": [
                                               {
@@ -35676,6 +36831,18 @@
                                                   "type": "object"
                                                 },
                                                 "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "detail": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": true,
+                                                "description": "A table row's detail (plugin API 4): title, bind (input name to row key) and sections, drawn like a tab's sections with the bound values in their input.",
+                                                "type": "object"
                                               },
                                               {
                                                 "type": "null"
@@ -35855,6 +37022,28 @@
                                           "search": {
                                             "type": "boolean"
                                           },
+                                          "series": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "key": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
                                           "source": {
                                             "type": "string"
                                           },
@@ -35991,6 +37180,12 @@
                                           },
                                           "type": {
                                             "type": "string"
+                                          },
+                                          "unit": {
+                                            "type": "string"
+                                          },
+                                          "x": {
+                                            "type": "string"
                                           }
                                         },
                                         "type": "object"
@@ -36074,6 +37269,56 @@
                   }
                 ]
               },
+              "sources": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "every": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "poll": {
+                          "type": "string"
+                        },
+                        "webhook": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "handler": {
+                                  "type": "string"
+                                },
+                                "header": {
+                                  "type": "string"
+                                },
+                                "verify": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "startup": {
                 "type": "string"
               },
@@ -36124,6 +37369,18 @@
             "type": "integer"
           },
           "source": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PluginWebhookSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "url": {
             "type": "string"
           }
         },
@@ -140781,7 +142038,7 @@
     },
     "/api/plugins/contributions": {
       "get": {
-        "description": "Container panels, Identity \u0026 access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, with each plugin's configured connections. Others than administrators see container panels only.",
+        "description": "Container panels, Identity \u0026 access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.",
         "operationId": "get_api_plugins_contributions",
         "parameters": [],
         "responses": {
@@ -141472,7 +142729,7 @@
     },
     "/api/plugins/{id}/call/{handler}": {
       "post": {
-        "description": "Runs the handler in Deno with no environment, read access to the plugin's own files only and network access to the hosts its manifest declares. Reads time out after 30 seconds, writes after 2 minutes. A handler's own failure is returned as error with the end of its logs; 409 when the plugin is not connected. Write handlers are audited with their outcome.",
+        "description": "Runs the handler in Deno with no environment, read access to the plugin's own files only and network access to the hosts its manifest declares. Reads time out after 30 seconds, writes after 2 minutes. A handler's own failure is returned as error with the end of its logs; 409 when the plugin is not connected. Write handlers are audited with their outcome. API 4: a result {file: {name, type, base64 or text}} (bytes from a Uint8Array) is checked: up to 5 MiB, a name without paths, and types a browser could run as a page sent as application/octet-stream; every call returning a file is audited.",
         "operationId": "post_api_plugins_id_call_handler_",
         "parameters": [
           {
@@ -142671,6 +143928,141 @@
         "x-access": "admin"
       }
     },
+    "/api/plugins/{id}/events": {
+      "get": {
+        "description": "API 4: the latest events its sources reported (limit, default 50, up to 200), with what Core did: alerts raised or resolved and triggers started. Events are kept 30 days; each is also in Activity as plugin.event.",
+        "operationId": "get_api_plugins_id_events",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PluginEvent"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List a plugin's events",
+        "tags": [
+          "plugins"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/plugins/{id}/identity-tab": {
       "post": {
         "description": "Runs the tab's view handler for the chosen connection; the result holds blocks.",
@@ -142952,6 +144344,302 @@
           }
         ],
         "summary": "List a plugin's schedule runs",
+        "tags": [
+          "plugins"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/plugins/{id}/sources": {
+      "get": {
+        "description": "API 4: each polling or webhook source per connection, with its last run, error, event count and, for webhooks, the public address, how requests are verified, whether a secret is set and how many were rejected. Secrets are never returned.",
+        "operationId": "get_api_plugins_id_sources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PluginSource"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List a plugin's event sources",
+        "tags": [
+          "plugins"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/plugins/{id}/sources/{source}/secret": {
+      "post": {
+        "description": "API 4: replaces the webhook source's secret for the connection at once and returns it once, with the address to give the service. Until a secret exists the address answers 404. Needs a recent sign-in. Audited as plugin.webhook.secret.",
+        "operationId": "post_api_plugins_id_sources_source_secret",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginSecretInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginWebhookSecret"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Make a plugin webhook secret",
         "tags": [
           "plugins"
         ],
@@ -164799,7 +166487,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "Kinds: email (smtp or imap), websocket, postgres, mqtt, kafka, nats, amqp, sqs, pubsub, eventgrid, nextcloud, gdrive, gcalendar. See docs/TRIGGERS.md for each kind's config.",
+        "description": "Kinds: email (smtp or imap), websocket, postgres, mqtt, kafka, nats, amqp, sqs, pubsub, eventgrid, nextcloud, gdrive, gcalendar, plugin (config plugin, event and optionally connection: an installed API 4 plugin event). See docs/TRIGGERS.md for each kind's config.",
         "operationId": "post_api_triggers",
         "parameters": [
           {

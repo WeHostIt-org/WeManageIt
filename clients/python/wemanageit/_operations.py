@@ -2521,7 +2521,7 @@ class Operations:
     def call_plugin_handler(self, id: str, handler: str, body: Any) -> Any:
         """Call a plugin handler.
 
-        Runs the handler in Deno with no environment, read access to the plugin's own files only and network access to the hosts its manifest declares. Reads time out after 30 seconds, writes after 2 minutes. A handler's own failure is returned as error with the end of its logs; 409 when the plugin is not connected. Write handlers are audited with their outcome.
+        Runs the handler in Deno with no environment, read access to the plugin's own files only and network access to the hosts its manifest declares. Reads time out after 30 seconds, writes after 2 minutes. A handler's own failure is returned as error with the end of its logs; 409 when the plugin is not connected. Write handlers are audited with their outcome. API 4: a result {file: {name, type, base64 or text}} (bytes from a Uint8Array) is checked: up to 5 MiB, a name without paths, and types a browser could run as a page sent as application/octet-stream; every call returning a file is audited.
 
         ``POST /api/plugins/{id}/call/{handler}`` · requires administrator.
         Body schema: ``PluginCallInput`` in the OpenAPI contract.
@@ -2531,7 +2531,7 @@ class Operations:
     def list_what_plugins_add_outside_their_pages(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List what plugins add outside their pages.
 
-        Container panels, Identity & access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, with each plugin's configured connections. Others than administrators see container panels only.
+        Container panels, Identity & access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.
 
         ``GET /api/plugins/contributions`` · requires any role.
         """
@@ -2592,6 +2592,34 @@ class Operations:
         ``GET /api/plugins/{id}/schedules`` · requires administrator.
         """
         return self.call("GET", self._path("/api/plugins/{id}/schedules", {"id": id}), query, None)
+
+    def list_plugin_s_event_sources(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a plugin's event sources.
+
+        API 4: each polling or webhook source per connection, with its last run, error, event count and, for webhooks, the public address, how requests are verified, whether a secret is set and how many were rejected. Secrets are never returned.
+
+        ``GET /api/plugins/{id}/sources`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/sources", {"id": id}), query, None)
+
+    def make_plugin_webhook_secret(self, id: str, source: str, body: Any) -> Any:
+        """Make a plugin webhook secret.
+
+        API 4: replaces the webhook source's secret for the connection at once and returns it once, with the address to give the service. Until a secret exists the address answers 404. Needs a recent sign-in. Audited as plugin.webhook.secret.
+
+        ``POST /api/plugins/{id}/sources/{source}/secret`` · requires administrator.
+        Body schema: ``PluginSecretInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/sources/{source}/secret", {"id": id, "source": source}), None, body)
+
+    def list_plugin_s_events(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a plugin's events.
+
+        API 4: the latest events its sources reported (limit, default 50, up to 200), with what Core did: alerts raised or resolved and triggers started. Events are kept 30 days; each is also in Activity as plugin.event.
+
+        ``GET /api/plugins/{id}/events`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/events", {"id": id}), query, None)
 
     def draw_plugin_s_identity_access_tab(self, id: str, body: Any) -> Any:
         """Draw a plugin's Identity & access tab.
@@ -5846,7 +5874,7 @@ class Operations:
     def create_event_trigger(self, body: Any) -> Any:
         """Create an event trigger.
 
-        Kinds: email (smtp or imap), websocket, postgres, mqtt, kafka, nats, amqp, sqs, pubsub, eventgrid, nextcloud, gdrive, gcalendar. See docs/TRIGGERS.md for each kind's config.
+        Kinds: email (smtp or imap), websocket, postgres, mqtt, kafka, nats, amqp, sqs, pubsub, eventgrid, nextcloud, gdrive, gcalendar, plugin (config plugin, event and optionally connection: an installed API 4 plugin event). See docs/TRIGGERS.md for each kind's config.
 
         ``POST /api/triggers`` · requires administrator.
         Body schema: ``TriggerInput`` in the OpenAPI contract.
