@@ -1756,45 +1756,45 @@ impl Client {
     ///
     /// The Kubernetes API for kubectl and other clients, as you: path is the API path (api/v1/…, apis/…, version). Authenticate with a WeManageIt API key as a bearer token (the request protection header is not needed then). Needs a role in the cluster, role bindings kept in the cluster (409 otherwise) and a direct connection. Requests impersonate you (user wemanageit:<username>, groups for your roles); your own Authorization and Impersonate-* headers are dropped. Creates, replacements and server-side apply pass the cluster's WeManageIt rules and governance policies (403); exec, attach and port forwarding follow the terminal settings. Writes are audited as kubernetes.proxy. Responses, including watches and upgrades, are the cluster's.
     ///
-    /// `GET /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
-    pub async fn read_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str, query: &[(&str, &str)]) -> Result<Value> {
-        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), query, None).await
+    /// `GET /api/environments/{id}/kubernetes/proxy/{path}` · requires any role.
+    pub async fn read_through_kubernetes_a_p_i_proxy(&self, id: &str, path: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/kubernetes/proxy/{path}", &[("id", id), ("path", path)]), query, None).await
     }
 
     /// Post through the Kubernetes API proxy.
     ///
     /// See GET; the same checks apply.
     ///
-    /// `POST /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
-    pub async fn post_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
-        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    /// `POST /api/environments/{id}/kubernetes/proxy/{path}` · requires any role.
+    pub async fn post_through_kubernetes_a_p_i_proxy(&self, id: &str, path: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/kubernetes/proxy/{path}", &[("id", id), ("path", path)]), &[], None).await
     }
 
     /// Put through the Kubernetes API proxy.
     ///
     /// See GET; the same checks apply.
     ///
-    /// `PUT /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
-    pub async fn put_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
-        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    /// `PUT /api/environments/{id}/kubernetes/proxy/{path}` · requires any role.
+    pub async fn put_through_kubernetes_a_p_i_proxy(&self, id: &str, path: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/kubernetes/proxy/{path}", &[("id", id), ("path", path)]), &[], None).await
     }
 
     /// Patch through the Kubernetes API proxy.
     ///
     /// See GET; the same checks apply.
     ///
-    /// `PATCH /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
-    pub async fn patch_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
-        self.call("PATCH", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    /// `PATCH /api/environments/{id}/kubernetes/proxy/{path}` · requires any role.
+    pub async fn patch_through_kubernetes_a_p_i_proxy(&self, id: &str, path: &str) -> Result<Value> {
+        self.call("PATCH", &crate::path("/api/environments/{id}/kubernetes/proxy/{path}", &[("id", id), ("path", path)]), &[], None).await
     }
 
     /// Delete through the Kubernetes API proxy.
     ///
     /// See GET; the same checks apply.
     ///
-    /// `DELETE /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
-    pub async fn delete_through_kubernetes_a_p_i_proxy(&self, id: &str, path...: &str) -> Result<Value> {
-        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/proxy/{path...}", &[("id", id), ("path...", path...)]), &[], None).await
+    /// `DELETE /api/environments/{id}/kubernetes/proxy/{path}` · requires any role.
+    pub async fn delete_through_kubernetes_a_p_i_proxy(&self, id: &str, path: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/environments/{id}/kubernetes/proxy/{path}", &[("id", id), ("path", path)]), &[], None).await
     }
 
     /// Run a kubectl command.

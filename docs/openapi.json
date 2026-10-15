@@ -107441,7 +107441,7 @@
         "x-access": "admin"
       }
     },
-    "/api/environments/{id}/kubernetes/proxy/{path...}": {
+    "/api/environments/{id}/kubernetes/proxy/{path}": {
       "delete": {
         "description": "See GET; the same checks apply.",
         "operationId": "delete_api_environments_id_kubernetes_proxy_path_",
@@ -107457,7 +107457,7 @@
           },
           {
             "in": "path",
-            "name": "path...",
+            "name": "path",
             "required": true,
             "schema": {
               "minLength": 1,
@@ -107606,7 +107606,7 @@
           },
           {
             "in": "path",
-            "name": "path...",
+            "name": "path",
             "required": true,
             "schema": {
               "minLength": 1,
@@ -107745,7 +107745,7 @@
           },
           {
             "in": "path",
-            "name": "path...",
+            "name": "path",
             "required": true,
             "schema": {
               "minLength": 1,
@@ -107894,7 +107894,7 @@
           },
           {
             "in": "path",
-            "name": "path...",
+            "name": "path",
             "required": true,
             "schema": {
               "minLength": 1,
@@ -108043,7 +108043,7 @@
           },
           {
             "in": "path",
-            "name": "path...",
+            "name": "path",
             "required": true,
             "schema": {
               "minLength": 1,
