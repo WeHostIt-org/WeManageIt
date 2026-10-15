@@ -1,8 +1,17 @@
 import { useEffect, useRef } from "react";
-import { Plus, UserRound, LogOut, ShieldCheck, Sun, Moon } from "lucide-react";
+import {
+  BookOpen,
+  Plus,
+  UserRound,
+  LogOut,
+  ShieldCheck,
+  Sun,
+  Moon,
+} from "lucide-react";
 import { type User } from "../lib/api";
 import NotificationInbox from "./NotificationInbox";
 import { appearance, saveAppearance, useTheme } from "../lib/theme";
+import { wikiHash } from "../lib/wiki";
 
 export default function AccountActions({
   user,
@@ -12,6 +21,7 @@ export default function AccountActions({
   onReading,
   onAlerts,
   onLogout,
+  wikiOpen,
 }: {
   user: User;
   refreshSeconds: number;
@@ -20,6 +30,7 @@ export default function AccountActions({
   onReading: () => void;
   onAlerts: () => void;
   onLogout: () => void;
+  wikiOpen: boolean;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const { theme } = useTheme();
@@ -47,6 +58,15 @@ export default function AccountActions({
   };
   return (
     <div className="header-actions">
+      <a
+        className="wiki-button"
+        href={wikiHash()}
+        aria-label="Wiki"
+        title="Wiki: the documentation"
+        aria-current={wikiOpen ? "page" : undefined}
+      >
+        <BookOpen size={20} />
+      </a>
       <NotificationInbox refreshSeconds={refreshSeconds} onAlerts={onAlerts} />
       {user.role === "admin" && onAdd && (
         <button className="header-add" onClick={onAdd}>
