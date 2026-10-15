@@ -51,6 +51,8 @@ var Kinds = map[string][]string{
 	"sqs":       {"queueUrl", "region"},
 	"pubsub":    {"project", "subscription"},
 	"eventgrid": {},
+	// plugin starts runs from an installed plugin's events (plugins.go).
+	"plugin":    {"plugin", "event"},
 	"nextcloud": {"url"},
 	"gdrive":    {},
 	"gcalendar": {"calendar"},
@@ -104,6 +106,9 @@ type Module struct {
 	// SMTPAddr is where the built-in SMTP receiver listens (WMI_SMTP_ADDR),
 	// SMTPDomain the domain in its addresses (WMI_SMTP_DOMAIN).
 	SMTPAddr, SMTPDomain string
+	// PluginEvent checks that an installed plugin reports an event, for
+	// plugin triggers.
+	PluginEvent func(ctx context.Context, plugin, event string) error
 	// Interval is the default polling interval (60 seconds); Reconcile how
 	// often listeners follow saved changes (3 seconds).
 	Interval, Reconcile time.Duration
@@ -345,6 +350,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if in.Kind == "plugin" {
+		if m.PluginEvent == nil || m.PluginEvent(r.Context(), str(in.Config, "plugin"), str(in.Config, "event")) != nil {
+			platform.Error(w, 400, "Choose an event an installed plugin reports")
+			return
+		}
+	}
 	if in.Secret != "" {
 		var ok bool
 		if sharedvalues.Validate(map[string]string{"S": in.Secret}) != nil || m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM stack_values WHERE name=$1)`, in.Secret).Scan(&ok) != nil || !ok {
@@ -525,7 +536,7 @@ type listener func(m *Module, ctx context.Context, t Trigger) error
 var listeners = map[string]listener{}
 
 // push kinds receive events on Core's endpoints rather than a listener.
-var push = []string{"eventgrid"}
+var push = []string{"eventgrid", "plugin"}
 
 // Run keeps a listener per enabled trigger until ctx ends, restarting
 // failed ones with a growing delay, and serves SMTP when configured.

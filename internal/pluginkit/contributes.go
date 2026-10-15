@@ -54,6 +54,9 @@ type Contributes struct {
 	// Containment restricts access to a workload while a vulnerability
 	// mitigation lasts.
 	Containment *Containment `json:"containment,omitempty"`
+	// FlowSteps are steps Flows can run, with typed inputs and outputs
+	// (API 4, see api4.go).
+	FlowSteps []FlowStep `json:"flowSteps,omitempty"`
 }
 
 // AlertType is an alert type a plugin raises.

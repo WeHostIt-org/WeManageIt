@@ -21,8 +21,9 @@ import (
 // API is the newest plugin API version this Core implements. Older
 // versions are still accepted: version 2 adds permissions (WeManageIt
 // operations), agent fields and egress through an agent; version 3 adds
-// what lets a plugin extend Core (see contributes.go).
-const API = 3
+// what lets a plugin extend Core (see contributes.go); version 4 adds
+// charts, row details, events, Flow steps and files (see api4.go).
+const API = 4
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -61,6 +62,11 @@ type Manifest struct {
 	Install     string       `json:"install,omitempty"`
 	Hooks       []Hook       `json:"hooks,omitempty"`
 	Contributes *Contributes `json:"contributes,omitempty"`
+	// Events are what the plugin reports happening in its service, and
+	// Sources where Core gets them: a polling handler or a webhook Core
+	// authenticates (API 4).
+	Events  []Event  `json:"events,omitempty"`
+	Sources []Source `json:"sources,omitempty"`
 }
 
 // Permissions name the WeManageIt API operations handlers may call, by the
@@ -159,6 +165,15 @@ type View struct {
 	Handler string  `json:"handler,omitempty"`
 	Submit  string  `json:"submit,omitempty"`
 	Help    string  `json:"help,omitempty"`
+	// Chart: line (time series) or bar, the row key on the x axis, one or
+	// two series and the unit of their values (API 4).
+	Chart  string   `json:"chart,omitempty"`
+	X      string   `json:"x,omitempty"`
+	Series []Series `json:"series,omitempty"`
+	Unit   string   `json:"unit,omitempty"`
+	// Detail opens one row of a table in a drawer drawn from sections
+	// bound to the row (API 4).
+	Detail *Detail `json:"detail,omitempty"`
 }
 
 // Column is a value in a table row or a fact. Tones colour a status: value
@@ -195,7 +210,10 @@ var (
 )
 
 // Categories are the Marketplace's shelves.
-var Categories = []string{"mail", "dns", "monitoring", "storage", "notifications", "identity", "other"}
+var Categories = []string{"mail", "dns", "monitoring", "storage", "notifications", "identity", "billing", "support", "other"}
+
+// newCategories need api 4: earlier Cores refuse them.
+var newCategories = map[string]bool{"billing": true, "support": true}
 
 var fieldTypes = map[string]bool{"text": true, "url": true, "secret": true, "number": true, "select": true, "textarea": true, "boolean": true, "email": true}
 var formats = map[string]bool{"": true, "text": true, "mono": true, "number": true, "bytes": true, "date": true, "status": true, "bool": true, "list": true}
@@ -226,6 +244,8 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	}
 	if !contains(Categories, m.Category) {
 		bad("category must be one of %s", strings.Join(Categories, ", "))
+	} else if newCategories[m.Category] && m.API < 4 {
+		bad("category %s needs api 4", m.Category)
 	}
 	if m.API < 1 || m.API > API {
 		bad("api must be 1-%d; this WeManageIt implements plugin API %d", API, API)
@@ -336,6 +356,64 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 			bad("egress %q: use a host name or host:port, without a scheme or path", e)
 		}
 	}
+	// section checks one section of a tab, or of a row's detail.
+	var section func(w string, v View, inDetail bool)
+	section = func(w string, v View, inDetail bool) {
+		if v.Type != "chart" && (v.Chart != "" || v.X != "" || len(v.Series) > 0 || v.Unit != "") {
+			bad("%s: chart, x, series and unit are for chart sections", w)
+		}
+		if v.Detail != nil && v.Type != "table" {
+			bad("%s: detail is for tables", w)
+		}
+		switch v.Type {
+		case "table":
+			handler(w, v.Source, "read")
+			if len(v.Columns) == 0 {
+				bad("%s: a table needs columns", w)
+			}
+			columns(w, v.Columns, bad)
+			fields(w+" filter", v.Filters)
+			for _, a := range append(append([]Action{}, v.Toolbar...), v.Actions...) {
+				aw := w + " action " + strconv.Quote(a.Label)
+				if strings.TrimSpace(a.Label) == "" {
+					bad("%s: label is required", aw)
+				}
+				if h, ok := m.Handlers[a.Handler]; ok && h.Mode == "read" && m.API >= 4 {
+					// API 4: a read action opens or downloads, such as an
+					// invoice PDF; it changes nothing.
+				} else {
+					handler(aw, a.Handler, "write")
+				}
+				fields(aw, a.Fields)
+			}
+			if v.Detail != nil {
+				m.detailProblems(w, v, inDetail, func(dw string, dv View) { section(dw, dv, true) }, bad)
+			}
+		case "facts":
+			handler(w, v.Source, "read")
+			if len(v.Items) == 0 {
+				bad("%s: facts need items", w)
+			}
+			columns(w, v.Items, bad)
+		case "form":
+			handler(w, v.Handler, "")
+			if len(v.Fields) == 0 {
+				bad("%s: a form needs fields", w)
+			}
+			fields(w, v.Fields)
+		case "view":
+			handler(w, v.Source, "read")
+			if m.API < 3 {
+				bad("%s: view sections need api 3", w)
+			}
+		case "chart":
+			handler(w, v.Source, "read")
+			fields(w+" filter", v.Filters)
+			m.chartProblems(w, v, bad)
+		default:
+			bad("%s: type must be table, facts, form, view or chart", w)
+		}
+	}
 	if m.Page != nil {
 		text("page title", m.Page.Title, 40)
 		if len(m.Page.Tabs) == 0 || len(m.Page.Tabs) > 20 {
@@ -355,47 +433,12 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 				bad("%s: add at least one section", where)
 			}
 			for i, v := range t.Sections {
-				w := fmt.Sprintf("%s section %d", where, i+1)
-				switch v.Type {
-				case "table":
-					handler(w, v.Source, "read")
-					if len(v.Columns) == 0 {
-						bad("%s: a table needs columns", w)
-					}
-					columns(w, v.Columns, bad)
-					fields(w+" filter", v.Filters)
-					for _, a := range append(append([]Action{}, v.Toolbar...), v.Actions...) {
-						aw := w + " action " + strconv.Quote(a.Label)
-						if strings.TrimSpace(a.Label) == "" {
-							bad("%s: label is required", aw)
-						}
-						handler(aw, a.Handler, "write")
-						fields(aw, a.Fields)
-					}
-				case "facts":
-					handler(w, v.Source, "read")
-					if len(v.Items) == 0 {
-						bad("%s: facts need items", w)
-					}
-					columns(w, v.Items, bad)
-				case "form":
-					handler(w, v.Handler, "")
-					if len(v.Fields) == 0 {
-						bad("%s: a form needs fields", w)
-					}
-					fields(w, v.Fields)
-				case "view":
-					handler(w, v.Source, "read")
-					if m.API < 3 {
-						bad("%s: view sections need api 3", w)
-					}
-				default:
-					bad("%s: type must be table, facts, form or view", w)
-				}
+				section(fmt.Sprintf("%s section %d", where, i+1), v, false)
 			}
 		}
 	}
 	m.extensionProblems(conn, handler, fields, bad)
+	m.api4Problems(handler, fields, bad)
 	sort.Strings(out)
 	return out
 }

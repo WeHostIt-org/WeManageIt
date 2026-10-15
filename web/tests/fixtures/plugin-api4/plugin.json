@@ -1,0 +1,282 @@
+{
+  "id": "dev.wemanageit.fixture-desk",
+  "name": "Fixture Desk",
+  "version": "1.0.0",
+  "publisher": "WeManageIt tests",
+  "summary": "An example plugin API 4 integration: clients, invoices, tickets, orders and income, kept in the plugin's own storage.",
+  "description": "Exercises every plugin API 4 feature without a real service: chart sections, row details, events from polling and from a verified webhook, alerts, Flow steps with typed inputs and outputs, file downloads, several connections and the billing category. A real integration such as WHMCS keeps the same shapes and calls its API instead of ctx.store.",
+  "category": "billing",
+  "license": "AGPL-3.0-only",
+  "api": 4,
+  "connection": {
+    "multiple": true,
+    "fields": [
+      { "id": "instance", "label": "Instance name", "type": "text", "required": true, "hint": "Names this instance in events and Flow results." },
+      { "id": "apiSecret", "label": "API secret", "type": "secret", "hint": "Not used by the fixture; shows that secrets stay in Core." }
+    ],
+    "test": "status"
+  },
+  "egress": [],
+  "handlers": {
+    "status": { "file": "handlers/desk.ts", "export": "status", "mode": "read" },
+    "seed": { "file": "handlers/desk.ts", "export": "seed", "mode": "write", "label": "Load demo data" },
+    "clients": { "file": "handlers/desk.ts", "export": "clients", "mode": "read" },
+    "client": { "file": "handlers/desk.ts", "export": "client", "mode": "read" },
+    "invoices": { "file": "handlers/desk.ts", "export": "invoices", "mode": "read" },
+    "invoicePdf": { "file": "handlers/desk.ts", "export": "invoicePdf", "mode": "read", "label": "Download an invoice PDF" },
+    "tickets": { "file": "handlers/desk.ts", "export": "tickets", "mode": "read" },
+    "ticket": { "file": "handlers/desk.ts", "export": "ticket", "mode": "read" },
+    "thread": { "file": "handlers/desk.ts", "export": "thread", "mode": "read" },
+    "attachment": { "file": "handlers/desk.ts", "export": "attachment", "mode": "read", "label": "Download an attachment" },
+    "reply": { "file": "handlers/desk.ts", "export": "reply", "mode": "write", "label": "Reply to a ticket" },
+    "income": { "file": "handlers/desk.ts", "export": "income", "mode": "read" },
+    "ticketCounts": { "file": "handlers/desk.ts", "export": "ticketCounts", "mode": "read" },
+    "summary": { "file": "handlers/desk.ts", "export": "summary", "mode": "read" },
+    "pollTickets": { "file": "handlers/desk.ts", "export": "pollTickets", "mode": "read" },
+    "webhook": { "file": "handlers/desk.ts", "export": "webhook", "mode": "write" },
+    "createOrder": { "file": "handlers/desk.ts", "export": "createOrder", "mode": "write", "label": "Create an order" },
+    "acceptOrder": { "file": "handlers/desk.ts", "export": "acceptOrder", "mode": "write", "label": "Accept an order" }
+  },
+  "page": {
+    "title": "Fixture Desk",
+    "tabs": [
+      {
+        "id": "overview",
+        "label": "Overview",
+        "sections": [
+          {
+            "type": "chart",
+            "title": "Income",
+            "source": "income",
+            "chart": "line",
+            "x": "month",
+            "series": [
+              { "key": "paid", "label": "Paid" },
+              { "key": "unpaid", "label": "Unpaid" }
+            ],
+            "unit": "USD"
+          },
+          {
+            "type": "chart",
+            "title": "Tickets by status",
+            "source": "ticketCounts",
+            "chart": "bar",
+            "x": "status",
+            "series": [{ "key": "count", "label": "Tickets" }]
+          },
+          { "type": "view", "title": "This month", "source": "summary" }
+        ]
+      },
+      {
+        "id": "clients",
+        "label": "Clients",
+        "sections": [
+          {
+            "type": "table",
+            "title": "Clients",
+            "source": "clients",
+            "key": "id",
+            "search": true,
+            "columns": [
+              { "key": "name", "label": "Client" },
+              { "key": "email", "label": "Email", "format": "mono" },
+              { "key": "status", "label": "Status", "format": "status", "tones": { "Active": "good", "Overdue": "warn" } },
+              { "key": "balance", "label": "Balance (USD)", "format": "number" }
+            ],
+            "toolbar": [{ "label": "Load demo data", "handler": "seed" }],
+            "detail": {
+              "title": "Client",
+              "bind": { "clientId": "id" },
+              "sections": [
+                {
+                  "type": "facts",
+                  "title": "Profile",
+                  "source": "client",
+                  "items": [
+                    { "key": "name", "label": "Name" },
+                    { "key": "email", "label": "Email", "format": "mono" },
+                    { "key": "since", "label": "Client since", "format": "date" },
+                    { "key": "services", "label": "Services", "format": "list" }
+                  ]
+                },
+                {
+                  "type": "table",
+                  "title": "Invoices",
+                  "source": "invoices",
+                  "key": "id",
+                  "columns": [
+                    { "key": "id", "label": "Invoice", "format": "mono" },
+                    { "key": "total", "label": "Total (USD)", "format": "number" },
+                    { "key": "status", "label": "Status", "format": "status", "tones": { "Paid": "good", "Overdue": "bad", "Unpaid": "warn" } },
+                    { "key": "due", "label": "Due", "format": "date" }
+                  ],
+                  "actions": [{ "label": "Download PDF", "handler": "invoicePdf", "bind": { "invoiceId": "id" } }],
+                  "empty": "No invoices."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "tickets",
+        "label": "Tickets",
+        "sections": [
+          {
+            "type": "table",
+            "title": "Tickets",
+            "source": "tickets",
+            "key": "id",
+            "search": true,
+            "filters": [
+              {
+                "id": "status",
+                "label": "Status",
+                "type": "select",
+                "options": [
+                  { "value": "", "label": "Any" },
+                  { "value": "Open", "label": "Open" },
+                  { "value": "Answered", "label": "Answered" },
+                  { "value": "Closed", "label": "Closed" }
+                ]
+              }
+            ],
+            "columns": [
+              { "key": "subject", "label": "Subject" },
+              { "key": "client", "label": "Client" },
+              { "key": "status", "label": "Status", "format": "status", "tones": { "Open": "warn", "Answered": "good", "Closed": "neutral" } },
+              { "key": "updated", "label": "Updated", "format": "date" }
+            ],
+            "detail": {
+              "title": "Ticket",
+              "bind": { "ticketId": "id" },
+              "sections": [
+                {
+                  "type": "facts",
+                  "title": "Ticket",
+                  "source": "ticket",
+                  "items": [
+                    { "key": "subject", "label": "Subject" },
+                    { "key": "client", "label": "Client" },
+                    { "key": "status", "label": "Status", "format": "status", "tones": { "Open": "warn", "Answered": "good" } },
+                    { "key": "opened", "label": "Opened", "format": "date" }
+                  ]
+                },
+                {
+                  "type": "table",
+                  "title": "Thread",
+                  "source": "thread",
+                  "key": "n",
+                  "columns": [
+                    { "key": "from", "label": "From" },
+                    { "key": "text", "label": "Message" },
+                    { "key": "at", "label": "At", "format": "date" }
+                  ],
+                  "actions": [
+                    { "label": "Download attachment", "handler": "attachment", "bind": { "n": "n" }, "when": { "attached": "true" } }
+                  ]
+                },
+                {
+                  "type": "form",
+                  "title": "Reply",
+                  "handler": "reply",
+                  "submit": "Send reply",
+                  "fields": [{ "id": "message", "label": "Message", "type": "textarea", "required": true }]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "events": [
+    {
+      "id": "ticketOpened",
+      "label": "New ticket",
+      "fields": [
+        { "key": "ticketId", "label": "Ticket", "type": "string" },
+        { "key": "subject", "label": "Subject", "type": "string" },
+        { "key": "client", "label": "Client", "type": "string" }
+      ]
+    },
+    {
+      "id": "ticketAwaitingReply",
+      "label": "Ticket awaiting a reply for over 2 hours",
+      "fields": [
+        { "key": "ticketId", "label": "Ticket", "type": "string" },
+        { "key": "waitingMinutes", "label": "Minutes waiting", "type": "number" }
+      ],
+      "alert": { "level": "warning" }
+    },
+    {
+      "id": "moduleCreateFailed",
+      "label": "Module create failed",
+      "fields": [
+        { "key": "serviceId", "label": "Service", "type": "string" },
+        { "key": "error", "label": "Error", "type": "string" }
+      ],
+      "alert": { "level": "critical" }
+    },
+    {
+      "id": "invoiceOverdue",
+      "label": "Invoice overdue",
+      "fields": [
+        { "key": "invoiceId", "label": "Invoice", "type": "string" },
+        { "key": "total", "label": "Total", "type": "number" }
+      ],
+      "alert": { "level": "warning" }
+    },
+    {
+      "id": "orderAccepted",
+      "label": "Order accepted",
+      "fields": [
+        { "key": "orderId", "label": "Order", "type": "string" },
+        { "key": "product", "label": "Product", "type": "string" },
+        { "key": "clientId", "label": "Client", "type": "string" }
+      ]
+    }
+  ],
+  "sources": [
+    { "id": "tickets", "label": "Ticket and invoice check", "poll": "pollTickets", "every": "1m" },
+    { "id": "service", "label": "Hook from the service", "webhook": { "handler": "webhook", "verify": "hmac-sha256", "header": "X-Signature" } }
+  ],
+  "contributes": {
+    "flowSteps": [
+      {
+        "id": "create-order",
+        "label": "Create an order",
+        "description": "Creates a pending order for a client and returns its ID and total.",
+        "handler": "createOrder",
+        "inputs": [
+          { "id": "clientId", "label": "Client ID", "type": "text", "required": true },
+          {
+            "id": "product",
+            "label": "Product",
+            "type": "select",
+            "required": true,
+            "options": [
+              { "value": "vps-small", "label": "VPS small" },
+              { "value": "vps-large", "label": "VPS large" }
+            ]
+          },
+          { "id": "quantity", "label": "Quantity", "type": "number", "default": 1 }
+        ],
+        "outputs": [
+          { "key": "orderId", "label": "Order ID", "type": "string" },
+          { "key": "total", "label": "Total", "type": "number" }
+        ]
+      },
+      {
+        "id": "accept-order",
+        "label": "Accept an order",
+        "handler": "acceptOrder",
+        "inputs": [{ "id": "orderId", "label": "Order ID", "type": "text", "required": true }],
+        "outputs": [
+          { "key": "orderId", "label": "Order ID", "type": "string" },
+          { "key": "status", "label": "Status", "type": "string" }
+        ]
+      }
+    ]
+  }
+}

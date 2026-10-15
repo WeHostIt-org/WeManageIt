@@ -25,6 +25,7 @@ const scheduleSchema = `CREATE TABLE IF NOT EXISTS plugin_schedule_runs(plugin t
 func (m *Module) registerExtensions(mux *http.ServeMux) {
 	m.registerConnections(mux)
 	m.registerContributions(mux)
+	m.registerEvents(mux)
 	mux.HandleFunc("GET /api/plugins/{id}/schedules", m.scheduleRuns)
 	if m.Jobs != nil {
 		m.Jobs.Handle("plugin.job", m.runJob)
@@ -135,8 +136,14 @@ func (m *Module) RunBackground(ctx context.Context) {
 	var running sync.Map
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
+	var pruned time.Time
 	for {
 		m.backgroundTick(ctx, started, &running)
+		if time.Since(pruned) > time.Hour {
+			pruned = time.Now()
+			m.pruneEvents(ctx)
+			m.pruneBundles()
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -152,7 +159,15 @@ func (m *Module) backgroundTick(ctx context.Context, started map[string]bool, ru
 	}
 	for i := range list {
 		p := &list[i]
-		if p.Manifest.API < 3 || (p.Manifest.Startup == "" && len(p.Manifest.Schedules) == 0) {
+		polls := []pluginkit.Source{}
+		if p.Manifest.API >= 4 {
+			for _, s := range p.Manifest.Sources {
+				if s.Poll != "" {
+					polls = append(polls, s)
+				}
+			}
+		}
+		if p.Manifest.API < 3 || (p.Manifest.Startup == "" && len(p.Manifest.Schedules) == 0 && len(polls) == 0) {
 			continue
 		}
 		conns, err := m.ConnectionIDs(ctx, p)
@@ -169,6 +184,9 @@ func (m *Module) backgroundTick(ctx context.Context, started map[string]bool, ru
 			}
 			for _, s := range p.Manifest.Schedules {
 				m.background(ctx, running, p, conn, s.Handler, &s)
+			}
+			for _, s := range polls {
+				m.poll(ctx, running, p, conn, s)
 			}
 		}
 	}
@@ -218,6 +236,8 @@ var hookSlots = make(chan struct{}, 4)
 // authenticated by its plugin.
 func (m *Module) RegisterPublic(public *http.ServeMux) {
 	public.HandleFunc("POST /hooks/plugins/{plugin}/{hook}/{conn}", m.hook)
+	// Webhook event sources (API 4): Core checks the secret first.
+	public.HandleFunc("POST /hooks/plugin-events/{plugin}/{source}/{conn}", m.webhook)
 }
 
 func (m *Module) hook(w http.ResponseWriter, r *http.Request) {

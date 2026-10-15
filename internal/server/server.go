@@ -980,6 +980,16 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	triggerModule.PrepareFlow = flowModule.PrepareScheduled
 	triggerModule.Base = actionModule.PublicURL
 	triggerModule.Register(private, public)
+	// API 4 plugins: their events start plugin triggers, and Flows run
+	// their steps.
+	triggerModule.PluginEvent = pluginModule.CheckEvent
+	pluginModule.Host.Fire = func(ctx context.Context, e plugins.FiredEvent) (int, error) {
+		raw, _ := json.Marshal(e)
+		payload := map[string]any{}
+		_ = json.Unmarshal(raw, &payload)
+		return triggerModule.FirePlugin(ctx, e.Plugin, e.Connection, e.Event, payload)
+	}
+	flowModule.Plugins = pluginModule
 	importModule, err := imports.New(migrationCtx, db, vault, queue)
 	if err != nil {
 		return nil, err

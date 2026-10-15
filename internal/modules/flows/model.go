@@ -99,7 +99,9 @@ type ResumeForm struct {
 // ModuleValue is what a step does.
 type ModuleValue struct {
 	// Type is rawscript, script (an Action), flow (a subflow),
-	// forloopflow, whileloopflow, branchone, branchall or identity.
+	// forloopflow, whileloopflow, branchone, branchall or identity, or
+	// plugin: a plugin's Flow step, Path plugin:<plugin>:<step> (a
+	// WeManageIt extension other OpenFlow readers do not know).
 	Type string `json:"type"`
 	// Content and Language are an inline script.
 	Content  string `json:"content,omitempty"`
@@ -124,6 +126,9 @@ type ModuleValue struct {
 	Tag      string            `json:"tag,omitempty"`
 	Runtime  string            `json:"x-wmi-runtime,omitempty"`
 	Settings *actions.Settings `json:"x-wmi-settings,omitempty"`
+	// Connection names the plugin connection (by name or ID) a plugin
+	// step runs for, when the plugin has several.
+	Connection string `json:"x-wmi-connection,omitempty"`
 }
 
 // Branch is a conditional (branchone) or parallel (branchall) branch.
@@ -232,7 +237,7 @@ func runtimeOf(v ModuleValue) (string, error) {
 var (
 	stepID      = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 	inputName   = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$-]{0,63}$`)
-	moduleTypes = []string{"rawscript", "script", "flow", "forloopflow", "whileloopflow", "branchone", "branchall", "identity"}
+	moduleTypes = []string{"rawscript", "script", "flow", "forloopflow", "whileloopflow", "branchone", "branchall", "identity", "plugin"}
 )
 
 const (
@@ -332,6 +337,13 @@ func (c *checker) module(m *Step, depth int) {
 	case "script", "flow":
 		if strings.TrimSpace(v.Path) == "" {
 			c.problem("%s: choose the %s to run", where, map[string]string{"script": "Action", "flow": "Flow"}[v.Type])
+		}
+	case "plugin":
+		if !strings.HasPrefix(v.Path, "plugin:") || strings.Count(v.Path, ":") != 2 {
+			c.problem("%s: choose the plugin step to run", where)
+		}
+		if len(v.Connection) > 80 {
+			c.problem("%s: a connection name is up to 80 characters", where)
 		}
 	case "forloopflow":
 		if v.Iterator == nil {

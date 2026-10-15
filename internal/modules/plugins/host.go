@@ -102,6 +102,9 @@ type Host struct {
 	// RestorePlan reads a reviewed backup restore plan; RunRestore runs it.
 	RestorePlan func(ctx context.Context, id string) (any, error)
 	RunRestore  func(ctx context.Context, id, digest, confirm string, out io.Writer) (any, error)
+	// Fire starts the triggers listening for a plugin's event and says
+	// how many started (API 4, events.go).
+	Fire func(ctx context.Context, e FiredEvent) (int, error)
 }
 
 // hostCall is one request from a handler.
@@ -569,7 +572,16 @@ func (m *Module) hostInput(ctx context.Context, inv invocation) map[string]any {
 			hooks[h.ID] = base + "/hooks/plugins/" + inv.Plugin.ID + "/" + h.ID + "/" + conn
 		}
 	}
-	return map[string]any{"connectionId": inv.Connection, "caller": inv.Caller, "hooks": hooks}
+	// Webhook sources' addresses (API 4); their secrets stay in Core.
+	webhooks := map[string]string{}
+	if inv.Plugin.API >= 4 {
+		for _, s := range inv.Plugin.Sources {
+			if s.Webhook != nil {
+				webhooks[s.ID] = m.webhookURL(ctx, inv.Plugin.ID, s.ID, inv.Connection)
+			}
+		}
+	}
+	return map[string]any{"connectionId": inv.Connection, "caller": inv.Caller, "hooks": hooks, "webhooks": webhooks}
 }
 
 // maxLine bounds one line from a handler: an 8 MiB result and its framing.

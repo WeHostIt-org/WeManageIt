@@ -25,11 +25,19 @@ type Steps interface {
 	Result(ctx context.Context, jobID string) (json.RawMessage, error)
 }
 
+// PluginSteps runs plugins' Flow steps; the plugins module provides it.
+type PluginSteps interface {
+	CheckFlowStep(ctx context.Context, ref, connection string) error
+	RunFlowStep(ctx context.Context, actor platform.User, ref, connection string, args map[string]any, run string) (any, error)
+}
+
 type Module struct {
 	DB      *pgxpool.Pool
 	Vault   *platform.Vault
 	Jobs    *jobs.Module
 	Actions Steps
+	// Plugins runs plugin steps; nil makes them unavailable.
+	Plugins PluginSteps
 	// Trash snapshots an item into its workspace's trash before it is
 	// deleted; nil deletes outright.
 	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
@@ -201,6 +209,13 @@ func (m *Module) resolve(ctx context.Context, p *plan, scope string, def OpenFlo
 				return fmt.Errorf("Step %s: %w", key, err)
 			}
 			p.Steps[key] = snap
+		case "plugin":
+			if m.Plugins == nil {
+				return fmt.Errorf("Step %s: plugin steps are unavailable", key)
+			}
+			if err := m.Plugins.CheckFlowStep(ctx, v.Path, v.Connection); err != nil {
+				return fmt.Errorf("Step %s: %w", key, err)
+			}
 		case "flow":
 			sub, err := m.load(ctx, p.WorkspaceID, v.Path)
 			if errors.Is(err, pgx.ErrNoRows) {

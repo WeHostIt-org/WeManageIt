@@ -27,13 +27,18 @@ type Contribution struct {
 	Plugin string `json:"plugin"`
 	Name   string `json:"name"`
 	// Kind is containerPanel, identityTab, procedureStep, syncKind,
-	// containment or alert.
+	// containment, alert, flowStep or event.
 	Kind  string `json:"kind"`
 	ID    string `json:"id,omitempty"`
 	Label string `json:"label"`
-	// Fields are what a containment asks for.
-	Fields      []pluginkit.Field `json:"fields,omitempty"`
-	Connections []ConnectionRef   `json:"connections"`
+	// Fields are what a containment or Flow step asks for; Outputs what a
+	// Flow step returns or an event carries (API 4).
+	Fields      []pluginkit.Field  `json:"fields,omitempty"`
+	Outputs     []pluginkit.Output `json:"outputs,omitempty"`
+	Description string             `json:"description,omitempty"`
+	// Level is the alert an event raises, if any.
+	Level       string          `json:"level,omitempty"`
+	Connections []ConnectionRef `json:"connections"`
 }
 
 // ConnectionRef names a connection; ID is "" for a plugin with one.
@@ -59,8 +64,12 @@ func (m *Module) extended(ctx context.Context) ([]Installed, map[string][]Connec
 	out := []Installed{}
 	conns := map[string][]ConnectionRef{}
 	for _, p := range list {
-		if p.Manifest.API < 3 || p.Manifest.Contributes == nil {
+		if p.Manifest.API < 3 || (p.Manifest.Contributes == nil && len(p.Manifest.Events) == 0) {
 			continue
+		}
+		if p.Manifest.Contributes == nil {
+			// Events alone (API 4): the adapters below find nothing else.
+			p.Manifest.Contributes = &pluginkit.Contributes{}
 		}
 		refs := []ConnectionRef{}
 		if p.Manifest.Connection.Multiple {
@@ -111,6 +120,19 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		}
 		for _, a := range c.Alerts {
 			add("alert", AlertType(p.ID, a.Type), a.Label, nil)
+		}
+		// API 4: Flow steps, events for triggers, and the alerts events raise.
+		for _, s := range c.FlowSteps {
+			add("flowStep", "plugin:"+p.ID+":"+s.ID, s.Label, s.Inputs)
+			out[len(out)-1].Outputs, out[len(out)-1].Description = s.Outputs, s.Description
+		}
+		for _, e := range p.Manifest.Events {
+			add("event", e.ID, e.Label, nil)
+			out[len(out)-1].Outputs = e.Fields
+			if e.Alert != nil {
+				out[len(out)-1].Level = e.Alert.Level
+				add("alert", AlertType(p.ID, e.ID), e.Label, nil)
+			}
 		}
 	}
 	return out, nil

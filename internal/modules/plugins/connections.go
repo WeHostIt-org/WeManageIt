@@ -240,6 +240,8 @@ func (m *Module) removeNamedConnection(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "There is no such connection")
 		return
 	}
+	// Its webhook secrets go with it, so its addresses stop working.
+	_, _ = m.DB.Exec(r.Context(), `DELETE FROM plugin_event_sources WHERE plugin=$1 AND connection=$2`, p.ID, r.PathValue("conn"))
 	platform.Audit(m.DB, r, "plugin.connection.delete", p.ID+"/"+r.PathValue("conn"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
