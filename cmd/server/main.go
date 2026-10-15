@@ -178,6 +178,8 @@ func main() {
 	go func() { defer close(hostsDone); app.Hosts.Run(workerCtx, time.Minute) }()
 	vulnsDone := make(chan struct{})
 	go func() { defer close(vulnsDone); app.Vulns.Run(workerCtx) }()
+	swarmDone := make(chan struct{})
+	go func() { defer close(swarmDone); app.Swarm.Run(workerCtx, time.Minute) }()
 	pangolinDone := make(chan struct{})
 	go func() { defer close(pangolinDone); app.Pangolin.Run(workerCtx) }()
 	// Builders terminate temporary instances left by ended executions.
@@ -223,6 +225,7 @@ func main() {
 	<-terminalsDone
 	<-updatesDone
 	<-vulnsDone
+	<-swarmDone
 	<-pangolinDone
 	<-buildersDone
 	<-hostsDone

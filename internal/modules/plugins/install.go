@@ -32,6 +32,8 @@ type Upload struct {
 	Digest   string             `json:"digest"`
 	SHA256   string             `json:"sha256"`
 	Size     int                `json:"size"`
+	// Operations are the WeManageIt operations the plugin asks for.
+	Operations []Operation `json:"operations"`
 }
 
 type installPayload struct {
@@ -73,7 +75,7 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not stage the plugin")
 		return
 	}
-	platform.JSON(w, 200, Upload{ID: id, Source: "upload:" + id, Manifest: *b.Manifest, Digest: b.Manifest.Digest(), SHA256: sum, Size: len(body)})
+	platform.JSON(w, 200, Upload{ID: id, Source: "upload:" + id, Manifest: *b.Manifest, Digest: b.Manifest.Digest(), SHA256: sum, Size: len(body), Operations: m.describe(b.Manifest.Operations())})
 }
 
 // ownedByOfficial refuses uploads that reuse an official plugin's ID.
@@ -112,6 +114,10 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, "The uploaded plugin is not the one you reviewed")
 			return
 		}
+		if _, err = m.operations(man.Operations()); err != nil {
+			platform.Error(w, 409, err.Error())
+			return
+		}
 		p.Tier, p.SourceName = TierLocal, "Uploaded file"
 	} else {
 		offers, _, _, err := m.Offers(r.Context())
@@ -131,6 +137,10 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 			return
 		case offer.Manifest.Version != in.Version || offer.Digest != in.Digest:
 			platform.Error(w, 409, "The catalog changed since you reviewed this plugin; review it again")
+			return
+		}
+		if _, err = m.operations(offer.Manifest.Operations()); err != nil {
+			platform.Error(w, 409, err.Error())
 			return
 		}
 		p.Tier, p.SourceName = offer.Tier, offer.SourceName
@@ -185,6 +195,9 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 	}
 	if b.Manifest.ID != p.ID || b.Manifest.Version != p.Version || b.Manifest.Digest() != p.Digest {
 		return errors.New("The bundle's manifest is not the one that was reviewed; nothing was installed")
+	}
+	if _, err = m.operations(b.Manifest.Operations()); err != nil {
+		return err
 	}
 	manifest, _ := json.Marshal(b.Manifest)
 	var previous string

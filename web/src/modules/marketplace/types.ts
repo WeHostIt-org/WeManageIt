@@ -12,7 +12,8 @@ export type Field = {
     | "select"
     | "textarea"
     | "boolean"
-    | "email";
+    | "email"
+    | "agent";
   required?: boolean;
   hint?: string;
   placeholder?: string;
@@ -71,6 +72,7 @@ export type Manifest = {
   api: number;
   connection: { fields: Field[] | null; test?: string };
   egress: string[] | null;
+  permissions?: { operations?: string[] | null } | null;
   page?: {
     title: string;
     tabs: { id: string; label: string; sections: View[] }[];
@@ -79,6 +81,16 @@ export type Manifest = {
     string,
     { file: string; export: string; mode: "read" | "write"; label?: string }
   >;
+};
+
+// Operation is a WeManageIt API operation a plugin asks to call. Access is
+// "unavailable" when this WeManageIt does not offer it to plugins.
+export type Operation = {
+  name: string;
+  method: string;
+  path: string;
+  title: string;
+  access: string;
 };
 
 export type Tier = "official" | "community" | "private" | "local";
@@ -90,6 +102,7 @@ export type Offer = {
   source: string;
   sourceName: string;
   size: number;
+  operations: Operation[] | null;
 };
 
 export type Installed = {
@@ -111,6 +124,7 @@ export type Installed = {
   testOk: boolean | null;
   testError: string;
   revision: number;
+  operations: Operation[] | null;
 };
 
 export type Catalog = {
@@ -141,6 +155,7 @@ export type Upload = {
   digest: string;
   sha256: string;
   size: number;
+  operations: Operation[] | null;
 };
 
 export type Job = { id: string; state: string; output?: string; label: string };
@@ -201,24 +216,34 @@ export function adds(m: Manifest) {
   return parts;
 }
 
-// reaches describes the hosts a plugin's handlers may reach.
+// reaches describes the hosts a plugin's handlers may reach, noting those
+// reached through a server's agent.
 export function reaches(m: Manifest, values?: Record<string, string>) {
   const fields = m.connection.fields ?? [];
+  const label = (id: string) => fields.find((x) => x.id === id)?.label ?? id;
   return (m.egress ?? []).map((e) => {
-    if (!e.startsWith("{")) return e;
-    const id = e.slice(1, -1);
-    const v = values?.[id];
-    if (v) {
-      try {
-        return new URL(v).host;
-      } catch {
-        /* fall through */
+    const [target, via] = e.split(" via ");
+    let host = target;
+    if (target.startsWith("{")) {
+      const id = target.slice(1, -1);
+      host = `the ${label(id)} you enter in setup`;
+      const v = values?.[id];
+      if (v) {
+        try {
+          host = new URL(v).host;
+        } catch {
+          /* keep the description */
+        }
       }
     }
-    const f = fields.find((x) => x.id === id);
-    return `the ${f?.label ?? id} you enter in setup`;
+    if (!via) return host;
+    return `${host}, through the server chosen as ${label(via.slice(1, -1))}`;
   });
 }
+
+// relays says whether a plugin may reach hosts through an agent.
+export const relays = (m: Manifest) =>
+  (m.egress ?? []).some((e) => e.includes(" via "));
 
 // monogram is a plugin's tile until catalogs carry icons.
 export function monogram(name: string) {

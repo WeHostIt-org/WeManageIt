@@ -241,7 +241,7 @@ function Setup({
     <Panel title={`Connect ${m.name}`} className="plugin-setup">
       <form onSubmit={save}>
         <p className="plugin-setup-intro">
-          {m.name} reaches {reaches(m).join(", ") || "no network hosts"} with
+          {m.name} reaches {reaches(m).join("; ") || "no network hosts"} with
           these settings. Secrets are encrypted and never shown again.
         </p>
         {plugin.testError && !error && (

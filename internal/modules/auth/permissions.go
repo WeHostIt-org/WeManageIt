@@ -105,6 +105,7 @@ var ResourceKinds = []ResourceKind{
 	{"procedure", "Procedures", []string{}, "procedures"},
 	{"registry", "Registries", []string{}, "registries"},
 	{"backup-policy", "Backup policies", []string{}, "backup_policies"},
+	{"swarm", "Docker Swarms", []string{"logs", "inspect"}, "swarms"},
 }
 
 func kindOf(name string) (ResourceKind, bool) {
@@ -141,8 +142,8 @@ type Right struct {
 var Rights = []Right{
 	{Name: "identity.admin", Label: "Identity administration", Description: "Users, groups, permissions, role templates, providers, mappings, invitations, reviews and sessions. It never makes someone an administrator or super administrator, and never grants rights its holder does not have.",
 		match: []string{"* /api/authentication/*", "* /api/users*", "* /api/iam/*", "!PUT /api/authentication/policy", "!PUT /api/authentication/settings", "!PUT /api/iam/settings", "!PUT /api/iam/users/{id}/super-admin"}},
-	{Name: "infrastructure.admin", Label: "Infrastructure administration", Description: "Servers, agents, enrollment keys, hosts and their updates, clusters, Proxmox, registries, monitoring, fleets and certificates.",
-		match: []string{"* /api/environments*", "* /api/agents*", "* /api/agent-keys*", "* /api/host-updates*", "* /api/kubernetes*", "* /api/kubeconfig*", "* /api/proxmox*", "* /api/registries*", "* /api/monitoring*", "* /api/fleets*", "* /api/tls*", "* /api/pbs*", "* /api/aci*"}},
+	{Name: "infrastructure.admin", Label: "Infrastructure administration", Description: "Servers, agents, enrollment keys, hosts and their updates, clusters, Docker Swarms, Proxmox, registries, monitoring, fleets and certificates.",
+		match: []string{"* /api/environments*", "* /api/agents*", "* /api/agent-keys*", "* /api/host-updates*", "* /api/kubernetes*", "* /api/kubeconfig*", "* /api/swarms*", "* /api/proxmox*", "* /api/registries*", "* /api/monitoring*", "* /api/fleets*", "* /api/tls*", "* /api/pbs*", "* /api/aci*"}},
 	{Name: "deployment.operate", Label: "Deployment operations", Description: "Read and run stacks, containers, builds, checkouts, repositories and Procedures: deploy, start, stop, restart, pull, build and run, without changing their definitions.",
 		match: []string{"GET /api/stacks", "GET /api/stacks/{id}/services", "GET /api/stacks/{id}/logs", "POST /api/stacks/{id}/{action}",
 			"GET /api/environments", "GET /api/environments/{id}/health", "GET /api/environments/{id}/stats", "GET /api/environments/{id}/containers*", "!GET /api/environments/{id}/containers/{container}/definition",
@@ -159,8 +160,8 @@ var Rights = []Right{
 		match: []string{"* /api/worker-groups*", "* /api/service-logs*"}},
 	{Name: "settings.read", Label: "Read instance settings", Description: "General, HTTPS, telemetry, terminal, job and audit settings, read-only.",
 		match: []string{"GET /api/settings*", "GET /api/tls*", "GET /api/telemetry*", "GET /api/terminals/settings", "GET /api/jobs/settings", "GET /api/audit/settings", "GET /api/audit/destinations", "GET /api/iam/settings"}},
-	{Name: "servers.create", Label: "Create servers", Description: "Add servers, enrollment keys and clusters.",
-		match: []string{"POST /api/environments", "POST /api/agent-keys", "POST /api/kubeconfig*"}},
+	{Name: "servers.create", Label: "Create servers", Description: "Add servers, enrollment keys, clusters and Docker Swarms.",
+		match: []string{"POST /api/environments", "POST /api/swarms", "POST /api/agent-keys", "POST /api/kubeconfig*"}},
 	{Name: "builds.create", Label: "Create builds", Description: "Add image builds.",
 		match: []string{"POST /api/builds"}},
 	{Name: "restore.destructive", Label: "Destructive restores", Separated: true, Description: "Run reviewed restores that overwrite data, and restore from repositories.",

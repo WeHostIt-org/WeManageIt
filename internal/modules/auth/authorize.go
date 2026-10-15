@@ -339,6 +339,18 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 		return target, true
 	case t[1] == "registries" && t[2] == "{id}":
 		return resourceTarget{Kind: "registry", ID: p[2], Level: level("test")}, true
+	case t[1] == "swarms" && t[2] == "{id}":
+		target := resourceTarget{Kind: "swarm", ID: p[2], Level: level("services/{service}/scale", "services/{service}/restart", "services/{service}/rollback")}
+		rest := strings.Join(t[3:], "/")
+		switch {
+		case get && strings.HasSuffix(rest, "/logs"):
+			target.Specific = "logs"
+		case get && (rest == "nodes/{node}" || strings.HasSuffix(rest, "/inspect")):
+			target.Specific = "inspect"
+		case get && rest == "join":
+			target.Level = "write"
+		}
+		return target, true
 	case t[1] == "backup-policies" && t[2] == "{id}":
 		return resourceTarget{Kind: "backup-policy", ID: p[2], Level: level("run", "retention-preview", "healthcheck/test")}, true
 	case len(t) >= 4 && t[1] == "git" && t[2] == "repositories" && t[3] == "{id}":
@@ -433,6 +445,7 @@ var listRoutes = map[string]listRoute{
 	"GET /api/procedures":       {"procedure", "id"},
 	"GET /api/registries":       {"registry", "id"},
 	"GET /api/backup-policies":  {"backup-policy", "id"},
+	"GET /api/swarms":           {"swarm", "id"},
 	"GET /api/git/repositories": {"repository", "id"},
 	"GET /api/terminals":        {"server", "environmentId"},
 	"GET /api/actions":          {"action", "id"},

@@ -1029,6 +1029,22 @@ Not covered here: real cloud storage (AWS S3, B2, R2, Google Drive, OneDrive, Az
 
 Not covered here: real Pangolin installations (Community, Enterprise and Cloud), real Newt connectors and tunnels, and Pangolin's own event streaming. These are tracked by PANGOLIN-LIVE.
 
+## Plugin core access and agent relays — 2026-10-14
+
+Branch `claude/plugin-core-access`.
+
+- **Go:** gofmt; the OpenAPI document and clients regenerated. `internal/pluginkit`, `internal/modules/plugins`, `internal/modules/api`, `internal/modules/auth` and `internal/agent` pass, against PostgreSQL and Deno 2.9.
+- **`internal/pluginkit`** (`TestAPI2`): API 2 manifests with permissions, agent fields and `via` egress; route resolution, including a direct route when the agent field is empty; and refusals: duplicate or malformed operation names, `via` naming a non-agent or unknown field, agent fields outside the connection, and API 2 features in an API 1 manifest.
+- **`internal/modules/plugins`** (`TestCoreAccess`, `TestPathMatches`):
+  - reserved (plugin management) and unknown operations are flagged in the review and refused at install;
+  - an agent field accepts only an agent-managed server;
+  - a call's token allows its declared operations and the relay only, and stops working once revoked; a plugin that acts in WeManageIt does not run without an administrator;
+  - end to end in Deno: `ctx.wmi.listEnvironments` reaches a stand-in Core through `VerifyToken` as the administrator; `fetch` to the relayed host goes through the relay to the agent with its method, header and body; undeclared operations are absent; no token remains after the call.
+- **`internal/agent`** (`TestOutboundAgentEngineAndIdentityPersistence`, through a real Core module and enrolled agent): a relay is refused until the agent has `-plugin-relay`, then returns the status, headers and body from a local service, does not follow redirects, and refuses non-HTTP addresses.
+- **Browser** (`plugins.mjs`): the fixture plugin is now API 2. The review lists its operation and "Acts as you", and its connection test shows a count it read from WeManageIt through `ctx.wmi`.
+
+Not covered here: a relay through a real Linux agent on another host, and a handler calling a write operation on the Linux Core image. These are tracked by PLUGIN-LIVE.
+
 ## Plugins and the Marketplace — 2026-10-13
 
 Branch `claude/marketplace-plugin-architecture-d33a15`.

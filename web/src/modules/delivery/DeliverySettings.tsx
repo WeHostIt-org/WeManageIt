@@ -478,27 +478,29 @@ export default function DeliverySettings({
             {fork.changes.length === 0 ? (
               <p className="muted">Neither has changed since.</p>
             ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>ITEM</th>
-                    <th>HERE</th>
-                    <th>IN {fork.parentName.toUpperCase()}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {fork.changes.map((c) => (
-                    <tr key={c.kind + c.name}>
-                      <td>
-                        {kindLabels[c.kind]} <strong>{c.name}</strong>{" "}
-                        {c.conflict && <Badge tone="bad">conflict</Badge>}
-                      </td>
-                      <td>{c.fork || "—"}</td>
-                      <td>{c.parent || "—"}</td>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ITEM</th>
+                      <th>HERE</th>
+                      <th>IN {fork.parentName.toUpperCase()}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {fork.changes.map((c) => (
+                      <tr key={c.kind + c.name}>
+                        <td>
+                          {kindLabels[c.kind]} <strong>{c.name}</strong>{" "}
+                          {c.conflict && <Badge tone="bad">conflict</Badge>}
+                        </td>
+                        <td>{c.fork || "—"}</td>
+                        <td>{c.parent || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
             <button
               disabled={busy}
@@ -563,65 +565,67 @@ export default function DeliverySettings({
           in it with a comment such as <code>// wmi:test flow/nightly</code>, or
           here.
         </p>
-        <table>
-          <thead>
-            <tr>
-              <th>TESTED ITEM</th>
-              <th>TEST ACTION</th>
-              <th>LATEST RESULT</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {tests.map((t) => {
-              const r = runs.find(
-                (x) =>
-                  x.kind === t.kind &&
-                  x.name === t.name &&
-                  x.action === t.action,
-              );
-              return (
-                <tr key={t.kind + t.name + t.actionId}>
-                  <td>
-                    {kindLabels[t.kind]} <strong>{t.name}</strong>
-                  </td>
-                  <td>{t.action}</td>
-                  <td>
-                    {r ? (
-                      <Badge
-                        tone={
-                          r.state === "succeeded"
-                            ? "good"
-                            : r.state === "failed"
-                              ? "bad"
-                              : "warn"
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>TESTED ITEM</th>
+                <th>TEST ACTION</th>
+                <th>LATEST RESULT</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {tests.map((t) => {
+                const r = runs.find(
+                  (x) =>
+                    x.kind === t.kind &&
+                    x.name === t.name &&
+                    x.action === t.action,
+                );
+                return (
+                  <tr key={t.kind + t.name + t.actionId}>
+                    <td>
+                      {kindLabels[t.kind]} <strong>{t.name}</strong>
+                    </td>
+                    <td>{t.action}</td>
+                    <td>
+                      {r ? (
+                        <Badge
+                          tone={
+                            r.state === "succeeded"
+                              ? "good"
+                              : r.state === "failed"
+                                ? "bad"
+                                : "warn"
+                          }
+                        >
+                          {r.state} · v{r.number}
+                        </Badge>
+                      ) : (
+                        <span className="muted">Not run yet</span>
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        onClick={() =>
+                          act(
+                            async () => (
+                              await api("/ci-tests", "DELETE", t),
+                              await load()
+                            ),
+                          )
                         }
                       >
-                        {r.state} · v{r.number}
-                      </Badge>
-                    ) : (
-                      <span className="muted">Not run yet</span>
-                    )}
-                  </td>
-                  <td>
-                    <button
-                      onClick={() =>
-                        act(
-                          async () => (
-                            await api("/ci-tests", "DELETE", t),
-                            await load()
-                          ),
-                        )
-                      }
-                    >
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
         <form
           className="inline-form"
           aria-label="Add a test"

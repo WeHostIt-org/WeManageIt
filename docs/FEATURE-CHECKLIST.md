@@ -11,16 +11,16 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 302 | 22 |
+| Infrastructure | 324 | 0 |
 | Automation | 219 | 114 |
-| Git, GitOps and integrations | 105 | 0 |
+| Git, GitOps and integrations | 107 | 0 |
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Platform | 5 | 17 |
-| **Total** | **824** | **158** |
+| **Total** | **848** | **136** |
 
-Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 64 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -198,6 +198,33 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0397 — Attach volumes to workloads.
 - [x] WMI-0398 — Restrict volume management for non-admin users.
 - [x] WMI-0399 — Browse applicable host storage when Host Management is enabled.
+
+#### Docker Swarm
+
+[Docker Swarm](SWARM.md) · Live check: `SWARM-LIVE`
+
+- [x] WMI-0063 — Connect multiple Docker Swarms.
+- [x] WMI-0064 — Configure one or more manager nodes used to manage each Swarm.
+- [x] WMI-0065 — View Swarm health.
+- [x] WMI-0066 — View/manage Swarm nodes.
+- [x] WMI-0067 — List Swarm services and inspect service configuration; create/update/remove is WMI-0421.
+- [x] WMI-0069 — View task counts and desired/running/completed state across Swarm services.
+- [x] WMI-0071 — View/search service logs.
+- [x] WMI-0073 — Deploy container deployments as Swarm services.
+- [x] WMI-0074 — Deploy Compose-based stacks through `docker stack deploy`.
+- [x] WMI-0075 — View services/tasks belonging to a Swarm stack.
+- [x] WMI-0076 — Manage Swarm configs.
+- [x] WMI-0077 — Manage Swarm secrets.
+- [x] WMI-0078 — Create configs and secrets with labels.
+- [x] WMI-0079 — Use optional template drivers.
+- [x] WMI-0080 — Rotate immutable Swarm configs/secrets automatically while updating dependent services.
+- [x] WMI-0081 — Attach Swarm configs/secrets to services.
+- [x] WMI-0082 — Alert when Swarm health becomes unhealthy/down.
+- [x] WMI-0421 — Create, update and remove Swarm services.
+- [x] WMI-0422 — Scale Swarm service replica counts.
+- [x] WMI-0425 — Manage Swarm overlay networks.
+- [x] WMI-0426 — Manage Swarm volumes.
+- [x] WMI-0430 — Manage Swarm service placement and resource configuration.
 
 #### Registries
 
@@ -963,13 +990,15 @@ Also: 63 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1204 — Plugin manifest (plugin API 1), checked strictly: connection fields and test, declared egress hosts, read and write handlers, and an Integrations page of tabs made of tables (columns, formats, status tones, search, filters, toolbar and row actions with bound, fixed and asked inputs, conditions and confirmations), facts and forms.
 - [x] WMI-1205 — Run plugin handlers in Deno with network access only to declared hosts, read access only to the plugin's own files, no environment, subprocesses or remote imports, time and output limits; keep each plugin's connection encrypted and never return secrets; record changes in Activity.
 - [x] WMI-1206 — Draw installed plugins' pages under Integrations from their manifests: navigation entries, linkable tabs, a setup panel with a connection test that stays open on failure, tables, facts, action menus and dialogs, and forms with copyable and downloadable output.
-- [x] WMI-1207 — Install, update and uninstall plugins as reviewed executions: the official catalog (published by the public wemanageit-plugins repository), ed25519-signed catalogs (community or private, optionally behind a token) with SHA-256-checked bundles, uploaded bundles; refuse an install whose manifest differs from the one reviewed; keep connections across updates and show what an update adds; reserve official IDs.
+- [x] WMI-1207 — Install, update and uninstall plugins as reviewed executions: the official catalog (published by the public wemanageit-plugins repository), ed25519-signed catalogs (community or private, optionally behind a token) with SHA-256-checked bundles, uploaded bundles; refuse an install whose manifest differs from the one reviewed; keep connections across updates and show what an update adds; reserve official IDs; read the official catalog's v2 channel, which keeps frozen earlier versions and offers the newest version this WeManageIt can run, while a stable channel serves plugin API 1 versions to earlier WeManageIt.
 - [x] WMI-1208 — `wmi plugin init|check|pack|keygen|index|list|install|uninstall` to write, validate, bundle and sign plugins and catalogs, and to review and install them.
-- [x] WMI-1209 — Official Mailcow plugin (in wemanageit-plugins): domains, DKIM keys, mailboxes, aliases, quarantine, mail queue, logs, Fail2ban and IMAP sync jobs, with CSV import and export and domain-wide quotas.
-- [x] WMI-1210 — Official Cloudflare plugin (in wemanageit-plugins): zones, DNS records and cache purges.
-- [x] WMI-1211 — Mailcow plugin (in wemanageit-plugins) mailbox links: show a mailbox's folders inside a master mailbox through IMAP ACLs and subscriptions (signed in through mailcow's Dovecot master user), with read-and-change or read-only access and optional send-as by merging the master's sender ACL; keep the link in mailcow's custom attributes; check, change, reconcile and unlink.
-- [x] WMI-1212 — Mailcow plugin (in wemanageit-plugins) routing and access: relayhosts and each domain's relayhost, transport, TLS policy, BCC and recipient maps, alias domains, a domain's allowed and blocked senders, and who a mailbox may send as (keeping linked addresses).
-- [x] WMI-1213 — Mailcow plugin (in wemanageit-plugins) tools: a DNS check (MX, SPF against the relayhost, mailcow's DKIM key, DMARC, autodiscover/autoconfig wildcards, SRV, reverse DNS) over DNS-over-HTTPS, and an audited API console for any mailcow API call.
+- [x] WMI-1209 — Official Mailcow plugin (in wemanageit-plugins): domains, DKIM keys, mailboxes, aliases, quarantine, mail queue, logs, Fail2ban and IMAP sync jobs, with CSV import and export and domain-wide quotas; from 1.2.0 (plugin API 2), optionally reached through a server's agent.
+- [x] WMI-1210 — Official Cloudflare plugin (in wemanageit-plugins): zones, DNS records and cache purges; from 1.1.0 (plugin API 2), optionally reached through a server's agent.
+- [x] WMI-1211 — Mailcow plugin (in wemanageit-plugins) mailbox links: show a mailbox's folders inside a master mailbox through IMAP ACLs and subscriptions (signed in through mailcow's Dovecot master user), with read-and-change or read-only access and optional send-as by merging the master's sender ACL; keep the link in mailcow's custom attributes; check, change, reconcile and unlink; from 1.1.0, and only when Core reaches mailcow directly (not through a server's agent).
+- [x] WMI-1212 — Mailcow plugin (in wemanageit-plugins) routing and access: relayhosts and each domain's relayhost, transport, TLS policy, BCC and recipient maps, alias domains, a domain's allowed and blocked senders, and who a mailbox may send as (keeping linked addresses); from 1.1.0.
+- [x] WMI-1213 — Mailcow plugin (in wemanageit-plugins) tools: a DNS check (MX, SPF against the relayhost, mailcow's DKIM key, DMARC, autodiscover/autoconfig wildcards, SRV, reverse DNS) over DNS-over-HTTPS, and an audited API console for any mailcow API call; from 1.1.0.
+- [x] WMI-1214 — Plugin API 2: plugins call the WeManageIt API operations their manifest declares (`ctx.wmi`), through a token issued per handler call that acts as the calling administrator, allows only those operations and ends with the call; the review lists the operations as wider access and refuses ones this WeManageIt does not offer plugins, including managing plugins.
+- [x] WMI-1215 — Plugins reach services only a server can reach: an agent connection field and `host via {field}` egress relay handlers' requests through that server's agent (the `http` agent task, opt-in with `-plugin-relay`), without following redirects and with size limits.
 
 ### Backup & recovery
 
@@ -1255,33 +1284,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 ## Remaining
 
-### Infrastructure
-
-#### Docker Swarm
-
-- [ ] WMI-0063 — Connect multiple Docker Swarms.
-- [ ] WMI-0064 — Configure one or more manager nodes used to manage each Swarm.
-- [ ] WMI-0065 — View Swarm health.
-- [ ] WMI-0066 — View/manage Swarm nodes.
-- [ ] WMI-0067 — List Swarm services and inspect service configuration; create/update/remove is WMI-0421.
-- [ ] WMI-0069 — View task counts and desired/running/completed state across Swarm services.
-- [ ] WMI-0071 — View/search service logs.
-- [ ] WMI-0073 — Deploy container deployments as Swarm services.
-- [ ] WMI-0074 — Deploy Compose-based stacks through `docker stack deploy`.
-- [ ] WMI-0075 — View services/tasks belonging to a Swarm stack.
-- [ ] WMI-0076 — Manage Swarm configs.
-- [ ] WMI-0077 — Manage Swarm secrets.
-- [ ] WMI-0078 — Create configs and secrets with labels.
-- [ ] WMI-0079 — Use optional template drivers.
-- [ ] WMI-0080 — Rotate immutable Swarm configs/secrets automatically while updating dependent services.
-- [ ] WMI-0081 — Attach Swarm configs/secrets to services.
-- [ ] WMI-0082 — Alert when Swarm health becomes unhealthy/down.
-- [ ] WMI-0421 — Create, update and remove Swarm services.
-- [ ] WMI-0422 — Scale Swarm service replica counts.
-- [ ] WMI-0425 — Manage Swarm overlay networks.
-- [ ] WMI-0426 — Manage Swarm volumes.
-- [ ] WMI-0430 — Manage Swarm service placement and resource configuration.
-
 ### Automation
 
 #### Triggers
@@ -1556,7 +1558,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
 - [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
 - [ ] PBS-LIVE — Against real Proxmox Backup Server 3.x and 4.x installations with a scoped API token: datastores, namespaces, large snapshot lists, verify, prune and sync job states, tokens without some privileges, fingerprint changes after certificate renewal, and garbage collection while it runs.
-- [ ] PLUGIN-LIVE — Run the official Mailcow plugin against a real mailcow-dockerized installation (read-write key limited by allowed IPs, large domains, DKIM generation, quarantine release, queue actions, sync jobs) and the Cloudflare plugin against a real account with a scoped token; publish the official catalog from wemanageit-plugins CI to its public GitLab package registry and read it on the Linux Core image; install from an uploaded bundle; update a plugin across WeManageIt upgrades. Link mailboxes on a real mailcow with a Dovecot master user (reached over a private network): check SOGo, Thunderbird and a phone client show and send as them, reconcile after creating folders and after changing rights in SOGo, unlink, and compare the DNS check with real Cloudflare zones.
+- [ ] PLUGIN-LIVE — Run the official Mailcow plugin against a real mailcow-dockerized installation (read-write key limited by allowed IPs, large domains, DKIM generation, quarantine release, queue actions, sync jobs) and the Cloudflare plugin against a real account with a scoped token; publish the official catalog from wemanageit-plugins CI to its public GitLab package registry and read it on the Linux Core image; install from an uploaded bundle; update a plugin across WeManageIt upgrades; relay a plugin's requests through a Linux agent started with -plugin-relay to a service bound to its private network, and call a declared operation from a handler on the Linux Core image. Link mailboxes on a real mailcow with a Dovecot master user: check SOGo, Thunderbird and a phone client show and send as them, reconcile after creating folders and after changing rights in SOGo, unlink, and compare the DNS check with real Cloudflare zones.
 - [ ] PODMAN-LIVE — Run containers, Compose stacks, builds, statistics, terminals, moves and backups on real rootful and rootless Podman 4 and 5 hosts, directly and through agents.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
 - [ ] PROJECTS-LIVE — Deploy Git repositories with their files on real agent servers (systemd and container installs) and Core's local engine, with relative bind mounts, env_file, includes and build contexts, through repeated deployments and Resource Syncs.
@@ -1568,6 +1570,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake, and the input wrappers and results of every runtime inside its default image (including Bun, Nushell and browser automation), on local and agent-managed servers.
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
 - [ ] SV-LIVE — Verify shared-value rotation/removal, Docker runtime environments, Compose build arguments and BuildKit secret mounts on a real Linux host and upgraded agent.
+- [ ] SWARM-LIVE — Against real Docker Swarms (three managers and several workers, Docker 24–27) through local-socket, TLS and agent-managed manager servers: failover while a manager is down, quorum loss, draining and promoting nodes, services with placement, resources, rolling updates and rollback, `docker stack deploy` with private registries, config and secret rotation on running services, overlay networks across nodes and CSI cluster volumes.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
 - [ ] TLS-LIVE — Serve Core over HTTPS in the Docker image and on a Linux host with a generated certificate trusted on real browsers and phones, uploaded public-CA certificates, certbot-renewed files, the HTTP redirect and HSTS; and check environment restrictions against real Docker engines and agents with Compose files using overrides, env files and interpolation.
 - [ ] TPL-LIVE — Deploy built-in, custom and imported community templates to real Docker hosts and agent-managed servers and to real clusters (k3s, EKS, GKE, AKS) with server-side apply; import the public community template lists; run self-service deployments with approval and limits; and remove them.

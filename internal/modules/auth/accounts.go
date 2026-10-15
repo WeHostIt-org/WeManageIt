@@ -124,9 +124,10 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
 	runToken := bearer && strings.HasPrefix(token, "wmia_") && m.RunTokens != nil
+	pluginToken := bearer && strings.HasPrefix(token, "wmip_") && m.PluginTokens != nil
 	// A JWT from a trusted issuer acts as its service account.
 	jwtToken := bearer && strings.Count(token, ".") == 2 && !strings.HasPrefix(token, "wmi")
-	if !runToken && !jwtToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
+	if !runToken && !pluginToken && !jwtToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
 		platform.Error(w, 401, "Invalid API key")
 		return
 	}
@@ -143,6 +144,15 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 		u, ok := m.RunTokens(r.Context(), token)
 		if !ok {
 			platform.Error(w, 401, "Action credentials expired with their run")
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
+		return
+	}
+	if pluginToken {
+		u, status, message := m.PluginTokens(r, token)
+		if status != 0 {
+			platform.Error(w, status, message)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))

@@ -56,12 +56,14 @@ const (
 	// administrators and the person it concerns (Details["userId"]) see
 	// it in the app.
 	Identity = "identity"
-	Test     = "test"
+	// SwarmHealth is a Docker Swarm degraded (warning) or down
+	// (critical), open until it is healthy again.
+	SwarmHealth = "swarm_health"
+	Test        = "test"
 )
 
-// Types lists the alert types rules can select. Swarm alerts arrive with
-// Swarm support.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, PangolinHealth, Identity}
+// Types lists the alert types rules can select.
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, PangolinHealth, Identity, SwarmHealth}
 
 // Kinds lists the destinations an Alerter can deliver to.
 var Kinds = []string{"slack", "discord", "telegram", "ntfy", "gotify", "apprise", "email", "webhook"}

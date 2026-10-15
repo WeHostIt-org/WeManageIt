@@ -263,6 +263,59 @@ func (s Security) CheckCompose(env string, files []string, values map[string]str
 	return s.refuse(env, found)
 }
 
+// CheckService checks a Docker Swarm service spec, as sent to create or
+// update a service through a manager. Swarm has no privileged mode or
+// devices; the host network and unconfined profiles count as host
+// namespaces and security options.
+func (s Security) CheckService(env string, spec any) error {
+	if !s.Any() {
+		return nil
+	}
+	var c struct {
+		TaskTemplate struct {
+			ContainerSpec struct {
+				Mounts        []struct{ Type string }
+				CapabilityAdd []string
+				Sysctls       map[string]string
+				Privileges    *struct {
+					Seccomp  *struct{ Mode string }
+					AppArmor *struct{ Mode string }
+				}
+			}
+			Networks []struct{ Target string }
+		}
+		Networks []struct{ Target string }
+	}
+	b, err := json.Marshal(spec)
+	if err != nil || json.Unmarshal(b, &c) != nil {
+		return errors.New("Unreadable service configuration")
+	}
+	cs, found := c.TaskTemplate.ContainerSpec, map[string]bool{}
+	if s.DenyBindMounts {
+		for _, m := range cs.Mounts {
+			if m.Type == "bind" {
+				found[whatBind] = true
+			}
+		}
+	}
+	if s.DenyHostNamespaces {
+		for _, n := range append(c.TaskTemplate.Networks, c.Networks...) {
+			if n.Target == "host" {
+				found[whatNamespaces] = true
+			}
+		}
+	}
+	if s.DenyCapabilities {
+		if len(cs.CapabilityAdd)+len(cs.Sysctls) > 0 {
+			found[whatCaps] = true
+		}
+		if p := cs.Privileges; p != nil && ((p.Seccomp != nil && p.Seccomp.Mode == "unconfined") || (p.AppArmor != nil && p.AppArmor.Mode == "disabled")) {
+			found[whatCaps] = true
+		}
+	}
+	return s.refuse(env, found)
+}
+
 // hostPath reports whether a short-syntax volume source is a host path
 // rather than a named volume.
 func hostPath(src string) bool {

@@ -33,7 +33,10 @@ type Engine struct {
 // Podman reports whether the engine is Podman's Docker-compatible API.
 func (e *Engine) Podman() bool { return e.Product == "Podman" }
 
-var execPath = regexp.MustCompile(`^/containers/[^/]+/exec$`)
+var (
+	execPath      = regexp.MustCompile(`^/containers/[^/]+/exec$`)
+	serviceUpdate = regexp.MustCompile(`^/services/[^/]+/update$`)
+)
 
 // restricted refuses requests that the environment's restrictions forbid.
 func (e *Engine) restricted(method, path string, body any) error {
@@ -45,6 +48,8 @@ func (e *Engine) restricted(method, path string, body any) error {
 		return e.Security.CheckContainer(e.Name, body)
 	case execPath.MatchString(op):
 		return e.Security.CheckTerminal(e.Name)
+	case op == "/services/create" || serviceUpdate.MatchString(op):
+		return e.Security.CheckService(e.Name, body)
 	}
 	return nil
 }
@@ -122,6 +127,11 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 }
 func (e *Engine) Close() { e.HTTP.CloseIdleConnections() }
 func (e *Engine) Call(ctx context.Context, method, path string, body any) ([]byte, error) {
+	return e.CallWith(ctx, method, path, body, nil)
+}
+
+// CallWith is Call with extra request headers, such as X-Registry-Auth.
+func (e *Engine) CallWith(ctx context.Context, method, path string, body any, header http.Header) ([]byte, error) {
 	if err := e.restricted(method, path, body); err != nil {
 		return nil, err
 	}
@@ -139,6 +149,9 @@ func (e *Engine) Call(ctx context.Context, method, path string, body any) ([]byt
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range header {
+		req.Header[k] = v
 	}
 	res, err := e.HTTP.Do(req)
 	if err != nil {

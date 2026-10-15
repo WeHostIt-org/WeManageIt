@@ -99,7 +99,9 @@ func TestKubernetesGitOps(t *testing.T) {
 	delete(tree, "jobs.yml")
 	mu.Unlock()
 	f.app.Audit.DB.Exec(f.ctx, `UPDATE kube_git_syncs SET last_check=now()-interval '1 hour'`)
+	// The server's own loop shares the advisory lock, so this one retries.
 	f.app.Kubernetes.CheckEvery = time.Second
+	f.app.Kubernetes.Interval = 200 * time.Millisecond
 	f.app.Kubernetes.Start(f.ctx)
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) && k.Get("v1", "ConfigMap", "shop", "jobs") != nil {

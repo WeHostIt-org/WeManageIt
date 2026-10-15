@@ -365,6 +365,9 @@ export default function Auth({
         </footer>
       </section>
       <section className="auth-form">
+        <div className="auth-mobile-brand">
+          <Brand />
+        </div>
         <span className="step">
           {setup ? "01 / MAKE IT YOURS" : "WELCOME BACK"}
         </span>

@@ -128,6 +128,12 @@ Git repositories set to deploy with their repository's files need the agent's `-
 
 Image builds are off unless the agent runs with `-builds`, because their pre-build commands run on the server. Add it to ExecStart in a drop-in (or set `wemanageit_agent_builds: true` with the Ansible role). Builds use the server's docker CLI with Buildx. See [BUILDS.md](BUILDS.md).
 
+## Plugin relays
+
+A plugin can reach a service only one of your servers can reach, such as an API on its private network, through that server's agent (see [PLUGINS.md](PLUGINS.md#reaching-services-through-an-agent)). Relays are off unless the agent runs with `-plugin-relay`. Add it to ExecStart in a drop-in, or set `wemanageit_agent_plugin_relay: true` with the Ansible role.
+
+With relays on, the agent makes the HTTP and HTTPS requests Core sends from installed plugins, using the server's network and its trusted certificates. Core sends only requests to the hosts a plugin declares and an administrator routed through this server. Each request body is at most 2 MiB, each response at most 8 MiB, and redirects are not followed.
+
 ## Vulnerabilities
 
 With `-host-root`, Core also reads the server's package databases (dpkg, apk and rpm, and the OS release files) for its vulnerability inventory; nothing else is read. Image scans need no agent option. See [VULNERABILITIES.md](VULNERABILITIES.md).

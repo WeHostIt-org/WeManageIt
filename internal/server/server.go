@@ -56,6 +56,7 @@ import (
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/triggers"
@@ -98,9 +99,11 @@ type App struct {
 	Vulns      *vulnerabilities.Module
 	Hosts      *hosts.Module
 	Kubernetes *kubernetes.Module
-	Versions   *versions.Module
-	Proxmox    *proxmox.Module
-	Pangolin   *pangolin.Module
+	// Swarm manages Docker Swarms through their manager servers.
+	Swarm    *swarm.Module
+	Versions *versions.Module
+	Proxmox  *proxmox.Module
+	Pangolin *pangolin.Module
 	// Plugins installs and runs Marketplace plugins.
 	Plugins    *plugins.Module
 	Workspaces *workspaces.Module
@@ -405,6 +408,20 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	alertModule.Register(private)
+	swarmModule, err := swarm.New(migrationCtx, db, vault, env, queue)
+	if err != nil {
+		return nil, err
+	}
+	swarmModule.RegistryConfig = registryModule.DockerConfig
+	swarmModule.RegistryAuth = registryModule.EngineAuth
+	swarmModule.ContainerDefinition = containerModule.Definition
+	swarmModule.Alert = func(ctx context.Context, key, swarmID, name, level, title, message string, raise bool) error {
+		if !raise {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.SwarmHealth, Level: level, Title: title, Message: message, ResourceKind: "swarm", ResourceID: swarmID, ResourceName: name})
+	}
+	swarmModule.Register(private)
 	a.Notify = func(ctx context.Context, key, level, title, message string, details map[string]string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.Identity, Level: level, Title: title, Message: message, Details: details})
 	}
@@ -850,7 +867,19 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	pluginModule.Deno = func() string { return actionModule.Deno }
 	pluginModule.DenoDir = actionModule.DenoDir
+	// Handlers call the operations their plugin declares, through the same
+	// address as Actions, and relay through agents to hosts they declare.
+	pluginModule.APIBase = func() string { return actionModule.APIBase }
+	pluginModule.Operations = sync.OnceValue(func() []plugins.Operation {
+		var out []plugins.Operation
+		for _, op := range apimodule.Operations() {
+			out = append(out, plugins.Operation{Name: op.Name, Method: op.Method, Path: op.Path, Title: op.Title, Access: op.Access})
+		}
+		return out
+	})
+	pluginModule.Agents = agentModule
 	pluginModule.Register(private)
+	a.PluginTokens = pluginModule.VerifyToken
 	scheduleModule.PrepareFlow = func(ctx context.Context, id string, args map[string]any, loose bool) (schedules.Starter, int, error) {
 		start, v, err := flowModule.PrepareScheduled(ctx, id, args, loose)
 		return start, v, err
@@ -1060,7 +1089,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: auditModule.Outer(Security(public)), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	return &App{Handler: auditModule.Outer(Security(public)), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Pangolin: pangolinModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

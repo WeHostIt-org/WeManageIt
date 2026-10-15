@@ -2542,7 +2542,7 @@
   {
     "Name": "readThroughKubernetesAPIProxy",
     "Method": "GET",
-    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path}",
     "Title": "Read through the Kubernetes API proxy",
     "Note": "The Kubernetes API for kubectl and other clients, as you: path is the API path (api/v1/…, apis/…, version). Authenticate with a WeManageIt API key as a bearer token (the request protection header is not needed then). Needs a role in the cluster, role bindings kept in the cluster (409 otherwise) and a direct connection. Requests impersonate you (user wemanageit:\u003cusername\u003e, groups for your roles); your own Authorization and Impersonate-* headers are dropped. Creates, replacements and server-side apply pass the cluster's WeManageIt rules and governance policies (403); exec, attach and port forwarding follow the terminal settings. Writes are audited as kubernetes.proxy. Responses, including watches and upgrades, are the cluster's.",
     "Access": "user",
@@ -2550,14 +2550,14 @@
     "Output": "KubernetesAPIObject",
     "Params": [
       "id",
-      "path..."
+      "path"
     ],
     "Status": 200
   },
   {
     "Name": "postThroughKubernetesAPIProxy",
     "Method": "POST",
-    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path}",
     "Title": "Post through the Kubernetes API proxy",
     "Note": "See GET; the same checks apply.",
     "Access": "user",
@@ -2565,14 +2565,14 @@
     "Output": "KubernetesAPIObject",
     "Params": [
       "id",
-      "path..."
+      "path"
     ],
     "Status": 200
   },
   {
     "Name": "putThroughKubernetesAPIProxy",
     "Method": "PUT",
-    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path}",
     "Title": "Put through the Kubernetes API proxy",
     "Note": "See GET; the same checks apply.",
     "Access": "user",
@@ -2580,14 +2580,14 @@
     "Output": "KubernetesAPIObject",
     "Params": [
       "id",
-      "path..."
+      "path"
     ],
     "Status": 200
   },
   {
     "Name": "patchThroughKubernetesAPIProxy",
     "Method": "PATCH",
-    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path}",
     "Title": "Patch through the Kubernetes API proxy",
     "Note": "See GET; the same checks apply.",
     "Access": "user",
@@ -2595,14 +2595,14 @@
     "Output": "KubernetesAPIObject",
     "Params": [
       "id",
-      "path..."
+      "path"
     ],
     "Status": 200
   },
   {
     "Name": "deleteThroughKubernetesAPIProxy",
     "Method": "DELETE",
-    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path}",
     "Title": "Delete through the Kubernetes API proxy",
     "Note": "See GET; the same checks apply.",
     "Access": "user",
@@ -2610,7 +2610,7 @@
     "Output": "KubernetesAPIObject",
     "Params": [
       "id",
-      "path..."
+      "path"
     ],
     "Status": 200
   },
@@ -2920,6 +2920,685 @@
     "Status": 200
   },
   {
+    "Name": "listDockerSwarms",
+    "Method": "GET",
+    "Path": "/api/swarms",
+    "Title": "List Docker Swarms",
+    "Note": "Connected Swarms with their manager servers in the order Core tries them, and the health recorded by the last check (healthy, degraded, down or unknown) with its summary and time.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Swarm[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "connectDockerSwarm",
+    "Method": "POST",
+    "Path": "/api/swarms",
+    "Title": "Connect a Docker Swarm",
+    "Note": "managers are 1–7 Docker servers on the Swarm's manager nodes, tried in order. Every reachable one must be an active manager of the same Swarm, and at least one must answer so the Swarm can be identified; unreachable ones are accepted and listed in warnings. Each Swarm is connected once.",
+    "Access": "admin",
+    "Input": "SwarmInput",
+    "Output": "SwarmSaved",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDockerSwarm",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}",
+    "Title": "Read a Docker Swarm",
+    "Note": "The Swarm with its managers and recorded health.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Swarm",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDockerSwarm",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}",
+    "Title": "Change a Docker Swarm",
+    "Note": "Renames the Swarm or changes its managers; the current version is required. 409 when the managers now belong to a different Swarm.",
+    "Access": "admin",
+    "Input": "SwarmInput",
+    "Output": "SwarmSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectDockerSwarm",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}",
+    "Title": "Disconnect a Docker Swarm",
+    "Note": "Forgets the Swarm and resolves its alert. Nothing changes on the Swarm itself; the manager servers stay.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkSwarmSHealth",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/health",
+    "Title": "Check a Swarm's health",
+    "Note": "Reads the Swarm now: each manager server's reachability, node readiness and availability, manager quorum, services below their desired task count and paused updates. down when no manager answers or quorum is lost, degraded with any problem, otherwise healthy. The result is recorded, and a swarm_health alert is raised (warning when degraded, critical when down) or resolved.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmHealth",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSwarmJoinCommands",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/join",
+    "Title": "Read the Swarm join commands",
+    "Note": "docker swarm join commands for a new worker and a new manager, with the join tokens and a manager address. The tokens are secrets; every read is audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SwarmJoin",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSwarmNodes",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/nodes",
+    "Title": "List Swarm nodes",
+    "Note": "Managers first, then workers by hostname: role, availability, state with its message, address, leader and manager reachability, engine version, platform, CPUs, memory and labels. via marks the node Core is connected through.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmNode[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "inspectSwarmNode",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/nodes/{node}",
+    "Title": "Inspect a Swarm node",
+    "Note": "Docker's raw node inspection, by ID or hostname.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DockerObject",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSwarmNode",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}/nodes/{node}",
+    "Title": "Change a Swarm node",
+    "Note": "availability active, pause or drain (drain moves its tasks elsewhere); role worker or manager (promote or demote); labels replace the node's labels, used by placement constraints. Empty fields keep their value. The manager Core is connected through cannot demote itself.",
+    "Access": "admin",
+    "Input": "SwarmNodeInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmNode",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/nodes/{node}",
+    "Title": "Remove a Swarm node",
+    "Note": "Removes a node that has left the Swarm. A node that is still up needs force=1; managers must be demoted first.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "node"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSwarmServices",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/services",
+    "Title": "List Swarm services",
+    "Note": "Every service with its image, mode (replicated, global, replicated-job, global-job) and replicas, Docker's running, desired and completed task counts, published ports, labels, the stack it belongs to, update state, and whether it can be rolled back. stack=\u003cname\u003e keeps one stack's services.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmService[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createSwarmService",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/services",
+    "Title": "Create a Swarm service",
+    "Note": "name, image and mode with replicas; command, args, env, workdir, user, service and container labels; ports (target, published, protocol tcp/udp/sctp, mode ingress or host); networks with aliases; mounts (volume, bind, tmpfs or cluster); configs and secrets by name as files (target, uid, gid, octal mode); placement (constraints such as node.role==worker, spread preferences, maxReplicas per node); resources (cpuLimit and cpuReservation in CPUs, memoryLimit and memoryReservation in bytes, pidsLimit); restart, update and rollback policies (durations such as 10s). Registry credentials for the manager server apply to the image. Security restrictions of every manager server apply: bind mounts, the host network, added capabilities, sysctls and unconfined profiles can be refused (403).",
+    "Access": "admin",
+    "Input": "SwarmServiceInput",
+    "Output": "SwarmServiceSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readSwarmService",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/services/{service}",
+    "Title": "Read a Swarm service",
+    "Note": "The service row, its definition as the form reads it (input; environment values masked for people who are not administrators) and its tasks, current first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmServiceDetail",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSwarmService",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}/services/{service}",
+    "Title": "Change a Swarm service",
+    "Note": "The same fields as create, with the version read. Settings the form does not cover (health checks, DNS, extra hosts and others) are kept; masked environment values keep their current value. 409 when the service changed since it was read. Docker rolls the change out with the update policy.",
+    "Access": "admin",
+    "Input": "SwarmServiceInput",
+    "Output": "SwarmServiceSaved",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmService",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/services/{service}",
+    "Title": "Remove a Swarm service",
+    "Note": "Removes the service and its tasks.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "inspectSwarmService",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/services/{service}/inspect",
+    "Title": "Inspect a Swarm service",
+    "Note": "Docker's raw service object, with its previous definition; environment values are masked for people who are not administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DockerObject",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAndSearchServiceSLogs",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/services/{service}/logs",
+    "Title": "Read and search a service's logs",
+    "Note": "docker service logs across all its tasks, each line prefixed with its task (service.slot@node). The same options as container logs: tail 1–10000 lines (default 500), since, until, timestamps, stream, and q with regex, ignoreCase and invert. Uses the logs role from Settings. 409 for services whose log driver Docker cannot read back.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Logs",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "scaleSwarmService",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/services/{service}/scale",
+    "Title": "Scale a Swarm service",
+    "Note": "Sets a replicated service's replicas (0–1000). 409 for global services and jobs.",
+    "Access": "operator",
+    "Input": "SwarmScale",
+    "Output": "SwarmServiceSaved",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restartSwarmService",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/services/{service}/restart",
+    "Title": "Restart a Swarm service",
+    "Note": "Replaces every task with the same definition, as docker service update --force does, following the update policy.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "SwarmServiceSaved",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rollBackSwarmService",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/services/{service}/rollback",
+    "Title": "Roll back a Swarm service",
+    "Note": "Returns to the definition before the last update, following the rollback policy. 409 when there is none.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "SwarmServiceSaved",
+    "Params": [
+      "id",
+      "service"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSwarmTasks",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/tasks",
+    "Title": "List Swarm tasks",
+    "Note": "Tasks of every service (or service=\u003cname or ID\u003e) with their service, slot, node, desired and current state, message, error, container and exit code, and counts of current and desired states across them. state=\u003cstate\u003e keeps one current state; state=current keeps tasks not being shut down.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmTasks",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deployContainerAsSwarmService",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/services/from-container",
+    "Title": "Deploy a container as a Swarm service",
+    "Note": "Deploys a container deployment as a service: a container's settings on a server (environmentId and container, by ID or name) or a container definition as the container editor saves it (deployment). Image, command, environment, labels, ports (through the routing mesh), mounts, restart policy, and memory, CPU and process limits, working directory, user and entrypoint from docker run options carry over; name, replicas and networks (overlay networks to join instead of the container's network) can be set. skipped lists what could not be carried over. preview=true converts without creating; 200.",
+    "Access": "admin",
+    "Input": "SwarmFromContainer",
+    "Output": "SwarmConverted",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "listSwarmStacks",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/stacks",
+    "Title": "List Swarm stacks",
+    "Note": "Stacks found by Docker's com.docker.stack.namespace label on services, networks, configs and secrets, with their service and task counts, plus stacks whose definition WeManageIt keeps (saved), with who deployed them last, when and the execution.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmStack[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deploySwarmStack",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/stacks",
+    "Title": "Deploy a Swarm stack",
+    "Note": "Saves the Compose definition (variables sealed) and runs docker stack deploy through the first reachable manager server: directly for local-socket and TLS servers, through a loopback proxy for agent-managed ones. variables are interpolated into the file (masked values keep the saved ones); prune removes services no longer in the file; resolveImage is always (default), changed or never. Registry credentials for the manager server are passed with --with-registry-auth. Security restrictions of every manager server are checked against the file (403) before queueing and again when it runs.",
+    "Access": "admin",
+    "Input": "SwarmStackInput",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readSwarmStack",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/stacks/{stack}",
+    "Title": "Read a Swarm stack",
+    "Note": "The stack's services, their tasks, networks, configs and secrets; administrators also get the saved definition with variable values masked.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmStackDetail",
+    "Params": [
+      "id",
+      "stack"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmStack",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/stacks/{stack}",
+    "Title": "Remove a Swarm stack",
+    "Note": "Removes the stack's services, then its networks, configs and secrets, as docker stack rm does, and forgets the saved definition. failed lists what Docker refused, such as a network still in use while tasks stop.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SwarmStackRemoved",
+    "Params": [
+      "id",
+      "stack"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSwarmConfigs",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/configs",
+    "Title": "List Swarm configs",
+    "Note": "Every config with its labels, template driver, stack, the name its versions share (base) and the services that use it, versions of one config together, newest first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmConfig[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createSwarmConfig",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/configs",
+    "Title": "Create a Swarm config",
+    "Note": "name, data (text, up to 500 KiB), labels and an optional template driver (templating, such as golang, which renders the file per task).",
+    "Access": "admin",
+    "Input": "SwarmConfigInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readSwarmConfig",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/configs/{object}",
+    "Title": "Read a Swarm config",
+    "Note": "The config with its content (data, when it is text; binary is set otherwise) and the services that use it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmConfig",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSwarmConfigSLabels",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}/configs/{object}",
+    "Title": "Change a Swarm config's labels",
+    "Note": "Swarm configs are immutable except their labels. The stack and rotation labels are kept. version, when given, must match.",
+    "Access": "admin",
+    "Input": "SwarmLabels",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmConfig",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/configs/{object}",
+    "Title": "Remove a Swarm config",
+    "Note": "409 while a service uses it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateSwarmConfig",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/configs/{object}/rotate",
+    "Title": "Rotate a Swarm config",
+    "Note": "Creates the next version (\u003cbase\u003e.v\u003cn\u003e, labelled with its base and kept in its stack) with new data, then moves every service using the old version onto it, each rolling out with its update policy. removeOld removes the old version once every service moved; otherwise it is kept for rollback. failed lists services Docker refused to update.",
+    "Access": "admin",
+    "Input": "SwarmRotate",
+    "Output": "SwarmRotation",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSwarmSecrets",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/secrets",
+    "Title": "List Swarm secrets",
+    "Note": "Every secret with its labels, template driver, external driver, stack, the name its versions share (base) and the services that use it, versions of one secret together, newest first. Secret data is never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmSecret[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createSwarmSecret",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/secrets",
+    "Title": "Create a Swarm secret",
+    "Note": "name, data (text, up to 500 KiB), labels and an optional template driver (templating, such as golang, which renders the file per task). driver and driverOptions keep the secret in an external secret store plugin instead of data.",
+    "Access": "admin",
+    "Input": "SwarmSecretInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readSwarmSecret",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/secrets/{object}",
+    "Title": "Read a Swarm secret",
+    "Note": "The secret's labels, drivers and the services that use it; its data is never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmSecret",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSwarmSecretSLabels",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}/secrets/{object}",
+    "Title": "Change a Swarm secret's labels",
+    "Note": "Swarm secrets are immutable except their labels. The stack and rotation labels are kept. version, when given, must match.",
+    "Access": "admin",
+    "Input": "SwarmLabels",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmSecret",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/secrets/{object}",
+    "Title": "Remove a Swarm secret",
+    "Note": "409 while a service uses it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateSwarmSecret",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/secrets/{object}/rotate",
+    "Title": "Rotate a Swarm secret",
+    "Note": "Creates the next version (\u003cbase\u003e.v\u003cn\u003e, labelled with its base and kept in its stack) with new data, then moves every service using the old version onto it, each rolling out with its update policy. removeOld removes the old version once every service moved; otherwise it is kept for rollback. failed lists services Docker refused to update. Secrets kept by an external driver are rotated in their store (409).",
+    "Access": "admin",
+    "Input": "SwarmRotate",
+    "Output": "SwarmRotation",
+    "Params": [
+      "id",
+      "object"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSwarmNetworks",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/networks",
+    "Title": "List Swarm networks",
+    "Note": "Swarm-scoped networks (overlay networks and the ingress network first) with driver, attachable, internal and encrypted flags, subnets, labels, options, stack and the services attached; services publishing through the routing mesh count as using ingress.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmNetwork[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createOverlayNetwork",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/networks",
+    "Title": "Create an overlay network",
+    "Note": "driver defaults to overlay. attachable lets standalone containers join; internal cuts it off from outside; encrypted encrypts traffic between nodes (IPsec). subnets take CIDR subnets with an optional gateway inside them.",
+    "Access": "admin",
+    "Input": "SwarmNetworkInput",
+    "Output": "NetworkCreated",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "inspectSwarmNetwork",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/networks/{network}",
+    "Title": "Inspect a Swarm network",
+    "Note": "Docker's raw network inspection, by ID or name.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DockerObject",
+    "Params": [
+      "id",
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSwarmNetwork",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/networks/{network}",
+    "Title": "Remove a Swarm network",
+    "Note": "409 while services use it. The ingress network and the manager's local networks are not removed from here (400).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "network"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSwarmVolumes",
+    "Method": "GET",
+    "Path": "/api/swarms/{id}/volumes",
+    "Title": "List Swarm volumes",
+    "Note": "cluster: CSI cluster volumes with driver, group, access mode (scope single or multi; sharing none, readonly, onewriter or all), availability, capacity range and capacity, the nodes they are published to with state, labels and the services that mount them. local: named local volumes services mount, which exist separately on each node running a task. supported is false when the manager's Docker is older than API 1.42 (Docker 23).",
+    "Access": "user",
+    "Input": "",
+    "Output": "SwarmVolumes",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createClusterVolume",
+    "Method": "POST",
+    "Path": "/api/swarms/{id}/volumes",
+    "Title": "Create a cluster volume",
+    "Note": "A CSI cluster volume: name, driver (the CSI plugin installed on the nodes), group, scope, sharing, availability, requiredBytes and limitBytes, driver options and labels. 409 on managers older than Docker 23.",
+    "Access": "admin",
+    "Input": "SwarmVolumeInput",
+    "Output": "Name",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeClusterVolumeSAvailability",
+    "Method": "PUT",
+    "Path": "/api/swarms/{id}/volumes/{volume}",
+    "Title": "Change a cluster volume's availability",
+    "Note": "active, pause (no new tasks) or drain (tasks moved off, so it can be removed); the only setting Docker lets change.",
+    "Access": "admin",
+    "Input": "SwarmVolumeAvailability",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "volume"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeClusterVolume",
+    "Method": "DELETE",
+    "Path": "/api/swarms/{id}/volumes/{volume}",
+    "Title": "Remove a cluster volume",
+    "Note": "Drain it first; force=1 removes it anyway. Local volumes are managed on their servers.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "volume"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listKubeconfigContexts",
     "Method": "POST",
     "Path": "/api/kubeconfig/contexts",
@@ -3168,6 +3847,18 @@
       "id",
       "handler"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "relayPluginRequestThroughAgent",
+    "Method": "POST",
+    "Path": "/api/plugin-runtime/relay",
+    "Title": "Relay a plugin request through an agent",
+    "Note": "For running plugin handlers only: needs the call's wmip_ token. url must be on a host the plugin's manifest relays through an agent (egress \"host via {field}\"); the server chosen in that field makes the request, without following redirects. body is base64, at most 2 MiB; the response body is at most 8 MiB. 502 when the agent cannot relay, such as one started without -plugin-relay.",
+    "Access": "admin",
+    "Input": "PluginRelayInput",
+    "Output": "PluginRelayOutput",
+    "Params": [],
     "Status": 200
   },
   {
