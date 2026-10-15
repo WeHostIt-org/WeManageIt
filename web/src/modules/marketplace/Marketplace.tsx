@@ -53,6 +53,8 @@ import {
   type Tier,
   type Upload,
   contributionLabels,
+  eventLabels,
+  sourceLabels,
   hostLabels,
 } from "./types";
 import "./marketplace.css";
@@ -760,8 +762,10 @@ function LandsIn({ manifest: m }: { manifest: Manifest }) {
               <span>
                 {s?.type === "form"
                   ? `${s.title ?? "Form"}: ${parts.join(", ")}`
-                  : parts.slice(0, 4).join(" · ") +
-                    (parts.length > 4 ? ` +${parts.length - 4}` : "")}
+                  : s?.type === "chart"
+                    ? `${s.title ?? "Chart"}: ${s.chart === "bar" ? "bar" : "line"} chart of ${(s.series ?? []).map((x) => x.label).join(" and ")}`
+                    : parts.slice(0, 4).join(" · ") +
+                      (parts.length > 4 ? ` +${parts.length - 4}` : "")}
               </span>
             </span>
           );
@@ -1067,6 +1071,48 @@ function AccessList({
           <Status tone="warn">Background</Status>
         </li>
       )}
+      {((m.events ?? []).length > 0 ||
+        (m.contributes?.flowSteps ?? []).length > 0) && (
+        <li className="access-ops">
+          <div>
+            <strong>Events and automation</strong>
+            <span>
+              {[
+                ...sourceLabels(m),
+                ...((m.events ?? []).some((e) => e.alert)
+                  ? [
+                      `raises alerts: ${(m.events ?? [])
+                        .filter((e) => e.alert)
+                        .map((e) => `${e.label} (${e.alert!.level})`)
+                        .join(", ")}`,
+                    ]
+                  : []),
+                ...((m.events ?? []).length
+                  ? [
+                      `its ${(m.events ?? []).length} events can start the Flows and Actions you connect to them`,
+                    ]
+                  : []),
+              ].join("; ")}
+              .
+            </span>
+            {(m.contributes?.flowSteps ?? []).length > 0 && (
+              <>
+                <span>
+                  Flows may run these steps, as whoever runs the Flow:
+                </span>
+                <ul className="access-op-list">
+                  {(m.contributes?.flowSteps ?? []).map((s) => (
+                    <li key={s.id}>
+                      <span>{s.label}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+          <Status tone="warn">Wider access</Status>
+        </li>
+      )}
       <li>
         <div>
           <strong>Sandbox</strong>
@@ -1082,7 +1128,7 @@ function AccessList({
 }
 
 function AddsPanel({ manifest: m }: { manifest: Manifest }) {
-  const outside = contributionLabels(m);
+  const outside = [...contributionLabels(m), ...eventLabels(m)];
   const actions = Object.values(m.handlers)
     .filter((h) => h.mode !== "read")
     .map((h) => h.label ?? h.export)
@@ -1169,6 +1215,11 @@ function changes(
   const places = new Set(contributionLabels(prev));
   for (const p of contributionLabels(next))
     if (!places.has(p)) out.push(`Adds to ${p}`);
+  const events = new Set(eventLabels(prev));
+  for (const e of eventLabels(next))
+    if (!events.has(e)) out.push(`Adds to ${e}`);
+  const sources = new Set(sourceLabels(prev));
+  for (const s of sourceLabels(next)) if (!sources.has(s)) out.push(`Now ${s}`);
   const hooks = new Set((prev.hooks ?? []).map((h) => h.id));
   for (const h of next.hooks ?? [])
     if (!hooks.has(h.id)) out.push(`Accepts requests from outside (${h.id})`);

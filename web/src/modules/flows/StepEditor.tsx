@@ -10,6 +10,7 @@ import {
   type RuntimeSettings,
 } from "../actions/RuntimeFields";
 import { names, type InputSchema } from "../actions/SchemaForm";
+import type { Contribution } from "../marketplace/types";
 import {
   runtimeOf,
   typeLabels,
@@ -233,6 +234,7 @@ export default function StepEditor({
   servers,
   secrets,
   actions,
+  pluginSteps = [],
   flows,
   declarations,
   earlier,
@@ -246,6 +248,8 @@ export default function StepEditor({
   servers: Environment[];
   secrets: string[];
   actions: Named[];
+  // pluginSteps are the Flow steps installed plugins add.
+  pluginSteps?: Contribution[];
   flows: Named[];
   declarations: string;
   // earlier are step IDs whose results this step can read.
@@ -293,13 +297,17 @@ export default function StepEditor({
             .then((r) => done(r.definition.schema))
             .catch(() => done(null));
         else done(null);
+      } else if (v.type === "plugin") {
+        // A plugin step's inputs are the fields its manifest declares.
+        const c = pluginSteps.find((x) => x.id === v.path);
+        if (!cancelled) setParams((c?.fields ?? []).map((f) => f.id));
       } else done(null);
     }, 400);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [v.type, v.content, v.language, v["x-wmi-runtime"], v.path]);
+  }, [v.type, v.content, v.language, v["x-wmi-runtime"], v.path, pluginSteps]);
   const set = (patch: Partial<Step>) => onChange({ ...step, ...patch });
   const setValue = (patch: Partial<typeof v>) =>
     onChange({ ...step, value: { ...v, ...patch } });
@@ -433,7 +441,17 @@ export default function StepEditor({
           </select>
         </Field>
       )}
-      {(v.type === "rawscript" || v.type === "script" || v.type === "flow") && (
+      {v.type === "plugin" && (
+        <PluginStepFields
+          value={v}
+          steps={pluginSteps}
+          onChange={(patch) => setValue(patch)}
+        />
+      )}
+      {(v.type === "rawscript" ||
+        v.type === "script" ||
+        v.type === "flow" ||
+        v.type === "plugin") && (
         <section className="flow-inputs" aria-label="Step inputs">
           <h4>Inputs</h4>
           {inputNames.length === 0 && (
@@ -945,5 +963,81 @@ export default function StepEditor({
         )}
       </details>
     </aside>
+  );
+}
+
+// PluginStepFields chooses a plugin's Flow step (plugin API 4), and its
+// connection when the plugin has several. Core checks the step's inputs
+// against the fields below and its result against the outputs.
+function PluginStepFields({
+  value: v,
+  steps,
+  onChange,
+}: {
+  value: Step["value"];
+  steps: Contribution[];
+  onChange: (patch: Partial<Step["value"]>) => void;
+}) {
+  const chosen = steps.find((s) => s.id === v.path);
+  const named = (chosen?.connections ?? []).filter((c) => c.id);
+  const required = (chosen?.fields ?? []).filter((f) => f.required);
+  return (
+    <>
+      <Field
+        label="Plugin step"
+        hint={
+          chosen?.description ||
+          "Steps that installed plugins add. Each runs as whoever runs the Flow, and is recorded in Activity."
+        }
+      >
+        <select
+          value={v.path ?? ""}
+          onChange={(e) =>
+            onChange({ path: e.target.value, "x-wmi-connection": undefined })
+          }
+        >
+          <option value="">Choose…</option>
+          {steps.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}: {s.label}
+            </option>
+          ))}
+          {v.path && !chosen && (
+            <option value={v.path}>{v.path} (not installed)</option>
+          )}
+        </select>
+      </Field>
+      {named.length > 0 && (
+        <Field
+          label="Connection"
+          hint={`Which of ${chosen?.name}'s connections the step uses.`}
+        >
+          <select
+            value={v["x-wmi-connection"] ?? ""}
+            onChange={(e) =>
+              onChange({ "x-wmi-connection": e.target.value || undefined })
+            }
+          >
+            <option value="">Choose…</option>
+            {named.map((c) => (
+              <option key={c.id} value={c.name}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {chosen && (
+        <p className="muted small">
+          {required.length > 0 &&
+            `Needs ${required.map((f) => f.label).join(", ")}. `}
+          {(chosen.outputs ?? []).length > 0
+            ? `Returns ${(chosen.outputs ?? [])
+                .map((o) => `${o.key} (${o.type})`)
+                .join(", ")}.`
+            : "Returns the handler's result."}
+        </p>
+      )}
+    </>
   );
 }

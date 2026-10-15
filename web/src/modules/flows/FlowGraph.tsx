@@ -8,6 +8,7 @@ import {
   GitFork,
   Layers,
   ListOrdered,
+  Puzzle,
   Plus,
   Repeat,
   StickyNote,
@@ -39,6 +40,7 @@ const icons = {
   branchone: GitBranch,
   branchall: GitFork,
   identity: ListOrdered,
+  plugin: Puzzle,
 };
 
 // canonical turns a run record's path into its node's: loop iterations and

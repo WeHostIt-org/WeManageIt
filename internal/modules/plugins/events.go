@@ -103,7 +103,7 @@ func (m *Module) RecordEvents(ctx context.Context, p *Installed, conn, source st
 	}
 	connName := m.connectionName(ctx, p, conn)
 	accepted := 0
-	var problems []string
+	problems := []string{}
 	for _, e := range events {
 		decl, ok := p.Manifest.Event(e.Type)
 		switch {

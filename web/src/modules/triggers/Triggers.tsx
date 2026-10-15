@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw, Radio } from "lucide-react";
 import { api, message } from "../../lib/api";
+import type { Contribution } from "../marketplace/types";
 import {
   Badge,
   Empty,
@@ -208,6 +209,8 @@ export const kinds: Record<string, Kind> = {
     secretRequired: true,
   },
   eventgrid: { label: "Azure Event Grid", settings: [] },
+  // An installed plugin's event (plugin API 4), chosen below.
+  plugin: { label: "Plugin event", settings: [] },
   nextcloud: {
     label: "Nextcloud",
     settings: [
@@ -291,6 +294,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
     [actions, setActions] = useState<Item[]>([]),
     [flows, setFlows] = useState<Item[]>([]),
     [values, setValues] = useState<Value[]>([]),
+    [events, setEvents] = useState<Contribution[]>([]),
     [edit, setEdit] = useState<Trigger | null>(null),
     [error, setError] = useState(""),
     [formError, setFormError] = useState(""),
@@ -314,6 +318,9 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
       .catch(() => {});
     void api<Value[]>("/stack-values")
       .then(setValues)
+      .catch(() => {});
+    void api<Contribution[]>("/plugins/contributions")
+      .then((c) => setEvents(c.filter((x) => x.kind === "event")))
       .catch(() => {});
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
@@ -375,6 +382,11 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
     }
   }
   const kind = edit ? kinds[edit.kind] : undefined;
+  const event = edit
+    ? events.find(
+        (e) => e.plugin === edit.config.plugin && e.id === edit.config.event,
+      )
+    : undefined;
   const setConfig = (k: string, v: unknown) =>
     edit && setEdit({ ...edit, config: { ...edit.config, [k]: v } });
   return (
@@ -562,6 +574,61 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
                     ))}
                   </select>
                 </Field>
+              )}
+              {edit.kind === "plugin" && (
+                <>
+                  <Field
+                    label="Event"
+                    hint={
+                      event
+                        ? `Carries ${["plugin", "connection", "key", "title", "message", "data"].join(", ")}${(event.outputs ?? []).length ? "; data has " + (event.outputs ?? []).map((o) => o.key).join(", ") : ""}.`
+                        : "Events installed plugins report, such as a new ticket."
+                    }
+                  >
+                    <select
+                      required
+                      value={
+                        edit.config.plugin
+                          ? `${edit.config.plugin}|${edit.config.event}`
+                          : ""
+                      }
+                      onChange={(e) => {
+                        const [plugin, ev] = e.target.value.split("|");
+                        setEdit({
+                          ...edit,
+                          config: plugin ? { plugin, event: ev } : {},
+                        });
+                      }}
+                    >
+                      <option value="">Choose an event</option>
+                      {events.map((e) => (
+                        <option
+                          key={e.plugin + e.id}
+                          value={`${e.plugin}|${e.id}`}
+                        >
+                          {e.name}: {e.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {event && event.connections.some((c) => c.id) && (
+                    <Field label="Connection">
+                      <select
+                        value={String(edit.config.connection ?? "")}
+                        onChange={(e) =>
+                          setConfig("connection", e.target.value || undefined)
+                        }
+                      >
+                        <option value="">Any connection</option>
+                        {event.connections.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
+                </>
               )}
               {kind.settings.map((s) => {
                 const v = edit.config[s.key];

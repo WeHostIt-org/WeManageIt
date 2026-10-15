@@ -694,6 +694,22 @@ td {
 .chart-legend line {
   stroke-width: 2;
 }
+/* Bars: the first series solid cyan, the second hatched magenta. */
+.chart-bar.series-0 {
+  fill: var(--cyan);
+}
+.chart-bar.series-1 {
+  stroke: var(--pink);
+  stroke-width: 1;
+}
+.bar-hatch-ground {
+  fill: var(--pink);
+  opacity: 0.22;
+}
+.bar-hatch-line {
+  stroke: var(--pink);
+  stroke-width: 3;
+}
 .chart-legend {
   display: flex;
   flex-wrap: wrap;

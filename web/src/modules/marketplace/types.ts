@@ -44,8 +44,19 @@ export type Action = {
   danger?: boolean;
 };
 
+// Series is one series of a chart: the row key holding its values.
+export type Series = { key: string; label: string };
+
+// Detail opens one row of a table (API 4): bind copies row values into
+// every section's input (input name to row key).
+export type Detail = {
+  title?: string;
+  bind: Record<string, string>;
+  sections: View[];
+};
+
 export type View = {
-  type: "table" | "facts" | "form" | "view";
+  type: "table" | "facts" | "form" | "view" | "chart";
   title?: string;
   source?: string;
   args?: Record<string, unknown>;
@@ -61,6 +72,36 @@ export type View = {
   handler?: string;
   submit?: string;
   help?: string;
+  // API 4: a chart (line or bar) of the rows its source returns, and a
+  // table's row detail.
+  chart?: "line" | "bar";
+  x?: string;
+  series?: Series[];
+  unit?: string;
+  detail?: Detail;
+};
+
+// Output is a typed value a Flow step returns or an event carries.
+export type Output = {
+  key: string;
+  label: string;
+  type: "string" | "number" | "boolean" | "object" | "list";
+};
+
+// PluginEvent is something an API 4 plugin reports happening, and Source
+// where Core gets it: a polling handler or a webhook Core verifies.
+export type PluginEvent = {
+  id: string;
+  label: string;
+  fields?: Output[] | null;
+  alert?: { level: "info" | "warning" | "critical" } | null;
+};
+export type Source = {
+  id: string;
+  label?: string;
+  poll?: string;
+  every?: string;
+  webhook?: { handler: string; verify: string; header?: string } | null;
 };
 
 export type Manifest = {
@@ -99,6 +140,9 @@ export type Manifest = {
   startup?: string;
   hooks?: { id: string; handler: string }[] | null;
   contributes?: Contributes | null;
+  // API 4: events and their sources.
+  events?: PluginEvent[] | null;
+  sources?: Source[] | null;
 };
 
 export type Contributes = {
@@ -124,6 +168,16 @@ export type Contributes = {
     apply: string;
     release: string;
   } | null;
+  flowSteps?:
+    | {
+        id: string;
+        label: string;
+        description?: string;
+        handler: string;
+        inputs?: Field[] | null;
+        outputs?: Output[] | null;
+      }[]
+    | null;
 };
 
 // hostLabels describe what each host function lets a plugin do in Core.
@@ -158,8 +212,28 @@ export function contributionLabels(m: Manifest) {
   if (c.containment)
     out.push(`Vulnerabilities › mitigation “${c.containment.label}”`);
   for (const a of c.alerts ?? []) out.push(`Alerts › ${a.label}`);
+  for (const s of c.flowSteps ?? []) out.push(`Flows › step “${s.label}”`);
   return out;
 }
+
+// eventLabels describe what an API 4 plugin's events can do: raise
+// alerts and start Flows and Actions through triggers.
+export function eventLabels(m: Manifest) {
+  const out: string[] = [];
+  for (const e of m.events ?? []) {
+    out.push(`Triggers › event “${e.label}”`);
+    if (e.alert) out.push(`Alerts › ${e.label} (${e.alert.level})`);
+  }
+  return out;
+}
+
+// sourceLabels describe how an API 4 plugin learns of events.
+export const sourceLabels = (m: Manifest) =>
+  (m.sources ?? []).map((s) =>
+    s.webhook
+      ? `accepts webhooks at a public address per connection, which WeManageIt verifies (${s.webhook.verify})`
+      : `checks for events every ${s.every}`,
+  );
 
 // NamedConnection is one of a plugin's connections (connection.multiple).
 export type NamedConnection = {
@@ -184,10 +258,17 @@ export type Contribution = {
     | "procedureStep"
     | "syncKind"
     | "containment"
-    | "alert";
+    | "alert"
+    | "flowStep"
+    | "event";
   id?: string;
   label: string;
   fields?: Field[] | null;
+  // API 4: what a Flow step returns or an event carries, and the alert
+  // level an event raises.
+  outputs?: Output[] | null;
+  description?: string;
+  level?: string;
   connections: { id: string; name: string }[];
 };
 
@@ -268,6 +349,51 @@ export type Upload = {
 
 export type Job = { id: string; state: string; output?: string; label: string };
 
+// FileOut is a file a handler returned (API 4), as Core checked it.
+export type FileOut = {
+  name: string;
+  type: string;
+  base64: string;
+  size: number;
+};
+
+// SourceState is an event source for one connection (API 4).
+export type SourceState = {
+  source: string;
+  label: string;
+  kind: "poll" | "webhook";
+  every?: string;
+  verify?: string;
+  header?: string;
+  connection: string;
+  connectionName: string;
+  url?: string;
+  secretSet: boolean;
+  lastAt: string | null;
+  ok: boolean | null;
+  error: string;
+  events: number;
+  lastEventAt: string | null;
+  rejected: number;
+  lastRejectedAt: string | null;
+};
+
+// RecordedEvent is an event a source reported, with what Core did.
+export type RecordedEvent = {
+  id: string;
+  connection: string;
+  connectionName: string;
+  source: string;
+  type: string;
+  label: string;
+  key: string;
+  title: string;
+  resolve: boolean;
+  data: unknown;
+  outcome: string;
+  at: string;
+};
+
 export const categories = [
   { id: "mail", label: "Mail" },
   { id: "dns", label: "DNS & networking" },
@@ -275,6 +401,8 @@ export const categories = [
   { id: "storage", label: "Storage" },
   { id: "notifications", label: "Notifications" },
   { id: "identity", label: "Identity" },
+  { id: "billing", label: "Billing" },
+  { id: "support", label: "Support desk" },
   { id: "other", label: "Other" },
 ] as const;
 

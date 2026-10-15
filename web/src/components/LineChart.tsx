@@ -23,28 +23,72 @@ function stats(points: Point[]) {
   };
 }
 
-const time = (at: Point["at"]) =>
-  new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+// Ranges over a day and a half show dates rather than times; dates
+// without a time of day are shown as they are, in UTC.
+const timeLabel = (span: number, utc: boolean) => (at: Point["at"]) =>
+  span > 36 * 3600_000
+    ? new Date(at).toLocaleDateString([], {
+        month: "short",
+        day: "numeric",
+        timeZone: utc ? "UTC" : undefined,
+      })
+    : new Date(at).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: utc ? "UTC" : undefined,
+      });
+
+// niceTicks spans low to high in four or five round steps (1, 2, 2.5 or 5
+// times a power of ten); whole-number data, such as counts, steps by whole
+// numbers.
+export function niceTicks(low: number, high: number, integers = false) {
+  if (high === low) high = low + 1;
+  const raw = (high - low) / 4,
+    mag = 10 ** Math.floor(Math.log10(raw)),
+    nice = [1, 2, 2.5, 5, 10].find((m) => m * mag >= raw)! * mag,
+    step = integers ? Math.max(1, Math.ceil(nice)) : nice,
+    from = Math.floor(low / step) * step,
+    to = Math.ceil(high / step) * step;
+  const out: number[] = [];
+  for (let v = from; v <= to + step / 2; v += step)
+    out.push(Math.round(v / step) * step);
+  return out;
+}
+
+// axisNumber keeps axis labels short: 1.2K, 3.4M.
+export const axisNumber = (v: number) =>
+  new Intl.NumberFormat(undefined, {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(v);
 
 export default function LineChart({
   series,
   unit = "%",
   max = 100,
   label,
+  utc = false,
 }: {
   series: Series[];
   unit?: string;
+  // max is the top of the axis at least; 0 fits the axis to the values.
   max?: number;
   label: string;
+  // utc labels dates in UTC, for data with dates but no times of day.
+  utc?: boolean;
 }) {
   const all = series.flatMap((s) => s.points);
   const times = all.map((p) => new Date(p.at).getTime());
   const t0 = Math.min(...times),
-    t1 = Math.max(...times);
-  const top100 = Math.max(
+    t1 = Math.max(...times),
+    time = timeLabel(t1 - t0, utc);
+  const peak = Math.max(
     max,
     ...all.map((p) => p.value ?? 0).filter(Number.isFinite),
   );
+  const whole = all.every((p) => p.value === null || Number.isInteger(p.value));
+  const fitted = max === 0 ? niceTicks(0, peak, whole) : null,
+    top100 = fitted ? fitted[fitted.length - 1] : peak || 1;
   const x = (at: Point["at"]) =>
     left +
     ((new Date(at).getTime() - t0) / Math.max(1, t1 - t0)) * (W - left - right);
@@ -57,7 +101,7 @@ export default function LineChart({
   });
   if (!all.length || !Number.isFinite(t0))
     return <p className="chart-empty">No samples in this range yet.</p>;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * top100);
+  const ticks = fitted ?? [0, 0.25, 0.5, 0.75, 1].map((f) => f * top100);
   const xTicks = [t0, t0 + (t1 - t0) / 2, t1];
   return (
     <figure className="line-chart">
@@ -81,7 +125,7 @@ export default function LineChart({
               y={y(v) + 4}
               textAnchor="end"
             >
-              {Math.round(v)}
+              {axisNumber(Math.round(v))}
             </text>
           </g>
         ))}
@@ -140,7 +184,8 @@ export default function LineChart({
                   <th scope="col">Time</th>
                   {series.map((s) => (
                     <th scope="col" key={s.label}>
-                      {s.label} ({unit})
+                      {s.label}
+                      {unit.trim() && ` (${unit.trim()})`}
                     </th>
                   ))}
                 </tr>

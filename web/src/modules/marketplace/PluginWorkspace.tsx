@@ -2,7 +2,8 @@
 // the plugin's manifest: the setup panel, tabs, tables, facts, forms and the
 // blocks view handlers return. The data comes from the plugin's sandboxed
 // handlers. A plugin with several connections has a connection picker, and
-// its sections show the chosen one.
+// its sections show the chosen one. API 4 adds charts, a detail dialog for
+// one row of a table, files to download and the Events tab.
 import {
   createContext,
   useContext,
@@ -23,6 +24,8 @@ import {
 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Modal } from "../../components/ui";
+import { PluginChart } from "./Chart";
+import { EventsPanel } from "./Events";
 import {
   Ago,
   Facts,
@@ -40,6 +43,7 @@ import {
   Failure,
   call,
   format,
+  saveFile,
   text,
   type Row,
 } from "./parts";
@@ -47,6 +51,7 @@ import {
   reaches,
   tierLabel,
   type Action,
+  type Detail,
   type Installed,
   type NamedConnection,
   type View,
@@ -56,6 +61,15 @@ import "./marketplace.css";
 // ConnectionContext is the connection handlers run for, on a plugin with
 // several; "" otherwise.
 const ConnectionContext = createContext("");
+
+// BoundContext holds a detail's row values (API 4): every handler call in
+// the detail gets them as input. RefreshContext lets an action or form in
+// a detail refresh its other sections.
+const BoundContext = createContext<Record<string, unknown>>({});
+const RefreshContext = createContext({ at: 0, bump: () => {} });
+
+// eventsTab is the tab Core adds for an API 4 plugin's events.
+const eventsTab = "wmi-events";
 
 const remembered = (plugin: string) => {
   try {
@@ -135,9 +149,15 @@ export default function PluginWorkspace({
     );
   if (!plugin) return <p className="muted">Loading plugin…</p>;
   const m = plugin.manifest,
-    tabs = m.page?.tabs ?? [],
+    tabs = [
+      ...(m.page?.tabs ?? []),
+      ...(m.api >= 4 && (m.sources?.length ?? 0) > 0
+        ? [{ id: eventsTab, label: "Events", sections: [] }]
+        : []),
+    ],
     active = tabs.find((t) => t.id === tab) ?? tabs[0],
     multiple = !!m.connection.multiple,
+    events = m.api >= 4 && (m.sources?.length ?? 0) > 0,
     current = connections?.find((c) => c.id === selected),
     state = multiple ? current : plugin,
     host = state?.configured ? reaches(m, state.values).join(", ") : "",
@@ -273,26 +293,12 @@ export default function PluginWorkspace({
             tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
           >
             <div className="plugin-sections" key={active.id}>
-              {active.sections.map((v, i) =>
-                v.type === "table" ? (
-                  <TableView key={i} plugin={plugin} view={v} />
-                ) : v.type === "facts" ? (
-                  <FactsView key={i} plugin={plugin} view={v} />
-                ) : v.type === "view" ? (
-                  <ViewBlocks
-                    key={i + selected}
-                    title={v.title}
-                    load={() =>
-                      call(plugin.id, v.source!, v.args ?? {}, selected)
-                    }
-                    run={(handler, args) =>
-                      call(plugin.id, handler, args, selected)
-                    }
-                    deps={[plugin.id, v.source, selected]}
-                  />
-                ) : (
-                  <FormView key={i} plugin={plugin} view={v} />
-                ),
+              {active.id === eventsTab && events ? (
+                <EventsPanel plugin={plugin} connection={selected} />
+              ) : (
+                active.sections.map((v, i) => (
+                  <Section key={i} plugin={plugin} view={v} />
+                ))
               )}
             </div>
           </Tabs>
@@ -513,14 +519,17 @@ function useSource(
     [error, setError] = useState<unknown>(null),
     [loading, setLoading] = useState(false),
     [at, setAt] = useState<number>();
-  const key = JSON.stringify(args),
-    connection = useContext(ConnectionContext);
+  const connection = useContext(ConnectionContext),
+    bound = useContext(BoundContext),
+    refresh = useContext(RefreshContext).at,
+    input = { ...args, ...bound },
+    key = JSON.stringify(input);
   async function load() {
     if (!source || !enabled) return;
     setLoading(true);
     setError(null);
     try {
-      setData(await call(plugin.id, source, args, connection));
+      setData(await call(plugin.id, source, input, connection));
       setAt(Date.now());
     } catch (e) {
       setError(e);
@@ -530,8 +539,178 @@ function useSource(
   }
   useEffect(() => {
     void load();
-  }, [plugin.id, source, key, enabled, connection]);
+  }, [plugin.id, source, key, enabled, connection, refresh]);
   return { data, error, loading, at, reload: load };
+}
+
+// Section draws one section of a tab or of a row's detail.
+function Section({ plugin, view: v }: { plugin: Installed; view: View }) {
+  const connection = useContext(ConnectionContext),
+    bound = useContext(BoundContext),
+    refresh = useContext(RefreshContext);
+  switch (v.type) {
+    case "table":
+      return <TableView plugin={plugin} view={v} />;
+    case "facts":
+      return <FactsView plugin={plugin} view={v} />;
+    case "chart":
+      return <ChartView plugin={plugin} view={v} />;
+    case "view":
+      return (
+        <ViewBlocks
+          title={v.title}
+          load={() =>
+            call(
+              plugin.id,
+              v.source!,
+              { ...(v.args ?? {}), ...bound },
+              connection,
+            )
+          }
+          run={async (handler, args) => {
+            const out = await call(
+              plugin.id,
+              handler,
+              { ...bound, ...args },
+              connection,
+            );
+            refresh.bump();
+            return out;
+          }}
+          deps={[
+            plugin.id,
+            v.source,
+            connection,
+            JSON.stringify(bound),
+            refresh.at,
+          ]}
+        />
+      );
+    default:
+      return <FormView plugin={plugin} view={v} />;
+  }
+}
+
+// ChartView draws a chart section (API 4) from its read handler's rows.
+function ChartView({ plugin, view }: { plugin: Installed; view: View }) {
+  const filters = view.filters ?? [];
+  const [filterValues, setFilterValues] = useState<Values>(() =>
+      initial(filters),
+    ),
+    [applied, setApplied] = useState<Values>(() => initial(filters));
+  const ready = !missing(filters, applied);
+  const s = useSource(
+    plugin,
+    view.source,
+    { ...(view.args ?? {}), ...toArgs(filters, applied) },
+    ready,
+  );
+  const title = view.title ?? "Chart";
+  return (
+    <Panel
+      title={title}
+      meta={
+        s.at ? (
+          <>
+            Read <Ago at={s.at} />
+          </>
+        ) : undefined
+      }
+      action={
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={`Refresh ${title}`}
+          onClick={() => void s.reload()}
+          disabled={s.loading || !ready}
+        >
+          <RefreshCw size={16} aria-hidden="true" />
+        </button>
+      }
+    >
+      {filters.length > 0 && (
+        <form
+          className="plugin-filter-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setApplied(filterValues);
+          }}
+        >
+          <FieldInputs
+            fields={filters}
+            values={filterValues}
+            onChange={setFilterValues}
+            inline
+          />
+          <button type="submit">Show</button>
+        </form>
+      )}
+      {!ready ? (
+        <p className="muted">
+          Fill in {missing(filters, applied)?.label} and choose Show.
+        </p>
+      ) : s.error ? (
+        <Failure error={s.error} onRetry={() => void s.reload()} />
+      ) : s.data === undefined ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <PluginChart
+          chart={view.chart ?? "line"}
+          x={view.x ?? ""}
+          series={view.series ?? []}
+          unit={view.unit}
+          rows={s.data}
+          label={title}
+        />
+      )}
+    </Panel>
+  );
+}
+
+// DetailDialog opens one row of a table (API 4): the detail's sections,
+// each given the row values its bind names.
+function DetailDialog({
+  plugin,
+  detail,
+  row,
+  subject,
+  onClose,
+}: {
+  plugin: Installed;
+  detail: Detail;
+  row: Row;
+  subject: string;
+  onClose: () => void;
+}) {
+  const outer = useContext(BoundContext),
+    [at, setAt] = useState(0);
+  const bound = useMemo(() => {
+    const out: Record<string, unknown> = { ...outer };
+    for (const [input, key] of Object.entries(detail.bind ?? {}))
+      out[input] = row[key];
+    return out;
+  }, [outer, detail, row]);
+  const refresh = useMemo(
+    () => ({ at, bump: () => setAt((n) => n + 1) }),
+    [at],
+  );
+  return (
+    <Modal
+      title={detail.title ? `${detail.title}: ${subject}` : subject}
+      onClose={onClose}
+      wide
+    >
+      <BoundContext.Provider value={bound}>
+        <RefreshContext.Provider value={refresh}>
+          <div className="plugin-sections plugin-detail">
+            {(detail.sections ?? []).map((v, i) => (
+              <Section key={i} plugin={plugin} view={v} />
+            ))}
+          </div>
+        </RefreshContext.Provider>
+      </BoundContext.Provider>
+    </Modal>
+  );
 }
 
 function FactsView({ plugin, view }: { plugin: Installed; view: View }) {
@@ -586,7 +765,8 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
     [running, setRunning] = useState<{ action: Action; row?: Row } | null>(
       null,
     ),
-    [notice, setNotice] = useState<{ tone: Tone; text: string } | null>(null);
+    [notice, setNotice] = useState<{ tone: Tone; text: string } | null>(null),
+    [opened, setOpened] = useState<Row | null>(null);
   const ready = !missing(filters, applied);
   const s = useSource(
     plugin,
@@ -608,9 +788,15 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
       : rows;
   }, [rows, query]);
   const rowActions = view.actions ?? [],
-    connection = useContext(ConnectionContext);
+    connection = useContext(ConnectionContext),
+    bound = useContext(BoundContext),
+    refresh = useContext(RefreshContext),
+    reads = plugin.manifest.handlers;
   async function run(action: Action, row: Row | undefined, values: Values) {
-    const args: Record<string, unknown> = { ...(action.args ?? {}) };
+    const args: Record<string, unknown> = {
+      ...bound,
+      ...(action.args ?? {}),
+    };
     for (const [field, key] of Object.entries(action.bind ?? {}))
       args[field] = row?.[key];
     Object.assign(args, toArgs(action.fields, values));
@@ -620,11 +806,21 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
       args,
       connection,
     )) as Row | null;
+    const file = saveFile(result);
     setNotice({
       tone: "good",
-      text: String(result?.message ?? `${action.label}: done`),
+      text: String(
+        result?.message ??
+          (file
+            ? `Downloaded ${(result?.file as { name?: string })?.name ?? "the file"}`
+            : `${action.label}: done`),
+      ),
     });
-    void s.reload();
+    // A read action (a download) changes nothing to reload.
+    if (reads[action.handler]?.mode !== "read") {
+      void s.reload();
+      refresh.bump();
+    }
   }
   function start(action: Action, row?: Row) {
     setNotice(null);
@@ -638,6 +834,8 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
   }
   const label = (r: Row) =>
     text(r[view.key ?? columns[0]?.key ?? ""]) || "this row";
+  // A detail is named by what the row shows first, such as a name.
+  const subject = (r: Row) => text(r[columns[0]?.key ?? ""]) || label(r);
   return (
     <Panel
       title={view.title ?? "Items"}
@@ -752,7 +950,18 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
                     {columns.map((c, ci) =>
                       ci === 0 ? (
                         <th key={c.key} scope="row">
-                          {format(c, r[c.key])}
+                          {view.detail ? (
+                            <button
+                              type="button"
+                              className="row-link"
+                              aria-label={`Open ${subject(r)}`}
+                              onClick={() => setOpened(r)}
+                            >
+                              {format(c, r[c.key])}
+                            </button>
+                          ) : (
+                            format(c, r[c.key])
+                          )}
                         </th>
                       ) : (
                         <td key={c.key}>{format(c, r[c.key])}</td>
@@ -798,13 +1007,27 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
           }
         />
       )}
+      {opened && view.detail && (
+        <DetailDialog
+          plugin={plugin}
+          detail={view.detail}
+          row={opened}
+          subject={subject(opened)}
+          onClose={() => {
+            setOpened(null);
+            void s.reload();
+          }}
+        />
+      )}
     </Panel>
   );
 }
 
 function FormView({ plugin, view }: { plugin: Installed; view: View }) {
   const fields = view.fields ?? [],
-    connection = useContext(ConnectionContext);
+    connection = useContext(ConnectionContext),
+    bound = useContext(BoundContext),
+    refresh = useContext(RefreshContext);
   const [values, setValues] = useState<Values>(() => initial(fields)),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
@@ -818,14 +1041,20 @@ function FormView({ plugin, view }: { plugin: Installed; view: View }) {
     setError(null);
     setResult(null);
     try {
-      setResult(
+      const out =
         ((await call(
           plugin.id,
           view.handler!,
-          toArgs(fields, values),
+          { ...bound, ...toArgs(fields, values) },
           connection,
-        )) as Row) ?? {},
-      );
+        )) as Row) ?? {};
+      if (saveFile(out))
+        out.message ??= `Downloaded ${(out.file as { name?: string }).name}`;
+      setResult(out);
+      if (plugin.manifest.handlers[view.handler!]?.mode !== "read") {
+        setValues(initial(fields));
+        refresh.bump();
+      }
     } catch (err) {
       setError(err);
     } finally {

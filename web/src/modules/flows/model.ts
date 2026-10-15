@@ -12,7 +12,8 @@ export type StepType =
   | "whileloopflow"
   | "branchone"
   | "branchall"
-  | "identity";
+  | "identity"
+  | "plugin";
 export type Branch = {
   summary?: string;
   expr?: string;
@@ -36,6 +37,8 @@ export type StepValue = {
   "x-wmi-settings"?: RuntimeSettings;
   // tag routes a script step to workers with the tag.
   tag?: string;
+  // x-wmi-connection names the connection a plugin step runs for.
+  "x-wmi-connection"?: string;
 };
 export type Step = {
   id: string;
@@ -288,6 +291,7 @@ export function newStep(type: StepType, id: string): Step {
       };
     case "script":
     case "flow":
+    case "plugin":
       return { id, value: { type, path: "", input_transforms: {} } };
     case "forloopflow":
       return {
@@ -332,4 +336,5 @@ export const typeLabels: Record<StepType, string> = {
   branchone: "Branch to one",
   branchall: "Branch to all",
   identity: "Pass through",
+  plugin: "Plugin step",
 };
