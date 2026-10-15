@@ -117,23 +117,65 @@ Their source, tests and release notes are in [wemanageit-plugins](https://git.we
 
 ### Mailcow
 
-Manages a [mailcow](https://mailcow.email) installation through its API.
+Manages a [mailcow](https://mailcow.email) installation through its API, and links mailboxes to a master mailbox.
+
+Mailbox links, routing, allowed and blocked senders, send-as, the DNS check and the API console came in Mailcow 1.1.0, and **Reach mailcow through** in 1.2.0 (plugin API 2).
 
 **Setup.** In mailcow, open **System → Configuration → Access → API**. Enable a **read-write** key, and add Core's address to the key's allowed IPs. In WeManageIt, enter mailcow's web address and the key. When only one of your servers can reach mailcow, such as mailcow on that server's private network, choose it under **Reach mailcow through**; its agent must run with `-plugin-relay`. Mailbox links need a direct IMAP connection, so they are off then.
 
+For **mailbox links**, also set mailcow's Dovecot master user. Put `DOVECOT_MASTER_USER` and `DOVECOT_MASTER_PASS` in `mailcow.conf`, run `docker compose up -d`, and enter them under **Dovecot master user** and **password**. WeManageIt adds `@mailcow.local`, as mailcow names its master. The plugin signs in to Dovecot's IMAP (port 993 on mailcow's host, or the **IMAP port** you set) as `mailbox*master`. The connection test reports whether that login works. With **Reach mailcow through** set, the Overview shows links as off.
+
 **Tabs:**
 
-- **Overview**: version, containers and mail storage.
-- **Domains**: add, enable, disable and delete.
-- **Mailboxes**: add, set the quota, change the password, enable, disable and delete.
-- **Aliases**: add, enable, disable and delete.
+- **Overview**: version, containers, mail storage, and whether the master login for links works.
+- **Domains**: add, enable, disable and delete, and **Set relayhost**: which relayhost a domain's outgoing mail uses, or 0 to deliver directly.
+- **Mailboxes**: add, set the quota, change the password, set who the mailbox may send as, link it to a master mailbox, enable, disable and delete.
+- **Linked mailboxes**: see below.
+- **Aliases**: aliases and alias domains.
+- **Routing**: relayhosts (sender-dependent transports such as smtp2go), transport maps, TLS policy maps, BCC maps and recipient maps.
 - **DKIM**: each domain's key and the TXT record to publish, and key generation.
 - **Quarantine**: release and delete.
 - **Queue**: flush, and delete queued messages.
 - **Logs**: Postfix, Dovecot, SOGo, Rspamd history, Netfilter, API, ACME, watchdog, autodiscover and rate limits.
-- **Security**: Fail2ban settings and bans.
+- **Security**: Fail2ban settings and bans, and a domain's allowed and blocked senders.
 - **Sync jobs**: IMAP sync jobs.
-- **Tools**: what mailcow's own interface lacks: import mailboxes from CSV (bad lines are reported and skipped), export them as CSV without passwords, and set one quota for every mailbox in a domain.
+- **Tools**: what mailcow's own interface lacks:
+  - import mailboxes from CSV (bad lines are reported and skipped), and export them as CSV without passwords;
+  - set one quota for every mailbox in a domain;
+  - a **DNS check**;
+  - an **API console** for any call below `/api/v1/`.
+
+**Linked mailboxes.** A linked mailbox stays a real mailbox, with its own address, password and storage. Linking it to a master, such as `kyle@example.net` to `kyle@example.org`, does three things:
+
+1. Shares every folder of the linked mailbox with the master through IMAP ACLs (RFC 4314), as SOGo does when it shares a folder. **Read and change** grants lookup, read, flag, write, insert, post, create, delete and expunge. **Read only** grants lookup and read.
+2. Subscribes the master to those folders. They appear under `Shared/<linked>/` in the master's account, in SOGo, Thunderbird and other IMAP clients that show shared folders. Most phone and Outlook clients do not; add the linked mailbox as its own account there.
+3. With **send-as**, adds the linked address to the master's *Allow to send as* list. mailcow replaces that list on every change, so the plugin reads it, adds the address and writes it back. **Allowed to send as** on the Mailboxes tab keeps linked addresses when it replaces the list.
+
+Some rules:
+
+- Links go one way, and a mailbox has one master.
+- An alias cannot be linked. Delete it and create a mailbox with the same address.
+- mailcow has no links of its own, so a link is kept on the linked mailbox as mailcow custom attributes (`wmi_link_master`, `wmi_link_rights`, `wmi_link_send_as`). Its other custom attributes are kept.
+
+Row actions:
+
+- **Check** reads, from Dovecot, the master's rights on each folder and whether it is subscribed.
+- **Change access** sets the rights or send-as.
+- **Unlink** removes the rights, subscriptions, send-as and attributes, and keeps both mailboxes and their mail.
+
+**Reconcile links** applies every link again. That shares folders created since and restores rights changed in SOGo. Plugins cannot schedule their own work yet. To reconcile on a schedule, have an Action call `POST /api/plugins/wemanageit.mailcow/call/reconcileLinks` from a Schedule.
+
+**DNS check.** For a domain, it checks:
+
+- MX;
+- SPF, and whether it matches the domain's relayhost: an SPF record that only includes a relay fails at receivers while the domain has no relayhost, because mail then goes out directly;
+- mailcow's DKIM key, including a value pasted inside another record;
+- DMARC;
+- `autodiscover` and `autoconfig`, which a proxied wildcard record often catches;
+- the `_autodiscover._tcp` SRV record;
+- the mail host's reverse DNS.
+
+It asks Cloudflare's DNS-over-HTTPS resolver (`cloudflare-dns.com`, declared in the plugin's egress) because handlers cannot use the system resolver.
 
 ### Cloudflare
 
