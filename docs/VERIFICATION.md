@@ -1048,7 +1048,7 @@ Not covered here: browser suites against the plugin's pages and contributions, a
 
 ## Plugin API 4 — 2026-10-15
 
-Branch `claude/plugin-api-4` (on `claude/pangolin-plugin-migration-7b3d7f`, with main merged), on Windows with PostgreSQL 18 and Deno 2.
+Branch `claude/plugin-api-4` (on main after plugin API 3), on Windows with PostgreSQL 18 and Deno 2.
 
 - **Go:** `go build ./...`, `go vet` and gofmt; the OpenAPI document and clients regenerated. Every package outside `internal/server` passes, as does the API contract test.
 - **`internal/pluginkit`** (`TestAPI4Example`, `TestAPI4Problems`, `TestAPI4Gates`, `TestPins`):
