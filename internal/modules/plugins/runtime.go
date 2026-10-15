@@ -179,6 +179,7 @@ function makeContext(call) {
     },
     log: (...a) => void send({ rpc: 0, fn: "log", args: [a.map((x) => typeof x === "string" ? x : JSON.stringify(x)).join(" ")] }),
     hookUrl: (id) => call.host.hooks?.[id] ?? "",
+    webhookUrl: (id) => call.host.webhooks?.[id] ?? "",
     alerts: { raise: (a) => host("alerts.raise", a), resolve: (key, message = "") => host("alerts.resolve", key, message) },
     audit: (e) => host("audit", e),
     exposureChanged: () => host("exposure.changed"),
@@ -210,6 +211,12 @@ try {
   const fn = mod[call.export];
   if (typeof fn !== "function") throw new Error(call.file + " does not export " + call.export);
   const result = await fn(call.args ?? {}, makeContext(call));
+  // A file's bytes travel as base64 (API 4).
+  const file = result?.file;
+  if (file && file.bytes instanceof Uint8Array) {
+    file.base64 = toBase64(file.bytes);
+    delete file.bytes;
+  }
   outcome = { ok: true, result: result === undefined ? null : result };
 } catch (e) {
   outcome = { ok: false, error: String(e?.message ?? e) };
@@ -227,6 +234,8 @@ type Result struct {
 	Error  string          `json:"error,omitempty"`
 	// Logs is the end of what the handler printed, kept when it failed.
 	Logs string `json:"logs,omitempty"`
+	// File is the file in Result, checked (API 4).
+	File *File `json:"-"`
 }
 
 // Run calls a handler of an installed plugin with the plugin's saved
@@ -281,7 +290,16 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return m.execute(ctx, b, handler, h, args, values)
+	res, err := m.execute(ctx, b, handler, h, args, values)
+	if err == nil && res.Error == "" && p.Manifest.API >= 4 {
+		// A returned file is checked before it leaves Core (files.go).
+		raw, f, ferr := normalizeFile(res.Result)
+		if ferr != nil {
+			return Result{Error: ferr.Error()}, nil
+		}
+		res.Result, res.File = raw, f
+	}
+	return res, err
 }
 
 func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, h pluginkit.Handler, args map[string]any, values map[string]string) (Result, error) {
@@ -289,24 +307,18 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 	if err != nil {
 		return Result{}, errors.New("Deno is not installed on Core, so plugins cannot run. Install Deno 2 or set DENO_BIN.")
 	}
+	// The plugin's files are extracted once per bundle (bundles.go), so
+	// Deno's cache keeps their compiled code; each call gets its own home
+	// directory, which holds a connection's CA certificates.
+	code, err := m.bundleDir(b)
+	if err != nil {
+		return Result{}, err
+	}
 	dir, err := os.MkdirTemp("", "wmi-plugin-*")
 	if err != nil {
 		return Result{}, err
 	}
 	defer os.RemoveAll(dir)
-	files := map[string][]byte{wrapperFile: []byte(wrapper)}
-	for name, body := range b.Files {
-		files[name] = body
-	}
-	for name, body := range files {
-		target := filepath.Join(dir, filepath.FromSlash(name))
-		if err = os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-			return Result{}, err
-		}
-		if err = os.WriteFile(target, body, 0o600); err != nil {
-			return Result{}, err
-		}
-	}
 	connection, certificates, err := m.connectionInput(ctx, b.Manifest, values, dir)
 	if err != nil {
 		return Result{}, err
@@ -326,7 +338,7 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 	if err != nil {
 		return Result{}, err
 	}
-	flags := []string{"run", "--quiet", "--no-prompt", "--no-config", "--no-remote", "--no-npm", "--no-lock", "--allow-read=" + dir}
+	flags := []string{"run", "--quiet", "--no-prompt", "--no-config", "--no-remote", "--no-npm", "--no-lock", "--allow-read=" + code + "," + dir}
 	hosts := g.Direct
 	if g.Host != "" {
 		hosts = append(hosts, g.Host)
@@ -335,7 +347,7 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 		flags = append(flags, "--allow-net="+strings.Join(hosts, ","))
 	}
 	cmd := exec.CommandContext(ctx, deno, append(flags, wrapperFile)...)
-	cmd.Dir = dir
+	cmd.Dir = code
 	denoDir := m.DenoDir
 	if denoDir == "" {
 		denoDir = filepath.Join(os.TempDir(), "wemanageit-plugin-deno")
@@ -462,13 +474,16 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, err.Error())
 		return
 	}
-	if h.Mode == "write" {
+	if h.Mode == "write" || res.File != nil {
+		// Writes are recorded, and so is every file that leaves Core.
 		outcome := "success"
 		if res.Error != "" {
 			outcome = "failure: " + res.Error
 			if len(outcome) > 300 {
 				outcome = outcome[:300]
 			}
+		} else if res.File != nil {
+			outcome = fmt.Sprintf("success; file %s (%s, %d bytes)", res.File.Name, res.File.Type, res.File.Size)
 		}
 		platform.Audit(m.DB, r, "plugin.call", id+"/"+handler, outcome)
 	}
@@ -499,6 +514,9 @@ func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
 	values, err := checkValues(p.Manifest.Connection.Fields, in.Values, old)
 	if err == nil {
 		err = m.checkAgents(r.Context(), p.Manifest.Connection.Fields, values)
+	}
+	if err == nil {
+		err = checkRoutes(&p.Manifest, values)
 	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
@@ -559,6 +577,10 @@ func checkValues(fields []pluginkit.Field, in, old map[string]string) (map[strin
 		case "boolean":
 			if v != "true" && v != "false" {
 				return nil, fmt.Errorf("%s must be true or false", f.Label)
+			}
+		case "fingerprint":
+			if v = pluginkit.Fingerprint(v); v == "" {
+				return nil, fmt.Errorf("%s must be a SHA-256 certificate fingerprint: 64 hexadecimal digits, colons allowed", f.Label)
 			}
 		case "select":
 			ok := false

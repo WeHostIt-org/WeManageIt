@@ -126,7 +126,7 @@ func TestAPI2(t *testing.T) {
 		t.Fatalf("valid api 2 manifest: %v", p)
 	}
 	routes := m.Routes(map[string]string{"url": "https://mail.internal", "server": "env-1"})
-	want := []Route{{"mail.internal", "env-1"}, {"127.0.0.1:8080", "env-1"}, {"api.example.com", ""}}
+	want := []Route{{"mail.internal", "env-1", ""}, {"127.0.0.1:8080", "env-1", ""}, {"api.example.com", "", ""}}
 	if len(routes) != len(want) {
 		t.Fatalf("routes: %v", routes)
 	}

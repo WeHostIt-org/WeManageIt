@@ -184,6 +184,14 @@ function FieldInput({
       ) : (
         <input
           {...common}
+          className={f.type === "fingerprint" ? "plugin-pem" : undefined}
+          spellCheck={f.type === "fingerprint" ? false : undefined}
+          placeholder={
+            common.placeholder ??
+            (f.type === "fingerprint"
+              ? "AB:CD:…, the SHA-256 fingerprint"
+              : undefined)
+          }
           type={
             f.type === "secret"
               ? "password"

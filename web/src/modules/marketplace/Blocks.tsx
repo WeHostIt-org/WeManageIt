@@ -1,9 +1,10 @@
 // Blocks are what a plugin's view handler returns: headings, text,
 // callouts, facts, tables, lists, steps, code, badges, actions, forms,
-// groups, tabs and links. Core draws them; plugins never run code in the
-// browser. Actions call the plugin's handlers and then refresh the view,
-// open what the handler returned (such as a plan to review), download a
-// file or follow a queued Execution.
+// groups, tabs, links and charts. Core draws them; plugins never run code
+// in the browser. Actions call the plugin's handlers and then refresh the
+// view, open what the handler returned (such as a plan to review) or
+// replace the open dialog's blocks with it, download a file or follow a
+// queued Execution.
 import {
   useEffect,
   useMemo,
@@ -29,10 +30,12 @@ import {
   ActionDialog,
   Failure,
   format,
+  saveFile,
   text,
   type Row,
 } from "./parts";
-import type { Column, Field } from "./types";
+import { PluginChart } from "./Chart";
+import type { Column, Field, FileOut, Series } from "./types";
 
 export type BlockAction = {
   label: string;
@@ -47,8 +50,9 @@ export type BlockAction = {
   danger?: boolean;
   primary?: boolean;
   // then is what happens after: refresh the view (default), open the
-  // returned blocks in a dialog, or nothing.
-  then?: "refresh" | "open" | "none";
+  // returned blocks in a dialog, replace the open dialog's blocks with
+  // them (API 4; outside a dialog it opens one), or nothing.
+  then?: "refresh" | "open" | "replace" | "none";
 };
 
 type Item = {
@@ -110,7 +114,16 @@ export type Block =
       collapsed?: boolean;
     }
   | { type: "tabs"; tabs: { id: string; label: string; blocks: Block[] }[] }
-  | { type: "link"; label: string; href: string };
+  | { type: "link"; label: string; href: string }
+  | {
+      type: "chart";
+      title?: string;
+      chart: "line" | "bar";
+      x: string;
+      series: Series[];
+      unit?: string;
+      rows: Row[];
+    };
 
 // Runner calls the plugin's handlers for the blocks it drew.
 export type Runner = (
@@ -124,7 +137,11 @@ type Outcome = {
   title?: string;
   job?: string;
   download?: { name: string; type?: string; content: string };
+  file?: FileOut;
 };
+
+// Replace swaps the open dialog's blocks for an action's result.
+type Replace = (title: string | undefined, blocks: Block[]) => void;
 
 const stateTone: Record<string, Tone> = {
   done: "good",
@@ -213,10 +230,13 @@ export function Blocks({
   blocks,
   run,
   reload,
+  replace,
 }: {
   blocks: Block[];
   run: Runner;
   reload: () => void;
+  // replace is set inside a dialog, for actions that replace its blocks.
+  replace?: Replace;
 }) {
   const [notice, setNotice] = useState<{ tone: Tone; text: string } | null>(
       null,
@@ -239,12 +259,22 @@ export function Blocks({
     Object.assign(args, toArgs(action.fields, values));
     const result = ((await run(action.handler, args)) ?? {}) as Outcome;
     if (result.download) save(result.download);
+    saveFile(result);
     if (result.job) setJob(result.job);
+    if (Array.isArray(result.blocks) && action.then === "replace" && replace) {
+      replace(result.title, result.blocks);
+      return;
+    }
     if (Array.isArray(result.blocks) && action.then !== "none") {
       setOpened({ title: result.title ?? action.label, blocks: result.blocks });
     }
     if (result.message) setNotice({ tone: "good", text: result.message });
-    if (action.then !== "none" && action.then !== "open") reload();
+    if (
+      action.then !== "none" &&
+      action.then !== "open" &&
+      action.then !== "replace"
+    )
+      reload();
   }
   function start(action: BlockAction, row?: Row) {
     setNotice(null);
@@ -264,7 +294,14 @@ export function Blocks({
         </div>
       )}
       {blocks.map((b, i) => (
-        <BlockView key={i} block={b} start={start} run={run} reload={reload} />
+        <BlockView
+          key={i}
+          block={b}
+          start={start}
+          run={run}
+          reload={reload}
+          replace={replace}
+        />
       ))}
       {running && (
         <ActionDialog
@@ -293,6 +330,9 @@ export function Blocks({
               setOpened(null);
               reload();
             }}
+            replace={(title, blocks) =>
+              setOpened((o) => ({ title: title ?? o?.title ?? "", blocks }))
+            }
           />
         </Modal>
       )}
@@ -349,11 +389,13 @@ function BlockView({
   start,
   run,
   reload,
+  replace,
 }: {
   block: Block;
   start: (a: BlockAction, row?: Row) => void;
   run: Runner;
   reload: () => void;
+  replace?: Replace;
 }): ReactNode {
   switch (b.type) {
     case "heading":
@@ -456,7 +498,9 @@ function BlockView({
     case "actions":
       return <ActionButtons actions={b.items} start={start} />;
     case "form":
-      return <FormBlock block={b} run={run} reload={reload} />;
+      return (
+        <FormBlock block={b} run={run} reload={reload} replace={replace} />
+      );
     case "group":
       return (
         <details className="plugin-group" open={!b.collapsed}>
@@ -464,11 +508,32 @@ function BlockView({
             <span>{b.title}</span>
             {b.meta && <span className="muted">{b.meta}</span>}
           </summary>
-          <Blocks blocks={b.blocks} run={run} reload={reload} />
+          <Blocks
+            blocks={b.blocks}
+            run={run}
+            reload={reload}
+            replace={replace}
+          />
         </details>
       );
     case "tabs":
-      return <TabsBlock block={b} run={run} reload={reload} />;
+      return (
+        <TabsBlock block={b} run={run} reload={reload} replace={replace} />
+      );
+    case "chart":
+      return (
+        <section className="plugin-chart-block">
+          {b.title && <h3 className="plugin-block-heading">{b.title}</h3>}
+          <PluginChart
+            chart={b.chart === "bar" ? "bar" : "line"}
+            x={b.x}
+            series={b.series ?? []}
+            unit={b.unit}
+            rows={b.rows}
+            label={b.title ?? "Chart"}
+          />
+        </section>
+      );
     case "link":
       return /^https:\/\//.test(b.href) ? (
         <a
@@ -599,10 +664,12 @@ function FormBlock({
   block: b,
   run,
   reload,
+  replace,
 }: {
   block: Extract<Block, { type: "form" }>;
   run: Runner;
   reload: () => void;
+  replace?: Replace;
 }) {
   const fields = b.fields ?? [];
   const [values, setValues] = useState<Values>(() => initial(fields)),
@@ -626,7 +693,12 @@ function FormBlock({
         ...toArgs(fields, values),
       })) ?? {}) as Outcome;
       if (result.download) save(result.download);
+      saveFile(result);
       if (result.job) setJob(result.job);
+      if (Array.isArray(result.blocks) && b.then === "replace" && replace) {
+        replace(result.title, result.blocks);
+        return;
+      }
       if (Array.isArray(result.blocks))
         setOpened({
           title: result.title ?? b.title ?? "Result",
@@ -667,6 +739,9 @@ function FormBlock({
               setOpened(null);
               reload();
             }}
+            replace={(title, blocks) =>
+              setOpened((o) => ({ title: title ?? o?.title ?? "", blocks }))
+            }
           />
         </Modal>
       )}
@@ -687,10 +762,12 @@ function TabsBlock({
   block: b,
   run,
   reload,
+  replace,
 }: {
   block: Extract<Block, { type: "tabs" }>;
   run: Runner;
   reload: () => void;
+  replace?: Replace;
 }) {
   const [active, setActive] = useState(b.tabs[0]?.id ?? "");
   const tab = b.tabs.find((t) => t.id === active) ?? b.tabs[0];
@@ -702,7 +779,7 @@ function TabsBlock({
       onChange={setActive}
       tabs={b.tabs.map((t) => ({ id: t.id, label: t.label }))}
     >
-      <Blocks blocks={tab.blocks} run={run} reload={reload} />
+      <Blocks blocks={tab.blocks} run={run} reload={reload} replace={replace} />
     </Tabs>
   );
 }

@@ -3797,7 +3797,7 @@
     "Method": "POST",
     "Path": "/api/plugins/{id}/call/{handler}",
     "Title": "Call a plugin handler",
-    "Note": "Runs the handler in Deno with no environment, read access to the plugin's own files only and network access to the hosts its manifest declares. Reads time out after 30 seconds, writes after 2 minutes. A handler's own failure is returned as error with the end of its logs; 409 when the plugin is not connected. Write handlers are audited with their outcome.",
+    "Note": "Runs the handler in Deno with no environment, read access to the plugin's own files only and network access to the hosts its manifest declares. Reads time out after 30 seconds, writes after 2 minutes. A handler's own failure is returned as error with the end of its logs; 409 when the plugin is not connected. Write handlers are audited with their outcome. API 4: a result {file: {name, type, base64 or text}} (bytes from a Uint8Array) is checked: up to 5 MiB, a name without paths, and types a browser could run as a page sent as application/octet-stream; every call returning a file is audited.",
     "Access": "admin",
     "Input": "PluginCallInput",
     "Output": "PluginResult",
@@ -3812,7 +3812,7 @@
     "Method": "GET",
     "Path": "/api/plugins/contributions",
     "Title": "List what plugins add outside their pages",
-    "Note": "Container panels, Identity \u0026 access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, with each plugin's configured connections. Others than administrators see container panels only.",
+    "Note": "Container panels, Identity \u0026 access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.",
     "Access": "user",
     "Input": "",
     "Output": "PluginContribution[]",
@@ -3901,6 +3901,49 @@
     "Access": "admin",
     "Input": "",
     "Output": "PluginScheduleRun[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPluginSEventSources",
+    "Method": "GET",
+    "Path": "/api/plugins/{id}/sources",
+    "Title": "List a plugin's event sources",
+    "Note": "API 4: each polling or webhook source per connection, with its last run, error, event count and, for webhooks, the public address, how requests are verified, whether a secret is set and how many were rejected. Secrets are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PluginSource[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makePluginWebhookSecret",
+    "Method": "POST",
+    "Path": "/api/plugins/{id}/sources/{source}/secret",
+    "Title": "Make a plugin webhook secret",
+    "Note": "API 4: replaces the webhook source's secret for the connection at once and returns it once, with the address to give the service. Until a secret exists the address answers 404. Needs a recent sign-in. Audited as plugin.webhook.secret.",
+    "Access": "admin",
+    "Input": "PluginSecretInput",
+    "Output": "PluginWebhookSecret",
+    "Params": [
+      "id",
+      "source"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPluginSEvents",
+    "Method": "GET",
+    "Path": "/api/plugins/{id}/events",
+    "Title": "List a plugin's events",
+    "Note": "API 4: the latest events its sources reported (limit, default 50, up to 200), with what Core did: alerts raised or resolved and triggers started. Events are kept 30 days; each is also in Activity as plugin.event.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PluginEvent[]",
     "Params": [
       "id"
     ],
@@ -8550,7 +8593,7 @@
     "Method": "POST",
     "Path": "/api/triggers",
     "Title": "Create an event trigger",
-    "Note": "Kinds: email (smtp or imap), websocket, postgres, mqtt, kafka, nats, amqp, sqs, pubsub, eventgrid, nextcloud, gdrive, gcalendar. See docs/TRIGGERS.md for each kind's config.",
+    "Note": "Kinds: email (smtp or imap), websocket, postgres, mqtt, kafka, nats, amqp, sqs, pubsub, eventgrid, nextcloud, gdrive, gcalendar, plugin (config plugin, event and optionally connection: an installed API 4 plugin event). See docs/TRIGGERS.md for each kind's config.",
     "Access": "admin",
     "Input": "TriggerInput",
     "Output": "Trigger",

@@ -1046,6 +1046,42 @@ Branch `claude/pangolin-plugin-migration-7b3d7f` (on `claude/plugin-core-access`
 
 Not covered here: browser suites against the plugin's pages and contributions, a real upgrade of an installation that used the built-in integration, and real Pangolin installations (PANGOLIN-LIVE).
 
+## Plugin API 4 — 2026-10-15
+
+Branch `claude/plugin-api-4` (on main after plugin API 3), on Windows with PostgreSQL 18 and Deno 2.
+
+- **Go:** `go build ./...`, `go vet` and gofmt; the OpenAPI document and clients regenerated. Every package outside `internal/server` passes, as does the API contract test.
+- **`internal/pluginkit`** (`TestAPI4Example`, `TestAPI4Problems`, `TestAPI4Gates`, `TestPins`):
+  - the example manifest;
+  - a failing case for every API 4 rule: charts, details (no nesting), events, sources, webhooks, Flow steps, outputs, pins, and pin with via;
+  - `billing`, `support` and charts refused below API 4.
+- **`internal/modules/plugins`** (`TestAPI4`): the example plugin with two named connections.
+  - Files: bytes and text become checked downloads, and each is audited.
+  - Polling: events per connection with a cursor, alerts raised and resolved with their keys, and triggers fired with connection names. A second poll repeats nothing, and each event is in Activity.
+  - Webhooks: 404 until a secret exists, then a wrong signature gets 401 (counted and audited once). An accepted delivery is recorded once, a critical alert comes from a webhook, and the handler can answer itself. Source states never include the secret.
+  - Flow steps: inputs coerced, refused when required, outside the options, the wrong type or undeclared; the connection by name; handler errors returned; only active administrators; calls audited.
+  - Contributions (Flow steps, events, event alerts), one extracted bundle copy, and cleanup when a connection is removed or the plugin uninstalled.
+- **`internal/modules/plugins`** (`TestPinnedHost`, `TestCheckRoutes`, `TestNormalizeFile`, `TestVerifyWebhook`, `TestStepOutputs`):
+  - a self-signed `httptest` server reached only through Core with the right fingerprint, entered with colons; a different fingerprint refused; without a pin, Deno refuses the certificate;
+  - pin and agent together refused;
+  - file names, types and limits;
+  - HMAC, bearer, named-header and query verification;
+  - output types.
+- **`internal/modules/flows`, `internal/modules/triggers`, `internal/cli`** (`TestEgressDescription`) pass. `internal/server -run 'Plugin|Flow|Trigger|Procedure|Alert|Contract|Marketplace'` passes except `TestEventTriggers` at its PostgreSQL step: the local cluster runs `wal_level=replica`, so no replication slot can be made. That step is unchanged by this branch.
+- **Browser** (`web/tests/plugins-api4.mjs`, Microsoft Edge): against the real server, it covers:
+  - charts with whole-number ticks;
+  - a client's detail with only that client's invoices, and its PDF downloaded with `%PDF` bytes;
+  - a ticket reply refreshing the detail;
+  - polled events raising alerts;
+  - a webhook secret, shown once (with step-up when the sign-in is not recent);
+  - a signed webhook starting a Flow of two plugin steps through a Plugin event trigger, with a wrong signature refused and a repeat deduplicated;
+  - the Flow editor's plugin step;
+  - the review of events and Flow steps.
+- **By hand:** chart rendering and dates across time zones, the Events tab, the Billing shelf and the "Lands in" preview of a chart.
+- **Timing:** a handler call takes about 0.25 s with or without the extracted-bundle cache. Process start-up dominates, so a warm pool is the only further gain (not built).
+
+Not covered here: a real WHMCS or other service's webhooks behind a reverse proxy, the Linux Core image, and pinned certificates on real appliances (PLUGIN-LIVE).
+
 ## Plugin core access and agent relays — 2026-10-14
 
 Branch `claude/plugin-core-access`.

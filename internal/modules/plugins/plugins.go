@@ -49,8 +49,9 @@ type Module struct {
 	Jobs  *jobs.Module
 	// Deno returns the Deno executable handlers run with.
 	Deno func() string
-	// DenoDir is Deno's cache directory for handler runs.
-	DenoDir string
+	// DenoDir is Deno's cache directory for handler runs; BundleDir keeps
+	// extracted bundles (bundles.go).
+	DenoDir, BundleDir string
 	// HTTP fetches catalogs and bundles.
 	HTTP *http.Client
 	// OfficialURL and OfficialKey locate and verify the official catalog.
@@ -76,7 +77,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.plugins.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

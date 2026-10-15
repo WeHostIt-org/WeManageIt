@@ -565,6 +565,34 @@ func (r *run) do(ctx context.Context, s *scope, m *Step, path string, vars map[s
 			r.finish(path, "succeeded", res, nil)
 		}
 		return res, next, nil
+	case "plugin":
+		// A plugin's Flow step runs in the coordinator, as whoever
+		// started the run; the plugin checks its inputs and outputs.
+		args, err := inputs(v.InputTransforms, vars)
+		if err != nil {
+			return nil, next, err
+		}
+		if r.m.Plugins == nil {
+			return nil, next, errors.New("plugin steps are unavailable")
+		}
+		stepCtx := ctx
+		if m.Timeout > 0 {
+			var cancel context.CancelFunc
+			stepCtx, cancel = context.WithTimeout(ctx, time.Duration(m.Timeout)*time.Second)
+			defer cancel()
+		}
+		r.logf("%s: running %s.", m.ID, v.Path)
+		res, err := r.m.Plugins.RunFlowStep(stepCtx, r.actor, v.Path, v.Connection, args, r.id+"/"+path)
+		if err != nil {
+			return nil, next, err
+		}
+		if m.DeleteAfterUse {
+			r.finish(path, "succeeded", nil, nil)
+			r.update(path, func(st *StepRun) { st.Note = "deleted after use" })
+		} else {
+			r.finish(path, "succeeded", res, nil)
+		}
+		return res, next, nil
 	case "flow":
 		args, err := inputs(v.InputTransforms, vars)
 		if err != nil {

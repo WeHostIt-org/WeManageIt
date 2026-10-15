@@ -35,6 +35,7 @@ import { ItemSchedules } from "../schedules/Schedules";
 import ResultView from "../actions/ResultView";
 import FlowGraph, { canonical, type ListKey } from "./FlowGraph";
 import StepEditor, { type Named } from "./StepEditor";
+import type { Contribution } from "../marketplace/types";
 import {
   allIds,
   blankFlow,
@@ -232,6 +233,7 @@ export default function Flows({
     } | null>(null),
     [secrets, setSecrets] = useState<string[]>([]),
     [actions, setActions] = useState<Named[]>([]),
+    [pluginSteps, setPluginSteps] = useState<Contribution[]>([]),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
   const query = workspace ? "?workspace=" + workspace : "";
@@ -250,6 +252,10 @@ export default function Flows({
       api<{ name: string }[]>("/stack-values")
         .then((v) => setSecrets(v.map((x) => x.name)))
         .catch(() => setSecrets([]));
+      // Steps that installed plugins add (plugin API 4).
+      api<Contribution[]>("/plugins/contributions")
+        .then((c) => setPluginSteps(c.filter((x) => x.kind === "flowStep")))
+        .catch(() => setPluginSteps([]));
     } catch (e) {
       setError(message(e));
     }
@@ -859,6 +865,7 @@ export default function Flows({
                       servers={servers}
                       secrets={secrets}
                       actions={actions}
+                      pluginSteps={pluginSteps}
                       flows={flowNames}
                       declarations={runtime.declarations}
                       earlier={earlier}

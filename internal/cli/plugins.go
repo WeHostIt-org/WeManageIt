@@ -45,6 +45,9 @@ func (c *CLI) plugins(ctx context.Context, args []string) error {
 			fmt.Fprintf(c.Stdout, ", page %q with %d tabs", m.Page.Title, len(m.Page.Tabs))
 		}
 		fmt.Fprintf(c.Stdout, "\nReaches: %s\n", strings.Join(egress(m), ", "))
+		for _, line := range api4Summary(m) {
+			fmt.Fprintln(c.Stdout, line)
+		}
 		return nil
 	case "pack":
 		if len(rest) != 1 {
@@ -125,6 +128,38 @@ func (c *CLI) plugins(ctx context.Context, args []string) error {
 	return usageError("unknown plugin command " + args[0])
 }
 
+// api4Summary lists what an API 4 plugin adds that an administrator
+// reviews as wider access: alerts its events raise, webhooks and polling,
+// and Flow steps.
+func api4Summary(m *pluginkit.Manifest) []string {
+	var out []string
+	if len(m.Events) > 0 {
+		var alerts []string
+		for _, e := range m.Events {
+			if e.Alert != nil {
+				alerts = append(alerts, e.Label+" ("+e.Alert.Level+")")
+			}
+		}
+		out = append(out, fmt.Sprintf("Events: %d, which can start Flows and Actions through plugin triggers", len(m.Events)))
+		if len(alerts) > 0 {
+			out = append(out, "Raises alerts: "+strings.Join(alerts, ", "))
+		}
+	}
+	for _, s := range m.Sources {
+		if s.Webhook != nil {
+			out = append(out, fmt.Sprintf("Webhook %s: public address per connection, verified by Core (%s)", s.ID, s.Webhook.Verify))
+		} else {
+			out = append(out, fmt.Sprintf("Polls %s every %s", s.Poll, s.Every))
+		}
+	}
+	if m.Contributes != nil {
+		for _, s := range m.Contributes.FlowSteps {
+			out = append(out, fmt.Sprintf("Flow step %q runs %s", s.Label, s.Handler))
+		}
+	}
+	return out
+}
+
 // splitFlags separates --name value and --flag from positional arguments.
 func splitFlags(args []string) ([]string, map[string]string) {
 	flags := map[string]string{}
@@ -156,8 +191,15 @@ func egress(m *pluginkit.Manifest) []string {
 	out := []string{}
 	for _, e := range m.Egress {
 		target, via, relayed := strings.Cut(e, " via ")
+		target, pin, pinned := strings.Cut(target, " pin ")
 		if strings.HasPrefix(target, "{") {
 			target = "the address in setup field " + strings.Trim(target, "{}")
+		}
+		if pinned {
+			target += ", pinned to the certificate in setup field " + strings.Trim(pin, "{}")
+			if relayed {
+				target += ", or"
+			}
 		}
 		if relayed {
 			target += " through the server in setup field " + strings.Trim(via, "{}")
@@ -228,6 +270,12 @@ export async function items(_: unknown, _ctx: Ctx) {
   return [{ name: "First item", state: "Ready" }, { name: "Second item", state: "Paused" }];
 }
 
+// activity feeds a line chart: x is a date, then one value per series.
+export async function activity(_: unknown, _ctx: Ctx) {
+  const day = 24 * 3600 * 1000;
+  return [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: new Date(Date.now() - n * day).toISOString().slice(0, 10), items: 10 - n }));
+}
+
 export async function rename(args: { name: string; to: string }, _ctx: Ctx) {
   if (!args.to) throw new Error("Enter a new name");
   return { message: ` + "`Renamed ${args.name} to ${args.to}`" + ` };
@@ -254,12 +302,14 @@ func (c *CLI) pluginInit(dir, id, name string) error {
 		}, Test: "status"},
 		Egress: []string{"{url}"},
 		Handlers: map[string]pluginkit.Handler{
-			"status": {File: "handlers/main.ts", Export: "status", Mode: "read"},
-			"items":  {File: "handlers/main.ts", Export: "items", Mode: "read"},
-			"rename": {File: "handlers/main.ts", Export: "rename", Mode: "write", Label: "Rename an item"},
+			"status":   {File: "handlers/main.ts", Export: "status", Mode: "read"},
+			"items":    {File: "handlers/main.ts", Export: "items", Mode: "read"},
+			"activity": {File: "handlers/main.ts", Export: "activity", Mode: "read"},
+			"rename":   {File: "handlers/main.ts", Export: "rename", Mode: "write", Label: "Rename an item"},
 		},
 		Page: &pluginkit.Page{Title: name, Tabs: []pluginkit.Tab{
-			{ID: "overview", Label: "Overview", Sections: []pluginkit.View{{Type: "facts", Source: "status", Items: []pluginkit.Column{{Key: "reachable", Label: "Reachable"}, {Key: "status", Label: "HTTP status", Format: "number"}}}}},
+			{ID: "overview", Label: "Overview", Sections: []pluginkit.View{{Type: "facts", Source: "status", Items: []pluginkit.Column{{Key: "reachable", Label: "Reachable"}, {Key: "status", Label: "HTTP status", Format: "number"}}},
+				{Type: "chart", Title: "Activity", Source: "activity", Chart: "line", X: "day", Series: []pluginkit.Series{{Key: "items", Label: "Items"}}}}},
 			{ID: "items", Label: "Items", Sections: []pluginkit.View{{
 				Type: "table", Title: "Items", Source: "items", Key: "name", Search: true,
 				Columns: []pluginkit.Column{{Key: "name", Label: "Name"}, {Key: "state", Label: "State", Format: "status", Tones: map[string]string{"Ready": "good", "Paused": "warn"}}},

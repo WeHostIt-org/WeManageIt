@@ -26,6 +26,7 @@ With **Pass the event as** set (an argument name such as `event`), the run gets 
 | `nextcloud` | `url`, `types` (such as file_created), `intervalSeconds` | `user:app password` | Polls the activity stream |
 | `gdrive` | `driveId`, `intervalSeconds` | Google credentials as for Pub/Sub | Polls the changes feed; each change |
 | `gcalendar` | `calendar`, `intervalSeconds` | Google credentials as for Pub/Sub | Polls with a sync token; each created, changed or cancelled event |
+| `plugin` | `plugin`, `event`, optionally `connection` (a connection's ID) | — | An installed plugin's event; see below |
 
 Credentials are shared secrets (**Shared configuration**), read when the listener starts; the trigger names the secret. Polling sources check every `intervalSeconds` (10 seconds to a day, 60 by default).
 
@@ -45,6 +46,12 @@ The database needs `wal_level=logical`, and the user in the connection string ne
 ### Azure Event Grid
 
 An Event Grid trigger has an endpoint, `…/hooks/triggers/<id>?token=<token>`, shown once it is saved. Use it as a webhook subscription endpoint. Core answers the subscription validation handshake (Event Grid schema) and the CloudEvents webhook OPTIONS check. Each event in a delivery (Event Grid or CloudEvents schema, up to 1 MiB) starts a run. A disabled trigger answers 503 so Event Grid retries later.
+
+### Plugin events
+
+A **Plugin event** trigger starts its run for an event an installed plugin (API 4) reports, such as a new ticket or an accepted order in a billing system: choose the plugin's event, and optionally one of its connections. Saving refuses an event no installed plugin declares. The plugin's polling or webhook source delivers the event, and WeManageIt records each event once and starts every trigger listening for it (see [Plugins: Events](PLUGINS.md#events)).
+
+The event holds `plugin`, `pluginName`, `connection`, `connectionName`, `source`, `event`, `label`, `id`, `key`, `title`, `message`, `resolve` (true when the condition cleared), `data` (the fields the plugin declares) and `at`. An event that cannot start a run is reported on the trigger and in the plugin's event list; it is not delivered again.
 
 ## Limits
 

@@ -7,7 +7,7 @@ import { api, message } from "../../lib/api";
 import { Modal } from "../../components/ui";
 import { Ago, Status, bytes, type Tone } from "../../components/workspace";
 import { FieldInputs, initial, missing, type Values } from "./Fields";
-import type { Action, Column } from "./types";
+import type { Action, Column, FileOut } from "./types";
 
 export type Row = Record<string, unknown>;
 export type CallResult = { result?: unknown; error?: string; logs?: string };
@@ -92,6 +92,22 @@ export function format(c: Column, v: unknown) {
     }
   }
   return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
+// saveFile offers a file a handler returned (API 4), as Core checked it,
+// as a download; it says whether the result held one.
+export function saveFile(result: unknown) {
+  const f = (result as { file?: FileOut } | null)?.file;
+  if (!f || typeof f.base64 !== "string") return false;
+  const bytes = Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([bytes], { type: f.type || "application/octet-stream" }),
+  );
+  a.download = f.name || "download";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return true;
 }
 
 export const text = (v: unknown) =>
