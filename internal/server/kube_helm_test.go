@@ -195,8 +195,8 @@ func TestKubernetesHelm(t *testing.T) {
 		Revision int
 		History  []struct{ Revision int }
 		Source   *struct {
-			Repository, Chart, DeployedVersion, HookPath string
-			Follow, Enforce                              bool
+			Repository, Chart, DeployedVersion, HookPath, LastResult string
+			Follow, Enforce                                          bool
 		}
 	}
 	f.decode(f.call(dev, "GET", base+"/namespaces/shop/helm/releases/web", nil, 200), &detail)
@@ -258,8 +258,10 @@ func TestKubernetesHelm(t *testing.T) {
 	}
 	f.call(dev, "PUT", base+"/namespaces/shop/helm/releases/web/source", map[string]any{"follow": true, "enforce": true}, 200)
 	f.app.Audit.DB.Exec(f.ctx, `UPDATE kube_helm_sources SET last_check=now()-interval '1 hour'`)
-	// The background loop picks it up.
+	// The background loop picks it up. The server's own loop shares the
+	// advisory lock and may hold it on the first pass, so this one retries.
 	f.app.Kubernetes.CheckEvery = time.Second
+	f.app.Kubernetes.Interval = 200 * time.Millisecond
 	f.app.Kubernetes.Start(f.ctx)
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
