@@ -1679,50 +1679,50 @@ class Operations:
         """
         return self.call("POST", self._path("/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec", {"id": id, "ns": ns, "pod": pod}), None, body)
 
-    def read_through_kubernetes_a_p_i_proxy(self, id: str, path...: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+    def read_through_kubernetes_a_p_i_proxy(self, id: str, path: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read through the Kubernetes API proxy.
 
         The Kubernetes API for kubectl and other clients, as you: path is the API path (api/v1/…, apis/…, version). Authenticate with a WeManageIt API key as a bearer token (the request protection header is not needed then). Needs a role in the cluster, role bindings kept in the cluster (409 otherwise) and a direct connection. Requests impersonate you (user wemanageit:<username>, groups for your roles); your own Authorization and Impersonate-* headers are dropped. Creates, replacements and server-side apply pass the cluster's WeManageIt rules and governance policies (403); exec, attach and port forwarding follow the terminal settings. Writes are audited as kubernetes.proxy. Responses, including watches and upgrades, are the cluster's.
 
-        ``GET /api/environments/{id}/kubernetes/proxy/{path...}`` · requires any role.
+        ``GET /api/environments/{id}/kubernetes/proxy/{path}`` · requires any role.
         """
-        return self.call("GET", self._path("/api/environments/{id}/kubernetes/proxy/{path...}", {"id": id, "path...": path...}), query, None)
+        return self.call("GET", self._path("/api/environments/{id}/kubernetes/proxy/{path}", {"id": id, "path": path}), query, None)
 
-    def post_through_kubernetes_a_p_i_proxy(self, id: str, path...: str) -> Any:
+    def post_through_kubernetes_a_p_i_proxy(self, id: str, path: str) -> Any:
         """Post through the Kubernetes API proxy.
 
         See GET; the same checks apply.
 
-        ``POST /api/environments/{id}/kubernetes/proxy/{path...}`` · requires any role.
+        ``POST /api/environments/{id}/kubernetes/proxy/{path}`` · requires any role.
         """
-        return self.call("POST", self._path("/api/environments/{id}/kubernetes/proxy/{path...}", {"id": id, "path...": path...}), None, None)
+        return self.call("POST", self._path("/api/environments/{id}/kubernetes/proxy/{path}", {"id": id, "path": path}), None, None)
 
-    def put_through_kubernetes_a_p_i_proxy(self, id: str, path...: str) -> Any:
+    def put_through_kubernetes_a_p_i_proxy(self, id: str, path: str) -> Any:
         """Put through the Kubernetes API proxy.
 
         See GET; the same checks apply.
 
-        ``PUT /api/environments/{id}/kubernetes/proxy/{path...}`` · requires any role.
+        ``PUT /api/environments/{id}/kubernetes/proxy/{path}`` · requires any role.
         """
-        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/proxy/{path...}", {"id": id, "path...": path...}), None, None)
+        return self.call("PUT", self._path("/api/environments/{id}/kubernetes/proxy/{path}", {"id": id, "path": path}), None, None)
 
-    def patch_through_kubernetes_a_p_i_proxy(self, id: str, path...: str) -> Any:
+    def patch_through_kubernetes_a_p_i_proxy(self, id: str, path: str) -> Any:
         """Patch through the Kubernetes API proxy.
 
         See GET; the same checks apply.
 
-        ``PATCH /api/environments/{id}/kubernetes/proxy/{path...}`` · requires any role.
+        ``PATCH /api/environments/{id}/kubernetes/proxy/{path}`` · requires any role.
         """
-        return self.call("PATCH", self._path("/api/environments/{id}/kubernetes/proxy/{path...}", {"id": id, "path...": path...}), None, None)
+        return self.call("PATCH", self._path("/api/environments/{id}/kubernetes/proxy/{path}", {"id": id, "path": path}), None, None)
 
-    def delete_through_kubernetes_a_p_i_proxy(self, id: str, path...: str) -> Any:
+    def delete_through_kubernetes_a_p_i_proxy(self, id: str, path: str) -> Any:
         """Delete through the Kubernetes API proxy.
 
         See GET; the same checks apply.
 
-        ``DELETE /api/environments/{id}/kubernetes/proxy/{path...}`` · requires any role.
+        ``DELETE /api/environments/{id}/kubernetes/proxy/{path}`` · requires any role.
         """
-        return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/proxy/{path...}", {"id": id, "path...": path...}), None, None)
+        return self.call("DELETE", self._path("/api/environments/{id}/kubernetes/proxy/{path}", {"id": id, "path": path}), None, None)
 
     def run_kubectl_command(self, id: str, body: Any) -> Any:
         """Run a kubectl command.

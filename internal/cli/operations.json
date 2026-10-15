@@ -2542,7 +2542,7 @@
   {
     "Name": "readThroughKubernetesAPIProxy",
     "Method": "GET",
-    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path}",
     "Title": "Read through the Kubernetes API proxy",
     "Note": "The Kubernetes API for kubectl and other clients, as you: path is the API path (api/v1/…, apis/…, version). Authenticate with a WeManageIt API key as a bearer token (the request protection header is not needed then). Needs a role in the cluster, role bindings kept in the cluster (409 otherwise) and a direct connection. Requests impersonate you (user wemanageit:\u003cusername\u003e, groups for your roles); your own Authorization and Impersonate-* headers are dropped. Creates, replacements and server-side apply pass the cluster's WeManageIt rules and governance policies (403); exec, attach and port forwarding follow the terminal settings. Writes are audited as kubernetes.proxy. Responses, including watches and upgrades, are the cluster's.",
     "Access": "user",
@@ -2550,14 +2550,14 @@
     "Output": "KubernetesAPIObject",
     "Params": [
       "id",
-      "path..."
+      "path"
     ],
     "Status": 200
   },
   {
     "Name": "postThroughKubernetesAPIProxy",
     "Method": "POST",
-    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path}",
     "Title": "Post through the Kubernetes API proxy",
     "Note": "See GET; the same checks apply.",
     "Access": "user",
@@ -2565,14 +2565,14 @@
     "Output": "KubernetesAPIObject",
     "Params": [
       "id",
-      "path..."
+      "path"
     ],
     "Status": 200
   },
   {
     "Name": "putThroughKubernetesAPIProxy",
     "Method": "PUT",
-    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path}",
     "Title": "Put through the Kubernetes API proxy",
     "Note": "See GET; the same checks apply.",
     "Access": "user",
@@ -2580,14 +2580,14 @@
     "Output": "KubernetesAPIObject",
     "Params": [
       "id",
-      "path..."
+      "path"
     ],
     "Status": 200
   },
   {
     "Name": "patchThroughKubernetesAPIProxy",
     "Method": "PATCH",
-    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path}",
     "Title": "Patch through the Kubernetes API proxy",
     "Note": "See GET; the same checks apply.",
     "Access": "user",
@@ -2595,14 +2595,14 @@
     "Output": "KubernetesAPIObject",
     "Params": [
       "id",
-      "path..."
+      "path"
     ],
     "Status": 200
   },
   {
     "Name": "deleteThroughKubernetesAPIProxy",
     "Method": "DELETE",
-    "Path": "/api/environments/{id}/kubernetes/proxy/{path...}",
+    "Path": "/api/environments/{id}/kubernetes/proxy/{path}",
     "Title": "Delete through the Kubernetes API proxy",
     "Note": "See GET; the same checks apply.",
     "Access": "user",
@@ -2610,7 +2610,7 @@
     "Output": "KubernetesAPIObject",
     "Params": [
       "id",
-      "path..."
+      "path"
     ],
     "Status": 200
   },

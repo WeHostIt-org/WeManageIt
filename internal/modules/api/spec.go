@@ -1147,10 +1147,10 @@ func Specification() schema {
 	s := schemas()
 	paths := schema{}
 	for _, r := range catalog {
-		item, ok := paths[r.path].(schema)
+		item, ok := paths[templatePath(r.path)].(schema)
 		if !ok {
 			item = schema{}
-			paths[r.path] = item
+			paths[templatePath(r.path)] = item
 		}
 		parts := strings.Split(strings.TrimPrefix(r.path, "/api/"), "/")
 		op := schema{"summary": r.title, "operationId": operationID(r.method, r.path), "tags": []string{parts[0]}, "description": r.note, "x-access": r.access}
@@ -1164,7 +1164,7 @@ func Specification() schema {
 		params := []schema{}
 		for _, p := range strings.Split(r.path, "/") {
 			if strings.HasPrefix(p, "{") {
-				name := strings.Trim(p, "{}")
+				name := strings.TrimSuffix(strings.Trim(p, "{}"), "...")
 				ps := schema{"type": "string", "minLength": 1}
 				if name == "kind" {
 					ps["enum"] = []string{"repository", "sync"}

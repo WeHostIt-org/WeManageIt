@@ -1800,33 +1800,33 @@ export interface Operations {
   /**
    * Read through the Kubernetes API proxy.
    * The Kubernetes API for kubectl and other clients, as you: path is the API path (api/v1/…, apis/…, version). Authenticate with a WeManageIt API key as a bearer token (the request protection header is not needed then). Needs a role in the cluster, role bindings kept in the cluster (409 otherwise) and a direct connection. Requests impersonate you (user wemanageit:<username>, groups for your roles); your own Authorization and Impersonate-* headers are dropped. Creates, replacements and server-side apply pass the cluster's WeManageIt rules and governance policies (403); exec, attach and port forwarding follow the terminal settings. Writes are audited as kubernetes.proxy. Responses, including watches and upgrades, are the cluster's.
-   * `GET /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+   * `GET /api/environments/{id}/kubernetes/proxy/{path}` · requires any role.
    */
-  readThroughKubernetesAPIProxy(id: string, path...: string, query?: Query): Promise<KubernetesAPIObject>;
+  readThroughKubernetesAPIProxy(id: string, path: string, query?: Query): Promise<KubernetesAPIObject>;
   /**
    * Post through the Kubernetes API proxy.
    * See GET; the same checks apply.
-   * `POST /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+   * `POST /api/environments/{id}/kubernetes/proxy/{path}` · requires any role.
    */
-  postThroughKubernetesAPIProxy(id: string, path...: string): Promise<KubernetesAPIObject>;
+  postThroughKubernetesAPIProxy(id: string, path: string): Promise<KubernetesAPIObject>;
   /**
    * Put through the Kubernetes API proxy.
    * See GET; the same checks apply.
-   * `PUT /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+   * `PUT /api/environments/{id}/kubernetes/proxy/{path}` · requires any role.
    */
-  putThroughKubernetesAPIProxy(id: string, path...: string): Promise<KubernetesAPIObject>;
+  putThroughKubernetesAPIProxy(id: string, path: string): Promise<KubernetesAPIObject>;
   /**
    * Patch through the Kubernetes API proxy.
    * See GET; the same checks apply.
-   * `PATCH /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+   * `PATCH /api/environments/{id}/kubernetes/proxy/{path}` · requires any role.
    */
-  patchThroughKubernetesAPIProxy(id: string, path...: string): Promise<KubernetesAPIObject>;
+  patchThroughKubernetesAPIProxy(id: string, path: string): Promise<KubernetesAPIObject>;
   /**
    * Delete through the Kubernetes API proxy.
    * See GET; the same checks apply.
-   * `DELETE /api/environments/{id}/kubernetes/proxy/{path...}` · requires any role.
+   * `DELETE /api/environments/{id}/kubernetes/proxy/{path}` · requires any role.
    */
-  deleteThroughKubernetesAPIProxy(id: string, path...: string): Promise<KubernetesAPIObject>;
+  deleteThroughKubernetesAPIProxy(id: string, path: string): Promise<KubernetesAPIObject>;
   /**
    * Run a kubectl command.
    * command without the leading kubectl, split like a shell (quotes, backslashes); input is what -f - reads. Runs kubectl on Core through the API proxy as you, with the same requirements, for at most 2 minutes, keeping 1 MiB of output. Available: get, describe, logs, top, explain, api-resources, api-versions, version, cluster-info, auth, events, create, apply, delete, replace, patch, label, annotate, scale, rollout, set, expose, run, autoscale, cordon, uncordon, drain, taint, exec, wait, diff, certificate. Refused (400): other credentials or servers (--kubeconfig, --context, --server, --token, --as…), local files (-f other than -, -k, --from-file, -o …-file), interactive flags (-i, -t, --attach) and following (-w, --watch, logs -f). Audited as kubernetes.kubectl.
@@ -5841,7 +5841,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   deleteTalosCluster: ["DELETE","/api/kubernetes/omni/clusters/{cluster}",["cluster"],false],
-  deleteThroughKubernetesAPIProxy: ["DELETE","/api/environments/{id}/kubernetes/proxy/{path...}",["id","path..."],false],
+  deleteThroughKubernetesAPIProxy: ["DELETE","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   deleteWorkerGroup: ["DELETE","/api/worker-groups/{name}",["name"],true],
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
   deployApp: ["POST","/api/apps/{id}/deploy",["id"],true],
@@ -6069,7 +6069,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveWorkload: ["POST","/api/moves",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
-  patchThroughKubernetesAPIProxy: ["PATCH","/api/environments/{id}/kubernetes/proxy/{path...}",["id","path..."],false],
+  patchThroughKubernetesAPIProxy: ["PATCH","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   planBackupRestore: ["POST","/api/backup-restores/plan",[],true],
   planFleetDeployment: ["GET","/api/fleets/deployments/{id}/plan",["id"],false],
   planGuestUpdate: ["POST","/api/proxmox/{id}/update-plans",["id"],true],
@@ -6078,7 +6078,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planPangolinRoleAlignment: ["POST","/api/pangolin/connections/{id}/identity/plan",["id"],false],
   planProtectingSelfHostedPangolin: ["POST","/api/pangolin/protection/plan",[],true],
   planPublishingWorkloadThroughPangolin: ["POST","/api/pangolin/connections/{id}/publish/plan",["id"],true],
-  postThroughKubernetesAPIProxy: ["POST","/api/environments/{id}/kubernetes/proxy/{path...}",["id","path..."],false],
+  postThroughKubernetesAPIProxy: ["POST","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
   previewGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/preview",["id"],true],
@@ -6099,7 +6099,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
   publishWorkloadThroughPangolin: ["POST","/api/pangolin/connections/{id}/publish",["id"],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
-  putThroughKubernetesAPIProxy: ["PUT","/api/environments/{id}/kubernetes/proxy/{path...}",["id","path..."],false],
+  putThroughKubernetesAPIProxy: ["PUT","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
   queueComposeAction: ["POST","/api/stacks/{id}/{action}",["id","action"],true],
   queueContainerCreation: ["POST","/api/environments/{id}/containers",["id"],true],
@@ -6228,7 +6228,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTelemetrySettings: ["GET","/api/telemetry",[],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
-  readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path...}",["id","path..."],false],
+  readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
