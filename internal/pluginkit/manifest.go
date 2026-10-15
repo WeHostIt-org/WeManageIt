@@ -81,6 +81,9 @@ type Permissions struct {
 type Route struct {
 	Host string
 	Via  string
+	// Pin is the SHA-256 fingerprint of the only certificate trusted for
+	// the host (API 4); Core makes the requests.
+	Pin string
 }
 
 // Connection is the setup panel: the fields an administrator fills in, and
@@ -314,7 +317,9 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 				bad("%s: agent fields belong in the connection", w)
 			case f.Type == "agent" && m.API < 2:
 				bad("%s: agent fields need api 2", w)
-			case !fieldTypes[f.Type] && f.Type != "agent" && !(where == "connection" && connectionFieldTypes[f.Type]):
+			case f.Type == "fingerprint" && (where != "connection" || m.API < 4):
+				bad("%s: fingerprint fields belong in the connection, with api 4", w)
+			case !fieldTypes[f.Type] && f.Type != "agent" && f.Type != "fingerprint" && !(where == "connection" && connectionFieldTypes[f.Type]):
 				bad("%s: type must be text, url, secret, number, select, textarea, boolean, email or agent", w)
 			}
 			if f.OptionsFrom != "" {
@@ -338,6 +343,20 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	}
 	for _, e := range m.Egress {
 		target, via, relayed := strings.Cut(e, " via ")
+		if t, pin, pinned := strings.Cut(target, " pin "); pinned {
+			// API 4: Core makes the requests, trusting only the
+			// certificate whose fingerprint the field holds.
+			target = t
+			f, ok := conn[strings.Trim(pin, "{}")]
+			switch {
+			case m.API < 4:
+				bad("egress %q: pin needs api 4", e)
+			case relayed:
+				bad("egress %q: a host is pinned or reached via an agent, not both", e)
+			case !strings.HasPrefix(pin, "{") || !strings.HasSuffix(pin, "}") || !ok || f.Type != "fingerprint":
+				bad("egress %q: pin {field} must name a fingerprint field of the connection", e)
+			}
+		}
 		if relayed {
 			f, ok := conn[strings.Trim(via, "{}")]
 			switch {
@@ -521,6 +540,7 @@ func (m *Manifest) Routes(values map[string]string) []Route {
 	out := []Route{}
 	for _, e := range m.Egress {
 		target, via, _ := strings.Cut(e, " via ")
+		target, pin, _ := strings.Cut(target, " pin ")
 		host := target
 		if strings.HasPrefix(target, "{") {
 			host = URLHost(values[strings.Trim(target, "{}")])
@@ -531,6 +551,10 @@ func (m *Manifest) Routes(values map[string]string) []Route {
 		r := Route{Host: host}
 		if via != "" {
 			r.Via = strings.TrimSpace(values[strings.Trim(via, "{}")])
+		}
+		if pin != "" {
+			// An empty fingerprint leaves the host to the usual roots.
+			r.Pin = Fingerprint(values[strings.Trim(pin, "{}")])
 		}
 		out = append(out, r)
 	}

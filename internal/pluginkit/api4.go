@@ -100,6 +100,19 @@ var Verifications = []string{"hmac-sha256", "token", "query"}
 
 var headerPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 
+var fingerprintPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// Fingerprint normalizes a SHA-256 certificate fingerprint to 64
+// lowercase hex digits, with or without colons or spaces as entered; ""
+// when it is not one.
+func Fingerprint(v string) string {
+	v = strings.ToLower(strings.NewReplacer(":", "", " ", "", "-", "").Replace(strings.TrimSpace(v)))
+	if !fingerprintPattern.MatchString(v) {
+		return ""
+	}
+	return v
+}
+
 // Event finds a declared event.
 func (m *Manifest) Event(id string) (Event, bool) {
 	for _, e := range m.Events {

@@ -95,6 +95,52 @@ func TestAPI4Problems(t *testing.T) {
 	}
 }
 
+// TestPins checks pinned egress: a fingerprint field of the connection,
+// with api 4, never also via an agent.
+func TestPins(t *testing.T) {
+	pinned := func() Manifest {
+		var m Manifest
+		if err := json.Unmarshal([]byte(sample), &m); err != nil {
+			t.Fatal(err)
+		}
+		m.API = 4
+		m.Connection.Fields = append(m.Connection.Fields, Field{ID: "pin", Label: "Fingerprint", Type: "fingerprint"}, Field{ID: "server", Label: "Server", Type: "agent"})
+		m.Egress = []string{"{url} pin {pin}", "api.example.com:8443"}
+		return m
+	}
+	m := pinned()
+	if p := m.Problems(nil); len(p) != 0 {
+		t.Fatalf("valid: %v", p)
+	}
+	fp := strings.Repeat("Ab:", 31) + "Ab"
+	routes := m.Routes(map[string]string{"url": "https://desk.internal:8443", "pin": fp})
+	if len(routes) != 2 || routes[0] != (Route{Host: "desk.internal:8443", Pin: strings.Repeat("ab", 32)}) || routes[1].Pin != "" {
+		t.Fatalf("routes: %+v", routes)
+	}
+	if r := m.Routes(map[string]string{"url": "https://desk.internal"}); r[0].Pin != "" {
+		t.Fatalf("no fingerprint, no pin: %+v", r)
+	}
+	for name, change := range map[string]func(*Manifest){
+		"api 3":             func(m *Manifest) { m.API = 3 },
+		"not a fingerprint": func(m *Manifest) { m.Egress[0] = "{url} pin {url}" },
+		"pin and via":       func(m *Manifest) { m.Egress[0] = "{url} pin {pin} via {server}" },
+		"fingerprint field outside the connection": func(m *Manifest) {
+			m.Page.Tabs[0].Sections[0].Actions[0].Fields = []Field{{ID: "f", Label: "F", Type: "fingerprint"}}
+		},
+	} {
+		m := pinned()
+		change(&m)
+		if len(m.Problems(nil)) == 0 {
+			t.Errorf("%s: expected a problem", name)
+		}
+	}
+	for in, want := range map[string]string{fp: strings.Repeat("ab", 32), "ab cd": "", strings.Repeat("g", 64): ""} {
+		if got := Fingerprint(in); got != want {
+			t.Errorf("Fingerprint(%q) = %q", in, got)
+		}
+	}
+}
+
 // TestAPI4Gates checks that categories and API 4 features are refused for
 // earlier API versions, so catalogs never give earlier Cores a manifest
 // they cannot check.

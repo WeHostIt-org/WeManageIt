@@ -15,7 +15,8 @@ export type Field = {
     | "email"
     | "agent"
     | "certificate"
-    | "sharedValue";
+    | "sharedValue"
+    | "fingerprint";
   required?: boolean;
   hint?: string;
   placeholder?: string;
@@ -456,11 +457,20 @@ export function adds(m: Manifest) {
 
 // reaches describes the hosts a plugin's handlers may reach, noting those
 // reached through a server's agent.
-export function reaches(m: Manifest, values?: Record<string, string>) {
+export function reaches(
+  m: Manifest,
+  values?: Record<string, string>,
+): string[] {
   const fields = m.connection.fields ?? [];
   const label = (id: string) => fields.find((x) => x.id === id)?.label ?? id;
   return (m.egress ?? []).map((e) => {
-    const [target, via] = e.split(" via ");
+    const [route, via] = e.split(" via ");
+    // API 4: "{url} pin {field}" trusts only the certificate pinned there.
+    const [target, pin] = route.split(" pin ");
+    if (pin) {
+      const [host] = reaches({ ...m, egress: [target] }, values);
+      return `${host}, trusting only the certificate whose fingerprint is set as ${label(pin.slice(1, -1))}`;
+    }
     let host = target;
     if (target.startsWith("{")) {
       const id = target.slice(1, -1);

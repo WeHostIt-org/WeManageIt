@@ -575,6 +575,10 @@ func checkValues(fields []pluginkit.Field, in, old map[string]string) (map[strin
 			if v != "true" && v != "false" {
 				return nil, fmt.Errorf("%s must be true or false", f.Label)
 			}
+		case "fingerprint":
+			if v = pluginkit.Fingerprint(v); v == "" {
+				return nil, fmt.Errorf("%s must be a SHA-256 certificate fingerprint: 64 hexadecimal digits, colons allowed", f.Label)
+			}
 		case "select":
 			ok := false
 			for _, o := range f.Options {

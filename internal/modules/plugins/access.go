@@ -149,6 +149,12 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	g := grant{revoke: func() {}}
 	relay := map[string]string{}
 	for _, r := range mf.Routes(values) {
+		if r.Pin != "" {
+			// Core makes the requests to a pinned host (pinned.go); the
+			// handler cannot reach it directly.
+			relay[r.Host] = pinPrefix + r.Pin
+			continue
+		}
 		if r.Via == "" {
 			g.Direct = append(g.Direct, r.Host)
 			continue
@@ -319,11 +325,15 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 			header.Add(kv[0], kv[1])
 		}
 	}
-	if m.Agents == nil {
+	var res *http.Response
+	if pin, pinned := strings.CutPrefix(agent, pinPrefix); pinned {
+		res, err = pinnedRequest(r.Context(), pin, in.Method, target.String(), header, body)
+	} else if m.Agents == nil {
 		platform.Error(w, 503, "Agents are not available")
 		return
+	} else {
+		res, err = m.Agents.Relay(r.Context(), agent, in.Method, target.String(), header, body)
 	}
-	res, err := m.Agents.Relay(r.Context(), agent, in.Method, target.String(), header, body)
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return
