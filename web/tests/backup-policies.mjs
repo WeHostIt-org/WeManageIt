@@ -2638,6 +2638,12 @@ try {
     feed: "https://git.example.org/api/latest",
     autoCheck: false,
     version: 1,
+    coreUpgrade: {
+      eligible: true,
+      reason: "",
+      image: "registry.example.org/wemanageit/server:latest",
+    },
+    upgrade: null,
     agents: [
       {
         id: storage.id,
@@ -2646,6 +2652,8 @@ try {
         platform: "linux/arm64",
         lastSeen: new Date().toISOString(),
         status: "behind",
+        upgrade: { eligible: true, reason: "", image: "" },
+        lastUpgrade: null,
       },
     ],
   });
@@ -2671,6 +2679,61 @@ try {
   await expect(versionsPanel.getByLabel("Core version")).toContainText(
     "1.5.0 available",
   );
+  // Core on :latest upgrades in place; agents wait until Core is current.
+  await expect(
+    versionsPanel.getByRole("table", { name: "Agent versions" }),
+  ).toContainText("Upgrade Core first");
+  const upgrade = {
+    id: "0a1b2c3d-0000-4000-8000-000000000001",
+    kind: "core",
+    target: "core",
+    name: "Core",
+    from: "1.4.0",
+    to: "1.5.0",
+    status: "running",
+    stage: "pull",
+    detail: "",
+    log: "Backing up the Core database.\nPulling registry.example.org/wemanageit/server:latest.\n",
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+  };
+  let upgradeRequest = null;
+  await page.route(/\/api\/versions\/upgrade\/core$/, (route) => {
+    upgradeRequest = route.request().postDataJSON();
+    return json(route, upgrade, 202);
+  });
+  await page.route(/\/api\/versions\/upgrades\/[0-9a-f-]+$/, (route) =>
+    json(route, upgrade),
+  );
+  await versionsPanel.getByRole("button", { name: "Upgrade now" }).click();
+  const upgradeDialog = page.getByRole("dialog", {
+    name: "Upgrade Core to 1.5.0?",
+  });
+  await expect(
+    upgradeDialog.getByLabel(/Back up the Core database first/),
+  ).toBeChecked();
+  await upgradeDialog.getByRole("button", { name: "Upgrade Core" }).click();
+  await expect(page).toHaveURL(new RegExp("#/upgrade/" + upgrade.id));
+  assert.deepEqual(upgradeRequest, { backup: true });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Upgrading WeManageIt to 1.5.0",
+  );
+  const upgradeSteps = page.getByRole("list", { name: "Upgrade steps" });
+  await expect(upgradeSteps.getByRole("listitem")).toHaveCount(4);
+  await expect(upgradeSteps.getByRole("listitem").nth(0)).toContainText(
+    /Back up the database.*Done/,
+  );
+  await expect(upgradeSteps.getByRole("listitem").nth(1)).toContainText(
+    /Download 1.5.0.*In progress/,
+  );
+  upgrade.status = "rolled-back";
+  upgrade.stage = "done";
+  upgrade.detail = "The new version did not become healthy; 1.4.0 runs again";
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "The upgrade was rolled back",
+  );
+  await page.getByRole("button", { name: "Back to Settings" }).click();
+  await expect(versionsPanel.getByLabel("Core version")).toBeVisible();
   // Telemetry is off until turned on, and shows exactly what it sends.
   const telemetryPanel = page.getByRole("region", { name: "Telemetry" });
   await expect(

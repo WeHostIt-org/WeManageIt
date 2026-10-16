@@ -16,6 +16,7 @@ import (
 	"time"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/server"
 	"wemanageit/internal/version"
 )
@@ -27,6 +28,10 @@ func get(k, d string) string {
 	return d
 }
 func main() {
+	// The in-app upgrade's helper container runs this binary from the new image.
+	if len(os.Args) > 1 && os.Args[1] == selfupgrade.Command {
+		os.Exit(selfupgrade.Main(os.Args[2:]))
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	databaseURL, err := platform.DatabaseURL()
 	if err != nil {
@@ -174,6 +179,7 @@ func main() {
 	go func() { defer close(updatesDone); app.Updates.Run(workerCtx, time.Minute) }()
 	versionsDone := make(chan struct{})
 	go func() { defer close(versionsDone); app.Versions.Run(workerCtx) }()
+	go app.Versions.RunUpgrades(workerCtx)
 	hostsDone := make(chan struct{})
 	go func() { defer close(hostsDone); app.Hosts.Run(workerCtx, time.Minute) }()
 	vulnsDone := make(chan struct{})

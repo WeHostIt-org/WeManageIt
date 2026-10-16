@@ -120,6 +120,11 @@ import Stacks from "./modules/stacks/Stacks";
 import { SharedValues } from "./modules/stacks/StackConfiguration";
 import Settings from "./modules/settings/Settings";
 import Audit from "./modules/settings/Audit";
+import {
+  UpgradeProgress,
+  upgradeFromLocation,
+} from "./modules/settings/UpgradeProgress";
+import { UpdateNotice } from "./modules/settings/Versions";
 import GitIntegration from "./modules/git/GitIntegration";
 import ResourceSyncs from "./modules/gitops/ResourceSyncs";
 import Automation from "./modules/gitops/Automation";
@@ -845,6 +850,9 @@ export default function App() {
   // Runs shared by public link need no account.
   const shared = /^#\/shared\/run\/([A-Za-z0-9_]+)$/.exec(location.hash);
   if (shared) return <SharedRun token={shared[1]} />;
+  // A Core upgrade fills the window until the new version answers.
+  const upgrading = upgradeFromLocation();
+  if (upgrading) return <UpgradeProgress id={upgrading} />;
   if (!ready)
     return (
       <div className="boot">
@@ -1105,6 +1113,17 @@ export default function App() {
             pages={[...allNav.map(([p]) => p), "Settings"]}
             onOpen={open}
           />
+          {admin && (
+            <UpdateNotice
+              onOpen={() => {
+                go("Settings");
+                setTimeout(
+                  () => document.getElementById("versions")?.scrollIntoView(),
+                  300,
+                );
+              }}
+            />
+          )}
           <AccountActions
             user={user}
             refreshSeconds={settings.refreshSeconds}

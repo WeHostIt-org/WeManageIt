@@ -34,6 +34,8 @@ type Module struct {
 	Client  *http.Client
 	Now     func() time.Time
 	Current string
+
+	upgrades
 }
 
 // Release is the newest published release and when it was checked.
@@ -52,6 +54,10 @@ type AgentVersion struct {
 	Version  string    `json:"version"`
 	Platform string    `json:"platform"`
 	LastSeen time.Time `json:"lastSeen"`
+	// Upgrade says whether it can be upgraded from Core; LastUpgrade is its
+	// latest in-app upgrade, while running or for an hour after.
+	Upgrade     Eligibility `json:"upgrade"`
+	LastUpgrade *Upgrade    `json:"lastUpgrade"`
 	// Status is current, behind (older than Core), ahead (newer than
 	// Core), unknown (development build or not reported).
 	Status string `json:"status"`
@@ -68,6 +74,10 @@ type Overview struct {
 	AutoCheck bool           `json:"autoCheck"`
 	Version   int            `json:"version"`
 	Agents    []AgentVersion `json:"agents"`
+	// CoreUpgrade says whether Core can be upgraded from here; Upgrade is its
+	// latest in-app upgrade, while running or for an hour after.
+	CoreUpgrade Eligibility `json:"coreUpgrade"`
+	Upgrade     *Upgrade    `json:"upgrade"`
 }
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
@@ -79,7 +89,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.versions.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+telemetrySchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+telemetrySchema+upgradeSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Current: version.Version}, tx.Commit(ctx)
@@ -100,6 +110,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/telemetry", m.saveTelemetry)
 	mux.HandleFunc("GET /api/telemetry/preview", m.previewTelemetry)
 	mux.HandleFunc("POST /api/telemetry/send", m.sendNow)
+	m.registerUpgrades(mux)
 }
 
 // parse reads X.Y.Z (with an optional v and pre-release); ok is false for
@@ -157,20 +168,22 @@ func (m *Module) read(ctx context.Context) (Overview, error) {
 	if c, ok := Compare(o.Latest.Version, o.Core); ok {
 		o.Update = map[bool]string{true: "available", false: "current"}[c > 0]
 	}
-	rows, err := m.DB.Query(ctx, `SELECT a.id::text,e.name,a.version,a.platform,a.last_seen FROM agents a JOIN environments e ON e.id=a.id WHERE NOT a.revoked ORDER BY e.name`)
+	rows, err := m.DB.Query(ctx, `SELECT a.id::text,e.name,a.version,a.platform,a.last_seen,e.kind,a.container,a.image FROM agents a JOIN environments e ON e.id=a.id WHERE NOT a.revoked ORDER BY e.name`)
 	if err != nil {
 		return o, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var a AgentVersion
-		if err = rows.Scan(&a.ID, &a.Name, &a.Version, &a.Platform, &a.LastSeen); err != nil {
+		var kind, container, image string
+		if err = rows.Scan(&a.ID, &a.Name, &a.Version, &a.Platform, &a.LastSeen, &kind, &container, &image); err != nil {
 			return o, err
 		}
 		a.Status = "unknown"
 		if c, ok := Compare(a.Version, o.Core); ok {
 			a.Status = map[int]string{-1: "behind", 0: "current", 1: "ahead"}[c]
 		}
+		a.Upgrade = agentEligibility(kind, container, image)
 		o.Agents = append(o.Agents, a)
 	}
 	return o, rows.Err()
@@ -182,6 +195,11 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	o, err := m.read(r.Context())
 	if err != nil {
+		platform.Error(w, 500, "Could not load versions")
+		return
+	}
+	o.CoreUpgrade, _ = m.coreEligibility(r.Context(), false)
+	if err = m.recentUpgrades(r.Context(), &o); err != nil {
 		platform.Error(w, 500, "Could not load versions")
 		return
 	}
@@ -205,7 +223,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "The release feed must be an https URL")
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `UPDATE version_settings SET feed=$1,auto_check=$2 AND $1<>'',version=version+1 WHERE version=$3`, in.Feed, in.AutoCheck, in.Version)
+	tag, err := m.DB.Exec(r.Context(), `UPDATE version_settings SET feed=$1,auto_check=$2 AND $1<>'',auto_check_set=true,version=version+1 WHERE version=$3`, in.Feed, in.AutoCheck, in.Version)
 	if err != nil {
 		platform.Error(w, 500, "Could not save version settings")
 		return

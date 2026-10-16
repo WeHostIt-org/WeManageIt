@@ -5698,6 +5698,37 @@ class Operations:
         """
         return self.call("POST", "/api/versions/check", None, None)
 
+    def upgrade_core_in_place(self, body: Any) -> Any:
+        """Upgrade Core in place.
+
+        When a newer release is known and Core runs in a container on the :latest (or untagged) image with the Docker socket mounted (409 with why otherwise, or while another upgrade runs). Backs up the database first when backup is set, pulls the image with the Registries credentials that apply everywhere, and starts a helper container from it that replaces Core, waits until it is healthy, and restores the previous container when it is not. Poll the upgrade, then /readyz, until the new version answers. Audited.
+
+        ``POST /api/versions/upgrade/core`` · requires administrator.
+        Body schema: ``VersionUpgradeCore`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/versions/upgrade/core", None, body)
+
+    def upgrade_agents_in_place(self, body: Any) -> Any:
+        """Upgrade agents in place.
+
+        Agents on the :latest image, one at a time, through each agent: pulls the image on its server and starts a helper that replaces the agent, then waits for it to reconnect with the new version; stops at the first that does not upgrade. 409 while Core is older than the newest release, for an agent that cannot be upgraded here (with why), or while another upgrade runs. Audited.
+
+        ``POST /api/versions/upgrade/agents`` · requires administrator.
+        Body schema: ``VersionUpgradeAgents`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/versions/upgrade/agents", None, body)
+
+    def read_upgrade(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an upgrade.
+
+        Its status (running, succeeded, failed, rolled-back or skipped), stage (queued, backup, pull, restart, reconnect, done) and log.
+
+        ``GET /api/versions/upgrades/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/versions/upgrades/{id}", {"id": id}), query, None)
+
     def read_execution_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read execution settings.
 

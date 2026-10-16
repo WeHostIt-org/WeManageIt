@@ -57,6 +57,9 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS snapshot_at timestamptz;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS wake boolean NOT NULL DEFAULT false;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS version text NOT NULL DEFAULT '';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS platform text NOT NULL DEFAULT '';
+-- For in-app upgrades: the container the agent runs in ('none' outside one) and its image.
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS container text NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS image text NOT NULL DEFAULT '';
 `
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
