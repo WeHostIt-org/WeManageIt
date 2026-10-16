@@ -171,11 +171,15 @@ console.log("token-hidden", Deno.env.get("WMI_TOKEN") === undefined);
 	}
 
 	// One run per Action; cancellation stops Deno and revokes credentials.
-	long := create("long", `console.log("started");
+	long := create("long", `console.log("long run waiting");
 await new Promise((resolve) => setTimeout(resolve, 120000));
 console.log("finished");`, nil)
 	job = run(long, nil, 202)
-	wait(job["id"].(string), func(j map[string]any) bool { out, _ := j["output"].(string); return strings.Contains(out, "started") })
+	// The script's own line: the job's output starts with "Execution started".
+	wait(job["id"].(string), func(j map[string]any) bool {
+		out, _ := j["output"].(string)
+		return strings.Contains(out, "long run waiting")
+	})
 	run(long, nil, 409)
 	db.QueryRow(ctx, `SELECT count(*) FROM action_tokens`).Scan(&tokens)
 	if tokens != 1 {

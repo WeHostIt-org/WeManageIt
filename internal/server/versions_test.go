@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"wemanageit/internal/version"
 )
@@ -34,7 +35,14 @@ func TestVersions(t *testing.T) {
 		Agents             []struct{ Name, Version, Platform, Status string }
 	}
 	var o overview
-	json.Unmarshal(f.call("GET", "/api/versions", nil, 200), &o)
+	// The agent is online once it enrolls; its version comes with its first
+	// signed request.
+	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		json.Unmarshal(f.call("GET", "/api/versions", nil, 200), &o)
+		if len(o.Agents) != 1 || o.Agents[0].Version != "" || !time.Now().Before(deadline) {
+			break
+		}
+	}
 	if o.Core != "1.4.0" || o.Update != "unknown" || len(o.Agents) != 1 || o.Agents[0].Version != "1.3.0" || o.Agents[0].Status != "behind" || o.Agents[0].Platform == "" {
 		t.Fatalf("before a check %+v", o)
 	}
