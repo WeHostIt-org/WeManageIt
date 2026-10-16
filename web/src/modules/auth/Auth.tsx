@@ -15,6 +15,7 @@ import {
 import { api, message, type User } from "../../lib/api";
 import { Brand, Field, ErrorBox } from "../../components/ui";
 import { passkey, passwordlessSignIn } from "./passkeys";
+import { NetworkBackground } from "./NetworkBackground";
 
 type SignInProvider = {
   id: string;
@@ -330,6 +331,7 @@ export default function Auth({
   return (
     <div className="auth-layout">
       <section className="auth-story">
+        <NetworkBackground />
         <Brand />
         <div>
           <div className="eyebrow">A LITTLE ORDER. A LOT OF POSSIBILITY.</div>
