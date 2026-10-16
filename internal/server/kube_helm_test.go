@@ -310,14 +310,16 @@ func TestKubernetesHelm(t *testing.T) {
 	f.app.Kubernetes.CheckEvery = time.Second
 	f.app.Kubernetes.Interval = 200 * time.Millisecond
 	f.app.Kubernetes.Start(f.ctx)
+	// Wait for the recorded version, not the cluster: helm applies the new
+	// objects before it exits, and the release is recorded after that.
 	deadline := time.Now().Add(loopWait)
-	for time.Now().Before(deadline) {
-		if img := k.Get("apps/v1", "Deployment", "shop", "web")["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)["containers"].([]any)[0].(map[string]any)["image"]; img == "nginx:1.3.0" {
+	for {
+		f.decode(f.call(dev, "GET", base+"/namespaces/shop/helm/releases/web", nil, 200), &detail)
+		if detail.Source.DeployedVersion == "1.3.0" || !time.Now().Before(deadline) {
 			break
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	f.decode(f.call(dev, "GET", base+"/namespaces/shop/helm/releases/web", nil, 200), &detail)
 	if detail.Source.DeployedVersion != "1.3.0" {
 		logLoopState(t, f)
 		t.Fatalf("follow did not upgrade %+v", detail.Source)
