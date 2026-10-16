@@ -103,13 +103,6 @@ func TestKubernetesGitOps(t *testing.T) {
 	f.app.Kubernetes.CheckEvery = time.Second
 	f.app.Kubernetes.Interval = 200 * time.Millisecond
 	f.app.Kubernetes.Start(f.ctx)
-	deadline := time.Now().Add(loopWait)
-	for time.Now().Before(deadline) && k.Get("v1", "ConfigMap", "shop", "jobs") != nil {
-		time.Sleep(200 * time.Millisecond)
-	}
-	if k.Get("v1", "ConfigMap", "shop", "jobs") != nil || k.Get("v1", "ConfigMap", "shop", "web-config")["data"].(map[string]any)["MODE"] != "two" {
-		t.Fatal("the push was not synced and pruned")
-	}
 	var list struct {
 		Deployments []struct {
 			Name, LastCommit, LastResult, LastLog, Owner string
@@ -117,7 +110,19 @@ func TestKubernetesGitOps(t *testing.T) {
 		}
 		Releases []any
 	}
-	f.decode(f.call(dev, "GET", base+"/gitops", nil, 200), &list)
+	// Wait for the recorded sync, not the cluster: objects change during a
+	// sync, and its commit and result are recorded when it ends.
+	deadline := time.Now().Add(loopWait)
+	for {
+		f.decode(f.call(dev, "GET", base+"/gitops", nil, 200), &list)
+		if len(list.Deployments) == 1 && list.Deployments[0].LastCommit == head || !time.Now().Before(deadline) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if k.Get("v1", "ConfigMap", "shop", "jobs") != nil || k.Get("v1", "ConfigMap", "shop", "web-config")["data"].(map[string]any)["MODE"] != "two" {
+		t.Fatal("the push was not synced and pruned")
+	}
 	if len(list.Deployments) != 1 || list.Deployments[0].LastCommit != head || !strings.Contains(list.Deployments[0].LastResult, "1 pruned") || len(list.Deployments[0].Objects) != 2 || list.Deployments[0].Owner != "gitops-dev" {
 		t.Fatalf("list %+v", list)
 	}
