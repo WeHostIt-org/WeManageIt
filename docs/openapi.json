@@ -2636,6 +2636,63 @@
         ],
         "type": "object"
       },
+      "AgentInstall": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "core": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "keyId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AgentInstallInput": {
+        "additionalProperties": false,
+        "properties": {
+          "backups": {
+            "type": "boolean"
+          },
+          "builds": {
+            "type": "boolean"
+          },
+          "core": {
+            "type": "string"
+          },
+          "hostManagement": {
+            "type": "boolean"
+          },
+          "hours": {
+            "type": "integer"
+          },
+          "method": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "terminal": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
       "AgentKey": {
         "additionalProperties": false,
         "properties": {
@@ -59991,6 +60048,149 @@
           "agents"
         ],
         "x-access": "user"
+      }
+    },
+    "/api/agents/install": {
+      "post": {
+        "description": "Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core) or docker; terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once.",
+        "operationId": "post_api_agents_install",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentInstallInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentInstall"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Create an agent install command",
+        "tags": [
+          "agents"
+        ],
+        "x-access": "admin"
       }
     },
     "/api/agents/{id}": {

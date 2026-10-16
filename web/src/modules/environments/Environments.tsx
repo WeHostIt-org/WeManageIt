@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { SecurityRestrictions, restrictionSummary } from "./Restrictions";
+import AgentInstall from "../agents/AgentInstall";
 import {
   api,
   message,
@@ -53,8 +54,14 @@ export function EnvironmentForm({
   onSaved: () => void;
 }) {
   const [type, setType] = useState<
-      "docker" | "kubernetes" | "kubeconfig" | "cloud"
-    >(existing?.kind === "kubernetes" ? "kubernetes" : "docker"),
+      "agent" | "docker" | "kubernetes" | "kubeconfig" | "cloud"
+    >(
+      existing?.kind === "kubernetes"
+        ? "kubernetes"
+        : existing
+          ? "docker"
+          : "agent",
+    ),
     [endpoint, setEndpoint] = useState(
       existing?.endpoint || "unix:///var/run/docker.sock",
     ),
@@ -65,7 +72,8 @@ export function EnvironmentForm({
     [kubeconfig, setKubeconfig] = useState(""),
     [contexts, setContexts] = useState<ContextInfo[] | null>(null),
     [context, setContext] = useState(""),
-    [cloud, setCloud] = useState<CloudAuth>({ provider: "eks" });
+    [cloud, setCloud] = useState<CloudAuth>({ provider: "eks" }),
+    [generated, setGenerated] = useState(false);
   const agent = endpoint.startsWith("agent://");
   const remote = type === "docker" && endpoint.startsWith("https:");
   const credentials = !existing?.hasTLS || replaceTLS;
@@ -146,6 +154,68 @@ export function EnvironmentForm({
       setBusy(false);
     }
   }
+  const choice = !existing && (
+    <fieldset className="terminal-choice">
+      <legend>Connection</legend>
+      <label>
+        <input
+          type="radio"
+          checked={type === "agent"}
+          onChange={() => setType("agent")}
+        />
+        Linux server (install script)
+      </label>
+      <label>
+        <input
+          type="radio"
+          checked={type === "docker"}
+          onChange={() => {
+            setType("docker");
+            setEndpoint("unix:///var/run/docker.sock");
+          }}
+        />
+        Docker engine
+      </label>
+      <label>
+        <input
+          type="radio"
+          checked={type === "kubernetes"}
+          onChange={() => {
+            setType("kubernetes");
+            setEndpoint("");
+          }}
+        />
+        Kubernetes API
+      </label>
+      <label>
+        <input
+          type="radio"
+          checked={type === "kubeconfig"}
+          onChange={() => setType("kubeconfig")}
+        />
+        Import kubeconfig
+      </label>
+      <label>
+        <input
+          type="radio"
+          checked={type === "cloud"}
+          onChange={() => setType("cloud")}
+        />
+        Managed cluster (EKS, AKS, GKE)
+      </label>
+    </fieldset>
+  );
+  if (type === "agent")
+    return (
+      <Modal title="Connect an environment" onClose={onClose}>
+        {!generated && choice}
+        <AgentInstall
+          onClose={onClose}
+          onSaved={onSaved}
+          onGenerated={() => setGenerated(true)}
+        />
+      </Modal>
+    );
   return (
     <Modal
       title={existing ? "Edit environment" : "Connect an environment"}
@@ -153,49 +223,7 @@ export function EnvironmentForm({
     >
       <form onSubmit={submit}>
         <ErrorBox error={error} />
-        {!existing && (
-          <fieldset className="terminal-choice">
-            <legend>Connection</legend>
-            <label>
-              <input
-                type="radio"
-                checked={type === "docker"}
-                onChange={() => {
-                  setType("docker");
-                  setEndpoint("unix:///var/run/docker.sock");
-                }}
-              />
-              Docker engine
-            </label>
-            <label>
-              <input
-                type="radio"
-                checked={type === "kubernetes"}
-                onChange={() => {
-                  setType("kubernetes");
-                  setEndpoint("");
-                }}
-              />
-              Kubernetes API
-            </label>
-            <label>
-              <input
-                type="radio"
-                checked={type === "kubeconfig"}
-                onChange={() => setType("kubeconfig")}
-              />
-              Import kubeconfig
-            </label>
-            <label>
-              <input
-                type="radio"
-                checked={type === "cloud"}
-                onChange={() => setType("cloud")}
-              />
-              Managed cluster (EKS, AKS, GKE)
-            </label>
-          </fieldset>
-        )}
+        {choice}
         <Field
           label="Environment name"
           hint={

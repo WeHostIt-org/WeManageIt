@@ -3220,6 +3220,17 @@ impl Client {
         self.call("DELETE", &crate::path("/api/agent-keys/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Create an agent install command.
+    ///
+    /// Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core) or docker; terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once.
+    ///
+    /// `POST /api/agents/install` · requires administrator.
+    ///
+    /// Body schema: `AgentInstallInput` in the OpenAPI contract.
+    pub async fn create_agent_install_command<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/agents/install", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List saved Compose stacks.
     ///
     /// Definitions and saved environment may contain secrets.

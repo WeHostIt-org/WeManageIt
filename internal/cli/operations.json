@@ -4617,6 +4617,18 @@
     "Status": 200
   },
   {
+    "Name": "createAgentInstallCommand",
+    "Method": "POST",
+    "Path": "/api/agents/install",
+    "Title": "Create an agent install command",
+    "Note": "Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core) or docker; terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once.",
+    "Access": "admin",
+    "Input": "AgentInstallInput",
+    "Output": "AgentInstall",
+    "Params": [],
+    "Status": 201
+  },
+  {
     "Name": "listSavedComposeStacks",
     "Method": "GET",
     "Path": "/api/stacks",

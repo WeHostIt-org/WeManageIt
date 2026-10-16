@@ -2,6 +2,24 @@
 
 The **Servers** screen manages Linux hosts that connect outbound to Core over HTTPS. Each enrolment creates an environment, so existing container operations, image pulls, container deployments, Compose and Git deployments use the selected server. There is no configured host-count limit. Names must be unique; tags can be edited and searched. All users see inventory; only administrators manage identities and onboarding keys.
 
+## Install command
+
+The quickest way to add a Linux server: **Add environment → Linux server (install script)**. Choose an optional server name (the host's name by default), tags, how to install the agent and what to allow, then **Generate install command** and run the command on the server:
+
+```sh
+curl -fsSL 'https://manage.example.org/agent/v1/install.sh' | sudo sh -s -- --core 'https://manage.example.org' --key '<key>' --method systemd --name 'web-01'
+```
+
+The dialog waits and shows when the server has connected. The command:
+
+- carries a single-use onboarding key, valid for 1 hour, 24 hours or 7 days. It is listed under **Servers → Onboarding keys** as *Install command: \<name\>*, and revoking it there invalidates the command. The key ends up in the server's shell history, so keep the validity short.
+- downloads the installer from Core (`GET /agent/v1/install.sh`, which holds no secrets), so the server must reach Core over HTTPS. Core uses its public URL from **Settings**, or the address the browser used when that is not set; plain HTTP is refused.
+- installs as a **system service** (`--method systemd`): it downloads the agent binary for the server's architecture (amd64, arm64 or armv7) from Core, which serves the binaries in its image (`AGENT_DIR`), installs `deploy/wemanageit-agent.service`, writes `/etc/wemanageit/agent.env` and the key, and adds a drop-in, `install.conf`, for the options chosen: `-host-root /`, `-backups` (with `ProtectHome=read-only`), `-builds` and `-terminal` (with the sandbox lifted, as in `wemanageit-agent-terminal.conf`).
+- or as a **Docker container** (`--method docker`): it writes `/opt/wemanageit-agent/compose.yaml` like `compose.agent.yaml`, with the agent image at Core's version (`WMI_AGENT_IMAGE` on Core overrides it), and starts it. Run `docker login` for a private registry first. Host terminals need the system service.
+- waits up to two minutes for the agent to enrol, then deletes the key file. If it does not enrol, the command prints the agent's log.
+
+Running it again on an enrolled server stops with an error; `--force` keeps a backup of the old identity and enrols the server again as a new server (revoke the old one in Servers). For other platforms, Kubernetes or more options, follow the manual steps below.
+
 ## Docker container
 
 The release pipeline publishes an agent image (`<registry>/<project>/agent:<version>`, see [Releases](RELEASES.md)) with the docker CLI, Compose, Buildx and a shell, so stacks, builds and checkouts work from the container. Use the same version as Core. Steps 1 and 3 below still apply. Then copy `compose.agent.yaml` to the host, run `docker login registry.wehostit.org` with a token that has `read_registry`, set the Core address and server name (the image defaults to `registry.wehostit.org/wehostit_staff/wemanageit/agent:1`), put the onboarding key in `./secrets/enrollment.key`, and run `docker compose -f compose.agent.yaml up -d`.

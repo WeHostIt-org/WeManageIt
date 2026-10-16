@@ -37,6 +37,9 @@ type Module struct {
 	AwakeGrace, IdleSleep time.Duration
 	// OnCheckin receives each asynchronous check-in's snapshot.
 	OnCheckin func(ctx context.Context, id string, at time.Time, snapshot map[string]json.RawMessage)
+	// AgentDir holds the agent binaries the install script downloads;
+	// AGENT_DIR when empty.
+	AgentDir string
 }
 
 const schema = `
@@ -126,6 +129,9 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/agent-keys", m.keys)
 	private.HandleFunc("POST /api/agent-keys", m.createKey)
 	private.HandleFunc("DELETE /api/agent-keys/{id}", m.revokeKey)
+	private.HandleFunc("POST /api/agents/install", m.createInstall)
+	public.HandleFunc("GET /agent/v1/install.sh", m.serveInstallScript)
+	public.HandleFunc("GET /agent/v1/download/{platform}", m.serveAgentBinary)
 	public.HandleFunc("POST /agent/v1/enroll", m.enroll)
 	public.HandleFunc("POST /agent/v1/{action}", m.authenticated)
 	public.HandleFunc("GET /agent/v1/terminal/{task}", m.terminalSocket)

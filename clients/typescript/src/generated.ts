@@ -36,6 +36,8 @@ export type ActionWindmillImportInput = { files: ({ content?: string; path?: str
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; };
 export type AgentInput = { name: string; tags?: string[]; };
+export type AgentInstall = { command: string; core: string; expiresAt: string; keyId: string; };
+export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; hostManagement?: boolean; hours?: number; method: string; name?: string; tags?: string[]; terminal?: boolean; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
 export type AgentWake = { next: string; ok: boolean; };
@@ -2666,6 +2668,12 @@ export interface Operations {
    * `DELETE /api/agent-keys/{id}` · requires administrator.
    */
   revokeOnboardingKey(id: string): Promise<OK>;
+  /**
+   * Create an agent install command.
+   * Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core) or docker; terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once.
+   * `POST /api/agents/install` · requires administrator.
+   */
+  createAgentInstallCommand(body: AgentInstallInput): Promise<AgentInstall>;
   /**
    * List saved Compose stacks.
    * Definitions and saved environment may contain secrets.
@@ -5532,6 +5540,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cordonUncordonOrDrainNode: ["POST","/api/environments/{id}/kubernetes/nodes/{node}/{action}",["id","node","action"],false],
   createAction: ["POST","/api/actions",[],true],
   createAdmissionPolicy: ["POST","/api/environments/{id}/kubernetes/policies",["id"],true],
+  createAgentInstallCommand: ["POST","/api/agents/install",[],true],
   createAlerter: ["POST","/api/alerters",[],true],
   createApp: ["POST","/api/apps",[],true],
   createApplicationTemplate: ["POST","/api/templates",[],true],
