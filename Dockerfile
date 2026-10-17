@@ -31,6 +31,21 @@ RUN export CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
  && go build -trimpath -ldflags="$flags" -o /out/wemanageit ./cmd/server \
  && go build -trimpath -ldflags="$flags" -o /out/wmi ./cmd/wmi
 
+# Agent binaries for the install command from Add environment. They do not
+# depend on the target platform, so a multi-platform build makes them once.
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS agents
+ARG VERSION=dev
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+RUN for arch in amd64 arm64 arm; do \
+      CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOARM=7 go build -trimpath \
+        -ldflags="-s -w -X wemanageit/internal/version.Version=$VERSION" \
+        -o /out/wemanageit-agent-linux-$arch ./cmd/agent || exit 1; \
+    done
+
 # The docker CLI with its Compose and Buildx plugins, for stacks and builds.
 FROM docker:${DOCKER_CLI_VERSION}-cli AS docker
 
@@ -91,9 +106,11 @@ COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
 COPY --from=helm /usr/local/bin/helm /usr/local/bin/kubectl /usr/local/bin/omnictl /usr/local/bin/
 COPY --from=server /out/wemanageit /app/wemanageit
 COPY --from=server /out/wmi /usr/local/bin/wmi
+# Agent binaries that the install command from Add environment downloads.
+COPY --from=agents /out /app/agents
 COPY --from=web /src/web/dist /app/web
 WORKDIR /app
-ENV LISTEN_ADDR=0.0.0.0:8080 DATA_DIR=/data WEB_DIR=/app/web DENO_BIN=/usr/bin/deno
+ENV LISTEN_ADDR=0.0.0.0:8080 DATA_DIR=/data WEB_DIR=/app/web DENO_BIN=/usr/bin/deno AGENT_DIR=/app/agents
 LABEL org.opencontainers.image.title="WeManageIt server" \
       org.opencontainers.image.description="WeManageIt Core: manage Docker engines, Compose stacks, Kubernetes clusters and agent-managed servers from one web app." \
       org.opencontainers.image.version="$VERSION" \

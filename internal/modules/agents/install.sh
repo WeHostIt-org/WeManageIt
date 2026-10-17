@@ -1,0 +1,252 @@
+#!/bin/sh
+# WeManageIt agent installer. Core serves this script at /agent/v1/install.sh;
+# "Add environment" in Core gives the command that runs it, with the Core
+# address and a single-use onboarding key:
+#
+#   curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- \
+#     --core https://core.example.org --key <key> --method systemd
+#
+# Options:
+#   --core URL          Core's HTTPS address (required)
+#   --key KEY           onboarding key (required)
+#   --name NAME         server name in Core (default: this host's name)
+#   --method METHOD     systemd (a service, binary downloaded from Core) or
+#                       docker (a container from --image)
+#   --image IMAGE       agent image for the docker method
+#   --host-management   host filesystem, disks and package inventory
+#   --backups           backup policies (restic)
+#   --builds            image builds
+#   --terminal          host shells (systemd only)
+#   --force             replace an existing installation and identity
+# See docs/AGENT-SETUP.md.
+set -eu
+
+core= key= name= method=systemd image= force=
+host_management= backups= builds= terminal=
+
+fail() { printf 'wemanageit-agent: %s\n' "$*" >&2; exit 1; }
+say() { printf '==> %s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
+
+download() { # url file
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL --retry 3 -o "$2" "$1"
+	elif command -v wget >/dev/null 2>&1; then
+		wget -q -O "$2" "$1"
+	else
+		fail "curl or wget is required"
+	fi
+}
+
+# wait_for TEST... runs TEST every two seconds for up to two minutes.
+wait_for() {
+	i=0
+	while [ $i -lt 60 ]; do
+		if "$@"; then return 0; fi
+		i=$((i + 1))
+		sleep 2
+	done
+	return 1
+}
+
+install_systemd() {
+	[ -d /run/systemd/system ] || fail "systemd is not running here; rerun the command with --method docker"
+	command -v docker >/dev/null 2>&1 || warn "Docker is not installed: containers and stacks on this server will not work until it is"
+	if [ -n "$backups" ] && ! command -v restic >/dev/null 2>&1; then
+		warn "restic 0.17 or later is needed on PATH for backup policies"
+	fi
+	identity=/var/lib/wemanageit-agent/identity.json
+	if [ -s "$identity" ]; then
+		[ -n "$force" ] || fail "this server is already enrolled ($identity). Rerun with --force to enrol it again as a new server"
+		systemctl stop wemanageit-agent 2>/dev/null || true
+		mv "$identity" "$identity.$(date +%Y%m%d%H%M%S).bak"
+	fi
+	case "$(uname -m)" in
+	x86_64 | amd64) arch=amd64 ;;
+	aarch64 | arm64) arch=arm64 ;;
+	armv7* | armv8l) arch=arm ;;
+	*) fail "no agent binary for $(uname -m); see docs/AGENT-SETUP.md" ;;
+	esac
+
+	say "Downloading the agent for linux-$arch from $core"
+	tmp=$(mktemp)
+	trap 'rm -f "$tmp"' EXIT
+	download "$core/agent/v1/download/linux-$arch" "$tmp" || fail "could not download the agent from Core; try --method docker"
+	chmod 0755 "$tmp"
+	version=$("$tmp" -version) || fail "the downloaded agent does not run on this server"
+	install -m 0755 "$tmp" /usr/local/bin/wemanageit-agent
+	say "Installed wemanageit-agent $version"
+
+	install -d -m 0700 /etc/wemanageit
+	printf '%s\n' "$key" >/etc/wemanageit/enrollment.key
+	chmod 0600 /etc/wemanageit/enrollment.key
+	# systemd keeps "${WMI_NAME}" as one argument, spaces included.
+	escaped=$(printf '%s' "$name" | sed 's/\\/\\\\/g; s/"/\\"/g')
+	{
+		printf 'WMI_CORE=%s\n' "$core"
+		printf 'WMI_NAME="%s"\n' "$escaped"
+	} >/etc/wemanageit/agent.env
+	chmod 0600 /etc/wemanageit/agent.env
+
+	cat >/etc/systemd/system/wemanageit-agent.service <<'UNIT'
+[Unit]
+Description=WeManageIt outbound server agent
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+UMask=0077
+StateDirectory=wemanageit-agent
+EnvironmentFile=/etc/wemanageit/agent.env
+ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=40
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/wemanageit-agent
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+	dropin=/etc/systemd/system/wemanageit-agent.service.d/install.conf
+	flags=
+	[ -z "$host_management" ] || flags="$flags -host-root /"
+	[ -z "$backups" ] || flags="$flags -backups"
+	[ -z "$builds" ] || flags="$flags -builds"
+	[ -z "$terminal" ] || flags="$flags -terminal"
+	if [ -n "$flags" ]; then
+		install -d -m 0755 "${dropin%/*}"
+		{
+			echo "# Written by the WeManageIt installer with the options it was given."
+			echo "[Service]"
+			echo "ExecStart="
+			echo "ExecStart=/usr/local/bin/wemanageit-agent -core \${WMI_CORE} -name \${WMI_NAME}$flags"
+			# Backup policies read home directories.
+			[ -z "$backups" ] || echo "ProtectHome=read-only"
+			# Shells behave like an SSH session, so they leave the sandbox.
+			[ -z "$terminal" ] || printf '%s\n' ProtectSystem=false ProtectHome=false PrivateTmp=false NoNewPrivileges=false
+		} >"$dropin"
+		chmod 0644 "$dropin"
+	else
+		rm -f "$dropin"
+	fi
+	chmod 0644 /etc/systemd/system/wemanageit-agent.service
+
+	say "Starting the wemanageit-agent service"
+	systemctl daemon-reload
+	systemctl enable wemanageit-agent >/dev/null 2>&1
+	systemctl restart wemanageit-agent
+	if wait_for test -s "$identity"; then
+		rm -f /etc/wemanageit/enrollment.key
+		say "$name is enrolled and connected to $core"
+		echo "    Logs: journalctl -u wemanageit-agent -f"
+	else
+		journalctl -u wemanageit-agent -n 20 --no-pager >&2 || true
+		fail "the agent has not enrolled yet. Check the log above (journalctl -u wemanageit-agent -f)"
+	fi
+}
+
+yaml() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
+
+install_docker() {
+	command -v docker >/dev/null 2>&1 || fail "Docker is not installed. Install Docker Engine (https://docs.docker.com/engine/install/) and run this command again"
+	if docker compose version >/dev/null 2>&1; then
+		compose() { docker compose -f /opt/wemanageit-agent/compose.yaml "$@"; }
+	elif command -v docker-compose >/dev/null 2>&1; then
+		compose() { docker-compose -f /opt/wemanageit-agent/compose.yaml "$@"; }
+	else
+		fail "the Docker Compose plugin is required: install docker-compose-plugin and run this command again"
+	fi
+	[ -n "$image" ] || fail "--image is required with --method docker"
+	[ -z "$terminal" ] || warn "host shells need the systemd service; skipping --terminal"
+	dir=/opt/wemanageit-agent
+	if [ -f "$dir/compose.yaml" ]; then
+		[ -n "$force" ] || fail "an agent is already installed in $dir. Rerun with --force to enrol this server again as a new server"
+		compose down --volumes || true
+	fi
+
+	install -d -m 0700 "$dir" "$dir/secrets"
+	printf '%s\n' "$key" >"$dir/secrets/enrollment.key"
+	chmod 0600 "$dir/secrets/enrollment.key"
+	{
+		echo "# Written by the WeManageIt installer. See docs/AGENT-SETUP.md."
+		echo "name: wemanageit-agent"
+		echo "services:"
+		echo "  agent:"
+		echo "    image: $(yaml "$image")"
+		echo "    restart: unless-stopped"
+		echo "    command:"
+		echo "      - $(yaml "-core=$core")"
+		echo "      - $(yaml "-name=$name")"
+		[ -z "$host_management" ] || echo "      - -host-root=/host"
+		[ -z "$backups" ] || echo "      - -backups"
+		[ -z "$builds" ] || echo "      - -builds"
+		echo "    volumes:"
+		echo "      - /var/run/docker.sock:/var/run/docker.sock"
+		echo "      - ./secrets:/etc/wemanageit:ro"
+		echo "      - agent-identity:/var/lib/wemanageit-agent"
+		[ -z "$host_management" ] || echo "      - /:/host:ro"
+		[ -z "$backups" ] || echo "      - /var/lib/docker/volumes:/var/lib/docker/volumes:ro"
+		echo "volumes:"
+		echo "  agent-identity:"
+	} >"$dir/compose.yaml"
+
+	say "Pulling $image"
+	if ! compose pull; then
+		registry=${image%%/*}
+		fail "could not pull $image. If the registry is private, run: docker login $registry (a token with read_registry), then run this command again"
+	fi
+	say "Starting the agent container"
+	compose up -d
+	enrolled() { compose exec -T agent test -s /var/lib/wemanageit-agent/identity.json 2>/dev/null </dev/null; }
+	if wait_for enrolled; then
+		rm -f "$dir/secrets/enrollment.key"
+		say "$name is enrolled and connected to $core"
+		echo "    Logs: docker compose -f $dir/compose.yaml logs -f"
+	else
+		compose logs --tail 20 >&2 || true
+		fail "the agent has not enrolled yet. Check the log above (docker compose -f $dir/compose.yaml logs -f)"
+	fi
+}
+
+# main runs last: sh reads the whole script from the pipe before any
+# command that could read stdin starts.
+main() {
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--core) core=${2:-}; shift 2 ;;
+		--key) key=${2:-}; shift 2 ;;
+		--name) name=${2:-}; shift 2 ;;
+		--method) method=${2:-}; shift 2 ;;
+		--image) image=${2:-}; shift 2 ;;
+		--host-management) host_management=1; shift ;;
+		--backups) backups=1; shift ;;
+		--builds) builds=1; shift ;;
+		--terminal) terminal=1; shift ;;
+		--force) force=1; shift ;;
+		*) fail "unknown option $1" ;;
+		esac
+	done
+
+	core=${core%/}
+	case "$core" in https://?*) ;; *) fail "--core must be Core's HTTPS address" ;; esac
+	[ -n "$key" ] || fail "--key is required; copy the command from Add environment in Core"
+	[ "$(id -u)" -eq 0 ] || fail "run as root, for example with sudo"
+	[ "$(uname -s)" = Linux ] || fail "this installer supports Linux; see docs/AGENT-SETUP.md for macOS and Windows"
+	[ -n "$name" ] || name=$(uname -n)
+	umask 077
+
+	case "$method" in
+	systemd) install_systemd ;;
+	docker) install_docker ;;
+	*) fail "--method must be systemd or docker" ;;
+	esac
+}
+
+main "$@"

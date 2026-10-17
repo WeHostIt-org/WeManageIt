@@ -221,9 +221,9 @@ export default function Servers({
         <p role="status">Loading servers…</p>
       ) : hosts.length === 0 ? (
         <Empty title="Connect your first server">
-          Create an onboarding key, install the Linux agent, and point it at
-          this instance’s HTTPS address. Enrolled servers appear here
-          automatically.
+          Use Add environment to get a one-line install command for a Linux
+          server, or create an onboarding key and install the agent yourself.
+          Enrolled servers appear here automatically.
         </Empty>
       ) : visible.length === 0 ? (
         <Empty title="No matching servers">Try another name or tag.</Empty>

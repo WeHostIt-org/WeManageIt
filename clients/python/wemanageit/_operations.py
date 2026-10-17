@@ -3089,6 +3089,16 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/agent-keys/{id}", {"id": id}), None, None)
 
+    def create_agent_install_command(self, body: Any) -> Any:
+        """Create an agent install command.
+
+        Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core) or docker; terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once.
+
+        ``POST /api/agents/install`` · requires administrator.
+        Body schema: ``AgentInstallInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/agents/install", None, body)
+
     def list_saved_compose_stacks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List saved Compose stacks.
 
