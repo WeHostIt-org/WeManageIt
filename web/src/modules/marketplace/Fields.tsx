@@ -1,6 +1,6 @@
 // Inputs for a plugin's manifest fields: its setup panel, the questions an
 // action asks, a form's fields and a table's filters.
-import { useEffect, useId, useState } from "react";
+import { createContext, useContext, useEffect, useId, useState } from "react";
 import { api, message, type Environment } from "../../lib/api";
 import type { Field } from "./types";
 
@@ -50,6 +50,11 @@ export type Options = (
   handler: string,
 ) => Promise<{ value: string; label: string }[]>;
 
+// OptionsContext is the options loader for fields drawn below it: a
+// plugin's page, a row's detail and a view's blocks provide one that calls
+// the handler with their input (the connection and bound values).
+export const OptionsContext = createContext<Options | undefined>(undefined);
+
 export function FieldInputs({
   fields,
   values,
@@ -65,6 +70,8 @@ export function FieldInputs({
   inline?: boolean;
   options?: Options;
 }) {
+  const inherited = useContext(OptionsContext);
+  options ??= inherited;
   return (
     <div className={inline ? "plugin-fields inline" : "plugin-fields"}>
       {fields.map((f) => (

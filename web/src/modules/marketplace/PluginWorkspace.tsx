@@ -6,6 +6,7 @@
 // one row of a table, files to download and the Events tab.
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -37,7 +38,15 @@ import {
 } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
 import { ViewBlocks } from "./Blocks";
-import { FieldInputs, initial, missing, toArgs, type Values } from "./Fields";
+import {
+  FieldInputs,
+  OptionsContext,
+  initial,
+  missing,
+  toArgs,
+  type Options,
+  type Values,
+} from "./Fields";
 import {
   ActionDialog,
   Failure,
@@ -543,8 +552,49 @@ function useSource(
   return { data, error, loading, at, reload: load };
 }
 
-// Section draws one section of a tab or of a row's detail.
-function Section({ plugin, view: v }: { plugin: Installed; view: View }) {
+// useOptions loads optionsFrom choices on the plugin's page: the handler
+// gets the detail's bound values and extra input, such as a row action's
+// bound row values, for the chosen connection.
+function useOptions(
+  plugin: Installed,
+  extra?: Record<string, unknown>,
+): Options {
+  const connection = useContext(ConnectionContext),
+    bound = useContext(BoundContext),
+    key = JSON.stringify(extra ?? {});
+  return useCallback(
+    (handler) =>
+      call(plugin.id, handler, { ...bound, ...extra }, connection) as Promise<
+        { value: string; label: string }[]
+      >,
+    [plugin.id, connection, bound, key],
+  );
+}
+
+// actionInput is what an action's handler gets before its fields: the
+// detail's bound values, the action's args and the row values it binds.
+function actionInput(
+  bound: Record<string, unknown>,
+  action: Action,
+  row: Row | undefined,
+) {
+  const args: Record<string, unknown> = { ...bound, ...(action.args ?? {}) };
+  for (const [field, key] of Object.entries(action.bind ?? {}))
+    args[field] = row?.[key];
+  return args;
+}
+
+// Section draws one section of a tab or of a row's detail, its fields
+// loading their options with the section's input.
+function Section({ plugin, view }: { plugin: Installed; view: View }) {
+  return (
+    <OptionsContext.Provider value={useOptions(plugin)}>
+      <SectionBody plugin={plugin} view={view} />
+    </OptionsContext.Provider>
+  );
+}
+
+function SectionBody({ plugin, view: v }: { plugin: Installed; view: View }) {
   const connection = useContext(ConnectionContext),
     bound = useContext(BoundContext),
     refresh = useContext(RefreshContext);
@@ -792,13 +842,13 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
     bound = useContext(BoundContext),
     refresh = useContext(RefreshContext),
     reads = plugin.manifest.handlers;
+  // A row action's fields load their options with the row's values.
+  const actionOptions = useOptions(
+    plugin,
+    running ? actionInput({}, running.action, running.row) : undefined,
+  );
   async function run(action: Action, row: Row | undefined, values: Values) {
-    const args: Record<string, unknown> = {
-      ...bound,
-      ...(action.args ?? {}),
-    };
-    for (const [field, key] of Object.entries(action.bind ?? {}))
-      args[field] = row?.[key];
+    const args = actionInput(bound, action, row);
     Object.assign(args, toArgs(action.fields, values));
     const result = (await call(
       plugin.id,
@@ -999,6 +1049,7 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
         <ActionDialog
           action={running.action}
           subject={running.row ? label(running.row) : undefined}
+          options={actionOptions}
           onClose={() => setRunning(null)}
           onRun={(values) =>
             run(running.action, running.row, values).then(() =>

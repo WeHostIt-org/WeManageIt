@@ -25,7 +25,15 @@ import {
 } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
 import { JobDialog } from "../jobs/Executions";
-import { FieldInputs, initial, missing, toArgs, type Values } from "./Fields";
+import {
+  FieldInputs,
+  OptionsContext,
+  initial,
+  missing,
+  toArgs,
+  type Options,
+  type Values,
+} from "./Fields";
 import {
   ActionDialog,
   Failure,
@@ -164,12 +172,17 @@ export function ViewBlocks({
   run,
   title,
   deps = [],
+  options,
 }: {
   load: () => Promise<unknown>;
   run: Runner;
   title?: string;
   deps?: unknown[];
+  // options loads optionsFrom choices for the blocks' fields, where no
+  // surrounding OptionsContext does (contributed panels).
+  options?: Options;
 }) {
+  const loader = useMemo(() => options, deps);
   const [blocks, setBlocks] = useState<Block[] | null>(null),
     [error, setError] = useState<unknown>(null),
     [loading, setLoading] = useState(false),
@@ -197,31 +210,55 @@ export function ViewBlocks({
   ) : (
     <Blocks blocks={blocks} run={run} reload={reload} />
   );
-  if (!title) return <div className="plugin-blocks">{body}</div>;
+  if (!title)
+    return (
+      <Provide options={loader}>
+        <div className="plugin-blocks">{body}</div>
+      </Provide>
+    );
   return (
-    <Panel
-      title={title}
-      meta={
-        at ? (
-          <>
-            Read <Ago at={at} />
-          </>
-        ) : undefined
-      }
-      action={
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={`Refresh ${title}`}
-          onClick={() => void reload()}
-          disabled={loading}
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-        </button>
-      }
-    >
-      {body}
-    </Panel>
+    <Provide options={loader}>
+      <Panel
+        title={title}
+        meta={
+          at ? (
+            <>
+              Read <Ago at={at} />
+            </>
+          ) : undefined
+        }
+        action={
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`Refresh ${title}`}
+            onClick={() => void reload()}
+            disabled={loading}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+          </button>
+        }
+      >
+        {body}
+      </Panel>
+    </Provide>
+  );
+}
+
+// Provide sets the options loader for the fields below, when there is one.
+function Provide({
+  options,
+  children,
+}: {
+  options?: Options;
+  children: ReactNode;
+}) {
+  return options ? (
+    <OptionsContext.Provider value={options}>
+      {children}
+    </OptionsContext.Provider>
+  ) : (
+    <>{children}</>
   );
 }
 

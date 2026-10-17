@@ -100,6 +100,11 @@ export function ContainerPanels({
             })
           }
           run={(handler, args) => call(c.plugin, handler, args, conn.id)}
+          options={(handler) =>
+            call(c.plugin, handler, {}, conn.id) as Promise<
+              { value: string; label: string }[]
+            >
+          }
           deps={[environmentId, container, c.plugin, conn.id]}
         />
       ),
@@ -167,6 +172,11 @@ export function IdentityTab({
           })
         }
         run={(handler, args) => call(c.plugin, handler, args, conn)}
+        options={(handler) =>
+          call(c.plugin, handler, {}, conn) as Promise<
+            { value: string; label: string }[]
+          >
+        }
         deps={[c.plugin, conn]}
       />
     </div>

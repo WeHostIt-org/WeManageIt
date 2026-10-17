@@ -6,7 +6,13 @@ import { RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Modal } from "../../components/ui";
 import { Ago, Status, bytes, type Tone } from "../../components/workspace";
-import { FieldInputs, initial, missing, type Values } from "./Fields";
+import {
+  FieldInputs,
+  initial,
+  missing,
+  type Options,
+  type Values,
+} from "./Fields";
 import type { Action, Column, FileOut } from "./types";
 
 export type Row = Record<string, unknown>;
@@ -124,11 +130,15 @@ export function ActionDialog({
   subject,
   onClose,
   onRun,
+  options,
 }: {
   action: Action;
   subject?: string;
   onClose: () => void;
   onRun: (values: Values) => Promise<void>;
+  // options loads optionsFrom choices with the action's input, such as a
+  // row's bound values; without it, the surrounding OptionsContext's.
+  options?: Options;
 }) {
   const [values, setValues] = useState<Values>(() => initial(action.fields)),
     [busy, setBusy] = useState(false),
@@ -158,6 +168,7 @@ export function ActionDialog({
             fields={action.fields}
             values={values}
             onChange={setValues}
+            options={options}
           />
         )}
         {error !== null && <Failure error={error} />}

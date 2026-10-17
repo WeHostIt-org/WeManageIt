@@ -25,6 +25,7 @@
     "invoices": { "file": "handlers/desk.ts", "export": "invoices", "mode": "read" },
     "invoicePdf": { "file": "handlers/desk.ts", "export": "invoicePdf", "mode": "read", "label": "Download an invoice PDF" },
     "tickets": { "file": "handlers/desk.ts", "export": "tickets", "mode": "read" },
+    "clientOptions": { "file": "handlers/desk.ts", "export": "clientOptions", "mode": "read" },
     "ticket": { "file": "handlers/desk.ts", "export": "ticket", "mode": "read" },
     "thread": { "file": "handlers/desk.ts", "export": "thread", "mode": "read" },
     "attachment": { "file": "handlers/desk.ts", "export": "attachment", "mode": "read", "label": "Download an attachment" },
@@ -139,7 +140,8 @@
                   { "value": "Answered", "label": "Answered" },
                   { "value": "Closed", "label": "Closed" }
                 ]
-              }
+              },
+              { "id": "clientId", "label": "Client", "type": "select", "optionsFrom": "clientOptions" }
             ],
             "columns": [
               { "key": "subject", "label": "Subject" },
