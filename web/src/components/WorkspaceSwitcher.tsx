@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Plug,
   Globe,
+  PanelsTopLeft,
   ChevronDown,
   Check,
 } from "lucide-react";
@@ -19,6 +20,7 @@ const icons = [
   ShieldCheck,
   Plug,
   Globe,
+  PanelsTopLeft,
 ];
 const descriptions = [
   "Health, resources and activity",
@@ -28,6 +30,7 @@ const descriptions = [
   "Account security and identity providers",
   "Repositories, registries and APIs",
   "Content, previews and publishing",
+  "Embedded pages and container web apps",
 ];
 export default function WorkspaceSwitcher({
   area,

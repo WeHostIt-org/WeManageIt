@@ -65,6 +65,8 @@ When an operation acts on one resource (its path names the resource, or for term
 
 Creating a stack, checkout or backup policy needs write on the server the body names; opening a terminal needs execute and Terminal there.
 
+[Web views](WEB-VIEWS.md) boards belong to their owner alone, administrators included. Finding a server's web interfaces (`GET /api/environments/{id}/web-apps`) needs read on that server, and setting the address browsers reach it at needs write there. What people may embed is set by the embed policy, not by permissions.
+
 Lists of servers, stacks, builds, repositories, checkouts, Procedures, registries, backup policies and terminals, and the resource catalog and search, are filtered to what the person may read when the permission opened the list or in resource mode.
 
 ## Modes

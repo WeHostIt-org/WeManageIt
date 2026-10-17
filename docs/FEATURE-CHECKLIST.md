@@ -17,8 +17,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Backup & recovery | 82 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
+| Web views | 6 | 0 |
 | Platform | 6 | 17 |
-| **Total** | **855** | **136** |
+| **Total** | **861** | **136** |
 
 Also: 64 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1273,6 +1274,19 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1186 — Releases wait for CI's image tagged with the commit, replace the site's container with that image, wait for it to run and pass its health check, and record commit, image, digest, approver and outcome. Standalone containers only; Compose services are not redeployed yet.
 - [x] WMI-1187 — Release history with deploy again and go back to an earlier release.
 - [x] WMI-1188 — Failures (no image, failed redeploy or health check, interrupted publish or deploy) are reported on the release, the draft is kept, and the previous image is restored.
+
+### Web views
+
+#### Web views
+
+[Web views](WEB-VIEWS.md)
+
+- [x] WMI-1226 — Web views is the eighth workspace area, with Boards, Web apps and (administrators) Embed policy pages. Boards of embedded pages are private to their owner (404 to everyone else, administrators included), up to 50 per person and 48 pages each, ordered, versioned (409 on a stale save) and saved on every change; a first-run screen and empty boards suggest pages found on the servers.
+- [x] WMI-1227 — Grid and tabs layouts: twelve-column tiles moved by dragging or the arrow keys and resized from a corner handle or the arrow keys, persisted; a single column on phones; tabs keep opened pages loaded. Each page has reload, open in a new tab, full screen, zoom (50–100%), automatic reload while visible, and editing of its title and address.
+- [x] WMI-1228 — Container web interfaces found per server: published TCP ports at the server's address (saved, from the endpoint, or Core's own host for its local socket; loopback-bound and well-known non-web ports left out), Traefik router rules, Caddy and Homepage labels, a `wemanageit.web.url` label and public Pangolin routes from plugins' ingress evidence, with every container's state and health. Needs read access to the server; setting its address needs write access.
+- [x] WMI-1229 — Quick-add picker: search containers by name, image, stack, server or address with state and health, one button per address with its source, running-only and server filters, unreadable servers named, the server address settable in place, and any pasted address. Pages from containers show the container's live state and open its page.
+- [x] WMI-1230 — Page checks from Core: framing by `Content-Security-Policy` frame-ancestors and `X-Frame-Options`, the title and icon (stored as a data URI); never loopback, link-local, metadata or multicast addresses (also after DNS and redirects), three redirects, 30 checks a minute each. Pages that refuse framing, that the policy blocks or that are `http://` under `https://` show a card saying why with Open in a new tab, and Try embedding anyway for refused framing.
+- [x] WMI-1231 — Embedding safety and policy: sandboxed frames (standard, or isolated without cookies, pop-ups or downloads; always isolated on WeManageIt's own host), no referrer, no device permissions, `frame-src` added to the app's Content-Security-Policy, http(s) addresses only and without credentials. Administrators choose who may embed any address, allowed hosts (with wildcards), plain HTTP and page checks; pages already on boards stay and show as blocked; changes are audited.
 
 ### Platform
 

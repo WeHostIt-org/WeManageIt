@@ -218,6 +218,16 @@ const specs: SectionSpec[] = [
     ],
   },
   {
+    title: "Web views",
+    entries: [
+      {
+        file: "WEB-VIEWS.md",
+        label: "Web views",
+        pages: ["Boards", "Web apps", "Embed policy"],
+      },
+    ],
+  },
+  {
     title: "API & tools",
     entries: [
       { file: "API-INTEGRATION.md", label: "API integration", pages: ["API"] },

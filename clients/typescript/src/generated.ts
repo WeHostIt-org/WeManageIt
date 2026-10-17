@@ -657,6 +657,14 @@ export type VulnerabilityScanRequest = { environmentId: string; host?: boolean; 
 export type VulnerabilitySettings = { autoRefresh?: boolean; autoScan?: boolean; dbRepository?: string; maxAgeHours: number; scope: string; version: number; };
 export type WebSocketMessage = { body?: unknown; id: string; method?: string; path?: string; type: "request" | "subscribe" | "unsubscribe"; };
 export type WebSocketReply = { body: unknown; id: string; location?: string; status: number; type: string; };
+export type WebViewAddress = { address?: string; };
+export type WebViewBoard = { id: string; items: ({ blocked: string; h: number; icon: string; id: string; refresh: number; sandbox: string; source: { container: string; environmentId: string; via: string; } | null; title: string; url: string; w: number; zoom: number; })[] | null; layout: string; name: string; position: number; updatedAt: string; version: number; };
+export type WebViewBoardInput = { items?: ({ blocked?: string; h?: number; icon?: string; id?: string; refresh?: number; sandbox?: string; source?: { container?: string; environmentId?: string; via?: string; } | null; title?: string; url?: string; w?: number; zoom?: number; })[]; layout?: "grid" | "tabs"; name: string; version?: number; };
+export type WebViewBoardOrder = { ids: string[]; };
+export type WebViewDiscovery = { address: string; addressSource: string; apps: ({ container: string; containerId: string; health: string; image: string; name: string; project: string; service: string; state: string; status: string; unaddressed: number[] | null; urls: ({ allowed: boolean; blocked: string; detail: string; likely: boolean; port: number; source: string; url: string; })[] | null; })[] | null; environment: string; environmentId: string; notes: string[] | null; states: Record<string, { health: string; state: string; }> | null; };
+export type WebViewProbe = { error: string; finalUrl: string; framing: string; icon: string; reachable: boolean; reason: string; status: number; title: string; };
+export type WebViewProbeInput = { origin?: string; url: string; };
+export type WebViewSettings = { allowHttp?: boolean; allowedHosts?: string[] | null; anyUrlRole?: string; probe?: boolean; updatedAt?: string; version?: number; };
 export type Webhook = { action: string; enabled: boolean; hasSecret: boolean; id: string; name: string; planDigest: string; repositoryId: string; targetId: string; version: number; };
 export type WebhookInput = { action: string; enabled?: boolean; name: string; planDigest?: string; repositoryId: string; targetId?: string; version?: number; };
 export type WebhookSecret = { path: string; secret: string; version: number; };
@@ -3096,6 +3104,72 @@ export interface Operations {
    * `PUT /api/websites/settings` · requires administrator.
    */
   updateWebsitesSettings(body: WebsiteAISettings): Promise<WebsiteAISettings>;
+  /**
+   * List your web view boards.
+   * The caller's own boards, in their order, with their pages. Boards are private: nobody else, administrators included, sees them. blocked on a page says why the current embed policy no longer allows its address; it stays on the board.
+   * `GET /api/web-views/boards` · requires any role.
+   */
+  listYourWebViewBoards(query?: Query): Promise<WebViewBoard[]>;
+  /**
+   * Create a web view board.
+   * name (up to 60 characters), layout grid or tabs, and up to 48 items. Each item has its own id, an http(s) url without credentials that the embed policy allows, an optional title and icon (a data: URI image of up to 48 KiB), w (2–12 columns, default 6), h (3–20 rows, default 8), sandbox standard or isolated, zoom 50–100 and refresh 0 or 30–86400 seconds. Pages on WeManageIt's own address always run isolated. Up to 50 boards each.
+   * `POST /api/web-views/boards` · requires any role.
+   */
+  createWebViewBoard(body: WebViewBoardInput): Promise<IDVersion>;
+  /**
+   * Read a web view board.
+   * Only the board's owner; others receive 404.
+   * `GET /api/web-views/boards/{id}` · requires any role.
+   */
+  readWebViewBoard(id: string, query?: Query): Promise<WebViewBoard>;
+  /**
+   * Update a web view board.
+   * Replaces the name, layout and items. Current version required; 409 when the board changed elsewhere. Addresses already on the board are kept even when the embed policy has since tightened; new or changed ones must pass it.
+   * `PUT /api/web-views/boards/{id}` · requires any role.
+   */
+  updateWebViewBoard(id: string, body: WebViewBoardInput): Promise<IDVersion>;
+  /**
+   * Delete a web view board.
+   * Only the board's owner.
+   * `DELETE /api/web-views/boards/{id}` · requires any role.
+   */
+  deleteWebViewBoard(id: string): Promise<OK>;
+  /**
+   * Reorder your web view boards.
+   * ids lists the caller's boards in their new order.
+   * `PUT /api/web-views/board-order` · requires any role.
+   */
+  reorderYourWebViewBoards(body: WebViewBoardOrder): Promise<OK>;
+  /**
+   * Check a page for embedding.
+   * Core fetches url (following up to 3 redirects) and reports whether it answers, whether its Content-Security-Policy frame-ancestors or X-Frame-Options let origin (the browser's WeManageIt address) frame it, and its title and icon as a data: URI. Core never connects to loopback, link-local or cloud metadata addresses. The browser's network can differ from Core's, so the result is advice. 403 when the embed policy refuses the address; 429 after 30 checks a minute. With checks turned off in the policy, framing is unknown.
+   * `POST /api/web-views/probe` · requires any role.
+   */
+  checkPageForEmbedding(body: WebViewProbeInput): Promise<WebViewProbe>;
+  /**
+   * Read the embed policy.
+   * anyUrlRole is the lowest role that may embed any address; others may embed the allowedHosts (example.com or *.example.com), the servers' own addresses and WeManageIt's. allowHttp allows plain http:// addresses. probe lets Core check pages.
+   * `GET /api/web-views/settings` · requires any role.
+   */
+  readEmbedPolicy(query?: Query): Promise<WebViewSettings>;
+  /**
+   * Update the embed policy.
+   * anyUrlRole viewer, operator or admin; up to 100 allowedHosts; allowHttp; probe. Current version required; 409 when it changed. Pages already on boards stay, shown as blocked when the policy no longer allows them.
+   * `PUT /api/web-views/settings` · requires administrator.
+   */
+  updateEmbedPolicy(body: WebViewSettings): Promise<WebViewSettings>;
+  /**
+   * Find a server's web interfaces.
+   * Containers with a web interface: published TCP ports (at the server's address: the saved one, the endpoint's host, or WeManageIt's own host for a local socket; ports bound to loopback are left out, as are well-known database, mail and broker ports, and other ports are marked likely false), Traefik router Host rules, Caddy and Homepage labels, a wemanageit.web.url label and plugins' public Pangolin routes. Each link says whether the embed policy allows it. Published web ports are listed in unaddressed while the address is unknown. Kubernetes clusters are not searched. Needs read access to the server.
+   * `GET /api/environments/{id}/web-apps` · requires any role.
+   */
+  findServerSWebInterfaces(id: string, query?: Query): Promise<WebViewDiscovery>;
+  /**
+   * Set a server's web address.
+   * address is the host name or IP address browsers reach the server's published ports at, without a scheme or port; empty clears it. Needs write access to the server.
+   * `PUT /api/environments/{id}/web-address` · requires administrator.
+   */
+  setServerSWebAddress(id: string, body: WebViewAddress): Promise<WebViewAddress>;
   /**
    * Replace website members.
    * members is the full list of userId and role (editor or publisher); username is ignored.
@@ -5543,6 +5617,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkGovernancePolicy: ["POST","/api/fleets/policies/{id}/check",["id"],false],
   checkHelmReleaseAgainstItsSource: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift",["id","ns","name"],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
+  checkPageForEmbedding: ["POST","/api/web-views/probe",[],true],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
@@ -5612,6 +5687,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSwarmService: ["POST","/api/swarms/{id}/services",["id"],true],
   createVolumeClaim: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/claims",["id","ns"],true],
   createVolumeProtectionPlan: ["POST","/api/environments/{id}/kubernetes/protection",["id"],true],
+  createWebViewBoard: ["POST","/api/web-views/boards",[],true],
   createWebhookToken: ["POST","/api/webhook-tokens",[],true],
   createWorkerGroup: ["POST","/api/worker-groups",[],true],
   createWorkspace: ["POST","/api/workspaces",[],true],
@@ -5662,6 +5738,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   deleteTalosCluster: ["DELETE","/api/kubernetes/omni/clusters/{cluster}",["cluster"],false],
   deleteThroughKubernetesAPIProxy: ["DELETE","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  deleteWebViewBoard: ["DELETE","/api/web-views/boards/{id}",["id"],false],
   deleteWorkerGroup: ["DELETE","/api/worker-groups/{name}",["name"],true],
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
   deployApp: ["POST","/api/apps/{id}/deploy",["id"],true],
@@ -5697,6 +5774,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
+  findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
   forkWorkspace: ["POST","/api/workspaces/{id}/fork",["id"],true],
@@ -5869,6 +5947,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
   listWorkspaceMembers: ["GET","/api/workspaces/{id}/members",["id"],false],
   listWorkspaces: ["GET","/api/workspaces",[],false],
+  listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
   mCPServerStream: ["GET","/api/mcp",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
@@ -5962,6 +6041,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDockerSwarm: ["GET","/api/swarms/{id}",["id"],false],
   readEachPolicySRecoveryPoints: ["GET","/api/backup-recovery-points",[],false],
   readEditableContainerDefinition: ["GET","/api/environments/{id}/containers/{container}/definition",["id","container"],false],
+  readEmbedPolicy: ["GET","/api/web-views/settings",[],false],
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
   readEventTrigger: ["GET","/api/triggers/{id}",["id"],false],
   readExecutionAndOutput: ["GET","/api/jobs/{id}",["id"],false],
@@ -6037,6 +6117,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
+  readWebViewBoard: ["GET","/api/web-views/boards/{id}",["id"],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
   readWebsite: ["GET","/api/websites/sites/{id}",["id"],false],
   readWebsiteContent: ["GET","/api/websites/sites/{id}/content",["id"],false],
@@ -6098,6 +6179,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
+  reorderYourWebViewBoards: ["PUT","/api/web-views/board-order",[],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
@@ -6197,6 +6279,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setRepositorySReplication: ["PUT","/api/backup-repositories/{id}/replication",["id"],true],
   setScriptIsolation: ["PUT","/api/actions/isolation",[],true],
   setSecurityRestrictions: ["PUT","/api/environments/{id}/security",["id"],true],
+  setServerSWebAddress: ["PUT","/api/environments/{id}/web-address",["id"],true],
   setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
   shareFolderOrItem: ["POST","/api/workspaces/{id}/permissions",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
@@ -6238,6 +6321,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateDependencySet: ["PUT","/api/action-dependency-sets/{id}",["id"],true],
   updateDependencySettings: ["PUT","/api/action-dependencies/settings",[],true],
   updateEdgeJob: ["PUT","/api/fleets/edge-jobs/{id}",["id"],true],
+  updateEmbedPolicy: ["PUT","/api/web-views/settings",[],true],
   updateEnvironment: ["PUT","/api/environments/{id}",["id"],true],
   updateEnvironmentGroup: ["PUT","/api/fleets/groups/{id}",["id"],true],
   updateEventTrigger: ["PUT","/api/triggers/{id}",["id"],true],
@@ -6261,6 +6345,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
+  updateWebViewBoard: ["PUT","/api/web-views/boards/{id}",["id"],true],
   updateWebsite: ["PUT","/api/websites/sites/{id}",["id"],true],
   updateWebsitesSettings: ["PUT","/api/websites/settings",[],true],
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],

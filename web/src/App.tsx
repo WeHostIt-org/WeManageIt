@@ -5,6 +5,9 @@ import {
   CalendarClock,
   BadgeCheck,
   AppWindow,
+  PanelsTopLeft,
+  ScanSearch,
+  LockKeyhole,
   Globe,
   FileText,
   Image,
@@ -140,6 +143,9 @@ import Marketplace from "./modules/marketplace/Marketplace";
 import PluginWorkspace from "./modules/marketplace/PluginWorkspace";
 import type { Installed as InstalledPlugin } from "./modules/marketplace/types";
 import Sites, { type Site } from "./modules/websites/Sites";
+import Boards from "./modules/webviews/Boards";
+import WebApps from "./modules/webviews/WebApps";
+import EmbedPolicy from "./modules/webviews/EmbedPolicy";
 import Content from "./modules/websites/Content";
 import Changes from "./modules/websites/Changes";
 import Releases from "./modules/websites/Releases";
@@ -571,6 +577,8 @@ export default function App() {
     setMobile(false);
     window.scrollTo(0, 0);
   }
+  const openContainer = (environment: string, container: string) =>
+    openDetail({ kind: "container", environment, container, tab: "overview" });
   // Tabs replace the location rather than adding history entries.
   function detailTab(tab: string) {
     if (!detail) return;
@@ -945,6 +953,10 @@ export default function App() {
     ...(admin || sites.length > 0
       ? [["Sites", Globe] as [Page, typeof Server]]
       : []),
+    // Everyone keeps their own boards of embedded pages.
+    ["Boards", PanelsTopLeft],
+    ["Web apps", ScanSearch],
+    ...(admin ? [["Embed policy", LockKeyhole] as [Page, typeof Server]] : []),
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -1467,6 +1479,21 @@ export default function App() {
                 onChanged={(select) => void loadSites(select)}
               />
             )}
+            {page === "Boards" && (
+              <Boards
+                user={user}
+                environments={docker}
+                onOpenContainer={openContainer}
+              />
+            )}
+            {page === "Web apps" && (
+              <WebApps
+                user={user}
+                environments={docker}
+                onOpenContainer={openContainer}
+              />
+            )}
+            {page === "Embed policy" && admin && <EmbedPolicy />}
             {page === "Hosts" && (
               <Hosts
                 environments={docker}

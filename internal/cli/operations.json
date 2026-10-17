@@ -5591,6 +5591,148 @@
     "Status": 200
   },
   {
+    "Name": "listYourWebViewBoards",
+    "Method": "GET",
+    "Path": "/api/web-views/boards",
+    "Title": "List your web view boards",
+    "Note": "The caller's own boards, in their order, with their pages. Boards are private: nobody else, administrators included, sees them. blocked on a page says why the current embed policy no longer allows its address; it stays on the board.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebViewBoard[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createWebViewBoard",
+    "Method": "POST",
+    "Path": "/api/web-views/boards",
+    "Title": "Create a web view board",
+    "Note": "name (up to 60 characters), layout grid or tabs, and up to 48 items. Each item has its own id, an http(s) url without credentials that the embed policy allows, an optional title and icon (a data: URI image of up to 48 KiB), w (2–12 columns, default 6), h (3–20 rows, default 8), sandbox standard or isolated, zoom 50–100 and refresh 0 or 30–86400 seconds. Pages on WeManageIt's own address always run isolated. Up to 50 boards each.",
+    "Access": "user",
+    "Input": "WebViewBoardInput",
+    "Output": "IDVersion",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWebViewBoard",
+    "Method": "GET",
+    "Path": "/api/web-views/boards/{id}",
+    "Title": "Read a web view board",
+    "Note": "Only the board's owner; others receive 404.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebViewBoard",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateWebViewBoard",
+    "Method": "PUT",
+    "Path": "/api/web-views/boards/{id}",
+    "Title": "Update a web view board",
+    "Note": "Replaces the name, layout and items. Current version required; 409 when the board changed elsewhere. Addresses already on the board are kept even when the embed policy has since tightened; new or changed ones must pass it.",
+    "Access": "user",
+    "Input": "WebViewBoardInput",
+    "Output": "IDVersion",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteWebViewBoard",
+    "Method": "DELETE",
+    "Path": "/api/web-views/boards/{id}",
+    "Title": "Delete a web view board",
+    "Note": "Only the board's owner.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reorderYourWebViewBoards",
+    "Method": "PUT",
+    "Path": "/api/web-views/board-order",
+    "Title": "Reorder your web view boards",
+    "Note": "ids lists the caller's boards in their new order.",
+    "Access": "user",
+    "Input": "WebViewBoardOrder",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkPageForEmbedding",
+    "Method": "POST",
+    "Path": "/api/web-views/probe",
+    "Title": "Check a page for embedding",
+    "Note": "Core fetches url (following up to 3 redirects) and reports whether it answers, whether its Content-Security-Policy frame-ancestors or X-Frame-Options let origin (the browser's WeManageIt address) frame it, and its title and icon as a data: URI. Core never connects to loopback, link-local or cloud metadata addresses. The browser's network can differ from Core's, so the result is advice. 403 when the embed policy refuses the address; 429 after 30 checks a minute. With checks turned off in the policy, framing is unknown.",
+    "Access": "user",
+    "Input": "WebViewProbeInput",
+    "Output": "WebViewProbe",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readEmbedPolicy",
+    "Method": "GET",
+    "Path": "/api/web-views/settings",
+    "Title": "Read the embed policy",
+    "Note": "anyUrlRole is the lowest role that may embed any address; others may embed the allowedHosts (example.com or *.example.com), the servers' own addresses and WeManageIt's. allowHttp allows plain http:// addresses. probe lets Core check pages.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebViewSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateEmbedPolicy",
+    "Method": "PUT",
+    "Path": "/api/web-views/settings",
+    "Title": "Update the embed policy",
+    "Note": "anyUrlRole viewer, operator or admin; up to 100 allowedHosts; allowHttp; probe. Current version required; 409 when it changed. Pages already on boards stay, shown as blocked when the policy no longer allows them.",
+    "Access": "admin",
+    "Input": "WebViewSettings",
+    "Output": "WebViewSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "findServerSWebInterfaces",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/web-apps",
+    "Title": "Find a server's web interfaces",
+    "Note": "Containers with a web interface: published TCP ports (at the server's address: the saved one, the endpoint's host, or WeManageIt's own host for a local socket; ports bound to loopback are left out, as are well-known database, mail and broker ports, and other ports are marked likely false), Traefik router Host rules, Caddy and Homepage labels, a wemanageit.web.url label and plugins' public Pangolin routes. Each link says whether the embed policy allows it. Published web ports are listed in unaddressed while the address is unknown. Kubernetes clusters are not searched. Needs read access to the server.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebViewDiscovery",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setServerSWebAddress",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/web-address",
+    "Title": "Set a server's web address",
+    "Note": "address is the host name or IP address browsers reach the server's published ports at, without a scheme or port; empty clears it. Needs write access to the server.",
+    "Access": "admin",
+    "Input": "WebViewAddress",
+    "Output": "WebViewAddress",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "replaceWebsiteMembers",
     "Method": "PUT",
     "Path": "/api/websites/sites/{id}/members",

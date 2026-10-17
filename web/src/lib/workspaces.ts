@@ -6,6 +6,7 @@ export const workspaceAreas = [
   "Security & access",
   "Integrations",
   "Websites",
+  "Web views",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 export const pageAreas = {
@@ -75,6 +76,9 @@ export const pageAreas = {
   "Onboarding report": "Websites",
   Changes: "Websites",
   Releases: "Websites",
+  Boards: "Web views",
+  "Web apps": "Web views",
+  "Embed policy": "Web views",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 export function pageFromLocation(): Page {
