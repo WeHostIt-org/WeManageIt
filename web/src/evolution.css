@@ -1927,12 +1927,16 @@ a.button:hover {
 }
 
 /* Spacing audit (October 2026). Framed blocks never touch: stacked page
-   blocks keep the panel gap, grid rows stay level, and headings after a
-   table or form get room to breathe. */
+   blocks keep the page gap, grid rows stay level, and headings after a
+   table or form get room to breathe. Card grids, resource panels and empty
+   states stack the same way (Environments: cards, then the Omni panel). */
 .page-layer
-  > :is(.panel, .table-wrap, form, .settings-grid)
-  + :is(.panel, .table-wrap) {
-  margin-top: 17px;
+  > :is(.panel, .rpanel, .table-wrap, .card-grid, .empty, form, .settings-grid)
+  + :is(.panel, .rpanel, .table-wrap, .card-grid, .empty) {
+  margin-top: var(--gap);
+}
+.card-grid {
+  gap: var(--gap);
 }
 :is(.settings-grid, .host-columns, .update-columns)
   > section.panel
