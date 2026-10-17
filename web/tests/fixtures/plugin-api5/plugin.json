@@ -1,0 +1,615 @@
+{
+  "id": "dev.wemanageit.fixture-mesh",
+  "name": "Fixture Mesh",
+  "version": "1.0.0",
+  "publisher": "WeManageIt tests",
+  "summary": "An example plugin API 5 integration: a mesh network's peers, policies, setup keys and traffic, kept in the plugin's own storage.",
+  "description": "Exercises every plugin API 5 feature without a real service: multi-select, repeatable, code and file fields, fields shown only for some values and started at a row's values, tables paged and searched by their source, a typed New flow, a one-time secret, text and block results, danger forms, tabs that depend on the connected edition, link columns, alert levels read from events and Flow step inputs with lists. A real integration such as NetBird keeps the same shapes and calls its API instead of ctx.store.",
+  "category": "dns",
+  "license": "AGPL-3.0-only",
+  "api": 5,
+  "connection": {
+    "fields": [
+      {
+        "id": "instance",
+        "label": "Instance name",
+        "type": "text",
+        "required": true
+      },
+      {
+        "id": "edition",
+        "label": "Edition",
+        "type": "select",
+        "required": true,
+        "options": [
+          { "value": "selfhosted", "label": "Self-hosted" },
+          { "value": "cloud", "label": "Cloud" }
+        ]
+      }
+    ],
+    "test": "status"
+  },
+  "egress": [],
+  "handlers": {
+    "status": {
+      "file": "handlers/mesh.ts",
+      "export": "status",
+      "mode": "read"
+    },
+    "capabilities": {
+      "file": "handlers/mesh.ts",
+      "export": "capabilities",
+      "mode": "read"
+    },
+    "seed": {
+      "file": "handlers/mesh.ts",
+      "export": "seed",
+      "mode": "write",
+      "label": "Load demo data"
+    },
+    "groupOptions": {
+      "file": "handlers/mesh.ts",
+      "export": "groupOptions",
+      "mode": "read"
+    },
+    "peers": { "file": "handlers/mesh.ts", "export": "peers", "mode": "read" },
+    "peer": { "file": "handlers/mesh.ts", "export": "peer", "mode": "read" },
+    "editPeer": {
+      "file": "handlers/mesh.ts",
+      "export": "editPeer",
+      "mode": "write",
+      "label": "Change a peer"
+    },
+    "deletePeer": {
+      "file": "handlers/mesh.ts",
+      "export": "deletePeer",
+      "mode": "write",
+      "label": "Delete a peer"
+    },
+    "peerSettings": {
+      "file": "handlers/mesh.ts",
+      "export": "peerSettings",
+      "mode": "read"
+    },
+    "savePeerSettings": {
+      "file": "handlers/mesh.ts",
+      "export": "savePeerSettings",
+      "mode": "write",
+      "label": "Change a peer's login settings"
+    },
+    "policies": {
+      "file": "handlers/mesh.ts",
+      "export": "policies",
+      "mode": "read"
+    },
+    "createPolicy": {
+      "file": "handlers/mesh.ts",
+      "export": "createPolicy",
+      "mode": "write",
+      "label": "Create a policy"
+    },
+    "importPolicy": {
+      "file": "handlers/mesh.ts",
+      "export": "importPolicy",
+      "mode": "write",
+      "label": "Import a policy"
+    },
+    "resources": {
+      "file": "handlers/mesh.ts",
+      "export": "resources",
+      "mode": "read"
+    },
+    "resourceForm": {
+      "file": "handlers/mesh.ts",
+      "export": "resourceForm",
+      "mode": "read"
+    },
+    "createResource": {
+      "file": "handlers/mesh.ts",
+      "export": "createResource",
+      "mode": "write",
+      "label": "Create a network resource"
+    },
+    "keys": { "file": "handlers/mesh.ts", "export": "keys", "mode": "read" },
+    "createKey": {
+      "file": "handlers/mesh.ts",
+      "export": "createKey",
+      "mode": "write",
+      "label": "Create a setup key"
+    },
+    "keyUsage": {
+      "file": "handlers/mesh.ts",
+      "export": "keyUsage",
+      "mode": "read"
+    },
+    "exportKeys": {
+      "file": "handlers/mesh.ts",
+      "export": "exportKeys",
+      "mode": "read"
+    },
+    "traffic": {
+      "file": "handlers/mesh.ts",
+      "export": "traffic",
+      "mode": "read"
+    },
+    "importIdp": {
+      "file": "handlers/mesh.ts",
+      "export": "importIdp",
+      "mode": "write",
+      "label": "Import an identity provider"
+    },
+    "deleteAccount": {
+      "file": "handlers/mesh.ts",
+      "export": "deleteAccount",
+      "mode": "write",
+      "label": "Delete the account"
+    },
+    "pollNotifications": {
+      "file": "handlers/mesh.ts",
+      "export": "pollNotifications",
+      "mode": "read"
+    },
+    "addToGroups": {
+      "file": "handlers/mesh.ts",
+      "export": "addToGroups",
+      "mode": "write",
+      "label": "Add a peer to groups"
+    }
+  },
+  "page": {
+    "title": "Fixture Mesh",
+    "capabilities": "capabilities",
+    "tabs": [
+      {
+        "id": "peers",
+        "label": "Peers",
+        "sections": [
+          {
+            "type": "table",
+            "title": "Peers",
+            "source": "peers",
+            "key": "id",
+            "paging": "server",
+            "pageSize": 10,
+            "search": "server",
+            "columns": [
+              { "key": "name", "label": "Peer" },
+              { "key": "ip", "label": "Address", "format": "mono" },
+              { "key": "groups", "label": "Groups", "format": "list" },
+              {
+                "key": "status",
+                "label": "Status",
+                "format": "status",
+                "tones": {
+                  "Connected": "good",
+                  "Offline": "neutral",
+                  "Login expired": "warn"
+                }
+              },
+              { "key": "dashboard", "label": "Dashboard", "format": "link" }
+            ],
+            "toolbar": [{ "label": "Load demo data", "handler": "seed" }],
+            "actions": [
+              {
+                "label": "Change",
+                "handler": "editPeer",
+                "bind": { "peerId": "id" },
+                "values": {
+                  "name": "name",
+                  "groups": "groups",
+                  "ssh": "ssh",
+                  "sshUsers": "sshUsers"
+                },
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": "Name",
+                    "type": "text",
+                    "required": true
+                  },
+                  {
+                    "id": "groups",
+                    "label": "Groups",
+                    "type": "select",
+                    "multiple": true,
+                    "search": true,
+                    "optionsFrom": "groupOptions",
+                    "required": true
+                  },
+                  { "id": "ssh", "label": "Mesh SSH", "type": "boolean" },
+                  {
+                    "id": "sshUsers",
+                    "label": "SSH users",
+                    "type": "text",
+                    "when": { "ssh": true },
+                    "hint": "Comma-separated local users."
+                  }
+                ]
+              },
+              {
+                "label": "Delete",
+                "handler": "deletePeer",
+                "bind": { "peerId": "id" },
+                "danger": true,
+                "confirm": "The peer leaves the network until it logs in again."
+              }
+            ],
+            "detail": {
+              "title": "Peer",
+              "bind": { "peerId": "id" },
+              "sections": [
+                {
+                  "type": "facts",
+                  "title": "Peer",
+                  "source": "peer",
+                  "items": [
+                    { "key": "name", "label": "Name" },
+                    { "key": "ip", "label": "Address", "format": "mono" },
+                    { "key": "groups", "label": "Groups", "format": "list" },
+                    {
+                      "key": "dashboard",
+                      "label": "Dashboard",
+                      "format": "link"
+                    }
+                  ]
+                },
+                {
+                  "type": "form",
+                  "title": "Login",
+                  "handler": "savePeerSettings",
+                  "values": "peerSettings",
+                  "submit": "Save login settings",
+                  "fields": [
+                    {
+                      "id": "expiry",
+                      "label": "Login expires",
+                      "type": "select",
+                      "options": [
+                        { "value": "never", "label": "Never" },
+                        { "value": "24h", "label": "After 24 hours" },
+                        { "value": "7d", "label": "After 7 days" }
+                      ]
+                    },
+                    { "id": "approved", "label": "Approved", "type": "boolean" }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "policies",
+        "label": "Policies",
+        "sections": [
+          {
+            "type": "table",
+            "title": "Policies",
+            "source": "policies",
+            "key": "name",
+            "search": true,
+            "columns": [
+              { "key": "name", "label": "Policy" },
+              { "key": "rules", "label": "Rules", "format": "number" },
+              { "key": "summary", "label": "Summary" }
+            ],
+            "toolbar": [
+              {
+                "label": "New policy",
+                "handler": "createPolicy",
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": "Name",
+                    "type": "text",
+                    "required": true
+                  },
+                  {
+                    "id": "rules",
+                    "label": "Rules",
+                    "type": "list",
+                    "min": 1,
+                    "max": 10,
+                    "fields": [
+                      {
+                        "id": "sources",
+                        "label": "Sources",
+                        "type": "select",
+                        "multiple": true,
+                        "optionsFrom": "groupOptions",
+                        "required": true
+                      },
+                      {
+                        "id": "destinations",
+                        "label": "Destinations",
+                        "type": "select",
+                        "multiple": true,
+                        "optionsFrom": "groupOptions",
+                        "required": true
+                      },
+                      {
+                        "id": "protocol",
+                        "label": "Protocol",
+                        "type": "select",
+                        "required": true,
+                        "options": [
+                          { "value": "all", "label": "All" },
+                          { "value": "tcp", "label": "TCP" },
+                          { "value": "udp", "label": "UDP" },
+                          { "value": "icmp", "label": "ICMP" }
+                        ]
+                      },
+                      {
+                        "id": "ports",
+                        "label": "Ports",
+                        "type": "text",
+                        "required": true,
+                        "when": { "protocol": ["tcp", "udp"] },
+                        "placeholder": "443, 8000-8080"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "form",
+            "title": "Import a policy",
+            "handler": "importPolicy",
+            "submit": "Import",
+            "help": "Paste a policy written as YAML: a name and its rules.",
+            "fields": [
+              {
+                "id": "document",
+                "label": "Policy",
+                "type": "code",
+                "language": "yaml",
+                "required": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "resources",
+        "label": "Resources",
+        "sections": [
+          {
+            "type": "table",
+            "title": "Network resources",
+            "source": "resources",
+            "key": "id",
+            "columns": [
+              { "key": "name", "label": "Resource" },
+              { "key": "kind", "label": "Kind" },
+              { "key": "address", "label": "Address", "format": "mono" }
+            ],
+            "toolbar": [
+              {
+                "label": "New resource",
+                "handler": "resourceForm",
+                "then": "open",
+                "fields": [
+                  {
+                    "id": "kind",
+                    "label": "Kind",
+                    "type": "select",
+                    "required": true,
+                    "options": [
+                      { "value": "host", "label": "Host" },
+                      { "value": "subnet", "label": "Subnet" },
+                      { "value": "domain", "label": "Domain" }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "empty": "No network resources yet."
+          }
+        ]
+      },
+      {
+        "id": "keys",
+        "label": "Setup keys",
+        "sections": [
+          {
+            "type": "table",
+            "title": "Setup keys",
+            "source": "keys",
+            "key": "id",
+            "columns": [
+              { "key": "name", "label": "Key" },
+              { "key": "groups", "label": "Auto groups", "format": "list" },
+              { "key": "uses", "label": "Uses", "format": "number" }
+            ],
+            "toolbar": [
+              {
+                "label": "Create key",
+                "handler": "createKey",
+                "fields": [
+                  {
+                    "id": "name",
+                    "label": "Name",
+                    "type": "text",
+                    "required": true
+                  },
+                  {
+                    "id": "groups",
+                    "label": "Auto groups",
+                    "type": "select",
+                    "multiple": true,
+                    "options": [
+                      { "value": "servers", "label": "servers" },
+                      { "value": "staff", "label": "staff" },
+                      { "value": "ops", "label": "ops" }
+                    ],
+                    "default": ["servers"]
+                  },
+                  {
+                    "id": "ephemeral",
+                    "label": "Ephemeral peers",
+                    "type": "boolean"
+                  }
+                ]
+              },
+              { "label": "Export", "handler": "exportKeys" }
+            ],
+            "actions": [
+              {
+                "label": "Usage",
+                "handler": "keyUsage",
+                "bind": { "keyId": "id" },
+                "then": "open"
+              }
+            ],
+            "empty": "No setup keys yet."
+          }
+        ]
+      },
+      {
+        "id": "traffic",
+        "label": "Traffic",
+        "requires": "cloud",
+        "sections": [
+          {
+            "type": "table",
+            "title": "Traffic events",
+            "source": "traffic",
+            "key": "id",
+            "paging": "server",
+            "pageSize": 10,
+            "columns": [
+              { "key": "id", "label": "Event", "format": "mono" },
+              { "key": "peer", "label": "Peer" },
+              { "key": "bytes", "label": "Bytes", "format": "bytes" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "settings",
+        "label": "Settings",
+        "sections": [
+          {
+            "type": "form",
+            "title": "Identity provider",
+            "requires": "!cloud",
+            "handler": "importIdp",
+            "submit": "Import metadata",
+            "fields": [
+              {
+                "id": "name",
+                "label": "Name",
+                "type": "text",
+                "required": true
+              },
+              {
+                "id": "metadata",
+                "label": "SAML metadata",
+                "type": "file",
+                "accept": ".xml",
+                "maxBytes": 65536,
+                "required": true
+              }
+            ]
+          },
+          {
+            "type": "form",
+            "title": "Delete the account",
+            "handler": "deleteAccount",
+            "submit": "Delete the account",
+            "danger": true,
+            "confirm": "Every peer, policy and key is deleted. This cannot be undone.",
+            "fields": [
+              {
+                "id": "domain",
+                "label": "Type the account's domain",
+                "type": "text",
+                "required": true,
+                "hint": "<instance>.example"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "events": [
+    {
+      "id": "notification",
+      "label": "Notification",
+      "fields": [
+        { "key": "severity", "label": "Severity", "type": "string" },
+        { "key": "text", "label": "Text", "type": "string" }
+      ],
+      "alert": {
+        "levelFrom": "severity",
+        "map": { "alert": "critical", "warn": "warning", "notice": "none" },
+        "level": "info"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "notifications",
+      "label": "Notifications",
+      "poll": "pollNotifications",
+      "every": "1m"
+    }
+  ],
+  "contributes": {
+    "flowSteps": [
+      {
+        "id": "add-to-groups",
+        "label": "Add a peer to groups",
+        "handler": "addToGroups",
+        "inputs": [
+          {
+            "id": "peerId",
+            "label": "Peer ID",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "groups",
+            "label": "Groups",
+            "type": "select",
+            "multiple": true,
+            "required": true,
+            "options": [
+              { "value": "servers", "label": "servers" },
+              { "value": "staff", "label": "staff" },
+              { "value": "ops", "label": "ops" }
+            ]
+          },
+          {
+            "id": "routes",
+            "label": "Routes",
+            "type": "list",
+            "max": 5,
+            "fields": [
+              {
+                "id": "network",
+                "label": "Network",
+                "type": "text",
+                "required": true
+              },
+              {
+                "id": "metric",
+                "label": "Metric",
+                "type": "number",
+                "default": 9999
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          { "key": "peerId", "label": "Peer ID", "type": "string" },
+          { "key": "groups", "label": "Groups", "type": "list" },
+          { "key": "routes", "label": "Routes", "type": "number" }
+        ]
+      }
+    ]
+  }
+}

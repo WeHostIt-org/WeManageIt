@@ -230,7 +230,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `name`, `publisher`, `summary`, `description`, `license`, `homepage` | Shown in the Marketplace. |
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`; `billing` and `support` need API 4. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -243,8 +243,9 @@ Unknown fields are refused, so typos are caught by `wmi plugin check`.
 
 - `id`, `label`, `type`, `required`, `hint`, `placeholder`, `options` (for `select`) and `default`.
 - Types: `text`, `url`, `secret`, `number`, `select`, `textarea`, `boolean` and `email`; in the connection only, `agent` chooses an agent-managed server (API 2), `certificate` takes a PEM CA bundle that handlers' requests trust, `sharedValue` names a WeManageIt shared value whose value the handler receives (API 3), and `fingerprint` takes a certificate's SHA-256 fingerprint for a pinned host (API 4).
-- `optionsFrom` (API 3) fills a `select`'s options from a read handler returning `[{ value, label }]`.
+- `optionsFrom` (API 3) fills a `select`'s options from a read handler returning `[{ value, label }]`. The handler gets the section's input: a detail's bound values and, in a row action's dialog, the row values its `bind` names.
 - Handlers receive numbers and booleans as such.
+- API 5 adds `list`, `code` and `file` fields, selects taking several values, and fields shown only for some values (see [Fields](#fields-api-5)).
 
 **Sections:**
 
@@ -558,6 +559,84 @@ What it adds lists the Flow steps, the events triggers can listen for, and the a
 
 Each call still starts a Deno process: about a quarter of a second on a desktop. Core extracts each bundle once, into a directory named by the hash of its files, so Deno's cache keeps their compiled code and does not grow with every call. Copies unused for a week are removed. A pool of warm Deno workers is not used: workers would keep one call's module state for the next, and each call's network access and token are set when its process starts.
 
+## Richer forms and large directories (API 5)
+
+With `"api": 5`, a plugin's forms and tables can do what integrations with directories of thousands of objects need, such as a mesh network's peers and policies or an identity provider's users, flows and providers: fields that take several values, repeat or start at a row's values, results that open blocks or show a secret once, tables paged by the service, and tabs that depend on what the service offers. Everything from API 4 still applies. The example in [web/tests/fixtures/plugin-api5](../web/tests/fixtures/plugin-api5) uses every feature without a real service; [the design](design/plugin-api-5.md) records why each works as it does.
+
+API 5 plugins are left out by WeManageIt versions that implement API 4 or older, as catalogs do with any newer API.
+
+### Fields (API 5)
+
+These work in action dialogs, form sections and row details; the connection keeps the API 4 types.
+
+```json
+{ "id": "groups", "label": "Groups", "type": "select", "multiple": true, "optionsFrom": "groupOptions", "search": true },
+{ "id": "ssh", "label": "SSH", "type": "boolean" },
+{ "id": "sshUsers", "label": "SSH users", "type": "text", "when": { "ssh": true } },
+{ "id": "rules", "label": "Rules", "type": "list", "min": 1, "max": 10, "fields": [
+  { "id": "protocol", "label": "Protocol", "type": "select", "options": [...] },
+  { "id": "ports", "label": "Ports", "type": "text", "when": { "protocol": ["tcp", "udp"] } }
+] },
+{ "id": "document", "label": "Policy", "type": "code", "language": "yaml" },
+{ "id": "metadata", "label": "SAML metadata", "type": "file", "accept": ".xml", "maxBytes": 65536 }
+```
+
+| Field | The handler gets |
+| --- | --- |
+| `select` with `multiple: true` | `string[]`; `default` takes an array. Drawn as a checklist, searched when long. Also in table filters and Flow step inputs. |
+| `search: true` (with `optionsFrom`) | The options handler gets `{ query }` as the person types, for lists too long to load at once. |
+| `optionsArgs` | Fixed input for the options handler, such as `{ "designation": "authorization" }`. |
+| `when` | The field shows only while each field it names (earlier in the same list or list item) has one of the values; booleans compare as `true` or `false`. A hidden field is neither sent nor required. |
+| `list` with `fields`, `min`, `max` | `object[]`, one object per item (up to 100). Items cannot hold lists or files. Not in filters. |
+| `code` with `language` | The text. `python`, `yaml`, `json`, `javascript`, `shell`, `sql` or `text`; JSON is checked before submit. |
+| `file` with `accept`, `maxBytes` | `{ name, type, size, base64 }`, up to 1 MiB, read in the browser and not stored by WeManageIt. Action dialogs and forms only. |
+
+Fields can start at current values:
+- a row action's `values` maps its fields to row keys: `"values": { "name": "name", "groups": "groups" }`;
+- a form's `values` names a read handler that gets the form's input (in a detail, the bound values) and returns `{ <field id>: value }`. It is read again after each write.
+
+### Tables, actions and forms (API 5)
+
+- **Paging by the source.** `"paging": "server"`, optionally `"pageSize": 10–500` (default 50). The source gets `page` (from 1) and `pageSize`, and after **Load more** the `cursor` it returned, and returns `{ rows, total?, next? }`. With `next` the table offers **Load more**; with `total` it shows Previous, Next and "Page 2 of 7"; with neither, Next stays available while a page is full.
+- **Search on the server.** `"search": "server"` sends the search box's text as `query` once typing pauses, and starts again at page 1. `"search": true` still filters the loaded rows.
+- **Link columns.** `"format": "link"` shows an `https://` address, or `{ href, label }`, opening in a new tab; a `#…` link stays in WeManageIt.
+- **What follows an action.** `then` on a table action: `refresh` (the default for writes), `open` (the `{ blocks, title? }` the handler returns, in a dialog; closing it refreshes the table), `replace` (the same as `open` on a table) or `none`.
+- **Results.** A table action or form shows `{ text }` with Copy and Download, and `{ secret: { label, value } }` once with Copy. A form opens returned `{ blocks }`. A block action shows a secret too.
+- **A typed New flow.** A toolbar action asks for the kind and names a read handler returning that kind's form as blocks, with `then: "open"`; submitting the form closes the dialog and refreshes the table.
+- **Danger forms.** `"danger": true` draws a form's button as a danger button; `"confirm": "…"` asks first.
+- **A tab refreshes together.** A form, a view's action or a write action on a tab refreshes the tab's other sections, as in a row's detail.
+
+### Secrets
+
+```ts
+return { message: "Created Servers", secret: { label: "Setup key for Servers", value: key } };
+```
+
+The secret is shown once, in a dialog with Copy. WeManageIt checks it (a label up to 80 characters, a value up to 16 KiB), keeps no copy, and records the call in Activity as `plugin.call` with "secret shown: <label>", never the value, even from a read handler. A job handler's result is not shown, so a job cannot show a secret.
+
+### Tabs that depend on the service
+
+```json
+"page": { "title": "Mesh", "capabilities": "capabilities", "tabs": [
+  { "id": "traffic", "label": "Traffic", "requires": "cloud", "sections": [...] },
+  { "id": "settings", "label": "Settings", "sections": [{ "type": "form", "requires": "!cloud", ... }] }
+] }
+```
+
+The `capabilities` read handler returns `{ <flag>: boolean }` for the chosen connection. It is read when the page opens and after the connection is saved or tested. A tab or section with `requires` shows only when the flag is true, or with `!flag` when it is not. If the handler fails, every tab and section shows, with a notice.
+
+### Deep links
+
+`#plugin/<id>/<tab>?detail=<key>` opens the tab and the detail of the row whose `key` matches, in its first table with a `detail`, such as from an Overview's `link` block or a link column. A row on another page opens with only its key, so bind details to the key.
+
+### Alert levels from events
+
+```json
+"alert": { "levelFrom": "severity", "map": { "alert": "critical", "warn": "warning", "notice": "none" }, "level": "info" }
+```
+
+The level comes from the event's `data.severity`: `map` turns a value into `info`, `warning`, `critical` or `none` (the event is recorded and triggers fire, but no alert is raised); a value that is already a level is used as it is; anything else falls back to `level`, or `warning` without it. The review names the alert as "level from severity".
+
 ## API
 
 | Route | Does |
@@ -568,7 +647,7 @@ Each call still starts a Deno process: about a quarter of a second on a desktop.
 | `POST /api/plugins/install` | Queue an install or update of a reviewed offer (source, id, version, digest) |
 | `GET /api/plugins`, `GET/DELETE /api/plugins/{id}` | Installed plugins |
 | `PUT /api/plugins/{id}/connection`, `POST …/connection/test` | Setup |
-| `POST /api/plugins/{id}/call/{handler}` | Run a handler |
+| `POST /api/plugins/{id}/call/{handler}` | Run a handler (also for options, capabilities and form values) |
 | `POST /api/plugin-runtime/relay` | A running handler's request through an agent (its call's token only) |
 | `GET/POST /api/plugins/{id}/connections`, `PUT/DELETE …/connections/{conn}`, `POST …/{conn}/test` | Named connections (API 3) |
 | `GET /api/plugins/{id}/schedules` | Each schedule's last run per connection |
