@@ -1137,3 +1137,294 @@ th code,
   gap: 0.5rem;
   flex: none;
 }
+
+/* Plugin API 5: multi-selects, lists of fields, code and file fields,
+   pagers and danger forms (Fields.tsx, PluginWorkspace.tsx). */
+.plugin-fields fieldset.field {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.plugin-fields fieldset.field > legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.plugin-field-error {
+  color: var(--status-bad) !important;
+}
+.plugin-choice-search {
+  flex: none;
+}
+
+/* A multi-select: a checklist in a box, its search on top and the count
+   of chosen values below. */
+.plugin-multi-box {
+  display: grid;
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  background: var(--panel-raised);
+  overflow: hidden;
+}
+.plugin-multi-box > .plugin-search {
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--divider);
+}
+.plugin-multi-box > .plugin-search svg {
+  left: 1.25rem;
+}
+.plugin-multi-list {
+  display: grid;
+  max-height: 13.5rem;
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-edge) transparent;
+}
+.plugin-multi-list label {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.plugin-multi-list label:hover {
+  background: color-mix(in srgb, var(--cyan) 8%, transparent);
+}
+.plugin-multi-list label:has(input:checked) {
+  background: color-mix(in srgb, var(--cyan) 13%, transparent);
+}
+.plugin-multi-list input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--cyan);
+}
+.plugin-multi-list span {
+  overflow-wrap: anywhere;
+}
+.plugin-multi-empty {
+  margin: 0;
+  padding: 0.75rem;
+  color: var(--secondary);
+}
+.plugin-multi-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
+  border-top: 1px solid var(--divider);
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+}
+.plugin-fields.inline .plugin-multi {
+  min-width: 15rem;
+}
+
+/* A list of field groups: numbered items, each with its own fields. */
+.plugin-list-items {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plugin-list-items > li {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--panel-raised);
+}
+.plugin-list-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.plugin-list-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  margin-left: 0.25rem;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: var(--canvas);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.plugin-list-item-head .text-button,
+.plugin-multi-foot .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  padding: 0 0.25rem;
+}
+.plugin-list-item-head .text-button:disabled {
+  color: var(--secondary);
+  opacity: 0.6;
+}
+.plugin-list-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 0.75rem;
+}
+.plugin-list-add button {
+  gap: 0.5rem;
+}
+.plugin-list-add .muted {
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A code field: line numbers beside an unwrapped monospace text area. */
+.plugin-code-language {
+  margin-left: 0.5rem;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid var(--divider);
+  border-radius: 999px;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+.plugin-code-editor {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  background: var(--canvas);
+  overflow: hidden;
+  font:
+    var(--text-data) / 1.6 "Cascadia Code",
+    Consolas,
+    monospace;
+}
+.plugin-code-editor:focus-within {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+.plugin-code-editor.invalid {
+  border-color: var(--status-bad);
+}
+.plugin-code-gutter {
+  display: grid;
+  align-content: start;
+  padding: 0.625rem 0.5rem 0.625rem 0.75rem;
+  border-right: 1px solid var(--divider);
+  color: var(--secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  user-select: none;
+}
+.plugin-code-editor textarea {
+  min-height: 0;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+  tab-size: 2;
+  outline: none;
+}
+
+/* A file field: the browser's picker, styled, and the chosen file. */
+.plugin-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.plugin-file input[type="file"] {
+  max-width: 100%;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.plugin-file input[type="file"]::file-selector-button {
+  min-height: 2.5rem;
+  margin-right: 0.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  background: var(--panel-raised);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.plugin-file-chosen {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.plugin-file-chosen .muted {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A table paged by its source. */
+.plugin-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: var(--row-pad) 1.25rem;
+  border-top: 1px solid var(--divider);
+  font-variant-numeric: tabular-nums;
+}
+div.plugin-pager {
+  justify-content: space-between;
+}
+.plugin-pager button {
+  gap: 0.375rem;
+}
+.table-scroll[aria-busy="true"] {
+  opacity: 0.6;
+  transition: opacity 160ms ease-out;
+}
+
+/* A form that cannot be undone, such as deleting an account. */
+.plugin-danger-form {
+  border-color: color-mix(in srgb, var(--status-bad) 45%, var(--divider));
+}
+.plugin-capabilities {
+  border: 0;
+  padding-inline: 0;
+}
+@media (max-width: 560px) {
+  .plugin-pager,
+  div.plugin-pager {
+    justify-content: space-between;
+  }
+  .plugin-list-items > li {
+    padding: 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .table-scroll[aria-busy="true"] {
+    transition: none;
+  }
+}

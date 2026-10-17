@@ -1399,6 +1399,7 @@ export default function App() {
               <PluginWorkspace
                 id={pluginRoute.id}
                 tab={pluginRoute.tab}
+                detail={pluginRoute.detail}
                 onTab={(tab) => {
                   history.replaceState(
                     null,

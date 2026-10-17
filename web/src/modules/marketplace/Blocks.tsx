@@ -29,7 +29,7 @@ import {
   FieldInputs,
   OptionsContext,
   initial,
-  missing,
+  problem,
   toArgs,
   type Options,
   type Values,
@@ -37,10 +37,13 @@ import {
 import {
   ActionDialog,
   Failure,
+  SecretDialog,
   format,
   saveFile,
+  secretOf,
   text,
   type Row,
+  type Secret,
 } from "./parts";
 import { PluginChart } from "./Chart";
 import type { Column, Field, FileOut, Series } from "./types";
@@ -284,7 +287,8 @@ export function Blocks({
     [opened, setOpened] = useState<{ title: string; blocks: Block[] } | null>(
       null,
     ),
-    [job, setJob] = useState("");
+    [job, setJob] = useState(""),
+    [secret, setSecret] = useState<Secret | null>(null);
   async function perform(
     action: BlockAction,
     row: Row | undefined,
@@ -298,6 +302,9 @@ export function Blocks({
     if (result.download) save(result.download);
     saveFile(result);
     if (result.job) setJob(result.job);
+    // API 5: a secret is shown once.
+    const secret = secretOf(result);
+    if (secret) setSecret(secret);
     if (Array.isArray(result.blocks) && action.then === "replace" && replace) {
       replace(result.title, result.blocks);
       return;
@@ -381,6 +388,9 @@ export function Blocks({
             reload();
           }}
         />
+      )}
+      {secret && (
+        <SecretDialog secret={secret} onClose={() => setSecret(null)} />
       )}
     </div>
   );
@@ -719,8 +729,8 @@ function FormBlock({
     [job, setJob] = useState("");
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const gap = missing(fields, values);
-    if (gap) return setError(new Error(`${gap.label} is required`));
+    const gap = problem(fields, values);
+    if (gap) return setError(new Error(gap));
     setBusy(true);
     setError(null);
     setDone("");

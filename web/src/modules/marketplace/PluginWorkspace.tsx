@@ -10,12 +10,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import {
-  Copy,
-  Download,
+  ChevronLeft,
+  ChevronRight,
   Plug,
   Plus,
   RefreshCw,
@@ -37,12 +39,13 @@ import {
   type Tone,
 } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
-import { ViewBlocks } from "./Blocks";
+import { Blocks, ViewBlocks, type Block } from "./Blocks";
 import {
   FieldInputs,
   OptionsContext,
   initial,
   missing,
+  problem,
   toArgs,
   type Options,
   type Values,
@@ -50,11 +53,15 @@ import {
 import {
   ActionDialog,
   Failure,
+  SecretDialog,
+  TextOutput,
   call,
   format,
   saveFile,
+  secretOf,
   text,
   type Row,
+  type Secret,
 } from "./parts";
 import {
   reaches,
@@ -95,14 +102,92 @@ const remember = (plugin: string, id: string) => {
   }
 };
 
+// Capabilities are what the connected service offers (API 5), read with
+// the page's capabilities handler. Until they are read, tabs and sections
+// that require one are hidden; if they cannot be read, everything shows.
+type Capabilities = {
+  flags: Record<string, unknown> | null;
+  error: unknown;
+  ready: boolean;
+};
+const CapabilitiesContext = createContext<Capabilities>({
+  flags: null,
+  error: null,
+  ready: true,
+});
+
+function allows(c: Capabilities, requires?: string) {
+  if (!requires) return true;
+  if (!c.ready) return false;
+  if (!c.flags) return true;
+  const on = c.flags[requires.replace(/^!/, "")] === true;
+  return requires.startsWith("!") ? !on : on;
+}
+
+function useCapabilities(
+  plugin: Installed | null,
+  connection: string,
+  enabled: boolean,
+  key: string,
+): Capabilities {
+  const handler = plugin?.manifest.page?.capabilities;
+  const [state, setState] = useState<Capabilities>({
+    flags: null,
+    error: null,
+    ready: true,
+  });
+  useEffect(() => {
+    if (!plugin || !handler || !enabled) {
+      setState({ flags: null, error: null, ready: !handler });
+      return;
+    }
+    let live = true;
+    setState({ flags: null, error: null, ready: false });
+    call(plugin.id, handler, {}, connection)
+      .then(
+        (r) =>
+          live &&
+          setState({
+            flags:
+              r && typeof r === "object" ? (r as Record<string, unknown>) : {},
+            error: null,
+            ready: true,
+          }),
+      )
+      .catch((e) => live && setState({ flags: null, error: e, ready: true }));
+    return () => {
+      live = false;
+    };
+  }, [plugin?.id, handler, connection, enabled, key]);
+  return state;
+}
+
+// TabSections draws a tab's sections with one refresh for all of them
+// (API 5): a form, a view's action or a write action refreshes the rest.
+function TabSections({ children }: { children: ReactNode }) {
+  const [at, setAt] = useState(0);
+  const refresh = useMemo(
+    () => ({ at, bump: () => setAt((n) => n + 1) }),
+    [at],
+  );
+  return (
+    <RefreshContext.Provider value={refresh}>
+      <div className="plugin-sections">{children}</div>
+    </RefreshContext.Provider>
+  );
+}
+
 export default function PluginWorkspace({
   id,
   tab,
+  detail,
   onTab,
   onMarketplace,
 }: {
   id: string;
   tab: string;
+  // detail is a deep link's row key: #plugin/<id>/<tab>?detail=<key>.
+  detail?: string;
   onTab: (tab: string) => void;
   onMarketplace: () => void;
 }) {
@@ -114,6 +199,15 @@ export default function PluginWorkspace({
     ),
     [error, setError] = useState(""),
     [setup, setSetup] = useState(false);
+  const chosen = connections?.find((c) => c.id === selected),
+    caps = useCapabilities(
+      plugin,
+      selected,
+      plugin?.manifest.connection.multiple
+        ? !!chosen?.configured && chosen.testOk !== false
+        : !!plugin?.configured && plugin.testOk !== false,
+      String((chosen ?? plugin)?.testedAt ?? ""),
+    );
   async function load() {
     try {
       const p = await api<Installed>(`/plugins/${encodeURIComponent(id)}`);
@@ -159,7 +253,7 @@ export default function PluginWorkspace({
   if (!plugin) return <p className="muted">Loading plugin…</p>;
   const m = plugin.manifest,
     tabs = [
-      ...(m.page?.tabs ?? []),
+      ...(m.page?.tabs ?? []).filter((t) => allows(caps, t.requires)),
       ...(m.api >= 4 && (m.sources?.length ?? 0) > 0
         ? [{ id: eventsTab, label: "Events", sections: [] }]
         : []),
@@ -172,7 +266,10 @@ export default function PluginWorkspace({
     host = state?.configured ? reaches(m, state.values).join(", ") : "",
     connected = multiple
       ? !!current?.configured && current.testOk !== false
-      : plugin.configured && !setup && plugin.testOk !== false;
+      : plugin.configured && !setup && plugin.testOk !== false,
+    // A deep link (API 5) opens a row in the tab's first table with a
+    // detail.
+    linked = active?.sections.findIndex((v) => v.type === "table" && v.detail);
   const choose = (c: string) => {
     setSelected(c);
     remember(plugin.id, c);
@@ -285,6 +382,8 @@ export default function PluginWorkspace({
             </button>
           </p>
         </Panel>
+      ) : connected && !caps.ready ? (
+        <p className="muted">Reading what this connection offers…</p>
       ) : !multiple && (!connected || !active) ? (
         <Setup
           plugin={plugin}
@@ -295,22 +394,37 @@ export default function PluginWorkspace({
         />
       ) : !active ? null : (
         <ConnectionContext.Provider value={selected}>
-          <Tabs
-            label={m.name + " sections"}
-            active={active.id}
-            onChange={onTab}
-            tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
-          >
-            <div className="plugin-sections" key={active.id}>
-              {active.id === eventsTab && events ? (
-                <EventsPanel plugin={plugin} connection={selected} />
-              ) : (
-                active.sections.map((v, i) => (
-                  <Section key={i} plugin={plugin} view={v} />
-                ))
-              )}
-            </div>
-          </Tabs>
+          <CapabilitiesContext.Provider value={caps}>
+            {caps.error !== null && (
+              <div className="plugin-notice plugin-capabilities" role="status">
+                <Status tone="warn">
+                  {`What this connection offers could not be read (${message(caps.error)}), so every tab is shown.`}
+                </Status>
+              </div>
+            )}
+            <Tabs
+              label={m.name + " sections"}
+              active={active.id}
+              onChange={onTab}
+              tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
+            >
+              <TabSections key={active.id}>
+                {active.id === eventsTab && events ? (
+                  <EventsPanel plugin={plugin} connection={selected} />
+                ) : (
+                  active.sections.map((v, i) => (
+                    <Section
+                      key={i}
+                      plugin={plugin}
+                      view={v}
+                      deepLink={i === linked ? detail : undefined}
+                      onDeepLink={() => onTab(active.id)}
+                    />
+                  ))
+                )}
+              </TabSections>
+            </Tabs>
+          </CapabilitiesContext.Provider>
         </ConnectionContext.Provider>
       )}
     </div>
@@ -563,10 +677,13 @@ function useOptions(
     bound = useContext(BoundContext),
     key = JSON.stringify(extra ?? {});
   return useCallback(
-    (handler) =>
-      call(plugin.id, handler, { ...bound, ...extra }, connection) as Promise<
-        { value: string; label: string }[]
-      >,
+    (handler, input) =>
+      call(
+        plugin.id,
+        handler,
+        { ...bound, ...extra, ...input },
+        connection,
+      ) as Promise<{ value: string; label: string }[]>,
     [plugin.id, connection, bound, key],
   );
 }
@@ -586,21 +703,57 @@ function actionInput(
 
 // Section draws one section of a tab or of a row's detail, its fields
 // loading their options with the section's input.
-function Section({ plugin, view }: { plugin: Installed; view: View }) {
+// A section that requires a capability the connection lacks is left out.
+function Section({
+  plugin,
+  view,
+  deepLink,
+  onDeepLink,
+}: {
+  plugin: Installed;
+  view: View;
+  deepLink?: string;
+  onDeepLink?: () => void;
+}) {
+  const options = useOptions(plugin),
+    caps = useContext(CapabilitiesContext);
+  if (!allows(caps, view.requires)) return null;
   return (
-    <OptionsContext.Provider value={useOptions(plugin)}>
-      <SectionBody plugin={plugin} view={view} />
+    <OptionsContext.Provider value={options}>
+      <SectionBody
+        plugin={plugin}
+        view={view}
+        deepLink={deepLink}
+        onDeepLink={onDeepLink}
+      />
     </OptionsContext.Provider>
   );
 }
 
-function SectionBody({ plugin, view: v }: { plugin: Installed; view: View }) {
+function SectionBody({
+  plugin,
+  view: v,
+  deepLink,
+  onDeepLink,
+}: {
+  plugin: Installed;
+  view: View;
+  deepLink?: string;
+  onDeepLink?: () => void;
+}) {
   const connection = useContext(ConnectionContext),
     bound = useContext(BoundContext),
     refresh = useContext(RefreshContext);
   switch (v.type) {
     case "table":
-      return <TableView plugin={plugin} view={v} />;
+      return (
+        <TableView
+          plugin={plugin}
+          view={v}
+          deepLink={deepLink}
+          onDeepLink={onDeepLink}
+        />
+      );
     case "facts":
       return <FactsView plugin={plugin} view={v} />;
     case "chart":
@@ -804,34 +957,170 @@ function FactsView({ plugin, view }: { plugin: Installed; view: View }) {
   );
 }
 
-function TableView({ plugin, view }: { plugin: Installed; view: View }) {
-  const filters = view.filters ?? [];
+// Shown is what a table action or a form returned to show (API 5): text
+// with Copy and Download, a secret shown once, or blocks.
+type Shown =
+  | { kind: "text"; title: string; text: string; name: string }
+  | { kind: "secret"; secret: Secret; message?: string }
+  | { kind: "blocks"; title: string; blocks: Block[] };
+
+function shownOf(
+  result: Row | null,
+  title: string,
+  name: string,
+  blocks: boolean,
+): Shown | null {
+  const secret = secretOf(result);
+  if (secret)
+    return {
+      kind: "secret",
+      secret,
+      message: typeof result?.message === "string" ? result.message : undefined,
+    };
+  if (blocks && Array.isArray(result?.blocks))
+    return {
+      kind: "blocks",
+      title: typeof result?.title === "string" ? result.title : title,
+      blocks: result.blocks as Block[],
+    };
+  if (typeof result?.text === "string")
+    return { kind: "text", title, text: result.text, name };
+  return null;
+}
+
+// ResultDialog shows a result; its blocks' actions call the plugin with
+// the section's input, and replace them when they return blocks.
+function ResultDialog({
+  plugin,
+  shown,
+  onClose,
+}: {
+  plugin: Installed;
+  shown: Shown;
+  onClose: () => void;
+}) {
+  const connection = useContext(ConnectionContext),
+    bound = useContext(BoundContext),
+    [current, setCurrent] = useState(shown);
+  if (current.kind === "secret")
+    return (
+      <SecretDialog
+        secret={current.secret}
+        message={current.message}
+        onClose={onClose}
+      />
+    );
+  return (
+    <Modal title={current.title} onClose={onClose} wide>
+      {current.kind === "text" ? (
+        <TextOutput text={current.text} name={current.name} />
+      ) : (
+        <Blocks
+          blocks={current.blocks}
+          run={(handler, args) =>
+            call(plugin.id, handler, { ...bound, ...args }, connection)
+          }
+          reload={onClose}
+          replace={(title, blocks) =>
+            setCurrent({
+              kind: "blocks",
+              title: title ?? current.title,
+              blocks,
+            })
+          }
+        />
+      )}
+    </Modal>
+  );
+}
+
+// TableView draws a table section. API 5 lets its source page and search
+// the rows (paging and search "server"): the source gets page, pageSize,
+// cursor and query and returns { rows, total?, next? }.
+function TableView({
+  plugin,
+  view,
+  deepLink,
+  onDeepLink,
+}: {
+  plugin: Installed;
+  view: View;
+  deepLink?: string;
+  onDeepLink?: () => void;
+}) {
+  const filters = view.filters ?? [],
+    paged = view.paging === "server",
+    remote = view.search === "server",
+    size = view.pageSize ?? 50,
+    api5 = plugin.manifest.api >= 5;
   const [filterValues, setFilterValues] = useState<Values>(() =>
       initial(filters),
     ),
     [applied, setApplied] = useState<Values>(() => initial(filters)),
     [query, setQuery] = useState(""),
+    // asked is the query sent to the source, after typing pauses.
+    [asked, setAsked] = useState(""),
+    [page, setPage] = useState(1),
+    [cursor, setCursor] = useState<unknown>(undefined),
+    // earlier holds the rows of pages before a Load more.
+    [earlier, setEarlier] = useState<Row[]>([]),
     [shown, setShown] = useState(200),
     [running, setRunning] = useState<{ action: Action; row?: Row } | null>(
       null,
     ),
     [notice, setNotice] = useState<{ tone: Tone; text: string } | null>(null),
-    [opened, setOpened] = useState<Row | null>(null);
+    [opened, setOpened] = useState<Row | null>(null),
+    [result, setResult] = useState<{ shown: Shown; refresh: boolean } | null>(
+      null,
+    );
+  // A new query or filter starts again at the first page.
+  const restart = () => {
+    setPage(1);
+    setCursor(undefined);
+    setEarlier([]);
+  };
+  useEffect(() => {
+    if (!remote || query.trim() === asked) return;
+    const t = setTimeout(() => {
+      setAsked(query.trim());
+      restart();
+    }, 300);
+    return () => clearTimeout(t);
+  }, [query]);
   const ready = !missing(filters, applied);
   const s = useSource(
     plugin,
     view.source,
-    { ...(view.args ?? {}), ...toArgs(filters, applied) },
+    {
+      ...(view.args ?? {}),
+      ...toArgs(filters, applied),
+      ...(paged
+        ? { page, pageSize: size, ...(cursor !== undefined ? { cursor } : {}) }
+        : {}),
+      ...(remote && asked ? { query: asked } : {}),
+    },
     ready,
   );
-  const rows = useMemo(
-    () => (Array.isArray(s.data) ? (s.data as Row[]) : []),
-    [s.data],
-  );
+  const data = s.data as
+    Row[] | { rows?: unknown; total?: unknown; next?: unknown } | undefined;
+  const pageRows = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.rows)
+        ? (data.rows as Row[])
+        : [],
+    total =
+      !Array.isArray(data) && typeof data?.total === "number"
+        ? data.total
+        : undefined,
+    next =
+      !Array.isArray(data) && data?.next !== undefined && data?.next !== null
+        ? data.next
+        : undefined;
+  const rows = useMemo(() => [...earlier, ...pageRows], [earlier, s.data]);
   const columns = view.columns ?? [];
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q
+    return q && !remote
       ? rows.filter((r) =>
           columns.some((c) => text(r[c.key]).toLowerCase().includes(q)),
         )
@@ -847,30 +1136,63 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
     plugin,
     running ? actionInput({}, running.action, running.row) : undefined,
   );
+  // A deep link opens its row's detail once the rows are read; a row on
+  // another page opens with its key alone.
+  const linked = useRef("");
+  useEffect(() => {
+    if (!deepLink) linked.current = "";
+    if (
+      !deepLink ||
+      linked.current === deepLink ||
+      !view.detail ||
+      s.data === undefined
+    )
+      return;
+    linked.current = deepLink;
+    const key = view.key ?? columns[0]?.key ?? "";
+    setOpened(
+      rows.find((r) => text(r[key]) === deepLink) ?? { [key]: deepLink },
+    );
+    onDeepLink?.();
+  }, [deepLink, s.data]);
   async function run(action: Action, row: Row | undefined, values: Values) {
     const args = actionInput(bound, action, row);
     Object.assign(args, toArgs(action.fields, values));
-    const result = (await call(
+    const out = (await call(
       plugin.id,
       action.handler,
       args,
       connection,
     )) as Row | null;
-    const file = saveFile(result);
-    setNotice({
-      tone: "good",
-      text: String(
-        result?.message ??
-          (file
-            ? `Downloaded ${(result?.file as { name?: string })?.name ?? "the file"}`
-            : `${action.label}: done`),
-      ),
-    });
-    // A read action (a download) changes nothing to reload.
-    if (reads[action.handler]?.mode !== "read") {
-      void s.reload();
+    const file = saveFile(out),
+      then = action.then ?? "refresh",
+      show = api5
+        ? shownOf(
+            out,
+            action.label,
+            `${plugin.id}-${action.handler}.txt`,
+            then === "open" || then === "replace",
+          )
+        : null;
+    if (show) setResult({ shown: show, refresh: then !== "none" });
+    if (out?.message || file || !show)
+      setNotice({
+        tone: "good",
+        text: String(
+          out?.message ??
+            (file
+              ? `Downloaded ${(out?.file as { name?: string })?.name ?? "the file"}`
+              : `${action.label}: done`),
+        ),
+      });
+    // A read action (a download) changes nothing to reload; opened blocks
+    // refresh the tab when they close.
+    if (
+      reads[action.handler]?.mode !== "read" &&
+      then !== "none" &&
+      show?.kind !== "blocks"
+    )
       refresh.bump();
-    }
   }
   function start(action: Action, row?: Row) {
     setNotice(null);
@@ -886,15 +1208,72 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
     text(r[view.key ?? columns[0]?.key ?? ""]) || "this row";
   // A detail is named by what the row shows first, such as a name.
   const subject = (r: Row) => text(r[columns[0]?.key ?? ""]) || label(r);
+  const title = view.title ?? "Items",
+    pages = total !== undefined ? Math.max(1, Math.ceil(total / size)) : 0,
+    count =
+      s.data === undefined || s.error
+        ? undefined
+        : paged
+          ? total !== undefined
+            ? `${total} ${total === 1 ? "item" : "items"}`
+            : `${rows.length} shown`
+          : `${visible.length === rows.length ? rows.length : `${visible.length} of ${rows.length}`} ${rows.length === 1 ? "item" : "items"}`;
+  const pager =
+    !paged || s.data === undefined || s.error ? null : next !== undefined ||
+      cursor !== undefined ? (
+      <div className="plugin-pager">
+        <span className="muted" aria-live="polite">
+          {total !== undefined
+            ? `${rows.length} of ${total} loaded`
+            : next !== undefined
+              ? `${rows.length} loaded`
+              : `All ${rows.length} loaded`}
+        </span>
+        {next !== undefined && (
+          <button
+            type="button"
+            disabled={s.loading}
+            onClick={() => {
+              setEarlier(rows);
+              setCursor(next);
+              setPage(page + 1);
+            }}
+          >
+            {s.loading ? "Loading…" : "Load more"}
+          </button>
+        )}
+      </div>
+    ) : page > 1 || pages > 1 || pageRows.length >= size ? (
+      <nav className="plugin-pager" aria-label={`Pages of ${title}`}>
+        <button
+          type="button"
+          disabled={page <= 1 || s.loading}
+          onClick={() => setPage(page - 1)}
+        >
+          <ChevronLeft size={16} aria-hidden="true" />
+          Previous
+        </button>
+        <span aria-live="polite">
+          Page {page}
+          {pages ? ` of ${pages}` : ""}
+        </span>
+        <button
+          type="button"
+          disabled={
+            s.loading || (pages ? page >= pages : pageRows.length < size)
+          }
+          onClick={() => setPage(page + 1)}
+        >
+          Next
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      </nav>
+    ) : null;
   return (
     <Panel
-      title={view.title ?? "Items"}
+      title={title}
       flush
-      meta={
-        s.data !== undefined && !s.error
-          ? `${visible.length === rows.length ? rows.length : `${visible.length} of ${rows.length}`} ${rows.length === 1 ? "item" : "items"}`
-          : undefined
-      }
+      meta={count}
       action={
         <div className="plugin-table-tools">
           {(view.toolbar ?? []).map((a) => (
@@ -910,7 +1289,7 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
           <button
             type="button"
             className="icon-button"
-            aria-label={`Refresh ${view.title ?? "items"}`}
+            aria-label={`Refresh ${title}`}
             onClick={() => void s.reload()}
             disabled={s.loading || !ready}
           >
@@ -927,6 +1306,7 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
               onSubmit={(e) => {
                 e.preventDefault();
                 setApplied(filterValues);
+                restart();
               }}
             >
               <FieldInputs
@@ -941,7 +1321,7 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
           {view.search && (
             <label className="plugin-search">
               <Search size={16} aria-hidden="true" />
-              <span className="sr-only">Search {view.title ?? "items"}</span>
+              <span className="sr-only">Search {title}</span>
               <input
                 type="search"
                 value={query}
@@ -968,11 +1348,19 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
       ) : s.data === undefined ? (
         <p className="plugin-empty">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="plugin-empty">{view.empty ?? "Nothing here yet."}</p>
+        <p className="plugin-empty">
+          {remote && asked
+            ? `Nothing matches “${asked}”.`
+            : (view.empty ?? "Nothing here yet.")}
+        </p>
       ) : visible.length === 0 ? (
         <p className="plugin-empty">Nothing matches “{query}”.</p>
       ) : (
-        <div className="table-scroll" tabIndex={0}>
+        <div
+          className="table-scroll"
+          tabIndex={0}
+          aria-busy={s.loading || undefined}
+        >
           <table>
             <thead>
               <tr>
@@ -989,7 +1377,7 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
               </tr>
             </thead>
             <tbody>
-              {visible.slice(0, shown).map((r, i) => {
+              {visible.slice(0, paged ? undefined : shown).map((r, i) => {
                 const available = rowActions.filter((a) =>
                   Object.entries(a.when ?? {}).every(
                     ([k, v]) => text(r[k]) === v,
@@ -1036,7 +1424,7 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
               })}
             </tbody>
           </table>
-          {visible.length > shown && (
+          {!paged && visible.length > shown && (
             <p className="plugin-more">
               <button type="button" onClick={() => setShown(shown + 200)}>
                 Show 200 more of {visible.length - shown}
@@ -1045,10 +1433,12 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
           )}
         </div>
       )}
+      {pager}
       {running && (
         <ActionDialog
           action={running.action}
           subject={running.row ? label(running.row) : undefined}
+          row={running.row}
           options={actionOptions}
           onClose={() => setRunning(null)}
           onRun={(values) =>
@@ -1056,6 +1446,17 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
               setRunning(null),
             )
           }
+        />
+      )}
+      {result && (
+        <ResultDialog
+          plugin={plugin}
+          shown={result.shown}
+          onClose={() => {
+            if (result.shown.kind === "blocks" && result.refresh)
+              refresh.bump();
+            setResult(null);
+          }}
         />
       )}
       {opened && view.detail && (
@@ -1074,20 +1475,56 @@ function TableView({ plugin, view }: { plugin: Installed; view: View }) {
   );
 }
 
+// FormView draws a form section. API 5 can start it from a read handler
+// (values), mark it dangerous and confirm it, and show a secret or blocks
+// it returns.
 function FormView({ plugin, view }: { plugin: Installed; view: View }) {
   const fields = view.fields ?? [],
     connection = useContext(ConnectionContext),
     bound = useContext(BoundContext),
-    refresh = useContext(RefreshContext);
+    refresh = useContext(RefreshContext),
+    api5 = plugin.manifest.api >= 5;
   const [values, setValues] = useState<Values>(() => initial(fields)),
+    [started, setStarted] = useState(!view.values),
+    [startError, setStartError] = useState<unknown>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
     [result, setResult] = useState<Row | null>(null),
-    [copied, setCopied] = useState(false);
-  async function submit(e: FormEvent) {
+    [opened, setOpened] = useState<Shown | null>(null),
+    [confirming, setConfirming] = useState(false);
+  async function readValues() {
+    if (!view.values) return;
+    setStartError(null);
+    try {
+      const r = await call(
+        plugin.id,
+        view.values,
+        { ...(view.args ?? {}), ...bound },
+        connection,
+      );
+      setValues(
+        initial(
+          fields,
+          r && typeof r === "object" ? (r as Record<string, unknown>) : {},
+        ),
+      );
+      setStarted(true);
+    } catch (e) {
+      setStartError(e);
+    }
+  }
+  useEffect(() => {
+    void readValues();
+  }, [plugin.id, view.values, connection, JSON.stringify(bound)]);
+  function submit(e: FormEvent) {
     e.preventDefault();
-    const gap = missing(fields, values);
-    if (gap) return setError(new Error(`${gap.label} is required`));
+    const gap = problem(fields, values);
+    if (gap) return setError(new Error(gap));
+    if (view.confirm) return setConfirming(true);
+    void send();
+  }
+  async function send() {
+    setConfirming(false);
     setBusy(true);
     setError(null);
     setResult(null);
@@ -1101,9 +1538,13 @@ function FormView({ plugin, view }: { plugin: Installed; view: View }) {
         )) as Row) ?? {};
       if (saveFile(out))
         out.message ??= `Downloaded ${(out.file as { name?: string }).name}`;
+      // Text stays in the form, as before API 5; secrets and blocks open.
+      const show = api5 ? shownOf(out, view.title ?? "Result", "", true) : null;
+      if (show && show.kind !== "text") setOpened(show);
       setResult(out);
       if (plugin.manifest.handlers[view.handler!]?.mode !== "read") {
-        setValues(initial(fields));
+        if (view.values) await readValues();
+        else setValues(initial(fields));
         refresh.bump();
       }
     } catch (err) {
@@ -1112,15 +1553,29 @@ function FormView({ plugin, view }: { plugin: Installed; view: View }) {
       setBusy(false);
     }
   }
-  const out = result?.text !== undefined ? String(result.text) : null;
+  const out = result?.text !== undefined ? String(result.text) : null,
+    submitLabel = view.submit ?? "Submit";
   return (
-    <Panel title={view.title ?? "Form"}>
+    <Panel
+      title={view.title ?? "Form"}
+      className={view.danger ? "plugin-danger-form" : undefined}
+    >
       <form className="plugin-form" onSubmit={submit}>
         {view.help && <p className="muted">{view.help}</p>}
-        <FieldInputs fields={fields} values={values} onChange={setValues} />
+        {startError !== null ? (
+          <Failure error={startError} onRetry={() => void readValues()} />
+        ) : !started ? (
+          <p className="muted">Loading…</p>
+        ) : (
+          <FieldInputs fields={fields} values={values} onChange={setValues} />
+        )}
         <div>
-          <button type="submit" disabled={busy}>
-            {busy ? "Working…" : (view.submit ?? "Submit")}
+          <button
+            type="submit"
+            className={view.danger ? "danger" : undefined}
+            disabled={busy || !started}
+          >
+            {busy ? "Working…" : submitLabel}
           </button>
         </div>
         {error !== null && <Failure error={error} />}
@@ -1140,39 +1595,45 @@ function FormView({ plugin, view }: { plugin: Installed; view: View }) {
           </div>
         )}
         {out !== null && (
-          <div className="plugin-output">
-            <div className="plugin-output-tools">
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard
-                    ?.writeText(out)
-                    .then(() => setCopied(true));
-                }}
-              >
-                <Copy size={16} aria-hidden="true" />
-                {copied ? "Copied" : "Copy"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const a = document.createElement("a");
-                  a.href = URL.createObjectURL(
-                    new Blob([out], { type: "text/csv" }),
-                  );
-                  a.download = `${plugin.id}-${view.handler}.csv`;
-                  a.click();
-                  URL.revokeObjectURL(a.href);
-                }}
-              >
-                <Download size={16} aria-hidden="true" />
-                Download
-              </button>
-            </div>
-            <pre>{out}</pre>
-          </div>
+          <TextOutput
+            text={out}
+            name={`${plugin.id}-${view.handler}.csv`}
+            type="text/csv"
+          />
         )}
       </form>
+      {confirming && (
+        <Modal
+          title={view.title ? `${submitLabel}: ${view.title}` : submitLabel}
+          onClose={() => setConfirming(false)}
+        >
+          <div className="plugin-action">
+            <p>{view.confirm}</p>
+            <div className="plugin-dialog-actions">
+              <button type="button" onClick={() => setConfirming(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={view.danger ? "danger" : "primary"}
+                onClick={() => void send()}
+              >
+                {submitLabel}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {opened && (
+        <ResultDialog
+          plugin={plugin}
+          shown={opened}
+          onClose={() => {
+            if (opened.kind === "blocks") refresh.bump();
+            setOpened(null);
+          }}
+        />
+      )}
     </Panel>
   );
 }

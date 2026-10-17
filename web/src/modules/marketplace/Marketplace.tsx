@@ -53,6 +53,7 @@ import {
   type Tier,
   type Upload,
   contributionLabels,
+  alertLevel,
   eventLabels,
   sourceLabels,
   hostLabels,
@@ -1083,7 +1084,7 @@ function AccessList({
                   ? [
                       `raises alerts: ${(m.events ?? [])
                         .filter((e) => e.alert)
-                        .map((e) => `${e.label} (${e.alert!.level})`)
+                        .map((e) => `${e.label} (${alertLevel(e.alert!)})`)
                         .join(", ")}`,
                     ]
                   : []),
