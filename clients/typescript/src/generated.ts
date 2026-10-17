@@ -640,7 +640,11 @@ export type User = { id: string; role: "viewer" | "operator" | "admin"; username
 export type UserAccess = { allowed: number; apiKeys: ({ expiresAt: string; lastUsed: string | null; name: string; role: string; })[] | null; createdAt: string; denied: ({ access: string; method: string; path: string; title: string; })[] | null; email: string; emergency: boolean; expiresAt: string | null; explanation: string[] | null; history: ({ action: string; actor: string; at: string; outcome: string; resource: string; })[] | null; id: string; identities: ({ denied: boolean; groups: string[] | null; groupsAt: string | null; groupsState: string; kind: string; lastLogin: string | null; matched: string[] | null; provider: string; providerId: string; stale: boolean; })[] | null; lastSeen: string | null; offboarded: string | null; owner: string; ownerId: string; passkeys: number; reviews: ({ appliedAt: string | null; decidedAt: string | null; decidedBy: string; decision: string; dueAt: string; note: string; review: string; reviewId: string; reviewer: string; snapshot: Record<string, unknown> | null; userId: string; username: string; })[] | null; role: string; roleSource: string; roleSourceName: string; scope: string; sessions: ({ address: string; amr: string[] | null; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; })[] | null; status: string; statusReason: string; totp: boolean; username: string; workspaces: ({ id: string; name: string; role: string; via: string; })[] | null; };
 export type Version = { version: number; };
 export type VersionSettings = { autoCheck?: boolean; feed?: string; version: number; };
-export type Versions = { agents: ({ id: string; lastSeen: string; name: string; platform: string; status: string; version: string; })[] | null; autoCheck: boolean; core: string; feed: string; latest: { checkedAt: string | null; error: string; releasedAt: string | null; url: string; version: string; }; update: string; version: number; };
+export type VersionUpgrade = { detail: string; finishedAt: string | null; from: string; id: string; kind: string; log: string; name: string; stage: string; startedAt: string; status: string; target: string; to: string; };
+export type VersionUpgradeAgents = { ids: string[]; };
+export type VersionUpgradeCore = { backup?: boolean; };
+export type VersionUpgradesStarted = { upgrades: ({ detail: string; finishedAt: string | null; from: string; id: string; kind: string; log: string; name: string; stage: string; startedAt: string; status: string; target: string; to: string; })[] | null; };
+export type Versions = { agents: ({ id: string; lastSeen: string; lastUpgrade: { detail: string; finishedAt: string | null; from: string; id: string; kind: string; log: string; name: string; stage: string; startedAt: string; status: string; target: string; to: string; } | null; name: string; platform: string; status: string; upgrade: { eligible: boolean; image: string; reason: string; }; version: string; })[] | null; autoCheck: boolean; core: string; coreUpgrade: { eligible: boolean; image: string; reason: string; }; feed: string; latest: { checkedAt: string | null; error: string; releasedAt: string | null; url: string; version: string; }; update: string; upgrade: { detail: string; finishedAt: string | null; from: string; id: string; kind: string; log: string; name: string; stage: string; startedAt: string; status: string; target: string; to: string; } | null; version: number; };
 export type VolumeAttachment = { container: string; readOnly?: boolean; target: string; };
 export type VolumeInput = { driver?: string; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; };
 export type VolumePrune = { removed: string[]; spaceReclaimed: number; };
@@ -4318,6 +4322,24 @@ export interface Operations {
    */
   checkForNewRelease(): Promise<Versions>;
   /**
+   * Upgrade Core in place.
+   * When a newer release is known and Core runs in a container on the :latest (or untagged) image with the Docker socket mounted (409 with why otherwise, or while another upgrade runs). Backs up the database first when backup is set, pulls the image with the Registries credentials that apply everywhere, and starts a helper container from it that replaces Core, waits until it is healthy, and restores the previous container when it is not. Poll the upgrade, then /readyz, until the new version answers. Audited.
+   * `POST /api/versions/upgrade/core` · requires administrator.
+   */
+  upgradeCoreInPlace(body: VersionUpgradeCore): Promise<Job>;
+  /**
+   * Upgrade agents in place.
+   * Agents on the :latest image, one at a time, through each agent: pulls the image on its server and starts a helper that replaces the agent, then waits for it to reconnect with the new version; stops at the first that does not upgrade. 409 while Core is older than the newest release, for an agent that cannot be upgraded here (with why), or while another upgrade runs. Audited.
+   * `POST /api/versions/upgrade/agents` · requires administrator.
+   */
+  upgradeAgentsInPlace(body: VersionUpgradeAgents): Promise<Job>;
+  /**
+   * Read an upgrade.
+   * Its status (running, succeeded, failed, rolled-back or skipped), stage (queued, backup, pull, restart, reconnect, done) and log.
+   * `GET /api/versions/upgrades/{id}` · requires administrator.
+   */
+  readUpgrade(id: string, query?: Query): Promise<VersionUpgrade>;
+  /**
    * Read execution settings.
    * `GET /api/jobs/settings` · requires administrator.
    */
@@ -6012,6 +6034,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
@@ -6243,6 +6266,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
   updateWorkerGroup: ["PUT","/api/worker-groups/{name}",["name"],true],
   updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],
+  upgradeAgentsInPlace: ["POST","/api/versions/upgrade/agents",[],true],
+  upgradeCoreInPlace: ["POST","/api/versions/upgrade/core",[],true],
   upgradeHelmRelease: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],true],
   upgradeManagedCluster: ["POST","/api/environments/{id}/kubernetes/lifecycle/upgrade",["id"],true],
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],

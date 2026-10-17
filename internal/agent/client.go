@@ -130,6 +130,7 @@ func New(config Config) (*Client, error) {
 			return nil, err
 		}
 	}
+	c.identifyContainer()
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity

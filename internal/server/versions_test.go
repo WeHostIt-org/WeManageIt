@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"wemanageit/internal/modules/versions"
 	"wemanageit/internal/version"
 )
 
@@ -51,5 +52,49 @@ func TestVersions(t *testing.T) {
 	json.Unmarshal(f.call("POST", "/api/versions/check", nil, 200), &o)
 	if requests != 1 || o.Update != "available" || o.Latest.Version != "1.5.0" || o.Latest.URL != "https://git.example.org/releases/v1.5.0" || !o.AutoCheck {
 		t.Fatalf("after a check %+v", o)
+	}
+	// In-app upgrades need Core in a container on :latest with the Docker
+	// socket; without them the overview says why and upgrading is refused.
+	f.app.Versions.Socket = "/nonexistent/docker.sock"
+	var upgrade struct {
+		CoreUpgrade struct {
+			Eligible bool
+			Reason   string
+		}
+		Agents []struct {
+			ID      string
+			Upgrade struct{ Eligible bool }
+		}
+	}
+	json.Unmarshal(f.call("GET", "/api/versions", nil, 200), &upgrade)
+	if upgrade.CoreUpgrade.Eligible || upgrade.CoreUpgrade.Reason == "" || len(upgrade.Agents) != 1 {
+		t.Fatalf("core upgrade %+v", upgrade)
+	}
+	f.call("POST", "/api/versions/upgrade/core", map[string]any{"backup": true}, 409)
+	// Agents wait for Core: 1.5.0 is published and Core runs 1.4.0.
+	f.call("POST", "/api/versions/upgrade/agents", map[string]any{"ids": []string{upgrade.Agents[0].ID}}, 409)
+	f.call("GET", "/api/versions/upgrades/00000000-0000-0000-0000-000000000000", nil, 404)
+}
+
+// TestVersionChecksDefaultOn checks for releases daily unless an
+// administrator turned it off.
+func TestVersionChecksDefaultOn(t *testing.T) {
+	f := newBackupFixture(t)
+	var o struct {
+		AutoCheck bool
+		Version   int
+		Feed      string
+	}
+	json.Unmarshal(f.call("GET", "/api/versions", nil, 200), &o)
+	if !o.AutoCheck {
+		t.Fatalf("daily checks are off by default: %+v", o)
+	}
+	json.Unmarshal(f.call("PUT", "/api/versions/settings", map[string]any{"feed": o.Feed, "autoCheck": false, "version": o.Version}, 200), &o)
+	if _, err := versions.New(f.ctx, f.db); err != nil {
+		t.Fatal(err)
+	}
+	json.Unmarshal(f.call("GET", "/api/versions", nil, 200), &o)
+	if o.AutoCheck {
+		t.Fatal("an administrator's choice was overridden on start")
 	}
 }

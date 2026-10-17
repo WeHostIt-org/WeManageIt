@@ -85,7 +85,17 @@ func Sign(r *http.Request, body []byte, certificate string, key ed25519.PrivateK
 	// Core shows which version runs where.
 	r.Header.Set("X-WMI-Agent-Version", version.Version)
 	r.Header.Set("X-WMI-Agent-Platform", runtime.GOOS+"/"+runtime.GOARCH)
+	// And, for in-app upgrades, the container it runs in and its image.
+	if Container != "" {
+		r.Header.Set("X-WMI-Agent-Container", Container)
+		r.Header.Set("X-WMI-Agent-Image", Image)
+	}
 }
+
+// Container is the ID of the container the agent runs in, or "none" outside
+// one; Image is the container's image reference. The agent sets them at
+// start.
+var Container, Image string
 
 // Checkin is an asynchronous agent's periodic report. Snapshot holds the raw
 // responses for SnapshotPaths ("docker:" or "kubernetes:" prefixed) and

@@ -5951,6 +5951,39 @@ impl Client {
         self.call("POST", "/api/versions/check", &[], None).await
     }
 
+    /// Upgrade Core in place.
+    ///
+    /// When a newer release is known and Core runs in a container on the :latest (or untagged) image with the Docker socket mounted (409 with why otherwise, or while another upgrade runs). Backs up the database first when backup is set, pulls the image with the Registries credentials that apply everywhere, and starts a helper container from it that replaces Core, waits until it is healthy, and restores the previous container when it is not. Poll the upgrade, then /readyz, until the new version answers. Audited.
+    ///
+    /// `POST /api/versions/upgrade/core` · requires administrator.
+    ///
+    /// Body schema: `VersionUpgradeCore` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn upgrade_core_in_place<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/versions/upgrade/core", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Upgrade agents in place.
+    ///
+    /// Agents on the :latest image, one at a time, through each agent: pulls the image on its server and starts a helper that replaces the agent, then waits for it to reconnect with the new version; stops at the first that does not upgrade. 409 while Core is older than the newest release, for an agent that cannot be upgraded here (with why), or while another upgrade runs. Audited.
+    ///
+    /// `POST /api/versions/upgrade/agents` · requires administrator.
+    ///
+    /// Body schema: `VersionUpgradeAgents` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn upgrade_agents_in_place<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/versions/upgrade/agents", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an upgrade.
+    ///
+    /// Its status (running, succeeded, failed, rolled-back or skipped), stage (queued, backup, pull, restart, reconnect, done) and log.
+    ///
+    /// `GET /api/versions/upgrades/{id}` · requires administrator.
+    pub async fn read_upgrade(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/versions/upgrades/{id}", &[("id", id)]), query, None).await
+    }
+
     /// Read execution settings.
     ///
     /// `GET /api/jobs/settings` · requires administrator.

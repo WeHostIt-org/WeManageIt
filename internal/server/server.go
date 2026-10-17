@@ -1056,6 +1056,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
+	versionModule.Jobs, versionModule.Environments, versionModule.RegistryAuth = queue, env, registryModule.EngineAuth
 	versionModule.Register(private)
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {

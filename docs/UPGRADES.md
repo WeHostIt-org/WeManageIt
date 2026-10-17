@@ -2,7 +2,22 @@
 
 **Settings → Versions** shows the version Core runs, the newest release, and the version and platform each agent reported (older than Core, current, or newer). Agents report their version with every request to Core.
 
-The newest release comes from a **release feed**: an https latest-release API in GitLab's or GitHub's format, the project's by default. **Check now** asks it once; **Check for a new release daily** asks it once a day (off by default). The request is a plain `GET` with nothing about the installation: no version, address or identifier is sent.
+The newest release comes from a **release feed**: an https latest-release API in GitLab's or GitHub's format, the project's by default. **Check now** asks it once; **Check for a new release daily** asks it once a day (on by default; turning it off is kept across upgrades). The request is a plain `GET` with nothing about the installation: no version, address or identifier is sent.
+
+## In-app upgrades
+
+When Core or an agent runs the `:latest` image (or an untagged one, which means the same), it can be upgraded from Settings → Versions instead of pulling a new Compose stack. Administrators see **Update available** in the header when a newer release is known; it opens Settings → Versions, and can be dismissed for that release. Images pinned to a version (`:1.4.0`, `:1`) or a digest, Kubernetes agents and native installs keep the manual steps below, and the page says why.
+
+**Upgrade Core** (the button beside the newer release):
+
+1. Optionally (on by default) backs up the Core database, as **Back up now** does, so the upgrade can be undone (migrations only run forward).
+2. Pulls the image with the credentials from **Registries** that apply everywhere. For the private registry, add `registry.wehostit.org` there with a `read_registry` token; the error says so when the pull is refused.
+3. Starts a short-lived helper container (`wmi-upgrade-…`) from the new image, with Core's Docker socket. The helper stops Core, creates its replacement with the same configuration (Compose labels, ports, volumes, networks and secrets included; what the old image supplied, such as its environment and health check, comes from the new image), and waits until it reports healthy. Then it removes the old container. If the new one does not become healthy within 3 minutes, it puts the old container back and starts it.
+4. The browser shows an upgrade page through the restart: it reconnects when the new version answers `/readyz`, then reloads the interface. The new Core reads the helper's log and exit code, records the outcome in Activity and on the page, and removes the helper.
+
+Core needs `/var/run/docker.sock` mounted, as `compose.yaml` does. Only one upgrade runs at a time.
+
+**Upgrade agents** (per agent, or **Upgrade N agents** for every agent older than Core): available once Core runs the newest release. Core works through each agent: it pulls the agent image on that server and starts the helper there, which replaces the agent the same way. Core then waits for the agent to reconnect with the new version before the next server, and stops the rollout at the first that does not. Agents report the container they run in and its image; agents from before in-app upgrades are found by their container's command (one per server) the first time.
 
 ## Anonymous telemetry
 
@@ -32,7 +47,7 @@ Counts are ranges (0, 1, 2–5, 6–20, 21–100, 100+), never exact numbers. Th
 - **Database migrations run forward only**, when the new Core starts. To go back, restore the database snapshot taken before the upgrade and start the previous version (see [Database backup and restore](BACKUPS.md)).
 - Core runs as one instance (its job dispatcher holds a lock), so upgrading Core is a short interruption, usually under a minute. Agents keep their workloads running and reconnect on their own; scheduled work waits and runs when Core is back.
 
-## Upgrading Core
+## Upgrading Core by hand
 
 1. **Read the release notes** for the new version, from the link on Settings → Versions.
 2. **Check it is healthy now:** `GET /readyz` answers 200 (see [Health probes](API.md#health-probes)), and nothing important is running in **Executions**. Pause the queue there to let running work finish first.
@@ -43,7 +58,7 @@ Counts are ranges (0, 1, 2–5, 6–20, 21–100, 100+), never exact numbers. Th
 
 If the new version does not become ready: stop it, restore `pre-upgrade.sql.gz` with the previous image (`docker compose run --rm --entrypoint wmi app admin database restore pre-upgrade.sql.gz --yes`), and start the previous version.
 
-## Upgrading agents (rolling)
+## Upgrading agents by hand (rolling)
 
 Upgrade agents one server at a time, so only one server is ever between versions:
 
@@ -56,4 +71,4 @@ An agent that does not reconnect keeps its old identity; check its log, and rest
 
 ## Verification
 
-`internal/modules/versions` tests version ordering, including development builds. `internal/server` `TestVersions` shows Core's and an older agent's versions, rejects a non-https feed, and checks a GitLab-format feed without sending anything else. The browser checks cover Settings → Versions. Upgrading real installations, including database migrations between released versions, is part of release acceptance (`RELEASE-LIVE`).
+`internal/modules/versions` tests version ordering, including development builds. `internal/server` `TestVersions` shows Core's and an older agent's versions, rejects a non-https feed, and checks a GitLab-format feed without sending anything else; it also refuses in-app upgrades where Core cannot replace itself or Core is behind the newest release, and `TestVersionChecksDefaultOn` keeps an administrator's choice to turn checks off. `internal/selfupgrade` tests which images upgrade in place and finding the container from `/proc/self/mountinfo` (Docker and Podman); `internal/modules/containers` `TestUpgradeConfigFollowsNewImage` keeps a Compose container's configuration while the new image's defaults apply. The browser checks cover Settings → Versions. Upgrading real installations, including database migrations between released versions, is part of release acceptance (`RELEASE-LIVE`).

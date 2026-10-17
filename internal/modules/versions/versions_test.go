@@ -21,3 +21,22 @@ func TestCompare(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentEligibility(t *testing.T) {
+	id := "3f4e1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7"
+	for _, c := range []struct {
+		kind, container, image string
+		want                   bool
+	}{
+		{"docker", id, "registry.example/wemanageit/agent:latest", true},
+		{"docker", id, "registry.example/wemanageit/agent:1.4.0", false},
+		{"docker", "none", "", false},
+		{"kubernetes", id, "registry.example/wemanageit/agent:latest", false},
+		// Agents from before in-app upgrades are checked when upgraded.
+		{"docker", "", "", true},
+	} {
+		if got := agentEligibility(c.kind, c.container, c.image); got.Eligible != c.want || (!got.Eligible && got.Reason == "") {
+			t.Errorf("agentEligibility(%q, %q, %q) = %+v", c.kind, c.container, c.image, got)
+		}
+	}
+}

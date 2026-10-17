@@ -85,7 +85,13 @@ func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
 	if !versionPattern.MatchString(platform) {
 		platform = ""
 	}
-	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END WHERE id=$1 AND NOT revoked`, id, agentVersion, platform)
+	// And the container it runs in with its image, for in-app upgrades.
+	container, image := r.Header.Get("X-WMI-Agent-Container"), r.Header.Get("X-WMI-Agent-Image")
+	if !containerPattern.MatchString(container) || (image != "" && !imagePattern.MatchString(image)) {
+		container, image = "", ""
+	}
+	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END,
+ container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END WHERE id=$1 AND NOT revoked`, id, agentVersion, platform, container, image)
 	if err != nil {
 		return "", invalid
 	}
@@ -450,4 +456,8 @@ func (m *Module) ComposeV2(ctx context.Context, id, action, project, definition 
 }
 
 // versionPattern bounds what agents report as their version and platform.
-var versionPattern = regexp.MustCompile(`^[A-Za-z0-9._+/-]{1,64}$`)
+var (
+	versionPattern   = regexp.MustCompile(`^[A-Za-z0-9._+/-]{1,64}$`)
+	containerPattern = regexp.MustCompile(`^([0-9a-f]{64}|none)$`)
+	imagePattern     = regexp.MustCompile(`^[A-Za-z0-9._/:@+-]{1,512}$`)
+)

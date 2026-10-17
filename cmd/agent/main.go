@@ -10,10 +10,15 @@ import (
 	"syscall"
 	"time"
 	"wemanageit/internal/agent"
+	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/version"
 )
 
 func main() {
+	// The in-app upgrade's helper container runs this binary from the new image.
+	if len(os.Args) > 1 && os.Args[1] == selfupgrade.Command {
+		os.Exit(selfupgrade.Main(os.Args[2:]))
+	}
 	hostname, _ := os.Hostname()
 	var config agent.Config
 	keyFile, identity, socket := defaultPaths()

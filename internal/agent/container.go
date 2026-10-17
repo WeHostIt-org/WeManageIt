@@ -1,0 +1,41 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/selfupgrade"
+)
+
+// identifyContainer tells Core, with every request, which container this
+// agent runs in and its image, so an administrator can upgrade an agent on
+// :latest from Core. It stays unreported when the engine cannot say.
+func (c *Client) identifyContainer() {
+	if c.config.Kubernetes {
+		return
+	}
+	id := selfupgrade.OwnContainer()
+	if id == "" {
+		agentprotocol.Container, agentprotocol.Image = "none", ""
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", "http://docker/containers/"+id+"/json", nil)
+	if err != nil {
+		return
+	}
+	res, err := c.docker.Do(req)
+	if err != nil {
+		return
+	}
+	defer res.Body.Close()
+	var in struct{ Config struct{ Image string } }
+	if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&in) != nil {
+		return
+	}
+	agentprotocol.Container, agentprotocol.Image = id, in.Config.Image
+}
