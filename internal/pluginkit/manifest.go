@@ -22,8 +22,10 @@ import (
 // versions are still accepted: version 2 adds permissions (WeManageIt
 // operations), agent fields and egress through an agent; version 3 adds
 // what lets a plugin extend Core (see contributes.go); version 4 adds
-// charts, row details, events, Flow steps and files (see api4.go).
-const API = 4
+// charts, row details, events, Flow steps and files (see api4.go);
+// version 5 adds richer fields and results, paged tables and capabilities
+// (see api5.go).
+const API = 5
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -108,6 +110,20 @@ type Field struct {
 	// OptionsFrom is a read handler returning a select's options as
 	// [{value, label}], for choices only the service knows (API 3).
 	OptionsFrom string `json:"optionsFrom,omitempty"`
+	// API 5 (see api5.go): a select taking several values, its options
+	// searched by the optionsFrom handler, and fixed input for it; when
+	// the field shows; a list's item fields and bounds; a code field's
+	// language; a file field's accepted types and size.
+	Multiple    bool             `json:"multiple,omitempty"`
+	Search      bool             `json:"search,omitempty"`
+	OptionsArgs map[string]any   `json:"optionsArgs,omitempty"`
+	When        map[string]Match `json:"when,omitempty"`
+	Fields      []Field          `json:"fields,omitempty"`
+	Min         int              `json:"min,omitempty"`
+	Max         int              `json:"max,omitempty"`
+	Language    string           `json:"language,omitempty"`
+	Accept      string           `json:"accept,omitempty"`
+	MaxBytes    int              `json:"maxBytes,omitempty"`
 }
 
 // Option is one choice of a select field.
@@ -133,6 +149,9 @@ type Handler struct {
 type Page struct {
 	Title string `json:"title"`
 	Tabs  []Tab  `json:"tabs"`
+	// Capabilities is a read handler returning {flag: boolean} for the
+	// connection, which tabs and sections may require (API 5).
+	Capabilities string `json:"capabilities,omitempty"`
 }
 
 // Tab is one tab of the page, made of sections drawn by Core.
@@ -140,6 +159,8 @@ type Tab struct {
 	ID       string `json:"id"`
 	Label    string `json:"label"`
 	Sections []View `json:"sections"`
+	// Requires names a capability flag, or !flag, the tab needs (API 5).
+	Requires string `json:"requires,omitempty"`
 }
 
 // View is a section Core draws: a table or facts filled by a read handler,
@@ -154,12 +175,12 @@ type View struct {
 	Filters []Field `json:"filters,omitempty"`
 	// Table: its columns, the field naming a row, whether it is searchable,
 	// and actions on the whole table (Toolbar) or on a row (Actions).
-	Columns []Column `json:"columns,omitempty"`
-	Key     string   `json:"key,omitempty"`
-	Search  bool     `json:"search,omitempty"`
-	Toolbar []Action `json:"toolbar,omitempty"`
-	Actions []Action `json:"actions,omitempty"`
-	Empty   string   `json:"empty,omitempty"`
+	Columns []Column   `json:"columns,omitempty"`
+	Key     string     `json:"key,omitempty"`
+	Search  SearchMode `json:"search,omitempty"`
+	Toolbar []Action   `json:"toolbar,omitempty"`
+	Actions []Action   `json:"actions,omitempty"`
+	Empty   string     `json:"empty,omitempty"`
 	// Facts: the values shown.
 	Items []Column `json:"items,omitempty"`
 	// Form: its fields, the handler it submits to and its button. A read
@@ -177,6 +198,15 @@ type View struct {
 	// Detail opens one row of a table in a drawer drawn from sections
 	// bound to the row (API 4).
 	Detail *Detail `json:"detail,omitempty"`
+	// API 5: a table paged by its source; a form's starting values from a
+	// read handler, and its danger and confirm; the capability flag, or
+	// !flag, a section needs.
+	Paging   string `json:"paging,omitempty"`
+	PageSize int    `json:"pageSize,omitempty"`
+	Values   string `json:"values,omitempty"`
+	Danger   bool   `json:"danger,omitempty"`
+	Confirm  string `json:"confirm,omitempty"`
+	Requires string `json:"requires,omitempty"`
 }
 
 // Column is a value in a table row or a fact. Tones colour a status: value
@@ -200,6 +230,10 @@ type Action struct {
 	When    map[string]string `json:"when,omitempty"`
 	Confirm string            `json:"confirm,omitempty"`
 	Danger  bool              `json:"danger,omitempty"`
+	// API 5: Values starts a row action's fields at row values (field to
+	// row key), and Then is what follows: refresh, open, replace or none.
+	Values map[string]string `json:"values,omitempty"`
+	Then   string            `json:"then,omitempty"`
 }
 
 var (
@@ -219,7 +253,7 @@ var Categories = []string{"mail", "dns", "monitoring", "storage", "notifications
 var newCategories = map[string]bool{"billing": true, "support": true}
 
 var fieldTypes = map[string]bool{"text": true, "url": true, "secret": true, "number": true, "select": true, "textarea": true, "boolean": true, "email": true}
-var formats = map[string]bool{"": true, "text": true, "mono": true, "number": true, "bytes": true, "date": true, "status": true, "bool": true, "list": true}
+var formats = map[string]bool{"": true, "text": true, "mono": true, "number": true, "bytes": true, "date": true, "status": true, "bool": true, "list": true, "link": true}
 var tones = map[string]bool{"good": true, "warn": true, "bad": true, "neutral": true}
 
 // Problems lists what is wrong with a manifest. files are the plugin's
@@ -298,7 +332,8 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 			bad("%s: handler %q must be a %s handler", where, name, mode)
 		}
 	}
-	fields := func(where string, list []Field) map[string]Field {
+	var fields func(where string, list []Field) map[string]Field
+	fields = func(where string, list []Field) map[string]Field {
 		seen := map[string]Field{}
 		for _, f := range list {
 			w := where + " field " + strconv.Quote(f.ID)
@@ -319,9 +354,12 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 				bad("%s: agent fields need api 2", w)
 			case f.Type == "fingerprint" && (where != "connection" || m.API < 4):
 				bad("%s: fingerprint fields belong in the connection, with api 4", w)
+			case fieldTypes5[f.Type]:
+				// Checked with the rest of API 5 below.
 			case !fieldTypes[f.Type] && f.Type != "agent" && f.Type != "fingerprint" && !(where == "connection" && connectionFieldTypes[f.Type]):
-				bad("%s: type must be text, url, secret, number, select, textarea, boolean, email or agent", w)
+				bad("%s: type must be text, url, secret, number, select, textarea, boolean, email, list, code, file or agent", w)
 			}
+			m.fieldProblems5(where, w, f, seen, handler, fields, bad)
 			if f.OptionsFrom != "" {
 				handler(w+" optionsFrom", f.OptionsFrom, "read")
 				if f.Type != "select" || m.API < 3 {
@@ -384,6 +422,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	// section checks one section of a tab, or of a row's detail.
 	var section func(w string, v View, inDetail bool)
 	section = func(w string, v View, inDetail bool) {
+		m.viewProblems5(w, v, handler, bad)
 		if v.Type != "chart" && (v.Chart != "" || v.X != "" || len(v.Series) > 0 || v.Unit != "") {
 			bad("%s: chart, x, series and unit are for chart sections", w)
 		}
@@ -398,7 +437,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 			}
 			columns(w, v.Columns, bad)
 			fields(w+" filter", v.Filters)
-			for _, a := range append(append([]Action{}, v.Toolbar...), v.Actions...) {
+			for i, a := range append(append([]Action{}, v.Toolbar...), v.Actions...) {
 				aw := w + " action " + strconv.Quote(a.Label)
 				if strings.TrimSpace(a.Label) == "" {
 					bad("%s: label is required", aw)
@@ -409,7 +448,8 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 				} else {
 					handler(aw, a.Handler, "write")
 				}
-				fields(aw, a.Fields)
+				af := fields(aw, a.Fields)
+				m.actionProblems5(aw, a, i >= len(v.Toolbar), af, bad)
 			}
 			if v.Detail != nil {
 				m.detailProblems(w, v, inDetail, func(dw string, dv View) { section(dw, dv, true) }, bad)
@@ -444,6 +484,12 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 		if len(m.Page.Tabs) == 0 || len(m.Page.Tabs) > 20 {
 			bad("page: declare 1-20 tabs")
 		}
+		if m.Page.Capabilities != "" {
+			handler("page capabilities", m.Page.Capabilities, "read")
+			if m.API < 5 {
+				bad("page: capabilities need api 5")
+			}
+		}
 		tabs := map[string]bool{}
 		for _, t := range m.Page.Tabs {
 			where := "tab " + strconv.Quote(t.ID)
@@ -457,6 +503,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 			if len(t.Sections) == 0 {
 				bad("%s: add at least one section", where)
 			}
+			m.requiresProblems(where, t.Requires, bad)
 			for i, v := range t.Sections {
 				section(fmt.Sprintf("%s section %d", where, i+1), v, false)
 			}

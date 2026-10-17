@@ -130,7 +130,7 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 			add("event", e.ID, e.Label, nil)
 			out[len(out)-1].Outputs = e.Fields
 			if e.Alert != nil {
-				out[len(out)-1].Level = e.Alert.Level
+				out[len(out)-1].Level = e.Alert.Describe()
 				add("alert", AlertType(p.ID, e.ID), e.Label, nil)
 			}
 		}

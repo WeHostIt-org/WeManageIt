@@ -43,8 +43,13 @@ type Event struct {
 }
 
 // EventAlert is the alert an event raises: info, warning or critical.
+// API 5 reads it from the event's data: LevelFrom names the data key and
+// Map turns its values into levels (or none, for no alert); Level is the
+// fallback.
 type EventAlert struct {
-	Level string `json:"level"`
+	Level     string            `json:"level,omitempty"`
+	LevelFrom string            `json:"levelFrom,omitempty"`
+	Map       map[string]string `json:"map,omitempty"`
 }
 
 // Source is where Core gets events: Poll, a read handler run every Every
@@ -230,8 +235,8 @@ func (m *Manifest) api4Problems(handler func(where, name, mode string), fields f
 			bad("%s: label is required, up to 60 characters", w)
 		}
 		outputs(w+" field", e.Fields, bad)
-		if e.Alert != nil && !contains(AlertLevels, e.Alert.Level) {
-			bad("%s: alert level is info, warning or critical", w)
+		if e.Alert != nil {
+			m.alertProblems(w, e.Alert, e.Fields, bad)
 		}
 	}
 	if len(m.Sources) > 0 && len(m.Events) == 0 {
