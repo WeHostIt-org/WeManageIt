@@ -34,6 +34,7 @@
     "test:imports": "node tests/imports.mjs",
     "test:moves": "node tests/moves.mjs",
     "test:backup-policies": "node tests/backup-policies.mjs",
+    "test:recovery": "node tests/recovery.mjs",
     "test:vulnerabilities": "node tests/vulnerabilities.mjs",
     "test:automation-workspaces": "node tests/automation-workspaces.mjs",
     "test:action-runtimes": "node tests/action-runtimes.mjs",

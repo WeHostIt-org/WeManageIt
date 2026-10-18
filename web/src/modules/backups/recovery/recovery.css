@@ -1,0 +1,472 @@
+/* Recovery: whole-container and bare-metal restores, in Graphite.
+   Classes are rc- prefixed so the backup workspace layout (bk-) can mount
+   these components anywhere. Tokens come from evolution.css. */
+
+.rc-page {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.rc-page > div:not([hidden]) {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+/* The list */
+.rc-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+.rc-name > svg {
+  color: var(--secondary);
+}
+.rc-row-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.rc-row-actions > * + * {
+  margin-left: 0.5rem;
+}
+.rc-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.rc-note {
+  margin: 0;
+  color: var(--secondary);
+  font-size: var(--text-data);
+  line-height: 1.55;
+}
+
+/* Choices read as a list of options with what each one does. */
+.rc-choices {
+  display: grid;
+  gap: 0;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  min-width: 0;
+}
+.rc-choices legend {
+  padding: 0 0.375rem;
+  margin-left: 0.625rem;
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.rc-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  padding: var(--row-pad) 1rem;
+  cursor: pointer;
+}
+.rc-choice + .rc-choice {
+  border-top: 1px solid var(--divider);
+}
+.rc-choice:has(input:checked) {
+  background: var(--selected);
+}
+.rc-choice.disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.rc-choice input {
+  margin-top: 0.25rem;
+  accent-color: var(--cyan);
+}
+.rc-choice strong {
+  display: block;
+  font-weight: 600;
+}
+.rc-choice small {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--secondary);
+  font-size: var(--text-data);
+  line-height: 1.5;
+}
+.rc-source,
+.rc-target {
+  min-width: 0;
+}
+
+/* The wizard */
+.rc-wizard {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.rc-wizard-head .resource-title h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.rc-wizard .recovery-steps {
+  margin-bottom: 0.5rem;
+}
+.rc-main {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.rc-facts {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.rc-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.625rem;
+  padding: 0.875rem 0;
+  background: var(--canvas);
+  border-top: 1px solid var(--divider);
+}
+.rc-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+/* Recovery points */
+.rc-pit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.875rem;
+  padding: var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
+.rc-pit .field {
+  margin: 0;
+  min-width: min(100%, 16rem);
+}
+.rc-pit p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.rc-pit button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.rc-points {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  max-height: 30rem;
+  overflow-y: auto;
+}
+.rc-point {
+  display: grid;
+  grid-template-columns: auto minmax(11rem, 1.1fr) minmax(0, 1.4fr) auto;
+  grid-template-areas: "radio when what size" "radio flags flags flags";
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  padding: var(--row-pad) var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+  cursor: pointer;
+}
+.rc-point:last-of-type {
+  border-bottom: 0;
+}
+.rc-point:hover {
+  background: var(--panel-raised);
+}
+.rc-point.selected {
+  background: var(--selected);
+}
+.rc-point input {
+  grid-area: radio;
+  accent-color: var(--cyan);
+}
+.rc-point-when {
+  grid-area: when;
+  display: grid;
+}
+.rc-point-when strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rc-point-when time,
+.rc-point-what small {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.rc-point-what {
+  grid-area: what;
+  display: grid;
+  font-size: var(--text-data);
+  overflow-wrap: anywhere;
+}
+.rc-point-size {
+  grid-area: size;
+  font-size: var(--text-data);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.rc-point-flags {
+  grid-area: flags;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+}
+.rc-point-flags .status-text {
+  font-size: var(--text-detail);
+}
+
+/* Review */
+.rc-review {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.rc-lede {
+  margin: 0;
+  max-width: 72ch;
+  line-height: 1.6;
+}
+.rc-issues {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  list-style: none;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+}
+.rc-issues .status-text {
+  align-items: flex-start;
+  line-height: 1.45;
+}
+.rc-issues .status-text svg {
+  margin-top: 0.15rem;
+}
+.rc-table {
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+}
+.rc-erase {
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+}
+.rc-erase h3 {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--text-data);
+}
+.rc-erase ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rc-erase li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  overflow-wrap: anywhere;
+}
+.rc-erase li + li {
+  border-top: 1px solid var(--divider);
+}
+.rc-erase li > svg {
+  margin-top: 0.15rem;
+  color: var(--status-bad);
+}
+.rc-erase small {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.rc-steps {
+  margin: 0;
+  padding-left: 1.5rem;
+  display: grid;
+  gap: 0.375rem;
+  font-size: var(--text-data);
+}
+.rc-steps li::marker {
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Confirm */
+.rc-confirm {
+  display: grid;
+  gap: 0.875rem;
+  max-width: 72ch;
+}
+.rc-confirm p {
+  margin: 0;
+  line-height: 1.6;
+}
+.rc-warning {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  color: var(--foreground);
+}
+.rc-warning > svg {
+  color: var(--status-bad);
+  margin-top: 0.15rem;
+}
+.rc-confirm .field {
+  margin: 0;
+  max-width: 24rem;
+}
+
+/* Progress */
+.rc-log {
+  margin: 0;
+  max-height: 22rem;
+  overflow: auto;
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: var(--canvas);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* What a point holds */
+.rc-holds {
+  display: grid;
+  gap: 0.875rem;
+}
+.rc-mounts {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 0 0;
+  list-style: none;
+  border-top: 1px solid var(--divider);
+}
+.rc-mounts li {
+  display: grid;
+  overflow-wrap: anywhere;
+  font-size: var(--text-data);
+}
+.rc-mounts small {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+
+/* Recovery media */
+.rc-media {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.rc-howto {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.5rem;
+  max-width: 72ch;
+  line-height: 1.55;
+}
+.rc-howto li::marker {
+  color: var(--cyan);
+  font-weight: 650;
+}
+.rc-media-form,
+.rc-media-out {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--divider);
+  min-width: 0;
+}
+.rc-media-out p {
+  margin: 0;
+}
+.rc-copy {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  min-width: 0;
+}
+.rc-copy .field {
+  width: 100%;
+  margin: 0;
+}
+.rc-copy textarea {
+  width: 100%;
+  font-size: var(--text-detail);
+}
+.rc-copy button,
+.rc-media-form button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.rc-details summary {
+  min-height: 2rem;
+  cursor: pointer;
+  color: var(--cyan);
+}
+.rc-details[open] summary {
+  margin-bottom: 0.5rem;
+}
+
+@media (max-width: 1100px) {
+  .rc-lower {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 800px) {
+  .rc-point {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "radio when size" "radio what what" "radio flags flags";
+  }
+  .rc-row-actions {
+    text-align: left;
+  }
+  .rc-actions {
+    justify-content: stretch;
+  }
+  .rc-actions button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+/* Long volume names and paths wrap rather than push columns out. */
+.rc-table table {
+  width: 100%;
+}
+.rc-table th,
+.rc-table td {
+  overflow-wrap: anywhere;
+}
+.rc-table .mono,
+.rc-table td.mono {
+  white-space: normal;
+  word-break: break-all;
+}
+.rc-table td:last-child {
+  white-space: nowrap;
+}

@@ -38,10 +38,19 @@ import type { Repository } from "./Repositories";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
 import { size } from "./format";
 import { HealthcheckDialog, type HealthcheckStatus } from "./Healthcheck";
+import {
+  RecoverySourceFields,
+  describeRecovery,
+  recoveryDraftOf,
+  recoveryKinds,
+  recoverySourceOf,
+  type RecoveryDraft,
+  type RecoverySource,
+} from "./recovery/SourceKinds";
 
-type Source = {
+type Source = RecoverySource & {
   name: string;
-  kind: "path" | "volume" | "volumes" | "command";
+  kind: "path" | "volume" | "volumes" | "command" | "container" | "machine";
   paths?: string[];
   volume?: string;
   skip?: string[];
@@ -141,6 +150,7 @@ const kinds: Record<Source["kind"], string> = {
   volume: "One Docker volume",
   volumes: "Every Docker volume",
   command: "Command output",
+  ...recoveryKinds,
 };
 const lines = (s: string) =>
   s
@@ -160,6 +170,9 @@ function describe(s: Source) {
         : "every volume";
     case "command":
       return `${s.command} → ${s.filename}`;
+    case "container":
+    case "machine":
+      return describeRecovery(s.kind, s);
   }
 }
 
@@ -174,6 +187,7 @@ type Draft = {
   args: string;
   filename: string;
   timeout: number;
+  recovery: RecoveryDraft;
 };
 const draftOf = (s: Source): Draft => ({
   name: s.name,
@@ -185,6 +199,7 @@ const draftOf = (s: Source): Draft => ({
   args: (s.args ?? []).join("\n"),
   filename: s.filename ?? "",
   timeout: s.timeout ?? 0,
+  recovery: recoveryDraftOf(s),
 });
 const sourceOf = (d: Draft): Source => {
   switch (d.kind) {
@@ -202,6 +217,13 @@ const sourceOf = (d: Draft): Source => {
         args: lines(d.args),
         filename: d.filename.trim(),
         timeout: d.timeout,
+      };
+    case "container":
+    case "machine":
+      return {
+        name: d.name,
+        kind: d.kind,
+        ...recoverySourceOf(d.kind, d.recovery, d.timeout),
       };
   }
 };
@@ -589,6 +611,17 @@ function Editor({
                         </Field>
                       </div>
                     </>
+                  )}
+                  {(s.kind === "container" || s.kind === "machine") && (
+                    <RecoverySourceFields
+                      kind={s.kind}
+                      draft={s.recovery}
+                      timeout={s.timeout}
+                      onChange={(p) =>
+                        setSource(i, { recovery: { ...s.recovery, ...p } })
+                      }
+                      onTimeout={(t) => setSource(i, { timeout: t })}
+                    />
                   )}
                   {sources.length > 1 && (
                     <button
