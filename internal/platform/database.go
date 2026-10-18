@@ -103,6 +103,15 @@ func DatabaseTransport(ctx context.Context, db *pgxpool.Pool) (DatabaseLink, err
 	return link, nil
 }
 
+// migrationLock is the advisory lock key, per schema, held while Core's
+// base tables are created there. Modules lock their own tables likewise.
+const migrationLock = `hashtext(current_schema() || ':wmi.migrations')`
+
+// OpenDatabase connects and creates Core's base tables. Their DDL runs
+// under the schema's migration lock: CREATE ... IF NOT EXISTS is not safe
+// when two sessions run it at once (both create the table's row type and
+// one fails with a duplicate key in pg_type), as when two Core processes
+// start together or test packages share one database.
 func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	db, err := pgxpool.New(ctx, url)
 	if err != nil {
@@ -112,12 +121,26 @@ func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		db.Close()
 		return nil, err
 	}
-	_, err = db.Exec(ctx, schema)
-	if err != nil {
+	if err = migrate(ctx, db, schema); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return db, nil
+}
+
+func migrate(ctx context.Context, db *pgxpool.Pool, ddl string) error {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+migrationLock+`)`); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, ddl); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 const schema = `

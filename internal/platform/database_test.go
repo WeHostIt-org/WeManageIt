@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -82,6 +83,47 @@ func TestDatabaseTransport(t *testing.T) {
 		}
 		if want == "tls" && (link.Version == "" || link.Verified != (must(url.Parse(raw)).Query().Get("sslmode") == "verify-full")) {
 			t.Errorf("%s: %+v", env, link)
+		}
+	}
+}
+
+// TestOpenDatabaseConcurrently opens one fresh schema from many
+// connections at once, as test packages and starting Core processes do:
+// each creates the base tables, and none may fail on a duplicate row type.
+func TestOpenDatabaseConcurrently(t *testing.T) {
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	root, err := OpenDatabase(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	schema := "platform_test_" + strings.ReplaceAll(ID(), "-", "")
+	if _, err = root.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	defer root.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+	u := must(url.Parse(raw))
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	errs := make(chan error, 12)
+	for range 12 {
+		go func() {
+			db, err := OpenDatabase(ctx, u.String())
+			if err == nil {
+				db.Close()
+			}
+			errs <- err
+		}()
+	}
+	for range 12 {
+		if err := <-errs; err != nil {
+			t.Error(err)
 		}
 	}
 }
