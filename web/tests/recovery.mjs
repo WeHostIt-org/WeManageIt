@@ -90,7 +90,7 @@ const items = [
     name: "storage-01",
     host: "storage-01",
     policies: ["machine-nightly"],
-    points: 7,
+    points: 1,
     latest: iso(5),
     latestId: "m-1",
     bytes: 21474836480,
@@ -333,8 +333,13 @@ try {
       const body = {
         id: "plan-1",
         snapshotId: planned.snapshotId,
-        snapshot: "4f9a1c2be0d1",
-        time: iso(2),
+        // The plan is of the point chosen.
+        snapshot: [...points.container, ...points.machine].find(
+          (p) => p.id === planned.snapshotId,
+        ).snapshot,
+        time: [...points.container, ...points.machine].find(
+          (p) => p.id === planned.snapshotId,
+        ).time,
         repository: "primary",
         host: "storage-01",
         digest: "d1",
@@ -439,6 +444,14 @@ try {
       202,
     );
   });
+  await page.route(/\/api\/backup-recovery\/plans\/plan-1$/, (r) =>
+    json(r, {
+      id: "plan-1",
+      kind: "container",
+      status: "restored",
+      result: { steps: [], created: ["volume shop_pgdata-restored-1a2b3c4d"] },
+    }),
+  );
   let polls = 0;
   await page.route(/\/api\/jobs\/55555555-6666-4777-8888-999999999999$/, (r) =>
     json(r, {
@@ -487,6 +500,10 @@ try {
     list.getByRole("button", { name: "shop-db", exact: true }),
   ).toBeVisible();
   await expect(list.getByText("Never tested")).toBeVisible();
+  // Testing is a labelled action; it is enabled with a server to test on.
+  await expect(
+    list.getByRole("button", { name: "Test restore" }).first(),
+  ).toBeEnabled();
   await expect(
     page.getByRole("definition").filter({ hasText: "1 of 2" }),
   ).toBeVisible();
@@ -532,6 +549,16 @@ try {
   await shot("recovery-review");
   await page.getByRole("button", { name: "Continue to confirm" }).click();
   await expect(page.getByText("Nothing that exists is changed.")).toBeVisible();
+  // The confirmation names the snapshot the side panel shows.
+  await expect(
+    page
+      .getByRole("region", { name: "Confirm the restore" })
+      .getByText("4f9a1c2b"),
+  ).toBeVisible();
+  // Each step starts at the wizard's heading.
+  await expect(
+    page.getByRole("heading", { name: "Restore shop-db" }),
+  ).toBeFocused();
   await page.getByRole("button", { name: "Restore container" }).click();
   assert.deepEqual(ran, { digest: "d1", confirm: "" });
   await expect(

@@ -154,4 +154,7 @@ export type RecoveryPlan = {
   status: string;
   jobId: string;
   expiresAt: string;
+  // result is the agent's once the plan ran: steps, and what a container
+  // restore created before it stopped.
+  result?: { steps?: string[]; created?: string[]; error?: string };
 };

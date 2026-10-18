@@ -3,7 +3,7 @@
 // and last restore test, the restore wizard, restore tests, and the
 // recovery media bare-metal restores boot from. It is self-contained so the
 // backup workspace's layout can mount it anywhere.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Boxes, FlaskConical, RotateCcw, Server } from "lucide-react";
 import { api, message, type Environment } from "../../../lib/api";
 import { Empty, ErrorBox } from "../../../components/ui";
@@ -42,6 +42,12 @@ export default function RecoveryPage({
     [restoring, setRestoring] = useState<RecoveryItem | null>(null),
     [job, setJob] = useState(""),
     [error, setError] = useState("");
+  // opener is the control that opened the wizard; focus returns to it.
+  const opener = useRef<HTMLElement | null>(null);
+  const open = (it: RecoveryItem, e: { currentTarget: HTMLElement }) => {
+    opener.current = e.currentTarget;
+    setRestoring(it);
+  };
   async function load() {
     try {
       setItems(
@@ -71,6 +77,13 @@ export default function RecoveryPage({
     machines = items?.filter((i) => i.kind === "machine") ?? [],
     tested = items?.filter((i) => i.testStatus === "passed").length ?? 0;
   const unknown = items === null;
+  // untestable says why an item cannot be tested here, if it cannot.
+  const untestable = (it: RecoveryItem) =>
+    it.mode === "block"
+      ? "Tested by restoring onto a virtual machine"
+      : servers.length === 0
+        ? "No server connected to test on"
+        : "";
   return (
     <div className="rc-page">
       {restoring && (
@@ -80,6 +93,8 @@ export default function RecoveryPage({
           onClose={() => {
             setRestoring(null);
             void load();
+            // The list is shown again before focus returns to it.
+            setTimeout(() => opener.current?.focus(), 0);
           }}
         />
       )}
@@ -127,7 +142,7 @@ export default function RecoveryPage({
             </div>
           ) : (
             <div
-              className="table-scroll"
+              className="table-scroll rc-list"
               tabIndex={0}
               aria-label="Containers and machines"
             >
@@ -156,7 +171,7 @@ export default function RecoveryPage({
                           <button
                             type="button"
                             className="row-link"
-                            onClick={() => setRestoring(it)}
+                            onClick={(e) => open(it, e)}
                           >
                             {it.name}
                           </button>
@@ -187,27 +202,27 @@ export default function RecoveryPage({
                             <Ago at={it.testedAt} />
                           </small>
                         )}
+                        {untestable(it) && (
+                          <small className="row-detail">{untestable(it)}</small>
+                        )}
                       </td>
                       <td className="rc-row-actions">
-                        <button type="button" onClick={() => setRestoring(it)}>
+                        <button type="button" onClick={(e) => open(it, e)}>
                           <RotateCcw size={16} aria-hidden="true" />
                           Restore…
                         </button>
                         <button
                           type="button"
-                          className="icon-button"
-                          aria-label={`Test restoring ${it.name}`}
                           title={
                             it.kind === "container"
                               ? "Restore it into temporary volumes without a network, check it runs, then remove it"
-                              : it.mode === "block"
-                                ? "Disk images are tested by restoring them onto a virtual machine"
-                                : "Restore /boot and /etc into a temporary directory and check the image could boot"
+                              : "Restore /boot and /etc into a temporary directory and check the image could boot"
                           }
-                          disabled={it.mode === "block" || servers.length === 0}
+                          disabled={!!untestable(it)}
                           onClick={() => void test(it)}
                         >
-                          <FlaskConical size={16} />
+                          <FlaskConical size={16} aria-hidden="true" />
+                          Test restore
                         </button>
                       </td>
                     </tr>

@@ -2,9 +2,10 @@
 // choose the recovery point (or a point in time), choose where, review the
 // plan the server's agent made without changing anything, confirm, then
 // follow the restore. Nothing is written before the confirm step.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Check,
   ArrowRight,
   History,
   RotateCcw,
@@ -53,8 +54,11 @@ function Steps({ current }: { current: number }) {
           aria-current={i === current ? "step" : undefined}
           className={i < current ? "done" : i === current ? "current" : ""}
         >
-          <span>{i + 1}</span>
+          <span>
+            {i < current ? <Check size={14} aria-hidden="true" /> : i + 1}
+          </span>
           {s}
+          {i < current && <span className="sr-only"> (done)</span>}
         </li>
       ))}
     </ol>
@@ -111,6 +115,12 @@ export default function RestoreWizard({
     [openJob, setOpenJob] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Each step moves focus to the heading, so keyboard and screen reader
+  // users start the new step at its top.
+  useEffect(() => {
+    heading.current?.focus();
+  }, [step]);
   const query = `kind=${item.kind}&name=${encodeURIComponent(item.name)}&host=${encodeURIComponent(item.host)}`;
   useEffect(() => {
     api<{ points: RecoveryPoint[] }>("/backup-recovery/timeline?" + query)
@@ -204,7 +214,9 @@ export default function RestoreWizard({
       />
       <div className="rc-wizard-head">
         <div className="resource-title">
-          <h2>Restore {item.name}</h2>
+          <h2 ref={heading} tabIndex={-1}>
+            Restore {item.name}
+          </h2>
           <span className="kind-tag">{machine ? "Machine" : "Container"}</span>
         </div>
         <p className="resource-meta">
@@ -215,6 +227,9 @@ export default function RestoreWizard({
         </p>
       </div>
       <Steps current={step} />
+      <p className="sr-only" role="status">
+        Step {step + 1} of {steps.length}: {steps[step]}
+      </p>
       <ErrorBox error={error} />
       <div className="workspace-columns">
         <div className="rc-main">
@@ -222,7 +237,9 @@ export default function RestoreWizard({
             <Panel
               title="Choose the recovery point"
               meta={
-                points ? `${points.length} points, newest first` : "Loading…"
+                points
+                  ? `${points.length} ${points.length === 1 ? "point" : "points"}, newest first`
+                  : "Loading…"
               }
               flush
             >
@@ -234,7 +251,10 @@ export default function RestoreWizard({
                   <input
                     type="datetime-local"
                     value={at}
-                    onChange={(e) => setAt(e.target.value)}
+                    onChange={(e) => {
+                      setAt(e.target.value);
+                      setAtNote("");
+                    }}
                   />
                 </Field>
                 <button type="button" onClick={() => void pickTime()}>
@@ -258,7 +278,10 @@ export default function RestoreWizard({
                       type="radio"
                       name="point"
                       checked={p.id === point}
-                      onChange={() => setPoint(p.id)}
+                      onChange={() => {
+                        setPoint(p.id);
+                        setAtNote("");
+                      }}
                     />
                     <span className="rc-point-when">
                       <strong>{new Date(p.time).toLocaleString()}</strong>
@@ -288,6 +311,7 @@ export default function RestoreWizard({
               title={
                 machine ? "Choose the disks to rebuild" : "Choose where it goes"
               }
+              flush
             >
               {machine ? (
                 <MachineTargetFields
@@ -318,6 +342,7 @@ export default function RestoreWizard({
                   <Ago at={plan.expiresAt} />
                 </>
               }
+              flush
             >
               {plan.container && (
                 <ContainerReview plan={plan.container} server={plan.server} />
@@ -326,7 +351,7 @@ export default function RestoreWizard({
                 <MachineReview plan={plan.machine} server={plan.server} />
               )}
               {conflicts > 0 && (
-                <p className="muted">
+                <p className="muted rc-pad">
                   Change the target and review again; a plan with conflicts
                   cannot run.
                 </p>
@@ -344,8 +369,9 @@ export default function RestoreWizard({
                       {plan.machine?.erase.map((d) => d.path).join(", ")} on{" "}
                       {plan.server} and rebuilds{" "}
                       <strong>{plan.machine?.hostname}</strong> from the point
-                      of {new Date(plan.time).toLocaleString()}. It cannot be
-                      undone.
+                      of {new Date(plan.time).toLocaleString()} (
+                      <span className="mono">{plan.snapshot.slice(0, 8)}</span>
+                      ). It cannot be undone.
                     </span>
                   </p>
                 ) : plan.container?.mode === "replace" ? (
@@ -354,8 +380,9 @@ export default function RestoreWizard({
                     <span>
                       This stops <strong>{plan.container.name}</strong> on{" "}
                       {plan.server} and puts the backup of{" "}
-                      {new Date(plan.time).toLocaleString()} in its place. The
-                      original is kept as{" "}
+                      {new Date(plan.time).toLocaleString()} (
+                      <span className="mono">{plan.snapshot.slice(0, 8)}</span>)
+                      in its place. The original is kept as{" "}
                       <span className="mono">{plan.container.replaces}</span>.
                     </span>
                   </p>
@@ -363,8 +390,9 @@ export default function RestoreWizard({
                   <p>
                     Creates <strong>{plan.container?.name}</strong> on{" "}
                     {plan.server} from the point of{" "}
-                    {new Date(plan.time).toLocaleString()}. Nothing that exists
-                    is changed.
+                    {new Date(plan.time).toLocaleString()} (
+                    <span className="mono">{plan.snapshot.slice(0, 8)}</span>).
+                    Nothing that exists is changed.
                   </p>
                 )}
                 <p className="muted">
@@ -388,7 +416,16 @@ export default function RestoreWizard({
             </Panel>
           )}
           {step === 4 && job && (
-            <RunProgress job={job} onOpen={() => setOpenJob(true)} />
+            <RunProgress
+              job={job}
+              plan={plan?.id ?? ""}
+              onOpen={() => setOpenJob(true)}
+              onReview={() => {
+                setPlan(null);
+                setJob("");
+                setStep(1);
+              }}
+            />
           )}
           <div className="rc-actions">
             {step > 0 && step < 4 && (
@@ -441,7 +478,11 @@ export default function RestoreWizard({
                     ? "danger"
                     : "primary"
                 }
-                disabled={busy || (!!plan.confirm && confirm !== plan.confirm)}
+                disabled={
+                  busy ||
+                  plan.snapshotId !== point ||
+                  (!!plan.confirm && confirm !== plan.confirm)
+                }
                 onClick={() => void run()}
               >
                 <RotateCcw size={16} aria-hidden="true" />
@@ -459,7 +500,34 @@ export default function RestoreWizard({
             )}
           </div>
         </div>
-        <aside className="rc-facts" aria-label="Selected recovery point">
+        <aside className="rc-facts" aria-label="Restore details">
+          {plan && step >= 2 && (
+            <Panel title="Where it goes">
+              <Facts
+                items={[
+                  ["Server", plan.server],
+                  plan.container
+                    ? [
+                        "Container",
+                        <span className="mono">{plan.container.name}</span>,
+                      ]
+                    : [
+                        "Erases",
+                        plan.machine?.erase.map((d) => d.path).join(", "),
+                      ],
+                  plan.container
+                    ? [
+                        "How",
+                        plan.container.mode === "replace"
+                          ? "In place; the original is kept as " +
+                            (plan.container.replaces ?? "")
+                          : "Alongside; nothing existing changes",
+                      ]
+                    : ["Rebuilds", plan.machine?.hostname],
+                ]}
+              />
+            </Panel>
+          )}
           <Panel title="This recovery point">
             {selected ? (
               <Facts
@@ -581,11 +649,23 @@ function MachineHolds({ m: h }: { m: MachineManifest }) {
   );
 }
 
-// RunProgress follows the restore's execution: its state and the end of
-// its output, live.
-function RunProgress({ job, onOpen }: { job: string; onOpen: () => void }) {
+// RunProgress follows the restore's execution, live, and once it ends
+// says what the plan's own outcome was: restored, stopped before writing
+// because something changed, partly restored, or failed.
+function RunProgress({
+  job,
+  plan,
+  onOpen,
+  onReview,
+}: {
+  job: string;
+  plan: string;
+  onOpen: () => void;
+  onReview: () => void;
+}) {
   const [state, setState] = useState("pending"),
-    [output, setOutput] = useState("");
+    [output, setOutput] = useState(""),
+    [outcome, setOutcome] = useState<RecoveryPlan | null>(null);
   useEffect(() => {
     let stop = false;
     const tick = async () => {
@@ -596,6 +676,8 @@ function RunProgress({ job, onOpen }: { job: string; onOpen: () => void }) {
         setOutput(j.output ?? "");
         if (j.state === "pending" || j.state === "running")
           setTimeout(tick, 1500);
+        else if (plan)
+          setOutcome(await api<RecoveryPlan>("/backup-recovery/plans/" + plan));
       } catch {
         if (!stop) setTimeout(tick, 3000);
       }
@@ -604,21 +686,23 @@ function RunProgress({ job, onOpen }: { job: string; onOpen: () => void }) {
     return () => {
       stop = true;
     };
-  }, [job]);
-  const tone =
-    state === "succeeded"
-      ? "good"
-      : state === "failed" || state === "cancelled"
-        ? "bad"
-        : "neutral";
-  const words =
-    {
-      pending: "Waiting to start",
-      running: "Restoring",
-      succeeded: "Restored",
-      failed: "Failed",
-      cancelled: "Cancelled",
-    }[state] ?? state;
+  }, [job, plan]);
+  const created = outcome?.result?.created ?? [];
+  let tone: "good" | "warn" | "bad" | "neutral" = "neutral",
+    words =
+      { pending: "Waiting to start", running: "Restoring" }[state] ?? state;
+  if (state === "succeeded" || outcome?.status === "restored")
+    [tone, words] = ["good", "Restored"];
+  else if (outcome?.status === "changed")
+    [tone, words] = [
+      "warn",
+      "Stopped before writing: the server or the snapshot changed since the review",
+    ];
+  else if (state === "failed" || state === "cancelled")
+    [tone, words] =
+      created.length > 0
+        ? ["warn", "Partly restored"]
+        : ["bad", state === "cancelled" ? "Cancelled" : "Failed"];
   return (
     <Panel
       title="Restore"
@@ -632,10 +716,32 @@ function RunProgress({ job, onOpen }: { job: string; onOpen: () => void }) {
       <p className="sr-only" role="status">
         {words}
       </p>
+      {outcome?.status === "changed" && (
+        <div className="rc-outcome">
+          <p>Nothing was written. Plan the restore again and review it.</p>
+          <button type="button" onClick={onReview}>
+            Review again
+          </button>
+        </div>
+      )}
+      {tone !== "good" && created.length > 0 && (
+        <div className="rc-outcome">
+          <p>
+            Created before it stopped; remove them, or keep them to inspect:
+          </p>
+          <ul>
+            {created.map((c) => (
+              <li key={c} className="mono">
+                {c}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <pre className="rc-log" tabIndex={0} aria-label="Restore output">
         {output.split("\n").slice(-200).join("\n") || "Waiting for output…"}
       </pre>
-      {state === "succeeded" && (
+      {tone === "good" && (
         <p className="muted">
           Check the application, such as its health check or a query, before
           relying on it.
