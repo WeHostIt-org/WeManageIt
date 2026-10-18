@@ -175,3 +175,10 @@ Scheduled tests use the existing *Test restoring a backup policy's latest snapsh
 1. **Agent**: protocol types; container capture (manifest, compose files, data, image, consistency, exec); machine capture (filesystem and block, layout manifest, LVM snapshots); container restore with dry run; container restore test; machine restore planning and execution in recovery mode; machine test. Commands that touch disks go through a runner tests replace.
 2. **Core**: source validation; catalog understanding of the new tags; recovery items and points; manifest reads; container and machine plans on the existing plan table (with a kind); tests; recovery media command; `openapi.json`.
 3. **UI**: source editors for container and machine; a **Recovery** section (protected items, recovery media); the restore wizard (what, when, where, review, confirm, progress) as self-contained components in `web/src/modules/backups/recovery/`.
+
+## Verification status
+
+- Agent: container capture, restore and test, machine layout, bare-metal plan and rebuild, with real restic where available (`internal/agent`); the restic-backed cases run in CI.
+- Core: recovery API end to end with an enrolled agent and restic (`internal/server` `TestBackupContainerRecovery`, `TestBackupMachineRecovery`); they need restic and PostgreSQL, so they run in CI.
+- UI: `web/tests/recovery.mjs` against the real server, with agent answers as fixtures.
+- Not yet: real disks, bootloaders, live media and engines (`MACHINE-LIVE`, `CONTAINER-RESTORE-LIVE`).
