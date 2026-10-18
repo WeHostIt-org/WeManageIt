@@ -97,8 +97,8 @@ export default function EmbedPolicy() {
               <strong>Allow plain http:// addresses</strong>
               <small>
                 Many self-hosted apps have no certificate. When WeManageIt
-                itself is served over https://, browsers open http:// pages
-                in their own tab instead.
+                itself is served over https://, browsers open http:// pages in
+                their own tab instead.
               </small>
             </span>
           </label>
@@ -111,17 +111,16 @@ export default function EmbedPolicy() {
             <span>
               <strong>Let WeManageIt check pages</strong>
               <small>
-                WeManageIt fetches a page when it is added to read its title
-                and icon, and to see whether it refuses to be framed, so the
-                board can say so instead of showing a blank tile. It never
-                connects to loopback, link-local or cloud metadata
-                addresses.
+                WeManageIt fetches a page when it is added to read its title and
+                icon, and to see whether it refuses to be framed, so the board
+                can say so instead of showing a blank tile. It never connects to
+                loopback, link-local or cloud metadata addresses.
               </small>
             </span>
           </label>
           <p className="wv-quiet">
-            Pages already on boards stay when the policy tightens; they show
-            as blocked until the policy allows them again.
+            Pages already on boards stay when the policy tightens; they show as
+            blocked until the policy allows them again.
           </p>
           <div className="form-actions">
             <span className="wv-quiet" role="status">

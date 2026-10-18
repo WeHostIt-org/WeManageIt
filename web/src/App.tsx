@@ -146,6 +146,7 @@ import Sites, { type Site } from "./modules/websites/Sites";
 import Boards from "./modules/webviews/Boards";
 import WebApps from "./modules/webviews/WebApps";
 import EmbedPolicy from "./modules/webviews/EmbedPolicy";
+import WebViewsBoundary from "./modules/webviews/Boundary";
 import Content from "./modules/websites/Content";
 import Changes from "./modules/websites/Changes";
 import Releases from "./modules/websites/Releases";
@@ -1478,20 +1479,28 @@ export default function App() {
               />
             )}
             {page === "Boards" && (
-              <Boards
-                user={user}
-                environments={docker}
-                onOpenContainer={openContainer}
-              />
+              <WebViewsBoundary label="Boards">
+                <Boards
+                  user={user}
+                  environments={docker}
+                  onOpenContainer={openContainer}
+                />
+              </WebViewsBoundary>
             )}
             {page === "Web apps" && (
-              <WebApps
-                user={user}
-                environments={docker}
-                onOpenContainer={openContainer}
-              />
+              <WebViewsBoundary label="Web apps">
+                <WebApps
+                  user={user}
+                  environments={docker}
+                  onOpenContainer={openContainer}
+                />
+              </WebViewsBoundary>
             )}
-            {page === "Embed policy" && admin && <EmbedPolicy />}
+            {page === "Embed policy" && admin && (
+              <WebViewsBoundary label="The embed policy">
+                <EmbedPolicy />
+              </WebViewsBoundary>
+            )}
             {page === "Hosts" && (
               <Hosts
                 environments={docker}

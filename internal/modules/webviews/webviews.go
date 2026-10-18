@@ -659,9 +659,6 @@ func (m *Module) apps(w http.ResponseWriter, r *http.Request) {
 			}
 			l.Allowed = l.Blocked == ""
 		}
-		if out.Apps[i].Unaddressed == nil {
-			out.Apps[i].Unaddressed = []int{}
-		}
 	}
 	platform.JSON(w, 200, out)
 }

@@ -169,7 +169,9 @@ export default function AddPage({
   function linkButton(app: WebApp, scan: ServerScan, l: Link) {
     const here = onBoard.has(l.url);
     const label =
-      l.source === "port" ? l.detail : `${sourceLabels[l.source]} ${hostOf(l.url)}`;
+      l.source === "port"
+        ? l.detail
+        : `${sourceLabels[l.source]} ${hostOf(l.url)}`;
     return (
       <button
         key={l.url}
@@ -221,7 +223,9 @@ export default function AddPage({
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                list.current?.querySelector<HTMLButtonElement>("button")?.focus();
+                list.current
+                  ?.querySelector<HTMLButtonElement>("button")
+                  ?.focus();
               }
             }}
             aria-label="Search containers, or paste an address"
@@ -281,7 +285,11 @@ export default function AddPage({
               </button>
             </div>
           )}
-          {!scans && <p className="wv-quiet">Looking for web interfaces on your servers…</p>}
+          {!scans && (
+            <p className="wv-quiet">
+              Looking for web interfaces on your servers…
+            </p>
+          )}
           {scans && scans.length === 0 && !typed && (
             <p className="wv-quiet">
               No Docker servers to search. Paste any address above to add a
@@ -300,7 +308,8 @@ export default function AddPage({
                   {d?.address && (
                     <span className="wv-quiet">
                       Ports open at {d.address}
-                      {d.addressSource === "core" && " (this WeManageIt's host)"}
+                      {d.addressSource === "core" &&
+                        " (this WeManageIt's host)"}
                     </span>
                   )}
                 </header>
@@ -318,8 +327,8 @@ export default function AddPage({
                       {unaddressed === 1
                         ? "1 container publishes"
                         : `${unaddressed} containers publish`}{" "}
-                      web ports here, but WeManageIt does not know the
-                      address browsers use to reach this server.
+                      web ports here, but WeManageIt does not know the address
+                      browsers use to reach this server.
                     </p>
                     {admin ? (
                       <AddressForm scan={scan} onSaved={rescan} />
@@ -345,8 +354,14 @@ export default function AddPage({
                       (a, b) => Number(b.likely) - Number(a.likely),
                     );
                     return (
-                      <li key={app.containerId || app.container} className="wv-app">
-                        <span className="wv-icon wv-monogram" aria-hidden="true">
+                      <li
+                        key={app.containerId || app.container}
+                        className="wv-app"
+                      >
+                        <span
+                          className="wv-icon wv-monogram"
+                          aria-hidden="true"
+                        >
                           {monogram(app.name)}
                         </span>
                         <div className="wv-app-id">
