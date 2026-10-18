@@ -34,9 +34,9 @@ export type ActionVersion = { arguments: Record<string, unknown> | null; codebas
 export type ActionWindmillImport = { scripts: ({ description: string; dialect: string; folder: string; language: string; name: string; path: string; runtime: string; schema: Record<string, unknown> | null; script: string; warnings: string[] | null; })[] | null; skipped: ({ path: string; reason: string; })[] | null; };
 export type ActionWindmillImportInput = { files: ({ content?: string; path?: string; })[] | null; };
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
-export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; };
+export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; };
 export type AgentInput = { name: string; tags?: string[]; };
-export type AgentInstall = { command: string; core: string; expiresAt: string; ipxe: string; keyId: string; name: string; };
+export type AgentInstall = { command: string; core: string; expiresAt: string; ipxe: string; keyId: string; name: string; pinnedAuthority: boolean; };
 export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; tags?: string[]; terminal?: boolean; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
@@ -2662,7 +2662,7 @@ export interface Operations {
   revokeOnboardingKey(id: string): Promise<OK>;
   /**
    * Create an agent install command.
-   * Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once.
+   * Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
    * `POST /api/agents/install` · requires administrator.
    */
   createAgentInstallCommand(body: AgentInstallInput): Promise<AgentInstall>;
