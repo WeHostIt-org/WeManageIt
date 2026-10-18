@@ -79,6 +79,10 @@ The complete management contract is [openapi.json](openapi.json), also served at
 
 Container input, revision/confirmation semantics, replacement recovery and supported scope are documented in [CONTAINERS.md](CONTAINERS.md). Container creation changed from synchronous 201 to asynchronous 202.
 
+## Web views
+
+`/api/web-views/boards` keeps each person's own boards of embedded pages (replaced whole with the current `version`; 409 when stale), `PUT /api/web-views/board-order` orders them, `POST /api/web-views/probe` checks a page's framing, title and icon from Core, and `/api/web-views/settings` is the embed policy (changed by administrators). `GET /api/environments/{id}/web-apps` finds a server's container web interfaces (read access to the server) and `PUT /api/environments/{id}/web-address` sets the address browsers reach it at (write access). See [Web views](WEB-VIEWS.md).
+
 ## Client libraries
 
 The TypeScript (`clients/typescript`) and Rust (`clients/rust`) clients are generated from this catalog by `go run ./cmd/clients`, and `TestClientsFresh` fails when they are stale. The Terraform provider and Ansible collection under `integrations/` use the API with API keys. See [CLIENTS.md](CLIENTS.md).

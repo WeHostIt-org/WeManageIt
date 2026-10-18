@@ -46,7 +46,8 @@
     "test:delivery": "node tests/delivery.mjs",
     "test:schedule-runnables": "node tests/schedule-runnables.mjs",
     "test:apps": "node tests/apps.mjs",
-    "test:plugins": "node tests/plugins.mjs"
+    "test:plugins": "node tests/plugins.mjs",
+    "test:webviews": "node tests/web-views.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",

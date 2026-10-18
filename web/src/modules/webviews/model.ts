@@ -1,0 +1,340 @@
+// Web views: boards of embedded pages, the web interfaces found on
+// servers, and the checks that decide whether a page can be framed.
+import { useEffect, useState } from "react";
+import { api, message, type Environment } from "../../lib/api";
+
+export type Sandbox = "standard" | "isolated";
+export type Source = {
+  environmentId: string;
+  container: string;
+  via: LinkSource;
+};
+export type Item = {
+  id: string;
+  title: string;
+  url: string;
+  icon: string;
+  source?: Source;
+  w: number;
+  h: number;
+  sandbox: Sandbox;
+  zoom: number;
+  refresh: number;
+  blocked?: string;
+};
+export type Board = {
+  id: string;
+  name: string;
+  layout: "grid" | "tabs";
+  items: Item[];
+  position: number;
+  version: number;
+  updatedAt: string;
+};
+export type LinkSource =
+  | "port"
+  | "traefik"
+  | "caddy"
+  | "homepage"
+  | "label"
+  | "pangolin";
+export type Link = {
+  url: string;
+  source: LinkSource;
+  detail: string;
+  port?: number;
+  likely: boolean;
+  allowed: boolean;
+  blocked?: string;
+};
+export type WebApp = {
+  container: string;
+  containerId: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  health: string;
+  project: string;
+  service: string;
+  urls: Link[];
+  unaddressed: number[];
+};
+export type Discovery = {
+  environmentId: string;
+  environment: string;
+  address: string;
+  addressSource: "saved" | "endpoint" | "core" | "";
+  apps: WebApp[];
+  states: Record<string, { state: string; health: string }>;
+  notes: string[];
+};
+export type Probe = {
+  reachable: boolean;
+  status: number;
+  finalUrl: string;
+  title: string;
+  icon: string;
+  framing: "allowed" | "refused" | "unknown";
+  reason: string;
+  error?: string;
+};
+export type Policy = {
+  anyUrlRole: "viewer" | "operator" | "admin";
+  allowedHosts: string[];
+  allowHttp: boolean;
+  probe: boolean;
+  version: number;
+  updatedAt: string;
+};
+
+export const sourceLabels: Record<LinkSource, string> = {
+  port: "Port",
+  traefik: "Traefik",
+  caddy: "Caddy",
+  homepage: "Homepage",
+  label: "Label",
+  pangolin: "Pangolin",
+};
+
+export const widths: [number, string][] = [
+  [3, "Quarter"],
+  [4, "Third"],
+  [6, "Half"],
+  [8, "Two thirds"],
+  [12, "Full width"],
+];
+
+export const refreshes: [number, string][] = [
+  [0, "Never"],
+  [30, "Every 30 seconds"],
+  [60, "Every minute"],
+  [300, "Every 5 minutes"],
+  [900, "Every 15 minutes"],
+  [3600, "Every hour"],
+];
+
+export const newId = () =>
+  Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+export function hostOf(url: string) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+// monogram is a page's two-letter stand-in when it has no icon.
+export function monogram(title: string) {
+  const words = title
+    .replace(/https?:\/\//, "")
+    .split(/[\s._:/-]+/)
+    .filter(Boolean);
+  const letters =
+    words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2);
+  return letters.toUpperCase();
+}
+
+// asURL reads what someone typed as an address: with a scheme, or a host
+// such as grafana.lan:3000, which gets https:// (http:// for IP addresses
+// and single-label names, which rarely have certificates).
+export function asURL(text: string): string | null {
+  const t = text.trim();
+  if (!t || /\s/.test(t)) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(t);
+  if (withScheme && !/^https?:\/\//i.test(t)) return null;
+  const host = t.replace(/^https?:\/\//i, "").split(/[/?#]/)[0];
+  const looksLikeHost =
+    /^(\[[0-9a-f:.]+\]|[a-z0-9-]+(\.[a-z0-9-]+)*)(:\d{1,5})?$/i.test(host) &&
+    (withScheme || host.includes(".") || host.includes(":"));
+  if (!looksLikeHost) return null;
+  const bare = /^(\d+\.){3}\d+(:\d+)?$/.test(host) || !host.includes(".");
+  try {
+    return new URL(withScheme ? t : (bare ? "http://" : "https://") + t)
+      .href;
+  } catch {
+    return null;
+  }
+}
+
+// ownHost pages are on WeManageIt's own host, whatever their port: cookies
+// do not tell ports apart, so they always run isolated and cannot act as
+// the person.
+export const ownHost = (url: string) => {
+  try {
+    return new URL(url).hostname === location.hostname;
+  } catch {
+    return false;
+  }
+};
+
+export function sandboxFor(item: Pick<Item, "url" | "sandbox">) {
+  if (item.sandbox === "isolated" || ownHost(item.url))
+    return "allow-scripts allow-forms";
+  return "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
+}
+
+// Why a page cannot be shown inside WeManageIt, decided before framing.
+export type Barrier =
+  | { kind: "policy"; reason: string }
+  | { kind: "mixed"; reason: string }
+  | { kind: "refused"; reason: string };
+
+export function barrier(item: Item, probe?: Probe): Barrier | null {
+  if (item.blocked) return { kind: "policy", reason: item.blocked };
+  if (location.protocol === "https:" && item.url.startsWith("http:"))
+    return {
+      kind: "mixed",
+      reason:
+        "Browsers block http:// pages inside WeManageIt when it is served over https://.",
+    };
+  if (probe?.framing === "refused")
+    return { kind: "refused", reason: probe.reason };
+  return null;
+}
+
+// Page checks are kept for the browser session, so reopening a board does
+// not check every page again.
+const probeKey = "wmi.webviews.probes";
+const probes: Record<string, Probe> = (() => {
+  try {
+    return JSON.parse(sessionStorage.getItem(probeKey) || "{}");
+  } catch {
+    return {};
+  }
+})();
+const pending = new Map<string, Promise<Probe | null>>();
+const listeners = new Set<() => void>();
+
+export function cachedProbe(url: string): Probe | undefined {
+  return probes[url];
+}
+
+export function probe(url: string, force = false): Promise<Probe | null> {
+  if (!force && probes[url]) return Promise.resolve(probes[url]);
+  const running = pending.get(url);
+  if (running && !force) return running;
+  const p = api<Probe>("/web-views/probe", "POST", {
+    url,
+    origin: location.origin,
+  })
+    .then((result) => {
+      // Icons stay with the board item; the session cache keeps the rest.
+      probes[url] = { ...result, icon: "" };
+      try {
+        sessionStorage.setItem(probeKey, JSON.stringify(probes));
+      } catch {
+        /* Storage full or blocked: checks run again next time. */
+      }
+      listeners.forEach((l) => l());
+      return result;
+    })
+    .catch(() => null)
+    .finally(() => pending.delete(url));
+  pending.set(url, p);
+  return p;
+}
+
+export function useProbe(url: string, enabled: boolean) {
+  const [result, setResult] = useState<Probe | undefined>(cachedProbe(url));
+  useEffect(() => {
+    const update = () => setResult(cachedProbe(url));
+    listeners.add(update);
+    update();
+    if (enabled && !cachedProbe(url)) void probe(url);
+    return () => {
+      listeners.delete(update);
+    };
+  }, [url, enabled]);
+  return result;
+}
+
+// Discovery runs per server, so a server the person cannot read, or one
+// that does not answer, is named instead of hiding the rest.
+export type ServerScan = {
+  environment: Environment;
+  discovery?: Discovery;
+  error?: string;
+};
+
+export async function scan(environment: Environment): Promise<ServerScan> {
+  try {
+    const discovery = await api<Discovery>(
+      `/environments/${encodeURIComponent(environment.id)}/web-apps`,
+    );
+    return { environment, discovery };
+  } catch (e) {
+    return { environment, error: message(e) };
+  }
+}
+
+export function useScans(environments: Environment[], every = 60) {
+  const [scans, setScans] = useState<ServerScan[] | null>(null);
+  const [tick, setTick] = useState(0);
+  const key = environments.map((e) => e.id).join(",");
+  useEffect(() => {
+    let live = true;
+    const docker = environments.filter((e) => e.kind !== "kubernetes");
+    void Promise.all(docker.map(scan)).then((s) => live && setScans(s));
+    const t = every
+      ? setInterval(() => {
+          if (document.visibilityState === "visible") setTick((n) => n + 1);
+        }, every * 1000)
+      : undefined;
+    return () => {
+      live = false;
+      if (t) clearInterval(t);
+    };
+  }, [key, tick, every]);
+  return { scans, rescan: () => setTick((n) => n + 1) };
+}
+
+export type Tone = "good" | "warn" | "bad" | "neutral" | "unknown";
+
+// containerState describes a container in words with a tone.
+export function containerState(app?: WebApp): [Tone, string] {
+  if (!app) return ["unknown", "Not found"];
+  if (app.state === "running") {
+    if (app.health === "unhealthy") return ["bad", "Unhealthy"];
+    if (app.health === "starting") return ["warn", "Starting"];
+    return ["good", app.health === "healthy" ? "Healthy" : "Running"];
+  }
+  if (app.state === "paused") return ["warn", "Paused"];
+  if (app.state === "restarting") return ["warn", "Restarting"];
+  return ["bad", app.state === "created" ? "Created" : "Stopped"];
+}
+
+// findApp looks up the container a page came from: undefined while
+// servers are being checked or for pages without one.
+export function findApp(
+  scans: ServerScan[] | null,
+  source?: Source,
+): WebApp | "missing" | "unreadable" | undefined {
+  if (!scans || !source) return undefined;
+  const s = scans.find((x) => x.environment.id === source.environmentId);
+  if (!s?.discovery) return "unreadable";
+  const app = s.discovery.apps.find((a) => a.container === source.container);
+  if (app) return app;
+  // A stopped container publishes no ports, so it is no longer listed
+  // as an app; its state still is.
+  const seen = s.discovery.states[source.container];
+  return seen
+    ? ({ ...seen, container: source.container, name: source.container } as WebApp)
+    : "missing";
+}
+
+export function lastBoard(): string {
+  try {
+    return localStorage.getItem("wmi.webviews.board") || "";
+  } catch {
+    return "";
+  }
+}
+export function rememberBoard(id: string) {
+  try {
+    localStorage.setItem("wmi.webviews.board", id);
+  } catch {
+    /* Private windows may refuse storage. */
+  }
+}

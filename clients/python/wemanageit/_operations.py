@@ -3756,6 +3756,111 @@ class Operations:
         """
         return self.call("PUT", "/api/websites/settings", None, body)
 
+    def list_your_web_view_boards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List your web view boards.
+
+        The caller's own boards, in their order, with their pages. Boards are private: nobody else, administrators included, sees them. blocked on a page says why the current embed policy no longer allows its address; it stays on the board.
+
+        ``GET /api/web-views/boards`` · requires any role.
+        """
+        return self.call("GET", "/api/web-views/boards", query, None)
+
+    def create_web_view_board(self, body: Any) -> Any:
+        """Create a web view board.
+
+        name (up to 60 characters), layout grid or tabs, and up to 48 items. Each item has its own id, an http(s) url without credentials that the embed policy allows, an optional title and icon (a data: URI image of up to 48 KiB), w (2–12 columns, default 6), h (3–20 rows, default 8), sandbox standard or isolated, zoom 50–100 and refresh 0 or 30–86400 seconds. Pages on WeManageIt's own address always run isolated. Up to 50 boards each.
+
+        ``POST /api/web-views/boards`` · requires any role.
+        Body schema: ``WebViewBoardInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/web-views/boards", None, body)
+
+    def read_web_view_board(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a web view board.
+
+        Only the board's owner; others receive 404.
+
+        ``GET /api/web-views/boards/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/web-views/boards/{id}", {"id": id}), query, None)
+
+    def update_web_view_board(self, id: str, body: Any) -> Any:
+        """Update a web view board.
+
+        Replaces the name, layout and items. Current version required; 409 when the board changed elsewhere. Addresses already on the board are kept even when the embed policy has since tightened; new or changed ones must pass it.
+
+        ``PUT /api/web-views/boards/{id}`` · requires any role.
+        Body schema: ``WebViewBoardInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/web-views/boards/{id}", {"id": id}), None, body)
+
+    def delete_web_view_board(self, id: str) -> Any:
+        """Delete a web view board.
+
+        Only the board's owner.
+
+        ``DELETE /api/web-views/boards/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/web-views/boards/{id}", {"id": id}), None, None)
+
+    def reorder_your_web_view_boards(self, body: Any) -> Any:
+        """Reorder your web view boards.
+
+        ids lists the caller's boards in their new order.
+
+        ``PUT /api/web-views/board-order`` · requires any role.
+        Body schema: ``WebViewBoardOrder`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/web-views/board-order", None, body)
+
+    def check_page_for_embedding(self, body: Any) -> Any:
+        """Check a page for embedding.
+
+        Core fetches url (following up to 3 redirects) and reports whether it answers, whether its Content-Security-Policy frame-ancestors or X-Frame-Options let origin (the browser's WeManageIt address) frame it, and its title and icon as a data: URI. Core never connects to loopback, link-local or cloud metadata addresses. The browser's network can differ from Core's, so the result is advice. 403 when the embed policy refuses the address; 429 after 30 checks a minute. With checks turned off in the policy, framing is unknown.
+
+        ``POST /api/web-views/probe`` · requires any role.
+        Body schema: ``WebViewProbeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/web-views/probe", None, body)
+
+    def read_embed_policy(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the embed policy.
+
+        anyUrlRole is the lowest role that may embed any address; others may embed the allowedHosts (example.com or *.example.com), the servers' own addresses and WeManageIt's. allowHttp allows plain http:// addresses. probe lets Core check pages.
+
+        ``GET /api/web-views/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/web-views/settings", query, None)
+
+    def update_embed_policy(self, body: Any) -> Any:
+        """Update the embed policy.
+
+        anyUrlRole viewer, operator or admin; up to 100 allowedHosts; allowHttp; probe. Current version required; 409 when it changed. Pages already on boards stay, shown as blocked when the policy no longer allows them.
+
+        ``PUT /api/web-views/settings`` · requires administrator.
+        Body schema: ``WebViewSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/web-views/settings", None, body)
+
+    def find_server_s_web_interfaces(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find a server's web interfaces.
+
+        Containers with a web interface: published TCP ports (at the server's address: the saved one, the endpoint's host, or WeManageIt's own host for a local socket; ports bound to loopback are left out, as are well-known database, mail and broker ports, and other ports are marked likely false), Traefik router Host rules, Caddy and Homepage labels, a wemanageit.web.url label and plugins' public Pangolin routes. Each link says whether the embed policy allows it. Published web ports are listed in unaddressed while the address is unknown. Kubernetes clusters are not searched. Needs read access to the server.
+
+        ``GET /api/environments/{id}/web-apps`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/web-apps", {"id": id}), query, None)
+
+    def set_server_s_web_address(self, id: str, body: Any) -> Any:
+        """Set a server's web address.
+
+        address is the host name or IP address browsers reach the server's published ports at, without a scheme or port; empty clears it. Needs write access to the server.
+
+        ``PUT /api/environments/{id}/web-address`` · requires administrator.
+        Body schema: ``WebViewAddress`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/web-address", {"id": id}), None, body)
+
     def replace_website_members(self, id: str, body: Any) -> Any:
         """Replace website members.
 

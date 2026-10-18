@@ -192,7 +192,7 @@ Reading preferences live in Settings and are linked from the account menu. Comfo
 
 The persistent desktop sidebar (258px) groups navigation for the current workspace area. The header places search first, then notifications, Add environment (administrators only, Overview and Infrastructure only), and the account menu at the far right. Notifications open monitoring alerts and show the real open-alert count. The account menu contains security, theme switching and sign-out. Mobile uses a navigation drawer and a full-width search row; below 560px the area switcher takes its own row.
 
-The header workspace-area switcher groups pages into Overview, Infrastructure, Automation, Backup & recovery, Security & access, and Integrations. Page ownership is defined in web/src/lib/workspaces.ts. Settings and account controls stay global, and global search spans all permitted pages. Inaccessible areas are disabled with a role explanation. Hash-based page links and browser history select the matching area; area switching remembers the last visited page during the signed-in session. The switcher supports Tab, arrow keys, Home/End, Escape, outside dismissal and a scrollable mobile list, and keeps its visible label beside the trigger. New feature pages must be assigned an area and retain existing authorization boundaries.
+The header workspace-area switcher groups pages into Overview, Infrastructure, Automation, Backup & recovery, Security & access, Integrations, Websites and Web views. Page ownership is defined in web/src/lib/workspaces.ts. Settings and account controls stay global, and global search spans all permitted pages. Inaccessible areas are disabled with a role explanation. Hash-based page links and browser history select the matching area; area switching remembers the last visited page during the signed-in session. The switcher supports Tab, arrow keys, Home/End, Escape, outside dismissal and a scrollable mobile list, and keeps its visible label beside the trigger. New feature pages must be assigned an area and retain existing authorization boundaries.
 
 **Resource workspace.** Breadcrumbs; the resource header (title, kind tag, one meta line with environment, connection and data age; actions at the right); a metric strip; tabs; then a two-column body of the main panel and a facts panel (`minmax(18rem, 22rem)`), stacking into one column below 1100px. Each tab reuses the existing feature module, with the module's own title and environment picker hidden because the page already names them.
 
@@ -288,6 +288,19 @@ Installed plugins' pages reuse the resource workspace: breadcrumbs, the header w
 - **Forms:** panels whose output shows in an 8px canvas inset with Copy and Download.
 - **Setup panel:** shown until a connection test passes, with a single cyan Save and test.
 - **Unknown values:** shown as a dash.
+
+### Web views
+Boards of embedded pages (web/src/webviews.css, web/src/modules/webviews).
+- **Board strip:** the person's boards as text tabs on a divider baseline with page-count pills, then **New board**. Below it, the resource header names the board, with a Grid/Tabs segmented control, the one cyan **Add page** and the board menu.
+- **Tiles:** 12px panels on a twelve-column grid with 2.5rem rows.
+  - The header row holds a grip, the page's icon (or a two-letter monogram on a raised tile), the title over the host, and the source container's state as status text. Reload, Open in a new tab, Full screen and the action menu sit at the right; on narrow tiles the host and these icons give way.
+  - A corner handle resizes the tile and shows its size while dragging. The tile being dragged fades, and the drop target takes a cyan outline.
+  - One column below 800px.
+- **Frames:** the page sits on white until it paints its own background. A canvas veil with a spinner shows while it loads, and after 15 seconds it offers a new tab.
+- **Fallback card:** on the canvas tone, centred: an icon in a raised circle, a heading that says what happened ("grafana.example.com does not allow embedding"), the reason in Core's words, a secondary **Open in a new tab** and text buttons (**Try embedding anyway**, **Check again**). Never a blank tile.
+- **Tabs layout:** one panel; page tabs with icons on a divider baseline, the selected page's status and actions at the right, and the page filling the stage.
+- **Picker:** a wide dialog led by a large search field that also takes an address. Results are grouped by server: a monogram, the app with its container and image, status text, and one chip per address with its source. Addresses already on the board are ticked on the selected fill.
+- **First run:** a panel with a miniature board drawn in surfaces and edges, the headline, one cyan **Create a board**, and suggestions found on the servers.
 
 ## Do's and Don'ts
 

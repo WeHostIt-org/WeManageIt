@@ -46,7 +46,7 @@ The Websites workspace lets a team edit a website they already run in a WeManage
 - Every setting is configurable in the UI; operators should not need to hand-edit configuration files.
 - Features are built as modules so the codebase stays easy to review.
 - Roles: administrator, operator and viewer globally; owner, admin and viewer per workspace. Checks are enforced on the server; the UI never grants what the API refuses.
-- The workspace areas (Overview, Infrastructure, Automation, Backup & recovery, Security & access, Integrations, and Websites) are defined in `web/src/lib/workspaces.ts`.
+- The workspace areas (Overview, Infrastructure, Automation, Backup & recovery, Security & access, Integrations, Websites, and Web views) are defined in `web/src/lib/workspaces.ts`.
 - Docker is the primary engine. Podman works through its Docker-compatible API with documented differences (docs/PODMAN.md); live Podman acceptance is outstanding.
 - Websites v1 scope: Git + Docker sites only. Existing-CMS adapters and drag-and-drop layout editing are later.
 - Displayed prices on a website are marketing content; they never change billing. A billing integration, if any, is a separate, later capability.

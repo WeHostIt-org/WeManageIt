@@ -63,6 +63,7 @@ import (
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/modules/websites"
+	"wemanageit/internal/modules/webviews"
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
@@ -90,6 +91,8 @@ type App struct {
 	Alerts     *alerts.Module
 	// Websites edits and publishes connected websites.
 	Websites *websites.Module
+	// WebViews keeps people's boards of embedded web pages.
+	WebViews *webviews.Module
 	// Fleets manages environment groups, fleet deployments and Edge jobs.
 	Fleets *fleets.Module
 	// Templates is the application catalog.
@@ -546,6 +549,23 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	pluginModule.Host.RunRestore = func(ctx context.Context, id, digest, confirm string, out io.Writer) (any, error) {
 		return policyModule.RunPlanNow(ctx, id, digest, confirm, out)
 	}
+	webViewModule, err := webviews.New(migrationCtx, db, env)
+	if err != nil {
+		return nil, err
+	}
+	webViewModule.Containers = containerModule.List
+	// Pangolin routes reach containers through plugins' exposure evidence.
+	webViewModule.Ingress = func(ctx context.Context) (map[string]string, error) {
+		workloads, _, err := pluginModule.Exposure(ctx)
+		out := map[string]string{}
+		for k, in := range workloads {
+			if in.Level != "private" {
+				out[k] = in.Detail
+			}
+		}
+		return out, err
+	}
+	webViewModule.Register(private)
 	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
 		workloads, incomplete, err := pluginModule.Exposure(ctx)
 		out := vulnerabilities.IngressEvidence{Workloads: map[string]vulnerabilities.Ingress{}, Incomplete: incomplete}
@@ -1087,7 +1107,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: auditModule.Outer(Security(public)), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	return &App{Handler: auditModule.Outer(Security(public)), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1099,7 +1119,9 @@ func Security(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Frame-Options", frames)
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")
+		// Web views frame other sites' pages, in sandboxed iframes; their
+		// icons are stored as data: URIs, so images stay same-origin.
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https: http:; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 			// kubectl cannot send the header; with an API key in the
