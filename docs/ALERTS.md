@@ -23,6 +23,8 @@ Backup alerts carry **details**: the policy, run and execution, each repository'
 
 Each condition has at most one open alert. When the level rises (warning to critical), Alerters are notified again; when it falls, they are not. Operators and administrators can resolve an alert by hand. If the problem is still there at the next check, a new alert opens. Resolved alerts are kept for 90 days. Swarm alerts arrive with Swarm support.
 
+Uptime monitors in [Status](STATUS.md) record their changes of state as events today; sending them through Alerters, chosen per monitor, comes with the Status notifications phase ([design](design/status-monitoring.md#6-notifications)).
+
 ## Alerters
 
 Administrators add Alerters under **Alerts → Add Alerter**:

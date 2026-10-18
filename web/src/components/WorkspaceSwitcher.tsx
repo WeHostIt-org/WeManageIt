@@ -8,6 +8,7 @@ import {
   Plug,
   Globe,
   PanelsTopLeft,
+  Activity,
   ChevronDown,
   Check,
 } from "lucide-react";
@@ -21,6 +22,7 @@ const icons = [
   Plug,
   Globe,
   PanelsTopLeft,
+  Activity,
 ];
 const descriptions = [
   "Health, resources and activity",
@@ -31,6 +33,7 @@ const descriptions = [
   "Repositories, registries and APIs",
   "Content, previews and publishing",
   "Embedded pages and container web apps",
+  "Uptime monitors, maintenance and status",
 ];
 export default function WorkspaceSwitcher({
   area,

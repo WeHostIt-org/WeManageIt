@@ -1,0 +1,155 @@
+# Status: uptime monitoring
+
+The **Status** workspace checks whether your services answer. It covers websites and APIs, ports, DNS, databases, message brokers, game servers, and the containers, stacks, servers, Kubernetes workloads and Swarm services WeManageIt already runs. It records every result and keeps uptime and response-time history. It is the built-in replacement for Uptime Kuma; the full plan, including what each later phase adds, is in [the design](design/status-monitoring.md).
+
+Status is separate from [Monitoring](MONITORING.md), which measures the CPU, memory and disk of agent servers. Status asks whether a service answers, from the outside.
+
+> **What is built.** This page describes the engine and the workspace (phase a). Notifications for monitors, public status pages, custom domains, the page editor, the Docker socket proxy, checks run by agents and the Uptime Kuma import are later phases. [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status) lists each one as remaining.
+
+## Pages
+
+| Page | What it shows |
+|---|---|
+| **Status overview** | A one-line verdict, monitor counts by state, uptime over 24 hours, monitors that are down or retrying, certificates expiring within the warning days, maintenance now or within 7 days, and checks the scheduler had to skip |
+| **Monitors** | Every monitor with its state, its last 30 checks, uptime over 24 hours and latest response time. Groups show their members beneath them. Search by name, address or host, and filter by state, type and tag. Select monitors to pause, resume or delete them together |
+| **Monitor page** (`#monitor/<id>`) | State, uptime over 24 hours, 30 days and a year, average response time and certificate. **Overview** holds the last 100 checks, the response-time chart (1 hour to 1 year), the push URL or screenshot where they apply, and details. **Events** lists changes of state. **Settings** is the editor |
+| **Maintenance** | One-off and recurring windows |
+| **Status settings** | History retention, certificate warning days, how many checks run at once, the Chromium path, tags and proxies |
+
+The beat bar draws each check by shape as well as colour: up is a filled bar, down a crossed bar, pending half filled, maintenance a dashed outline, and a slot with no check yet a dot. Hovering a mark shows its time, result, response time and message.
+
+## Monitor types
+
+Pick what to check under **What to check**. Types are grouped as in the editor:
+
+| Group | Types |
+|---|---|
+| In WeManageIt | **Container** (running and healthy), **Compose stack** (every service running), **Server** (agent connected, or the Docker engine or cluster answering), **Kubernetes workload** (ready replicas match), **Swarm service** (running tasks match). Picked from lists of what you may read, never typed |
+| Web | **HTTP(s)**, **HTTP(s) keyword**, **HTTP(s) JSON query** (a [JSONata](https://jsonata.org) expression compared with an expected value), **Real browser** (Chromium loads the page; optional screenshot), **WebSocket upgrade** |
+| Network | **TCP port** (optionally with a TLS handshake or an expected TLS alert), **Ping**, **DNS** (A, AAAA, CAA, CNAME, MX, NS, PTR, SOA, SRV, TXT, from any resolver), **SMTP** (none, STARTTLS or TLS), **SIP OPTIONS**, **SNMP** (v1, v2c, v3 with MD5/SHA/SHA-256 and DES/AES), **RADIUS**, **NTP** (stratum, offset and dispersion thresholds), **SFTP** (a path exists; host key pinning), **Globalping** (probes worldwide) |
+| Databases and messaging | **PostgreSQL**, **MySQL/MariaDB**, **SQL Server**, **Oracle** (connect, then an optional query), **MongoDB** (a command, optionally with a JSONata check), **Redis** (PING), **Kafka producer**, **MQTT** (a message on a topic), **RabbitMQ** (no alarms), **gRPC** (the standard health check, or a call with a keyword in the reply) |
+| Games | **Game server** through [GameDig](https://github.com/gamedig/node-gamedig) (hundreds of games), **Steam game server** |
+| On an agent | **System service**, **PM2 process**, **Tailscale ping**: these run on an agent with `-uptime`, which a later phase adds; until then they report that no agent is available |
+| Other | **Push** (the service reports in), **Group**, **Manual** (set by hand with a note) |
+
+HTTP checks also take a method, headers and a body (JSON, form, XML or raw), accepted status codes (`200-299`, `301`, …), how many redirects to follow, IPv4 or IPv6 only, a cache-busting query parameter, ignoring certificate errors, keeping the response body of failures, authentication and a proxy:
+
+- **Authentication**: basic, bearer token, NTLM, OAuth 2 client credentials and client certificates (mTLS).
+- **Proxies**: HTTP, HTTPS, SOCKS4, SOCKS5 and SOCKS5 with names resolved by the proxy. They are defined once under Status settings, and a default proxy is chosen for new HTTP monitors.
+
+Every check that makes a TLS connection records the certificate: subject, issuer, expiry and whether it is trusted. The earliest expiry in the chain counts.
+
+### How a check becomes a state
+
+Status follows Uptime Kuma's rules, so imported monitors behave the same:
+
+- A failed check is **pending** while retries remain (checked again at the retry interval), then **down**. A successful check is **up** and resets the retries.
+- **Upside down** turns success into failure and the other way round.
+- A monitor in a maintenance window records **maintenance** and is not checked. A **paused** monitor records nothing.
+- A change of state is an **event**: the first check, up to down, pending to down, down to up, and anything to or from maintenance. Events are listed on the monitor's page; notifications for them come with the notifications phase.
+- A **group** is down when any monitor in it is down, and reports which. A pending member leaves the group up.
+- **Push** monitors are down when no push arrived within the interval. A new push monitor waits one interval for its first push.
+- **Remind while down** (resend) counts down checks between reminders. Reminders are sent once notifications arrive.
+
+Uptime counts pending as up and leaves maintenance out.
+
+### Push
+
+A push monitor shows its URL once, when it is created:
+
+```sh
+curl -fsS "https://manage.example.org/api/push/<token>?status=up&msg=OK&ping="
+```
+
+The path and parameters are Uptime Kuma's: `status` is `up` (the default) or `down`, `msg` is the message, and `ping` is a response time in milliseconds. `GET` and `POST` both work, and no sign-in is needed. Tokens are 32 random characters and are stored only as a digest. **Replace push token** in the monitor's menu issues a new one, and the old one stops working at once. An unknown token or a paused monitor answers 404 with `{"ok":false}`, and each token accepts at most 10 pushes a second.
+
+## Checking at scale
+
+One Core runs the scheduler at a time, under a database lock, so a second Core replica would wait rather than check twice.
+
+- **Spread:** checks are spread over each monitor's interval, so a restart does not fire every monitor at once.
+- **Limits:** at most 256 checks run together (**Checks at once**, 8–4096). Some types have their own limit: real browsers 2, GameDig 8, ping 64, each database type 32. No single host:port gets more than 4 checks at a time.
+- **Skipped checks:** a check still running when its next one is due skips that turn. The overview counts these, so an overloaded scheduler is visible instead of silently late.
+- **Writes:** results are written in batches every second. A change of state is written at once, with its event.
+
+Real-browser checks start a local Chromium (**Status settings**, or `UPTIME_CHROMIUM`) or use a remote browser such as browserless. The local browser is driven over a pipe, never a debugging port another local process could reach. On Windows Core, use a remote browser. GameDig runs in Deno with network access to the game server only: no files, environment or subprocesses.
+
+## History and retention
+
+Every check is kept for **14 days** by default (1–365). Statistics are kept longer: by minute for 26 hours, by hour for 92 days and by day for 5 years. Uptime over 24 hours, 30 days and a year, and the charts, read these statistics, so long ranges stay fast with many monitors. Old checks are pruned hourly in small batches. **Clear history** on a monitor removes its checks, its events only, or its statistics too.
+
+## Maintenance
+
+A window silences the monitors it names, and a group includes its members. It can be:
+
+| When | Settings |
+|---|---|
+| On until turned off | Turn it on and off by hand |
+| Once | A start and an end |
+| Every week | Weekdays and a time span |
+| Every month | Days of the month (or the last day) and a time span |
+| Every few days | A first date, an interval in days and a time span |
+| Cron | A five-field cron expression and a duration |
+
+Times are in the window's time zone. A span that ends before it starts runs past midnight. Recurring windows can be limited to a date range.
+
+## Monitoring what WeManageIt runs
+
+Choose **In WeManageIt** types to watch your own infrastructure without typing addresses. Choose the server, then the container, workload or service, or choose the stack or server directly. The lists show only what you may read. The monitor stores IDs, so it follows renames. When the resource is removed, the monitor reports it as gone until you change or delete it.
+
+## Who can do what
+
+| | Viewers | Operators | Administrators |
+|---|---|---|---|
+| See monitors, history, maintenance and settings | Yes | Yes | Yes |
+| Check now, pause and resume, set a manual monitor | No | Yes | Yes |
+| Create, change and delete maintenance windows | No | Yes | Yes |
+| Create, change, clone and delete monitors; tags, proxies and settings | No | No | Yes |
+
+**Uptime monitors** is also a [resource permission](PERMISSIONS.md) kind: read, execute (check, pause, resume, manual state) and write (change, delete, clone, push token, saved responses). A team can own its monitors without being administrators, and in resource mode people see only the monitors they may read.
+
+Secret settings are stored encrypted and never returned: passwords, tokens, headers, bodies, connection strings, keys, community strings and remote-browser addresses. The editor shows that a value is stored. Leaving it empty keeps it, and **Remove the stored value** clears it. Saved response bodies are encrypted too, and only people who may change the monitor can read them. Every change is recorded in Activity.
+
+## API
+
+See the [OpenAPI contract](openapi.json) under *uptime*:
+
+- `GET /api/uptime/overview`, `GET /api/uptime/types`
+- `GET`/`POST /api/uptime/monitors`, `GET`/`PUT`/`DELETE /api/uptime/monitors/{id}`, `POST /api/uptime/monitors/bulk`
+- `POST /api/uptime/monitors/{id}/{pause|resume|check|status|clone|push-token}`
+- `GET /api/uptime/monitors/{id}/{beats|stats|events|response|screenshot}`, `DELETE /api/uptime/monitors/{id}/beats`
+- `/api/uptime/tags`, `/api/uptime/proxies`, `/api/uptime/maintenance`, `/api/uptime/settings`
+- `GET`/`POST /api/push/{token}` (public)
+
+Monitor settings use Uptime Kuma's field names in `spec` (`url`, `keyword`, `jsonQuery`, `acceptedStatusCodes`, `hostname`, `port`, `dnsResolveType`, `databaseConnectionString`, …).
+
+## Verification
+
+**Checkers** (`internal/probe`) are tested against in-process fakes: HTTP and TLS servers (redirects, client certificates, expected TLS alerts, OAuth 2 token endpoints, NTLM negotiation, HTTP CONNECT and SOCKS proxies), and TCP, DNS, NTP, SIP, Steam (A2S), RADIUS, SNMP v1/v2c/v3 (including RFC 3414 key vectors), SMTP, SFTP, WebSocket and Globalping servers. Also:
+
+- **Data and messaging:** a PostgreSQL wire-protocol fake, Redis, Kafka (kfake), MQTT (mochi), RabbitMQ and gRPC (health, reflection and unary calls).
+- **Browsers and games:** a DevTools fake for real browsers, including the pipe transport and deadlines, and GameDig in real Deno against a fake Source server.
+- **Docker and agent-only:** Docker container states and the agent-only commands, with fakes.
+
+ICMP ping's live test needs a host where unprivileged ping sockets are allowed. MySQL, SQL Server, Oracle and MongoDB are tested for parsing, failures and secret redaction, not against real servers.
+
+**Module** (`internal/modules/uptime`) tests cover Kuma's important-beat rules, every maintenance strategy (time zones, crossing midnight, last day of the month, intervals, cron, date bounds), secret splitting, container states and durations.
+
+**Server** test `TestUptime` drives the API against PostgreSQL:
+
+- validation, sealed secrets kept on save, and version conflicts;
+- retries to pending then down, and recovery;
+- events and uptime statistics;
+- tag filters, roles, pause and resume;
+- push with Kuma's answers, including a new push monitor waiting its first interval;
+- manual and group monitors;
+- containers on a fake Docker engine;
+- maintenance, the overview, deleting groups, bulk delete and audit records.
+
+**Live acceptance (UPTIME-LIVE)** still needs:
+
+- real targets of every type;
+- a load run with thousands of monitors;
+- ICMP from the container image;
+- a real Chromium and remote browser;
+- GameDig against real game servers.

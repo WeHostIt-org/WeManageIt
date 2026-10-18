@@ -79,6 +79,10 @@ The complete management contract is [openapi.json](openapi.json), also served at
 
 Container input, revision/confirmation semantics, replacement recovery and supported scope are documented in [CONTAINERS.md](CONTAINERS.md). Container creation changed from synchronous 201 to asynchronous 202.
 
+## Status
+
+`/api/uptime/monitors` holds uptime monitors (settings in `spec` with Uptime Kuma's field names; secrets never returned; replaced whole with the current `version`, 409 when stale), with `POST /api/uptime/monitors/{id}/{action}` to pause, resume, check now, set a manual state, clone or replace a push token, and `/beats`, `/stats?range=` and `/events` for history. Tags, proxies, maintenance windows and settings sit beside them under `/api/uptime/`. Services push to `/api/push/{token}` without signing in, as with Uptime Kuma. See [Status](STATUS.md).
+
 ## Web views
 
 `/api/web-views/boards` keeps each person's own boards of embedded pages (replaced whole with the current `version`; 409 when stale), `PUT /api/web-views/board-order` orders them, `POST /api/web-views/probe` checks a page's framing, title and icon from Core, and `/api/web-views/settings` is the embed policy (changed by administrators). `GET /api/environments/{id}/web-apps` finds a server's container web interfaces (read access to the server) and `PUT /api/environments/{id}/web-address` sets the address browsers reach it at (write access). See [Web views](WEB-VIEWS.md).

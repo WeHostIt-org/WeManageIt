@@ -6,6 +6,8 @@ import {
   BadgeCheck,
   AppWindow,
   PanelsTopLeft,
+  Activity,
+  HeartPulse,
   ScanSearch,
   LockKeyhole,
   Globe,
@@ -144,6 +146,10 @@ import PluginWorkspace from "./modules/marketplace/PluginWorkspace";
 import type { Installed as InstalledPlugin } from "./modules/marketplace/types";
 import Sites, { type Site } from "./modules/websites/Sites";
 import Boards from "./modules/webviews/Boards";
+import StatusOverview from "./modules/status/Overview";
+import Monitors from "./modules/status/Monitors";
+import UptimeMaintenance from "./modules/status/Maintenance";
+import StatusSettings from "./modules/status/StatusSettings";
 import WebApps from "./modules/webviews/WebApps";
 import EmbedPolicy from "./modules/webviews/EmbedPolicy";
 import WebViewsBoundary from "./modules/webviews/Boundary";
@@ -956,6 +962,11 @@ export default function App() {
     ["Boards", PanelsTopLeft],
     ["Web apps", ScanSearch],
     ...(admin ? [["Embed policy", LockKeyhole] as [Page, typeof Server]] : []),
+    // Status: uptime monitors, for everyone to read.
+    ["Status overview", Activity],
+    ["Monitors", HeartPulse],
+    ["Maintenance", CalendarClock],
+    ["Status settings", SlidersHorizontal],
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -1487,6 +1498,22 @@ export default function App() {
                 />
               </WebViewsBoundary>
             )}
+            {page === "Status overview" && (
+              <StatusOverview
+                role={user.role}
+                onMonitors={() => go("Monitors")}
+                onMaintenance={() => go("Maintenance")}
+                onNew={() => {
+                  history.pushState(null, "", "#monitor/new");
+                  dispatchEvent(new PopStateEvent("popstate"));
+                }}
+              />
+            )}
+            {page === "Monitors" && (
+              <Monitors role={user.role} environments={environments} />
+            )}
+            {page === "Maintenance" && <UptimeMaintenance role={user.role} />}
+            {page === "Status settings" && <StatusSettings role={user.role} />}
             {page === "Web apps" && (
               <WebViewsBoundary label="Web apps">
                 <WebApps
