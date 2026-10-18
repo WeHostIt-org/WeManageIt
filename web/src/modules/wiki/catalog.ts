@@ -169,11 +169,7 @@ const specs: SectionSpec[] = [
       { file: "BACKUP-ADMINISTRATION.md", label: "Backup administration" },
       { file: "BACKUPS.md", label: "Database backup and restore" },
       { file: "DISASTER-RECOVERY.md", label: "Disaster recovery" },
-      {
-        file: "PBS.md",
-        label: "Proxmox Backup Server",
-        pages: ["Proxmox Backup Server"],
-      },
+      { file: "PBS.md", label: "Proxmox Backup Server (plugin)" },
     ],
   },
   {

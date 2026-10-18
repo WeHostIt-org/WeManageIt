@@ -430,9 +430,6 @@ export type OffboardResult = { id: string; impacts: Record<string, unknown>; };
 export type OpenAPI = Record<string, unknown>;
 export type OpenFlow = { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; };
 export type OwnerInput = { ownerId?: string; };
-export type PBSInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
-export type PBSInventory = { datastores: ({ available: number; comment: string; maintenance: string; name: string; namespaces: ({ groups: ({ count: number; failed: number; id: string; lastBackup: string | null; owner: string; protected: number; size: number; type: string; unverified: number; verified: number; })[] | null; name: string; })[] | null; pendingBytes: number; removedBytes: number; total: number; used: number; })[] | null; discoveredAt: string; jobs: ({ id: string; kind: string; lastRun: string | null; lastState: string; nextRun: string | null; remote: string; schedule: string; store: string; })[] | null; missing: string[] | null; version: string; };
-export type PBSServer = { datastores: number; discoveredAt: string | null; error: string; fingerprint: string; id: string; name: string; tokenId: string; url: string; version: number; };
 export type PCIDevice = { address: string; class: string; className: string; deviceId: string; deviceName: string; driver: string; vendorId: string; vendorName: string; };
 export type PEMFile = string;
 export type PasskeyFinish = { clientExtensionResults?: Record<string, unknown>; id: string; rawId: string; response: Record<string, unknown>; type: "public-key"; };
@@ -455,6 +452,7 @@ export type PluginConnectionSaved = { id: string; revision: number; };
 export type PluginContribution = { connections: ({ id: string; name: string; })[] | null; description: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; id: string; kind: string; label: string; level: string; name: string; outputs: ({ key: string; label: string; type: string; })[] | null; plugin: string; };
 export type PluginEvent = { at: string; connection: string; connectionName: string; data: unknown; id: string; key: string; label: string; outcome: string; resolve: boolean; source: string; title: string; type: string; };
 export type PluginInstallInput = { digest: string; id: string; source: string; version: string; };
+export type PluginLegacy = { connections: number; installed: boolean; plugin: string; rows: number; };
 export type PluginNamedConnection = { configured: boolean; id: string; name: string; revision: number; saved: string[] | null; testError: string; testOk: boolean | null; testedAt: string | null; values: Record<string, string> | null; };
 export type PluginNamedConnectionInput = { name: string; revision?: number; values: Record<string, string> | null; };
 export type PluginPanelInput = { args?: Record<string, unknown> | null; connection?: string; };
@@ -2295,6 +2293,12 @@ export interface Operations {
    */
   listInstalledPlugins(query?: Query): Promise<Plugin[]>;
   /**
+   * List integrations waiting for their plugin.
+   * Integrations an earlier WeManageIt had built in and that are official plugins now, such as Proxmox Backup Server and Pangolin, whose kept tables still hold rows: how many, whether the plugin is installed and how many connections it has. Installing the plugin carries the rows over; nothing is deleted.
+   * `GET /api/plugins/legacy` · requires administrator.
+   */
+  listIntegrationsWaitingForTheirPlugin(query?: Query): Promise<PluginLegacy[]>;
+  /**
    * Read an installed plugin.
    * As in the list. 404 when it is not installed.
    * `GET /api/plugins/{id}` · requires administrator.
@@ -2402,42 +2406,6 @@ export interface Operations {
    * `POST /api/plugin-runtime/relay` · requires administrator.
    */
   relayPluginRequestThroughAgent(body: PluginRelayInput): Promise<PluginRelayOutput>;
-  /**
-   * List Proxmox Backup Servers.
-   * Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.
-   * `GET /api/pbs` · requires administrator.
-   */
-  listProxmoxBackupServers(query?: Query): Promise<PBSServer[]>;
-  /**
-   * Add a Proxmox Backup Server.
-   * url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.
-   * `POST /api/pbs` · requires administrator.
-   */
-  addProxmoxBackupServer(body: PBSInput): Promise<IDVersion>;
-  /**
-   * Update a Proxmox Backup Server.
-   * Current version required. An empty tokenSecret keeps the saved one.
-   * `PUT /api/pbs/{id}` · requires administrator.
-   */
-  updateProxmoxBackupServer(id: string, body: PBSInput): Promise<IDVersion>;
-  /**
-   * Remove a Proxmox Backup Server.
-   * Removes it from WeManageIt; nothing changes on the server.
-   * `DELETE /api/pbs/{id}` · requires administrator.
-   */
-  removeProxmoxBackupServer(id: string): Promise<OK>;
-  /**
-   * Discover a Proxmox Backup Server.
-   * Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.
-   * `POST /api/pbs/{id}/discover` · requires administrator.
-   */
-  discoverProxmoxBackupServer(id: string): Promise<PBSInventory>;
-  /**
-   * Read a Proxmox Backup Server's inventory.
-   * The last discovered inventory; 404 before the first discovery.
-   * `GET /api/pbs/{id}/inventory` · requires administrator.
-   */
-  readProxmoxBackupServerSInventory(id: string, query?: Query): Promise<PBSInventory>;
   /**
    * List Proxmox clusters.
    * Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -5559,7 +5527,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addPluginCatalog: ["POST","/api/marketplace/catalogs",[],true],
   addPluginConnection: ["POST","/api/plugins/{id}/connections",["id"],true],
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
-  addProxmoxBackupServer: ["POST","/api/pbs",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
@@ -5757,7 +5724,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   disconnectSideroOmni: ["DELETE","/api/kubernetes/omni",[],false],
   disconnectWebsite: ["DELETE","/api/websites/sites/{id}",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
-  discoverProxmoxBackupServer: ["POST","/api/pbs/{id}/discover",["id"],false],
   discoverProxmoxCluster: ["POST","/api/proxmox/{id}/discover",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
@@ -5875,6 +5841,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listImports: ["GET","/api/imports",[],false],
   listIngressClasses: ["GET","/api/environments/{id}/kubernetes/ingressclasses",["id"],false],
   listInstalledPlugins: ["GET","/api/plugins",[],false],
+  listIntegrationsWaitingForTheirPlugin: ["GET","/api/plugins/legacy",[],false],
   listInvitations: ["GET","/api/authentication/invitations",[],false],
   listItemVersions: ["GET","/api/item-versions",[],false],
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
@@ -5900,7 +5867,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProcedures: ["GET","/api/procedures",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
   listProviderMigrations: ["GET","/api/authentication/providers/{id}/migrations",["id"],false],
-  listProxmoxBackupServers: ["GET","/api/pbs",[],false],
   listProxmoxBackups: ["GET","/api/proxmox/{id}/backups",["id"],false],
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listRegistryRepositories: ["GET","/api/registries/{id}/repositories",["id"],false],
@@ -6084,7 +6050,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPodSecurityLevels: ["GET","/api/environments/{id}/kubernetes/podsecurity",["id"],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
-  readProxmoxBackupServerSInventory: ["GET","/api/pbs/{id}/inventory",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
   readRemediationRun: ["GET","/api/vulnerabilities/runs/{id}",["id"],false],
@@ -6165,7 +6130,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeKubernetesStack: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}",["id","ns","stack"],false],
   removePluginCatalog: ["DELETE","/api/marketplace/catalogs/{id}",["id"],false],
   removePluginConnection: ["DELETE","/api/plugins/{id}/connections/{conn}",["id","conn"],false],
-  removeProxmoxBackupServer: ["DELETE","/api/pbs/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
@@ -6339,7 +6303,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
-  updateProxmoxBackupServer: ["PUT","/api/pbs/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],

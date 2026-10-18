@@ -4,7 +4,7 @@ Plugins add integrations to WeManageIt. An installed plugin gets its own page un
 
 Plugins come from three places:
 
-- **WeManageIt's official catalog**: plugins maintained by WeHostIt in the [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository (Mailcow and Cloudflare). Every installation lists it under Catalogs.
+- **WeManageIt's official catalog**: plugins maintained by WeHostIt in the [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository (Mailcow, Cloudflare, Pangolin and Proxmox Backup Server). Every installation lists it under Catalogs.
 - **Signed catalogs** an administrator adds.
 - **Bundle files** an administrator uploads.
 
@@ -186,6 +186,12 @@ It asks Cloudflare's DNS-over-HTTPS resolver (`cloudflare-dns.com`, declared in 
 Links [Pangolin](https://docs.pangolin.net)'s routing and access to your servers and containers: inventory and workload mapping, publishing, sites and connectors, blueprints in Resource Sync, reviewed changes and recoveries as Procedure steps, vulnerability containment, health alerts, events, and identity and role alignment. It uses plugin API 3, so it also appears under Containers, Identity & access, Procedures, Resource Sync, Alerts and Vulnerabilities. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md).
 
 Pangolin used to be built into WeManageIt. Upgrading keeps the old tables; installing the plugin carries over the connections (under their old IDs), inventory, links, changes, recoveries, events and role alignment, and WeManageIt renames saved Procedure steps, alert types, role sources and mitigations to the plugin's. Turn event streaming on again afterwards: its address moved to `/hooks/plugins/wemanageit.pangolin/events/<connection>`.
+
+### Proxmox Backup Server
+
+Reads and manages [Proxmox Backup Server](https://pbs.proxmox.com) 3.x and 4.x through its API with an API token, pinning a self-signed certificate by its fingerprint: datastores, namespaces, snapshots and their files, verify, prune, sync and garbage collection jobs, tasks, remotes, traffic control, tape, access, notifications, certificates, the subscription and the server. It uses plugin API 4: alerts for failed jobs and backups, full or unavailable datastores and expiring certificates, a webhook for PBS's own notifications, and Flow steps. A connection only reads until **Allow changes** is on. See [PBS.md](PBS.md) and its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pbs/README.md).
+
+Proxmox Backup Server used to be built into WeManageIt. Upgrading keeps the saved servers, **Backups** says they wait for the plugin, and installing it carries each one over as a read-only connection under its old ID.
 
 ### Cloudflare
 

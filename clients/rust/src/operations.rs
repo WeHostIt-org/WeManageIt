@@ -2586,6 +2586,15 @@ impl Client {
         self.call("GET", "/api/plugins", query, None).await
     }
 
+    /// List integrations waiting for their plugin.
+    ///
+    /// Integrations an earlier WeManageIt had built in and that are official plugins now, such as Proxmox Backup Server and Pangolin, whose kept tables still hold rows: how many, whether the plugin is installed and how many connections it has. Installing the plugin carries the rows over; nothing is deleted.
+    ///
+    /// `GET /api/plugins/legacy` · requires administrator.
+    pub async fn list_integrations_waiting_for_their_plugin(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/plugins/legacy", query, None).await
+    }
+
     /// Read an installed plugin.
     ///
     /// As in the list. 404 when it is not installed.
@@ -2762,64 +2771,6 @@ impl Client {
     /// Body schema: `PluginRelayInput` in the OpenAPI contract.
     pub async fn relay_plugin_request_through_agent<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/plugin-runtime/relay", &[], Some(serde_json::to_value(body)?)).await
-    }
-
-    /// List Proxmox Backup Servers.
-    ///
-    /// Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.
-    ///
-    /// `GET /api/pbs` · requires administrator.
-    pub async fn list_proxmox_backup_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
-        self.call("GET", "/api/pbs", query, None).await
-    }
-
-    /// Add a Proxmox Backup Server.
-    ///
-    /// url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.
-    ///
-    /// `POST /api/pbs` · requires administrator.
-    ///
-    /// Body schema: `PBSInput` in the OpenAPI contract.
-    pub async fn add_proxmox_backup_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
-        self.call("POST", "/api/pbs", &[], Some(serde_json::to_value(body)?)).await
-    }
-
-    /// Update a Proxmox Backup Server.
-    ///
-    /// Current version required. An empty tokenSecret keeps the saved one.
-    ///
-    /// `PUT /api/pbs/{id}` · requires administrator.
-    ///
-    /// Body schema: `PBSInput` in the OpenAPI contract.
-    pub async fn update_proxmox_backup_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
-        self.call("PUT", &crate::path("/api/pbs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
-    }
-
-    /// Remove a Proxmox Backup Server.
-    ///
-    /// Removes it from WeManageIt; nothing changes on the server.
-    ///
-    /// `DELETE /api/pbs/{id}` · requires administrator.
-    pub async fn remove_proxmox_backup_server(&self, id: &str) -> Result<Value> {
-        self.call("DELETE", &crate::path("/api/pbs/{id}", &[("id", id)]), &[], None).await
-    }
-
-    /// Discover a Proxmox Backup Server.
-    ///
-    /// Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.
-    ///
-    /// `POST /api/pbs/{id}/discover` · requires administrator.
-    pub async fn discover_proxmox_backup_server(&self, id: &str) -> Result<Value> {
-        self.call("POST", &crate::path("/api/pbs/{id}/discover", &[("id", id)]), &[], None).await
-    }
-
-    /// Read a Proxmox Backup Server's inventory.
-    ///
-    /// The last discovered inventory; 404 before the first discovery.
-    ///
-    /// `GET /api/pbs/{id}/inventory` · requires administrator.
-    pub async fn read_proxmox_backup_server_s_inventory(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
-        self.call("GET", &crate::path("/api/pbs/{id}/inventory", &[("id", id)]), query, None).await
     }
 
     /// List Proxmox clusters.

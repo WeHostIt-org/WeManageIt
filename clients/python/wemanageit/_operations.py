@@ -2481,6 +2481,15 @@ class Operations:
         """
         return self.call("GET", "/api/plugins", query, None)
 
+    def list_integrations_waiting_for_their_plugin(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List integrations waiting for their plugin.
+
+        Integrations an earlier WeManageIt had built in and that are official plugins now, such as Proxmox Backup Server and Pangolin, whose kept tables still hold rows: how many, whether the plugin is installed and how many connections it has. Installing the plugin carries the rows over; nothing is deleted.
+
+        ``GET /api/plugins/legacy`` · requires administrator.
+        """
+        return self.call("GET", "/api/plugins/legacy", query, None)
+
     def read_installed_plugin(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read an installed plugin.
 
@@ -2650,62 +2659,6 @@ class Operations:
         Body schema: ``PluginRelayInput`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/plugin-runtime/relay", None, body)
-
-    def list_proxmox_backup_servers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """List Proxmox Backup Servers.
-
-        Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.
-
-        ``GET /api/pbs`` · requires administrator.
-        """
-        return self.call("GET", "/api/pbs", query, None)
-
-    def add_proxmox_backup_server(self, body: Any) -> Any:
-        """Add a Proxmox Backup Server.
-
-        url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.
-
-        ``POST /api/pbs`` · requires administrator.
-        Body schema: ``PBSInput`` in the OpenAPI contract.
-        """
-        return self.call("POST", "/api/pbs", None, body)
-
-    def update_proxmox_backup_server(self, id: str, body: Any) -> Any:
-        """Update a Proxmox Backup Server.
-
-        Current version required. An empty tokenSecret keeps the saved one.
-
-        ``PUT /api/pbs/{id}`` · requires administrator.
-        Body schema: ``PBSInput`` in the OpenAPI contract.
-        """
-        return self.call("PUT", self._path("/api/pbs/{id}", {"id": id}), None, body)
-
-    def remove_proxmox_backup_server(self, id: str) -> Any:
-        """Remove a Proxmox Backup Server.
-
-        Removes it from WeManageIt; nothing changes on the server.
-
-        ``DELETE /api/pbs/{id}`` · requires administrator.
-        """
-        return self.call("DELETE", self._path("/api/pbs/{id}", {"id": id}), None, None)
-
-    def discover_proxmox_backup_server(self, id: str) -> Any:
-        """Discover a Proxmox Backup Server.
-
-        Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.
-
-        ``POST /api/pbs/{id}/discover`` · requires administrator.
-        """
-        return self.call("POST", self._path("/api/pbs/{id}/discover", {"id": id}), None, None)
-
-    def read_proxmox_backup_server_s_inventory(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """Read a Proxmox Backup Server's inventory.
-
-        The last discovered inventory; 404 before the first discovery.
-
-        ``GET /api/pbs/{id}/inventory`` · requires administrator.
-        """
-        return self.call("GET", self._path("/api/pbs/{id}/inventory", {"id": id}), query, None)
 
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.

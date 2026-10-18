@@ -43,7 +43,6 @@ import (
 	"wemanageit/internal/modules/mcp"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
-	"wemanageit/internal/modules/pbs"
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
@@ -191,11 +190,6 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	proxmoxModule.Jobs = queue
 	proxmoxModule.Register(private)
-	pbsModule, err := pbs.New(migrationCtx, db, vault)
-	if err != nil {
-		return nil, err
-	}
-	pbsModule.Register(private)
 	// Plugins add Integrations pages whose handlers run in Deno like Actions,
 	// and API 3 plugins extend Core: alerts, Procedure steps, Resource Sync
 	// tables, vulnerability ingress and containment, identity and hooks.
@@ -213,9 +207,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		values, err := sharedvalues.Resolve(ctx, db, vault, map[string]string{"VALUE": name})
 		return values["VALUE"], err
 	}
-	// Pangolin was built in before it became a plugin; the plugin reads
-	// what was kept from that time.
-	pluginModule.Host.Legacy = map[string]string{"wemanageit.pangolin": "pangolin_"}
+	// Pangolin and Proxmox Backup Server were built in before they became
+	// plugins; each plugin reads what was kept from that time.
+	pluginModule.Host.Legacy = map[string]string{"wemanageit.pangolin": "pangolin_", "wemanageit.pbs": "pbs_"}
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(private)
 	pluginModule.Host.DeployContainer = func(ctx context.Context, environmentID string, raw json.RawMessage, out io.Writer) (string, error) {
