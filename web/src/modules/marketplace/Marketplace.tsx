@@ -58,6 +58,7 @@ import {
   sourceLabels,
   hostLabels,
 } from "./types";
+import { LandsIn } from "./Preview";
 import "./marketplace.css";
 
 type View =
@@ -515,7 +516,12 @@ function Listing({
               </header>
               <div className={c.id ? "plugin-grid shelf-row" : "plugin-grid"}>
                 {(c.id ? all.slice(0, 3) : all).map((e) => (
-                  <PluginCard key={e.manifest.id} entry={e} onOpen={onOpen} />
+                  <PluginCard
+                    key={e.manifest.id}
+                    entry={e}
+                    onOpen={onOpen}
+                    onReview={onReview}
+                  />
                 ))}
               </div>
             </section>
@@ -565,7 +571,12 @@ function Listing({
       {scoped.length ? (
         <div className="plugin-grid">
           {scoped.map((e) => (
-            <PluginCard key={e.manifest.id} entry={e} onOpen={onOpen} />
+            <PluginCard
+              key={e.manifest.id}
+              entry={e}
+              onOpen={onOpen}
+              onReview={onReview}
+            />
           ))}
         </div>
       ) : (
@@ -614,12 +625,16 @@ function InstallState({ entry }: { entry: Entry }) {
   return null;
 }
 
+// PluginCard opens a plugin's details from anywhere on the card: its name's
+// button stretches over it. An update is its own button above that.
 function PluginCard({
   entry,
   onOpen,
+  onReview,
 }: {
   entry: Entry;
   onOpen: (id: string) => void;
+  onReview: (e: Entry) => void;
 }) {
   const m = entry.manifest;
   return (
@@ -628,7 +643,12 @@ function PluginCard({
         <PluginIcon name={m.name} />
         <div>
           <h3>
-            <button type="button" onClick={() => onOpen(m.id)}>
+            <button
+              type="button"
+              className="plugin-card-open"
+              aria-label={`${m.name}: details${entry.update ? `, update to ${entry.offer!.manifest.version} available` : entry.installed ? ", installed" : ""}`}
+              onClick={() => onOpen(m.id)}
+            >
               {m.name}
             </button>
           </h3>
@@ -643,7 +663,22 @@ function PluginCard({
         <strong>{lands(m)}</strong>
         <span className="plugin-adds-line">
           <span>{adds(m).join(" · ")}</span>
-          <InstallState entry={entry} />
+          {entry.update ? (
+            <button
+              type="button"
+              className="plugin-card-update"
+              aria-label={`Review the update of ${m.name} to ${entry.offer!.manifest.version}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onReview(entry);
+              }}
+            >
+              <Download size={14} aria-hidden="true" />
+              Update to {entry.offer!.manifest.version}
+            </button>
+          ) : (
+            <InstallState entry={entry} />
+          )}
         </span>
       </p>
     </article>
@@ -719,60 +754,6 @@ function Spotlight({
       </div>
       <LandsIn manifest={m} />
     </section>
-  );
-}
-
-// LandsIn previews the Integrations page a plugin adds, so people see where
-// it will live before they install it. Rows are an outline, not data.
-function LandsIn({ manifest: m }: { manifest: Manifest }) {
-  if (!m.page)
-    return (
-      <figure className="lands-in none">
-        <figcaption>
-          No page of its own; its handlers run where WeManageIt calls them.
-        </figcaption>
-      </figure>
-    );
-  const shown = m.page.tabs.slice(0, 4);
-  const more = m.page.tabs.length - shown.length;
-  return (
-    <figure className="lands-in">
-      <figcaption>
-        Lands in <strong>Integrations › {m.page.title}</strong>
-        <span> · preview</span>
-      </figcaption>
-      <div className="lands-frame" aria-hidden="true">
-        <span className="lands-crumb">Integrations / {m.page.title}</span>
-        <span className="lands-title">{m.page.title}</span>
-        <span className="lands-tabs">
-          {shown.map((t, i) => (
-            <span key={t.id} className={i === 0 ? "on" : ""}>
-              {t.label}
-            </span>
-          ))}
-          {more > 0 && <span className="more">+{more} more</span>}
-        </span>
-        {m.page.tabs.slice(0, 6).map((t) => {
-          const s = t.sections[0];
-          const parts = (s?.columns ?? s?.items ?? s?.fields ?? []).map(
-            (c) => c.label,
-          );
-          return (
-            <span className="lands-row" key={t.id}>
-              <span className="lands-tab">{t.label}</span>
-              <span>
-                {s?.type === "form"
-                  ? `${s.title ?? "Form"}: ${parts.join(", ")}`
-                  : s?.type === "chart"
-                    ? `${s.title ?? "Chart"}: ${s.chart === "bar" ? "bar" : "line"} chart of ${(s.series ?? []).map((x) => x.label).join(" and ")}`
-                    : parts.slice(0, 4).join(" · ") +
-                      (parts.length > 4 ? ` +${parts.length - 4}` : "")}
-              </span>
-            </span>
-          );
-        })}
-      </div>
-    </figure>
   );
 }
 
