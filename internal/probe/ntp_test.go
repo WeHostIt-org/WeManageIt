@@ -2,7 +2,10 @@ package probe
 
 import (
 	"encoding/binary"
+	"math"
 	"net"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -46,20 +49,24 @@ func TestNTP(t *testing.T) {
 	skewed := ntpTestServer(t, 500*time.Millisecond, 3, 0x00008000, "")
 	kiss := ntpTestServer(t, 0, 0, 0, "RATE")
 	unsynced := ntpTestServer(t, 0, 16, 0, "")
+	// offset is the server's clock offset, measured over a real socket;
+	// it is checked numerically within a tolerance, since scheduling
+	// (and -race) moves it by a few milliseconds.
 	tests := []struct {
 		name    string
 		spec    Spec
 		up      bool
 		message string
+		offset  float64
 	}{
-		{"synchronised", Spec{Port: good}, true, "offset +"},
-		{"stats", Spec{Port: good}, true, "stratum 2, root dispersion 3.9 ms"},
-		{"stratum threshold", Spec{Port: skewed, NTPStratumThreshold: 2}, false, "stratum 3 above 2"},
-		{"offset threshold", Spec{Port: skewed, NTPTimeOffsetThresholdMs: 100}, false, "offset beyond 100 ms"},
-		{"dispersion threshold", Spec{Port: skewed, NTPRootDispersionThreshold: 100}, false, "root dispersion beyond 100 ms"},
-		{"within thresholds", Spec{Port: skewed, NTPStratumThreshold: 3, NTPTimeOffsetThresholdMs: 1000, NTPRootDispersionThreshold: 1000}, true, "offset +5"},
-		{"kiss of death", Spec{Port: kiss}, false, "kiss code RATE"},
-		{"stratum 16", Spec{Port: unsynced}, false, "unsynchronised"},
+		{"synchronised", Spec{Port: good}, true, "offset ", 0},
+		{"stats", Spec{Port: good}, true, "stratum 2, root dispersion 3.9 ms", 0},
+		{"stratum threshold", Spec{Port: skewed, NTPStratumThreshold: 2}, false, "stratum 3 above 2", 0},
+		{"offset threshold", Spec{Port: skewed, NTPTimeOffsetThresholdMs: 100}, false, "offset beyond 100 ms", 0},
+		{"dispersion threshold", Spec{Port: skewed, NTPRootDispersionThreshold: 100}, false, "root dispersion beyond 100 ms", 0},
+		{"within thresholds", Spec{Port: skewed, NTPStratumThreshold: 3, NTPTimeOffsetThresholdMs: 1000, NTPRootDispersionThreshold: 1000}, true, "offset +", 500},
+		{"kiss of death", Spec{Port: kiss}, false, "kiss code RATE", 0},
+		{"stratum 16", Spec{Port: unsynced}, false, "unsynchronised", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -69,9 +76,21 @@ func TestNTP(t *testing.T) {
 			if r.Up != tt.up || !strings.Contains(r.Message, tt.message) {
 				t.Fatalf("got up=%v %q, want up=%v containing %q", r.Up, r.Message, tt.up, tt.message)
 			}
+			if tt.message == "offset " || tt.message == "offset +" {
+				m := offsetPattern.FindStringSubmatch(r.Message)
+				if m == nil {
+					t.Fatalf("no offset in %q", r.Message)
+				}
+				got, _ := strconv.ParseFloat(m[1], 64)
+				if math.Abs(got-tt.offset) > 50 {
+					t.Fatalf("offset %v ms in %q, want %v ± 50 ms", got, r.Message, tt.offset)
+				}
+			}
 		})
 	}
 }
+
+var offsetPattern = regexp.MustCompile(`offset ([+-][0-9.]+) ms`)
 
 func TestNTPTimestamps(t *testing.T) {
 	for _, want := range []time.Time{

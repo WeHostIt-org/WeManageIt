@@ -536,9 +536,9 @@ func httpErrMessage(err error) string {
 		return "timed out"
 	case errors.Is(err, context.Canceled):
 		return "canceled"
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case isErrno(err, syscall.ECONNREFUSED, wsaConnRefused):
 		return "connection refused"
-	case errors.Is(err, syscall.ECONNRESET):
+	case isErrno(err, syscall.ECONNRESET, wsaConnReset):
 		return "connection reset"
 	case errors.As(err, &dns):
 		if dns.IsNotFound {
