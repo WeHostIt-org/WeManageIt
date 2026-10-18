@@ -20,6 +20,8 @@ The editor retains unmodified settings it does not expose, including entrypoint,
 
 A successful start response is not an application-health guarantee. Verify the application before manually removing the backup through the normal removal controls. Do not start both containers against shared writable data. The old writable container layer is retained only in the backup; it is not copied to the new container. Recovery cannot undo application writes to shared storage. A server crash does not run recovery automatically: the interrupted job fails without replay, and its output plus `wmi-new-*` / `wmi-backup-*` containers must be reviewed on the engine.
 
+This replacement keeps a container's previous configuration, not its data. To back up a container whole (its volumes, bind mounts, configuration, Compose files and optionally its image) and restore it on the same or another server, use a container source in a backup policy and **Backups → Recovery** ([Containers and whole machines](BACKUP-POLICIES.md#containers-and-whole-machines)).
+
 New creation that succeeds but fails to start leaves the created container available for inspection rather than deleting it. Inspect history and the engine before retrying ambiguous submissions.
 
 ## Concurrency, permissions and scope

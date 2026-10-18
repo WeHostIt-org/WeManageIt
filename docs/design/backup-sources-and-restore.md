@@ -94,7 +94,7 @@ Freezing the root file system (`fsfreeze`) is not offered: the agent itself writ
 
 ### Hypervisor path for virtual machines
 
-For a server that is a Proxmox VE guest, the hypervisor can image it better than the guest can: a vzdump snapshot backup, application-consistent with the QEMU guest agent. WeManageIt already does that on the **Proxmox** page (back up, verify into a temporary guest, restore as a new guest or over a stopped original). The Recovery page links a server to its Proxmox guest when the inventory matches it (same name or MAC address) and offers that path next to the restic machine image. Nothing here goes through PBS in Core; vzdump writes to any Proxmox backup storage the cluster has.
+For a server that is a Proxmox VE guest, the hypervisor can image it better than the guest can: a vzdump snapshot backup, application-consistent with the QEMU guest agent. WeManageIt already does that on the **Proxmox** page (back up, verify into a temporary guest, restore as a new guest or over a stopped original). The Recovery page points to that path next to the restic machine image; matching a server to its guest automatically (by name or MAC address) is a follow-up. Nothing here goes through PBS in Core; vzdump writes to any Proxmox backup storage the cluster has.
 
 ## Restore workflows
 
@@ -144,7 +144,7 @@ The original server's identity file is restored with the machine, so a restore o
 - **Containers** (`container-test`): the agent restores the capture into **temporary** volumes, creates the container under a temporary name with **no network** and no published ports, starts it, and passes when it stays running for the test window and, when the image defines a health check, reports healthy. Then it removes the container and the temporary volumes, whatever happened. The result is recorded as a restore test with its evidence.
 - **Machines** (`machine-test`): restores the image into a private directory and checks it is bootable: a kernel and initramfs under `/boot`, the bootloader configuration, `/etc/fstab` entries matching the manifest's UUIDs, and the manifest's layout supported for bare metal. A real boot test needs a VM: on Proxmox, the hypervisor path's **Verify**.
 
-Scheduled tests use the existing *Test restoring a backup policy's latest snapshot* Procedure step, which now picks the right test for the source kind.
+Scheduled tests use the existing *Test restoring a backup policy's latest snapshot* Procedure step, which restores and reads back the files of any snapshot, container and machine captures included; a Procedure step for container and machine tests is a follow-up.
 
 ## Safety checks, in one place
 
@@ -167,7 +167,8 @@ Scheduled tests use the existing *Test restoring a backup policy's latest snapsh
 | POST | `/api/backup-recovery/machine/plan` | Plan a bare-metal restore on a recovery server |
 | GET / POST | `/api/backup-restores/{id}`, `/api/backup-restores/{id}/run` | Review and run any plan (existing endpoints; plans now have a kind) |
 | POST | `/api/backup-snapshots/{id}/container-test`, `/machine-test` | Restore tests for containers and machines |
-| POST | `/api/backup-recovery/media` | A recovery-mode command with a one-time onboarding key, and the iPXE script |
+| POST | `/api/agents/install` (method `recovery`) | A recovery-mode command with a one-time onboarding key, and the iPXE script |
+| GET | `/api/backup-recovery/disks` | The disks a recovery server sees, for the mapping |
 
 ## Phases
 

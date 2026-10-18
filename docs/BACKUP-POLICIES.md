@@ -85,6 +85,8 @@ Policies run on Linux servers with the WeManageIt agent. Backups are off until t
 | `-backup-commands` | Also hooks and command sources. They run commands on the server as the agent's user |
 | `-restic PATH` | Use this restic executable (default: `restic` on PATH, version 0.17 or later) |
 | `-rclone PATH` | Use this rclone executable for SFTP and rclone repositories (default: `rclone` on PATH) |
+| `-machine-backups` | Also machine sources: every file on the server, or whole disks. Needs the agent running as root on the host |
+| `-recovery` | Bare-metal restores, in a recovery environment only (see [Containers and whole machines](#containers-and-whole-machines)) |
 | `-backup-mount HOST=AGENT[:ro]` | A host directory backups may reach, and where the agent sees it (repeatable; see below) |
 
 The agent image includes restic and rclone. When the agent runs in a container, it reads paths as the container sees them. Mount what policies back up **at the same paths**, so the snapshots carry the host's paths:
@@ -330,6 +332,8 @@ A policy names:
 | One Docker volume | The volume's data directory, found from Docker when the backup runs |
 | Every Docker volume | Every volume on the server when the backup runs, except those left out, one snapshot each. Volumes added since the last run are included and reported, and volumes that went away are reported; nothing needs restarting. |
 | Command output | A command's standard output, streamed into the snapshot as a file without a dump file on disk, such as `docker exec postgres pg_dumpall -U postgres` saved as `database.sql`. It has arguments (one per line, no shell) and an optional timeout. |
+| A container | A container's volumes and bind mounts, its configuration (`docker inspect`) and Compose files as one recovery point, and optionally its image; made consistent by a pause, a stop, or commands run inside it. See [Containers and whole machines](#containers-and-whole-machines) |
+| The whole machine | Every local file system with the disk layout, or whole disks as images, for bare-metal restores. See [Containers and whole machines](#containers-and-whole-machines) |
 
 **Check sources** in the editor asks the server what it can back up now: each path, volume and command, protected or skipped, with the reason. For example:
 
@@ -490,6 +494,70 @@ A server without Docker has no containers to guard against. If Docker cannot be 
 
 The execution reports the files and bytes restored. If restic could not restore some items completely, it says how many and names one. A disabled repository can still be restored from. Restoring over live data, in place, and restoring volumes are tracked separately.
 
+## Containers and whole machines
+
+Path and volume sources protect data. Two more kinds protect what runs on it, so it can come back whole: a **container** with its data, configuration and image, and a **whole machine**, down to its disks. The design is in [docs/design/backup-sources-and-restore.md](design/backup-sources-and-restore.md).
+
+### Container sources
+
+A container source names a container on the policy's server. Each run captures, as **one recovery point** (one snapshot per repository):
+
+- the data of each of its volumes and bind mounts. Sockets, devices and tmpfs mounts are not data; they are noted and kept as they are;
+- a **manifest**: its `docker inspect` configuration, image, image ID and registry digest, mounts, networks and Compose project;
+- its Compose files and `.env`, when the agent can read them;
+- with **Also save the image**, the image itself (`docker save`), streamed into a second snapshot of the same capture without touching the disk. Without it, restores pull the recorded digest.
+
+**Consistency** says how the copy is made safe for the application:
+
+| Choice | Effect |
+|---|---|
+| Pause for the copy | Docker pauses the container while its data is copied and unpauses it right after, even when the copy fails or is cancelled |
+| Run commands inside it | Commands run inside the container before the copy (such as `pg_dumpall -f` onto a volume, or `redis-cli SAVE`) and after it, with the policy's variables. Needs `-backup-commands`. A failing first command saves nothing |
+| Stop for the copy | Stopped for the copy and started again if it was running |
+| Copy while it runs | No downtime; crash-consistent at best |
+
+Snapshots carry `wmi:container:<name>`, `wmi:capture:<id>`, `wmi:part:data` (or `image`) and `wmi:manifest:<path>` tags. Coverage and the backup gate count a container source as covering all of its container's data.
+
+### Machine sources
+
+A machine source images the server. It needs the agent flag `-machine-backups` (it reads every file, secrets included) and the agent running as root on the host: the systemd service (the install command's `--machine-backups` adds the flag), or a container with the host's `/` mounted read-only and `-host-root`.
+
+- **Every local file system** (default): one deduplicated restic snapshot of the server's root, crossing into every local file system (ext2/3/4, XFS, Btrfs, F2FS, vfat for the EFI partition) and leaving out the contents of network, pseudo and overlay mounts, `/tmp`, `/var/tmp`, swap files and Docker's image layers. With it goes the **disk layout**: every disk's partition table, file systems with their UUIDs and labels, LVM groups (from `/etc/lvm/backup`), mounts, `/etc/fstab`, UEFI or BIOS boot, the bootloader, the kernel and the system. Single files restore from it like from any snapshot.
+- **Whole disks**: each listed device as a raw image, through an LVM snapshot of each logical volume when chosen (always removed afterwards), or as it is, which is crash-consistent while in use. Files cannot be browsed in an image.
+
+Layouts a bare-metal restore cannot rebuild (software RAID, ZFS, LUKS, Btrfs) are recorded and named in each run's output; their files still restore one by one.
+
+### Recovery
+
+**Backups → Recovery** lists every container and machine with recovery points, the newest one, and its last restore test. **Restore…** opens a wizard:
+
+1. **Recovery point.** The points, newest first, across every repository, with size, whether the image was saved, holds and restore tests. *Restore to a point in time* picks the newest point at or before a time. The side panel shows what the point holds, read from its manifest.
+2. **Target.**
+   - A container goes **alongside**, as a copy under a new name with new volumes (`<volume>-restored-<id>`) and its bind mounts' data under a directory you choose, on its own server or **any other**; or **in place of** the original, on its own server: the original is stopped and renamed `<name>-replaced-<id>`, and kept.
+   - A machine goes onto a **recovery server**: the machine itself (or its replacement, or a new virtual machine) booted into a live Linux that runs the recovery command (below). Map each of the machine's disks to a disk there. Disks smaller than the original, or with anything mounted (such as the live system's own USB stick), cannot be chosen.
+3. **Review.** The server's agent plans the restore without changing anything. For a container: how the image arrives (already there, loaded from the backup, or pulled by digest), each volume, bind mount, network and port, and what stands in the way, such as a name or published port in use (choose *Leave published ports out* for a copy beside the original). For a machine: each disk that will be erased with its model, serial and current partitions, and every step. A plan with conflicts cannot run.
+4. **Confirm.** Replacing a container needs its name typed, a bare-metal restore the machine's host name. The plan runs once, within an hour.
+5. **Restore.** A `backup.recovery` execution with live output. It plans again first and stops without writing anything if the server, its disks or the snapshot changed since the review. A container restore that fails after renaming the original gives it its name back and starts it again; what it created is listed.
+
+A **bare-metal restore** partitions the disks (`sfdisk`), recreates LVM (`pvcreate --uuid`, `vgcfgrestore`), makes each file system with its original UUID and label so `/etc/fstab` and the bootloader find it, mounts them, restores the files, recreates `/proc`, `/sys`, `/dev`, `/run` and `/tmp`, and in a chroot reinstalls GRUB (UEFI or BIOS) or systemd-boot and regenerates the initramfs. *Enrol as a new server* removes the restored agent identity, for when the original machine still runs. A whole-disk image is written back onto its disk. Then remove the recovery media and start the machine from its disk.
+
+**Recovery media** (on the same page) creates a one-time command, valid for up to 24 hours, to run as root in the live system: it downloads the agent from Core, installs restic and the disk tools from the live system's packages when missing, and runs the agent in the foreground with `-recovery`, enrolled as a server tagged `recovery`. Nothing is installed on the disks. For netbooting, it also gives an iPXE script for a Debian live system: live-config runs Core's hook (`/agent/v1/recovery-hook.sh`, which holds no secrets), which reads Core's address and the key from the kernel command line. A normal agent refuses bare-metal restores.
+
+For a Proxmox VE guest, the hypervisor's own backups are another path: **Infrastructure → Proxmox → Backups** backs up with vzdump, verifies into a temporary guest (a real boot test) and restores as a new guest.
+
+### Container and machine restore tests
+
+The flask on a container or machine in Recovery tests restoring its newest point. The result is recorded with the [restore tests](#restore-tests), so coverage and the backup gate count it:
+
+- **Container**: restores it into temporary volumes on its server (or another), creates it under a temporary name with **no network** and no published ports, starts it, and passes when it keeps running for the test window (30 seconds by default) and, when its image has a health check, is healthy. The container and its volumes are removed afterwards.
+- **Machine** (file systems): restores `/boot` and `/etc` into a private directory and checks the image could boot: a kernel and initramfs, the bootloader's configuration, every UUID in `/etc/fstab` among the recorded file systems, and a layout a bare-metal restore can rebuild. A real boot needs a virtual machine: restore onto one, or use the Proxmox verification.
+
+The file read-back test (the flask in Snapshots) works on container and machine snapshots too.
+
+### Recovery API
+
+`GET /api/backup-recovery/items`, `GET /api/backup-recovery/timeline` (`kind`, `name`, `host`, optional `at`), `GET /api/backup-snapshots/{id}/manifest`, `GET /api/backup-recovery/disks`, `POST /api/backup-recovery/container/plan`, `POST /api/backup-recovery/machine/plan`, `GET /api/backup-recovery/plans/{id}`, `POST /api/backup-recovery/plans/{id}/run`, `POST /api/backup-snapshots/{id}/container-test` and `/machine-test`, and `POST /api/agents/install` with method `recovery`. See the [contract](openapi.json); the CLI reaches them with `wmi call`.
+
 ## Restoring with restic
 
 restic also restores everything directly, without WeManageIt. Snapshots carry:
@@ -497,7 +565,7 @@ restic also restores everything directly, without WeManageIt. Snapshots carry:
 | Field | Value |
 |---|---|
 | Host | The server's name in WeManageIt |
-| Tags | `wmi:policy:<policy ID>`, `wmi:source:<source name>`, and `wmi:volume:<name>` for volumes |
+| Tags | `wmi:policy:<policy ID>`, `wmi:source:<source name>`, and `wmi:volume:<name>` for volumes; for containers and machines also `wmi:container:<name>` or `wmi:machine:<host>`, `wmi:capture:<id>`, `wmi:part:<part>`, `wmi:manifest:<path>` and, for disk images, `wmi:device:<path>` |
 | Paths | The paths as the agent read them; command output is `/<saved as name>` |
 
 ```sh
@@ -510,6 +578,8 @@ restic dump latest --tag wmi:source:database /database.sql > database.sql
 ```
 
 To restore a volume in place with restic directly, stop the containers that use it first and restore into its data directory.
+
+A container capture restores with restic too: `restic dump <id> <manifest path>` prints its `container.json` (the `wmi:manifest:` tag names the path), which holds the original `docker inspect` and where each mount's data is in the snapshot; restore those paths into new volumes and recreate the container from it. A machine image's `machine.json` holds the `sfdisk --dump` of each disk and the file systems' UUIDs for rebuilding by hand from a live system.
 
 ## Notifications
 
@@ -566,3 +636,7 @@ Real storage backends (S3, B2, SFTP, REST, rclone remotes, object lock) and agen
   - a partial run, then a successful run reporting a new volume
   - the managed Procedure and Schedule, a scheduled run, disabling and clearing the schedule, and deletion
 - `node tests/backup-policies.mjs` drives the Backups tabs, repository editor, policy editor, source check, history and **Back up now**.
+- `internal/agent` `TestContainerBackupRestore` and `TestContainerExecConsistency` capture a container with real restic and a fake Docker engine (pause and unpause, commands inside the container, a failing one that saves nothing, the image streamed into its own snapshot), read the manifest back, and restore it alongside (with a port conflict refused first), in place of the original (kept under another name), and as a restore test without a network that removes what it made. `TestContainerResolve` classifies volumes, bind mounts, sockets and tmpfs.
+- `internal/agent` `TestMachineLayout`, `TestMachineRestoreHelpers` and `TestMachineImageRoundTrip` record a disk layout (GPT, LVM, UEFI, GRUB) from faked disk tools, plan bare-metal restores onto fitting, too small and in-use disks, image a server's file systems with real restic (network mounts and `/tmp` left out), pass a machine test, and rebuild it in a recovery environment, checking every disk command in order and the restored files. Real disks, bootloaders and live systems are `MACHINE-LIVE`.
+- `internal/server` `TestBackupContainerRecovery` and `TestBackupMachineRecovery` run Core with an enrolled agent and restic: container source validation, a paused capture, the recovery list, points for a time, the manifest, a reviewed plan run once with its digest, the typed name for replacing, a container restore test counted by coverage, a machine image, and bare-metal plans refused on the machine's own agent.
+- `node tests/recovery.mjs` drives Recovery: the list, point in time, the container wizard alongside and in place, the bare-metal disk mapping and erase confirmation, recovery media and the container source editor, at desktop and phone widths.

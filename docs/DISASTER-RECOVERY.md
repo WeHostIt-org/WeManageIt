@@ -57,6 +57,19 @@ Prefer restoring a `master.key` copy whenever one exists.
 2. Restore the lost server's data onto it: **Backup policies → Repositories → Restore from…**, choose the replacement as the server, the snapshot (`latest` or one from **Snapshots**), the directory and an empty target directory. For volumes, recreate the containers first, then restore into the volumes (see [Restoring volumes](BACKUP-POLICIES.md#volumes-and-paths-containers-use)).
 3. Recreate its stacks on the replacement from their saved definitions in **Stacks** (**Move** needs the old server reachable, so it does not apply), point its backup policies at the replacement, and remove the lost server.
 
+### A machine must be rebuilt from bare metal
+
+With a [machine image](BACKUP-POLICIES.md#machine-sources) of the server (a machine source with `-machine-backups`):
+
+1. **Backups → Recovery → Recovery media**: create a recovery command.
+2. Boot the machine, its replacement or a new virtual machine from a live Linux (Debian Live, an Ubuntu live session, SystemRescue; USB, ISO or netboot with the iPXE script) and run the command as root. It enrols as a server tagged `recovery`.
+3. **Restore…** on the machine in Recovery: choose the point (or a time), the recovery server, and which of its disks each of the machine's disks goes onto. Review the disks it erases and the steps, type the host name, and follow the restore.
+4. Remove the recovery media and start the machine from its disk. Restored at the same Core address with its identity, it reconnects as the same server; choose *Enrol as a new server* when the original still runs.
+
+### A container must come back elsewhere
+
+With a [container source](BACKUP-POLICIES.md#container-sources), **Restore…** in Recovery recreates the container with its configuration, data and image on any server with the agent: alongside under a new name, or in place of the original (kept, renamed).
+
 ### A repository is lost or damaged
 
 - Policies with several repositories keep working from the others; restore from another one.
@@ -83,7 +96,8 @@ Rehearse at least every quarter, and after upgrades:
 1. **Core rebuild**: restore the latest database snapshot and `master.key` into a scratch PostgreSQL database and data directory, start a Core on another address with `wmi admin database restore`, sign in, and check servers, policies and the catalog are there (agents stay with production; only the address check is skipped).
 2. **Repository without Core**: with only your recovery copy of a repository's password and credentials, list snapshots and restore a directory with restic.
 3. **Lost server**: restore a server's latest snapshot onto another server into an empty directory and compare it with the original.
-4. **Restore tests**: keep scheduled [restore tests](BACKUP-POLICIES.md#restore-tests) on, so verified copies exist before you need them.
+4. **Bare metal**: restore a machine image onto a scratch virtual machine booted from recovery media, start it, and check its services; run container restore tests from Recovery.
+5. **Restore tests**: keep scheduled [restore tests](BACKUP-POLICIES.md#restore-tests) on, so verified copies exist before you need them.
 
 Record each drill's date, what was restored, how long it took, and what was missing, and fix the gaps.
 
