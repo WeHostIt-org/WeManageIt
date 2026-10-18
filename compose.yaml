@@ -14,7 +14,9 @@ services:
     ports:
       - "9387:8080"
     environment:
-      DATABASE_HOST: db:5432
+      # PostgreSQL's Unix socket, shared through the db-socket volume: the
+      # database is never on a network, so there is nothing to encrypt.
+      DATABASE_HOST: /var/run/postgresql
       DATABASE_PASSWORD_FILE: /run/secrets/db_password
       # Set to true behind an HTTPS reverse proxy. Defaults to true when
       # Core serves HTTPS itself.
@@ -35,6 +37,7 @@ services:
     volumes:
       - app-data:/data
       - /var/run/docker.sock:/var/run/docker.sock
+      - db-socket:/var/run/postgresql
     depends_on:
       db:
         condition: service_healthy
@@ -42,6 +45,8 @@ services:
       - no-new-privileges:true
   db:
     image: postgres:18-alpine
+    # Only the Unix socket: no TCP listener.
+    command: ["postgres", "-c", "listen_addresses="]
     restart: unless-stopped
     environment:
       POSTGRES_USER: wmi
@@ -51,6 +56,7 @@ services:
       - db_password
     volumes:
       - postgres-data:/var/lib/postgresql
+      - db-socket:/var/run/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U wmi -d wemanageit"]
       interval: 5s
@@ -59,6 +65,7 @@ services:
 volumes:
   app-data:
   postgres-data:
+  db-socket:
 secrets:
   db_password:
     file: ./.secrets/db_password
