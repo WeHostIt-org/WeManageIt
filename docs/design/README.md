@@ -12,6 +12,10 @@ Start with the [Graphite evolution package](graphite-evolution/README.md) for th
 
 The [Websites editor concept](websites/README.md) and its [interactive prototype](websites/index.html) (serve it from the repository root so fonts load) cover the Websites area.
 
+## Status: uptime monitoring and status pages
+
+[status-monitoring.md](status-monitoring.md) designs the built-in replacement for Uptime Kuma: the Status workspace, checks from Core and agents with consensus, public status pages with sanitized templates and CSS, custom domains with automatic certificates, the Docker socket proxy and the Uptime Kuma import, with a feature-by-feature checklist and the phase plan.
+
 ## Maintenance
 
 Keep editable HTML beside its PNG exports and update them together. Use relative links so the library works after cloning; do not reference temporary files or developer-machine paths. Keep previews separate from production routes and from the actual application screenshots in ../screenshots. Sample data must stay fictional and actions must remain simulated.
