@@ -291,6 +291,9 @@ func (m *Module) listGroups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []Group{}
+	// seen drops a group a later page repeats, as Azure's pages can when
+	// groups change while they are listed.
+	seen := map[string]bool{}
 	path := "/providers/Microsoft.ContainerInstance/containerGroups"
 	// Follow nextLink pages, at most 20.
 	for page := 0; page < 20 && path != ""; page++ {
@@ -303,7 +306,11 @@ func (m *Module) listGroups(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, a := range res.Value {
-			out = append(out, fromARM(a))
+			g := fromARM(a)
+			if key := strings.ToLower(g.ID); !seen[key] {
+				seen[key] = true
+				out = append(out, g)
+			}
 		}
 		path = ""
 		if res.NextLink != "" {

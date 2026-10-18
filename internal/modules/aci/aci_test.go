@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -30,6 +31,9 @@ type fakeAzure struct {
 	actions []string
 	bodies  map[string]map[string]any
 	tokens  int
+	// repeat makes the second page of a listing repeat the first page's
+	// group, as Azure's pages can while groups change.
+	repeat bool
 }
 
 func (f *fakeAzure) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -70,11 +74,23 @@ func (f *fakeAzure) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if path == "/providers/Microsoft.ContainerInstance/containerGroups" {
-		list := []any{}
-		for _, g := range f.groups {
-			list = append(list, g)
+		// In key order: each request lists afresh, and map order would let
+		// the second page repeat the first.
+		keys := make([]string, 0, len(f.groups))
+		for k := range f.groups {
+			keys = append(keys, k)
 		}
-		// Two pages: the second through nextLink.
+		sort.Strings(keys)
+		list := []any{}
+		for _, k := range keys {
+			list = append(list, f.groups[k])
+		}
+		// Two pages: the second through nextLink. With repeat, the second
+		// page lists every group again.
+		if r.URL.Query().Get("page") == "2" && f.repeat {
+			json.NewEncoder(w).Encode(map[string]any{"value": list})
+			return
+		}
 		if r.URL.Query().Get("page") == "" && len(list) > 1 {
 			json.NewEncoder(w).Encode(map[string]any{"value": list[:1], "nextLink": "https://management.azure.com" + prefix + path + "?api-version=" + APIVersion + "&page=2"})
 			return
@@ -272,6 +288,18 @@ func TestContainerInstances(t *testing.T) {
 	if len(groups) != 2 || groups[0].ResourceGroup != "apps" || groups[1].Name != "batch" || groups[1].State != "Running" || groups[1].Containers[0].RestartCount != 2 || groups[1].Managed {
 		t.Fatalf("groups %+v", groups)
 	}
+	// A group a later page repeats is listed once.
+	azure.mu.Lock()
+	azure.repeat = true
+	azure.mu.Unlock()
+	groups = nil
+	json.Unmarshal(call("viewer", "GET", base+"/groups", nil, 200), &groups)
+	if len(groups) != 2 || groups[0].Name != "web" || groups[1].Name != "batch" {
+		t.Fatalf("groups with a repeated page %+v", groups)
+	}
+	azure.mu.Lock()
+	azure.repeat = false
+	azure.mu.Unlock()
 	var one Group
 	json.Unmarshal(call("viewer", "GET", base+"/groups/ops/batch", nil, 200), &one)
 	if len(one.Events) != 1 || one.Events[0].Name != "Started" {
