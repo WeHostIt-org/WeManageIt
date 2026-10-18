@@ -246,6 +246,9 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 	case "email":
 		return m.email(ctx, d, title, body)
 	}
+	if k := kindOf(a.Kind); k != nil {
+		return k.Send(ctx, m, d.Fields, n)
+	}
 	return fmt.Errorf("unsupported destination %q", a.Kind)
 }
 
