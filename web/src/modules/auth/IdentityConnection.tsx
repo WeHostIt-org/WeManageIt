@@ -15,11 +15,33 @@ import { ErrorBox, Field } from "../../components/ui";
 import { Ago, Breadcrumbs, Panel, Status } from "../../components/workspace";
 import { isDirectory, kindNames, type IdentityProvider } from "./identityTypes";
 
+export type SignupMode = "none" | "direct" | "sso" | "both";
 export type SignInSettings = {
   publicURL: string;
+  signupMode: SignupMode;
+  /** Direct sign-up; kept for older clients. */
   registration: boolean;
   approval: boolean;
 };
+
+const signupModes: [SignupMode, string, string][] = [
+  [
+    "sso",
+    "Through identity providers only",
+    "Each provider decides whether it allows self-signup.",
+  ],
+  [
+    "direct",
+    "Direct sign-up only",
+    "The sign-in page offers a form to create an account with a password.",
+  ],
+  ["both", "Both", "The form, and providers that allow self-signup."],
+  [
+    "none",
+    "Invitations only",
+    "Nobody can create an account without an invitation.",
+  ],
+];
 
 type Directory = {
   bindDN: string;
@@ -163,9 +185,11 @@ function draftFrom(key: string): Draft {
 /** Where the provider sends people back, and passkeys' origin. */
 export function SignInSettingsPanel({
   settings,
+  providers,
   onSaved,
 }: {
   settings: SignInSettings | null;
+  providers: IdentityProvider[];
   onSaved: () => Promise<void>;
 }) {
   const [form, setForm] = useState<SignInSettings | null>(settings),
@@ -217,18 +241,26 @@ export function SignInSettingsPanel({
             onChange={(e) => setForm({ ...form, publicURL: e.target.value })}
           />
         </Field>
-        <fieldset className="identity-checks">
-          <legend>New accounts</legend>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={form.registration}
-              onChange={(e) =>
-                setForm({ ...form, registration: e.target.checked })
-              }
-            />
-            Allow self-registration (local and SSO)
-          </label>
+        <fieldset className="identity-checks identity-wide">
+          <legend>Who can create an account without an invitation</legend>
+          {signupModes.map(([mode, label, hint]) => (
+            <label key={mode} className="check identity-choice">
+              <input
+                type="radio"
+                name="signupMode"
+                value={mode}
+                checked={form.signupMode === mode}
+                onChange={() => setForm({ ...form, signupMode: mode })}
+              />
+              <span>
+                {label}
+                <small className="muted">{hint}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="identity-checks identity-wide">
+          <legend>Approval</legend>
           <label className="check">
             <input
               type="checkbox"
@@ -238,10 +270,28 @@ export function SignInSettingsPanel({
             Require administrator approval for new accounts
           </label>
         </fieldset>
+        {providers.some((p) => p.signup && !isDirectory(p.kind)) && (
+          <div className="identity-wide">
+            <h3 className="identity-subhead">With the saved settings</h3>
+            <ul className="plain-list">
+              <li>
+                {settings?.registration
+                  ? "The sign-in page offers direct sign-up."
+                  : "The sign-in page offers no direct sign-up."}
+              </li>
+              {providers
+                .filter((p) => p.signup && !isDirectory(p.kind))
+                .map((p) => (
+                  <li key={p.id}>
+                    <strong>{p.name}:</strong> {p.signup!.reason}.
+                  </li>
+                ))}
+            </ul>
+          </div>
+        )}
         <p className="muted identity-wide">
-          New accounts start as viewers. Each provider can override this under
-          its sign-in policy, and directories provision through their own
-          setting.
+          New accounts start as viewers. Invitations work in every mode.
+          Directories provision through their own setting.
         </p>
         <div className="form-actions identity-wide">
           <button disabled={busy}>Save sign-in settings</button>

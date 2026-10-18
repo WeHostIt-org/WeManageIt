@@ -256,6 +256,15 @@ class Operations:
         """
         return self.call("POST", "/api/authentication/mappings/simulate", None, body)
 
+    def suggest_values_for_access_rules(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Suggest values for access rules.
+
+        The list-valued claims (and the groups claim) the provider's 200 most recent sign-ins and its last test reported, with each value and how many people reported it, flagged when they look like IDs rather than names; the 20 most recent sign-ins, to try rules against; and how many group lists were incomplete or not yet read.
+
+        ``GET /api/authentication/providers/{id}/access-hints`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/authentication/providers/{id}/access-hints", {"id": id}), query, None)
+
     def preview_renaming_generated_account_names(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Preview renaming generated account names.
 

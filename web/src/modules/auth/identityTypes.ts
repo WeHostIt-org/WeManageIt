@@ -106,6 +106,8 @@ export type IdentityProvider = {
   warnings: string[] | null;
   staged: boolean;
   rollback: boolean;
+  /** Whether people can sign up through this provider, and why. */
+  signup?: { open: boolean; reason: string };
 };
 
 export type Condition = { claim: string; op: string; values: string[] };
@@ -156,6 +158,14 @@ export function provisioningWords(p: IdentityProvider) {
     return p.directory.provision
       ? "Directory provisioning"
       : "Linked accounts only";
+  if (p.policy.guests) return "Guests";
+  // The effective result, after the instance's sign-up mode.
+  if (p.signup)
+    return p.signup.open
+      ? "Self-signup"
+      : p.policy.provisioning === "off"
+        ? "Existing accounts only"
+        : "Invitation only";
   switch (p.policy.provisioning) {
     case "off":
       return "Existing accounts only";
@@ -164,7 +174,7 @@ export function provisioningWords(p: IdentityProvider) {
     case "jit":
       return "On first sign-in";
   }
-  return "Follows registration setting";
+  return "Follows direct sign-up";
 }
 
 // providerState summarizes health in one status.

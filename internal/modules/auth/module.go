@@ -34,9 +34,15 @@ CREATE TABLE IF NOT EXISTS auth_api_keys(id uuid PRIMARY KEY,user_id uuid NOT NU
 `
 
 type AuthSettings struct {
-	PublicURL    string `json:"publicURL"`
-	Registration bool   `json:"registration"`
-	Approval     bool   `json:"approval"`
+	PublicURL string `json:"publicURL"`
+	// SignupMode is who may create an account without an invitation: none,
+	// direct (the sign-in page's form), sso (through providers that allow
+	// it) or both.
+	SignupMode string `json:"signupMode"`
+	// Registration is direct sign-up, kept for older clients: saving it
+	// without a signupMode turns direct sign-up on or off.
+	Registration bool `json:"registration"`
+	Approval     bool `json:"approval"`
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToken string, secure bool) (*Module, error) {
@@ -48,7 +54,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema+samlSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema+samlSchema+signupSchema); err != nil {
 		return nil, err
 	}
 	if err = seedRoles(ctx, tx); err != nil {
@@ -67,7 +73,8 @@ func randomToken() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 func (m *Module) settings(ctx context.Context) (s AuthSettings, err error) {
-	err = m.DB.QueryRow(ctx, `SELECT public_url,registration,approval FROM auth_settings`).Scan(&s.PublicURL, &s.Registration, &s.Approval)
+	err = m.DB.QueryRow(ctx, `SELECT public_url,signup_mode,approval FROM auth_settings`).Scan(&s.PublicURL, &s.SignupMode, &s.Approval)
+	s.Registration = directSignup(s.SignupMode)
 	return
 }
 func (m *Module) recent(w http.ResponseWriter, r *http.Request) bool {
@@ -266,6 +273,7 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	private.HandleFunc("DELETE /api/authentication/mappings/{id}", m.removeMapping)
 	private.HandleFunc("POST /api/authentication/mappings/simulate", m.simulateMappings)
 	private.HandleFunc("POST /api/authentication/providers/{id}/reconcile", m.reconcileMappings)
+	private.HandleFunc("GET /api/authentication/providers/{id}/access-hints", m.accessHints)
 	private.HandleFunc("GET /api/authentication/providers/{id}/renames", m.renamePreview)
 	private.HandleFunc("POST /api/authentication/providers/{id}/renames", m.applyRenames)
 	public.HandleFunc("POST /api/auth/route", m.routeProvider)
@@ -407,10 +415,18 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var old string
 	var previous AuthSettings
-	if err = tx.QueryRow(r.Context(), `SELECT public_url,registration,approval FROM auth_settings FOR UPDATE`).Scan(&old, &previous.Registration, &previous.Approval); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT public_url,signup_mode,approval FROM auth_settings FOR UPDATE`).Scan(&old, &previous.SignupMode, &previous.Approval); err != nil {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}
+	previous.Registration = directSignup(previous.SignupMode)
+	if s.SignupMode == "" {
+		s.SignupMode = legacyMode(previous.SignupMode, s.Registration)
+	} else if err = validSignupMode(s.SignupMode); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	s.Registration = directSignup(s.SignupMode)
 	if s.PublicURL != old {
 		var count int
 		if err = tx.QueryRow(r.Context(), `SELECT count(*) FROM auth_passkeys`).Scan(&count); err != nil || count > 0 {
@@ -422,7 +438,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err = tx.Exec(r.Context(), `UPDATE auth_settings SET public_url=$1,registration=$2,approval=$3`, s.PublicURL, s.Registration, s.Approval); err != nil {
+	if _, err = tx.Exec(r.Context(), `UPDATE auth_settings SET public_url=$1,registration=$2,approval=$3,signup_mode=$4`, s.PublicURL, s.Registration, s.Approval, s.SignupMode); err != nil {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}

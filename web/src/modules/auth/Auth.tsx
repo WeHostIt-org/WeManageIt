@@ -25,6 +25,8 @@ type SignInProvider = {
   default?: boolean;
   // guests providers sign people in to apps only; app pages offer them.
   guests?: boolean;
+  // signup is set when people without an account can sign up through it.
+  signup?: boolean;
 };
 type Offer = {
   role: string;
@@ -687,6 +689,35 @@ export default function Auth({
                 Forgot your password?
               </button>
             )}
+            {!setup &&
+              !invite &&
+              (() => {
+                // Only sign-up paths the instance actually allows.
+                const through = providers.filter(
+                  (p) => p.signup && p.kind !== "ldap" && p.kind !== "ad",
+                );
+                if (through.length === 0) return null;
+                const names = through.map((p) => p.name).join(" or ");
+                return register ? (
+                  <div className="auth-providers">
+                    {through.map((p) => (
+                      <button
+                        className="full"
+                        key={p.id}
+                        disabled={busy}
+                        onClick={() => provider(p.id)}
+                      >
+                        <ProviderIcon p={p} />
+                        Sign up with {p.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="auth-signup-note">
+                    New here? Continue with {names} to create your account.
+                  </p>
+                );
+              })()}
             {!setup && registration && (
               <button
                 className="text-button"

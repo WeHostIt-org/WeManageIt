@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FlaskConical, PlugZap, Plus, RotateCcw } from "lucide-react";
 import { ConnectionForm, SyncDirectory } from "./IdentityConnection";
+import { AccessGuide } from "./IdentityAccessGuide";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import {
@@ -217,6 +218,7 @@ export function ProviderDetail({
             badge: p.warnings?.length ? p.warnings.length : undefined,
           },
           { id: "connection", label: "Connection" },
+          { id: "access", label: "Who can use WeManageIt" },
           { id: "policy", label: "Sign-in policy" },
           {
             id: "credentials",
@@ -237,6 +239,9 @@ export function ProviderDetail({
               onSaved={onChanged}
             />
           </div>
+        )}
+        {tab === "access" && (
+          <AccessGuide p={p} workspaces={workspaces} onChanged={onChanged} />
         )}
         {tab === "policy" && (
           <div className="identity-detail">
@@ -642,6 +647,10 @@ function PolicyForm({
     }
   }
   const sso = reportsClaims(p.kind);
+  // "" is the setting from before sign-up modes: it follows direct sign-up.
+  const signupOn =
+    policy.provisioning === "jit" ||
+    (policy.provisioning === "" && !!p.signup?.open);
   return (
     <form className="identity-detail" onSubmit={save}>
       <ErrorBox error={error} />
@@ -696,22 +705,35 @@ function PolicyForm({
       <Panel title="Who it admits">
         <div className="identity-form-grid">
           {!isDirectory(p.kind) ? (
-            <Field label="New accounts">
-              <select
-                value={policy.provisioning}
-                onChange={(e) =>
-                  set({
-                    provisioning: e.target
-                      .value as ProviderPolicy["provisioning"],
-                  })
-                }
-              >
-                <option value="">Follow the registration setting</option>
-                <option value="off">Never: existing accounts only</option>
-                <option value="invite">Only with an invitation</option>
-                <option value="jit">On first sign-in</option>
-              </select>
-            </Field>
+            <fieldset className="identity-checks">
+              <legend>New accounts</legend>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={signupOn}
+                  onChange={(e) =>
+                    set({ provisioning: e.target.checked ? "jit" : "invite" })
+                  }
+                />
+                Allow self-signup through {p.name}
+              </label>
+              {!signupOn && (
+                <Field label="Without self-signup">
+                  <select
+                    value={policy.provisioning === "off" ? "off" : "invite"}
+                    onChange={(e) =>
+                      set({
+                        provisioning: e.target
+                          .value as ProviderPolicy["provisioning"],
+                      })
+                    }
+                  >
+                    <option value="invite">Only with an invitation</option>
+                    <option value="off">Never: existing accounts only</option>
+                  </select>
+                </Field>
+              )}
+            </fieldset>
           ) : (
             <p className="muted">
               Directory accounts are provisioned by the directory&apos;s own
@@ -755,9 +777,18 @@ function PolicyForm({
             </>
           )}
         </div>
+        {p.signup && !isDirectory(p.kind) && (
+          <p className="identity-note">
+            <Status tone={p.signup.open ? "good" : "neutral"}>
+              Now: {p.signup.reason}
+            </Status>
+          </p>
+        )}
         <p className="muted identity-note">
-          New accounts start as viewers (or with an invitation&apos;s access);
-          role mappings may then grant more.
+          The instance&apos;s sign-up mode under Sign-in settings decides
+          whether any provider may add accounts. New accounts start as viewers
+          (or with an invitation&apos;s access); access rules may then grant
+          more.
         </p>
       </Panel>
       {sso && (

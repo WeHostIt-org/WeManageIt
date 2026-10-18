@@ -80,7 +80,7 @@ func (m *Module) status(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Authentication configuration unavailable")
 		return
 	}
-	providers, err := m.publicProviders(r.Context())
+	providers, err := m.publicProviders(r.Context(), settings.SignupMode)
 	if err != nil {
 		platform.Error(w, 500, "Authentication providers unavailable")
 		return
