@@ -36,6 +36,15 @@ type backupUnit struct {
 	target string
 	volume string
 	paths  []string
+	// Container and machine captures: capture ties a capture's snapshots
+	// together, part says which this is (data or image; files, layout or
+	// disk).
+	capture, part string
+	container     *containerInspect
+	mounts        []agentprotocol.ManifestMount
+	imageInfo     *imageInfo
+	machine       *machineCapture
+	device        string
 }
 
 type dockerVolume struct {
@@ -97,6 +106,27 @@ func (c *Client) backup(ctx context.Context, task agentprotocol.Task, out io.Wri
 		return c.restoreTest(ctx, spec, out)
 	case "copy":
 		return c.copySnapshots(ctx, spec, out)
+	case "container-restore":
+		return c.containerRestore(ctx, spec, out)
+	case "machine-restore":
+		return c.machineRestore(ctx, spec, out)
+	case "machine-test":
+		return c.machineTest(ctx, spec, out)
+	case "machine-disks":
+		if !c.config.Recovery && !c.config.MachineBackups {
+			return errors.New("This server's agent runs neither in a recovery environment nor with -machine-backups")
+		}
+		disks, err := c.recoveryDisks(ctx)
+		if err != nil {
+			return err
+		}
+		body, err := json.Marshal(disks)
+		if err != nil {
+			return err
+		}
+		header.Set("Content-Type", "application/json")
+		_, err = out.Write(body)
+		return err
 	}
 	if len(spec.Sources) == 0 {
 		return errors.New("Invalid backup")
@@ -218,6 +248,12 @@ func (c *Client) resolveBackup(ctx context.Context, spec agentprotocol.Backup) (
 			if item.Protected {
 				units = append(units, backupUnit{source: s, target: s.Filename})
 			}
+		case "container":
+			u, it := c.resolveContainer(ctx, s)
+			units, items = append(units, u...), append(items, it...)
+		case "machine":
+			u, it := c.resolveMachine(ctx, s)
+			units, items = append(units, u...), append(items, it...)
 		default:
 			items = append(items, agentprotocol.BackupItem{Source: s.Name, Kind: s.Kind, Reason: "This agent does not support this kind of source; upgrade it"})
 		}
@@ -315,6 +351,8 @@ func (c *Client) runBackup(ctx context.Context, spec agentprotocol.Backup, units
 			fmt.Fprintf(out, "  protected  %s %s\n", item.Kind, item.Target)
 		case item.Reason == leftOut:
 			fmt.Fprintf(out, "  left out   %s %s\n", item.Kind, item.Target)
+		case excused(item.Reason):
+			fmt.Fprintf(out, "  left out   %s %s: %s\n", item.Kind, item.Target, item.Reason)
 		default:
 			skipped++
 			fmt.Fprintf(out, "  skipped    %s %s: %s\n", item.Kind, item.Target, item.Reason)
@@ -453,6 +491,22 @@ func (c *Client) backupAll(ctx context.Context, restic string, spec agentprotoco
 		if ctx.Err() != nil || len(ready) == 0 {
 			break
 		}
+		var special []agentprotocol.BackupSnapshot
+		switch {
+		case u.container != nil && u.part == "data":
+			special = c.backupContainer(ctx, restic, spec, &u, ready, out)
+		case u.container != nil:
+			special = c.backupImage(ctx, restic, spec, u, ready, out)
+		case u.machine != nil:
+			special = c.backupMachine(ctx, restic, spec, u, ready, out)
+		}
+		if special != nil {
+			for i, s := range special {
+				d := &result.Destinations[ready[i].index]
+				d.Snapshots = append(d.Snapshots, s)
+			}
+			continue
+		}
 		if u.source.Kind == "command" {
 			for i, s := range c.backupCommand(ctx, restic, spec, u, ready, out) {
 				d := &result.Destinations[ready[i].index]
@@ -512,6 +566,15 @@ func snapshotArgs(spec agentprotocol.Backup, u backupUnit) []string {
 	if u.volume != "" {
 		args = append(args, "--tag", "wmi:volume:"+u.volume)
 	}
+	if u.container != nil {
+		args = append(args, "--tag", agentprotocol.TagContainer+u.container.Name)
+	}
+	if u.machine != nil {
+		args = append(args, "--tag", agentprotocol.TagMachine+spec.Host)
+	}
+	if u.capture != "" {
+		args = append(args, "--tag", agentprotocol.TagCapture+u.capture, "--tag", agentprotocol.TagPart+u.part)
+	}
 	return args
 }
 
@@ -525,13 +588,45 @@ func (c *Client) backupCommand(ctx context.Context, restic string, spec agentpro
 		names = append(names, r.dest.Name)
 	}
 	fmt.Fprintf(out, "Saving the output of %s as %s to %s.\n", u.source.Name, u.source.Filename, strings.Join(names, ", "))
+	args := append(snapshotArgs(spec, u), "--stdin", "--stdin-filename", u.source.Filename)
+	return c.streamSnapshots(ctx, restic, ready, args, u, out, func(ctx context.Context, w io.Writer) string {
+		commandCtx := ctx
+		if u.source.Timeout > 0 {
+			var cancel context.CancelFunc
+			commandCtx, cancel = context.WithTimeout(ctx, time.Duration(u.source.Timeout)*time.Second)
+			defer cancel()
+		}
+		cmd := exec.CommandContext(commandCtx, u.source.Command, u.source.Args...)
+		platform.IsolateCommand(cmd)
+		cmd.Env = c.commandEnv(spec, "source", "")
+		cmd.Stdout = w
+		cmd.Stderr = out
+		cmd.WaitDelay = 5 * time.Second
+		err := cmd.Run()
+		var exit *exec.ExitError
+		switch {
+		case commandCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil:
+			return fmt.Sprintf("The command did not finish within %ds; nothing was saved", u.source.Timeout)
+		case errors.As(err, &exit):
+			return fmt.Sprintf("The command exited with status %d; nothing was saved", exit.ExitCode())
+		case err != nil:
+			return "The command failed: " + err.Error()
+		}
+		return ""
+	})
+}
+
+// streamSnapshots streams what produce writes into every ready destination
+// at once (restic backup --stdin with args), so each copy holds the same
+// data. When produce fails (returns why), restic is stopped before its
+// input ends, so no destination keeps a partial copy.
+func (c *Client) streamSnapshots(ctx context.Context, restic string, ready []readyDestination, args []string, u backupUnit, out io.Writer, produce func(ctx context.Context, w io.Writer) string) []agentprotocol.BackupSnapshot {
 	snapshots := make([]agentprotocol.BackupSnapshot, len(ready))
 	inputs := make([]io.Writer, len(ready))
 	cancels := make([]context.CancelFunc, len(ready))
 	closers := make([]*io.PipeWriter, len(ready))
 	var wg sync.WaitGroup
 	for i, r := range ready {
-		args := append(snapshotArgs(spec, u), "--stdin", "--stdin-filename", u.source.Filename)
 		resticCtx, cancel := context.WithCancel(ctx)
 		cancels[i] = cancel
 		pr, pw := io.Pipe()
@@ -539,36 +634,14 @@ func (c *Client) backupCommand(ctx context.Context, restic string, spec agentpro
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			// A restic that stops reading must not block the command.
+			// A restic that stops reading must not block the producer.
 			defer pr.CloseWithError(errors.New("restic stopped reading"))
 			s := runRestic(resticCtx, restic, r.env, args, pr, out)
 			s.Source, s.Target = u.source.Name, u.target
 			snapshots[i] = s
 		}()
 	}
-	commandCtx := ctx
-	if u.source.Timeout > 0 {
-		var cancel context.CancelFunc
-		commandCtx, cancel = context.WithTimeout(ctx, time.Duration(u.source.Timeout)*time.Second)
-		defer cancel()
-	}
-	cmd := exec.CommandContext(commandCtx, u.source.Command, u.source.Args...)
-	platform.IsolateCommand(cmd)
-	cmd.Env = c.commandEnv(spec, "source", "")
-	cmd.Stdout = &fanout{writers: inputs, failed: make([]bool, len(inputs))}
-	cmd.Stderr = out
-	cmd.WaitDelay = 5 * time.Second
-	err := cmd.Run()
-	failure := ""
-	var exit *exec.ExitError
-	switch {
-	case commandCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil:
-		failure = fmt.Sprintf("The command did not finish within %ds; nothing was saved", u.source.Timeout)
-	case errors.As(err, &exit):
-		failure = fmt.Sprintf("The command exited with status %d; nothing was saved", exit.ExitCode())
-	case err != nil:
-		failure = "The command failed: " + err.Error()
-	}
+	failure := produce(ctx, &fanout{writers: inputs, failed: make([]bool, len(inputs))})
 	if failure != "" {
 		fmt.Fprintf(out, "  %s\n", failure)
 		for _, cancel := range cancels {
