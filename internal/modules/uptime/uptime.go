@@ -172,7 +172,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			}
 		}
 	}
-	m := &Module{DB: db, Vault: vault}
+	m := &Module{DB: db, Vault: vault, SanitizeCSS: SanitizeCSS}
 	m.sched = newScheduler(m)
 	return m, tx.Commit(ctx)
 }
@@ -230,10 +230,12 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/uptime/settings", m.saveSettings)
 }
 
-// RegisterPublic adds the routes services call without signing in: push.
+// RegisterPublic adds the routes services and visitors call without
+// signing in: push, status pages, their JSON and feeds, and badges.
 func (m *Module) RegisterPublic(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/push/{token}", m.push)
 	mux.HandleFunc("POST /api/push/{token}", m.push)
+	m.RegisterStatus(mux)
 }
 
 // Run schedules checks until ctx ends. Only one Core runs the scheduler at

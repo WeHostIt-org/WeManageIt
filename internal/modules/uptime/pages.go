@@ -59,10 +59,12 @@ type Page struct {
 	Published   bool        `json:"published"`
 	Options     PageOptions `json:"options"`
 	CSS         string      `json:"css"`
-	Groups      []PageGroup `json:"groups"`
-	Assets      []Asset     `json:"assets"`
-	Version     int         `json:"version"`
-	UpdatedAt   time.Time   `json:"updatedAt"`
+	// MonitorCount counts the monitors shown, in lists.
+	MonitorCount int         `json:"monitorCount"`
+	Groups       []PageGroup `json:"groups"`
+	Assets       []Asset     `json:"assets"`
+	Version      int         `json:"version"`
+	UpdatedAt    time.Time   `json:"updatedAt"`
 }
 
 // PageOptions are a status page's display settings, as in Uptime Kuma.
@@ -312,15 +314,31 @@ func (m *Module) pages(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load status pages")
 		return
 	}
-	defer rows.Close()
 	out := []Page{}
 	for rows.Next() {
 		p, err := scanPage(rows)
 		if err != nil {
+			rows.Close()
 			platform.Error(w, 500, "Could not load status pages")
 			return
 		}
 		out = append(out, p)
+	}
+	rows.Close()
+	counts, err := m.DB.Query(r.Context(), `SELECT g.page_id::text,count(DISTINCT pm.monitor_id) FROM uptime_page_groups g JOIN uptime_page_monitors pm ON pm.group_id=g.id GROUP BY g.page_id`)
+	if err == nil {
+		byPage := map[string]int{}
+		for counts.Next() {
+			var id string
+			var n int
+			if counts.Scan(&id, &n) == nil {
+				byPage[id] = n
+			}
+		}
+		counts.Close()
+		for i := range out {
+			out[i].MonitorCount = byPage[out[i].ID]
+		}
 	}
 	platform.JSON(w, 200, out)
 }
@@ -557,6 +575,7 @@ func (m *Module) removeAsset(w http.ResponseWriter, r *http.Request) {
 
 // pageChanged drops cached renderings of a page.
 func (m *Module) pageChanged(id string) {
+	m.dropRendered(id)
 	if m.OnPageChanged != nil {
 		m.OnPageChanged(id)
 	}

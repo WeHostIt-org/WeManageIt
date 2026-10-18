@@ -6048,6 +6048,153 @@
     "Status": 200
   },
   {
+    "Name": "listStatusPages",
+    "Method": "GET",
+    "Path": "/api/uptime/pages",
+    "Title": "List status pages",
+    "Note": "Every page without its groups and files; in resource mode, the pages the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StatusPage[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createStatusPage",
+    "Method": "POST",
+    "Path": "/api/uptime/pages",
+    "Title": "Create a status page",
+    "Note": "title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/\u003cslug\u003e: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, analytics {provider google, umami, plausible or matomo, id, url}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).",
+    "Access": "admin",
+    "Input": "StatusPageInput",
+    "Output": "StatusPage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readStatusPage",
+    "Method": "GET",
+    "Path": "/api/uptime/pages/{id}",
+    "Title": "Read a status page",
+    "Note": "With its groups and files.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StatusPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateStatusPage",
+    "Method": "PUT",
+    "Path": "/api/uptime/pages/{id}",
+    "Title": "Update a status page",
+    "Note": "Replaces the page, groups included. Current version required; 409 when it changed. Needs write on the page.",
+    "Access": "admin",
+    "Input": "StatusPageInput",
+    "Output": "StatusPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteStatusPage",
+    "Method": "DELETE",
+    "Path": "/api/uptime/pages/{id}",
+    "Title": "Delete a status page",
+    "Note": "With its files. Needs write on the page.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadStatusPageFile",
+    "Method": "POST",
+    "Path": "/api/uptime/pages/{id}/assets",
+    "Title": "Upload a status page file",
+    "Note": "name and data (base64, up to 1 MiB): PNG, JPEG, GIF, WebP, ICO, SVG without scripts or external links, WOFF or WOFF2, recognised by their bytes; up to 50 per page. CSS refers to them as assets/\u003cid\u003e.",
+    "Access": "admin",
+    "Input": "StatusPageAssetInput",
+    "Output": "StatusPageAsset",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteStatusPageFile",
+    "Method": "DELETE",
+    "Path": "/api/uptime/pages/{id}/assets/{asset}",
+    "Title": "Delete a status page file",
+    "Note": "A logo that was this file is cleared.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "asset"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIncidents",
+    "Method": "GET",
+    "Path": "/api/uptime/incidents",
+    "Title": "List incidents",
+    "Note": "Open incidents first, then those resolved within days (default 90), with their updates newest first; page limits them to one status page.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeIncident[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "openIncident",
+    "Method": "POST",
+    "Path": "/api/uptime/incidents",
+    "Title": "Open an incident",
+    "Note": "title, style (info, warning, danger, primary, light, dark), state (investigating, identified, monitoring, resolved), pinned (default true), pageIds, monitorIds and body, the first update in Markdown.",
+    "Access": "operator",
+    "Input": "UptimeIncidentInput",
+    "Output": "UptimeIncident",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateIncident",
+    "Method": "PUT",
+    "Path": "/api/uptime/incidents/{id}",
+    "Title": "Update an incident",
+    "Note": "Replaces its title, style, state, pinning, pages and monitors; body adds an update (a state change without one records \"Marked \u003cstate\u003e.\"). resolved closes it. Current version required.",
+    "Access": "operator",
+    "Input": "UptimeIncidentInput",
+    "Output": "UptimeIncident",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteIncident",
+    "Method": "DELETE",
+    "Path": "/api/uptime/incidents/{id}",
+    "Title": "Delete an incident",
+    "Note": "With its updates.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readStatusSettings",
     "Method": "GET",
     "Path": "/api/uptime/settings",

@@ -8,6 +8,8 @@ import {
   PanelsTopLeft,
   Activity,
   HeartPulse,
+  Megaphone,
+  MonitorSmartphone,
   ScanSearch,
   LockKeyhole,
   Globe,
@@ -148,6 +150,8 @@ import Sites, { type Site } from "./modules/websites/Sites";
 import Boards from "./modules/webviews/Boards";
 import StatusOverview from "./modules/status/Overview";
 import Monitors from "./modules/status/Monitors";
+import StatusPages from "./modules/status/StatusPages";
+import Incidents from "./modules/status/Incidents";
 import UptimeMaintenance from "./modules/status/Maintenance";
 import StatusSettings from "./modules/status/StatusSettings";
 import WebApps from "./modules/webviews/WebApps";
@@ -965,6 +969,8 @@ export default function App() {
     // Status: uptime monitors, for everyone to read.
     ["Status overview", Activity],
     ["Monitors", HeartPulse],
+    ["Status pages", MonitorSmartphone],
+    ["Incidents", Megaphone],
     ["Maintenance", CalendarClock],
     ["Status settings", SlidersHorizontal],
     // Members of a workspace, or people invited to one, read it here.
@@ -1512,6 +1518,8 @@ export default function App() {
             {page === "Monitors" && (
               <Monitors role={user.role} environments={environments} />
             )}
+            {page === "Status pages" && <StatusPages role={user.role} />}
+            {page === "Incidents" && <Incidents role={user.role} />}
             {page === "Maintenance" && <UptimeMaintenance role={user.role} />}
             {page === "Status settings" && <StatusSettings role={user.role} />}
             {page === "Web apps" && (

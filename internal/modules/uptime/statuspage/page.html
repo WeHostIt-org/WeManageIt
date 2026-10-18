@@ -1,0 +1,164 @@
+{{/*
+  The status page. "document" wraps "layout", which places the parts; each
+  part below is one future template slot (<wmi-overall>, <wmi-groups>, …),
+  so a page's own template can replace "layout" and place the same parts.
+*/}}
+{{define "document"}}<!doctype html>
+<html lang="en" class="wmi-status" data-theme="{{.Theme}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">
+{{end}}{{if .NoIndex}}<meta name="robots" content="noindex">
+{{end}}<title>{{.Title}}</title>
+<link rel="alternate" type="application/rss+xml" title="{{.Title}}: incidents (RSS)" href="{{.FeedRSS}}">
+<link rel="alternate" type="application/atom+xml" title="{{.Title}}: incidents (Atom)" href="{{.FeedAtom}}">
+{{if .LogoURL}}<link rel="icon" href="{{.LogoURL}}">
+{{end}}{{.Styles}}
+{{.Analytics}}
+</head>
+<body class="st-body" data-state="{{.Overall.State}}">
+{{template "layout" .}}
+</body>
+</html>
+{{end}}
+
+{{define "layout"}}<a class="st-skip" href="#st-services">Skip to services</a>
+<div class="st-shell">
+<header class="st-header">
+{{template "logo" .}}<div class="st-heading">
+<h1 class="st-title">{{.Title}}</h1>
+{{template "description" .}}</div>
+</header>
+{{template "overall" .}}
+{{template "incidents" .}}
+{{template "maintenance" .}}
+<main id="st-services" class="st-services">
+{{template "groups" .}}</main>
+{{template "past-incidents" .}}
+<footer class="st-footer">
+{{template "footer-text" .}}{{template "feed-links" .}}{{template "updated" .}}{{template "powered-by" .}}</footer>
+</div>
+{{end}}
+
+{{define "logo"}}{{if .LogoURL}}<img class="st-logo" src="{{.LogoURL}}" alt="">
+{{end}}{{end}}
+
+{{define "description"}}{{if .Description}}<div class="st-description st-prose">{{.Description}}</div>
+{{end}}{{end}}
+
+{{define "overall"}}<section class="st-overall" data-state="{{.Overall.State}}" aria-live="polite">
+{{template "icon" .Overall.Icon}}<p class="st-overall-words">{{.Overall.Words}}</p>
+<p class="st-updated">Updated <time datetime="{{iso .Updated}}">{{when .Updated}}</time></p>
+</section>
+{{end}}
+
+{{define "incidents"}}{{if .Open}}<section class="st-section st-incidents" aria-labelledby="st-incidents-title">
+<h2 class="st-section-title" id="st-incidents-title">{{if eq (len .Open) 1}}Current incident{{else}}Current incidents{{end}}</h2>
+{{range .Open}}{{template "incident" .}}{{end}}</section>
+{{end}}{{end}}
+
+{{define "past-incidents"}}{{if .Past}}<section class="st-section st-past-incidents" aria-labelledby="st-past-title">
+<details class="st-past">
+<summary id="st-past-title">Resolved in the last {{.IncidentDays}} days ({{len .Past}})</summary>
+<div class="st-past-list">
+{{range .Past}}{{template "incident" .}}{{end}}</div>
+</details>
+</section>
+{{end}}{{end}}
+
+{{define "incident"}}<article class="st-incident" data-style="{{.Style}}" data-state="{{.State}}">
+<h3 class="st-incident-title">{{.Title}}</h3>
+<p class="st-incident-meta"><span class="st-chip" data-state="{{.State}}">{{.StateWords}}</span>
+<span>{{if .Resolved}}Resolved <time datetime="{{iso .Resolved}}">{{when .Resolved}}</time>{{else}}Since <time datetime="{{iso .Started}}">{{when .Started}}</time>{{end}}</span>
+{{if .Affects}}<span class="st-affects">Affects {{.Affects}}</span>{{end}}</p>
+{{if .Updates}}<ol class="st-timeline">
+{{range .Updates}}<li class="st-update" data-state="{{.State}}">
+<p class="st-update-head"><strong>{{.StateWords}}</strong> · <time datetime="{{iso .At}}">{{when .At}}</time></p>
+<div class="st-update-body st-prose">{{.Body}}</div>
+</li>
+{{end}}</ol>
+{{end}}</article>
+{{end}}
+
+{{define "maintenance"}}{{if .Windows}}<section class="st-section st-maintenance" aria-labelledby="st-maintenance-title">
+<h2 class="st-section-title" id="st-maintenance-title">Maintenance</h2>
+{{range .Windows}}<div class="st-window" data-state="{{if .Active}}active{{else}}upcoming{{end}}">
+{{template "icon" "maintenance"}}<div class="st-window-body">
+<h3 class="st-window-title">{{.Title}}</h3>
+<p class="st-window-time">{{if .Active}}<span class="st-chip" data-state="maintenance">In progress</span> {{if .To}}until <time datetime="{{iso .To}}">{{when .To}}</time>{{end}}{{else}}Scheduled <time datetime="{{iso .From}}">{{when .From}}</time>{{if .To}} to <time datetime="{{iso .To}}">{{when .To}}</time>{{end}}{{end}}</p>
+{{if .Description}}<div class="st-prose">{{.Description}}</div>
+{{end}}</div>
+</div>
+{{end}}</section>
+{{end}}{{end}}
+
+{{define "groups"}}{{if .Groups}}{{range .Groups}}{{template "group" .}}{{end}}{{else}}<p class="st-empty-note">This page lists no services yet.</p>
+{{end}}{{end}}
+
+{{define "group"}}<section class="st-group" data-state="{{.State}}" aria-label="{{.Name}}">
+{{if .Name}}<div class="st-group-head">
+<h2 class="st-group-name">{{.Name}}</h2>
+<span class="st-group-state">{{.Summary}}</span>
+</div>
+{{end}}{{if .Monitors}}<ul class="st-monitors">
+{{range .Monitors}}{{template "monitor" .}}{{end}}</ul>
+{{else}}<p class="st-empty-note">No services in this group.</p>
+{{end}}</section>
+{{end}}
+
+{{define "monitor"}}<li class="st-monitor" data-state="{{.State}}" data-monitor="{{.ID}}">
+<div class="st-monitor-head">
+<h3 class="st-monitor-name">{{if .URL}}<a class="st-monitor-link" href="{{.URL}}" rel="noopener noreferrer nofollow">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
+{{if .Tags}}<ul class="st-tags" aria-label="Tags">{{range .Tags}}<li class="st-tag">{{if .Color}}<svg viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="{{.Color}}"/></svg>{{end}}{{.Name}}{{if .Value}}: {{.Value}}{{end}}</li>{{end}}</ul>
+{{end}}<span class="st-state" data-state="{{.State}}">{{template "icon" .State}}<span class="st-state-words">{{.Words}}</span></span>
+</div>
+<svg class="st-days" viewBox="0 0 {{.DaysWidth}} 28" preserveAspectRatio="none" role="img" aria-label="{{.DaysLabel}}">
+{{range .Days}}<g class="st-day" data-state="{{.State}}"><title>{{.Title}}</title>{{if eq .State "empty"}}<circle class="st-beat-empty" cx="{{.Mid}}" cy="14" r="1.5"/>{{else if eq .State "up"}}<rect x="{{.X}}" y="0" width="{{.W}}" height="28" rx="1.5"/>{{else if eq .State "down"}}<rect x="{{.X}}" y="0" width="{{.W}}" height="28" rx="1.5"/><path class="st-beat-cross" d="{{.Cross}}"/>{{else if eq .State "degraded"}}<rect class="st-day-top" x="{{.Inset}}" y="0.5" width="{{.InW}}" height="27" rx="1.5"/><rect x="{{.X}}" y="14" width="{{.W}}" height="14" rx="1.5"/>{{else}}<rect x="{{.Inset}}" y="0.5" width="{{.InW}}" height="27" rx="1.5"/>{{end}}</g>
+{{end}}</svg>
+<p class="st-days-legend"><span>{{.DaysSpan}} days ago</span><span class="st-uptime-90">{{.Uptime90}}</span><span>Today</span></p>
+<p class="st-monitor-meta">
+<span class="st-recent"><span>Recent checks</span>{{template "beats" .}}</span>
+<span class="st-uptime" data-range="24h">24 h: {{.Uptime24}}</span>
+{{if .Response}}<span class="st-response">Response: {{.Response}}</span>
+{{end}}{{if .Cert}}<span class="st-cert" data-state="{{.CertState}}">Certificate: {{.Cert}}</span>
+{{end}}</p>
+</li>
+{{end}}
+
+{{define "beats"}}<svg class="st-beats" viewBox="0 0 {{.BeatsWidth}} 20" preserveAspectRatio="none" role="img" aria-label="{{.BeatsLabel}}">
+{{range .Beats}}{{if eq .State "empty"}}<circle class="st-beat-empty" cx="{{.Mid}}" cy="10" r="1.25"/>{{else}}<g class="st-beat" data-state="{{.State}}"><title>{{.Title}}</title>{{if eq .State "up"}}<rect x="{{.X}}" y="0" width="6" height="20" rx="2"/>{{else if eq .State "down"}}<rect x="{{.X}}" y="0" width="6" height="20" rx="2"/><path class="st-beat-cross" d="{{.Cross}}"/>{{else if eq .State "pending"}}<rect class="st-beat-outline" x="{{.Inset}}" y="0.5" width="5" height="19" rx="2"/><rect x="{{.X}}" y="10" width="6" height="10" rx="2"/>{{else}}<rect class="st-beat-outline" x="{{.Inset}}" y="0.5" width="5" height="19" rx="2"/>{{end}}</g>{{end}}
+{{end}}</svg>{{end}}
+
+{{define "footer-text"}}{{if .Footer}}<div class="st-footer-text st-prose">{{.Footer}}</div>
+{{end}}{{end}}
+
+{{define "feed-links"}}<p class="st-feeds">Follow incidents: <a href="{{.FeedRSS}}">RSS</a> · <a href="{{.FeedAtom}}">Atom</a></p>
+{{end}}
+
+{{define "updated"}}{{end}}
+
+{{define "powered-by"}}{{if .PoweredBy}}<p class="st-powered">Powered by WeManageIt</p>
+{{end}}{{end}}
+
+{{define "icon"}}{{if eq . "up" "operational"}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><circle class="st-icon-fill" cx="10" cy="10" r="9"/><path class="st-icon-mark" d="M6 10.4l2.6 2.6L14 7.6"/></svg>{{else if eq . "down" "major"}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><rect class="st-icon-fill" x="1.5" y="1.5" width="17" height="17" rx="3"/><path class="st-icon-mark" d="M7 7l6 6M13 7l-6 6"/></svg>{{else if eq . "pending" "partial"}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><path class="st-icon-fill" d="M10 1.5L19 17.5H1z"/><path class="st-icon-mark" d="M10 7.5v4.2M10 14.6v.01"/></svg>{{else if eq . "maintenance"}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><circle class="st-icon-ring dashed" cx="10" cy="10" r="8.5"/><path class="st-icon-mark" d="M10 5.5V10l3 2"/></svg>{{else if eq . "paused"}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><circle class="st-icon-ring" cx="10" cy="10" r="8.5"/><path class="st-icon-mark" d="M8 6.5v7M12 6.5v7"/></svg>{{else}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><circle class="st-icon-ring dashed" cx="10" cy="10" r="8.5"/><circle class="st-icon-fill" cx="10" cy="10" r="2"/></svg>{{end}}{{end}}
+
+{{define "not-found"}}<!doctype html>
+<html lang="en" class="wmi-status" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Status page not found</title>
+{{.Styles}}
+</head>
+<body class="st-body" data-state="empty">
+<div class="st-shell">
+<main class="st-overall" data-state="empty">
+{{template "icon" "unknown"}}<h1 class="st-overall-words">There is no status page here</h1>
+<p class="st-updated">Check the address, or ask whoever shared it for the current link.</p>
+</main>
+</div>
+</body>
+</html>
+{{end}}

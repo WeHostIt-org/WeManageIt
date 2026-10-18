@@ -942,3 +942,167 @@ export function monitorFromLocation(): { id: string; tab: string } | null {
 
 export const monitorHash = (id: string, tab = "overview") =>
   "#monitor/" + encodeURIComponent(id) + (tab === "overview" ? "" : "/" + tab);
+
+// Status pages: what visitors see at /status/<slug>.
+export type Analytics = { provider: string; id: string; url: string };
+
+export type PageOptions = {
+  showTags: boolean;
+  showPoweredBy: boolean;
+  showCertExpiry: boolean;
+  // 0 never reloads; otherwise 20 seconds to 24 hours.
+  refreshSeconds: number;
+  noindex: boolean;
+  externalImages: boolean;
+  incidentDays: number;
+  embed: boolean;
+  analytics: Analytics | null;
+};
+
+export type PageMonitor = {
+  monitorId: string;
+  displayName: string;
+  showUrl: boolean;
+};
+
+export type PageGroup = { id: string; name: string; monitors: PageMonitor[] };
+
+export type Asset = {
+  id: string;
+  name: string;
+  contentType: string;
+  size: number;
+};
+
+export type StatusPage = {
+  id: string;
+  name: string;
+  slug: string;
+  title: string;
+  description: string;
+  footer: string;
+  logo: string | null;
+  theme: "auto" | "dark" | "light";
+  published: boolean;
+  options: PageOptions;
+  css: string;
+  groups: PageGroup[];
+  monitorCount?: number;
+  assets: Asset[];
+  version: number;
+  updatedAt: string;
+};
+
+export type PageInput = Omit<StatusPage, "id" | "assets" | "updatedAt">;
+
+// Status pages are #page/<id>; a new one is #page/new.
+export function pageRouteFromLocation(): string | null {
+  if (!location.hash.startsWith("#page/")) return null;
+  try {
+    return decodeURIComponent(location.hash.slice(6).split("/")[0]) || null;
+  } catch {
+    return null;
+  }
+}
+
+export const pageHash = (id: string) => "#page/" + encodeURIComponent(id);
+
+export const publicPath = (slug: string) => "/status/" + slug;
+
+// Incidents: told to a status page's visitors, with a timeline.
+export type IncidentState =
+  "investigating" | "identified" | "monitoring" | "resolved";
+
+export type IncidentStyle =
+  "info" | "warning" | "danger" | "primary" | "light" | "dark";
+
+export type IncidentUpdate = {
+  id: number;
+  state: IncidentState;
+  body: string;
+  at: string;
+  author: string;
+};
+
+export type Incident = {
+  id: string;
+  title: string;
+  style: IncidentStyle;
+  state: IncidentState;
+  pinned: boolean;
+  pageIds: string[];
+  monitorIds: string[];
+  startedAt: string;
+  resolvedAt: string | null;
+  updates: IncidentUpdate[];
+  version: number;
+  updatedAt: string;
+};
+
+export type IncidentInput = {
+  title: string;
+  style: IncidentStyle;
+  state: IncidentState;
+  pinned: boolean;
+  pageIds: string[];
+  monitorIds: string[];
+  body: string;
+  version: number;
+};
+
+export const incidentStates: IncidentState[] = [
+  "investigating",
+  "identified",
+  "monitoring",
+  "resolved",
+];
+
+export const incidentStateWord: Record<IncidentState, string> = {
+  investigating: "Investigating",
+  identified: "Identified",
+  monitoring: "Monitoring",
+  resolved: "Resolved",
+};
+
+export const incidentStateTone: Record<IncidentState, Tone> = {
+  investigating: "warn",
+  identified: "warn",
+  monitoring: "warn",
+  resolved: "good",
+};
+
+// Uptime Kuma's styles, in words, with the status tone the admin shows
+// them in. The words always carry the meaning.
+export const incidentStyles: {
+  style: IncidentStyle;
+  label: string;
+  tone: Tone;
+}[] = [
+  { style: "warning", label: "Warning", tone: "warn" },
+  { style: "danger", label: "Danger", tone: "bad" },
+  { style: "info", label: "Information", tone: "neutral" },
+  { style: "primary", label: "Primary", tone: "neutral" },
+  { style: "light", label: "Light", tone: "neutral" },
+  { style: "dark", label: "Dark", tone: "neutral" },
+];
+
+export const styleInfo = (s: string) =>
+  incidentStyles.find((x) => x.style === s) ?? incidentStyles[0];
+
+// pagesShowing lists the pages that show a monitor.
+export const pagesShowing = (pages: StatusPage[], monitorId: string) =>
+  pages
+    .filter((p) =>
+      p.groups.some((g) => g.monitors.some((m) => m.monitorId === monitorId)),
+    )
+    .map((p) => p.id);
+
+// newId makes a group ID the server accepts.
+export function newId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto)
+    return crypto.randomUUID();
+  const h = Array.from({ length: 32 }, () =>
+    Math.floor(Math.random() * 16).toString(16),
+  ).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20)}`;
+}

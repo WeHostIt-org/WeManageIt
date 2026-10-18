@@ -4080,6 +4080,110 @@ class Operations:
         """
         return self.call("GET", "/api/uptime/metrics", query, None)
 
+    def list_status_pages(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List status pages.
+
+        Every page without its groups and files; in resource mode, the pages the caller may read.
+
+        ``GET /api/uptime/pages`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/pages", query, None)
+
+    def create_status_page(self, body: Any) -> Any:
+        """Create a status page.
+
+        title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, analytics {provider google, umami, plausible or matomo, id, url}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
+
+        ``POST /api/uptime/pages`` · requires administrator.
+        Body schema: ``StatusPageInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/pages", None, body)
+
+    def read_status_page(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a status page.
+
+        With its groups and files.
+
+        ``GET /api/uptime/pages/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/pages/{id}", {"id": id}), query, None)
+
+    def update_status_page(self, id: str, body: Any) -> Any:
+        """Update a status page.
+
+        Replaces the page, groups included. Current version required; 409 when it changed. Needs write on the page.
+
+        ``PUT /api/uptime/pages/{id}`` · requires administrator.
+        Body schema: ``StatusPageInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/pages/{id}", {"id": id}), None, body)
+
+    def delete_status_page(self, id: str) -> Any:
+        """Delete a status page.
+
+        With its files. Needs write on the page.
+
+        ``DELETE /api/uptime/pages/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/pages/{id}", {"id": id}), None, None)
+
+    def upload_status_page_file(self, id: str, body: Any) -> Any:
+        """Upload a status page file.
+
+        name and data (base64, up to 1 MiB): PNG, JPEG, GIF, WebP, ICO, SVG without scripts or external links, WOFF or WOFF2, recognised by their bytes; up to 50 per page. CSS refers to them as assets/<id>.
+
+        ``POST /api/uptime/pages/{id}/assets`` · requires administrator.
+        Body schema: ``StatusPageAssetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/uptime/pages/{id}/assets", {"id": id}), None, body)
+
+    def delete_status_page_file(self, id: str, asset: str) -> Any:
+        """Delete a status page file.
+
+        A logo that was this file is cleared.
+
+        ``DELETE /api/uptime/pages/{id}/assets/{asset}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/pages/{id}/assets/{asset}", {"id": id, "asset": asset}), None, None)
+
+    def list_incidents(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List incidents.
+
+        Open incidents first, then those resolved within days (default 90), with their updates newest first; page limits them to one status page.
+
+        ``GET /api/uptime/incidents`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/incidents", query, None)
+
+    def open_incident(self, body: Any) -> Any:
+        """Open an incident.
+
+        title, style (info, warning, danger, primary, light, dark), state (investigating, identified, monitoring, resolved), pinned (default true), pageIds, monitorIds and body, the first update in Markdown.
+
+        ``POST /api/uptime/incidents`` · requires operator or administrator.
+        Body schema: ``UptimeIncidentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/incidents", None, body)
+
+    def update_incident(self, id: str, body: Any) -> Any:
+        """Update an incident.
+
+        Replaces its title, style, state, pinning, pages and monitors; body adds an update (a state change without one records "Marked <state>."). resolved closes it. Current version required.
+
+        ``PUT /api/uptime/incidents/{id}`` · requires operator or administrator.
+        Body schema: ``UptimeIncidentInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/incidents/{id}", {"id": id}), None, body)
+
+    def delete_incident(self, id: str) -> Any:
+        """Delete an incident.
+
+        With its updates.
+
+        ``DELETE /api/uptime/incidents/{id}`` · requires operator or administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/incidents/{id}", {"id": id}), None, None)
+
     def read_status_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Status settings.
 

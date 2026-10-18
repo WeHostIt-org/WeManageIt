@@ -1229,3 +1229,11 @@ Branch `claude/status-notifications` (phase b), on top of phase a. Run natively 
 - **Web:** `tsc -b`, Prettier and the build pass. The monitor editor's Notifications section and the Alerter form with a registered kind (PagerDuty) were checked against a local Core (`TLS=off`); that check added the uptime alert types to the Alerter's type list.
 - **Not verified:** deliveries to the real services (NOTIFY-LIVE). Several presets' docs links could not be fetched from here (AlertNow, VK), and Jira Service Management's default endpoint and the SMS Gateway preset's API are as Uptime Kuma uses them, unconfirmed with live accounts. Web Push is not built (WMI-1260).
 
+## Status: public status pages — 2026-10-18
+
+Branch `claude/status-pages` (phase c), on top of phase b. Run natively on Windows with Go 1.26.9 and PostgreSQL 18.6 from G:, Node.js 24 and the desktop app's browser.
+
+- **Go:** gofmt and `go vet` are clean. `internal/modules/uptime` (renderer: escaping, Markdown safety, verdicts, beat and day shapes; badges; feeds; Kuma JSON; the CSS sanitizer's cases), `FuzzSanitizeCSS` for two minutes (about 1.5 million inputs: the output can never close `<style>`, open a comment, import or load an unlisted URL, and parses as one style element), `internal/modules/api`, `internal/modules/auth` and, in `internal/server`, `TestStatusPages` (API to public page, every security header and style hash, unpublished pages, files, feeds, JSON, badges including not-shown monitors, no cookies, private routes refusing anonymous requests), `TestUptime` and `TestPermissions` pass.
+- **Web:** `tsc -b`, Prettier and the build pass. A seeded page (two groups, a down monitor, an open incident) was checked at `/status/<slug>` and in the page editor and Incidents screens against a local Core (`TLS=off`); the renderer was checked at 320 px and in both themes.
+- **Not verified:** analytics snippets against the real providers; feeds in real readers; badges in a real README. The admin incident list shows update text unrendered.
+
