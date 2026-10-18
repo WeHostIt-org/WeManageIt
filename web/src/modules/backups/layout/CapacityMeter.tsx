@@ -65,28 +65,28 @@ export function CapacityMeter({
               )}
               <span className="kind-tag">{kinds[r.kind] ?? r.kind}</span>
               <span className="bk-capacity-size">
-                {r.size ? size(r.size.bytes) : "Not measured"}
+                {r.size
+                  ? `${size(r.size.bytes)} · ${Math.round(share * 100)}% of stored`
+                  : "Not measured"}
               </span>
             </div>
-            <div
-              className="bk-meter"
-              role="meter"
-              aria-label={`${r.name}: share of stored backups`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(share * 100)}
-              aria-valuetext={
-                r.size
-                  ? `${Math.round(share * 100)}% of ${size(total)} stored`
-                  : "Not measured"
-              }
-            >
-              <span
-                style={{
-                  inlineSize: `${Math.max(share * 100, r.size ? 1 : 0)}%`,
-                }}
-              />
-            </div>
+            {r.size && (
+              <div
+                className="bk-meter"
+                role="meter"
+                aria-label={`${r.name}: share of stored backups`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(share * 100)}
+                aria-valuetext={`${Math.round(share * 100)}% of ${size(total)} stored`}
+              >
+                <span
+                  style={{
+                    inlineSize: `${Math.max(share * 100, 1)}%`,
+                  }}
+                />
+              </div>
+            )}
             <small className="bk-capacity-detail">
               <Status tone={tone}>{text}</Status>
               <span>

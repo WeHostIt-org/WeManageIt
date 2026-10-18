@@ -213,3 +213,33 @@
     forced-color-adjust: none;
   }
 }
+
+/* A source that could not be read says so, with Retry, instead of
+   reading as empty. */
+.bk-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.875rem;
+  padding: var(--row-pad) var(--panel-pad);
+}
+.bk-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* The 30-day chart's scale: divider gridlines at the tallest day and half
+   of it, named in words below. */
+.bk-gridline {
+  stroke: var(--divider);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.bk-scale {
+  margin: 0.25rem 0 0;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+}

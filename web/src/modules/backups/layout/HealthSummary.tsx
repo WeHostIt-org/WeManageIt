@@ -26,12 +26,14 @@ export function backupHealth({
   failing,
   attention,
   stale,
+  missing,
   copies,
   unchecked,
 }: {
   failing: number;
   attention: number;
   stale: number;
+  missing: number;
   copies: number;
   unchecked: number;
 }): { tone: Tone; title: string } {
@@ -39,6 +41,11 @@ export function backupHealth({
     return {
       tone: "bad",
       title: `${failing} polic${failing === 1 ? "y is" : "ies are"} failing`,
+    };
+  if (missing)
+    return {
+      tone: "bad",
+      title: `${missing} of ${copies} cop${copies === 1 ? "y has" : "ies have"} no recovery point`,
     };
   if (attention)
     return {

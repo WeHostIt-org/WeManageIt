@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
-import { Empty, ErrorBox } from "../../components/ui";
+import { Empty } from "../../components/ui";
 import {
   Ago,
   MetricStrip,
@@ -101,6 +101,7 @@ const runTone: Record<string, Tone> = {
   running: "neutral",
 };
 const day = 86400000;
+type Source = "dashboard" | "points" | "tests" | "repositories";
 
 // A copy is fresh when its newest snapshot is under two days old, the
 // same rule the attention list uses.
@@ -138,29 +139,64 @@ export default function Overview({
     [tests, setTests] = useState<RestoreTest[]>([]),
     [repos, setRepos] = useState<RepositoryUse[] | null>(null),
     [job, setJob] = useState(""),
-    [error, setError] = useState("");
-  useEffect(() => {
+    // Each source fails on its own, so one failure never reads as another
+    // source being empty.
+    [errors, setErrors] = useState<Partial<Record<Source, string>>>({});
+  const failed = (source: Source) => (e: unknown) =>
+    setErrors((all) => ({ ...all, [source]: message(e) }));
+  const load = useCallback(() => {
+    setErrors({});
     void api<Dashboard>("/backup-dashboard")
       .then(setD)
-      .catch((e) => setError(message(e)));
+      .catch(failed("dashboard"));
     void api<{ policies: PolicyPoints[] }>("/backup-recovery-points")
       .then((r) =>
         setPoints(
           server ? r.policies.filter((p) => p.server === server) : r.policies,
         ),
       )
-      .catch((e) => setError(message(e)));
+      .catch(failed("points"));
     void api<RestoreTest[]>("/backup-restore-tests?limit=5")
       .then(setTests)
-      .catch(() => {});
+      .catch(failed("tests"));
     void api<RepositoryUse[]>("/backup-repositories")
       .then(setRepos)
-      .catch(() => setRepos([]));
+      .catch(failed("repositories"));
   }, [server]);
-  if (!d) return <ErrorBox error={error} />;
+  useEffect(load, [load]);
+  const retry = (what: string, source: Source) => (
+    <div className="bk-unavailable" role="alert">
+      <Status tone="unknown">
+        Could not load {what}: {errors[source]}
+      </Status>
+      <button type="button" className="text-button" onClick={load}>
+        Retry
+      </button>
+    </div>
+  );
+  if (!d)
+    return errors.dashboard ? (
+      retry("the backup overview", "dashboard")
+    ) : (
+      <p className="panel-note" role="status">
+        Loading backups…
+      </p>
+    );
   if (d.policies === 0 && d.snapshots === 0)
     return (
-      <Empty title="No server backups yet">
+      <Empty
+        title="No server backups yet"
+        action={
+          <div className="bk-empty-actions">
+            <button type="button" className="primary" onClick={onRepositories}>
+              Add a repository
+            </button>
+            <button type="button" onClick={onPolicies}>
+              Add a policy
+            </button>
+          </div>
+        }
+      >
         Add a repository and a backup policy; their recovery points, runs and
         snapshots show here.
       </Empty>
@@ -169,6 +205,9 @@ export default function Overview({
   const fresh = copies.filter((c) => copyState(c)[0] === "good").length;
   const verified = copies.filter((c) => c.verifyStatus === "ok").length;
   const days = d.trend.length;
+  const firstRun = d.trend.findIndex(
+    (t) => t.succeeded + t.partial + t.failed > 0,
+  );
   const most = Math.max(
     1,
     ...d.trend.map((t) => t.succeeded + t.partial + t.failed),
@@ -190,6 +229,9 @@ export default function Overview({
           Date.now() - new Date(p.tested).getTime() < 30 * day,
       ).length
     : null;
+  const failingCount = d.attention.filter((a) =>
+    a.reason.startsWith("Last run failed"),
+  ).length;
   const late = (points ?? []).filter(
     (p) =>
       p.enabled &&
@@ -199,7 +241,6 @@ export default function Overview({
   );
   return (
     <>
-      <ErrorBox error={error} />
       {server && (
         <p className="notice" role="status">
           Showing recovery points for {server} only.{" "}
@@ -211,11 +252,10 @@ export default function Overview({
       {points && (
         <HealthSummary
           {...backupHealth({
-            failing: d.attention.filter((a) =>
-              a.reason.startsWith("Last run failed"),
-            ).length,
+            failing: failingCount,
             attention: d.attention.length + late.length,
-            stale: copies.length - fresh,
+            stale: copies.filter((c) => c.latest).length - fresh,
+            missing: copies.filter((c) => !c.latest).length,
             copies: copies.length,
             unchecked: copies.length - verified,
           })}
@@ -224,7 +264,11 @@ export default function Overview({
           {d.policies === 1 ? "y" : "ies"} enabled on {d.servers} server
           {d.servers === 1 ? "" : "s"}
           {testedPolicies !== null &&
-            ` · ${testedPolicies} restore-tested in the last 30 days`}
+            points &&
+            ` · ${testedPolicies} of ${points.length} passed a restore test in 30 days`}
+          {d.attention.length + late.length > failingCount &&
+            failingCount > 0 &&
+            ` · ${d.attention.length + late.length - failingCount} more need${d.attention.length + late.length - failingCount === 1 ? "s" : ""} attention`}
         </HealthSummary>
       )}
       <MetricStrip
@@ -232,12 +276,20 @@ export default function Overview({
         items={[
           {
             label: "Fresh copies",
-            value: points ? `${fresh} of ${copies.length}` : "…",
+            value: points
+              ? `${fresh} of ${copies.length}`
+              : errors.points
+                ? "Unavailable"
+                : "…",
             detail: "Newest snapshot under 2 days old, per destination",
           },
           {
             label: "Integrity checked",
-            value: points ? `${verified} of ${copies.length}` : "…",
+            value: points
+              ? `${verified} of ${copies.length}`
+              : errors.points
+                ? "Unavailable"
+                : "…",
             detail: "Repository checks; not proof an application restores",
           },
           {
@@ -245,8 +297,18 @@ export default function Overview({
             value:
               points && testedPolicies !== null
                 ? `${testedPolicies} of ${points.length}`
-                : "…",
+                : errors.points
+                  ? "Unavailable"
+                  : "…",
             detail: "Policies whose latest restore test passed in 30 days",
+          },
+          {
+            label: "Stored",
+            value: d.measured ? size(d.storedBytes) : "Not measured",
+            detail:
+              d.measured < d.repositories
+                ? `${d.measured} of ${d.repositories} repositories measured`
+                : `${d.snapshots.toLocaleString()} snapshots in ${d.repositories} repositories`,
           },
         ]}
       />
@@ -291,7 +353,7 @@ export default function Overview({
                     >
                       {a.reason}
                     </Status>
-                    {a.lastRun && <Ago at={a.lastRun} />}
+                    {a.lastRun && <Ago at={a.lastRun} prefix="last run " />}
                   </small>
                 </div>
                 <button
@@ -321,7 +383,9 @@ export default function Overview({
           </button>
         }
       >
-        {!points ? (
+        {errors.points ? (
+          retry("policies", "points")
+        ) : !points ? (
           <p className="panel-note">Loading policies…</p>
         ) : (
           <div className="table-scroll" tabIndex={0} aria-label="Policies">
@@ -398,6 +462,8 @@ export default function Overview({
                         <Status tone="warn">
                           Overdue · due <Ago at={p.nextRun} />
                         </Status>
+                      ) : !p.enabled ? (
+                        "Disabled"
                       ) : p.nextRun ? (
                         <Ago at={p.nextRun} />
                       ) : p.schedule ? (
@@ -457,7 +523,9 @@ export default function Overview({
             </button>
           }
         >
-          {!repos ? (
+          {errors.repositories ? (
+            retry("repositories", "repositories")
+          ) : !repos ? (
             <p className="panel-note">Loading repositories…</p>
           ) : repos.length === 0 ? (
             <p className="panel-note">No repositories yet.</p>
@@ -477,6 +545,16 @@ export default function Overview({
             role="img"
             aria-label={`Runs per day over the last ${days} days: ${totals.succeeded} succeeded, ${totals.partial} partial, ${totals.failed} failed`}
           >
+            {[4, 32].map((y) => (
+              <line
+                key={y}
+                x1={0}
+                x2={days * 10}
+                y1={y}
+                y2={y}
+                className="bk-gridline"
+              />
+            ))}
             {d.trend.map((t, i) => {
               let y = 60;
               return (["failed", "partial", "succeeded"] as const).map((k) => {
@@ -501,6 +579,11 @@ export default function Overview({
             <small>{d.trend[0]?.day}</small>
             <small>{d.trend[days - 1]?.day}</small>
           </div>
+          <p className="bk-scale">
+            Top line: {most} run{most === 1 ? "" : "s"} a day; middle line:{" "}
+            {Math.round(most / 2)}.
+            {firstRun > 0 && ` No runs before ${d.trend[firstRun].day}.`}
+          </p>
           <ul className="chart-legend">
             <li className="trend-key succeeded">Succeeded (bottom)</li>
             <li className="trend-key partial">Partial</li>
@@ -509,7 +592,9 @@ export default function Overview({
         </Panel>
       </div>
       <Panel title="Restore tests" flush>
-        {tests.length === 0 ? (
+        {errors.tests ? (
+          retry("restore tests", "tests")
+        ) : tests.length === 0 ? (
           <p className="panel-note">
             No restore tests yet. Test a snapshot from Snapshots, or add the
             step "Test restoring a backup policy's latest snapshot" to a
