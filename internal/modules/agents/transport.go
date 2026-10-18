@@ -41,17 +41,10 @@ type pending struct {
 // proxy that says it terminated HTTPS), "local" (plain HTTP from this
 // machine) or "plain" (plain HTTP over the network).
 func Transport(r *http.Request) string {
-	switch {
-	case r.TLS != nil && len(r.TLS.PeerCertificates) > 0:
+	if r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
 		return "mtls"
-	case r.TLS != nil:
-		return "tls"
-	case platform.ForwardedHTTPS(r):
-		return "proxy"
-	case platform.Loopback(r):
-		return "local"
 	}
-	return "plain"
+	return platform.RequestTransport(r)
 }
 
 func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {

@@ -9263,6 +9263,18 @@
     "Status": 200
   },
   {
+    "Name": "readEncryptionStatus",
+    "Method": "GET",
+    "Path": "/api/security/encryption",
+    "Title": "Read the encryption status",
+    "Note": "How each network path of this installation is protected: browsers and clients to Core (HTTPS, certificate trust, HSTS, plain HTTP redirected or forwarded by a proxy), agents and workers (mutual TLS, TLS, through a proxy or plain), Core to PostgreSQL (socket, TLS verified or not, plain), callbacks and the public URL, and outbound destinations (audit forwarding, alert destinations, plugin connections). Each check has a state (encrypted, local, warning or plain), what protects it and, when it is not encrypted, the fix; counts per state. The overview's attention queue lists plain paths.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "EncryptionReport",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "saveWorkspaceSettings",
     "Method": "PUT",
     "Path": "/api/settings",

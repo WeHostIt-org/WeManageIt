@@ -166,6 +166,8 @@ func main() {
 			extra = append(extra, newServer(addr, app.Certificates.ACMEHTTP(server.RedirectHTTPS(port))))
 		}
 		go app.Certificates.Run(workerCtx)
+	} else {
+		srv.Handler = server.ObservePlain(app, func(p server.Plain) { app.Certificates.Observe(string(p)) })
 	}
 	for _, s := range extra {
 		go func() {

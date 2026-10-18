@@ -14,4 +14,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Docker Compose pull failed; run docker login r
 docker compose up -d --wait
 if ($LASTEXITCODE -ne 0) { throw 'Docker Compose startup failed' }
 docker compose logs app
-Write-Host 'Open http://localhost:8080 and use the setup token above.'
+Write-Host 'Open https://localhost:9387 and use the setup token above.'
+Write-Host 'Core serves HTTPS with its own certificate authority: download it in Settings > HTTPS'
+Write-Host "and trust it on your devices once, or set TLS_ACME_DOMAINS for a certificate from Let's Encrypt."

@@ -29,3 +29,19 @@ func ForwardedHTTPS(r *http.Request) bool {
 	}
 	return false
 }
+
+// RequestTransport says how a request reached Core: "tls" (HTTPS to Core),
+// "proxy" (plain HTTP from a reverse proxy that says it terminated HTTPS),
+// "local" (plain HTTP from this machine) or "plain" (plain HTTP over a
+// network).
+func RequestTransport(r *http.Request) string {
+	switch {
+	case r.TLS != nil:
+		return "tls"
+	case ForwardedHTTPS(r):
+		return "proxy"
+	case Loopback(r):
+		return "local"
+	}
+	return "plain"
+}

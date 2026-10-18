@@ -24,9 +24,9 @@ Windows PowerShell:
 .\scripts\start.ps1
 ```
 
-The script generates a random database password locally, pulls the server image and starts the application and PostgreSQL from `compose.yaml`. Open **http://localhost:8080**. Get the first-run setup token from `docker compose logs app`, create your administrator account, then connect `unix:///var/run/docker.sock` in **Environments**. The setup token changes on restart until setup is complete.
+The script generates a random database password locally, pulls the server image and starts the application and PostgreSQL from `compose.yaml`. Open **https://localhost:9387** (`http://` redirects there). Get the first-run setup token from `docker compose logs app`, create your administrator account, then connect `unix:///var/run/docker.sock` in **Environments**. The setup token changes on restart until setup is complete.
 
-The app listens on localhost by default. To share it with other people, use an HTTPS reverse proxy, preserve the original Host header, and set `SECURE_COOKIES=true` in the application service. Core can also serve HTTPS itself with `TLS=on`, using a generated, uploaded or file-based certificate; see [TLS and environment security](docs/TLS.md). Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
+Every connection is encrypted by default: Core serves HTTPS with a certificate from its own authority (trust it once per device from **Settings → HTTPS**, or get one from Let's Encrypt with `TLS_ACME_DOMAINS` or one switch in Settings), agents connect over mutual TLS, and Compose connects Core to PostgreSQL through a Unix socket. **Settings → Encryption** shows each connection and flags anything that is not encrypted. Behind an HTTPS reverse proxy, point the proxy at `https://` on Core's port, or set `TLS=off` and `SECURE_COOKIES=true`. See [TLS and encryption](docs/TLS.md). Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
 
 ### Install it as an app
 

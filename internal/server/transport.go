@@ -148,3 +148,24 @@ func CheckCallback(raw, listen, local string, tlsOn bool) error {
 	}
 	return nil
 }
+
+// PlainDirect is plain HTTP that Core served with TLS off, neither from
+// this machine nor from a proxy that says it terminated HTTPS.
+const PlainDirect Plain = "direct"
+
+// ObservePlain counts how requests reach Core when it serves plain HTTP
+// (TLS=off), so the encryption status can tell a proxy setup from clients
+// talking to Core in the clear.
+func ObservePlain(next http.Handler, observe func(Plain)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case platform.Loopback(r):
+			observe(PlainLoopback)
+		case platform.ForwardedHTTPS(r):
+			observe(PlainProxy)
+		default:
+			observe(PlainDirect)
+		}
+		next.ServeHTTP(w, r)
+	})
+}

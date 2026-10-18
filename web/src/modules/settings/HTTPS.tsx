@@ -29,6 +29,27 @@ type TLSStatus = {
   version: number;
   updatedAt: string | null;
   updatedBy: string;
+  trusted: boolean;
+  hsts: "auto" | "on" | "off";
+  acme: ACME;
+};
+type ACMEName = {
+  domain: string;
+  state: "waiting" | "valid" | "failed";
+  error?: string;
+  notAfter?: string;
+  nextAttempt?: string;
+};
+type ACME = {
+  available: boolean;
+  enabled: boolean;
+  source: "environment" | "settings";
+  domains: string[];
+  email: string;
+  directory: string;
+  names: ACMEName[];
+  suggested?: string;
+  version: number;
 };
 
 // commonName shortens a distinguished name to its CN, when it has one.
@@ -48,6 +69,9 @@ export function HTTPS() {
     [hostnames, setHostnames] = useState(""),
     [days, setDays] = useState(365),
     [certificate, setCertificate] = useState(""),
+    [acmeDomains, setAcmeDomains] = useState(""),
+    [acmeEmail, setAcmeEmail] = useState(""),
+    [acmeTerms, setAcmeTerms] = useState(false),
     [key, setKey] = useState(""),
     [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
@@ -59,6 +83,13 @@ export function HTTPS() {
         setHostnames(
           (v.hostnames.length ? v.hostnames : [location.hostname]).join(", "),
         );
+        setAcmeDomains(
+          (v.acme.domains.length
+            ? v.acme.domains
+            : [v.acme.suggested ?? ""]
+          ).join(", "),
+        );
+        setAcmeEmail(v.acme.email);
       })
       .catch((e) => setError(message(e)));
   }, []);
@@ -99,6 +130,24 @@ export function HTTPS() {
       "New certificate generated. New connections use it now.",
     );
   }
+  function setACME(e: FormEvent, enabled: boolean) {
+    e.preventDefault();
+    void act(
+      async () => {
+        await api<ACME>("/tls/acme", "PUT", {
+          enabled,
+          domains: acmeDomains.split(/[\s,]+/).filter(Boolean),
+          email: acmeEmail,
+          acceptTerms: acmeTerms,
+          version: s!.acme.version,
+        });
+        return api<TLSStatus>("/tls");
+      },
+      enabled
+        ? "Asking Let's Encrypt now. Core keeps serving its current certificate until one arrives."
+        : "Let's Encrypt is off. Core serves its own certificate again.",
+    );
+  }
   function upload(e: FormEvent) {
     e.preventDefault();
     void act(
@@ -121,8 +170,9 @@ export function HTTPS() {
         {s.serving ? (
           <Status tone="good">Core serves HTTPS</Status>
         ) : (
-          <Status tone="neutral">
-            Core serves plain HTTP; start it with TLS=on to serve HTTPS
+          <Status tone="warn">
+            Core serves plain HTTP (TLS=off). Remove TLS=off to serve HTTPS,
+            unless an HTTPS reverse proxy is in front
           </Status>
         )}
       </p>
@@ -157,6 +207,24 @@ export function HTTPS() {
             c ? `${c.chain} certificate${c.chain === 1 ? "" : "s"}` : undefined,
           ],
           ["Files", files ? `${s.certFile} · ${s.keyFile}` : undefined],
+          [
+            "Trusted by browsers",
+            s.serving
+              ? s.trusted
+                ? "Yes"
+                : "Once the local authority is trusted on the device"
+              : undefined,
+          ],
+          [
+            "HSTS",
+            s.serving
+              ? s.hsts === "on" || (s.hsts === "auto" && s.trusted)
+                ? "On: browsers use HTTPS only"
+                : s.hsts === "off"
+                  ? "Off (TLS_HSTS=false)"
+                  : "Off until the certificate is publicly trusted"
+              : undefined,
+          ],
         ]}
       />
       {c && (
@@ -174,6 +242,14 @@ export function HTTPS() {
           ))}
         </ul>
       )}
+      {s.authority && s.source === "generated" && (
+        <p className="fingerprint">
+          <span>
+            Authority fingerprint (agents take it as -ca-fingerprint)
+          </span>
+          <code>{s.authority.fingerprint}</code>
+        </p>
+      )}
       {s.authority && (
         <p className="muted small">
           Trust the local certificate authority once on each device to remove
@@ -182,6 +258,110 @@ export function HTTPS() {
             <Download size={14} aria-hidden="true" /> Download authority
           </a>
         </p>
+      )}
+      {s.acme.available && (
+        <details open={s.acme.enabled}>
+          <summary>Certificates from Let&rsquo;s Encrypt</summary>
+          <p className="muted small">
+            For public names that reach Core on port 443 (or 80). Core asks
+            in the background, renews 30 days before expiry and keeps serving
+            its current certificate until one arrives, so access never breaks.
+          </p>
+          {s.acme.names.length > 0 && (
+            <ul className="acme-names">
+              {s.acme.names.map((n) => (
+                <li key={n.domain}>
+                  <strong>{n.domain}</strong>
+                  {n.state === "valid" ? (
+                    <Status tone="good">
+                      Issued, expires{" "}
+                      {new Date(n.notAfter!).toLocaleDateString()}
+                    </Status>
+                  ) : n.state === "failed" ? (
+                    <Status tone="warn">Not issued yet</Status>
+                  ) : (
+                    <Status tone="neutral">Requesting…</Status>
+                  )}
+                  {n.error && (
+                    <small>
+                      {n.error}
+                      {n.nextAttempt && (
+                        <>
+                          {" "}
+                          Next try <Ago at={n.nextAttempt} />.
+                        </>
+                      )}
+                    </small>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {s.acme.source === "environment" ? (
+            <p className="muted small">
+              Set by TLS_ACME_DOMAINS ({s.acme.domains.join(", ")}). Change
+              that variable to change them.
+            </p>
+          ) : (
+            <form onSubmit={(e) => setACME(e, true)}>
+              <Field
+                label="Public names"
+                hint="Separate with commas. Each must point at this Core from the internet."
+              >
+                <input
+                  value={acmeDomains}
+                  onChange={(e) => setAcmeDomains(e.target.value)}
+                  required
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="manage.example.org"
+                />
+              </Field>
+              <Field
+                label="Contact email (optional)"
+                hint="Let's Encrypt writes here only about problems with the certificates."
+              >
+                <input
+                  type="email"
+                  value={acmeEmail}
+                  onChange={(e) => setAcmeEmail(e.target.value)}
+                  autoComplete="email"
+                />
+              </Field>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={acmeTerms}
+                  onChange={(e) => setAcmeTerms(e.target.checked)}
+                />
+                <span>
+                  I accept the certificate authority&rsquo;s{" "}
+                  <a
+                    href="https://letsencrypt.org/repository/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    terms of service
+                  </a>
+                </span>
+              </label>
+              <div className="button-row">
+                <button disabled={busy || !acmeTerms}>
+                  {s.acme.enabled ? "Save names" : "Get certificates"}
+                </button>
+                {s.acme.enabled && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={(e) => setACME(e, false)}
+                  >
+                    Turn off
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+        </details>
       )}
       {files ? (
         <p className="muted small">

@@ -6349,6 +6349,15 @@ class Operations:
         """
         return self.call("PUT", "/api/tls/acme", None, body)
 
+    def read_encryption_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the encryption status.
+
+        How each network path of this installation is protected: browsers and clients to Core (HTTPS, certificate trust, HSTS, plain HTTP redirected or forwarded by a proxy), agents and workers (mutual TLS, TLS, through a proxy or plain), Core to PostgreSQL (socket, TLS verified or not, plain), callbacks and the public URL, and outbound destinations (audit forwarding, alert destinations, plugin connections). Each check has a state (encrypted, local, warning or plain), what protects it and, when it is not encrypted, the fix; counts per state. The overview's attention queue lists plain paths.
+
+        ``GET /api/security/encryption`` · requires administrator.
+        """
+        return self.call("GET", "/api/security/encryption", query, None)
+
     def save_workspace_settings(self, body: Any) -> Any:
         """Save workspace settings.
 

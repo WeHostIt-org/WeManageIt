@@ -6633,6 +6633,15 @@ impl Client {
         self.call("PUT", "/api/tls/acme", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the encryption status.
+    ///
+    /// How each network path of this installation is protected: browsers and clients to Core (HTTPS, certificate trust, HSTS, plain HTTP redirected or forwarded by a proxy), agents and workers (mutual TLS, TLS, through a proxy or plain), Core to PostgreSQL (socket, TLS verified or not, plain), callbacks and the public URL, and outbound destinations (audit forwarding, alert destinations, plugin connections). Each check has a state (encrypted, local, warning or plain), what protects it and, when it is not encrypted, the fix; counts per state. The overview's attention queue lists plain paths.
+    ///
+    /// `GET /api/security/encryption` · requires administrator.
+    pub async fn read_encryption_status(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/security/encryption", query, None).await
+    }
+
     /// Save workspace settings.
     ///
     /// refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values.
