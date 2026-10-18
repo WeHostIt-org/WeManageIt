@@ -37,6 +37,9 @@ type Provider struct {
 	Warnings []string       `json:"warnings"`
 	Staged   bool           `json:"staged"`
 	Rollback bool           `json:"rollback"`
+	// Signup is whether people can sign up through this provider under
+	// the instance's sign-up mode, and why.
+	Signup *SignupState `json:"signup,omitempty"`
 	// SAML describes a SAML provider's service provider and the identity
 	// provider's signing certificates.
 	SAML *SAMLInfo `json:"saml,omitempty"`
@@ -105,8 +108,10 @@ func (m *Module) provider(ctx context.Context, id string) (p Provider, s provide
 // publicProviders lists sign-in buttons in the administrator's order,
 // default first. Email domains are not listed: routing answers one address
 // at a time.
-func (m *Module) publicProviders(ctx context.Context) ([]map[string]any, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id,name,kind,COALESCE(policy->>'icon',''),COALESCE((policy->>'default')::boolean,false),COALESCE((policy->>'guests')::boolean,false) FROM auth_providers WHERE enabled
+// publicProviders lists enabled providers for the sign-in page; signup
+// says whether people without an account can sign up through each.
+func (m *Module) publicProviders(ctx context.Context, mode string) ([]map[string]any, error) {
+	rows, err := m.DB.Query(ctx, `SELECT id,name,kind,COALESCE(policy->>'icon',''),COALESCE((policy->>'default')::boolean,false),COALESCE((policy->>'guests')::boolean,false),COALESCE(policy->>'provisioning',''),COALESCE((directory->>'provision')::boolean,false) FROM auth_providers WHERE enabled
  ORDER BY COALESCE((policy->>'default')::boolean,false) DESC,COALESCE((policy->>'order')::integer,0),name`)
 	if err != nil {
 		return nil, err
@@ -114,12 +119,13 @@ func (m *Module) publicProviders(ctx context.Context) ([]map[string]any, error) 
 	defer rows.Close()
 	out := []map[string]any{}
 	for rows.Next() {
-		var id, name, kind, icon string
-		var def, guests bool
-		if err = rows.Scan(&id, &name, &kind, &icon, &def, &guests); err != nil {
+		var id, name, kind, icon, provisioning string
+		var def, guests, provision bool
+		if err = rows.Scan(&id, &name, &kind, &icon, &def, &guests, &provisioning, &provision); err != nil {
 			return nil, err
 		}
-		out = append(out, map[string]any{"id": id, "name": name, "kind": kind, "icon": icon, "default": def, "guests": guests})
+		signup, _ := providerSignup(mode, Provider{Kind: kind, Directory: DirectoryConfig{Provision: provision}, Policy: ProviderPolicy{Guests: guests, Provisioning: provisioning}})
+		out = append(out, map[string]any{"id": id, "name": name, "kind": kind, "icon": icon, "default": def, "guests": guests, "signup": signup})
 	}
 	return out, rows.Err()
 }
@@ -146,6 +152,11 @@ func (m *Module) listProviders(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load providers")
 		return
 	}
+	settings, err := m.settings(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not load providers")
+		return
+	}
 	out := []Provider{}
 	for _, id := range ids {
 		p, _, e := m.provider(r.Context(), id)
@@ -153,6 +164,8 @@ func (m *Module) listProviders(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 500, "Could not read provider")
 			return
 		}
+		open, reason := providerSignup(settings.SignupMode, p)
+		p.Signup = &SignupState{Open: open, Reason: reason}
 		out = append(out, p)
 	}
 	platform.JSON(w, 200, out)
@@ -564,8 +577,9 @@ func (m *Module) sealClaims(claims map[string]any) string {
 // provider's policy, or an invitation, allows it. Accounts start with the
 // invitation's role or viewer; mappings may then grant more.
 func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow oauthFlow, claims map[string]any) (string, string) {
-	var registration, approval bool
-	if err := tx.QueryRow(ctx, `SELECT registration,approval FROM auth_settings FOR SHARE`).Scan(&registration, &approval); err != nil {
+	var mode string
+	var approval bool
+	if err := tx.QueryRow(ctx, `SELECT signup_mode,approval FROM auth_settings FOR SHARE`).Scan(&mode, &approval); err != nil {
 		return "", "failed"
 	}
 	var invite *Invitation
@@ -585,14 +599,10 @@ func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow o
 		}
 		return id, ""
 	}
-	allowed := invite != nil
-	switch p.Policy.Provisioning {
-	case "jit":
-		allowed = true
-	case "":
-		allowed = allowed || registration
-	}
-	if !allowed {
+	// The instance's sign-up mode gates the provider's own setting; an
+	// invitation admits either way.
+	open, _ := providerSignup(mode, p)
+	if invite == nil && !open {
 		return "", "not-provisioned"
 	}
 	switch p.Policy.Approval {

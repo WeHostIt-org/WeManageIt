@@ -5442,6 +5442,9 @@
           },
           "registration": {
             "type": "boolean"
+          },
+          "signupMode": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -38900,6 +38903,25 @@
               }
             ]
           },
+          "signup": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "open": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "staged": {
             "type": "boolean"
           },
@@ -38921,6 +38943,101 @@
                 "type": "null"
               }
             ]
+          }
+        },
+        "type": "object"
+      },
+      "ProviderAccessHints": {
+        "additionalProperties": false,
+        "properties": {
+          "claims": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "claim": {
+                      "type": "string"
+                    },
+                    "looksLikeIds": {
+                      "type": "boolean"
+                    },
+                    "values": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "people": {
+                                "type": "integer"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "groupsClaim": {
+            "type": "string"
+          },
+          "incomplete": {
+            "type": "integer"
+          },
+          "recent": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "lastLogin": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "userId": {
+                      "type": "string"
+                    },
+                    "username": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sampled": {
+            "type": "integer"
+          },
+          "unread": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -39530,6 +39647,25 @@
           "samlMetadataUrl": {
             "description": "SAML: where to fetch the identity provider's metadata (https), again daily.",
             "type": "string"
+          },
+          "signup": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "open": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "staged": {
             "type": "boolean"
@@ -74921,6 +75057,138 @@
           "authentication"
         ],
         "x-access": "session-admin"
+      }
+    },
+    "/api/authentication/providers/{id}/access-hints": {
+      "get": {
+        "description": "The list-valued claims (and the groups claim) the provider's 200 most recent sign-ins and its last test reported, with each value and how many people reported it, flagged when they look like IDs rather than names; the 20 most recent sign-ins, to try rules against; and how many group lists were incomplete or not yet read.",
+        "operationId": "get_api_authentication_providers_id_access_hints",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderAccessHints"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Suggest values for access rules",
+        "tags": [
+          "authentication"
+        ],
+        "x-access": "admin"
       }
     },
     "/api/authentication/providers/{id}/check": {

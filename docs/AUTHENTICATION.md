@@ -7,7 +7,7 @@ Implemented scope: local accounts, GitHub OAuth, Google and generic OIDC, LDAP/A
 1. Complete first-administrator setup using the server setup token. Keep a local administrator account available for provider outages.
 2. Serve the workspace through HTTPS and set `SECURE_COOKIES=true` in the server environment. Preserve the original Host and Origin through your proxy. Back up PostgreSQL and the existing vault master key together.
 3. In **Identity & access → Providers → Sign-in settings**, save the exact public origin, for example `https://manage.example.org`. Paths, query strings and IP addresses are not accepted. HTTP `localhost` is permitted for development only. Passkeys are bound to this hostname; changing it requires reenrollment.
-4. Registration defaults to off, and administrator approval defaults to on. New self-registered or directory-provisioned accounts are viewers. Approve or decline them under **Identity & access → Users → Waiting for approval**. Existing administrator-created accounts retain their roles.
+4. [Sign-up](#sign-up) defaults to _through identity providers only_ (and no provider allows it until you turn it on), and administrator approval defaults to on. New self-registered or directory-provisioned accounts are viewers. Approve or decline them under **Identity & access → Users → Waiting for approval**. Existing administrator-created accounts retain their roles.
 
 Sensitive security changes need a browser sign-in within five minutes, or an in-app confirmation (see [step-up](#factor-policy-and-step-up)). Disabling an account revokes its sessions and API keys. The last active administrator is protected from disablement.
 
@@ -21,7 +21,7 @@ OAuth state is bound to the initiating browser, expires after five minutes and i
 
 Behind a reverse proxy such as [Pangolin](PANGOLIN.md#running-wemanageit-behind-pangolin), the callback is always built from the configured public origin, never from `Host` or `X-Forwarded-Host`, so set the public origin to the address people use. WeManageIt never treats proxy identity headers (`Remote-User`, `Remote-Role`, `X-Forwarded-User` and the like) as authentication. A shared identity provider can sign people in to both Pangolin and WeManageIt, but WeManageIt still checks its own roles.
 
-To connect another login method to an existing account, sign in and use **Linked login methods**. Matching email addresses or usernames never merge accounts automatically. Unknown OAuth/OIDC identities can create accounts only when the provider's provisioning policy allows it (by default, when registration is enabled) or with an invitation, under the configured approval policy. Unlinking the last working primary login is rejected.
+To connect another login method to an existing account, sign in and use **Linked login methods**. Matching email addresses or usernames never merge accounts automatically. Unknown OAuth/OIDC identities can create accounts only when [sign-up](#sign-up) through that provider is allowed, or with an invitation, under the configured approval policy. Unlinking the last working primary login is rejected.
 
 ## SAML 2.0
 
@@ -60,7 +60,7 @@ Each provider has a page under **Identity & access → Providers**, with **Healt
 
 **Who it admits.**
 
-- **New accounts:** follow the registration setting, _never_ (existing accounts only), _only with an invitation_, or _on first sign-in_ (just-in-time). Directories keep their own provisioning setting.
+- **New accounts:** **Allow self-signup through this provider** (on first sign-in, just-in-time), or without it _only with an invitation_ or _never_ (existing accounts only). The instance's [sign-up mode](#sign-up) must also allow sign-up through providers; the page says what applies now, such as "People need an invitation: the instance does not allow sign-up through providers". Directories keep their own provisioning setting.
 - **Approval:** follow the global setting, always wait, or activate immediately. Accounts from an invitation are active.
 - **Tenants:** for OIDC and Google, name the claim that carries the tenant or organization (`tid` for Entra ID, `hd` for Google Workspace) and list the allowed values. Other tenants are refused before any account is created.
 
@@ -79,6 +79,22 @@ The **email claim** (default `email`, and `mail` for SAML) fills the account's e
 **Required for.** People who hold the listed roles, or belong to the listed automation workspaces, must sign in with this provider. Their password and any other linked provider are refused, so a weaker login method cannot bypass the policy. **Emergency accounts** are exempt. Saving a policy that requires the provider for administrators is refused unless an active administrator is linked to it or marked as an emergency account, so a policy cannot lock everyone out.
 
 **What mappings may grant.** A **ceiling** caps every rule of the provider (rules above it are refused, and a lowered ceiling caps existing ones). **Refuse sign-in when no rule grants access** makes the provider no-access by default. **Group evidence stays valid** for a number of hours (default 168, at most 2,160); see [Freshness](#freshness). **Credential expiry** records when the client secret or bind password expires, when the provider tells you; a warning appears 30 days before.
+
+## Sign-up
+
+Who may create an account without an invitation is decided in two places, and both must agree:
+
+1. **Sign-in settings → Who can create an account without an invitation** (instance-wide): _through identity providers only_, _direct sign-up only_ (the sign-in page's form with a password), _both_, or _invitations only_.
+2. Each provider's **Allow self-signup through this provider** (Sign-in policy → Who it admits). For example, with _through identity providers only_, Authentik with self-signup on and Keycloak with it off: Authentik users can sign up at their first sign-in; Keycloak users need an invitation.
+
+Sign-in settings list the effective result for every provider. The sign-in page shows only paths that are allowed: **Create an account** appears only with direct sign-up, and providers that admit new people are named ("New here? Continue with Authentik to create your account"; on the sign-up form, **Sign up with Authentik**).
+
+- **Invitations** work in every mode, except at providers set to _never_.
+- **People who already have an account** sign in as before in every mode; sign-up modes only decide who may create one.
+- **Directories** provision through their own setting, and **guests** providers admit guests of apps; neither counts as sign-up.
+- **Approval** (instance-wide, or per provider) applies to every new account, whichever path created it.
+
+Before sign-up modes there was one **registration** switch that opened both the form and every provider left on _follow the registration setting_. Upgrading keeps each instance behaving exactly as before: registration on becomes _both_, off becomes _through identity providers only_ (providers set to first sign-in kept admitting people), and providers that followed the switch become _on first sign-in_ (registration was on) or _only with an invitation_ (it was off). The API keeps `registration` as direct sign-up: saving it without `signupMode` turns direct sign-up on or off and leaves sign-up through providers as it is. A provider saved through the API with an empty provisioning value still follows direct sign-up.
 
 ## Testing, health and credential rotation
 
@@ -157,6 +173,21 @@ Offboarding is all or nothing: if any account is blocked (owned items without a 
 Requests already in progress fail at their next check, because every request re-reads the account.
 
 ## Role mappings
+
+### Who can use WeManageIt
+
+Each provider has a **Who can use WeManageIt** tab: a guided view of its role mappings for the common case, one SSO group or role to one level of access.
+
+- **Where groups and roles come from**: the claim that lists them: `groups`, `roles`, or another claim. The page says whether recent sign-ins reported it, and how to make the provider send it when they did not. Authentik sends `groups` with its default profile scope; roles need a scope mapping (Customization → Property Mappings) that returns, for example, `{"roles": [...]}`, added to the provider's scopes and requested under Connection. Keycloak needs a Group Membership or User Realm Role mapper; Entra ID sends group object IDs, not names. Other list claims seen at sign-in (such as `roles` while groups come from `groups`) can be matched too.
+- **Rules**: _SSO group or role → WeManageIt access_, where access is an instance role (viewer, operator, administrator), a workspace role, or membership of an instance group. Values are suggested from what the last 200 sign-ins and the last test reported, with how many people reported each, so they can be picked rather than typed. While typing, the page warns when a recent sign-in reported the value in a different case (matching is case-sensitive; one click uses the reported spelling), when the provider reports IDs and the value looks like a display name, and when no recent sign-in reported it.
+- **Administrator** rules need a second administrator to approve them, as below; the page says so before the rule is added. When you are the only administrator, map the group to **operator** instead and keep your own administrator account: rules raise roles, never lower one set by hand.
+- **Only people matching a rule can sign in** is the provider's _refuse sign-in when no rule grants access_ setting.
+- **Try it** picks one of the 20 most recent sign-ins (its recorded groups and claims) or takes typed groups, and shows the access the rules give, which rules matched, and whether the sign-in would be refused.
+- **Group lists to check** explains incomplete group lists in plain words: the provider left the groups claim out, or sent a link instead of the list because there were too many groups. Access is then left as it was rather than guessed; make the provider send the claim at every sign-in, limited to the groups the application needs.
+
+Rules that deny, or combine several conditions, are listed as a count and managed under **Identity & access → Role mappings**, which works as described below.
+
+### Rules
 
 **Identity & access → Role mappings** grants access to people from what a provider reports about them: the **instance role** (viewer, operator, administrator), **roles in automation workspaces** (viewer, admin) and **membership of instance groups**, which carry their own role, permissions and role templates (see [Permissions](PERMISSIONS.md#groups)).
 

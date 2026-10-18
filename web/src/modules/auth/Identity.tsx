@@ -307,7 +307,11 @@ export default function Identity() {
               onOpen={setProvider}
               onAdd={() => setProvider("new")}
             />
-            <SignInSettingsPanel settings={settings} onSaved={load} />
+            <SignInSettingsPanel
+              settings={settings}
+              providers={providers}
+              onSaved={load}
+            />
           </div>
         )}
         {tab === "access" && (

@@ -146,7 +146,8 @@ func (m *Module) securityInfo(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load identities")
 		return
 	}
-	providers, err := m.publicProviders(r.Context())
+	// Linking needs no sign-up, so the mode does not matter here.
+	providers, err := m.publicProviders(r.Context(), "none")
 	if err != nil {
 		platform.Error(w, 500, "Could not load providers")
 		return
