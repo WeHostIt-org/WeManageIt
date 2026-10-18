@@ -236,6 +236,11 @@ const specs: SectionSpec[] = [
           "Status settings",
         ],
       },
+      {
+        file: "STATUS-PAGES.md",
+        label: "Status pages",
+        pages: ["Status pages", "Incidents"],
+      },
     ],
   },
   {
