@@ -108,6 +108,10 @@ func typeSchema(t reflect.Type) schema {
 	if t == reflect.TypeOf(pluginkit.Detail{}) {
 		return schema{"type": "object", "additionalProperties": true, "description": "A table row's detail (plugin API 4): title, bind (input name to row key) and sections, drawn like a tab's sections with the bound values in their input."}
 	}
+	// A plugin field's list items are fields too (plugin API 5).
+	if t == reflect.TypeOf(pluginkit.Field{}) {
+		return schema{"type": "object", "additionalProperties": true, "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes."}
+	}
 	if t == reflect.TypeOf(websites.Field{}) {
 		return schema{"type": "object", "additionalProperties": true, "description": "A content field: key, label, type (text, longtext, number, boolean, url, image, enum, object, list or json), help, options, title, readOnly, fields (an object's members) and item (a list's item field)."}
 	}

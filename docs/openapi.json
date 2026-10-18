@@ -30417,53 +30417,8 @@
                               "anyOf": [
                                 {
                                   "items": {
-                                    "additionalProperties": false,
-                                    "properties": {
-                                      "default": {},
-                                      "hint": {
-                                        "type": "string"
-                                      },
-                                      "id": {
-                                        "type": "string"
-                                      },
-                                      "label": {
-                                        "type": "string"
-                                      },
-                                      "options": {
-                                        "anyOf": [
-                                          {
-                                            "items": {
-                                              "additionalProperties": false,
-                                              "properties": {
-                                                "label": {
-                                                  "type": "string"
-                                                },
-                                                "value": {
-                                                  "type": "string"
-                                                }
-                                              },
-                                              "type": "object"
-                                            },
-                                            "type": "array"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "optionsFrom": {
-                                        "type": "string"
-                                      },
-                                      "placeholder": {
-                                        "type": "string"
-                                      },
-                                      "required": {
-                                        "type": "boolean"
-                                      },
-                                      "type": {
-                                        "type": "string"
-                                      }
-                                    },
+                                    "additionalProperties": true,
+                                    "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                     "type": "object"
                                   },
                                   "type": "array"
@@ -30540,53 +30495,8 @@
                                           "anyOf": [
                                             {
                                               "items": {
-                                                "additionalProperties": false,
-                                                "properties": {
-                                                  "default": {},
-                                                  "hint": {
-                                                    "type": "string"
-                                                  },
-                                                  "id": {
-                                                    "type": "string"
-                                                  },
-                                                  "label": {
-                                                    "type": "string"
-                                                  },
-                                                  "options": {
-                                                    "anyOf": [
-                                                      {
-                                                        "items": {
-                                                          "additionalProperties": false,
-                                                          "properties": {
-                                                            "label": {
-                                                              "type": "string"
-                                                            },
-                                                            "value": {
-                                                              "type": "string"
-                                                            }
-                                                          },
-                                                          "type": "object"
-                                                        },
-                                                        "type": "array"
-                                                      },
-                                                      {
-                                                        "type": "null"
-                                                      }
-                                                    ]
-                                                  },
-                                                  "optionsFrom": {
-                                                    "type": "string"
-                                                  },
-                                                  "placeholder": {
-                                                    "type": "string"
-                                                  },
-                                                  "required": {
-                                                    "type": "boolean"
-                                                  },
-                                                  "type": {
-                                                    "type": "string"
-                                                  }
-                                                },
+                                                "additionalProperties": true,
+                                                "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                 "type": "object"
                                               },
                                               "type": "array"
@@ -30648,53 +30558,8 @@
                                             "anyOf": [
                                               {
                                                 "items": {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "default": {},
-                                                    "hint": {
-                                                      "type": "string"
-                                                    },
-                                                    "id": {
-                                                      "type": "string"
-                                                    },
-                                                    "label": {
-                                                      "type": "string"
-                                                    },
-                                                    "options": {
-                                                      "anyOf": [
-                                                        {
-                                                          "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "value": {
-                                                                "type": "string"
-                                                              }
-                                                            },
-                                                            "type": "object"
-                                                          },
-                                                          "type": "array"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    },
-                                                    "optionsFrom": {
-                                                      "type": "string"
-                                                    },
-                                                    "placeholder": {
-                                                      "type": "string"
-                                                    },
-                                                    "required": {
-                                                      "type": "boolean"
-                                                    },
-                                                    "type": {
-                                                      "type": "string"
-                                                    }
-                                                  },
+                                                  "additionalProperties": true,
+                                                  "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                   "type": "object"
                                                 },
                                                 "type": "array"
@@ -30857,6 +30722,22 @@
                                         "properties": {
                                           "level": {
                                             "type": "string"
+                                          },
+                                          "levelFrom": {
+                                            "type": "string"
+                                          },
+                                          "map": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           }
                                         },
                                         "type": "object"
@@ -30996,6 +30877,9 @@
                             {
                               "additionalProperties": false,
                               "properties": {
+                                "capabilities": {
+                                  "type": "string"
+                                },
                                 "tabs": {
                                   "anyOf": [
                                     {
@@ -31006,6 +30890,9 @@
                                             "type": "string"
                                           },
                                           "label": {
+                                            "type": "string"
+                                          },
+                                          "requires": {
                                             "type": "string"
                                           },
                                           "sections": {
@@ -31054,53 +30941,8 @@
                                                                 "anyOf": [
                                                                   {
                                                                     "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "default": {},
-                                                                        "hint": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "id": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "options": {
-                                                                          "anyOf": [
-                                                                            {
-                                                                              "items": {
-                                                                                "additionalProperties": false,
-                                                                                "properties": {
-                                                                                  "label": {
-                                                                                    "type": "string"
-                                                                                  },
-                                                                                  "value": {
-                                                                                    "type": "string"
-                                                                                  }
-                                                                                },
-                                                                                "type": "object"
-                                                                              },
-                                                                              "type": "array"
-                                                                            },
-                                                                            {
-                                                                              "type": "null"
-                                                                            }
-                                                                          ]
-                                                                        },
-                                                                        "optionsFrom": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "placeholder": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "required": {
-                                                                          "type": "boolean"
-                                                                        },
-                                                                        "type": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
+                                                                      "additionalProperties": true,
+                                                                      "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                                       "type": "object"
                                                                     },
                                                                     "type": "array"
@@ -31115,6 +30957,22 @@
                                                               },
                                                               "label": {
                                                                 "type": "string"
+                                                              },
+                                                              "then": {
+                                                                "type": "string"
+                                                              },
+                                                              "values": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "additionalProperties": {
+                                                                      "type": "string"
+                                                                    },
+                                                                    "type": "object"
+                                                                  },
+                                                                  {
+                                                                    "type": "null"
+                                                                  }
+                                                                ]
                                                               },
                                                               "when": {
                                                                 "anyOf": [
@@ -31191,6 +31049,12 @@
                                                         }
                                                       ]
                                                     },
+                                                    "confirm": {
+                                                      "type": "string"
+                                                    },
+                                                    "danger": {
+                                                      "type": "boolean"
+                                                    },
                                                     "detail": {
                                                       "anyOf": [
                                                         {
@@ -31210,53 +31074,8 @@
                                                       "anyOf": [
                                                         {
                                                           "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "default": {},
-                                                              "hint": {
-                                                                "type": "string"
-                                                              },
-                                                              "id": {
-                                                                "type": "string"
-                                                              },
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "options": {
-                                                                "anyOf": [
-                                                                  {
-                                                                    "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "value": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
-                                                                      "type": "object"
-                                                                    },
-                                                                    "type": "array"
-                                                                  },
-                                                                  {
-                                                                    "type": "null"
-                                                                  }
-                                                                ]
-                                                              },
-                                                              "optionsFrom": {
-                                                                "type": "string"
-                                                              },
-                                                              "placeholder": {
-                                                                "type": "string"
-                                                              },
-                                                              "required": {
-                                                                "type": "boolean"
-                                                              },
-                                                              "type": {
-                                                                "type": "string"
-                                                              }
-                                                            },
+                                                            "additionalProperties": true,
+                                                            "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                             "type": "object"
                                                           },
                                                           "type": "array"
@@ -31270,53 +31089,8 @@
                                                       "anyOf": [
                                                         {
                                                           "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "default": {},
-                                                              "hint": {
-                                                                "type": "string"
-                                                              },
-                                                              "id": {
-                                                                "type": "string"
-                                                              },
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "options": {
-                                                                "anyOf": [
-                                                                  {
-                                                                    "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "value": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
-                                                                      "type": "object"
-                                                                    },
-                                                                    "type": "array"
-                                                                  },
-                                                                  {
-                                                                    "type": "null"
-                                                                  }
-                                                                ]
-                                                              },
-                                                              "optionsFrom": {
-                                                                "type": "string"
-                                                              },
-                                                              "placeholder": {
-                                                                "type": "string"
-                                                              },
-                                                              "required": {
-                                                                "type": "boolean"
-                                                              },
-                                                              "type": {
-                                                                "type": "string"
-                                                              }
-                                                            },
+                                                            "additionalProperties": true,
+                                                            "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                             "type": "object"
                                                           },
                                                           "type": "array"
@@ -31373,8 +31147,17 @@
                                                     "key": {
                                                       "type": "string"
                                                     },
+                                                    "pageSize": {
+                                                      "type": "integer"
+                                                    },
+                                                    "paging": {
+                                                      "type": "string"
+                                                    },
+                                                    "requires": {
+                                                      "type": "string"
+                                                    },
                                                     "search": {
-                                                      "type": "boolean"
+                                                      "type": "string"
                                                     },
                                                     "series": {
                                                       "anyOf": [
@@ -31447,53 +31230,8 @@
                                                                 "anyOf": [
                                                                   {
                                                                     "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "default": {},
-                                                                        "hint": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "id": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "options": {
-                                                                          "anyOf": [
-                                                                            {
-                                                                              "items": {
-                                                                                "additionalProperties": false,
-                                                                                "properties": {
-                                                                                  "label": {
-                                                                                    "type": "string"
-                                                                                  },
-                                                                                  "value": {
-                                                                                    "type": "string"
-                                                                                  }
-                                                                                },
-                                                                                "type": "object"
-                                                                              },
-                                                                              "type": "array"
-                                                                            },
-                                                                            {
-                                                                              "type": "null"
-                                                                            }
-                                                                          ]
-                                                                        },
-                                                                        "optionsFrom": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "placeholder": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "required": {
-                                                                          "type": "boolean"
-                                                                        },
-                                                                        "type": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
+                                                                      "additionalProperties": true,
+                                                                      "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                                       "type": "object"
                                                                     },
                                                                     "type": "array"
@@ -31508,6 +31246,22 @@
                                                               },
                                                               "label": {
                                                                 "type": "string"
+                                                              },
+                                                              "then": {
+                                                                "type": "string"
+                                                              },
+                                                              "values": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "additionalProperties": {
+                                                                      "type": "string"
+                                                                    },
+                                                                    "type": "object"
+                                                                  },
+                                                                  {
+                                                                    "type": "null"
+                                                                  }
+                                                                ]
                                                               },
                                                               "when": {
                                                                 "anyOf": [
@@ -31536,6 +31290,9 @@
                                                       "type": "string"
                                                     },
                                                     "unit": {
+                                                      "type": "string"
+                                                    },
+                                                    "values": {
                                                       "type": "string"
                                                     },
                                                     "x": {
@@ -31836,53 +31593,8 @@
                               "anyOf": [
                                 {
                                   "items": {
-                                    "additionalProperties": false,
-                                    "properties": {
-                                      "default": {},
-                                      "hint": {
-                                        "type": "string"
-                                      },
-                                      "id": {
-                                        "type": "string"
-                                      },
-                                      "label": {
-                                        "type": "string"
-                                      },
-                                      "options": {
-                                        "anyOf": [
-                                          {
-                                            "items": {
-                                              "additionalProperties": false,
-                                              "properties": {
-                                                "label": {
-                                                  "type": "string"
-                                                },
-                                                "value": {
-                                                  "type": "string"
-                                                }
-                                              },
-                                              "type": "object"
-                                            },
-                                            "type": "array"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "optionsFrom": {
-                                        "type": "string"
-                                      },
-                                      "placeholder": {
-                                        "type": "string"
-                                      },
-                                      "required": {
-                                        "type": "boolean"
-                                      },
-                                      "type": {
-                                        "type": "string"
-                                      }
-                                    },
+                                    "additionalProperties": true,
+                                    "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                     "type": "object"
                                   },
                                   "type": "array"
@@ -31959,53 +31671,8 @@
                                           "anyOf": [
                                             {
                                               "items": {
-                                                "additionalProperties": false,
-                                                "properties": {
-                                                  "default": {},
-                                                  "hint": {
-                                                    "type": "string"
-                                                  },
-                                                  "id": {
-                                                    "type": "string"
-                                                  },
-                                                  "label": {
-                                                    "type": "string"
-                                                  },
-                                                  "options": {
-                                                    "anyOf": [
-                                                      {
-                                                        "items": {
-                                                          "additionalProperties": false,
-                                                          "properties": {
-                                                            "label": {
-                                                              "type": "string"
-                                                            },
-                                                            "value": {
-                                                              "type": "string"
-                                                            }
-                                                          },
-                                                          "type": "object"
-                                                        },
-                                                        "type": "array"
-                                                      },
-                                                      {
-                                                        "type": "null"
-                                                      }
-                                                    ]
-                                                  },
-                                                  "optionsFrom": {
-                                                    "type": "string"
-                                                  },
-                                                  "placeholder": {
-                                                    "type": "string"
-                                                  },
-                                                  "required": {
-                                                    "type": "boolean"
-                                                  },
-                                                  "type": {
-                                                    "type": "string"
-                                                  }
-                                                },
+                                                "additionalProperties": true,
+                                                "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                 "type": "object"
                                               },
                                               "type": "array"
@@ -32067,53 +31734,8 @@
                                             "anyOf": [
                                               {
                                                 "items": {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "default": {},
-                                                    "hint": {
-                                                      "type": "string"
-                                                    },
-                                                    "id": {
-                                                      "type": "string"
-                                                    },
-                                                    "label": {
-                                                      "type": "string"
-                                                    },
-                                                    "options": {
-                                                      "anyOf": [
-                                                        {
-                                                          "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "value": {
-                                                                "type": "string"
-                                                              }
-                                                            },
-                                                            "type": "object"
-                                                          },
-                                                          "type": "array"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    },
-                                                    "optionsFrom": {
-                                                      "type": "string"
-                                                    },
-                                                    "placeholder": {
-                                                      "type": "string"
-                                                    },
-                                                    "required": {
-                                                      "type": "boolean"
-                                                    },
-                                                    "type": {
-                                                      "type": "string"
-                                                    }
-                                                  },
+                                                  "additionalProperties": true,
+                                                  "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                   "type": "object"
                                                 },
                                                 "type": "array"
@@ -32276,6 +31898,22 @@
                                         "properties": {
                                           "level": {
                                             "type": "string"
+                                          },
+                                          "levelFrom": {
+                                            "type": "string"
+                                          },
+                                          "map": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           }
                                         },
                                         "type": "object"
@@ -32415,6 +32053,9 @@
                             {
                               "additionalProperties": false,
                               "properties": {
+                                "capabilities": {
+                                  "type": "string"
+                                },
                                 "tabs": {
                                   "anyOf": [
                                     {
@@ -32425,6 +32066,9 @@
                                             "type": "string"
                                           },
                                           "label": {
+                                            "type": "string"
+                                          },
+                                          "requires": {
                                             "type": "string"
                                           },
                                           "sections": {
@@ -32473,53 +32117,8 @@
                                                                 "anyOf": [
                                                                   {
                                                                     "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "default": {},
-                                                                        "hint": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "id": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "options": {
-                                                                          "anyOf": [
-                                                                            {
-                                                                              "items": {
-                                                                                "additionalProperties": false,
-                                                                                "properties": {
-                                                                                  "label": {
-                                                                                    "type": "string"
-                                                                                  },
-                                                                                  "value": {
-                                                                                    "type": "string"
-                                                                                  }
-                                                                                },
-                                                                                "type": "object"
-                                                                              },
-                                                                              "type": "array"
-                                                                            },
-                                                                            {
-                                                                              "type": "null"
-                                                                            }
-                                                                          ]
-                                                                        },
-                                                                        "optionsFrom": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "placeholder": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "required": {
-                                                                          "type": "boolean"
-                                                                        },
-                                                                        "type": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
+                                                                      "additionalProperties": true,
+                                                                      "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                                       "type": "object"
                                                                     },
                                                                     "type": "array"
@@ -32534,6 +32133,22 @@
                                                               },
                                                               "label": {
                                                                 "type": "string"
+                                                              },
+                                                              "then": {
+                                                                "type": "string"
+                                                              },
+                                                              "values": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "additionalProperties": {
+                                                                      "type": "string"
+                                                                    },
+                                                                    "type": "object"
+                                                                  },
+                                                                  {
+                                                                    "type": "null"
+                                                                  }
+                                                                ]
                                                               },
                                                               "when": {
                                                                 "anyOf": [
@@ -32610,6 +32225,12 @@
                                                         }
                                                       ]
                                                     },
+                                                    "confirm": {
+                                                      "type": "string"
+                                                    },
+                                                    "danger": {
+                                                      "type": "boolean"
+                                                    },
                                                     "detail": {
                                                       "anyOf": [
                                                         {
@@ -32629,53 +32250,8 @@
                                                       "anyOf": [
                                                         {
                                                           "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "default": {},
-                                                              "hint": {
-                                                                "type": "string"
-                                                              },
-                                                              "id": {
-                                                                "type": "string"
-                                                              },
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "options": {
-                                                                "anyOf": [
-                                                                  {
-                                                                    "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "value": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
-                                                                      "type": "object"
-                                                                    },
-                                                                    "type": "array"
-                                                                  },
-                                                                  {
-                                                                    "type": "null"
-                                                                  }
-                                                                ]
-                                                              },
-                                                              "optionsFrom": {
-                                                                "type": "string"
-                                                              },
-                                                              "placeholder": {
-                                                                "type": "string"
-                                                              },
-                                                              "required": {
-                                                                "type": "boolean"
-                                                              },
-                                                              "type": {
-                                                                "type": "string"
-                                                              }
-                                                            },
+                                                            "additionalProperties": true,
+                                                            "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                             "type": "object"
                                                           },
                                                           "type": "array"
@@ -32689,53 +32265,8 @@
                                                       "anyOf": [
                                                         {
                                                           "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "default": {},
-                                                              "hint": {
-                                                                "type": "string"
-                                                              },
-                                                              "id": {
-                                                                "type": "string"
-                                                              },
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "options": {
-                                                                "anyOf": [
-                                                                  {
-                                                                    "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "value": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
-                                                                      "type": "object"
-                                                                    },
-                                                                    "type": "array"
-                                                                  },
-                                                                  {
-                                                                    "type": "null"
-                                                                  }
-                                                                ]
-                                                              },
-                                                              "optionsFrom": {
-                                                                "type": "string"
-                                                              },
-                                                              "placeholder": {
-                                                                "type": "string"
-                                                              },
-                                                              "required": {
-                                                                "type": "boolean"
-                                                              },
-                                                              "type": {
-                                                                "type": "string"
-                                                              }
-                                                            },
+                                                            "additionalProperties": true,
+                                                            "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                             "type": "object"
                                                           },
                                                           "type": "array"
@@ -32792,8 +32323,17 @@
                                                     "key": {
                                                       "type": "string"
                                                     },
+                                                    "pageSize": {
+                                                      "type": "integer"
+                                                    },
+                                                    "paging": {
+                                                      "type": "string"
+                                                    },
+                                                    "requires": {
+                                                      "type": "string"
+                                                    },
                                                     "search": {
-                                                      "type": "boolean"
+                                                      "type": "string"
                                                     },
                                                     "series": {
                                                       "anyOf": [
@@ -32866,53 +32406,8 @@
                                                                 "anyOf": [
                                                                   {
                                                                     "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "default": {},
-                                                                        "hint": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "id": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "options": {
-                                                                          "anyOf": [
-                                                                            {
-                                                                              "items": {
-                                                                                "additionalProperties": false,
-                                                                                "properties": {
-                                                                                  "label": {
-                                                                                    "type": "string"
-                                                                                  },
-                                                                                  "value": {
-                                                                                    "type": "string"
-                                                                                  }
-                                                                                },
-                                                                                "type": "object"
-                                                                              },
-                                                                              "type": "array"
-                                                                            },
-                                                                            {
-                                                                              "type": "null"
-                                                                            }
-                                                                          ]
-                                                                        },
-                                                                        "optionsFrom": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "placeholder": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "required": {
-                                                                          "type": "boolean"
-                                                                        },
-                                                                        "type": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
+                                                                      "additionalProperties": true,
+                                                                      "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                                       "type": "object"
                                                                     },
                                                                     "type": "array"
@@ -32927,6 +32422,22 @@
                                                               },
                                                               "label": {
                                                                 "type": "string"
+                                                              },
+                                                              "then": {
+                                                                "type": "string"
+                                                              },
+                                                              "values": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "additionalProperties": {
+                                                                      "type": "string"
+                                                                    },
+                                                                    "type": "object"
+                                                                  },
+                                                                  {
+                                                                    "type": "null"
+                                                                  }
+                                                                ]
                                                               },
                                                               "when": {
                                                                 "anyOf": [
@@ -32955,6 +32466,9 @@
                                                       "type": "string"
                                                     },
                                                     "unit": {
+                                                      "type": "string"
+                                                    },
+                                                    "values": {
                                                       "type": "string"
                                                     },
                                                     "x": {
@@ -34642,53 +34156,8 @@
                     "anyOf": [
                       {
                         "items": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "default": {},
-                            "hint": {
-                              "type": "string"
-                            },
-                            "id": {
-                              "type": "string"
-                            },
-                            "label": {
-                              "type": "string"
-                            },
-                            "options": {
-                              "anyOf": [
-                                {
-                                  "items": {
-                                    "additionalProperties": false,
-                                    "properties": {
-                                      "label": {
-                                        "type": "string"
-                                      },
-                                      "value": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "type": "object"
-                                  },
-                                  "type": "array"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "optionsFrom": {
-                              "type": "string"
-                            },
-                            "placeholder": {
-                              "type": "string"
-                            },
-                            "required": {
-                              "type": "boolean"
-                            },
-                            "type": {
-                              "type": "string"
-                            }
-                          },
+                          "additionalProperties": true,
+                          "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                           "type": "object"
                         },
                         "type": "array"
@@ -34765,53 +34234,8 @@
                                 "anyOf": [
                                   {
                                     "items": {
-                                      "additionalProperties": false,
-                                      "properties": {
-                                        "default": {},
-                                        "hint": {
-                                          "type": "string"
-                                        },
-                                        "id": {
-                                          "type": "string"
-                                        },
-                                        "label": {
-                                          "type": "string"
-                                        },
-                                        "options": {
-                                          "anyOf": [
-                                            {
-                                              "items": {
-                                                "additionalProperties": false,
-                                                "properties": {
-                                                  "label": {
-                                                    "type": "string"
-                                                  },
-                                                  "value": {
-                                                    "type": "string"
-                                                  }
-                                                },
-                                                "type": "object"
-                                              },
-                                              "type": "array"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "optionsFrom": {
-                                          "type": "string"
-                                        },
-                                        "placeholder": {
-                                          "type": "string"
-                                        },
-                                        "required": {
-                                          "type": "boolean"
-                                        },
-                                        "type": {
-                                          "type": "string"
-                                        }
-                                      },
+                                      "additionalProperties": true,
+                                      "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                       "type": "object"
                                     },
                                     "type": "array"
@@ -34873,53 +34297,8 @@
                                   "anyOf": [
                                     {
                                       "items": {
-                                        "additionalProperties": false,
-                                        "properties": {
-                                          "default": {},
-                                          "hint": {
-                                            "type": "string"
-                                          },
-                                          "id": {
-                                            "type": "string"
-                                          },
-                                          "label": {
-                                            "type": "string"
-                                          },
-                                          "options": {
-                                            "anyOf": [
-                                              {
-                                                "items": {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "label": {
-                                                      "type": "string"
-                                                    },
-                                                    "value": {
-                                                      "type": "string"
-                                                    }
-                                                  },
-                                                  "type": "object"
-                                                },
-                                                "type": "array"
-                                              },
-                                              {
-                                                "type": "null"
-                                              }
-                                            ]
-                                          },
-                                          "optionsFrom": {
-                                            "type": "string"
-                                          },
-                                          "placeholder": {
-                                            "type": "string"
-                                          },
-                                          "required": {
-                                            "type": "boolean"
-                                          },
-                                          "type": {
-                                            "type": "string"
-                                          }
-                                        },
+                                        "additionalProperties": true,
+                                        "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                         "type": "object"
                                       },
                                       "type": "array"
@@ -35082,6 +34461,22 @@
                               "properties": {
                                 "level": {
                                   "type": "string"
+                                },
+                                "levelFrom": {
+                                  "type": "string"
+                                },
+                                "map": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      },
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "type": "object"
@@ -35221,6 +34616,9 @@
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "capabilities": {
+                        "type": "string"
+                      },
                       "tabs": {
                         "anyOf": [
                           {
@@ -35231,6 +34629,9 @@
                                   "type": "string"
                                 },
                                 "label": {
+                                  "type": "string"
+                                },
+                                "requires": {
                                   "type": "string"
                                 },
                                 "sections": {
@@ -35279,53 +34680,8 @@
                                                       "anyOf": [
                                                         {
                                                           "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "default": {},
-                                                              "hint": {
-                                                                "type": "string"
-                                                              },
-                                                              "id": {
-                                                                "type": "string"
-                                                              },
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "options": {
-                                                                "anyOf": [
-                                                                  {
-                                                                    "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "value": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
-                                                                      "type": "object"
-                                                                    },
-                                                                    "type": "array"
-                                                                  },
-                                                                  {
-                                                                    "type": "null"
-                                                                  }
-                                                                ]
-                                                              },
-                                                              "optionsFrom": {
-                                                                "type": "string"
-                                                              },
-                                                              "placeholder": {
-                                                                "type": "string"
-                                                              },
-                                                              "required": {
-                                                                "type": "boolean"
-                                                              },
-                                                              "type": {
-                                                                "type": "string"
-                                                              }
-                                                            },
+                                                            "additionalProperties": true,
+                                                            "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                             "type": "object"
                                                           },
                                                           "type": "array"
@@ -35340,6 +34696,22 @@
                                                     },
                                                     "label": {
                                                       "type": "string"
+                                                    },
+                                                    "then": {
+                                                      "type": "string"
+                                                    },
+                                                    "values": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     },
                                                     "when": {
                                                       "anyOf": [
@@ -35416,6 +34788,12 @@
                                               }
                                             ]
                                           },
+                                          "confirm": {
+                                            "type": "string"
+                                          },
+                                          "danger": {
+                                            "type": "boolean"
+                                          },
                                           "detail": {
                                             "anyOf": [
                                               {
@@ -35435,53 +34813,8 @@
                                             "anyOf": [
                                               {
                                                 "items": {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "default": {},
-                                                    "hint": {
-                                                      "type": "string"
-                                                    },
-                                                    "id": {
-                                                      "type": "string"
-                                                    },
-                                                    "label": {
-                                                      "type": "string"
-                                                    },
-                                                    "options": {
-                                                      "anyOf": [
-                                                        {
-                                                          "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "value": {
-                                                                "type": "string"
-                                                              }
-                                                            },
-                                                            "type": "object"
-                                                          },
-                                                          "type": "array"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    },
-                                                    "optionsFrom": {
-                                                      "type": "string"
-                                                    },
-                                                    "placeholder": {
-                                                      "type": "string"
-                                                    },
-                                                    "required": {
-                                                      "type": "boolean"
-                                                    },
-                                                    "type": {
-                                                      "type": "string"
-                                                    }
-                                                  },
+                                                  "additionalProperties": true,
+                                                  "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                   "type": "object"
                                                 },
                                                 "type": "array"
@@ -35495,53 +34828,8 @@
                                             "anyOf": [
                                               {
                                                 "items": {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "default": {},
-                                                    "hint": {
-                                                      "type": "string"
-                                                    },
-                                                    "id": {
-                                                      "type": "string"
-                                                    },
-                                                    "label": {
-                                                      "type": "string"
-                                                    },
-                                                    "options": {
-                                                      "anyOf": [
-                                                        {
-                                                          "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "value": {
-                                                                "type": "string"
-                                                              }
-                                                            },
-                                                            "type": "object"
-                                                          },
-                                                          "type": "array"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    },
-                                                    "optionsFrom": {
-                                                      "type": "string"
-                                                    },
-                                                    "placeholder": {
-                                                      "type": "string"
-                                                    },
-                                                    "required": {
-                                                      "type": "boolean"
-                                                    },
-                                                    "type": {
-                                                      "type": "string"
-                                                    }
-                                                  },
+                                                  "additionalProperties": true,
+                                                  "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                   "type": "object"
                                                 },
                                                 "type": "array"
@@ -35598,8 +34886,17 @@
                                           "key": {
                                             "type": "string"
                                           },
+                                          "pageSize": {
+                                            "type": "integer"
+                                          },
+                                          "paging": {
+                                            "type": "string"
+                                          },
+                                          "requires": {
+                                            "type": "string"
+                                          },
                                           "search": {
-                                            "type": "boolean"
+                                            "type": "string"
                                           },
                                           "series": {
                                             "anyOf": [
@@ -35672,53 +34969,8 @@
                                                       "anyOf": [
                                                         {
                                                           "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "default": {},
-                                                              "hint": {
-                                                                "type": "string"
-                                                              },
-                                                              "id": {
-                                                                "type": "string"
-                                                              },
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "options": {
-                                                                "anyOf": [
-                                                                  {
-                                                                    "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "value": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
-                                                                      "type": "object"
-                                                                    },
-                                                                    "type": "array"
-                                                                  },
-                                                                  {
-                                                                    "type": "null"
-                                                                  }
-                                                                ]
-                                                              },
-                                                              "optionsFrom": {
-                                                                "type": "string"
-                                                              },
-                                                              "placeholder": {
-                                                                "type": "string"
-                                                              },
-                                                              "required": {
-                                                                "type": "boolean"
-                                                              },
-                                                              "type": {
-                                                                "type": "string"
-                                                              }
-                                                            },
+                                                            "additionalProperties": true,
+                                                            "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                             "type": "object"
                                                           },
                                                           "type": "array"
@@ -35733,6 +34985,22 @@
                                                     },
                                                     "label": {
                                                       "type": "string"
+                                                    },
+                                                    "then": {
+                                                      "type": "string"
+                                                    },
+                                                    "values": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     },
                                                     "when": {
                                                       "anyOf": [
@@ -35761,6 +35029,9 @@
                                             "type": "string"
                                           },
                                           "unit": {
+                                            "type": "string"
+                                          },
+                                          "values": {
                                             "type": "string"
                                           },
                                           "x": {
@@ -36186,53 +35457,8 @@
             "anyOf": [
               {
                 "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "default": {},
-                    "hint": {
-                      "type": "string"
-                    },
-                    "id": {
-                      "type": "string"
-                    },
-                    "label": {
-                      "type": "string"
-                    },
-                    "options": {
-                      "anyOf": [
-                        {
-                          "items": {
-                            "additionalProperties": false,
-                            "properties": {
-                              "label": {
-                                "type": "string"
-                              },
-                              "value": {
-                                "type": "string"
-                              }
-                            },
-                            "type": "object"
-                          },
-                          "type": "array"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "optionsFrom": {
-                      "type": "string"
-                    },
-                    "placeholder": {
-                      "type": "string"
-                    },
-                    "required": {
-                      "type": "boolean"
-                    },
-                    "type": {
-                      "type": "string"
-                    }
-                  },
+                  "additionalProperties": true,
+                  "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                   "type": "object"
                 },
                 "type": "array"
@@ -36770,53 +35996,8 @@
                     "anyOf": [
                       {
                         "items": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "default": {},
-                            "hint": {
-                              "type": "string"
-                            },
-                            "id": {
-                              "type": "string"
-                            },
-                            "label": {
-                              "type": "string"
-                            },
-                            "options": {
-                              "anyOf": [
-                                {
-                                  "items": {
-                                    "additionalProperties": false,
-                                    "properties": {
-                                      "label": {
-                                        "type": "string"
-                                      },
-                                      "value": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "type": "object"
-                                  },
-                                  "type": "array"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "optionsFrom": {
-                              "type": "string"
-                            },
-                            "placeholder": {
-                              "type": "string"
-                            },
-                            "required": {
-                              "type": "boolean"
-                            },
-                            "type": {
-                              "type": "string"
-                            }
-                          },
+                          "additionalProperties": true,
+                          "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                           "type": "object"
                         },
                         "type": "array"
@@ -36893,53 +36074,8 @@
                                 "anyOf": [
                                   {
                                     "items": {
-                                      "additionalProperties": false,
-                                      "properties": {
-                                        "default": {},
-                                        "hint": {
-                                          "type": "string"
-                                        },
-                                        "id": {
-                                          "type": "string"
-                                        },
-                                        "label": {
-                                          "type": "string"
-                                        },
-                                        "options": {
-                                          "anyOf": [
-                                            {
-                                              "items": {
-                                                "additionalProperties": false,
-                                                "properties": {
-                                                  "label": {
-                                                    "type": "string"
-                                                  },
-                                                  "value": {
-                                                    "type": "string"
-                                                  }
-                                                },
-                                                "type": "object"
-                                              },
-                                              "type": "array"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "optionsFrom": {
-                                          "type": "string"
-                                        },
-                                        "placeholder": {
-                                          "type": "string"
-                                        },
-                                        "required": {
-                                          "type": "boolean"
-                                        },
-                                        "type": {
-                                          "type": "string"
-                                        }
-                                      },
+                                      "additionalProperties": true,
+                                      "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                       "type": "object"
                                     },
                                     "type": "array"
@@ -37001,53 +36137,8 @@
                                   "anyOf": [
                                     {
                                       "items": {
-                                        "additionalProperties": false,
-                                        "properties": {
-                                          "default": {},
-                                          "hint": {
-                                            "type": "string"
-                                          },
-                                          "id": {
-                                            "type": "string"
-                                          },
-                                          "label": {
-                                            "type": "string"
-                                          },
-                                          "options": {
-                                            "anyOf": [
-                                              {
-                                                "items": {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "label": {
-                                                      "type": "string"
-                                                    },
-                                                    "value": {
-                                                      "type": "string"
-                                                    }
-                                                  },
-                                                  "type": "object"
-                                                },
-                                                "type": "array"
-                                              },
-                                              {
-                                                "type": "null"
-                                              }
-                                            ]
-                                          },
-                                          "optionsFrom": {
-                                            "type": "string"
-                                          },
-                                          "placeholder": {
-                                            "type": "string"
-                                          },
-                                          "required": {
-                                            "type": "boolean"
-                                          },
-                                          "type": {
-                                            "type": "string"
-                                          }
-                                        },
+                                        "additionalProperties": true,
+                                        "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                         "type": "object"
                                       },
                                       "type": "array"
@@ -37210,6 +36301,22 @@
                               "properties": {
                                 "level": {
                                   "type": "string"
+                                },
+                                "levelFrom": {
+                                  "type": "string"
+                                },
+                                "map": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      },
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "type": "object"
@@ -37349,6 +36456,9 @@
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "capabilities": {
+                        "type": "string"
+                      },
                       "tabs": {
                         "anyOf": [
                           {
@@ -37359,6 +36469,9 @@
                                   "type": "string"
                                 },
                                 "label": {
+                                  "type": "string"
+                                },
+                                "requires": {
                                   "type": "string"
                                 },
                                 "sections": {
@@ -37407,53 +36520,8 @@
                                                       "anyOf": [
                                                         {
                                                           "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "default": {},
-                                                              "hint": {
-                                                                "type": "string"
-                                                              },
-                                                              "id": {
-                                                                "type": "string"
-                                                              },
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "options": {
-                                                                "anyOf": [
-                                                                  {
-                                                                    "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "value": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
-                                                                      "type": "object"
-                                                                    },
-                                                                    "type": "array"
-                                                                  },
-                                                                  {
-                                                                    "type": "null"
-                                                                  }
-                                                                ]
-                                                              },
-                                                              "optionsFrom": {
-                                                                "type": "string"
-                                                              },
-                                                              "placeholder": {
-                                                                "type": "string"
-                                                              },
-                                                              "required": {
-                                                                "type": "boolean"
-                                                              },
-                                                              "type": {
-                                                                "type": "string"
-                                                              }
-                                                            },
+                                                            "additionalProperties": true,
+                                                            "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                             "type": "object"
                                                           },
                                                           "type": "array"
@@ -37468,6 +36536,22 @@
                                                     },
                                                     "label": {
                                                       "type": "string"
+                                                    },
+                                                    "then": {
+                                                      "type": "string"
+                                                    },
+                                                    "values": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     },
                                                     "when": {
                                                       "anyOf": [
@@ -37544,6 +36628,12 @@
                                               }
                                             ]
                                           },
+                                          "confirm": {
+                                            "type": "string"
+                                          },
+                                          "danger": {
+                                            "type": "boolean"
+                                          },
                                           "detail": {
                                             "anyOf": [
                                               {
@@ -37563,53 +36653,8 @@
                                             "anyOf": [
                                               {
                                                 "items": {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "default": {},
-                                                    "hint": {
-                                                      "type": "string"
-                                                    },
-                                                    "id": {
-                                                      "type": "string"
-                                                    },
-                                                    "label": {
-                                                      "type": "string"
-                                                    },
-                                                    "options": {
-                                                      "anyOf": [
-                                                        {
-                                                          "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "value": {
-                                                                "type": "string"
-                                                              }
-                                                            },
-                                                            "type": "object"
-                                                          },
-                                                          "type": "array"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    },
-                                                    "optionsFrom": {
-                                                      "type": "string"
-                                                    },
-                                                    "placeholder": {
-                                                      "type": "string"
-                                                    },
-                                                    "required": {
-                                                      "type": "boolean"
-                                                    },
-                                                    "type": {
-                                                      "type": "string"
-                                                    }
-                                                  },
+                                                  "additionalProperties": true,
+                                                  "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                   "type": "object"
                                                 },
                                                 "type": "array"
@@ -37623,53 +36668,8 @@
                                             "anyOf": [
                                               {
                                                 "items": {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "default": {},
-                                                    "hint": {
-                                                      "type": "string"
-                                                    },
-                                                    "id": {
-                                                      "type": "string"
-                                                    },
-                                                    "label": {
-                                                      "type": "string"
-                                                    },
-                                                    "options": {
-                                                      "anyOf": [
-                                                        {
-                                                          "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "value": {
-                                                                "type": "string"
-                                                              }
-                                                            },
-                                                            "type": "object"
-                                                          },
-                                                          "type": "array"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    },
-                                                    "optionsFrom": {
-                                                      "type": "string"
-                                                    },
-                                                    "placeholder": {
-                                                      "type": "string"
-                                                    },
-                                                    "required": {
-                                                      "type": "boolean"
-                                                    },
-                                                    "type": {
-                                                      "type": "string"
-                                                    }
-                                                  },
+                                                  "additionalProperties": true,
+                                                  "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                   "type": "object"
                                                 },
                                                 "type": "array"
@@ -37726,8 +36726,17 @@
                                           "key": {
                                             "type": "string"
                                           },
+                                          "pageSize": {
+                                            "type": "integer"
+                                          },
+                                          "paging": {
+                                            "type": "string"
+                                          },
+                                          "requires": {
+                                            "type": "string"
+                                          },
                                           "search": {
-                                            "type": "boolean"
+                                            "type": "string"
                                           },
                                           "series": {
                                             "anyOf": [
@@ -37800,53 +36809,8 @@
                                                       "anyOf": [
                                                         {
                                                           "items": {
-                                                            "additionalProperties": false,
-                                                            "properties": {
-                                                              "default": {},
-                                                              "hint": {
-                                                                "type": "string"
-                                                              },
-                                                              "id": {
-                                                                "type": "string"
-                                                              },
-                                                              "label": {
-                                                                "type": "string"
-                                                              },
-                                                              "options": {
-                                                                "anyOf": [
-                                                                  {
-                                                                    "items": {
-                                                                      "additionalProperties": false,
-                                                                      "properties": {
-                                                                        "label": {
-                                                                          "type": "string"
-                                                                        },
-                                                                        "value": {
-                                                                          "type": "string"
-                                                                        }
-                                                                      },
-                                                                      "type": "object"
-                                                                    },
-                                                                    "type": "array"
-                                                                  },
-                                                                  {
-                                                                    "type": "null"
-                                                                  }
-                                                                ]
-                                                              },
-                                                              "optionsFrom": {
-                                                                "type": "string"
-                                                              },
-                                                              "placeholder": {
-                                                                "type": "string"
-                                                              },
-                                                              "required": {
-                                                                "type": "boolean"
-                                                              },
-                                                              "type": {
-                                                                "type": "string"
-                                                              }
-                                                            },
+                                                            "additionalProperties": true,
+                                                            "description": "A plugin input field: id, label, type, required, hint, placeholder, options ({value, label}), default, optionsFrom, and with plugin API 5 multiple, search, optionsArgs, when (field to match), fields (a list's item fields), min, max, language, accept and maxBytes.",
                                                             "type": "object"
                                                           },
                                                           "type": "array"
@@ -37861,6 +36825,22 @@
                                                     },
                                                     "label": {
                                                       "type": "string"
+                                                    },
+                                                    "then": {
+                                                      "type": "string"
+                                                    },
+                                                    "values": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
                                                     },
                                                     "when": {
                                                       "anyOf": [
@@ -37889,6 +36869,9 @@
                                             "type": "string"
                                           },
                                           "unit": {
+                                            "type": "string"
+                                          },
+                                          "values": {
                                             "type": "string"
                                           },
                                           "x": {

@@ -666,7 +666,7 @@ try {
     }
     return json(r, []);
   });
-  await page.getByRole("tab", { name: "Server backups" }).click();
+  await page.getByRole("tab", { name: "Policies" }).click();
   await page.getByRole("button", { name: "New policy" }).click();
   await page.getByLabel("Name", { exact: true }).fill("shop");
   await page.getByLabel("Kind").first().selectOption("container");

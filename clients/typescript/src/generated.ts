@@ -120,7 +120,7 @@ export type BackupQueueSettings = { deadlineSeconds: number; syncError?: string;
 export type BackupRecoveryItems = { items: ({ bytes: number; host: string; kind: string; latest: string; latestId: string; mode: string; name: string; points: number; policies: string[] | null; testStatus: string; testedAt: string | null; } | null)[] | null; };
 export type BackupRecoveryPlan = { confirm: string; container: { binds: ({ action: string; bytes: number; destination: string; files: number; source: string; target: string; })[] | null; bytes: number; conflicts: string[] | null; digest: string; files: number; image: { action: string; pull: string; ref: string; }; mode: string; name: string; networks: ({ action: string; name: string; })[] | null; ports: string[] | null; replaces: string; volumes: ({ bytes: number; destination: string; files: number; name: string; original: string; })[] | null; warnings: string[] | null; } | null; createdBy: string; digest: string; environmentId: string; expiresAt: string; host: string; id: string; jobId: string; kind: string; machine: { boot: string; conflicts: string[] | null; digest: string; erase: ({ model: string; mounted: string[] | null; partitions: string[] | null; path: string; removable: boolean; serial: string; size: number; })[] | null; hostname: string; mapping: ({ original: string; size: number; target: string; })[] | null; mode: string; steps: string[] | null; warnings: string[] | null; } | null; repository: string; result: unknown; server: string; snapshot: string; snapshotId: string; status: string; time: string; };
 export type BackupRecoveryPointList = { points: ({ bytes: number; capture: string; files: number; held: boolean; host: string; id: string; image: boolean; part: string; policy: string; repository: string; repositoryId: string; snapshot: string; testStatus: string; testedAt: string | null; time: string; })[] | null; selected: string | null; };
-export type BackupRecoveryPoints = { generatedAt: string; policies: ({ copies: ({ immutability: string; kind: string; latest: string | null; repository: string; repositoryId: string; snapshots: number; verifiedAt: string | null; verifyStatus: string; })[] | null; enabled: boolean; id: string; lastError: string; lastRunAt: string | null; lastStatus: string; name: string; nextRun: string | null; schedule: string; server: string; testStatus: string; tested: string | null; })[] | null; };
+export type BackupRecoveryPoints = { generatedAt: string; policies: ({ copies: ({ immutability: string; kind: string; latest: string | null; repository: string; repositoryId: string; snapshots: number; verifiedAt: string | null; verifyStatus: string; })[] | null; enabled: boolean; id: string; lastError: string; lastRunAt: string | null; lastStatus: string; name: string; nextRun: string | null; runs: ({ bytesAdded: number; startedAt: string; status: string; })[] | null; schedule: string; server: string; testStatus: string; tested: string | null; })[] | null; };
 export type BackupRemoveRecord = { confirm: string; };
 export type BackupReplication = { copiedAt?: string | null; environmentId?: string; from?: string; fromName?: string; message?: string; status?: string; };
 export type BackupRepository = { active: { id: string; label: string; reason: string; state: string; } | null; check: { at: string; message: string; server: string; state: string; } | null; config: Record<string, unknown> | null; createdAt: string; enabled: boolean; envKeys: string[] | null; hasPassword: boolean; id: string; immutability: string; importedAt: string | null; importedBy: string; kind: string; name: string; passwordSecret: string; policies: number; queue: ({ id: string; label: string; reason: string; state: string; })[] | null; sharedEnv: Record<string, string> | null; size: { at: string; bytes: number; server: string; snapshots: number; uncompressed: number; } | null; snapshots: number; syncError: string; syncedAt: string | null; url: string; verify: { at: string; guidance: string[] | null; message: string; mode: string; packs: string[] | null; server: string; status: string; } | null; verifySchedule: { environmentId: string; mode: string; nextRun: string | null; sample: number; schedule: string; timezone: string; } | null; version: number; };
@@ -410,7 +410,7 @@ export type MappingRestore = { pending: number; rules: number; };
 export type MappingSimulation = { claims?: Record<string, unknown> | null; groups?: string[] | null; providerId: string; rules?: ({ allowAdmin?: boolean; conditions?: ({ claim?: string; op?: string; values?: string[] | null; })[] | null; effect?: string; group?: string; note?: string; providerId?: string; role?: string; target?: string; })[] | null | null; userId?: string; };
 export type MappingSimulationResult = { affected: ({ before: string; decision: { added: string[] | null; changed: boolean; denied: boolean; noAccess: boolean; reason: string; removed: string[] | null; role: string; source: string; stale: boolean; }; groups: string[] | null; userId: string; username: string; })[] | null; incomplete: number; missing: string[] | null; subject: { capped: boolean; denied: boolean; groups: Record<string, boolean> | null; matched: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; problems: string[] | null; role: string; workspaces: Record<string, string> | null; }; subjectClaims: ({ name: string; type: string; value: string; })[] | null; unread: number; };
 export type MappingVersion = { actor: string; createdAt: string; id: number; reason: string; rules: ({ allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; })[] | null; };
-export type Marketplace = { catalogs: ({ error: string; fetchedAt: string | null; id: string; name: string; official: boolean; plugins: number; publicKey: string; tier: string; tokenSaved: boolean; tokenType: string; url: string; })[] | null; installed: ({ configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; events: ({ alert: { level: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; detail: Record<string, unknown> | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; unit: string; x: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { handler: string; header: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; })[] | null; notes: string[] | null; offers: ({ digest: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; events: ({ alert: { level: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; detail: Record<string, unknown> | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; unit: string; x: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { handler: string; header: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; size: number; source: string; sourceName: string; tier: string; })[] | null; };
+export type Marketplace = { catalogs: ({ error: string; fetchedAt: string | null; id: string; name: string; official: boolean; plugins: number; publicKey: string; tier: string; tokenSaved: boolean; tokenType: string; url: string; })[] | null; installed: ({ configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { api: number; category: string; connection: { fields: (Record<string, unknown>)[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { capabilities: string; tabs: ({ id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { handler: string; header: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; })[] | null; notes: string[] | null; offers: ({ digest: string; manifest: { api: number; category: string; connection: { fields: (Record<string, unknown>)[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { capabilities: string; tabs: ({ id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { handler: string; header: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; size: number; source: string; sourceName: string; tier: string; })[] | null; };
 export type Me = { displayName: string; id: string; role: string; username: string; };
 export type Message = { message?: string; };
 export type MetricHistory = { bucketSeconds: number; range: "1h" | "6h" | "24h" | "7d" | "30d"; series: ({ environmentId: string; points: ({ at: string; cpu: number; disk: number | null; memory: number; })[] | null; })[] | null; };
@@ -438,9 +438,6 @@ export type OffboardResult = { id: string; impacts: Record<string, unknown>; };
 export type OpenAPI = Record<string, unknown>;
 export type OpenFlow = { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; };
 export type OwnerInput = { ownerId?: string; };
-export type PBSInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
-export type PBSInventory = { datastores: ({ available: number; comment: string; maintenance: string; name: string; namespaces: ({ groups: ({ count: number; failed: number; id: string; lastBackup: string | null; owner: string; protected: number; size: number; type: string; unverified: number; verified: number; })[] | null; name: string; })[] | null; pendingBytes: number; removedBytes: number; total: number; used: number; })[] | null; discoveredAt: string; jobs: ({ id: string; kind: string; lastRun: string | null; lastState: string; nextRun: string | null; remote: string; schedule: string; store: string; })[] | null; missing: string[] | null; version: string; };
-export type PBSServer = { datastores: number; discoveredAt: string | null; error: string; fingerprint: string; id: string; name: string; tokenId: string; url: string; version: number; };
 export type PCIDevice = { address: string; class: string; className: string; deviceId: string; deviceName: string; driver: string; vendorId: string; vendorName: string; };
 export type PEMFile = string;
 export type PasskeyFinish = { clientExtensionResults?: Record<string, unknown>; id: string; rawId: string; response: Record<string, unknown>; type: "public-key"; };
@@ -453,16 +450,17 @@ export type PermissionInput = { expiresAt?: string | null; kind?: string; level?
 export type PlanApproval = { digest: string; };
 export type PlanRequest = { filter?: { artifact?: string; environment?: string; priority?: string[] | null; severity?: string[] | null; }; name: string; };
 export type PlanReview = { note?: string; };
-export type Plugin = { configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; events: ({ alert: { level: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; detail: Record<string, unknown> | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; unit: string; x: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { handler: string; header: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; };
+export type Plugin = { configured: boolean; digest: string; id: string; installedAt: string; installedBy: string; manifest: { api: number; category: string; connection: { fields: (Record<string, unknown>)[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { capabilities: string; tabs: ({ id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { handler: string; header: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; revision: number; saved: string[] | null; sha256: string; source: string; sourceName: string; testError: string; testOk: boolean | null; testedAt: string | null; tier: string; updatedAt: string; values: Record<string, string> | null; version: string; };
 export type PluginBundle = string;
 export type PluginCallInput = { args?: Record<string, unknown> | null; connection?: string; };
 export type PluginCatalog = { error: string; fetchedAt: string | null; id: string; name: string; official: boolean; plugins: number; publicKey: string; tier: string; tokenSaved: boolean; tokenType: string; url: string; };
 export type PluginCatalogInput = { name: string; publicKey: string; tier?: string; token?: string; tokenType?: string; url: string; };
 export type PluginConnectionInput = { revision: number; values: Record<string, string> | null; };
 export type PluginConnectionSaved = { id: string; revision: number; };
-export type PluginContribution = { connections: ({ id: string; name: string; })[] | null; description: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; id: string; kind: string; label: string; level: string; name: string; outputs: ({ key: string; label: string; type: string; })[] | null; plugin: string; };
+export type PluginContribution = { connections: ({ id: string; name: string; })[] | null; description: string; fields: (Record<string, unknown>)[] | null; id: string; kind: string; label: string; level: string; name: string; outputs: ({ key: string; label: string; type: string; })[] | null; plugin: string; };
 export type PluginEvent = { at: string; connection: string; connectionName: string; data: unknown; id: string; key: string; label: string; outcome: string; resolve: boolean; source: string; title: string; type: string; };
 export type PluginInstallInput = { digest: string; id: string; source: string; version: string; };
+export type PluginLegacy = { connections: number; installed: boolean; plugin: string; rows: number; };
 export type PluginNamedConnection = { configured: boolean; id: string; name: string; revision: number; saved: string[] | null; testError: string; testOk: boolean | null; testedAt: string | null; values: Record<string, string> | null; };
 export type PluginNamedConnectionInput = { name: string; revision?: number; values: Record<string, string> | null; };
 export type PluginPanelInput = { args?: Record<string, unknown> | null; connection?: string; };
@@ -475,7 +473,7 @@ export type PluginSecretInput = { connection?: string; };
 export type PluginSource = { connection: string; connectionName: string; error: string; events: number; every: string; header: string; kind: string; label: string; lastAt: string | null; lastEventAt: string | null; lastRejectedAt: string | null; ok: boolean | null; rejected: number; secretSet: boolean; source: string; url: string; verify: string; };
 export type PluginTest = { at: string; error: string; ok: boolean; result: unknown; };
 export type PluginTokenInput = { token?: string; tokenType?: string; };
-export type PluginUpload = { digest: string; id: string; manifest: { api: number; category: string; connection: { fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; events: ({ alert: { level: string; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { tabs: ({ id: string; label: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; detail: Record<string, unknown> | null; empty: string; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; filters: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; search: boolean; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: ({ default: unknown; hint: string; id: string; label: string; options: ({ label: string; value: string; })[] | null; optionsFrom: string; placeholder: string; required: boolean; type: string; })[] | null; handler: string; label: string; when: Record<string, string> | null; })[] | null; type: string; unit: string; x: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { handler: string; header: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; sha256: string; size: number; source: string; };
+export type PluginUpload = { digest: string; id: string; manifest: { api: number; category: string; connection: { fields: (Record<string, unknown>)[] | null; multiple: boolean; test: string; }; contributes: { alerts: ({ label: string; type: string; })[] | null; containerPanel: { label: string; source: string; } | null; containment: { apply: string; fields: (Record<string, unknown>)[] | null; label: string; release: string; validate: string; } | null; exposure: { source: string; } | null; flowSteps: ({ description: string; handler: string; id: string; inputs: (Record<string, unknown>)[] | null; label: string; outputs: ({ key: string; label: string; type: string; })[] | null; })[] | null; identityTab: { label: string; source: string; } | null; procedureSteps: ({ id: string; label: string; run: string; targets: string; })[] | null; syncKinds: ({ apply: string; kind: string; label: string; plan: string; release: string; })[] | null; } | null; description: string; egress: string[] | null; events: ({ alert: { level: string; levelFrom: string; map: Record<string, string> | null; } | null; fields: ({ key: string; label: string; type: string; })[] | null; id: string; label: string; })[] | null; handlers: Record<string, { export: string; file: string; label: string; mode: string; stepUp: boolean; timeout: number; }> | null; homepage: string; hooks: ({ handler: string; id: string; })[] | null; host: string[] | null; id: string; install: string; license: string; name: string; page: { capabilities: string; tabs: ({ id: string; label: string; requires: string; sections: ({ actions: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; args: Record<string, unknown> | null; chart: string; columns: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; confirm: string; danger: boolean; detail: Record<string, unknown> | null; empty: string; fields: (Record<string, unknown>)[] | null; filters: (Record<string, unknown>)[] | null; handler: string; help: string; items: ({ format: string; key: string; label: string; tones: Record<string, string> | null; })[] | null; key: string; pageSize: number; paging: string; requires: string; search: string; series: ({ key: string; label: string; })[] | null; source: string; submit: string; title: string; toolbar: ({ args: Record<string, unknown> | null; bind: Record<string, string> | null; confirm: string; danger: boolean; fields: (Record<string, unknown>)[] | null; handler: string; label: string; then: string; values: Record<string, string> | null; when: Record<string, string> | null; })[] | null; type: string; unit: string; values: string; x: string; })[] | null; })[] | null; title: string; } | null; permissions: { operations: string[] | null; } | null; publisher: string; schedules: ({ every: string; handler: string; })[] | null; sources: ({ every: string; id: string; label: string; poll: string; webhook: { handler: string; header: string; verify: string; } | null; })[] | null; startup: string; summary: string; version: string; }; operations: ({ access: string; method: string; name: string; path: string; title: string; })[] | null; sha256: string; size: number; source: string; };
 export type PluginWebhookSecret = { secret: string; url: string; };
 export type PolicyChange = { actor: string; after: unknown; before: unknown; createdAt: string; id: number; kind: string; target: string; };
 export type Procedure = { description?: string; folderId?: string | null; hasSecret?: boolean; id?: string; name?: string; stages?: ({ name?: string; steps?: ({ action?: string; arguments?: Record<string, unknown> | null; image?: string; tags?: string[] | null; targets?: string[] | null; })[] | null; })[] | null; version?: number; webhook?: boolean; workspaceId?: string; };
@@ -666,6 +664,14 @@ export type VulnerabilityScanRequest = { environmentId: string; host?: boolean; 
 export type VulnerabilitySettings = { autoRefresh?: boolean; autoScan?: boolean; dbRepository?: string; maxAgeHours: number; scope: string; version: number; };
 export type WebSocketMessage = { body?: unknown; id: string; method?: string; path?: string; type: "request" | "subscribe" | "unsubscribe"; };
 export type WebSocketReply = { body: unknown; id: string; location?: string; status: number; type: string; };
+export type WebViewAddress = { address?: string; };
+export type WebViewBoard = { id: string; items: ({ blocked: string; h: number; icon: string; id: string; refresh: number; sandbox: string; source: { container: string; environmentId: string; via: string; } | null; title: string; url: string; w: number; zoom: number; })[] | null; layout: string; name: string; position: number; updatedAt: string; version: number; };
+export type WebViewBoardInput = { items?: ({ blocked?: string; h?: number; icon?: string; id?: string; refresh?: number; sandbox?: string; source?: { container?: string; environmentId?: string; via?: string; } | null; title?: string; url?: string; w?: number; zoom?: number; })[]; layout?: "grid" | "tabs"; name: string; version?: number; };
+export type WebViewBoardOrder = { ids: string[]; };
+export type WebViewDiscovery = { address: string; addressSource: string; apps: ({ container: string; containerId: string; health: string; image: string; name: string; project: string; service: string; state: string; status: string; unaddressed: number[] | null; urls: ({ allowed: boolean; blocked: string; detail: string; likely: boolean; port: number; source: string; url: string; })[] | null; })[] | null; environment: string; environmentId: string; notes: string[] | null; states: Record<string, { health: string; state: string; }> | null; };
+export type WebViewProbe = { error: string; finalUrl: string; framing: string; icon: string; reachable: boolean; reason: string; status: number; title: string; };
+export type WebViewProbeInput = { origin?: string; url: string; };
+export type WebViewSettings = { allowHttp?: boolean; allowedHosts?: string[] | null; anyUrlRole?: string; probe?: boolean; updatedAt?: string; version?: number; };
 export type Webhook = { action: string; enabled: boolean; hasSecret: boolean; id: string; name: string; planDigest: string; repositoryId: string; targetId: string; version: number; };
 export type WebhookInput = { action: string; enabled?: boolean; name: string; planDigest?: string; repositoryId: string; targetId?: string; version?: number; };
 export type WebhookSecret = { path: string; secret: string; version: number; };
@@ -2296,6 +2302,12 @@ export interface Operations {
    */
   listInstalledPlugins(query?: Query): Promise<Plugin[]>;
   /**
+   * List integrations waiting for their plugin.
+   * Integrations an earlier WeManageIt had built in and that are official plugins now, such as Proxmox Backup Server and Pangolin, whose kept tables still hold rows: how many, whether the plugin is installed and how many connections it has. Installing the plugin carries the rows over; nothing is deleted.
+   * `GET /api/plugins/legacy` · requires administrator.
+   */
+  listIntegrationsWaitingForTheirPlugin(query?: Query): Promise<PluginLegacy[]>;
+  /**
    * Read an installed plugin.
    * As in the list. 404 when it is not installed.
    * `GET /api/plugins/{id}` · requires administrator.
@@ -2403,42 +2415,6 @@ export interface Operations {
    * `POST /api/plugin-runtime/relay` · requires administrator.
    */
   relayPluginRequestThroughAgent(body: PluginRelayInput): Promise<PluginRelayOutput>;
-  /**
-   * List Proxmox Backup Servers.
-   * Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.
-   * `GET /api/pbs` · requires administrator.
-   */
-  listProxmoxBackupServers(query?: Query): Promise<PBSServer[]>;
-  /**
-   * Add a Proxmox Backup Server.
-   * url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.
-   * `POST /api/pbs` · requires administrator.
-   */
-  addProxmoxBackupServer(body: PBSInput): Promise<IDVersion>;
-  /**
-   * Update a Proxmox Backup Server.
-   * Current version required. An empty tokenSecret keeps the saved one.
-   * `PUT /api/pbs/{id}` · requires administrator.
-   */
-  updateProxmoxBackupServer(id: string, body: PBSInput): Promise<IDVersion>;
-  /**
-   * Remove a Proxmox Backup Server.
-   * Removes it from WeManageIt; nothing changes on the server.
-   * `DELETE /api/pbs/{id}` · requires administrator.
-   */
-  removeProxmoxBackupServer(id: string): Promise<OK>;
-  /**
-   * Discover a Proxmox Backup Server.
-   * Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.
-   * `POST /api/pbs/{id}/discover` · requires administrator.
-   */
-  discoverProxmoxBackupServer(id: string): Promise<PBSInventory>;
-  /**
-   * Read a Proxmox Backup Server's inventory.
-   * The last discovered inventory; 404 before the first discovery.
-   * `GET /api/pbs/{id}/inventory` · requires administrator.
-   */
-  readProxmoxBackupServerSInventory(id: string, query?: Query): Promise<PBSInventory>;
   /**
    * List Proxmox clusters.
    * Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -3105,6 +3081,72 @@ export interface Operations {
    * `PUT /api/websites/settings` · requires administrator.
    */
   updateWebsitesSettings(body: WebsiteAISettings): Promise<WebsiteAISettings>;
+  /**
+   * List your web view boards.
+   * The caller's own boards, in their order, with their pages. Boards are private: nobody else, administrators included, sees them. blocked on a page says why the current embed policy no longer allows its address; it stays on the board.
+   * `GET /api/web-views/boards` · requires any role.
+   */
+  listYourWebViewBoards(query?: Query): Promise<WebViewBoard[]>;
+  /**
+   * Create a web view board.
+   * name (up to 60 characters), layout grid or tabs, and up to 48 items. Each item has its own id, an http(s) url without credentials that the embed policy allows, an optional title and icon (a data: URI image of up to 48 KiB), w (2–12 columns, default 6), h (3–20 rows, default 8), sandbox standard or isolated, zoom 50–100 and refresh 0 or 30–86400 seconds. Pages on WeManageIt's own address always run isolated. Up to 50 boards each.
+   * `POST /api/web-views/boards` · requires any role.
+   */
+  createWebViewBoard(body: WebViewBoardInput): Promise<IDVersion>;
+  /**
+   * Read a web view board.
+   * Only the board's owner; others receive 404.
+   * `GET /api/web-views/boards/{id}` · requires any role.
+   */
+  readWebViewBoard(id: string, query?: Query): Promise<WebViewBoard>;
+  /**
+   * Update a web view board.
+   * Replaces the name, layout and items. Current version required; 409 when the board changed elsewhere. Addresses already on the board are kept even when the embed policy has since tightened; new or changed ones must pass it.
+   * `PUT /api/web-views/boards/{id}` · requires any role.
+   */
+  updateWebViewBoard(id: string, body: WebViewBoardInput): Promise<IDVersion>;
+  /**
+   * Delete a web view board.
+   * Only the board's owner.
+   * `DELETE /api/web-views/boards/{id}` · requires any role.
+   */
+  deleteWebViewBoard(id: string): Promise<OK>;
+  /**
+   * Reorder your web view boards.
+   * ids lists the caller's boards in their new order.
+   * `PUT /api/web-views/board-order` · requires any role.
+   */
+  reorderYourWebViewBoards(body: WebViewBoardOrder): Promise<OK>;
+  /**
+   * Check a page for embedding.
+   * Core fetches url (following up to 3 redirects) and reports whether it answers, whether its Content-Security-Policy frame-ancestors or X-Frame-Options let origin (the browser's WeManageIt address) frame it, and its title and icon as a data: URI. Core never connects to loopback, link-local or cloud metadata addresses. The browser's network can differ from Core's, so the result is advice. 403 when the embed policy refuses the address; 429 after 30 checks a minute. With checks turned off in the policy, framing is unknown.
+   * `POST /api/web-views/probe` · requires any role.
+   */
+  checkPageForEmbedding(body: WebViewProbeInput): Promise<WebViewProbe>;
+  /**
+   * Read the embed policy.
+   * anyUrlRole is the lowest role that may embed any address; others may embed the allowedHosts (example.com or *.example.com), the servers' own addresses and WeManageIt's. allowHttp allows plain http:// addresses. probe lets Core check pages.
+   * `GET /api/web-views/settings` · requires any role.
+   */
+  readEmbedPolicy(query?: Query): Promise<WebViewSettings>;
+  /**
+   * Update the embed policy.
+   * anyUrlRole viewer, operator or admin; up to 100 allowedHosts; allowHttp; probe. Current version required; 409 when it changed. Pages already on boards stay, shown as blocked when the policy no longer allows them.
+   * `PUT /api/web-views/settings` · requires administrator.
+   */
+  updateEmbedPolicy(body: WebViewSettings): Promise<WebViewSettings>;
+  /**
+   * Find a server's web interfaces.
+   * Containers with a web interface: published TCP ports (at the server's address: the saved one, the endpoint's host, or WeManageIt's own host for a local socket; ports bound to loopback are left out, as are well-known database, mail and broker ports, and other ports are marked likely false), Traefik router Host rules, Caddy and Homepage labels, a wemanageit.web.url label and plugins' public Pangolin routes. Each link says whether the embed policy allows it. Published web ports are listed in unaddressed while the address is unknown. Kubernetes clusters are not searched. Needs read access to the server.
+   * `GET /api/environments/{id}/web-apps` · requires any role.
+   */
+  findServerSWebInterfaces(id: string, query?: Query): Promise<WebViewDiscovery>;
+  /**
+   * Set a server's web address.
+   * address is the host name or IP address browsers reach the server's published ports at, without a scheme or port; empty clears it. Needs write access to the server.
+   * `PUT /api/environments/{id}/web-address` · requires administrator.
+   */
+  setServerSWebAddress(id: string, body: WebViewAddress): Promise<WebViewAddress>;
   /**
    * Replace website members.
    * members is the full list of userId and role (editor or publisher); username is ignored.
@@ -5554,7 +5596,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addPluginCatalog: ["POST","/api/marketplace/catalogs",[],true],
   addPluginConnection: ["POST","/api/plugins/{id}/connections",["id"],true],
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
-  addProxmoxBackupServer: ["POST","/api/pbs",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
@@ -5612,6 +5653,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkGovernancePolicy: ["POST","/api/fleets/policies/{id}/check",["id"],false],
   checkHelmReleaseAgainstItsSource: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift",["id","ns","name"],false],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
+  checkPageForEmbedding: ["POST","/api/web-views/probe",[],true],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
@@ -5681,6 +5723,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSwarmService: ["POST","/api/swarms/{id}/services",["id"],true],
   createVolumeClaim: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/claims",["id","ns"],true],
   createVolumeProtectionPlan: ["POST","/api/environments/{id}/kubernetes/protection",["id"],true],
+  createWebViewBoard: ["POST","/api/web-views/boards",[],true],
   createWebhookToken: ["POST","/api/webhook-tokens",[],true],
   createWorkerGroup: ["POST","/api/worker-groups",[],true],
   createWorkspace: ["POST","/api/workspaces",[],true],
@@ -5731,6 +5774,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   deleteTalosCluster: ["DELETE","/api/kubernetes/omni/clusters/{cluster}",["cluster"],false],
   deleteThroughKubernetesAPIProxy: ["DELETE","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  deleteWebViewBoard: ["DELETE","/api/web-views/boards/{id}",["id"],false],
   deleteWorkerGroup: ["DELETE","/api/worker-groups/{name}",["name"],true],
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
   deployApp: ["POST","/api/apps/{id}/deploy",["id"],true],
@@ -5749,7 +5793,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   disconnectSideroOmni: ["DELETE","/api/kubernetes/omni",[],false],
   disconnectWebsite: ["DELETE","/api/websites/sites/{id}",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
-  discoverProxmoxBackupServer: ["POST","/api/pbs/{id}/discover",["id"],false],
   discoverProxmoxCluster: ["POST","/api/proxmox/{id}/discover",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
@@ -5766,6 +5809,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
+  findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
   forkWorkspace: ["POST","/api/workspaces/{id}/fork",["id"],true],
@@ -5867,6 +5911,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listImports: ["GET","/api/imports",[],false],
   listIngressClasses: ["GET","/api/environments/{id}/kubernetes/ingressclasses",["id"],false],
   listInstalledPlugins: ["GET","/api/plugins",[],false],
+  listIntegrationsWaitingForTheirPlugin: ["GET","/api/plugins/legacy",[],false],
   listInvitations: ["GET","/api/authentication/invitations",[],false],
   listItemVersions: ["GET","/api/item-versions",[],false],
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
@@ -5893,7 +5938,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPromotions: ["GET","/api/promotions",[],false],
   listProtectedContainersAndMachines: ["GET","/api/backup-recovery/items",[],false],
   listProviderMigrations: ["GET","/api/authentication/providers/{id}/migrations",["id"],false],
-  listProxmoxBackupServers: ["GET","/api/pbs",[],false],
   listProxmoxBackups: ["GET","/api/proxmox/{id}/backups",["id"],false],
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listRegistryRepositories: ["GET","/api/registries/{id}/repositories",["id"],false],
@@ -5941,6 +5985,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
   listWorkspaceMembers: ["GET","/api/workspaces/{id}/members",["id"],false],
   listWorkspaces: ["GET","/api/workspaces",[],false],
+  listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
   mCPServerStream: ["GET","/api/mcp",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
@@ -6038,6 +6083,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDockerSwarm: ["GET","/api/swarms/{id}",["id"],false],
   readEachPolicySRecoveryPoints: ["GET","/api/backup-recovery-points",[],false],
   readEditableContainerDefinition: ["GET","/api/environments/{id}/containers/{container}/definition",["id","container"],false],
+  readEmbedPolicy: ["GET","/api/web-views/settings",[],false],
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
   readEventTrigger: ["GET","/api/triggers/{id}",["id"],false],
   readExecutionAndOutput: ["GET","/api/jobs/{id}",["id"],false],
@@ -6080,7 +6126,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPodSecurityLevels: ["GET","/api/environments/{id}/kubernetes/podsecurity",["id"],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
-  readProxmoxBackupServerSInventory: ["GET","/api/pbs/{id}/inventory",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
   readRemediationRun: ["GET","/api/vulnerabilities/runs/{id}",["id"],false],
@@ -6113,6 +6158,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
+  readWebViewBoard: ["GET","/api/web-views/boards/{id}",["id"],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
   readWebsite: ["GET","/api/websites/sites/{id}",["id"],false],
   readWebsiteContent: ["GET","/api/websites/sites/{id}/content",["id"],false],
@@ -6160,7 +6206,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeKubernetesStack: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}",["id","ns","stack"],false],
   removePluginCatalog: ["DELETE","/api/marketplace/catalogs/{id}",["id"],false],
   removePluginConnection: ["DELETE","/api/plugins/{id}/connections/{conn}",["id","conn"],false],
-  removeProxmoxBackupServer: ["DELETE","/api/pbs/{id}",["id"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
@@ -6174,6 +6219,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
+  reorderYourWebViewBoards: ["PUT","/api/web-views/board-order",[],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
@@ -6274,6 +6320,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setRepositorySReplication: ["PUT","/api/backup-repositories/{id}/replication",["id"],true],
   setScriptIsolation: ["PUT","/api/actions/isolation",[],true],
   setSecurityRestrictions: ["PUT","/api/environments/{id}/security",["id"],true],
+  setServerSWebAddress: ["PUT","/api/environments/{id}/web-address",["id"],true],
   setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
   shareFolderOrItem: ["POST","/api/workspaces/{id}/permissions",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
@@ -6317,6 +6364,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateDependencySet: ["PUT","/api/action-dependency-sets/{id}",["id"],true],
   updateDependencySettings: ["PUT","/api/action-dependencies/settings",[],true],
   updateEdgeJob: ["PUT","/api/fleets/edge-jobs/{id}",["id"],true],
+  updateEmbedPolicy: ["PUT","/api/web-views/settings",[],true],
   updateEnvironment: ["PUT","/api/environments/{id}",["id"],true],
   updateEnvironmentGroup: ["PUT","/api/fleets/groups/{id}",["id"],true],
   updateEventTrigger: ["PUT","/api/triggers/{id}",["id"],true],
@@ -6334,12 +6382,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
-  updateProxmoxBackupServer: ["PUT","/api/pbs/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
+  updateWebViewBoard: ["PUT","/api/web-views/boards/{id}",["id"],true],
   updateWebsite: ["PUT","/api/websites/sites/{id}",["id"],true],
   updateWebsitesSettings: ["PUT","/api/websites/settings",[],true],
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],

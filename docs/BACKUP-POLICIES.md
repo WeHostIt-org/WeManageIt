@@ -13,6 +13,7 @@ Find them under **Backup & recovery → Backups**, whose tabs follow how you wor
 - **Overview:** whether everything is protected (below)
 - **Policies:** policies, their schedules, last runs and history
 - **Snapshots:** what can be restored
+- **Recovery:** containers and whole machines to restore whole, and recovery media ([below](#containers-and-whole-machines))
 - **Repositories:** where policies save to
 - **Coverage:** what is protected and what is left out
 - **Core database:** snapshots of WeManageIt's own database ([BACKUPS.md](BACKUPS.md))
