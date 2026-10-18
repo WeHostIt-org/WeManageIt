@@ -275,7 +275,7 @@ func (cr *containerRestorer) makePlan(ctx context.Context) *agentprotocol.Contai
 		conflict("There is no container named %s on this server to replace; restore it alongside instead", p.Name)
 	case p.Mode == "replace":
 		cr.original = existing
-		p.Replaces = p.Name + "-replaced-" + time.Now().UTC().Format("20060102150405")
+		p.Replaces = p.Name + "-replaced-" + r.Suffix
 	case existing != nil:
 		conflict("A container named %s already exists on this server; choose another name, or replace it", p.Name)
 	}

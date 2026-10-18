@@ -575,6 +575,9 @@ func snapshotArgs(spec agentprotocol.Backup, u backupUnit) []string {
 	if u.capture != "" {
 		args = append(args, "--tag", agentprotocol.TagCapture+u.capture, "--tag", agentprotocol.TagPart+u.part)
 	}
+	if u.device != "" {
+		args = append(args, "--tag", agentprotocol.TagDevice+u.device)
+	}
 	return args
 }
 

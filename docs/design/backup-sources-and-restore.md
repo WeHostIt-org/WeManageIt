@@ -102,7 +102,7 @@ Every restore follows the same shape: **choose what → choose when (point in ti
 
 ### Point in time
 
-A point in time is a snapshot. The wizard shows a timeline of the item's recovery points (from the catalog, across every repository of its policies), with each one's repository, size, whether it is held, and its last restore test. Choosing a time picks the newest point at or before it; choosing a point picks it exactly. `GET /api/backup-recovery/points?kind=…&target=…&at=…` answers the same.
+A point in time is a snapshot. The wizard shows a timeline of the item's recovery points (from the catalog, across every repository of its policies), with each one's repository, size, whether it is held, and its last restore test. Choosing a time picks the newest point at or before it; choosing a point picks it exactly. `GET /api/backup-recovery/timeline?kind=…&target=…&at=…` answers the same.
 
 ### File-level restore
 
@@ -161,7 +161,7 @@ Scheduled tests use the existing *Test restoring a backup policy's latest snapsh
 | Method | Path | |
 |---|---|---|
 | GET | `/api/backup-recovery/items` | Protected containers and machines, with their latest points |
-| GET | `/api/backup-recovery/points` | Recovery points of one item, optionally the one at a time |
+| GET | `/api/backup-recovery/timeline` | Recovery points of one item, optionally the one at a time |
 | GET | `/api/backup-snapshots/{id}/manifest` | A container or machine snapshot's manifest |
 | POST | `/api/backup-recovery/container/plan` | Plan a container restore (dry run on the target) |
 | POST | `/api/backup-recovery/machine/plan` | Plan a bare-metal restore on a recovery server |

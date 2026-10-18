@@ -10,11 +10,14 @@
 #   --core URL          Core's HTTPS address (required)
 #   --key KEY           onboarding key (required)
 #   --name NAME         server name in Core (default: this host's name)
-#   --method METHOD     systemd (a service, binary downloaded from Core) or
-#                       docker (a container from --image)
+#   --method METHOD     systemd (a service, binary downloaded from Core),
+#                       docker (a container from --image) or recovery (the
+#                       agent in the foreground of a live system booted on a
+#                       machine to restore bare-metal; nothing is installed)
 #   --image IMAGE       agent image for the docker method
 #   --host-management   host filesystem, disks and package inventory
 #   --backups           backup policies (restic)
+#   --machine-backups   machine images of this server (implies --backups)
 #   --builds            image builds
 #   --terminal          host shells (systemd only)
 #   --force             replace an existing installation and identity
@@ -22,7 +25,7 @@
 set -eu
 
 core= key= name= method=systemd image= force=
-host_management= backups= builds= terminal=
+host_management= backups= builds= terminal= machine_backups=
 
 fail() { printf 'wemanageit-agent: %s\n' "$*" >&2; exit 1; }
 say() { printf '==> %s\n' "$*"; }
@@ -118,6 +121,7 @@ UNIT
 	flags=
 	[ -z "$host_management" ] || flags="$flags -host-root /"
 	[ -z "$backups" ] || flags="$flags -backups"
+	[ -z "$machine_backups" ] || flags="$flags -machine-backups"
 	[ -z "$builds" ] || flags="$flags -builds"
 	[ -z "$terminal" ] || flags="$flags -terminal"
 	if [ -n "$flags" ]; then
@@ -129,6 +133,8 @@ UNIT
 			echo "ExecStart=/usr/local/bin/wemanageit-agent -core \${WMI_CORE} -name \${WMI_NAME}$flags"
 			# Backup policies read home directories.
 			[ -z "$backups" ] || echo "ProtectHome=read-only"
+			# Block images of logical volumes take LVM snapshots.
+			[ -z "$machine_backups" ] || echo "ReadWritePaths=-/etc/lvm -/run/lock -/run/lvm"
 			# Shells behave like an SSH session, so they leave the sandbox.
 			[ -z "$terminal" ] || printf '%s\n' ProtectSystem=false ProtectHome=false PrivateTmp=false NoNewPrivileges=false
 		} >"$dropin"
@@ -152,7 +158,41 @@ UNIT
 	fi
 }
 
-yaml() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
+# run_recovery runs the agent in recovery mode in this live system's
+# memory, for a bare-metal restore. Nothing is installed on the disks; the
+# agent stops when the live system does.
+run_recovery() {
+	case "$(uname -m)" in
+	x86_64 | amd64) arch=amd64 ;;
+	aarch64 | arm64) arch=arm64 ;;
+	*) fail "no recovery agent for $(uname -m)" ;;
+	esac
+	dir=/tmp/wemanageit-recovery
+	install -d -m 0700 "$dir"
+	say "Downloading the agent for linux-$arch from $core"
+	download "$core/agent/v1/download/linux-$arch" "$dir/wemanageit-agent" || fail "could not download the agent from Core"
+	chmod 0755 "$dir/wemanageit-agent"
+	"$dir/wemanageit-agent" -version >/dev/null || fail "the downloaded agent does not run here"
+	if ! command -v restic >/dev/null 2>&1; then
+		say "Installing restic and the disk tools"
+		if command -v apt-get >/dev/null 2>&1; then
+			apt-get update -qq && apt-get install -y -qq restic lvm2 dosfstools xfsprogs gdisk >/dev/null
+		elif command -v dnf >/dev/null 2>&1; then
+			dnf -y -q install restic lvm2 dosfstools xfsprogs
+		elif command -v apk >/dev/null 2>&1; then
+			apk add -q restic lvm2 dosfstools xfsprogs e2fsprogs sfdisk
+		elif command -v zypper >/dev/null 2>&1; then
+			zypper -n -q install restic lvm2 dosfstools xfsprogs
+		fi
+		command -v restic >/dev/null 2>&1 || fail "restic is needed for the restore; install restic 0.17 or later in this live system and run the command again"
+	fi
+	printf '%s\n' "$key" >"$dir/enrollment.key"
+	say "Starting the recovery agent as $name. Keep this system running until the restore finishes"
+	echo "    Then choose $name as the recovery server in Core: Backups → Recovery → Restore a machine"
+	exec "$dir/wemanageit-agent" -core "$core" -name "$name" -key-file "$dir/enrollment.key" -identity "$dir/identity.json" -recovery
+}
+
+yaml() { printf '"%s"'"$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
 
 install_docker() {
 	command -v docker >/dev/null 2>&1 || fail "Docker is not installed. Install Docker Engine (https://docs.docker.com/engine/install/) and run this command again"
@@ -227,6 +267,7 @@ main() {
 		--image) image=${2:-}; shift 2 ;;
 		--host-management) host_management=1; shift ;;
 		--backups) backups=1; shift ;;
+		--machine-backups) machine_backups=1 backups=1; shift ;;
 		--builds) builds=1; shift ;;
 		--terminal) terminal=1; shift ;;
 		--force) force=1; shift ;;
@@ -245,7 +286,8 @@ main() {
 	case "$method" in
 	systemd) install_systemd ;;
 	docker) install_docker ;;
-	*) fail "--method must be systemd or docker" ;;
+	recovery) run_recovery ;;
+	*) fail "--method must be systemd, docker or recovery" ;;
 	esac
 }
 

@@ -135,8 +135,16 @@ func validateSources(sources []Source, excludes []string) error {
 				return fmt.Errorf("Source %s: use a timeout of 0–86400 seconds", s.Name)
 			}
 			kept.Command, kept.Args, kept.Filename, kept.Timeout = s.Command, append([]string{}, s.Args...), s.Filename, s.Timeout
+		case "container":
+			if err := validateContainerSource(s, &kept); err != nil {
+				return err
+			}
+		case "machine":
+			if err := validateMachineSource(s, &kept); err != nil {
+				return err
+			}
 		default:
-			return fmt.Errorf("Source %s: choose paths, a volume, every volume or a command", s.Name)
+			return fmt.Errorf("Source %s: choose paths, a volume, every volume, a command, a container or the whole machine", s.Name)
 		}
 		*s = kept
 	}

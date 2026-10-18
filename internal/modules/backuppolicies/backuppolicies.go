@@ -130,18 +130,29 @@ type RepositoryInput struct {
 }
 
 // Source is something a policy backs up: path (paths), volume (volume),
-// volumes (every volume on the server except skip) or command (its output,
-// saved as filename).
+// volumes (every volume on the server except skip), command (its output,
+// saved as filename), container (a container's data, configuration and
+// optionally image, made consistent as consistency says) or machine (the
+// whole server, in mode filesystem or block). See
+// docs/design/backup-sources-and-restore.md.
 type Source struct {
-	Name     string   `json:"name"`
-	Kind     string   `json:"kind"`
-	Paths    []string `json:"paths,omitempty"`
-	Volume   string   `json:"volume,omitempty"`
-	Skip     []string `json:"skip,omitempty"`
-	Command  string   `json:"command,omitempty"`
-	Args     []string `json:"args,omitempty"`
-	Filename string   `json:"filename,omitempty"`
-	Timeout  int      `json:"timeout,omitempty"`
+	Name         string   `json:"name"`
+	Kind         string   `json:"kind"`
+	Paths        []string `json:"paths,omitempty"`
+	Volume       string   `json:"volume,omitempty"`
+	Skip         []string `json:"skip,omitempty"`
+	Command      string   `json:"command,omitempty"`
+	Args         []string `json:"args,omitempty"`
+	Filename     string   `json:"filename,omitempty"`
+	Timeout      int      `json:"timeout,omitempty"`
+	Container    string   `json:"container,omitempty"`
+	Consistency  string   `json:"consistency,omitempty"`
+	PreExec      []string `json:"preExec,omitempty"`
+	PostExec     []string `json:"postExec,omitempty"`
+	IncludeImage bool     `json:"includeImage,omitempty"`
+	Mode         string   `json:"mode,omitempty"`
+	Devices      []string `json:"devices,omitempty"`
+	Snapshot     string   `json:"snapshot,omitempty"`
 }
 
 // Hook runs before (pre) or after (post) the backups.
@@ -309,7 +320,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	for _, step := range []struct {
 		version int
 		sql     string
-	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}, {10, schemaDetached}, {11, schemaVerify}, {12, schemaDownloads}, {13, schemaRestorePlans}, {14, schemaRestoreSources}, {15, schemaRestoreTests}, {16, schemaRestoreEvidence}, {17, schemaGate}, {18, schemaLimits}, {19, schemaKeys}, {20, schemaHealthchecks}, {21, schemaHolds}, {22, schemaReplication}} {
+	}{{2, schemaKinds}, {3, schemaChecks}, {4, schemaShared}, {5, schemaCatalog}, {6, schemaMeasure}, {7, schemaImmutable}, {8, schemaQueue}, {9, schemaSync}, {10, schemaDetached}, {11, schemaVerify}, {12, schemaDownloads}, {13, schemaRestorePlans}, {14, schemaRestoreSources}, {15, schemaRestoreTests}, {16, schemaRestoreEvidence}, {17, schemaGate}, {18, schemaLimits}, {19, schemaKeys}, {20, schemaHealthchecks}, {21, schemaHolds}, {22, schemaReplication}, {23, schemaRecovery}} {
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='backuppolicies' AND version=$1)`, step.version).Scan(&applied); err != nil {
 			return nil, err
 		}
@@ -334,6 +345,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("backup.maintenance", m.maintain)
 	m.Jobs.Handle("backup.restore", m.restore)
 	m.Jobs.Handle("backup.restoretest", m.restoreTest)
+	m.Jobs.Handle("backup.recovery", m.recover)
+	m.Jobs.Handle("backup.recoverytest", m.recoveryTest)
 	mux.HandleFunc("GET /api/backup-repositories", m.listRepositories)
 	mux.HandleFunc("POST /api/backup-repositories", m.saveRepository)
 	mux.HandleFunc("PUT /api/backup-repositories/{id}", m.saveRepository)
@@ -377,6 +390,16 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/backup-snapshots/{id}/restore-test", m.startRestoreTest)
 	mux.HandleFunc("GET /api/backup-restore-tests", m.listRestoreTests)
 	mux.HandleFunc("GET /api/backup-restore-tests/{id}/evidence", m.testEvidence)
+	mux.HandleFunc("GET /api/backup-recovery/items", m.recoveryItems)
+	mux.HandleFunc("GET /api/backup-recovery/timeline", m.recoveryPointsOf)
+	mux.HandleFunc("GET /api/backup-recovery/disks", m.recoveryDisks)
+	mux.HandleFunc("POST /api/backup-recovery/container/plan", m.planContainer)
+	mux.HandleFunc("POST /api/backup-recovery/machine/plan", m.planMachine)
+	mux.HandleFunc("GET /api/backup-recovery/plans/{id}", m.getRecoveryPlan)
+	mux.HandleFunc("POST /api/backup-recovery/plans/{id}/run", m.runRecoveryPlan)
+	mux.HandleFunc("GET /api/backup-snapshots/{id}/manifest", m.snapshotManifest)
+	mux.HandleFunc("POST /api/backup-snapshots/{id}/container-test", m.startContainerTest)
+	mux.HandleFunc("POST /api/backup-snapshots/{id}/machine-test", m.startMachineTest)
 	mux.HandleFunc("POST /api/backup-restores/plan", m.planRestore)
 	mux.HandleFunc("GET /api/backup-restores/{id}", m.getPlan)
 	mux.HandleFunc("POST /api/backup-restores/{id}/run", m.runPlan)

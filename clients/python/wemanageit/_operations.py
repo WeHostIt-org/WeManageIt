@@ -3045,7 +3045,7 @@ class Operations:
     def create_agent_install_command(self, body: Any) -> Any:
         """Create an agent install command.
 
-        Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core) or docker; terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once.
+        Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once.
 
         ``POST /api/agents/install`` · requires administrator.
         Body schema: ``AgentInstallInput`` in the OpenAPI contract.
@@ -6795,6 +6795,104 @@ class Operations:
         ``GET /api/backup-restore-tests/{id}/evidence`` · requires administrator.
         """
         return self.call("GET", self._path("/api/backup-restore-tests/{id}/evidence", {"id": id}), query, None)
+
+    def list_protected_containers_and_machines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List protected containers and machines.
+
+        Every container and machine with recovery points in the catalog (container and machine sources), with its server, policies, number of points, newest point (latestId) and last restore test.
+
+        ``GET /api/backup-recovery/items`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-recovery/items", query, None)
+
+    def list_container_s_or_machine_s_recovery_points(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a container's or machine's recovery points.
+
+        kind container with name and host, or kind machine with name (its host). Newest first, with repository, policy, size, whether the capture saved the image, holds and the last restore test. With at (RFC 3339), selected is the point to restore for that time: the newest at or before it.
+
+        ``GET /api/backup-recovery/timeline`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-recovery/timeline", query, None)
+
+    def list_server_s_disks_for_bare_metal_restore(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a server's disks for a bare-metal restore.
+
+        The disks environmentId's agent sees, with size, model, serial, partitions and what is mounted from them. The agent must run in a recovery environment (-recovery) or with -machine-backups.
+
+        ``GET /api/backup-recovery/disks`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-recovery/disks", query, None)
+
+    def plan_container_restore(self, body: Any) -> Any:
+        """Plan a container restore.
+
+        Plans restoring a container capture (snapshotId of its data snapshot) with a dry run on environmentId (default: the server that made it). mode alongside creates it as name (default the original) with new volumes <volume>-restored-<id> and bind mounts' data under bindRoot (empty or new directories; original bind paths are never written); replace (its own server only) stops the original, renames it <name>-replaced-<id> and keeps it. The plan says how the image arrives (present, load from the capture, pull by digest), each volume, bind mount, network and published port, and the conflicts that stop it (name or port in use, existing volumes, missing host paths). dropPorts leaves published ports out; start starts it. Expires after an hour.
+
+        ``POST /api/backup-recovery/container/plan`` · requires administrator.
+        Body schema: ``BackupContainerPlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/backup-recovery/container/plan", None, body)
+
+    def plan_bare_metal_restore(self, body: Any) -> Any:
+        """Plan a bare-metal restore.
+
+        Plans rebuilding a machine from its image (snapshotId of its files or layout snapshot) on environmentId, a server booted into a recovery environment, with disks mapping each of the machine's disks to a disk there (at least as large, nothing mounted from it). The plan lists the disks it erases, every step (partition tables, LVM, file systems with their UUIDs, the restore, the bootloader and initramfs) and why it cannot run (unsupported layouts such as RAID, ZFS, Btrfs or LUKS). newIdentity removes the restored agent identity. Expires after an hour.
+
+        ``POST /api/backup-recovery/machine/plan`` · requires administrator.
+        Body schema: ``BackupMachinePlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/backup-recovery/machine/plan", None, body)
+
+    def read_container_or_machine_restore_plan(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a container or machine restore plan.
+
+        status is planned, queued, restored, failed or changed (the server or snapshot changed after review; nothing was written). result is the agent's result once it ran: its steps and what it created.
+
+        ``GET /api/backup-recovery/plans/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-recovery/plans/{id}", {"id": id}), query, None)
+
+    def run_reviewed_container_or_machine_restore(self, id: str, body: Any) -> Any:
+        """Run a reviewed container or machine restore.
+
+        Queues backup.recovery for the reviewed plan, once: digest must match and the plan must have no conflicts; replacing a container needs confirm, its name, and a bare-metal restore the machine's host name, since its disks are erased. The execution plans again and restores only if nothing changed since the review. Audited.
+
+        ``POST /api/backup-recovery/plans/{id}/run`` · requires administrator.
+        Body schema: ``BackupRunPlan`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-recovery/plans/{id}/run", {"id": id}), None, body)
+
+    def read_capture_s_manifest(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a capture's manifest.
+
+        The manifest a container or machine capture saved with its data: for a container its image, mounts, networks and Compose project (the inspect document is left out), for a machine its disks, partition tables, LVM groups, mounts, boot mode, loader and anything a bare-metal restore cannot rebuild. Read through environmentId's agent or as browsing chooses.
+
+        ``GET /api/backup-snapshots/{id}/manifest`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-snapshots/{id}/manifest", {"id": id}), query, None)
+
+    def test_restoring_container(self, id: str, body: Any) -> Any:
+        """Test restoring a container.
+
+        Queues backup.recoverytest: restores the container capture into temporary volumes on environmentId (default its own server), runs it without a network or published ports for window seconds (5–600, default 30), passes when it stays running and, with a health check, is healthy, then removes the container and its data. Recorded with the restore tests.
+
+        ``POST /api/backup-snapshots/{id}/container-test`` · requires administrator.
+        Body schema: ``BackupContainerTestInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-snapshots/{id}/container-test", {"id": id}), None, body)
+
+    def test_machine_image(self, id: str, body: Any) -> Any:
+        """Test a machine image.
+
+        Queues backup.recoverytest: restores /boot and /etc of a filesystem machine image into a temporary directory on environmentId (default the server that made it) and checks it could boot: a kernel and initramfs, the bootloader's configuration, fstab's file systems among those recorded, and a layout a bare-metal restore can rebuild. Recorded with the restore tests.
+
+        ``POST /api/backup-snapshots/{id}/machine-test`` · requires administrator.
+        Body schema: ``BackupMachineTestInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-snapshots/{id}/machine-test", {"id": id}), None, body)
 
     def plan_backup_restore(self, body: Any) -> Any:
         """Plan a backup restore.

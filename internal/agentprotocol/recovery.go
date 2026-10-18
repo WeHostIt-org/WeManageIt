@@ -27,6 +27,7 @@ const (
 	TagCapture   = "wmi:capture:"
 	TagPart      = "wmi:part:"
 	TagManifest  = "wmi:manifest:"
+	TagDevice    = "wmi:device:"
 )
 
 // Consistency modes of a container source.
