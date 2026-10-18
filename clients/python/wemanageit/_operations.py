@@ -7606,7 +7606,7 @@ class Operations:
     def generate_remediation_plan(self, body: Any) -> Any:
         """Generate a remediation plan.
 
-        Groups the open findings matching filter (environment, artifact, priority, severity) into steps: upgrade-packages on servers with a suggested command, update-image when a checked fix candidate clears them (the lowest-risk update that clears the most; tag changes of Compose services excepted), use-fixed-image when a newer scanned image of the repository no longer has them, rebuild with a saved build of the repository, rebuild-image, mitigated (recorded mitigations) and no-fix (no fixed version exists). Saved as a draft.
+        Groups the open findings matching filter (environment, artifact, priority, severity, or findings: a list of finding IDs) into steps, saved as a version 2 plan with a summary (what it clears with checked updates, what it probably clears, what remains and why, its risk and an estimated downtime) and each step's inputs digest, so runs skip steps whose findings or update changed (stale). Steps: upgrade-packages on servers with a suggested command, update-image when a checked fix candidate clears them (the lowest-risk update that clears the most; tag changes of Compose services excepted), use-fixed-image when a newer scanned image of the repository no longer has them, rebuild with a saved build of the repository, rebuild-image, mitigated (recorded mitigations) and no-fix (no fixed version exists). Saved as a draft.
 
         ``POST /api/vulnerabilities/plans`` · requires operator or administrator.
         Body schema: ``PlanRequest`` in the OpenAPI contract.
@@ -7623,12 +7623,40 @@ class Operations:
     def review_remediation_plan(self, id: str, body: Any) -> Any:
         """Review a remediation plan.
 
-        Marks a draft reviewed, with an optional note.
+        Marks a draft (or rejected) plan reviewed, with an optional note. 409 when the policy approves plans in Approvals (patching.approval.mode approvals).
 
         ``PUT /api/vulnerabilities/plans/{id}/review`` · requires administrator.
         Body schema: ``PlanReview`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/vulnerabilities/plans/{id}/review", {"id": id}), None, body)
+
+    def dry_run_remediation_plan(self, id: str) -> Any:
+        """Dry-run a remediation plan.
+
+        Queues a vulnerability.dryrun execution that checks every step without changing anything: whether it still matches what it was planned from, the maintenance window, the backup gate, that the registry still serves the checked image, the Compose and Git lines it would change, and for packages the package manager's simulation (removals flagged) and the services that would restart. The result is saved on the plan as dryRun.
+
+        ``POST /api/vulnerabilities/plans/{id}/dry-run`` · requires operator or administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/vulnerabilities/plans/{id}/dry-run", {"id": id}), None, None)
+
+    def request_approval_of_remediation_plan(self, id: str) -> Any:
+        """Request approval of a remediation plan.
+
+        With patching.approval.mode approvals: opens an approval of kind remediation in Approvals, in the policy's workspace (the default workspace when unset), answerable only by signed-in administrators who are members (of the policy's groups when set; not the requester with noSelfApproval), waiting expiresHours. Its description is the plan's summary and dry run. The plan is pending until it is answered: approved makes it reviewed, rejected rejected, expired draft again. 409 in review mode or when the plan is not a draft or rejected.
+
+        ``POST /api/vulnerabilities/plans/{id}/approval`` · requires operator or administrator.
+        """
+        return self.call("POST", self._path("/api/vulnerabilities/plans/{id}/approval", {"id": id}), None, None)
+
+    def list_findings_due_for_fix_check(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List findings due for a fix check.
+
+        Open findings without a fix (no-fix, no-candidate, update-insufficient) whose recheck date has come, soonest first. With patching.autoCheck their servers are checked again automatically.
+
+        ``GET /api/vulnerabilities/rechecks`` · requires any role.
+        """
+        return self.call("GET", "/api/vulnerabilities/rechecks", query, None)
 
     def delete_remediation_plan(self, id: str) -> Any:
         """Delete a remediation plan.

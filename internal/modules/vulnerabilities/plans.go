@@ -21,6 +21,8 @@ type PlanFilter struct {
 	Artifact    string   `json:"artifact"`
 	Priority    []string `json:"priority"`
 	Severity    []string `json:"severity"`
+	// Findings limits the plan to these findings, as Fix on a finding does.
+	Findings []string `json:"findings,omitempty"`
 }
 
 // PlanFinding is a finding a plan item fixes.
@@ -47,20 +49,32 @@ type PlanFinding struct {
 //   - mitigated: a configuration mitigation recorded on the findings;
 //   - no-fix: no fixed version exists; mitigate or accept the risk.
 type PlanItem struct {
-	Action          string        `json:"action"`
-	ArtifactID      string        `json:"artifactId"`
-	Kind            string        `json:"kind"`
-	Target          string        `json:"target"`
-	Detail          string        `json:"detail"`
-	Command         string        `json:"command,omitempty"`
-	BuildID         string        `json:"buildId,omitempty"`
-	BuildName       string        `json:"buildName,omitempty"`
-	FixedArtifactID string        `json:"fixedArtifactId,omitempty"`
-	FixedImage      string        `json:"fixedImage,omitempty"`
-	CandidateID     string        `json:"candidateId,omitempty"`
-	Change          string        `json:"change,omitempty"`
-	Risk            string        `json:"risk,omitempty"`
-	Findings        []PlanFinding `json:"findings"`
+	Action          string `json:"action"`
+	ArtifactID      string `json:"artifactId"`
+	Kind            string `json:"kind"`
+	Target          string `json:"target"`
+	Detail          string `json:"detail"`
+	Command         string `json:"command,omitempty"`
+	BuildID         string `json:"buildId,omitempty"`
+	BuildName       string `json:"buildName,omitempty"`
+	FixedArtifactID string `json:"fixedArtifactId,omitempty"`
+	FixedImage      string `json:"fixedImage,omitempty"`
+	CandidateID     string `json:"candidateId,omitempty"`
+	Change          string `json:"change,omitempty"`
+	Risk            string `json:"risk,omitempty"`
+	// Changes are what an update-image step does on each server; App and
+	// Plugin are the release or version it applies; Artifacts are every
+	// SBOM it fixes, when one app release fixes several images.
+	Changes   []PlanChange     `json:"changes,omitempty"`
+	App       *CandidateApp    `json:"app,omitempty"`
+	Plugin    *CandidatePlugin `json:"plugin,omitempty"`
+	Artifacts []string         `json:"artifacts,omitempty"`
+	// Packages are what an install-packages step installs.
+	Packages []PackageChange `json:"packages,omitempty"`
+	// Inputs is a digest of what the step was planned from; a run skips it
+	// as stale when that changed.
+	Inputs   string        `json:"inputs,omitempty"`
+	Findings []PlanFinding `json:"findings"`
 }
 
 // Plan is a remediation plan, reviewed by an administrator before use.
@@ -75,6 +89,14 @@ type Plan struct {
 	ReviewedBy string     `json:"reviewedBy"`
 	ReviewedAt *time.Time `json:"reviewedAt"`
 	ReviewNote string     `json:"reviewNote"`
+	// Version 2 plans have a summary; pending plans wait for ApprovalID in
+	// Approvals; Auto names the policy rule that approved it; DryRun is the
+	// last dry run.
+	Version    int         `json:"version"`
+	Summary    PlanSummary `json:"summary"`
+	DryRun     *DryRun     `json:"dryRun"`
+	ApprovalID string      `json:"approvalId"`
+	Auto       string      `json:"auto"`
 }
 
 // PlanRequest generates a plan.
@@ -124,13 +146,23 @@ type planArtifact struct {
 }
 
 func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanItem, error) {
+	if filter.Findings == nil {
+		filter.Findings = []string{}
+	}
+	if filter.Priority == nil {
+		filter.Priority = []string{}
+	}
+	if filter.Severity == nil {
+		filter.Severity = []string{}
+	}
 	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.kind,a.name,a.os,a.created_at,f.id::text,f.advisory,f.package,f.installed,f.fixed,f.status,f.bucket,f.kev,COALESCE(x.kind,''),
  COALESCE(x.mitigation || ', residual risk ' || x.residual_risk || ', until ' || to_char(x.expires_at,'YYYY-MM-DD') || ': ' || x.justification,'')
  FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id LEFT JOIN vuln_exceptions x ON x.id=f.exception_id
  WHERE f.resolved_at IS NULL AND (f.exception_id IS NULL OR x.kind='mitigate') AND NOT f.disputed
  AND ($1='' OR EXISTS(SELECT 1 FROM vuln_links l WHERE l.artifact_id=a.id AND l.environment_id::text=$1)) AND ($2='' OR a.id::text=$2)
  AND (cardinality($3::text[])=0 OR f.bucket=ANY($3)) AND (cardinality($4::text[])=0 OR f.severity=ANY($4))
- ORDER BY a.kind,a.name,f.priority DESC,f.advisory`, filter.Environment, filter.Artifact, filter.Priority, filter.Severity)
+ AND (cardinality($5::text[])=0 OR f.id::text=ANY($5))
+ ORDER BY a.kind,a.name,f.priority DESC,f.advisory`, filter.Environment, filter.Artifact, filter.Priority, filter.Severity, filter.Findings)
 	if err != nil {
 		return nil, err
 	}
@@ -221,6 +253,21 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 	items := []PlanItem{}
 	for _, a := range artifacts {
 		fixable, unfixed, mitigated := []PlanFinding{}, []PlanFinding{}, []PlanFinding{}
+		// A server's checked packages: install what clears findings; what
+		// the repositories have no fix for is said so.
+		if a.kind == "host" {
+			item, rest, err := m.hostPlan(ctx, a)
+			if err != nil {
+				return nil, err
+			}
+			if item != nil {
+				items = append(items, *item)
+			}
+			a.findings = rest
+			if none := m.noPackage(ctx, a); none != nil {
+				items = append(items, *none)
+			}
+		}
 		// A checked update clears what it verifiably clears, fix or not.
 		if u, ok := updates[a.id]; ok {
 			item := PlanItem{ArtifactID: a.id, Kind: a.kind, Target: a.name, Action: "update-image", CandidateID: u.id, FixedImage: u.reference, FixedArtifactID: u.artifact,
@@ -234,11 +281,42 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 				}
 			}
 			if len(item.Findings) > 0 {
-				item.Detail = fmt.Sprintf("Update to %s (%s): it was pulled and scanned, and no longer has these %d findings", u.reference, changeLabel[u.change], len(item.Findings))
+				item.App, item.Plugin, item.Artifacts = u.app, u.plugin, []string{a.id}
+				switch {
+				case u.app != nil:
+					item.Target = u.app.Label + " (" + u.app.Project + ")"
+					item.Detail = fmt.Sprintf("Update %s from %s to %s: its images were pulled and scanned, and no longer have these %d findings", u.app.Label, u.app.Current, u.app.Version, len(item.Findings))
+				case u.plugin != nil:
+					item.Detail = fmt.Sprintf("Update the %s plugin from %s to %s, which runs %s: it was pulled and scanned, and no longer has these %d findings", u.plugin.Name, u.plugin.Current, u.plugin.Version, u.reference, len(item.Findings))
+				default:
+					item.Detail = fmt.Sprintf("Update to %s (%s): it was pulled and scanned, and no longer has these %d findings", u.reference, changeLabel[u.change], len(item.Findings))
+				}
 				if u.introduces > 0 {
 					item.Detail += fmt.Sprintf("; it has %d others the current image does not", u.introduces)
 				}
-				items = append(items, item)
+				item.Changes = m.planChanges(ctx, u)
+				manual := 0
+				for _, c := range item.Changes {
+					if c.Kind == "manual" {
+						manual++
+					}
+				}
+				if manual == len(item.Changes) {
+					item.Action = "manual-update"
+				}
+				// One app release fixes all its images in one step.
+				merged := false
+				for i := range items {
+					if o := &items[i]; u.app != nil && o.App != nil && o.Action == item.Action && o.App.Plugin == u.app.Plugin && o.App.App == u.app.App && o.App.Project == u.app.Project && o.App.Version == u.app.Version {
+						o.Findings = append(o.Findings, item.Findings...)
+						o.Artifacts = append(o.Artifacts, a.id)
+						o.Detail = fmt.Sprintf("Update %s from %s to %s: its images were pulled and scanned, and no longer have these %d findings", u.app.Label, u.app.Current, u.app.Version, len(o.Findings))
+						merged = true
+					}
+				}
+				if !merged {
+					items = append(items, item)
+				}
 				a.findings = rest
 			}
 		}
@@ -332,14 +410,18 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 	return items, nil
 }
 
-const planColumns = `id::text,name,status,filter,items,created_by,created_at,reviewed_by,reviewed_at,review_note`
+const planColumns = `id::text,name,status,filter,items,created_by,created_at,reviewed_by,reviewed_at,review_note,version,summary,dry_run,COALESCE(approval_id::text,''),auto`
 
 func scanPlan(row pgx.Row) (Plan, error) {
 	var p Plan
-	var filter, items []byte
-	err := row.Scan(&p.ID, &p.Name, &p.Status, &filter, &items, &p.CreatedBy, &p.CreatedAt, &p.ReviewedBy, &p.ReviewedAt, &p.ReviewNote)
+	var filter, items, summary, dry []byte
+	err := row.Scan(&p.ID, &p.Name, &p.Status, &filter, &items, &p.CreatedBy, &p.CreatedAt, &p.ReviewedBy, &p.ReviewedAt, &p.ReviewNote, &p.Version, &summary, &dry, &p.ApprovalID, &p.Auto)
 	_ = json.Unmarshal(filter, &p.Filter)
 	_ = json.Unmarshal(items, &p.Items)
+	_ = json.Unmarshal(summary, &p.Summary)
+	if len(dry) > 0 {
+		_ = json.Unmarshal(dry, &p.DryRun)
+	}
 	return p, err
 }
 
@@ -425,10 +507,14 @@ func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "No open finding matches; there is nothing to plan")
 		return
 	}
+	for i := range items {
+		items[i].Inputs = m.itemInputs(r.Context(), items[i])
+	}
 	filter, _ := json.Marshal(in.Filter)
 	raw, _ := json.Marshal(items)
+	summary, _ := json.Marshal(summarize(items))
 	id := platform.ID()
-	if _, err = m.DB.Exec(r.Context(), `INSERT INTO vuln_plans(id,name,filter,items,created_by) VALUES($1,$2,$3,$4,$5)`, id, in.Name, filter, raw, platform.CurrentUser(r).Username); err != nil {
+	if _, err = m.DB.Exec(r.Context(), `INSERT INTO vuln_plans(id,name,filter,items,created_by,version,summary) VALUES($1,$2,$3,$4,$5,2,$6)`, id, in.Name, filter, raw, platform.CurrentUser(r).Username, summary); err != nil {
 		platform.Error(w, 500, "Could not save the plan")
 		return
 	}
@@ -453,7 +539,11 @@ func (m *Module) reviewPlan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Notes are limited to 2000 characters")
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `UPDATE vuln_plans SET status='reviewed',reviewed_by=$2,reviewed_at=now(),review_note=$3 WHERE id::text=$1 AND status='draft'`,
+	if g, err := m.governance(r.Context()); err == nil && g.Patching.Approval.Mode == "approvals" {
+		platform.Error(w, 409, "Plans are approved in Approvals; request an approval instead")
+		return
+	}
+	tag, err := m.DB.Exec(r.Context(), `UPDATE vuln_plans SET status='reviewed',reviewed_by=$2,reviewed_at=now(),review_note=$3 WHERE id::text=$1 AND status IN ('draft','rejected')`,
 		r.PathValue("id"), platform.CurrentUser(r).Username, strings.TrimSpace(in.Note))
 	if err != nil {
 		platform.Error(w, 500, "Could not review the plan")
@@ -483,15 +573,17 @@ func (m *Module) removePlan(w http.ResponseWriter, r *http.Request) {
 var changeLabel = map[string]string{"digest": "the same tag, rebuilt", "patch": "a patch release", "minor": "a minor release", "major": "a major release"}
 
 type bestUpdate struct {
-	id, reference, artifact, change, risk string
-	clears                                map[string]bool
-	introduces                            int
+	id, reference, artifact, change, risk, source string
+	clears                                        map[string]bool
+	introduces                                    int
+	app                                           *CandidateApp
+	plugin                                        *CandidatePlugin
+	// rows are the candidate on each server it was checked on.
+	rows []Candidate
 }
 
 // bestCandidates picks, for each SBOM, the checked update that clears the
 // most findings on every server it was checked on, at the lowest risk.
-// Tag changes of Compose services are left out: their Compose file has to
-// change.
 func (m *Module) bestCandidates(ctx context.Context, artifacts []string, environment string) (map[string]bestUpdate, error) {
 	list, err := m.loadCandidates(ctx, `c.state='checked' AND c.subject_kind='image' AND c.artifact_id::text=ANY($1) AND ($2='' OR c.environment_id::text=$2)`, artifacts, environment)
 	if err != nil {
@@ -515,7 +607,7 @@ func (m *Module) bestCandidates(ctx context.Context, artifacts []string, environ
 			}
 		}
 		if g == nil {
-			g = &group{bestUpdate{c.ID, c.Detail.Reference, c.CandidateArtifactID, c.Detail.Change, c.Risk, clears, len(c.Detail.Introduces)}, true}
+			g = &group{bestUpdate{c.ID, c.Detail.Reference, c.CandidateArtifactID, c.Detail.Change, c.Risk, c.Source, clears, len(c.Detail.Introduces), c.Detail.App, c.Detail.Plugin, nil}, true}
 			groups[c.ArtifactID][c.Candidate] = g
 			order = append(order, c.ArtifactID+"\x00"+c.Candidate)
 		} else {
@@ -529,13 +621,7 @@ func (m *Module) bestCandidates(ctx context.Context, artifacts []string, environ
 				g.risk = c.Risk
 			}
 		}
-		if c.Source == "image-tag" {
-			for _, ct := range c.Detail.Containers {
-				if ct.Project != "" {
-					g.ok = false
-				}
-			}
-		}
+		g.rows = append(g.rows, c)
 	}
 	out := map[string]bestUpdate{}
 	for _, key := range order {
@@ -545,7 +631,10 @@ func (m *Module) bestCandidates(ctx context.Context, artifacts []string, environ
 			continue
 		}
 		b, ok := out[artifact]
-		if !ok || len(g.clears) > len(b.clears) || (len(g.clears) == len(b.clears) && riskRank[g.risk] < riskRank[b.risk]) {
+		same := ok && len(g.clears) == len(b.clears)
+		// Among equal app releases, the newest, so all of an app's images move together.
+		newer := same && g.risk == b.risk && g.app != nil && b.app != nil && compareVersions(g.app.Version, b.app.Version) > 0
+		if !ok || len(g.clears) > len(b.clears) || (same && riskRank[g.risk] < riskRank[b.risk]) || newer {
 			out[artifact] = g.bestUpdate
 		}
 	}

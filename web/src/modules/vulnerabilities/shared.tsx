@@ -124,6 +124,8 @@ export type Finding = {
   dueAt: string | null;
   overdue: boolean;
   ingress: "" | "unauthenticated" | "authenticated" | "private";
+  fixState?: string;
+  recheckAt?: string | null;
   exception: {
     id: string;
     kind: "accept" | "suppress" | "mitigate";
@@ -248,6 +250,7 @@ export type Policy = {
     clearKey?: boolean;
   };
   access: Record<string, string[]>;
+  patching?: Patching;
   retention: {
     resolvedDays: number;
     scanDays: number;
@@ -350,6 +353,22 @@ export type PlanItem = {
   buildName?: string;
   fixedArtifactId?: string;
   fixedImage?: string;
+  candidateId?: string;
+  change?: string;
+  risk?: string;
+  changes?: {
+    kind: string;
+    environmentId: string;
+    target: string;
+    detail: string;
+  }[];
+  packages?: {
+    name: string;
+    from: string;
+    to: string;
+    repository?: string;
+    security?: boolean;
+  }[];
   findings: {
     id: string;
     advisory: string;
@@ -364,12 +383,13 @@ export type PlanItem = {
 export type Plan = {
   id: string;
   name: string;
-  status: "draft" | "reviewed";
+  status: "draft" | "pending" | "reviewed" | "rejected" | "stale";
   filter: {
     environment: string;
     artifact: string;
     priority: string[];
     severity: string[];
+    findings?: string[];
   };
   items: PlanItem[];
   createdBy: string;
@@ -377,6 +397,70 @@ export type Plan = {
   reviewedBy: string;
   reviewedAt: string | null;
   reviewNote: string;
+  version: number;
+  summary?: PlanSummaryData;
+  dryRun?: DryRunData | null;
+  approvalId?: string;
+  auto?: string;
+};
+export type SummaryFinding = {
+  id: string;
+  advisory: string;
+  package: string;
+  target: string;
+  bucket: string;
+  kev: boolean;
+  step: number;
+  reason?: string;
+};
+export type PlanSummaryData = {
+  clears: SummaryFinding[];
+  likely: SummaryFinding[];
+  remains: SummaryFinding[];
+  risk: string;
+  steps: number;
+  downtime: { seconds: number; longest: number; basis: string };
+};
+export type DryRunData = {
+  at: string;
+  ok: boolean;
+  steps: {
+    index: number;
+    action: string;
+    target: string;
+    environment: string;
+    ok: boolean;
+    checks: { name: string; ok: boolean; detail: string }[];
+    changes: string[];
+    simulation?: string;
+    restarts: string[];
+    reboot: boolean;
+  }[];
+};
+export type AutoRule = {
+  name: string;
+  sources: string[];
+  priorities: string[];
+  maxRisk: string;
+  reboot: boolean;
+};
+export type Patching = {
+  autoCheck: boolean;
+  tags: string;
+  maxPerImage: number;
+  keepPulled: boolean;
+  recheckDays: number;
+  refresh: boolean;
+  reboot: string;
+  osv: boolean;
+  approval: {
+    mode: string;
+    workspace: string;
+    groups: string[];
+    noSelfApproval: boolean;
+    expiresHours: number;
+  };
+  auto: AutoRule[];
 };
 
 export const buckets = ["P1", "P2", "P3", "P4"];

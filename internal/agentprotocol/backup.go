@@ -443,6 +443,10 @@ type BackupResult struct {
 type OSUpdate struct {
 	Family   string
 	Packages []string
+	// Versions installs exactly these versions (os-candidates checked
+	// them); Simulate only shows what would change.
+	Versions map[string]string `json:",omitempty"`
+	Simulate bool              `json:",omitempty"`
 }
 
 // UpgradeCommands are the package manager commands that upgrade packages,
@@ -457,6 +461,8 @@ func UpgradeCommands(family string, packages []string) ([][]string, error) {
 		return [][]string{append([]string{"dnf", "-y", "upgrade"}, packages...)}, nil
 	case "opensuse", "opensuse-leap", "opensuse-tumbleweed", "sles", "slem":
 		return [][]string{append([]string{"zypper", "--non-interactive", "update"}, packages...)}, nil
+	case "arch", "archlinux", "manjaro", "endeavouros":
+		return [][]string{append([]string{"pacman", "-S", "--noconfirm", "--needed"}, packages...)}, nil
 	}
 	return nil, fmt.Errorf("Upgrading packages on %s is not supported", family)
 }

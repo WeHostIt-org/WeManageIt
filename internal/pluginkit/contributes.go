@@ -2,6 +2,8 @@ package pluginkit
 
 import (
 	"fmt"
+	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -57,6 +59,36 @@ type Contributes struct {
 	// FlowSteps are steps Flows can run, with typed inputs and outputs
 	// (API 4, see api4.go).
 	FlowSteps []FlowStep `json:"flowSteps,omitempty"`
+	// Apps are applications the plugin manages and knows the releases of,
+	// such as Mailcow, so a release that fixes vulnerability findings can
+	// be offered (API 5).
+	Apps []App `json:"apps,omitempty"`
+	// Images are the images the plugin's own deployment runs, so a catalog
+	// version that runs other images can fix their findings (API 5).
+	Images []PluginImage `json:"images,omitempty"`
+}
+
+// App is an application a plugin manages. Core matches it to Compose
+// projects whose name matches Project and where a service's image matches
+// one of Images (path patterns such as ghcr.io/mailcow/*). Releases, a read
+// handler given {environmentId, project, services: {service: image}},
+// answers {version, releases: [{version, date, security, url, notes,
+// images: {service: reference}}]}. A release is applied by Update, a
+// contributed Procedure step run with {target, version}, or without one by
+// changing the services' images in the saved stack or its Git repository.
+type App struct {
+	ID       string   `json:"id"`
+	Label    string   `json:"label"`
+	Project  string   `json:"project"`
+	Images   []string `json:"images"`
+	Releases string   `json:"releases"`
+	Update   string   `json:"update,omitempty"`
+}
+
+// PluginImage is an image a plugin's deployment runs as a service.
+type PluginImage struct {
+	Service   string `json:"service"`
+	Reference string `json:"reference"`
 }
 
 // AlertType is an alert type a plugin raises.
@@ -234,6 +266,7 @@ func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, 
 			bad("contributes.exposure: add \"exposure\" to host")
 		}
 	}
+	m.appProblems(c, handler, steps, bad)
 	if x := c.Containment; x != nil {
 		if strings.TrimSpace(x.Label) == "" {
 			bad("contributes.containment: label is required")
@@ -242,6 +275,48 @@ func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, 
 		handler("contributes.containment validate", x.Validate, "read")
 		handler("contributes.containment apply", x.Apply, "write")
 		handler("contributes.containment release", x.Release, "write")
+	}
+}
+
+var imageReference = regexp.MustCompile(`^[a-z0-9][a-z0-9._:/@-]{0,254}$`)
+
+// appProblems checks contributed apps and images (API 5).
+func (m *Manifest) appProblems(c *Contributes, handler func(where, name, mode string), steps map[string]bool, bad func(string, ...any)) {
+	if (len(c.Apps) > 0 || len(c.Images) > 0) && m.API < 5 {
+		bad("contributes.apps and contributes.images need api 5")
+	}
+	if len(c.Apps) > 10 || len(c.Images) > 50 {
+		bad("contributes: up to 10 apps and 50 images")
+	}
+	ids := map[string]bool{}
+	for _, a := range c.Apps {
+		w := "app " + strconv.Quote(a.ID)
+		if !tabPattern.MatchString(a.ID) || ids[a.ID] || strings.TrimSpace(a.Label) == "" || len(a.Label) > 60 {
+			bad("%s: ids are unique lowercase letters, digits and hyphens, with a label of up to 60 characters", w)
+		}
+		ids[a.ID] = true
+		if a.Project == "" && len(a.Images) == 0 {
+			bad("%s: name the Compose project or the images it runs", w)
+		}
+		for _, p := range a.Images {
+			if _, err := path.Match(p, "x"); err != nil || p == "" || len(p) > 255 || strings.ContainsAny(p, " \t\r\n") {
+				bad("%s: image pattern %q is not valid", w, p)
+			}
+		}
+		if _, err := path.Match(a.Project, "x"); err != nil || len(a.Project) > 255 {
+			bad("%s: project pattern %q is not valid", w, a.Project)
+		}
+		handler(w+" releases", a.Releases, "read")
+		if a.Update != "" && !steps[a.Update] {
+			bad("%s: update names one of its procedure steps", w)
+		}
+	}
+	services := map[string]bool{}
+	for _, i := range c.Images {
+		if !tabPattern.MatchString(i.Service) || services[i.Service] || !imageReference.MatchString(i.Reference) {
+			bad("image %q: services are unique lowercase names with an image reference", i.Service)
+		}
+		services[i.Service] = true
 	}
 }
 

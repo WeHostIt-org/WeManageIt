@@ -38,6 +38,10 @@ Python has `approval(name, title=…, description=…, form=…, timeout_seconds
 - A rejection or expiry fails the step; **Continue when it fails** lets the Flow go on.
 - **Cancel the run** in the run view stops a waiting run and closes its approvals.
 
+## Remediation plans
+
+[Vulnerability remediation plans](VULNERABILITIES.md#remediation-plans) can wait here too, when the vulnerability policy approves plans in Approvals. They need sign-in, only Core administrators may answer them (an approval's `roles`), and answering one marks the plan reviewed or rejected. They have no resume links.
+
 ## Who may respond
 
 | Option | Effect |

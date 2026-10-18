@@ -208,3 +208,96 @@ func (m *Module) Reboot(ctx context.Context, id string, out io.Writer) error {
 	_, err = io.Copy(out, response.Body)
 	return err
 }
+
+// agentJSON runs a task that answers with JSON and decodes it.
+func (m *Module) agentJSON(ctx context.Context, id string, task agentprotocol.Task, what string, out any) error {
+	response, err := m.stream(ctx, id, task)
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates " + what + "; upgrade it")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 16<<20)).Decode(out); err != nil {
+		return errors.New("The agent answered in a form Core does not read")
+	}
+	return nil
+}
+
+// OSCandidates asks a server's package manager which version of each
+// package it would install, and whether that reaches the fixed version
+// (-host-root; refreshing metadata also needs -os-updates).
+func (m *Module) OSCandidates(ctx context.Context, id string, in agentprotocol.OSCandidatesRequest) (agentprotocol.OSCandidates, error) {
+	var res agentprotocol.OSCandidates
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	err = m.agentJSON(ctx, id, agentprotocol.Task{Kind: "os-candidates", Body: body}, "package fix checks", &res)
+	if err == nil && res.Error != "" {
+		err = errors.New(res.Error)
+	}
+	return res, err
+}
+
+// OSProcesses finds what still runs replaced files of packages on a
+// server, and whether it needs a restart (-host-root).
+func (m *Module) OSProcesses(ctx context.Context, id string, packages []string) (agentprotocol.OSProcesses, error) {
+	var res agentprotocol.OSProcesses
+	body, err := json.Marshal(agentprotocol.OSProcessesRequest{Packages: packages})
+	if err != nil {
+		return res, err
+	}
+	err = m.agentJSON(ctx, id, agentprotocol.Task{Kind: "os-processes", Body: body}, "service restart checks", &res)
+	if err == nil && res.Error != "" {
+		err = errors.New(res.Error)
+	}
+	return res, err
+}
+
+// OSProcessesUsing lists what maps packages' files on a server now,
+// replaced or not, to predict which services an install restarts.
+func (m *Module) OSProcessesUsing(ctx context.Context, id string, packages []string) (agentprotocol.OSProcesses, error) {
+	var res agentprotocol.OSProcesses
+	body, err := json.Marshal(agentprotocol.OSProcessesRequest{Packages: packages, Using: true})
+	if err != nil {
+		return res, err
+	}
+	err = m.agentJSON(ctx, id, agentprotocol.Task{Kind: "os-processes", Body: body}, "service restart checks", &res)
+	if err == nil && res.Error != "" {
+		err = errors.New(res.Error)
+	}
+	return res, err
+}
+
+// OSRestart restarts systemd units on a server (-host-root and
+// -os-updates).
+func (m *Module) OSRestart(ctx context.Context, id string, units []string) (agentprotocol.OSRestart, error) {
+	var res agentprotocol.OSRestart
+	body, err := json.Marshal(agentprotocol.OSRestartRequest{Units: units})
+	if err != nil {
+		return res, err
+	}
+	err = m.agentJSON(ctx, id, agentprotocol.Task{Kind: "os-restart", Body: body}, "service restarts", &res)
+	return res, err
+}
+
+// OSInstall installs exact package versions on a server, or simulates it
+// (-host-root; installing also needs -os-updates).
+func (m *Module) OSInstall(ctx context.Context, id string, spec agentprotocol.OSUpdate, out io.Writer) error {
+	body, err := json.Marshal(spec)
+	if err != nil {
+		return err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "os-update", Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates package upgrades; upgrade it and start it with -os-updates")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}

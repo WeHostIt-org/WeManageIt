@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"wemanageit/internal/pluginkit"
 )
 
 // tagVersion is an image tag read as a version: an optional v, numbers
@@ -143,4 +145,24 @@ func splitImage(ref string) (name, tag, digest string) {
 		name, tag = name[:i], name[i+1:]
 	}
 	return name, tag, digest
+}
+
+// compareVersions orders release versions: numeric parts first (so
+// Mailcow's 2025-09 is newer than 2025-03 and 2025-09a), then as the plugin
+// kit compares them, then as text.
+func compareVersions(a, b string) int {
+	va, okA := parseTag(a)
+	vb, okB := parseTag(b)
+	if okA && okB && va.prefix == vb.prefix {
+		if c := compareInts(va.nums, vb.nums); c != 0 {
+			return c
+		}
+		if c := compareInts(va.rev, vb.rev); c != 0 {
+			return c
+		}
+	}
+	if c := pluginkit.CompareVersions(a, b); c != 0 {
+		return c
+	}
+	return strings.Compare(a, b)
 }

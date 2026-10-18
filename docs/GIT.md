@@ -31,6 +31,10 @@ Use the existing Compose configuration conventions and verify your workload duri
 
 Repository jobs with a deployment target use the existing endpoint/project resource lock, including sync-only jobs for that repository. They conflict with ordinary Compose jobs targeting that same project. Repositories without deployment targets use a repository-ID lock. Different endpoints/projects can run concurrently. Locks do not coordinate external Docker/Git clients or endpoint aliases.
 
+## Vulnerability fixes
+
+A [vulnerability fix](VULNERABILITIES.md#apps-plugins-stacks-and-git) for a stack deployed from a repository never changes the stack in WeManageIt: it commits the new image to a new branch and opens a merge or pull request, and the findings are verified once it is merged and deployed. Merge requests use the repository account's token on GitLab, GitHub, Gitea and Forgejo; elsewhere the branch is pushed and the step links to opening one.
+
 ## GitHub Apps and GitLab project access tokens
 
 An account can also be a **GitHub App** installation, for which Core mints short-lived installation tokens, or a **GitLab project** whose project access token Core creates and rotates. See [Delivery](DELIVERY.md#credentials-github-apps-and-gitlab-project-access-tokens). Workspaces also keep their Actions, Flows, Apps and other definitions in Git, committing deployments and deploying commits; see [Git sync](DELIVERY.md#git-sync).

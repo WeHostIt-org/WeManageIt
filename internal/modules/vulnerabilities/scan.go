@@ -718,6 +718,13 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 	if err = m.prioritizeAll(ctx, out); err != nil {
 		return err
 	}
+	// Changes proposed to Git that now run close their findings.
+	if err = m.verifyChanges(ctx, env.ID); err != nil {
+		return err
+	}
+	if err = m.verifyRestarts(ctx, env); err != nil {
+		return err
+	}
 	if len(failures) > 0 {
 		return fmt.Errorf("Some of %s could not be scanned: %s", env.Name, strings.Join(failures, "; "))
 	}

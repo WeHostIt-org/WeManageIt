@@ -15,6 +15,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
@@ -64,6 +66,38 @@ type Module struct {
 	Pull            func(ctx context.Context, environmentID, image string, out io.Writer) error
 	ReplaceImage    func(ctx context.Context, environmentID, name, image string, pull bool, out io.Writer) (backup, previous string, err error)
 	RemoveContainer func(ctx context.Context, environmentID, name string) error
+	// Stacks and Git: Stack reads a saved stack by its Compose project, with
+	// the repository that owns it; SaveStack saves a changed Compose file
+	// (version-checked); ReadGitFile reads a file at a repository's branch
+	// head; ProposeGit commits files to a new branch and opens a merge
+	// request.
+	Stack       func(ctx context.Context, environmentID, project string) (StackFile, error)
+	SaveStack   func(ctx context.Context, id string, version int, definition string, actor platform.User) error
+	ReadGitFile func(ctx context.Context, repositoryID, path string) ([]byte, error)
+	ProposeGit  func(ctx context.Context, repositoryID, branch string, files map[string][]byte, title, description string) (GitChange, error)
+	// Apps are what plugins say about the apps they manage and the images
+	// they run.
+	Apps AppSource
+	// Host packages, through the agent: OSCandidates asks the package
+	// manager which versions it would install; OSInstall installs exact
+	// versions (or simulates); OSProcesses finds what still runs replaced
+	// files; OSRestart restarts systemd units; HostBoot reads the boot
+	// time; Restart restarts the server and waits for it.
+	OSCandidates func(ctx context.Context, agent string, in agentprotocol.OSCandidatesRequest) (agentprotocol.OSCandidates, error)
+	OSInstall    func(ctx context.Context, agent string, spec agentprotocol.OSUpdate, out io.Writer) error
+	OSProcesses  func(ctx context.Context, agent string, packages []string) (agentprotocol.OSProcesses, error)
+	OSRestart    func(ctx context.Context, agent string, units []string) (agentprotocol.OSRestart, error)
+	HostBoot     func(ctx context.Context, agent string) (time.Time, error)
+	Restart      func(ctx context.Context, agent string, out io.Writer) (time.Time, time.Time, error)
+	// OSVURL and OSVClient reach OSV for notes on findings without a fixed
+	// package (patching.osv); empty uses https://api.osv.dev.
+	OSVURL    string
+	OSVClient *http.Client
+	// OSProcessesNow lists what uses packages' files now, for a dry run's
+	// predicted restarts; OpenApproval opens a plan's approval in
+	// Approvals.
+	OSProcessesNow func(ctx context.Context, agent string, packages []string) (agentprotocol.OSProcesses, error)
+	OpenApproval   func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
 	// Notify delivers a report to the Alerters.
 	Notify func(ctx context.Context, key, title, message string) error
 	// Ingress reads how workloads are reached through ingress such as
@@ -430,6 +464,30 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=8)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, changeSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',8);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=9)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, hostSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',9);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=10)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, reviewSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',10);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, wake: make(chan struct{}, 1)}, tx.Commit(ctx)
 }
 
@@ -448,6 +506,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("vulnerability.remediate", m.executeRemediation)
 	m.Jobs.Handle("vulnerability.ai", m.executeDraft)
 	m.Jobs.Handle("vulnerability.candidates", m.executeCandidates)
+	m.Jobs.Handle("vulnerability.dryrun", m.executeDryRun)
 	mux.HandleFunc("GET /api/vulnerabilities", m.overview)
 	mux.HandleFunc("PUT /api/vulnerabilities/settings", m.saveSettings)
 	mux.HandleFunc("POST /api/vulnerabilities/scan", m.scan)
@@ -477,6 +536,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/vulnerabilities/plans", m.createPlan)
 	mux.HandleFunc("GET /api/vulnerabilities/plans/{id}", m.plan)
 	mux.HandleFunc("PUT /api/vulnerabilities/plans/{id}/review", m.reviewPlan)
+	mux.HandleFunc("POST /api/vulnerabilities/plans/{id}/dry-run", m.dryRun)
+	mux.HandleFunc("POST /api/vulnerabilities/plans/{id}/approval", m.requestApproval)
+	mux.HandleFunc("GET /api/vulnerabilities/rechecks", m.rechecks)
 	mux.HandleFunc("DELETE /api/vulnerabilities/plans/{id}", m.removePlan)
 	mux.HandleFunc("POST /api/vulnerabilities/plans/{id}/runs", m.startRun)
 	mux.HandleFunc("GET /api/vulnerabilities/runs", m.runs)

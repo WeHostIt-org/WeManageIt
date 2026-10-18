@@ -90,6 +90,8 @@ type StepResult struct {
 	FinishedAt  *time.Time        `json:"finishedAt"`
 	Procedure   string            `json:"procedure,omitempty"`
 	Extra       map[string]string `json:"extra,omitempty"`
+	// Host is what a host step restarted.
+	Host *HostSteps `json:"host,omitempty"`
 }
 
 // RollbackResult states a step's rollback condition and what happened.
@@ -332,7 +334,7 @@ func (m *Module) startScheduled(ctx context.Context) error {
 	return nil
 }
 
-var executable = []string{"upgrade-packages", "update-image", "use-fixed-image", "rebuild", "rebuild-image"}
+var executable = []string{"upgrade-packages", "install-packages", "update-image", "use-fixed-image", "rebuild", "rebuild-image"}
 
 // executeRemediation runs a plan's steps: a canary first, then batches,
 // stopping after the policy's failure limit.
@@ -407,7 +409,7 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			results[i].Batch = b + 1
 			m.step(ctx, run, plan.Items[i], &results[i], g, out)
 			save()
-			if results[i].Status == "succeeded" {
+			if results[i].Status == "succeeded" || results[i].Status == "proposed" {
 				succeeded++
 			} else {
 				failures++
@@ -552,13 +554,22 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		fmt.Fprintf(out, "  %s: %s\n", item.Target, res.Detail)
 	}
 	fmt.Fprintf(out, "Step %d: %s %s.\n", res.Index+1, item.Action, item.Target)
+	if why := m.staleReason(ctx, item); why != "" && run.Procedures[strconv.Itoa(res.Index)] == "" {
+		res.Status, res.Detail = "stale", "Not run, the plan is out of date: "+why+". Make the plan again"
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
 	// Which server, and for images which containers.
 	type place struct {
 		env   environments.Environment
 		names []string
 	}
 	places := []place{}
-	rows, err := m.DB.Query(ctx, `SELECT l.environment_id::text,l.kind,l.resource FROM vuln_links l WHERE l.artifact_id::text=$1 ORDER BY 1,3`, item.ArtifactID)
+	artifacts := item.Artifacts
+	if len(artifacts) == 0 {
+		artifacts = []string{item.ArtifactID}
+	}
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT l.environment_id::text,l.kind,l.resource FROM vuln_links l WHERE l.artifact_id::text=ANY($1) ORDER BY 1,3`, artifacts)
 	if err != nil {
 		fail("%v", err)
 		return
@@ -595,6 +606,14 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		return
 	}
 	procedure := run.Procedures[strconv.Itoa(res.Index)]
+	type proposal struct {
+		environment string
+		change      GitChange
+	}
+	proposals := []proposal{}
+	// A restart that has to wait for a window keeps the findings that need
+	// it fix pending.
+	rebootPending := false
 	res.Procedure = procedure
 	envIDs := []string{}
 	for _, p := range places {
@@ -661,7 +680,8 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		before := containerStates(ctx, e, names)
 		res.Before = append(res.Before, before...)
 		var targets []Target
-		if item.Kind == "image" && procedure == "" {
+		changes := item.Action == "update-image" && len(item.Changes) > 0 && procedure == ""
+		if item.Kind == "image" && procedure == "" && !changes {
 			if targets, err = m.targets(ctx, e, p.env.ID, names); err != nil {
 				fail("%v", err)
 				return
@@ -669,6 +689,7 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		}
 		// Containers given another image, to go back from.
 		replaced := []replacement{}
+		var st *changeState
 		// The action.
 		switch {
 		case procedure != "":
@@ -676,6 +697,25 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 			if err = m.runProcedure(ctx, run, procedure, out); err != nil {
 				fail("The Procedure failed: %v", err)
 				return
+			}
+		case changes:
+			res.Rollback.Condition = "If a workload is unhealthy afterwards, containers and stacks go back to the images that ran before, without pulling; app and plugin updates are restored from the backup"
+			st, err = m.applyChanges(ctx, run, res.Index, item, p.env, platform.User{ID: "", Username: run.RequestedBy}, out)
+			if err != nil {
+				if st.changed {
+					res.Rollback.Attempted = true
+					res.Rollback.Result = m.rollbackChanges(ctx, e, p.env, st, before, platform.User{Username: run.RequestedBy}, out)
+				}
+				fail("%v", err)
+				return
+			}
+			for _, c := range st.proposed {
+				proposals = append(proposals, proposal{p.env.ID, c})
+			}
+			replaced = st.replaced
+			if !st.changed {
+				// Only proposed: nothing runs differently here yet.
+				continue
 			}
 		case item.Action == "update-image":
 			res.Rollback.Condition = "If a workload is unhealthy afterwards, it is recreated from the image it ran before, without pulling"
@@ -718,6 +758,17 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 						fmt.Fprintf(out, "  %s runs %s, not %s that was checked: the tag moved since; the rescan decides.\n", s.Name, short(s.ImageID), short(detail.ImageID))
 					}
 				}
+			}
+		case item.Action == "install-packages":
+			res.Rollback.Condition = "Package installs are not rolled back automatically; restore the server from its backup if it misbehaves"
+			hs, err := m.installPackages(ctx, item, p.env, e, g, out)
+			res.Host = &hs
+			if err != nil {
+				fail("%v", err)
+				return
+			}
+			if hs.Pending {
+				rebootPending = true
 			}
 		case item.Action == "upgrade-packages":
 			res.Rollback.Condition = "Package upgrades are not rolled back automatically; restore the server from its backup if it misbehaves"
@@ -774,7 +825,9 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		if problem != "" {
 			if item.Kind == "image" && procedure == "" {
 				res.Rollback.Attempted = true
-				if item.Action == "update-image" {
+				if st != nil {
+					res.Rollback.Result = m.rollbackChanges(ctx, e, p.env, st, before, platform.User{Username: run.RequestedBy}, out)
+				} else if item.Action == "update-image" {
 					res.Rollback.Result = m.rollbackReplaced(ctx, e, p.env, targets, replaced, before, out)
 				} else {
 					res.Rollback.Result = m.rollback(ctx, e, p.env, targets, before, out)
@@ -796,10 +849,34 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 			fmt.Fprintf(out, "  Rescan: %v\n", err)
 		}
 	}
+	// Changes proposed to Git: the findings are fix pending until what
+	// they change runs.
+	if len(proposals) > 0 {
+		links := []string{}
+		for _, c := range proposals {
+			if err = m.recordChange(ctx, run, res.Index, c.environment, c.change, item.Findings); err != nil {
+				fail("%v", err)
+				return
+			}
+			links = append(links, c.change.URL)
+		}
+		res.Status, res.Detail = "proposed", "Proposed "+strings.Join(links, ", ")+": the findings are verified once it is merged and the new image runs"
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
 	// Evidence: which findings are gone.
 	ids := []string{}
+	waiting := []PlanFinding{}
 	for _, f := range item.Findings {
+		if rebootPending && rebootPackages.MatchString(f.Package) {
+			waiting = append(waiting, f)
+			continue
+		}
 		ids = append(ids, f.ID)
+	}
+	if err = m.awaitRestart(ctx, run, res.Index, envIDs, waiting); err != nil {
+		fail("%v", err)
+		return
 	}
 	if err = m.verify(ctx, run, item, res, ids, envIDs); err != nil {
 		fail("%v", err)
