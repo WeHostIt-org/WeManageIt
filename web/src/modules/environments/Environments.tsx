@@ -495,137 +495,139 @@ export default function Environments({
           )
         }
       />
-      <div className="card-grid">
-        {environments.map((e) => (
-          <article className="environment-card" key={e.id}>
-            <div className="card-top">
-              <span className="tile-icon">
-                <Server size={21} />
-              </span>
-              <Badge
-                tone={
-                  health[e.id] ? "good" : failures[e.id] ? "bad" : "neutral"
-                }
-              >
-                {health[e.id]
-                  ? "Connected"
-                  : failures[e.id]
-                    ? "Unreachable"
-                    : "Checking"}
-              </Badge>
-            </div>
-            <h3>{e.name}</h3>
-            <p className="mono endpoint">{e.endpoint}</p>
-            <p className="environment-kind">
-              {e.kind === "kubernetes"
-                ? "Kubernetes cluster"
-                : health[e.id]?.engine === "Podman"
-                  ? `Podman ${health[e.id].version} (Docker API ${health[e.id].apiVersion})`
-                  : "Docker engine"}
-              {e.connection &&
-                (e.connection.mode === "async"
-                  ? ` · Async agent, checks in every ${every(e.connection.checkinSeconds)}`
-                  : " · Standard agent")}
-            </p>
-            {e.connection?.mode === "async" && e.connection.asleep && (
-              <p className="muted small">
-                Asleep. Showing the snapshot from{" "}
-                {e.connection.snapshotAt
-                  ? new Date(e.connection.snapshotAt).toLocaleTimeString()
-                  : "its next check-in"}
-                .
-              </p>
-            )}
-            {restrictionSummary(e.security) && (
-              <p className="restriction-summary">
-                <ShieldCheck size={16} aria-hidden="true" />
-                <span>
-                  Refuses {restrictionSummary(e.security).toLowerCase()}
+      {environments.length > 0 && (
+        <div className="card-grid">
+          {environments.map((e) => (
+            <article className="environment-card" key={e.id}>
+              <div className="card-top">
+                <span className="tile-icon">
+                  <Server size={21} />
                 </span>
-              </p>
-            )}
-            <div className="tags">
-              {e.tags.map((t) => (
-                <span key={t}>{t}</span>
-              ))}
-            </div>
-            <Details
-              resource={details[e.id]}
-              hide={["tags"]}
-              onEdit={
-                admin && details[e.id]
-                  ? () => setDescribing(details[e.id])
-                  : undefined
-              }
-            />
-            {health[e.id] ? (
-              <div className="env-facts">
-                <span>
-                  <b>{health[e.id].running}</b>{" "}
-                  {e.kind === "kubernetes" ? "pods running" : "running"}
-                </span>
-                <span>
-                  <b>{health[e.id].cpus}</b> CPUs
-                </span>
-                <span>
-                  <b>{Math.round(health[e.id].memory / 1073741824)}</b> GB RAM
-                </span>
+                <Badge
+                  tone={
+                    health[e.id] ? "good" : failures[e.id] ? "bad" : "neutral"
+                  }
+                >
+                  {health[e.id]
+                    ? "Connected"
+                    : failures[e.id]
+                      ? "Unreachable"
+                      : "Checking"}
+                </Badge>
               </div>
-            ) : (
-              <p className="connection-error">
-                {failures[e.id] ||
-                  (e.kind === "kubernetes"
-                    ? "Contacting cluster…"
-                    : "Contacting Docker engine…")}
+              <h3>{e.name}</h3>
+              <p className="mono endpoint">{e.endpoint}</p>
+              <p className="environment-kind">
+                {e.kind === "kubernetes"
+                  ? "Kubernetes cluster"
+                  : health[e.id]?.engine === "Podman"
+                    ? `Podman ${health[e.id].version} (Docker API ${health[e.id].apiVersion})`
+                    : "Docker engine"}
+                {e.connection &&
+                  (e.connection.mode === "async"
+                    ? ` · Async agent, checks in every ${every(e.connection.checkinSeconds)}`
+                    : " · Standard agent")}
               </p>
-            )}
-            <div className="card-bottom">
-              <button
-                className="text-button"
-                onClick={() =>
-                  e.kind === "kubernetes" ? onCluster(e.id) : onSelect(e.id)
+              {e.connection?.mode === "async" && e.connection.asleep && (
+                <p className="muted small">
+                  Asleep. Showing the snapshot from{" "}
+                  {e.connection.snapshotAt
+                    ? new Date(e.connection.snapshotAt).toLocaleTimeString()
+                    : "its next check-in"}
+                  .
+                </p>
+              )}
+              {restrictionSummary(e.security) && (
+                <p className="restriction-summary">
+                  <ShieldCheck size={16} aria-hidden="true" />
+                  <span>
+                    Refuses {restrictionSummary(e.security).toLowerCase()}
+                  </span>
+                </p>
+              )}
+              <div className="tags">
+                {e.tags.map((t) => (
+                  <span key={t}>{t}</span>
+                ))}
+              </div>
+              <Details
+                resource={details[e.id]}
+                hide={["tags"]}
+                onEdit={
+                  admin && details[e.id]
+                    ? () => setDescribing(details[e.id])
+                    : undefined
                 }
-              >
-                {e.kind === "kubernetes" ? "View cluster" : "View containers"}
-                <ArrowUpRight size={16} />
-              </button>
-              {admin && (
-                <div className="button-row">
-                  {e.kind === "docker" && (
+              />
+              {health[e.id] ? (
+                <div className="env-facts">
+                  <span>
+                    <b>{health[e.id].running}</b>{" "}
+                    {e.kind === "kubernetes" ? "pods running" : "running"}
+                  </span>
+                  <span>
+                    <b>{health[e.id].cpus}</b> CPUs
+                  </span>
+                  <span>
+                    <b>{Math.round(health[e.id].memory / 1073741824)}</b> GB RAM
+                  </span>
+                </div>
+              ) : (
+                <p className="connection-error">
+                  {failures[e.id] ||
+                    (e.kind === "kubernetes"
+                      ? "Contacting cluster…"
+                      : "Contacting Docker engine…")}
+                </p>
+              )}
+              <div className="card-bottom">
+                <button
+                  className="text-button"
+                  onClick={() =>
+                    e.kind === "kubernetes" ? onCluster(e.id) : onSelect(e.id)
+                  }
+                >
+                  {e.kind === "kubernetes" ? "View cluster" : "View containers"}
+                  <ArrowUpRight size={16} />
+                </button>
+                {admin && (
+                  <div className="button-row">
+                    {e.kind === "docker" && (
+                      <button
+                        className="icon-button"
+                        title="Security restrictions"
+                        aria-label={"Security restrictions for " + e.name}
+                        onClick={() => setSecuring(e)}
+                      >
+                        <ShieldCheck size={16} />
+                      </button>
+                    )}
                     <button
                       className="icon-button"
-                      title="Security restrictions"
-                      aria-label={"Security restrictions for " + e.name}
-                      onClick={() => setSecuring(e)}
+                      title="Edit environment"
+                      aria-label={"Edit " + e.name}
+                      onClick={() => setEdit(e)}
                     >
-                      <ShieldCheck size={16} />
+                      <Pencil size={16} />
                     </button>
-                  )}
-                  <button
-                    className="icon-button"
-                    title="Edit environment"
-                    aria-label={"Edit " + e.name}
-                    onClick={() => setEdit(e)}
-                  >
-                    <Pencil size={16} />
-                  </button>
-                  <button
-                    className="icon-button"
-                    title="Forget environment"
-                    aria-label={"Forget " + e.name}
-                    onClick={() => {
-                      setError("");
-                      setRemove(e);
-                    }}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              )}
-            </div>
-          </article>
-        ))}
-      </div>
+                    <button
+                      className="icon-button"
+                      title="Forget environment"
+                      aria-label={"Forget " + e.name}
+                      onClick={() => {
+                        setError("");
+                        setRemove(e);
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
       {environments.length === 0 && (
         <Empty
           title="Your first connection starts here"
