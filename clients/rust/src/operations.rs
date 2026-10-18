@@ -7735,7 +7735,7 @@ impl Client {
 
     /// List findings.
     ///
-    /// Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from the evidence of installed plugins that report exposure (such as Pangolin) for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.
+    /// Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; fix (a fix state: available, likely, update-insufficient, no-fix, no-candidate or unchecked); ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from the evidence of installed plugins that report exposure (such as Pangolin) for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.
     ///
     /// `GET /api/vulnerabilities/findings` · requires any role.
     pub async fn list_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -7749,6 +7749,36 @@ impl Client {
     /// `GET /api/vulnerabilities/findings/{id}` · requires any role.
     pub async fn read_finding(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/vulnerabilities/findings/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Read whether updates fix a finding.
+    ///
+    /// The finding's fix state (available, likely, update-insufficient, no-fix, no-candidate or unchecked), its recheck date when it has no fix, and every update checked for it: the same tag at a newer digest (image-digest) or a newer tag on the same track (image-tag), with its risk, the image's change (digest, patch, minor or major), findings it would add, and a verdict for each finding of the image it replaces (clears, still-affected or unknown) with the evidence.
+    ///
+    /// `GET /api/vulnerabilities/findings/{id}/fixes` · requires any role.
+    pub async fn read_whether_updates_fix_finding(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/vulnerabilities/findings/{id}/fixes", &[("id", id)]), query, None).await
+    }
+
+    /// List fix candidates.
+    ///
+    /// Updates checked for open findings, lowest risk first; environment and artifact filter. Limited to the servers the user may see.
+    ///
+    /// `GET /api/vulnerabilities/candidates` · requires any role.
+    pub async fn list_fix_candidates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/vulnerabilities/candidates", query, None).await
+    }
+
+    /// Check for fixes.
+    ///
+    /// Queues a vulnerability.candidates execution for a server (environmentId), an SBOM (artifactId, on every server running it) or a finding (findingId). For each vulnerable image a container runs it asks the registry for the tag's current digest and for newer tags on the same track (within the policy's patching.tags reach, at most maxPerImage), pulls each candidate by digest (so the running tag does not move), makes its SBOM, matches it and records which findings it clears. Candidate images pulled only for the check are removed again unless patching.keepPulled is set; their findings are not counted until they run. With patching.autoCheck, servers are also checked after each scan.
+    ///
+    /// `POST /api/vulnerabilities/candidates/check` · requires operator or administrator.
+    ///
+    /// Body schema: `CandidateCheck` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn check_for_fixes<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/candidates/check", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Dispute a finding.
@@ -7902,7 +7932,7 @@ impl Client {
 
     /// Generate a remediation plan.
     ///
-    /// Groups the open findings matching filter (environment, artifact, priority, severity) into steps: upgrade-packages on servers with a suggested command, use-fixed-image when a newer scanned image of the repository no longer has them, rebuild with a saved build of the repository, rebuild-image, mitigated (recorded mitigations) and no-fix (no fixed version exists). Saved as a draft.
+    /// Groups the open findings matching filter (environment, artifact, priority, severity) into steps: upgrade-packages on servers with a suggested command, update-image when a checked fix candidate clears them (the lowest-risk update that clears the most; tag changes of Compose services excepted), use-fixed-image when a newer scanned image of the repository no longer has them, rebuild with a saved build of the repository, rebuild-image, mitigated (recorded mitigations) and no-fix (no fixed version exists). Saved as a draft.
     ///
     /// `POST /api/vulnerabilities/plans` · requires operator or administrator.
     ///

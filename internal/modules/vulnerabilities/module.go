@@ -54,6 +54,16 @@ type Module struct {
 	// the containers it changes (kind container) or the server (host).
 	BackupGate func(ctx context.Context, environmentID, kind, target string) (passed, blocked bool, message string, err error)
 	Procedure  func(ctx context.Context, id string) (jobs.Prepared, error)
+	// Fix candidates: RemoteDigest and RemoteTags ask an image's registry
+	// what a tag is now and which tags it has; Pull pulls an image onto a
+	// server; ReplaceImage recreates a container with another image
+	// (pulling it or not), keeping the original stopped as a backup, and
+	// RemoveContainer removes such a backup.
+	RemoteDigest    func(ctx context.Context, environmentID, image string) (string, error)
+	RemoteTags      func(ctx context.Context, environmentID, image string) ([]string, error)
+	Pull            func(ctx context.Context, environmentID, image string, out io.Writer) error
+	ReplaceImage    func(ctx context.Context, environmentID, name, image string, pull bool, out io.Writer) (backup, previous string, err error)
+	RemoveContainer func(ctx context.Context, environmentID, name string) error
 	// Notify delivers a report to the Alerters.
 	Notify func(ctx context.Context, key, title, message string) error
 	// Ingress reads how workloads are reached through ingress such as
@@ -264,6 +274,11 @@ type Finding struct {
 	// private, or empty when no evidence says.
 	Ingress   string            `json:"ingress"`
 	Exception *FindingException `json:"exception"`
+	// FixState says whether an update would fix it (see candidates.go):
+	// available, likely, update-insufficient, no-fix, no-candidate or
+	// unchecked; RecheckAt is when one without a fix is looked at again.
+	FixState  string     `json:"fixState"`
+	RecheckAt *time.Time `json:"recheckAt"`
 }
 
 // Event is a change in a finding's history.
@@ -407,6 +422,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=7)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, candidateSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',7);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, wake: make(chan struct{}, 1)}, tx.Commit(ctx)
 }
 
@@ -424,6 +447,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("vulnerability.intel", m.executeIntel)
 	m.Jobs.Handle("vulnerability.remediate", m.executeRemediation)
 	m.Jobs.Handle("vulnerability.ai", m.executeDraft)
+	m.Jobs.Handle("vulnerability.candidates", m.executeCandidates)
 	mux.HandleFunc("GET /api/vulnerabilities", m.overview)
 	mux.HandleFunc("PUT /api/vulnerabilities/settings", m.saveSettings)
 	mux.HandleFunc("POST /api/vulnerabilities/scan", m.scan)
@@ -432,6 +456,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/vulnerabilities/findings", m.findings)
 	mux.HandleFunc("GET /api/vulnerabilities/findings/{id}", m.finding)
 	mux.HandleFunc("PUT /api/vulnerabilities/findings/{id}/dispute", m.dispute)
+	mux.HandleFunc("GET /api/vulnerabilities/findings/{id}/fixes", m.fixes)
+	mux.HandleFunc("GET /api/vulnerabilities/candidates", m.candidates)
+	mux.HandleFunc("POST /api/vulnerabilities/candidates/check", m.checkCandidates)
 	mux.HandleFunc("POST /api/vulnerabilities/sboms", m.importSBOM)
 	mux.HandleFunc("GET /api/vulnerabilities/artifacts/{id}", m.artifact)
 	mux.HandleFunc("GET /api/vulnerabilities/artifacts/{id}/sbom", m.downloadSBOM)

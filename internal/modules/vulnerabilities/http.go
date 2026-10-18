@@ -186,7 +186,7 @@ func (m *Module) artifacts(ctx context.Context, id string, sc scope) ([]Artifact
 	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.kind,a.identity,a.platform,a.name,a.digests,a.format,a.generator,a.components,a.os,a.coverage,a.notes,a.ecosystems,a.created_at,
  s.id::text,COALESCE(s.job_id::text,''),s.scanner,s.scanner_version,s.adapter,s.db,s.status,s.error,s.findings,s.new,s.resolved,s.at
  FROM vuln_artifacts a LEFT JOIN LATERAL (SELECT * FROM vuln_scans WHERE artifact_id=a.id ORDER BY at DESC LIMIT 1) s ON true
- WHERE ($1='' OR a.id::text=$1) AND (NOT $2 OR EXISTS(SELECT 1 FROM vuln_links sl WHERE sl.artifact_id=a.id AND sl.environment_id::text=ANY($3)))
+ WHERE ($1='' OR a.id::text=$1) AND ($1<>'' OR NOT a.candidate) AND (NOT $2 OR EXISTS(SELECT 1 FROM vuln_links sl WHERE sl.artifact_id=a.id AND sl.environment_id::text=ANY($3)))
  ORDER BY a.kind,a.name`, id, !sc.all, sc.envs)
 	if err != nil {
 		return nil, err
@@ -348,7 +348,7 @@ func (m *Module) removeArtifact(w http.ResponseWriter, r *http.Request) {
 const findingColumns = `f.id::text,f.advisory,f.aliases,f.package,f.ecosystem,f.purl,f.installed,f.fixed,f.status,f.severity,f.score,f.title,f.url,f.source,f.source_url,f.published,
  f.scanners,f.uncertain,f.disputed,f.dispute_note,f.first_seen,f.last_seen,f.resolved_at,a.id::text,a.kind,a.name,a.platform,a.os,
  f.priority,f.bucket,f.rationale,f.kev,f.epss,f.workflow,COALESCE(o.id::text,''),COALESCE(o.username,''),f.due_at,f.workflow_note,f.ingress,
- COALESCE(xc.id::text,''),COALESCE(xc.kind,''),xc.expires_at,COALESCE(xc.justification,''),COALESCE(xc.decided_by,'')`
+ COALESCE(xc.id::text,''),COALESCE(xc.kind,''),xc.expires_at,COALESCE(xc.justification,''),COALESCE(xc.decided_by,''),f.fix_state,f.recheck_at`
 
 // findingFrom joins a finding's SBOM, owner and exception.
 const findingFrom = ` FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id LEFT JOIN users o ON o.id=f.owner_id LEFT JOIN vuln_exceptions xc ON xc.id=f.exception_id `
@@ -364,7 +364,7 @@ func scanFinding(row pgx.Row, f *Finding, extra ...any) error {
 	err := row.Scan(append([]any{&f.ID, &f.Advisory, &f.Aliases, &f.Package, &f.Ecosystem, &f.PURL, &f.Installed, &f.Fixed, &f.Status, &f.Severity, &f.Score, &f.Title, &f.URL, &f.Source, &f.SourceURL, &f.Published,
 		&f.Scanners, &f.Uncertain, &f.Disputed, &f.DisputeNote, &f.FirstSeen, &f.LastSeen, &f.ResolvedAt, &f.Artifact.ID, &f.Artifact.Kind, &f.Artifact.Name, &f.Artifact.Platform, &f.Artifact.OS,
 		&f.Priority, &f.Bucket, &rationale, &f.KEV, &epss, &f.Workflow, &f.Owner.ID, &f.Owner.Username, &f.DueAt, &f.WorkflowNote, &f.Ingress,
-		&exception.ID, &exception.Kind, &exception.ExpiresAt, &exception.Justification, &exception.ApprovedBy}, extra...)...)
+		&exception.ID, &exception.Kind, &exception.ExpiresAt, &exception.Justification, &exception.ApprovedBy, &f.FixState, &f.RecheckAt}, extra...)...)
 	if err != nil {
 		return err
 	}
@@ -477,6 +477,13 @@ func (m *Module) findings(w http.ResponseWriter, r *http.Request) {
 	}
 	if q.Get("fixable") == "true" {
 		where = append(where, "f.fixed<>''")
+	}
+	if v := q.Get("fix"); v != "" {
+		if !slices.Contains(FixStates, v) {
+			platform.Error(w, 400, "fix is available, likely, update-insufficient, no-fix, no-candidate or unchecked")
+			return
+		}
+		where = append(where, "f.fix_state="+arg(v))
 	}
 	switch v := q.Get("ingress"); v {
 	case "":

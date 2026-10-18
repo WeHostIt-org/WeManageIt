@@ -523,6 +523,7 @@ export function Exceptions({
 
 const actionLabels: Record<string, string> = {
   "upgrade-packages": "Upgrade packages",
+  "update-image": "Update the image",
   "use-fixed-image": "Deploy the fixed image",
   rebuild: "Run the build again",
   "rebuild-image": "Rebuild the image",

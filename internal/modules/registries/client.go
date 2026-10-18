@@ -394,6 +394,47 @@ func splitReference(image string) (host, repository, tag string, err error) {
 	return host, name, tag, nil
 }
 
+// credentialFor picks the registry credential an environment uses for a
+// registry host, or anonymous access when none applies.
+func (m *Module) credentialFor(ctx context.Context, environmentID, host string) (*credential, error) {
+	groups, err := m.groupsOf(ctx, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	c, err := m.open(ctx, `address=$2 AND `+scoped(3)+` ORDER BY `+specific+`, name LIMIT 1`, environmentID, host, groups)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &credential{Registry: Registry{Address: host, Name: host}}, nil
+	}
+	return c, err
+}
+
+// RemoteTags lists the tags of an image's repository (its tag or digest is
+// ignored), with the credentials RemoteDigest would use: at most 10 pages of
+// 1000.
+func (m *Module) RemoteTags(ctx context.Context, environmentID, image string) ([]string, error) {
+	if i := strings.Index(image, "@"); i >= 0 {
+		image = image[:i]
+	}
+	host, repo, _, err := splitReference(image)
+	if err != nil {
+		return nil, err
+	}
+	c, err := m.credentialFor(ctx, environmentID, host)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	err = m.session(c).pages(ctx, "/v2/"+repo+"/tags/list?n=1000", "repository:"+repo+":pull", func(b []byte) error {
+		var page struct {
+			Tags []string `json:"tags"`
+		}
+		err := json.Unmarshal(b, &page)
+		out = append(out, page.Tags...)
+		return err
+	})
+	return out, err
+}
+
 // RemoteDigest returns the digest the registry currently serves for an image
 // tag, using a matching registry's credentials or anonymous access. A HEAD
 // request does not count as a pull for Docker Hub rate limits.
@@ -402,14 +443,7 @@ func (m *Module) RemoteDigest(ctx context.Context, environmentID, image string) 
 	if err != nil {
 		return "", err
 	}
-	groups, err := m.groupsOf(ctx, environmentID)
-	if err != nil {
-		return "", err
-	}
-	c, err := m.open(ctx, `address=$2 AND `+scoped(3)+` ORDER BY `+specific+`, name LIMIT 1`, environmentID, host, groups)
-	if errors.Is(err, pgx.ErrNoRows) {
-		c, err = &credential{Registry: Registry{Address: host, Name: host}}, nil
-	}
+	c, err := m.credentialFor(ctx, environmentID, host)
 	if err != nil {
 		return "", err
 	}

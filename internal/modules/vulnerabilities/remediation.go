@@ -332,7 +332,7 @@ func (m *Module) startScheduled(ctx context.Context) error {
 	return nil
 }
 
-var executable = []string{"upgrade-packages", "use-fixed-image", "rebuild", "rebuild-image"}
+var executable = []string{"upgrade-packages", "update-image", "use-fixed-image", "rebuild", "rebuild-image"}
 
 // executeRemediation runs a plan's steps: a canary first, then batches,
 // stopping after the policy's failure limit.
@@ -667,6 +667,8 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 				return
 			}
 		}
+		// Containers given another image, to go back from.
+		replaced := []replacement{}
 		// The action.
 		switch {
 		case procedure != "":
@@ -674,6 +676,48 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 			if err = m.runProcedure(ctx, run, procedure, out); err != nil {
 				fail("The Procedure failed: %v", err)
 				return
+			}
+		case item.Action == "update-image":
+			res.Rollback.Condition = "If a workload is unhealthy afterwards, it is recreated from the image it ran before, without pulling"
+			var source string
+			var raw []byte
+			if err = m.DB.QueryRow(ctx, `SELECT source,detail FROM vuln_candidates WHERE id::text=$1`, item.CandidateID).Scan(&source, &raw); err != nil {
+				fail("The update this step was planned with is no longer offered (a newer check replaced it); generate the plan again")
+				return
+			}
+			var detail CandidateDetail
+			_ = json.Unmarshal(raw, &detail)
+			if m.ReplaceImage == nil || m.Redeploy == nil {
+				fail("Redeploys are unavailable")
+				return
+			}
+			for _, t := range targets {
+				switch {
+				case t.Kind == "stack" && source != "image-digest":
+					err = fmt.Errorf("%s is a Compose stack; its Compose file names the tag, so change it there", t.Name)
+				case t.Kind == "stack":
+					err = m.Redeploy(ctx, p.env, t, true, out)
+				default:
+					var r replacement
+					r.name = t.Name
+					r.backup, r.previous, err = m.ReplaceImage(ctx, p.env.ID, t.Name, item.FixedImage, true, out)
+					if err == nil || r.previous != "" {
+						replaced = append(replaced, r)
+					}
+				}
+				if err != nil {
+					res.Rollback.Attempted = true
+					res.Rollback.Result = m.rollbackReplaced(ctx, e, p.env, targets, replaced, before, out)
+					fail("Updating %s failed: %v", t.Name, err)
+					return
+				}
+			}
+			if detail.ImageID != "" {
+				for _, s := range containerStates(ctx, e, p.names) {
+					if s.ImageID != "" && s.ImageID != detail.ImageID {
+						fmt.Fprintf(out, "  %s runs %s, not %s that was checked: the tag moved since; the rescan decides.\n", s.Name, short(s.ImageID), short(detail.ImageID))
+					}
+				}
 			}
 		case item.Action == "upgrade-packages":
 			res.Rollback.Condition = "Package upgrades are not rolled back automatically; restore the server from its backup if it misbehaves"
@@ -730,7 +774,11 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		if problem != "" {
 			if item.Kind == "image" && procedure == "" {
 				res.Rollback.Attempted = true
-				res.Rollback.Result = m.rollback(ctx, e, p.env, targets, before, out)
+				if item.Action == "update-image" {
+					res.Rollback.Result = m.rollbackReplaced(ctx, e, p.env, targets, replaced, before, out)
+				} else {
+					res.Rollback.Result = m.rollback(ctx, e, p.env, targets, before, out)
+				}
 				res.Status, res.Detail = "rolled-back", "Unhealthy after the update: "+problem
 				if !strings.HasPrefix(res.Rollback.Result, "Restored") {
 					res.Status = "rollback-failed"
@@ -741,6 +789,8 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 			fail("Unhealthy afterwards: %s. %s", problem, res.Rollback.Condition)
 			return
 		}
+		// Healthy: the originals kept as backups are no longer needed.
+		m.removeBackups(ctx, p.env.ID, replaced, out)
 		// Rescan exactly what runs now.
 		if err = m.scanEnvironment(ctx, ScanRequest{EnvironmentID: p.env.ID, Host: item.Kind == "host", Trigger: "remediation"}, out); err != nil {
 			fmt.Fprintf(out, "  Rescan: %v\n", err)
@@ -855,17 +905,8 @@ func (m *Module) verify(ctx context.Context, run Run, item PlanItem, res *StepRe
 func (m *Module) rollback(ctx context.Context, e *containers.Engine, env environments.Environment, targets []Target, before []ContainerState, out io.Writer) string {
 	fmt.Fprintln(out, "  Rolling back to the previous images.")
 	ctx = WithoutGate(context.WithoutCancel(ctx))
-	for _, s := range before {
-		if s.ImageID == "" || s.Image == "" || strings.Contains(s.Image, "@") || strings.HasPrefix(s.Image, "sha256:") {
-			continue
-		}
-		repo, tag := s.Image, "latest"
-		if i := strings.LastIndex(s.Image, ":"); i > strings.LastIndex(s.Image, "/") {
-			repo, tag = s.Image[:i], s.Image[i+1:]
-		}
-		if _, err := e.Call(ctx, "POST", "/images/"+url.PathEscape(s.ImageID)+"/tag?repo="+url.QueryEscape(repo)+"&tag="+url.QueryEscape(tag), nil); err != nil {
-			return "Rollback failed: could not tag " + short(s.ImageID) + " as " + s.Image + ": " + err.Error()
-		}
+	if err := retag(ctx, e, before); err != nil {
+		return "Rollback failed: " + err.Error()
 	}
 	for _, t := range targets {
 		if err := m.Redeploy(ctx, env, t, false, out); err != nil {
@@ -920,6 +961,89 @@ func (m *Module) runProcedure(ctx context.Context, run Run, id string, out io.Wr
 			return nil
 		case "failed", "cancelled":
 			return errors.New("the Procedure " + j.State)
+		}
+	}
+}
+
+// replacement is a container recreated with another image: the original
+// kept stopped as backup, and the image reference it ran.
+type replacement struct {
+	name, backup, previous string
+}
+
+// retag tags each container's previous image with its reference again, so
+// a redeploy without pulling runs it.
+func retag(ctx context.Context, e *containers.Engine, before []ContainerState) error {
+	for _, s := range before {
+		if s.ImageID == "" || s.Image == "" || strings.Contains(s.Image, "@") || strings.HasPrefix(s.Image, "sha256:") {
+			continue
+		}
+		repo, tag := s.Image, "latest"
+		if i := strings.LastIndex(s.Image, ":"); i > strings.LastIndex(s.Image, "/") {
+			repo, tag = s.Image[:i], s.Image[i+1:]
+		}
+		if _, err := e.Call(ctx, "POST", "/images/"+url.PathEscape(s.ImageID)+"/tag?repo="+url.QueryEscape(repo)+"&tag="+url.QueryEscape(tag), nil); err != nil {
+			return fmt.Errorf("could not tag %s as %s: %w", short(s.ImageID), s.Image, err)
+		}
+	}
+	return nil
+}
+
+// rollbackReplaced recreates containers given another image from the image
+// they ran before, without pulling and past the gate, and redeploys stacks
+// from their previous images.
+func (m *Module) rollbackReplaced(ctx context.Context, e *containers.Engine, env environments.Environment, targets []Target, replaced []replacement, before []ContainerState, out io.Writer) string {
+	fmt.Fprintln(out, "  Rolling back to the previous images.")
+	ctx = WithoutGate(context.WithoutCancel(ctx))
+	if err := retag(ctx, e, before); err != nil {
+		return "Rollback failed: " + err.Error()
+	}
+	backups := []replacement{}
+	for _, r := range replaced {
+		if r.previous == "" {
+			continue
+		}
+		backup, _, err := m.ReplaceImage(ctx, env.ID, r.name, r.previous, false, out)
+		if err != nil {
+			kept := ""
+			if r.backup != "" {
+				kept = "; the original is kept stopped as " + r.backup
+			}
+			return "Rollback failed: recreating " + r.name + " from " + r.previous + ": " + err.Error() + kept
+		}
+		backups = append(backups, r, replacement{name: r.name, backup: backup})
+	}
+	for _, t := range targets {
+		if t.Kind == "stack" {
+			if err := m.Redeploy(ctx, env, t, false, out); err != nil {
+				return "Rollback failed: redeploying " + t.Name + ": " + err.Error()
+			}
+		}
+	}
+	names := []string{}
+	for _, s := range before {
+		names = append(names, s.Name)
+	}
+	for i, s := range containerStates(ctx, e, names) {
+		if before[i].ImageID != "" && s.ImageID != before[i].ImageID {
+			return "Rollback failed: " + s.Name + " runs " + short(s.ImageID) + ", not " + short(before[i].ImageID)
+		}
+	}
+	m.removeBackups(ctx, env.ID, backups, out)
+	return "Restored the previous images"
+}
+
+// removeBackups removes the stopped originals that replacements kept.
+func (m *Module) removeBackups(ctx context.Context, environmentID string, replaced []replacement, out io.Writer) {
+	if m.RemoveContainer == nil {
+		return
+	}
+	for _, r := range replaced {
+		if r.backup == "" {
+			continue
+		}
+		if err := m.RemoveContainer(context.WithoutCancel(ctx), environmentID, r.backup); err != nil {
+			fmt.Fprintf(out, "  The previous %s is kept stopped as %s: %v\n", r.name, r.backup, err)
 		}
 	}
 }

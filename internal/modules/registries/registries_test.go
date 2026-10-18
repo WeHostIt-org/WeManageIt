@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -298,6 +299,10 @@ func TestRegistries(t *testing.T) {
 	}
 	if _, err := m.RemoteDigest(ctx, envA, address+"/team/app:9.9"); err == nil || !strings.Contains(err.Error(), "no such repository or tag") {
 		t.Fatalf("missing tag: %v", err)
+	}
+	// Tags for fix candidates, with the same credentials; a digest is ignored.
+	if tags, err := m.RemoteTags(ctx, envA, address+"/team/app:1.0@"+digest); err != nil || !slices.Equal(tags, []string{"1.0", "latest"}) {
+		t.Fatalf("remote tags %q %v", tags, err)
 	}
 	public, _, _ := fakeRegistry(t, false)
 	publicHost := strings.TrimPrefix(public.URL, "https://")

@@ -20,10 +20,17 @@ import (
 // replacement cannot run. It returns the backup's name and the image the
 // container ran before.
 func (m *Module) RedeployImage(ctx context.Context, environmentID, name, image string, out io.Writer) (backup, previous string, err error) {
+	return m.ReplaceImage(ctx, environmentID, name, image, true, out)
+}
+
+// ReplaceImage is RedeployImage, pulling the image first or not: without
+// pulling, the image the reference names on the server is used, as when a
+// remediation goes back to the image that ran before.
+func (m *Module) ReplaceImage(ctx context.Context, environmentID, name, image string, pull bool, out io.Writer) (backup, previous string, err error) {
 	if !imageTag.MatchString(image) {
 		return "", "", errors.New("Invalid image reference")
 	}
-	p, err := m.PrepareRedeploy(ctx, environmentID, name, true)
+	p, err := m.PrepareRedeploy(ctx, environmentID, name, pull)
 	if err != nil {
 		return "", "", err
 	}

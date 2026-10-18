@@ -11927,6 +11927,21 @@
         ],
         "type": "object"
       },
+      "CandidateCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "artifactId": {
+            "type": "string"
+          },
+          "environmentId": {
+            "type": "string"
+          },
+          "findingId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Challenge": {
         "additionalProperties": false,
         "properties": {
@@ -14810,6 +14825,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "fixState": {
+            "type": "string"
+          },
           "fixed": {
             "type": "string"
           },
@@ -14897,6 +14915,17 @@
                   "type": "object"
                 },
                 "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recheckAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
               },
               {
                 "type": "null"
@@ -15114,6 +15143,9 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "fixState": {
+                      "type": "string"
+                    },
                     "fixed": {
                       "type": "string"
                     },
@@ -15201,6 +15233,17 @@
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "recheckAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
                         },
                         {
                           "type": "null"
@@ -15308,6 +15351,413 @@
           },
           "total": {
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "FixCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "artifactId": {
+            "type": "string"
+          },
+          "candidate": {
+            "type": "string"
+          },
+          "candidateArtifactId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clears": {
+            "type": "integer"
+          },
+          "current": {
+            "type": "string"
+          },
+          "detail": {
+            "additionalProperties": false,
+            "properties": {
+              "change": {
+                "type": "string"
+              },
+              "containers": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "project": {
+                          "type": "string"
+                        },
+                        "service": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "digest": {
+                "type": "string"
+              },
+              "imageId": {
+                "type": "string"
+              },
+              "introduces": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "advisory": {
+                          "type": "string"
+                        },
+                        "kev": {
+                          "type": "boolean"
+                        },
+                        "package": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "platform": {
+                "type": "string"
+              },
+              "reference": {
+                "type": "string"
+              },
+              "removed": {
+                "type": "boolean"
+              },
+              "scan": {
+                "type": "string"
+              },
+              "stale": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "environmentId": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "foundAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "risk": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "stillAffected": {
+            "type": "integer"
+          },
+          "subjectKey": {
+            "type": "string"
+          },
+          "subjectKind": {
+            "type": "string"
+          },
+          "verdicts": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "advisory": {
+                      "type": "string"
+                    },
+                    "evidence": {
+                      "type": "string"
+                    },
+                    "findingId": {
+                      "type": "string"
+                    },
+                    "package": {
+                      "type": "string"
+                    },
+                    "verdict": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "FixInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "candidates": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "artifactId": {
+                      "type": "string"
+                    },
+                    "candidate": {
+                      "type": "string"
+                    },
+                    "candidateArtifactId": {
+                      "type": "string"
+                    },
+                    "checkedAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "clears": {
+                      "type": "integer"
+                    },
+                    "current": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "change": {
+                          "type": "string"
+                        },
+                        "containers": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "project": {
+                                    "type": "string"
+                                  },
+                                  "service": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "digest": {
+                          "type": "string"
+                        },
+                        "imageId": {
+                          "type": "string"
+                        },
+                        "introduces": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "advisory": {
+                                    "type": "string"
+                                  },
+                                  "kev": {
+                                    "type": "boolean"
+                                  },
+                                  "package": {
+                                    "type": "string"
+                                  },
+                                  "severity": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "platform": {
+                          "type": "string"
+                        },
+                        "reference": {
+                          "type": "string"
+                        },
+                        "removed": {
+                          "type": "boolean"
+                        },
+                        "scan": {
+                          "type": "string"
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "environment": {
+                      "type": "string"
+                    },
+                    "environmentId": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "foundAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "risk": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "stillAffected": {
+                      "type": "integer"
+                    },
+                    "subjectKey": {
+                      "type": "string"
+                    },
+                    "subjectKind": {
+                      "type": "string"
+                    },
+                    "verdicts": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "advisory": {
+                                "type": "string"
+                              },
+                              "evidence": {
+                                "type": "string"
+                              },
+                              "findingId": {
+                                "type": "string"
+                              },
+                              "package": {
+                                "type": "string"
+                              },
+                              "verdict": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "findingId": {
+            "type": "string"
+          },
+          "fixed": {
+            "type": "string"
+          },
+          "recheckAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -40276,6 +40726,12 @@
                     "buildName": {
                       "type": "string"
                     },
+                    "candidateId": {
+                      "type": "string"
+                    },
+                    "change": {
+                      "type": "string"
+                    },
                     "command": {
                       "type": "string"
                     },
@@ -40329,6 +40785,9 @@
                       "type": "string"
                     },
                     "kind": {
+                      "type": "string"
+                    },
+                    "risk": {
                       "type": "string"
                     },
                     "target": {
@@ -51357,6 +51816,27 @@
               "kevUrl": {
                 "type": "string"
               },
+              "patching": {
+                "additionalProperties": false,
+                "properties": {
+                  "autoCheck": {
+                    "type": "boolean"
+                  },
+                  "keepPulled": {
+                    "type": "boolean"
+                  },
+                  "maxPerImage": {
+                    "type": "integer"
+                  },
+                  "recheckDays": {
+                    "type": "integer"
+                  },
+                  "tags": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
               "remediation": {
                 "additionalProperties": false,
                 "properties": {
@@ -51620,6 +52100,27 @@
           },
           "kevUrl": {
             "type": "string"
+          },
+          "patching": {
+            "additionalProperties": false,
+            "properties": {
+              "autoCheck": {
+                "type": "boolean"
+              },
+              "keepPulled": {
+                "type": "boolean"
+              },
+              "maxPerImage": {
+                "type": "integer"
+              },
+              "recheckDays": {
+                "type": "integer"
+              },
+              "tags": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "remediation": {
             "additionalProperties": false,
@@ -176680,6 +177181,282 @@
         "x-access": "user"
       }
     },
+    "/api/vulnerabilities/candidates": {
+      "get": {
+        "description": "Updates checked for open findings, lowest risk first; environment and artifact filter. Limited to the servers the user may see.",
+        "operationId": "get_api_vulnerabilities_candidates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FixCandidate"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List fix candidates",
+        "tags": [
+          "vulnerabilities"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/vulnerabilities/candidates/check": {
+      "post": {
+        "description": "Queues a vulnerability.candidates execution for a server (environmentId), an SBOM (artifactId, on every server running it) or a finding (findingId). For each vulnerable image a container runs it asks the registry for the tag's current digest and for newer tags on the same track (within the policy's patching.tags reach, at most maxPerImage), pulls each candidate by digest (so the running tag does not move), makes its SBOM, matches it and records which findings it clears. Candidate images pulled only for the check are removed again unless patching.keepPulled is set; their findings are not counted until they run. With patching.autoCheck, servers are also checked after each scan.",
+        "operationId": "post_api_vulnerabilities_candidates_check",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidateCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Accepted, not completed. Poll Location or subscribe to the job; never blindly retry.",
+            "headers": {
+              "Location": {
+                "description": "Job status URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Check for fixes",
+        "tags": [
+          "vulnerabilities"
+        ],
+        "x-access": "operator"
+      }
+    },
     "/api/vulnerabilities/database": {
       "post": {
         "description": "For offline installations: the request body is Trivy's db.tar.gz (trivy.db and metadata.json, from the ghcr.io/aquasecurity/trivy-db:2 artifact), up to 4 GiB. It replaces the database, then queues a rescan of every SBOM. 400 when the archive is not a Trivy database.",
@@ -177819,7 +178596,7 @@
     },
     "/api/vulnerabilities/findings": {
       "get": {
-        "description": "Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from the evidence of installed plugins that report exposure (such as Pangolin) for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.",
+        "description": "Most severe first. Query: state open (default; not resolved or disputed), uncertain, disputed, resolved or all; severity (comma-separated); environment; artifact; fixable=true; fix (a fix state: available, likely, update-insufficient, no-fix, no-candidate or unchecked); ingress public (unauthenticated or authenticated), unauthenticated, authenticated or private, from the evidence of installed plugins that report exposure (such as Pangolin) for the workloads using it; q (advisory, alias, package or SBOM name); limit (1–500, default 100) and offset. Each finding lists the resources using its SBOM. image (repeatable) keeps findings in those image references.",
         "operationId": "get_api_vulnerabilities_findings",
         "parameters": [],
         "responses": {
@@ -178221,6 +178998,138 @@
           "vulnerabilities"
         ],
         "x-access": "admin"
+      }
+    },
+    "/api/vulnerabilities/findings/{id}/fixes": {
+      "get": {
+        "description": "The finding's fix state (available, likely, update-insufficient, no-fix, no-candidate or unchecked), its recheck date when it has no fix, and every update checked for it: the same tag at a newer digest (image-digest) or a newer tag on the same track (image-tag), with its risk, the image's change (digest, patch, minor or major), findings it would add, and a verdict for each finding of the image it replaces (clears, still-affected or unknown) with the evidence.",
+        "operationId": "get_api_vulnerabilities_findings_id_fixes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixInfo"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read whether updates fix a finding",
+        "tags": [
+          "vulnerabilities"
+        ],
+        "x-access": "user"
       }
     },
     "/api/vulnerabilities/findings/{id}/workflow": {
@@ -178909,7 +179818,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "Groups the open findings matching filter (environment, artifact, priority, severity) into steps: upgrade-packages on servers with a suggested command, use-fixed-image when a newer scanned image of the repository no longer has them, rebuild with a saved build of the repository, rebuild-image, mitigated (recorded mitigations) and no-fix (no fixed version exists). Saved as a draft.",
+        "description": "Groups the open findings matching filter (environment, artifact, priority, severity) into steps: upgrade-packages on servers with a suggested command, update-image when a checked fix candidate clears them (the lowest-risk update that clears the most; tag changes of Compose services excepted), use-fixed-image when a newer scanned image of the repository no longer has them, rebuild with a saved build of the repository, rebuild-image, mitigated (recorded mitigations) and no-fix (no fixed version exists). Saved as a draft.",
         "operationId": "post_api_vulnerabilities_plans",
         "parameters": [
           {
