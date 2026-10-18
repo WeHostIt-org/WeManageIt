@@ -1,0 +1,462 @@
+import { useEffect, useState, type FormEvent } from "react";
+import RowMenu from "../../components/RowMenu";
+import { ErrorBox, Field, Modal } from "../../components/ui";
+import { Ago, Panel, ResourceHeader } from "../../components/workspace";
+import { allows, api, message, type Role } from "../../lib/api";
+import type { Proxy, Settings, Tag } from "./model";
+
+export default function StatusSettings({ role }: { role: Role }) {
+  const admin = allows(role, "admin");
+  const [s, setS] = useState<Settings | null>(null);
+  const [days, setDays] = useState("");
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [proxies, setProxies] = useState<Proxy[]>([]);
+  const [tag, setTag] = useState<Partial<Tag> | null>(null);
+  const [proxy, setProxy] = useState<Partial<Proxy> | null>(null);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const load = () => {
+    api<Settings>("/uptime/settings")
+      .then((x) => {
+        setS(x);
+        setDays(x.certDays.join(", "));
+      })
+      .catch((e) => setError(message(e)));
+    api<Tag[]>("/uptime/tags")
+      .then(setTags)
+      .catch(() => {});
+    api<Proxy[]>("/uptime/proxies")
+      .then(setProxies)
+      .catch(() => {});
+  };
+  useEffect(load, []);
+  if (!s)
+    return (
+      <div className="workspace-page st-page">
+        <ResourceHeader title="Status settings" />
+        <ErrorBox error={error} />
+      </div>
+    );
+  const set = (patch: Partial<Settings>) => {
+    setSaved(false);
+    setS({ ...s, ...patch });
+  };
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const next = await api<Settings>("/uptime/settings", "PUT", {
+        ...s,
+        certDays: days
+          .split(/[\s,]+/)
+          .filter(Boolean)
+          .map(Number),
+      });
+      setS(next);
+      setDays(next.certDays.join(", "));
+      setSaved(true);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function removeTag(t: Tag) {
+    if (
+      !confirm(
+        `Delete the tag ${t.name}? It is removed from ${t.monitors} monitors.`,
+      )
+    )
+      return;
+    await api("/uptime/tags/" + t.id, "DELETE").catch((e) =>
+      setError(message(e)),
+    );
+    load();
+  }
+  async function removeProxy(p: Proxy) {
+    if (
+      !confirm(
+        `Delete the proxy ${p.name}? ${p.monitors} monitors will connect directly.`,
+      )
+    )
+      return;
+    await api("/uptime/proxies/" + p.id, "DELETE").catch((e) =>
+      setError(message(e)),
+    );
+    load();
+  }
+  return (
+    <div className="workspace-page st-page">
+      <ResourceHeader
+        title="Status settings"
+        meta={<Ago at={s.updatedAt} prefix="Changed " />}
+      />
+      <ErrorBox error={error} />
+      <Panel title="Checks and history">
+        <form className="st-settings" onSubmit={save}>
+          <fieldset disabled={!admin} className="st-fieldset">
+            <div className="form-grid">
+              <Field
+                label="Keep every check for (days)"
+                hint="1–365. Uptime statistics are kept longer: by minute for a day, by hour for 92 days and by day for 5 years."
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={s.retentionDays}
+                  onChange={(e) =>
+                    set({ retentionDays: Number(e.target.value) })
+                  }
+                />
+              </Field>
+              <Field
+                label="Warn before certificates expire (days)"
+                hint="Comma separated, such as 7, 14, 21."
+              >
+                <input
+                  value={days}
+                  onChange={(e) => {
+                    setSaved(false);
+                    setDays(e.target.value);
+                  }}
+                />
+              </Field>
+              <Field
+                label="Checks at once"
+                hint="8–4096. Applies when the scheduler next starts."
+              >
+                <input
+                  type="number"
+                  min={8}
+                  max={4096}
+                  value={s.concurrency}
+                  onChange={(e) => set({ concurrency: Number(e.target.value) })}
+                />
+              </Field>
+              <Field
+                label="Chromium for real-browser checks"
+                hint="An absolute path on Core. Empty uses UPTIME_CHROMIUM, or a monitor's remote browser."
+              >
+                <input
+                  value={s.chromium}
+                  placeholder="/usr/bin/chromium"
+                  onChange={(e) => set({ chromium: e.target.value })}
+                />
+              </Field>
+            </div>
+          </fieldset>
+          {admin && (
+            <div className="form-actions">
+              <span className="st-quiet" role="status">
+                {saved ? "Saved" : ""}
+              </span>
+              <button type="submit" className="primary" disabled={busy}>
+                {busy ? "Saving…" : "Save settings"}
+              </button>
+            </div>
+          )}
+        </form>
+      </Panel>
+      <div className="workspace-columns st-even">
+        <Panel
+          title="Tags"
+          flush
+          action={
+            admin && (
+              <button
+                type="button"
+                onClick={() => setTag({ name: "", color: "#00cbea" })}
+              >
+                New tag
+              </button>
+            )
+          }
+        >
+          {tags.length === 0 ? (
+            <p className="st-quiet st-pad">
+              No tags yet. Tags group monitors in lists and filters.
+            </p>
+          ) : (
+            <ul className="st-list">
+              {tags.map((t) => (
+                <li key={t.id}>
+                  <span
+                    className="st-tag"
+                    style={{ ["--tag" as string]: t.color }}
+                  >
+                    {t.name}
+                  </span>
+                  <small>{t.monitors} monitors</small>
+                  {admin && (
+                    <RowMenu
+                      label={"Actions for " + t.name}
+                      actions={[
+                        { label: "Edit", onSelect: () => setTag(t) },
+                        {
+                          label: "Delete",
+                          danger: true,
+                          onSelect: () => removeTag(t),
+                        },
+                      ]}
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel
+          title="Proxies"
+          flush
+          action={
+            admin && (
+              <button
+                type="button"
+                onClick={() =>
+                  setProxy({ name: "", protocol: "http", host: "", port: 3128 })
+                }
+              >
+                New proxy
+              </button>
+            )
+          }
+        >
+          {proxies.length === 0 ? (
+            <p className="st-quiet st-pad">
+              No proxies. HTTP monitors connect directly.
+            </p>
+          ) : (
+            <ul className="st-list">
+              {proxies.map((p) => (
+                <li key={p.id}>
+                  <strong>{p.name}</strong>
+                  <small>
+                    {p.protocol}://{p.host}:{p.port}
+                    {p.default ? " · default" : ""} · {p.monitors} monitors
+                  </small>
+                  {admin && (
+                    <RowMenu
+                      label={"Actions for " + p.name}
+                      actions={[
+                        { label: "Edit", onSelect: () => setProxy(p) },
+                        {
+                          label: "Delete",
+                          danger: true,
+                          onSelect: () => removeProxy(p),
+                        },
+                      ]}
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+      {tag && (
+        <TagEditor
+          tag={tag}
+          onClose={() => setTag(null)}
+          onSaved={() => (setTag(null), load())}
+        />
+      )}
+      {proxy && (
+        <ProxyEditor
+          proxy={proxy}
+          onClose={() => setProxy(null)}
+          onSaved={() => (setProxy(null), load())}
+        />
+      )}
+    </div>
+  );
+}
+
+function TagEditor({
+  tag,
+  onClose,
+  onSaved,
+}: {
+  tag: Partial<Tag>;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(tag.name ?? "");
+  const [color, setColor] = useState(tag.color ?? "#00cbea");
+  const [error, setError] = useState("");
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await api(
+        tag.id ? "/uptime/tags/" + tag.id : "/uptime/tags",
+        tag.id ? "PUT" : "POST",
+        { name, color },
+      );
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  return (
+    <Modal title={tag.id ? "Edit tag" : "New tag"} onClose={onClose}>
+      <form onSubmit={save}>
+        <ErrorBox error={error} />
+        <div className="form-grid">
+          <Field label="Name">
+            <input
+              value={name}
+              required
+              maxLength={60}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="production"
+            />
+          </Field>
+          <Field label="Colour">
+            <input
+              type="color"
+              value={color}
+              onChange={(e) => setColor(e.target.value)}
+            />
+          </Field>
+        </div>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary">
+            Save tag
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ProxyEditor({
+  proxy,
+  onClose,
+  onSaved,
+}: {
+  proxy: Partial<Proxy>;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [p, setP] = useState<Partial<Proxy>>({ ...proxy, password: "" });
+  const [error, setError] = useState("");
+  const set = (patch: Partial<Proxy>) => setP((x) => ({ ...x, ...patch }));
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await api(
+        proxy.id ? "/uptime/proxies/" + proxy.id : "/uptime/proxies",
+        proxy.id ? "PUT" : "POST",
+        {
+          name: p.name,
+          protocol: p.protocol,
+          host: p.host,
+          port: p.port,
+          username: p.username ?? "",
+          password: p.password ?? "",
+          default: !!p.default,
+          applyToAll: !!p.applyToAll,
+          version: p.version ?? 0,
+        },
+      );
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  return (
+    <Modal title={proxy.id ? "Edit proxy" : "New proxy"} onClose={onClose}>
+      <form onSubmit={save}>
+        <ErrorBox error={error} />
+        <div className="form-grid">
+          <Field label="Name">
+            <input
+              value={p.name ?? ""}
+              required
+              maxLength={60}
+              onChange={(e) => set({ name: e.target.value })}
+            />
+          </Field>
+          <Field label="Protocol">
+            <select
+              value={p.protocol}
+              onChange={(e) => set({ protocol: e.target.value })}
+            >
+              <option value="http">HTTP</option>
+              <option value="https">HTTPS</option>
+              <option value="socks4">SOCKS4</option>
+              <option value="socks5">SOCKS5</option>
+              <option value="socks5h">
+                SOCKS5 (names resolved by the proxy)
+              </option>
+            </select>
+          </Field>
+          <Field label="Host">
+            <input
+              value={p.host ?? ""}
+              required
+              onChange={(e) => set({ host: e.target.value })}
+            />
+          </Field>
+          <Field label="Port">
+            <input
+              type="number"
+              min={1}
+              max={65535}
+              value={p.port ?? ""}
+              required
+              onChange={(e) => set({ port: Number(e.target.value) })}
+            />
+          </Field>
+          <Field label="User name">
+            <input
+              value={p.username ?? ""}
+              autoComplete="off"
+              onChange={(e) => set({ username: e.target.value })}
+            />
+          </Field>
+          <Field label="Password">
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={p.password ?? ""}
+              placeholder={
+                proxy.hasPassword ? "Stored; leave empty to keep it" : ""
+              }
+              onChange={(e) => set({ password: e.target.value })}
+            />
+          </Field>
+        </div>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!p.default}
+            onChange={(e) => set({ default: e.target.checked })}
+          />
+          Choose it for new HTTP monitors
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!p.applyToAll}
+            onChange={(e) => set({ applyToAll: e.target.checked })}
+          />
+          Use it on every existing HTTP, keyword and JSON query monitor now
+        </label>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary">
+            Save proxy
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

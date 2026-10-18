@@ -224,6 +224,21 @@ const specs: SectionSpec[] = [
     ],
   },
   {
+    title: "Status",
+    entries: [
+      {
+        file: "STATUS.md",
+        label: "Uptime monitoring",
+        pages: [
+          "Status overview",
+          "Monitors",
+          "Maintenance",
+          "Status settings",
+        ],
+      },
+    ],
+  },
+  {
     title: "API & tools",
     entries: [
       { file: "API-INTEGRATION.md", label: "API integration", pages: ["API"] },

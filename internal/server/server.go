@@ -59,6 +59,7 @@ import (
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/triggers"
 	"wemanageit/internal/modules/updates"
+	"wemanageit/internal/modules/uptime"
 	"wemanageit/internal/modules/versions"
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/modules/webhooks"
@@ -93,6 +94,8 @@ type App struct {
 	Websites *websites.Module
 	// WebViews keeps people's boards of embedded web pages.
 	WebViews *webviews.Module
+	// Uptime checks services and keeps their uptime history.
+	Uptime *uptime.Module
 	// Fleets manages environment groups, fleet deployments and Edge jobs.
 	Fleets *fleets.Module
 	// Templates is the application catalog.
@@ -561,6 +564,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return out, err
 	}
 	webViewModule.Register(private)
+	// Status: uptime monitors of services and WeManageIt's own resources.
+	uptimeModule, err := uptime.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	uptimeSources{db: db, env: env, agents: agentModule, containers: containerModule, stacks: stackModule, kubernetes: kubernetesModule, swarm: swarmModule}.wire(uptimeModule)
+	uptimeModule.Register(private)
+	uptimeModule.RegisterPublic(public)
 	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
 		workloads, incomplete, err := pluginModule.Exposure(ctx)
 		out := vulnerabilities.IngressEvidence{Workloads: map[string]vulnerabilities.Ingress{}, Incomplete: incomplete}
@@ -1112,7 +1123,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: auditModule.Outer(Security(public)), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	return &App{Handler: auditModule.Outer(Security(public)), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

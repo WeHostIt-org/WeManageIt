@@ -41,6 +41,7 @@ It names its resources as:
 | Servers | The server, its containers, images, networks, volumes, host details and terminals. On a Kubernetes cluster, read, execute and write give the helpdesk, operator and cluster administrator roles ([Kubernetes access](KUBERNETES.md#access-and-tenancy)) |
 | Compose stacks | The stack and its logs |
 | Builds, Git repositories, checkouts, Procedures, registries, backup policies | The resource and its runs |
+| Uptime monitors | The monitor and its history. Execute checks, pauses, resumes and sets a manual monitor; write changes, deletes and clones it, replaces its push token and reads saved responses ([Status](STATUS.md#who-can-do-what)) |
 
 Servers and stacks also have **specific permissions**, needed on top of the level:
 

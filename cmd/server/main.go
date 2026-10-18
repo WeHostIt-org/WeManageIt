@@ -191,6 +191,8 @@ func main() {
 	go func() { defer close(resumesDone); app.Flows.RunResumes(workerCtx) }()
 	monitoringDone := make(chan struct{})
 	go func() { defer close(monitoringDone); app.Monitoring.Run(workerCtx) }()
+	uptimeDone := make(chan struct{})
+	go func() { defer close(uptimeDone); app.Uptime.Run(workerCtx) }()
 	automationDone := make(chan struct{})
 	go func() { defer close(automationDone); app.Automation.Run(workerCtx, 30*time.Second) }()
 	terminalsDone := make(chan struct{})
@@ -280,5 +282,6 @@ func main() {
 	<-logsDone
 	<-resumesDone
 	<-monitoringDone
+	<-uptimeDone
 	<-auditDone
 }

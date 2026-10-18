@@ -14,6 +14,7 @@ import "./templates.css";
 import "./swarm.css";
 import "./upgrade.css";
 import "./webviews.css";
+import "./status.css";
 import { applyAppearance } from "./lib/theme";
 import { ApprovalPage } from "./modules/approvals/Approvals";
 import AppHost from "./modules/apps/AppHost";

@@ -18,10 +18,11 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
+| Status | 10 | 11 |
 | Platform | 6 | 17 |
-| **Total** | **868** | **136** |
+| **Total** | **878** | **147** |
 
-Also: 65 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -1299,6 +1300,23 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1230 — Page checks from Core: framing by `Content-Security-Policy` frame-ancestors and `X-Frame-Options`, the title and icon (stored as a data URI); never loopback, link-local, metadata or multicast addresses (also after DNS and redirects), three redirects, 30 checks a minute each. Pages that refuse framing, that the policy blocks or that are `http://` under `https://` show a card saying why with Open in a new tab, and Try embedding anyway for refused framing.
 - [x] WMI-1231 — Embedding safety and policy: sandboxed frames (standard, or isolated without cookies, pop-ups or downloads; always isolated on WeManageIt's own host), no referrer, no device permissions, `frame-src` added to the app's Content-Security-Policy, http(s) addresses only and without credentials. Administrators choose who may embed any address, allowed hosts (with wildcards), plain HTTP and page checks; pages already on boards stay and show as blocked; changes are audited.
 
+### Status
+
+#### Uptime monitoring
+
+[Status](STATUS.md) · [design](design/status-monitoring.md)
+
+- [x] WMI-1239 — Status is the ninth workspace area (Uptime monitors, maintenance and status), separate from host Monitoring: Status overview (verdict, counts, uptime over 24 hours, attention list, maintenance, skipped checks), Monitors (search, state, type and tag filters, groups as a tree, bulk pause, resume and delete), linkable monitor pages (`#monitor/<id>/<tab>`: state, uptime over 24 hours, 30 days and a year, response-time chart from 1 hour to 1 year, events, settings), Maintenance and Status settings. Beat bars draw each check by shape, not colour alone.
+- [x] WMI-1240 — Every Uptime Kuma 2.x monitor type in a shared checker package (`internal/probe`) for Core and agents: HTTP(s), keyword, JSON query (JSONata), real browser (Chromium over a pipe, or a remote browser; screenshots), WebSocket upgrade, TCP port, ping, DNS, SMTP, SIP OPTIONS, SNMP v1/v2c/v3, RADIUS, NTP, SFTP, Globalping, PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, MongoDB, Redis, Kafka producer, MQTT, RabbitMQ, gRPC, GameDig (sandboxed in Deno), Steam, Docker container, push, group and manual.
+- [x] WMI-1241 — HTTP monitor settings from Uptime Kuma: method, headers and body (JSON, form, XML, raw), accepted status codes and ranges, redirect limit, IPv4/IPv6 only, cache busting, ignoring TLS errors, an expected TLS alert, saving response bodies, retrying only on status failures, upside-down mode, and authentication by basic, bearer, NTLM, OAuth 2 client credentials and client certificates; certificates recorded with the earliest expiry in the chain.
+- [x] WMI-1242 — Proxies for HTTP monitors (HTTP, HTTPS, SOCKS4, SOCKS5, SOCKS5h, with credentials), a default for new monitors and apply-to-all; tags with colours and per-monitor values.
+- [x] WMI-1243 — Monitors of WeManageIt resources picked from lists the person may read: containers on any Docker server (agents included), Compose stacks, servers (agent liveness, engine or cluster answering), Kubernetes workloads (ready replicas) and Swarm services (running tasks), stored by ID.
+- [x] WMI-1244 — Uptime Kuma's state rules: retries with a retry interval to pending then down, important beats (first, up/down, pending→down, maintenance) recorded as events, resend counting while down, group monitors (down when a member is down), manual monitors set by operators with a note, and push monitors on Kuma's URL (`/api/push/<token>?status=&msg=&ping=`, GET or POST, 10 a second per token, digest-only tokens, replaceable, waiting one interval for the first push).
+- [x] WMI-1245 — A scheduler for thousands of monitors: one Core at a time under an advisory lock, a timer heap with checks spread over each interval, bounded concurrency (configurable, per type and four per target), skipped-check counting, batched writes with state changes written at once, and a check-now action.
+- [x] WMI-1246 — History: every check kept 1–365 days (default 14), minute, hour and day statistics kept 26 hours, 92 days and 5 years, uptime over 24 hours, 30 days and a year, bucketed charts for 1 hour to 1 year, event lists, clearing history, events or statistics, and hourly pruning in batches.
+- [x] WMI-1247 — Maintenance windows with every Uptime Kuma strategy: manual, single, every week on chosen days, every month on chosen days or the last day, every few days, and cron with a duration, in IANA time zones, across midnight and within an optional date range; a group's window covers its members.
+- [x] WMI-1248 — Uptime monitors are a resource-permission kind (read; execute for check, pause, resume and manual state; write for changes, deletion, cloning, push tokens and saved responses), filtered in lists in resource mode. Secret settings are sealed and never returned, kept when left empty and removable; saved responses are sealed; every change is audited.
+
 ### Platform
 
 #### Documentation
@@ -1522,6 +1540,24 @@ Sites keep their own framework, components and styling; nothing is converted to 
 
 - [ ] WMI-1189 — Add browser tests for the Websites UI flows (API, permissions, publishing, releases and extraction are covered by `TestWebsites` and unit tests).
 
+### Status
+
+#### Uptime monitoring
+
+[Design](design/status-monitoring.md)
+
+- [ ] WMI-1249 — Notifications for monitors: `uptime_monitor`, `uptime_certificate`, `uptime_path` and `uptime_core` alert types; Alerters chosen per monitor, defaults for new monitors and apply-to-all; reminders while down; certificate and RDAP domain expiry warnings.
+- [ ] WMI-1250 — Uptime Kuma's notification providers: new native Alerter kinds (Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie and the others in the design's Appendix A), a template webhook with provider presets, and documented Apprise routes for the rest.
+- [ ] WMI-1251 — Prometheus metrics for monitors with API keys, and an outbound dead-man's-switch heartbeat for Core.
+- [ ] WMI-1252 — Public status pages: groups of monitors, incidents with update timelines, maintenance, light, dark and automatic themes, logos, footers, analytics IDs, noindex, RSS and Atom, Kuma-compatible status JSON and badges, rendered on the server without user script.
+- [ ] WMI-1253 — Per-page CSS with a sanitizer, and isolation: a separate origin or a `CSP: sandbox` opaque origin, a strict CSP and host routing that exposes only status routes on status hosts.
+- [ ] WMI-1254 — Unlimited custom domains per status page with Check DNS, a routing proof, and certificates from the existing ACME and local-authority code (acme, internal or proxy mode); documented Traefik and Cloudflare setups.
+- [ ] WMI-1255 — The status page editor: templates with `wmi-*` slots, sanitized and fuzzed, Monaco editing with a slot reference, starter themes and examples, drafts, versions and restore, and a sandboxed live preview.
+- [ ] WMI-1256 — Docker hosts outside WeManageIt through a read-only socket proxy: setup snippets, a Core-side allowlist, a test that confirms writes are refused, and an entry in Infrastructure.
+- [ ] WMI-1257 — Agent vantage points: agents with `-uptime` run checks from a plan, buffer results while Core is away, run the agent-only types (system service, PM2, Tailscale ping) and verify failures on demand.
+- [ ] WMI-1258 — Consensus rules across Core and agents, Core's network canaries and degraded mode, and watcher agents that notify directly when Core is unreachable.
+- [ ] WMI-1259 — Import from Uptime Kuma (backup JSON, a live Socket.IO connection, the MariaDB backend) with plan, apply and history, and a Kuma-shaped export.
+
 ### Platform
 
 #### Deployment and hosting
@@ -1617,6 +1653,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] TLS-LIVE — Serve Core over HTTPS in the Docker image and on a Linux host with a generated certificate trusted on real browsers and phones, uploaded public-CA certificates, certbot-renewed files, the HTTP redirect and HSTS; and check environment restrictions against real Docker engines and agents with Compose files using overrides, env files and interpolation.
 - [ ] TPL-LIVE — Deploy built-in, custom and imported community templates to real Docker hosts and agent-managed servers and to real clusters (k3s, EKS, GKE, AKS) with server-side apply; import the public community template lists; run self-service deployments with approval and limits; and remove them.
 - [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
+- [ ] UPTIME-LIVE — Run monitors of every type against real targets (databases, brokers, game servers, SNMP and RADIUS devices, gRPC services), ICMP from the Core image, a real Chromium and a remote browser, and a load run with thousands of monitors on one Core, recording skipped checks and table sizes.
 - [ ] VOL-LIVE — Verify volume management on real Docker engines and agents, NFS and plugin volume drivers, attaching volumes to running containers, and browsing volume data through a real agent with host management.
 - [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes.
 - [ ] WFC-LIVE — Run durable workflows in container runtimes on real local-socket, TLS and agent-managed Docker servers, and with Bun; sleeps of hours and days across Core restarts; and runs with hundreds of parallel tasks under the worker limit.

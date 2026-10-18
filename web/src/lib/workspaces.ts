@@ -7,6 +7,7 @@ export const workspaceAreas = [
   "Integrations",
   "Websites",
   "Web views",
+  "Status",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 export const pageAreas = {
@@ -78,6 +79,10 @@ export const pageAreas = {
   Boards: "Web views",
   "Web apps": "Web views",
   "Embed policy": "Web views",
+  "Status overview": "Status",
+  Monitors: "Status",
+  Maintenance: "Status",
+  "Status settings": "Status",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 export function pageFromLocation(): Page {
@@ -87,6 +92,8 @@ export function pageFromLocation(): Page {
   )
     return "Security";
   if (location.hash.startsWith("#plugin/")) return "Plugin";
+  // A monitor's page opens over the Monitors list.
+  if (location.hash.startsWith("#monitor/")) return "Monitors";
   try {
     const value = decodeURIComponent(location.hash.slice(1));
     // Proxmox Backup Server moved to a plugin; Backups says where it went.

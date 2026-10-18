@@ -353,6 +353,17 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 		return target, true
 	case t[1] == "backup-policies" && t[2] == "{id}":
 		return resourceTarget{Kind: "backup-policy", ID: p[2], Level: level("run", "retention-preview", "healthcheck/test")}, true
+	case len(t) >= 4 && t[1] == "uptime" && t[2] == "monitors" && t[3] == "{id}":
+		// Checking, pausing, resuming and setting a manual status run the
+		// monitor; everything else that is not a read changes it.
+		lvl := "write"
+		switch {
+		case get:
+			lvl = "read"
+		case len(t) == 5 && t[4] == "{action}" && slices.Contains([]string{"pause", "resume", "check", "status"}, p[4]):
+			lvl = "execute"
+		}
+		return resourceTarget{Kind: "uptime-monitor", ID: p[3], Level: lvl}, true
 	case len(t) >= 4 && t[1] == "git" && t[2] == "repositories" && t[3] == "{id}":
 		rest := strings.Join(t[4:], "/")
 		lvl := "write"
@@ -446,6 +457,7 @@ var listRoutes = map[string]listRoute{
 	"GET /api/registries":       {"registry", "id"},
 	"GET /api/backup-policies":  {"backup-policy", "id"},
 	"GET /api/swarms":           {"swarm", "id"},
+	"GET /api/uptime/monitors":  {"uptime-monitor", "id"},
 	"GET /api/git/repositories": {"repository", "id"},
 	"GET /api/terminals":        {"server", "environmentId"},
 	"GET /api/actions":          {"action", "id"},

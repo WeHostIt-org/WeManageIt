@@ -5637,6 +5637,387 @@
     "Status": 200
   },
   {
+    "Name": "readStatusOverview",
+    "Method": "GET",
+    "Path": "/api/uptime/overview",
+    "Title": "Read the Status overview",
+    "Note": "Monitor counts by status, monitors that are down or pending and certificates expiring within the warning days, uptime over 24 hours across active monitors, maintenance windows on now or within 7 days, and the scheduler's state (checks run, and checks skipped because the previous one was still running).",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listMonitorTypes",
+    "Method": "GET",
+    "Path": "/api/uptime/types",
+    "Title": "List monitor types",
+    "Note": "Every monitor type this Core can check; agentOnly types run on an agent with -uptime.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeType[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listUptimeMonitors",
+    "Method": "GET",
+    "Path": "/api/uptime/monitors",
+    "Title": "List uptime monitors",
+    "Note": "Filters: type, parent (a group's ID), tag (a tag ID), state (up, down, pending, maintenance, paused, unknown) and q (name, URL or host). recent=1 adds each monitor's last 40 beats. Secret settings are never returned; secrets names those that are stored. In resource mode, only monitors the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeMonitor[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createUptimeMonitor",
+    "Method": "POST",
+    "Path": "/api/uptime/monitors",
+    "Title": "Create an uptime monitor",
+    "Note": "name (up to 150 characters), type (see /api/uptime/types), spec (the type's settings, with Uptime Kuma's field names), intervalSeconds 20–86400 (push up to 30 days; default 60), retryIntervalSeconds, maxRetries 0–100, resendEvery 0–10000 down checks, parentId (a group), resource (the WeManageIt container, stack, server, Kubernetes workload or Swarm service for those types), proxyId, tags ({id, value}), alerters, certExpiry and domainExpiry. A push monitor's pushToken is returned once.",
+    "Access": "admin",
+    "Input": "UptimeMonitorInput",
+    "Output": "UptimeMonitor",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeSeveralMonitors",
+    "Method": "POST",
+    "Path": "/api/uptime/monitors/bulk",
+    "Title": "Change several monitors",
+    "Note": "action pause or resume (operators) or delete (administrators) for 1–1000 ids, in one transaction.",
+    "Access": "operator",
+    "Input": "UptimeBulk",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readUptimeMonitor",
+    "Method": "GET",
+    "Path": "/api/uptime/monitors/{id}",
+    "Title": "Read an uptime monitor",
+    "Note": "With its state, uptime over 24 hours, 30 days and a year, and its last 100 beats.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeMonitor",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateUptimeMonitor",
+    "Method": "PUT",
+    "Path": "/api/uptime/monitors/{id}",
+    "Title": "Update an uptime monitor",
+    "Note": "Replaces the monitor, tags included. Secret settings left out keep their stored value; clearSecrets names those to remove. Current version required; 409 when it changed. Needs write on the monitor.",
+    "Access": "admin",
+    "Input": "UptimeMonitorInput",
+    "Output": "UptimeMonitor",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteUptimeMonitor",
+    "Method": "DELETE",
+    "Path": "/api/uptime/monitors/{id}",
+    "Title": "Delete an uptime monitor",
+    "Note": "With its history. A deleted group's monitors move to its parent. Needs write on the monitor.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "actOnUptimeMonitor",
+    "Method": "POST",
+    "Path": "/api/uptime/monitors/{id}/{action}",
+    "Title": "Act on an uptime monitor",
+    "Note": "pause, resume, check (now) and status (manual monitors: {status: up, down or maintenance, message}) need execute on the monitor; clone (a paused copy) and push-token (a new push token, returned once) need write.",
+    "Access": "operator",
+    "Input": "UptimeStatusInput",
+    "Output": "UptimeMonitor",
+    "Params": [
+      "id",
+      "action"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listMonitorSBeats",
+    "Method": "GET",
+    "Path": "/api/uptime/monitors/{id}/beats",
+    "Title": "List a monitor's beats",
+    "Note": "Newest first over the last hours (1–24, default 1), at most 5000. status 0 down, 1 up, 2 pending, 3 maintenance.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeBeat[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readMonitorSHistory",
+    "Method": "GET",
+    "Path": "/api/uptime/monitors/{id}/stats",
+    "Title": "Read a monitor's history",
+    "Note": "range 1h, 6h, 24h (default), 7d, 30d or 1y: about 300 buckets of up, down and maintenance counts with average, minimum and maximum response times, and the range's uptime. Pending counts as up; maintenance is left out of uptime.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeHistory",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listMonitorSEvents",
+    "Method": "GET",
+    "Path": "/api/uptime/monitors/{id}/events",
+    "Title": "List a monitor's events",
+    "Note": "Important beats (status changes), newest first, 100 at a time; before (an RFC 3339 time) pages back.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeBeat[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "clearMonitorSHistory",
+    "Method": "DELETE",
+    "Path": "/api/uptime/monitors/{id}/beats",
+    "Title": "Clear a monitor's history",
+    "Note": "what=events deletes the events only; what=stats also deletes the uptime statistics; otherwise every beat.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readLastSavedResponse",
+    "Method": "GET",
+    "Path": "/api/uptime/monitors/{id}/response",
+    "Title": "Read the last saved response",
+    "Note": "The start of the last response body, kept when the monitor saves responses (sealed at rest). Needs write on the monitor.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "UptimeResponse",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readLastScreenshot",
+    "Method": "GET",
+    "Path": "/api/uptime/monitors/{id}/screenshot",
+    "Title": "Read the last screenshot",
+    "Note": "The real-browser monitor's last JPEG screenshot.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeScreenshot",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listUptimeTags",
+    "Method": "GET",
+    "Path": "/api/uptime/tags",
+    "Title": "List uptime tags",
+    "Note": "With how many monitors carry each.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeTag[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createUptimeTag",
+    "Method": "POST",
+    "Path": "/api/uptime/tags",
+    "Title": "Create an uptime tag",
+    "Note": "name (up to 60 characters, unique) and color (#rrggbb).",
+    "Access": "admin",
+    "Input": "UptimeTag",
+    "Output": "UptimeTag",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateUptimeTag",
+    "Method": "PUT",
+    "Path": "/api/uptime/tags/{id}",
+    "Title": "Update an uptime tag",
+    "Note": "",
+    "Access": "admin",
+    "Input": "UptimeTag",
+    "Output": "UptimeTag",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteUptimeTag",
+    "Method": "DELETE",
+    "Path": "/api/uptime/tags/{id}",
+    "Title": "Delete an uptime tag",
+    "Note": "Removes it from every monitor.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listUptimeProxies",
+    "Method": "GET",
+    "Path": "/api/uptime/proxies",
+    "Title": "List uptime proxies",
+    "Note": "Passwords are never returned; hasPassword says whether one is stored.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeProxy[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createUptimeProxy",
+    "Method": "POST",
+    "Path": "/api/uptime/proxies",
+    "Title": "Create an uptime proxy",
+    "Note": "protocol http, https, socks4, socks5 or socks5h; host; port; optional username and password (sealed). default makes it the choice for new HTTP monitors; applyToAll sets it on every HTTP, keyword and JSON query monitor.",
+    "Access": "admin",
+    "Input": "UptimeProxy",
+    "Output": "UptimeProxyID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateUptimeProxy",
+    "Method": "PUT",
+    "Path": "/api/uptime/proxies/{id}",
+    "Title": "Update an uptime proxy",
+    "Note": "An empty password keeps the stored one. Current version required; 409 when it changed.",
+    "Access": "admin",
+    "Input": "UptimeProxy",
+    "Output": "UptimeProxyID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteUptimeProxy",
+    "Method": "DELETE",
+    "Path": "/api/uptime/proxies/{id}",
+    "Title": "Delete an uptime proxy",
+    "Note": "Monitors using it connect directly.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listMaintenanceWindows",
+    "Method": "GET",
+    "Path": "/api/uptime/maintenance",
+    "Title": "List maintenance windows",
+    "Note": "Each window, whether it is on now, and its current or next occurrence.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeWindowStatus[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createMaintenanceWindow",
+    "Method": "POST",
+    "Path": "/api/uptime/maintenance",
+    "Title": "Create a maintenance window",
+    "Note": "strategy manual (on while active), single (starts to ends), recurring-interval (every intervalDays from starts), recurring-weekday (weekdays 0–6, Sunday first), recurring-day-of-month (daysOfMonth 1–31, -1 for the last day) or cron (5 fields, lasting durationMinutes). Recurring windows run from startTime to endTime (HH:MM, crossing midnight when the end is earlier) in timezone (IANA), between the optional starts and ends dates. monitorIds are silenced, with a group's monitors: their beats are maintenance and nothing is notified.",
+    "Access": "operator",
+    "Input": "UptimeWindow",
+    "Output": "UptimeWindow",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateMaintenanceWindow",
+    "Method": "PUT",
+    "Path": "/api/uptime/maintenance/{id}",
+    "Title": "Update a maintenance window",
+    "Note": "Current version required; 409 when it changed.",
+    "Access": "operator",
+    "Input": "UptimeWindow",
+    "Output": "UptimeWindow",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteMaintenanceWindow",
+    "Method": "DELETE",
+    "Path": "/api/uptime/maintenance/{id}",
+    "Title": "Delete a maintenance window",
+    "Note": "",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readStatusSettings",
+    "Method": "GET",
+    "Path": "/api/uptime/settings",
+    "Title": "Read Status settings",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateStatusSettings",
+    "Method": "PUT",
+    "Path": "/api/uptime/settings",
+    "Title": "Update Status settings",
+    "Note": "retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks. Current version required.",
+    "Access": "admin",
+    "Input": "UptimeSettings",
+    "Output": "UptimeSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "findServerSWebInterfaces",
     "Method": "GET",
     "Path": "/api/environments/{id}/web-apps",
