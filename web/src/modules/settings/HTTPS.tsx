@@ -244,9 +244,7 @@ export function HTTPS() {
       )}
       {s.authority && s.source === "generated" && (
         <p className="fingerprint">
-          <span>
-            Authority fingerprint (agents take it as -ca-fingerprint)
-          </span>
+          <span>Authority fingerprint (agents take it as -ca-fingerprint)</span>
           <code>{s.authority.fingerprint}</code>
         </p>
       )}
@@ -263,9 +261,9 @@ export function HTTPS() {
         <details open={s.acme.enabled}>
           <summary>Certificates from Let&rsquo;s Encrypt</summary>
           <p className="muted small">
-            For public names that reach Core on port 443 (or 80). Core asks
-            in the background, renews 30 days before expiry and keeps serving
-            its current certificate until one arrives, so access never breaks.
+            For public names that reach Core on port 443 (or 80). Core asks in
+            the background, renews 30 days before expiry and keeps serving its
+            current certificate until one arrives, so access never breaks.
           </p>
           {s.acme.names.length > 0 && (
             <ul className="acme-names">
@@ -299,8 +297,8 @@ export function HTTPS() {
           )}
           {s.acme.source === "environment" ? (
             <p className="muted small">
-              Set by TLS_ACME_DOMAINS ({s.acme.domains.join(", ")}). Change
-              that variable to change them.
+              Set by TLS_ACME_DOMAINS ({s.acme.domains.join(", ")}). Change that
+              variable to change them.
             </p>
           ) : (
             <form onSubmit={(e) => setACME(e, true)}>

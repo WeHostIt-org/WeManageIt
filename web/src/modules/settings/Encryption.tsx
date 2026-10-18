@@ -58,7 +58,10 @@ export function Encryption() {
   const plain = report?.counts.plain ?? 0,
     warning = report?.counts.warning ?? 0;
   return (
-    <section className="panel encryption-panel" aria-labelledby="encryption-title">
+    <section
+      className="panel encryption-panel"
+      aria-labelledby="encryption-title"
+    >
       <div className="encryption-head">
         <h3 id="encryption-title">
           <ShieldCheck size={20} />
