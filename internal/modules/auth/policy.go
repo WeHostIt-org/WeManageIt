@@ -96,6 +96,15 @@ type ProviderPolicy struct {
 	// Guests makes new sign-ins through this provider guest accounts that
 	// use only the apps admitting this provider's guests.
 	Guests bool `json:"guests"`
+	// UsernameClaim names new accounts (OIDC, Google and SAML); empty tries
+	// preferred_username, email, name and nickname. GitHub uses the login.
+	UsernameClaim string `json:"usernameClaim"`
+	// EmailClaim fills new accounts' email; empty reads email. Addresses
+	// the provider marks unverified (email_verified false) are not used.
+	EmailClaim string `json:"emailClaim"`
+	// SyncProfile updates the display name and email from the claims at
+	// each sign-in. Accounts a directory or SCIM connector manages are not.
+	SyncProfile bool `json:"syncProfile"`
 }
 
 // ProviderHealth is what sign-ins and tests have shown.
@@ -122,6 +131,11 @@ type ProviderTest struct {
 	Tenant         string      `json:"tenant"`
 	TenantAllowed  bool        `json:"tenantAllowed"`
 	Mapping        *Evaluation `json:"mapping"`
+	// Account is what a new account would be named and given from these
+	// claims; UsernameTaken says another account holds the name, so a
+	// suffix would be added. Nothing is created.
+	Account       *Profile `json:"account"`
+	UsernameTaken bool     `json:"usernameTaken"`
 }
 
 // ClaimInfo is one claim with its type and a redacted value.
@@ -185,6 +199,15 @@ func (p *ProviderPolicy) normalize(kind string) error {
 		return errors.New("Name the claim that carries the tenant")
 	case len(p.Tenants) > 50:
 		return errors.New("Allow at most 50 tenants")
+	}
+	p.UsernameClaim, p.EmailClaim = strings.TrimSpace(p.UsernameClaim), strings.TrimSpace(p.EmailClaim)
+	switch {
+	case (p.UsernameClaim != "" || p.EmailClaim != "" || p.SyncProfile) && !sso:
+		return errors.New("Username and email claims apply to OIDC, Google and SAML providers; GitHub uses the login and directories their username attribute")
+	case p.UsernameClaim != "" && !claimPath.MatchString(p.UsernameClaim):
+		return errors.New("Use the username claim's exact name, such as preferred_username")
+	case p.EmailClaim != "" && !claimPath.MatchString(p.EmailClaim):
+		return errors.New("Use the email claim's exact name, such as email")
 	}
 	if !slices.Contains([]string{"", "off", "invite", "jit"}, p.Provisioning) {
 		return errors.New("Provisioning is off, invite or jit")
@@ -622,6 +645,16 @@ func (m *Module) finishTest(r *http.Request, p Provider, flow oauthFlow, subject
 		rules, _ := m.mappings(r.Context(), m.DB, p.ID)
 		ev := EvaluateSubject(rules, p.ID, subj, p.Policy.MaxRole)
 		t.Mapping = &ev
+		if p.Kind != "ldap" && p.Kind != "ad" {
+			prof := profileFromClaims(p, claims)
+			if prof.Username != "" {
+				name, err := uniqueUsername(r.Context(), m.DB, prof.Username, nil)
+				t.UsernameTaken = err == nil && name != prof.Username
+			}
+			// Stored like the claims: redacted, with the claim names in full.
+			prof.Username, prof.Email, prof.DisplayName = redactValue(prof.Username), redactValue(prof.Email), redactValue(prof.DisplayName)
+			t.Account = &prof
+		}
 	}
 	m.saveTest(r.WithContext(platform.WithUser(r.Context(), platform.User{Username: by})), p.ID, t)
 	return t

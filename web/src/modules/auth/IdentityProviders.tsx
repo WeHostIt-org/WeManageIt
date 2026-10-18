@@ -22,6 +22,7 @@ import {
   type IdentityProvider,
   type ProviderPolicy,
   type ProviderTest,
+  type RenamePlan,
   type WorkspaceRef,
 } from "./identityTypes";
 
@@ -238,7 +239,10 @@ export function ProviderDetail({
           </div>
         )}
         {tab === "policy" && (
-          <PolicyForm p={p} workspaces={workspaces} onChanged={onChanged} />
+          <div className="identity-detail">
+            <PolicyForm p={p} workspaces={workspaces} onChanged={onChanged} />
+            {!isDirectory(p.kind) && <RenamePanel p={p} />}
+          </div>
         )}
         {tab === "credentials" && <Credentials p={p} onChanged={onChanged} />}
         {tab === "migration" && <MigrationPanel p={p} providers={providers} />}
@@ -448,6 +452,26 @@ function TestResult({
               : test.groupsComplete
                 ? `${test.groups?.length ?? 0} reported`
                 : "Incomplete: access would be left unchanged",
+          ],
+          [
+            "New account name",
+            !test.account
+              ? undefined
+              : test.account.username
+                ? `${test.account.username}, from ${test.account.usernameClaim}${
+                    test.usernameTaken ? " · taken, so a suffix is added" : ""
+                  }`
+                : "No usable claim: a generated name is used",
+          ],
+          [
+            "New account email",
+            !test.account
+              ? undefined
+              : test.account.email
+                ? `${test.account.email}, from ${test.account.emailClaim}`
+                : test.account.emailUnverified
+                  ? `Not used: ${test.account.emailClaim} is marked unverified`
+                  : "None reported",
           ],
           [
             "Mappings would grant",
@@ -736,6 +760,54 @@ function PolicyForm({
           role mappings may then grant more.
         </p>
       </Panel>
+      {sso && (
+        <Panel title="Account names">
+          <p className="muted identity-note">
+            New accounts are named from {p.name}&apos;s claims. A name another
+            account holds gets a suffix, such as kyle-2. Names and email
+            addresses never link to an existing account: only the exact subject
+            does.
+          </p>
+          <div className="identity-form-grid">
+            <Field
+              label="Username claim"
+              hint="Leave empty to try preferred_username, then the email address (its local part first), name and nickname."
+            >
+              <input
+                value={policy.usernameClaim ?? ""}
+                placeholder="preferred_username"
+                spellCheck={false}
+                autoComplete="off"
+                onChange={(e) => set({ usernameClaim: e.target.value })}
+              />
+            </Field>
+            <Field
+              label="Email claim"
+              hint="Not used when the provider marks the address unverified, or when another account already uses it."
+            >
+              <input
+                value={policy.emailClaim ?? ""}
+                placeholder="email"
+                spellCheck={false}
+                autoComplete="off"
+                onChange={(e) => set({ emailClaim: e.target.value })}
+              />
+            </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!policy.syncProfile}
+                onChange={(e) => set({ syncProfile: e.target.checked })}
+              />
+              Update display name and email from {p.name} at each sign-in
+            </label>
+          </div>
+          <p className="muted identity-note">
+            Usernames never change at sign-in. Accounts a directory or SCIM
+            manages keep their own name and email.
+          </p>
+        </Panel>
+      )}
       <Panel title="Required for">
         <p className="muted identity-note">
           People listed here must sign in with {p.name}: passwords and other
@@ -924,6 +996,117 @@ function PolicyForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/** Renames accounts that still carry a generated name (oidc-…, github-…)
+ * from the claims of their last sign-in, after a preview. */
+function RenamePanel({ p }: { p: IdentityProvider }) {
+  const [plan, setPlan] = useState<RenamePlan | null>(null),
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  useEffect(() => {
+    setPlan(null);
+    setNotice("");
+  }, [p.id]);
+  async function run(apply: boolean) {
+    setBusy(true);
+    setNotice("");
+    try {
+      const result = await api<RenamePlan>(
+        `/authentication/providers/${p.id}/renames`,
+        apply ? "POST" : "GET",
+      );
+      setPlan(apply ? null : result);
+      if (apply)
+        setNotice(
+          result.renames.length === 1
+            ? "Renamed 1 account. The old name is kept in the audit log."
+            : `Renamed ${result.renames.length} accounts. The old names are kept in the audit log.`,
+        );
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const count = plan?.renames.length ?? 0;
+  return (
+    <Panel title="Rename from last sign-in" className="identity-renames">
+      <p className="muted identity-note">
+        Accounts {p.name} created before names came from claims are called{" "}
+        <code>{p.kind}-</code> followed by 16 characters. Preview the names the
+        claims of their last sign-in give them. Usernames set any other way are
+        never changed.
+      </p>
+      <ErrorBox error={error} />
+      {notice && (
+        <p className="success" role="status">
+          {notice}
+        </p>
+      )}
+      {plan && count === 0 && plan.skipped.length === 0 && (
+        <p className="muted">
+          No accounts from {p.name} carry a generated name.
+        </p>
+      )}
+      {plan && count > 0 && (
+        <div className="table-scroll">
+          <table>
+            <caption className="sr-only">Planned renames</caption>
+            <thead>
+              <tr>
+                <th scope="col">Current name</th>
+                <th scope="col">New name</th>
+                <th scope="col">From claim</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plan.renames.map((r) => (
+                <tr key={r.userId}>
+                  <th scope="row">
+                    <code>{r.from}</code>
+                  </th>
+                  <td>{r.to}</td>
+                  <td>
+                    <code>{r.claim}</code>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {plan && plan.skipped.length > 0 && (
+        <details>
+          <summary>{plan.skipped.length} cannot be renamed yet</summary>
+          <ul className="plain-list identity-skipped">
+            {plan.skipped.map((r) => (
+              <li key={r.userId}>
+                <code>{r.from}</code>: {r.reason}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <div className="button-row">
+        <button type="button" disabled={busy} onClick={() => void run(false)}>
+          {plan ? "Preview again" : "Preview renames"}
+        </button>
+        {count > 0 && (
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => void run(true)}
+          >
+            {count === 1 ? "Rename 1 account" : `Rename ${count} accounts`}
+          </button>
+        )}
+      </div>
+    </Panel>
   );
 }
 

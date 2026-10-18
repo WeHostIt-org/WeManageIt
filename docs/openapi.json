@@ -37963,6 +37963,37 @@
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "account": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "displayName": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "emailClaim": {
+                                "type": "string"
+                              },
+                              "emailUnverified": {
+                                "type": "boolean"
+                              },
+                              "username": {
+                                "type": "string"
+                              },
+                              "usernameClaim": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "at": {
                         "format": "date-time",
                         "type": "string"
@@ -38184,6 +38215,9 @@
                       "tenantAllowed": {
                         "type": "boolean"
                       },
+                      "usernameTaken": {
+                        "type": "boolean"
+                      },
                       "version": {
                         "type": "integer"
                       }
@@ -38234,6 +38268,9 @@
                     "type": "null"
                   }
                 ]
+              },
+              "emailClaim": {
+                "type": "string"
               },
               "enforceRoles": {
                 "anyOf": [
@@ -38317,6 +38354,9 @@
               "secretExpires": {
                 "type": "string"
               },
+              "syncProfile": {
+                "type": "boolean"
+              },
               "tenantClaim": {
                 "type": "string"
               },
@@ -38335,6 +38375,9 @@
               },
               "trustMfa": {
                 "type": "boolean"
+              },
+              "usernameClaim": {
+                "type": "string"
               }
             },
             "type": "object"
@@ -38543,6 +38586,37 @@
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "account": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "displayName": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "emailClaim": {
+                                "type": "string"
+                              },
+                              "emailUnverified": {
+                                "type": "boolean"
+                              },
+                              "username": {
+                                "type": "string"
+                              },
+                              "usernameClaim": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "at": {
                         "format": "date-time",
                         "type": "string"
@@ -38764,6 +38838,9 @@
                       "tenantAllowed": {
                         "type": "boolean"
                       },
+                      "usernameTaken": {
+                        "type": "boolean"
+                      },
                       "version": {
                         "type": "integer"
                       }
@@ -38814,6 +38891,9 @@
                     "type": "null"
                   }
                 ]
+              },
+              "emailClaim": {
+                "type": "string"
               },
               "enforceRoles": {
                 "anyOf": [
@@ -38897,6 +38977,9 @@
               "secretExpires": {
                 "type": "string"
               },
+              "syncProfile": {
+                "type": "boolean"
+              },
               "tenantClaim": {
                 "type": "string"
               },
@@ -38915,6 +38998,9 @@
               },
               "trustMfa": {
                 "type": "boolean"
+              },
+              "usernameClaim": {
+                "type": "string"
               }
             },
             "type": "object"
@@ -39171,6 +39257,77 @@
           "items": {
             "additionalProperties": true,
             "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ProviderRenamePlan": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "renames": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "claim": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "claim": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "userId": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -73713,6 +73870,275 @@
           }
         ],
         "summary": "Apply role mappings now",
+        "tags": [
+          "authentication"
+        ],
+        "x-access": "session-admin"
+      }
+    },
+    "/api/authentication/providers/{id}/renames": {
+      "get": {
+        "description": "Lists the provider's linked accounts whose username is still the generated \u003ckind\u003e-\u003c16 hex\u003e name, with the name the claims of their last sign-in give them (suffixed when taken) and the accounts that cannot be renamed. Usernames set any other way are never listed.",
+        "operationId": "get_api_authentication_providers_id_renames",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderRenamePlan"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Preview renaming generated account names",
+        "tags": [
+          "authentication"
+        ],
+        "x-access": "admin"
+      },
+      "post": {
+        "description": "Recent sign-in required. Renames the accounts the preview lists in one transaction, fills an empty email or display name from the same claims, and audits each rename with the old name. Never links accounts and never renames usernames set by hand.",
+        "operationId": "post_api_authentication_providers_id_renames",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderRenamePlan"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Rename generated account names from the last sign-in",
         "tags": [
           "authentication"
         ],

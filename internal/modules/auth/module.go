@@ -266,6 +266,8 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	private.HandleFunc("DELETE /api/authentication/mappings/{id}", m.removeMapping)
 	private.HandleFunc("POST /api/authentication/mappings/simulate", m.simulateMappings)
 	private.HandleFunc("POST /api/authentication/providers/{id}/reconcile", m.reconcileMappings)
+	private.HandleFunc("GET /api/authentication/providers/{id}/renames", m.renamePreview)
+	private.HandleFunc("POST /api/authentication/providers/{id}/renames", m.applyRenames)
 	public.HandleFunc("POST /api/auth/route", m.routeProvider)
 	public.HandleFunc("GET /api/auth/invitations/{token}", m.invitationInfo)
 	public.HandleFunc("POST /api/auth/invitations/{token}/accept", m.acceptInvitation)

@@ -256,6 +256,15 @@ class Operations:
         """
         return self.call("POST", "/api/authentication/mappings/simulate", None, body)
 
+    def preview_renaming_generated_account_names(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview renaming generated account names.
+
+        Lists the provider's linked accounts whose username is still the generated <kind>-<16 hex> name, with the name the claims of their last sign-in give them (suffixed when taken) and the accounts that cannot be renamed. Usernames set any other way are never listed.
+
+        ``GET /api/authentication/providers/{id}/renames`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/authentication/providers/{id}/renames", {"id": id}), query, None)
+
     def check_provider_s_connection(self, id: str) -> Any:
         """Check a provider's connection.
 
