@@ -3795,6 +3795,272 @@ class Operations:
         """
         return self.call("PUT", "/api/web-views/settings", None, body)
 
+    def read_status_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Status overview.
+
+        Monitor counts by status, monitors that are down or pending and certificates expiring within the warning days, uptime over 24 hours across active monitors, maintenance windows on now or within 7 days, and the scheduler's state (checks run, and checks skipped because the previous one was still running).
+
+        ``GET /api/uptime/overview`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/overview", query, None)
+
+    def list_monitor_types(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List monitor types.
+
+        Every monitor type this Core can check; agentOnly types run on an agent with -uptime.
+
+        ``GET /api/uptime/types`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/types", query, None)
+
+    def list_uptime_monitors(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List uptime monitors.
+
+        Filters: type, parent (a group's ID), tag (a tag ID), state (up, down, pending, maintenance, paused, unknown) and q (name, URL or host). recent=1 adds each monitor's last 40 beats. Secret settings are never returned; secrets names those that are stored. In resource mode, only monitors the caller may read.
+
+        ``GET /api/uptime/monitors`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/monitors", query, None)
+
+    def create_uptime_monitor(self, body: Any) -> Any:
+        """Create an uptime monitor.
+
+        name (up to 150 characters), type (see /api/uptime/types), spec (the type's settings, with Uptime Kuma's field names), intervalSeconds 20–86400 (push up to 30 days; default 60), retryIntervalSeconds, maxRetries 0–100, resendEvery 0–10000 down checks, parentId (a group), resource (the WeManageIt container, stack, server, Kubernetes workload or Swarm service for those types), proxyId, tags ({id, value}), alerters, certExpiry and domainExpiry. A push monitor's pushToken is returned once.
+
+        ``POST /api/uptime/monitors`` · requires administrator.
+        Body schema: ``UptimeMonitorInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/monitors", None, body)
+
+    def change_several_monitors(self, body: Any) -> Any:
+        """Change several monitors.
+
+        action pause or resume (operators) or delete (administrators) for 1–1000 ids, in one transaction.
+
+        ``POST /api/uptime/monitors/bulk`` · requires operator or administrator.
+        Body schema: ``UptimeBulk`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/monitors/bulk", None, body)
+
+    def read_uptime_monitor(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an uptime monitor.
+
+        With its state, uptime over 24 hours, 30 days and a year, and its last 100 beats.
+
+        ``GET /api/uptime/monitors/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}", {"id": id}), query, None)
+
+    def update_uptime_monitor(self, id: str, body: Any) -> Any:
+        """Update an uptime monitor.
+
+        Replaces the monitor, tags included. Secret settings left out keep their stored value; clearSecrets names those to remove. Current version required; 409 when it changed. Needs write on the monitor.
+
+        ``PUT /api/uptime/monitors/{id}`` · requires administrator.
+        Body schema: ``UptimeMonitorInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/monitors/{id}", {"id": id}), None, body)
+
+    def delete_uptime_monitor(self, id: str) -> Any:
+        """Delete an uptime monitor.
+
+        With its history. A deleted group's monitors move to its parent. Needs write on the monitor.
+
+        ``DELETE /api/uptime/monitors/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/monitors/{id}", {"id": id}), None, None)
+
+    def act_on_uptime_monitor(self, id: str, action: str, body: Any) -> Any:
+        """Act on an uptime monitor.
+
+        pause, resume, check (now) and status (manual monitors: {status: up, down or maintenance, message}) need execute on the monitor; clone (a paused copy) and push-token (a new push token, returned once) need write.
+
+        ``POST /api/uptime/monitors/{id}/{action}`` · requires operator or administrator.
+        Body schema: ``UptimeStatusInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/uptime/monitors/{id}/{action}", {"id": id, "action": action}), None, body)
+
+    def list_monitor_s_beats(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a monitor's beats.
+
+        Newest first over the last hours (1–24, default 1), at most 5000. status 0 down, 1 up, 2 pending, 3 maintenance.
+
+        ``GET /api/uptime/monitors/{id}/beats`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/beats", {"id": id}), query, None)
+
+    def read_monitor_s_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a monitor's history.
+
+        range 1h, 6h, 24h (default), 7d, 30d or 1y: about 300 buckets of up, down and maintenance counts with average, minimum and maximum response times, and the range's uptime. Pending counts as up; maintenance is left out of uptime.
+
+        ``GET /api/uptime/monitors/{id}/stats`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/stats", {"id": id}), query, None)
+
+    def list_monitor_s_events(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a monitor's events.
+
+        Important beats (status changes), newest first, 100 at a time; before (an RFC 3339 time) pages back.
+
+        ``GET /api/uptime/monitors/{id}/events`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/events", {"id": id}), query, None)
+
+    def clear_monitor_s_history(self, id: str) -> Any:
+        """Clear a monitor's history.
+
+        what=events deletes the events only; what=stats also deletes the uptime statistics; otherwise every beat.
+
+        ``DELETE /api/uptime/monitors/{id}/beats`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/monitors/{id}/beats", {"id": id}), None, None)
+
+    def read_last_saved_response(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the last saved response.
+
+        The start of the last response body, kept when the monitor saves responses (sealed at rest). Needs write on the monitor.
+
+        ``GET /api/uptime/monitors/{id}/response`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/response", {"id": id}), query, None)
+
+    def read_last_screenshot(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the last screenshot.
+
+        The real-browser monitor's last JPEG screenshot.
+
+        ``GET /api/uptime/monitors/{id}/screenshot`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/screenshot", {"id": id}), query, None)
+
+    def list_uptime_tags(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List uptime tags.
+
+        With how many monitors carry each.
+
+        ``GET /api/uptime/tags`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/tags", query, None)
+
+    def create_uptime_tag(self, body: Any) -> Any:
+        """Create an uptime tag.
+
+        name (up to 60 characters, unique) and color (#rrggbb).
+
+        ``POST /api/uptime/tags`` · requires administrator.
+        Body schema: ``UptimeTag`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/tags", None, body)
+
+    def update_uptime_tag(self, id: str, body: Any) -> Any:
+        """Update an uptime tag.
+
+        ``PUT /api/uptime/tags/{id}`` · requires administrator.
+        Body schema: ``UptimeTag`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/tags/{id}", {"id": id}), None, body)
+
+    def delete_uptime_tag(self, id: str) -> Any:
+        """Delete an uptime tag.
+
+        Removes it from every monitor.
+
+        ``DELETE /api/uptime/tags/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/tags/{id}", {"id": id}), None, None)
+
+    def list_uptime_proxies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List uptime proxies.
+
+        Passwords are never returned; hasPassword says whether one is stored.
+
+        ``GET /api/uptime/proxies`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/proxies", query, None)
+
+    def create_uptime_proxy(self, body: Any) -> Any:
+        """Create an uptime proxy.
+
+        protocol http, https, socks4, socks5 or socks5h; host; port; optional username and password (sealed). default makes it the choice for new HTTP monitors; applyToAll sets it on every HTTP, keyword and JSON query monitor.
+
+        ``POST /api/uptime/proxies`` · requires administrator.
+        Body schema: ``UptimeProxy`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/proxies", None, body)
+
+    def update_uptime_proxy(self, id: str, body: Any) -> Any:
+        """Update an uptime proxy.
+
+        An empty password keeps the stored one. Current version required; 409 when it changed.
+
+        ``PUT /api/uptime/proxies/{id}`` · requires administrator.
+        Body schema: ``UptimeProxy`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/proxies/{id}", {"id": id}), None, body)
+
+    def delete_uptime_proxy(self, id: str) -> Any:
+        """Delete an uptime proxy.
+
+        Monitors using it connect directly.
+
+        ``DELETE /api/uptime/proxies/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/proxies/{id}", {"id": id}), None, None)
+
+    def list_maintenance_windows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List maintenance windows.
+
+        Each window, whether it is on now, and its current or next occurrence.
+
+        ``GET /api/uptime/maintenance`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/maintenance", query, None)
+
+    def create_maintenance_window(self, body: Any) -> Any:
+        """Create a maintenance window.
+
+        strategy manual (on while active), single (starts to ends), recurring-interval (every intervalDays from starts), recurring-weekday (weekdays 0–6, Sunday first), recurring-day-of-month (daysOfMonth 1–31, -1 for the last day) or cron (5 fields, lasting durationMinutes). Recurring windows run from startTime to endTime (HH:MM, crossing midnight when the end is earlier) in timezone (IANA), between the optional starts and ends dates. monitorIds are silenced, with a group's monitors: their beats are maintenance and nothing is notified.
+
+        ``POST /api/uptime/maintenance`` · requires operator or administrator.
+        Body schema: ``UptimeWindow`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/maintenance", None, body)
+
+    def update_maintenance_window(self, id: str, body: Any) -> Any:
+        """Update a maintenance window.
+
+        Current version required; 409 when it changed.
+
+        ``PUT /api/uptime/maintenance/{id}`` · requires operator or administrator.
+        Body schema: ``UptimeWindow`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/maintenance/{id}", {"id": id}), None, body)
+
+    def delete_maintenance_window(self, id: str) -> Any:
+        """Delete a maintenance window.
+
+        ``DELETE /api/uptime/maintenance/{id}`` · requires operator or administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/maintenance/{id}", {"id": id}), None, None)
+
+    def read_status_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Status settings.
+
+        ``GET /api/uptime/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/settings", query, None)
+
+    def update_status_settings(self, body: Any) -> Any:
+        """Update Status settings.
+
+        retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks. Current version required.
+
+        ``PUT /api/uptime/settings`` · requires administrator.
+        Body schema: ``UptimeSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/uptime/settings", None, body)
+
     def find_server_s_web_interfaces(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Find a server's web interfaces.
 

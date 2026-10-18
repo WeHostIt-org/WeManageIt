@@ -1,0 +1,222 @@
+// Package uptime checks whether services answer: HTTP, TCP, DNS, databases,
+// messaging, game servers, containers, stacks and every other monitor type
+// in internal/probe. A scheduler runs each active monitor at its interval,
+// applies Uptime Kuma's retry and state rules, stores every beat and keeps
+// minute, hour and day statistics for uptime and response time. Push
+// monitors are told by the service itself. Maintenance windows silence
+// monitors. The Status workspace in the web client shows it all.
+package uptime
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/platform"
+	"wemanageit/internal/probe"
+)
+
+// Module owns monitors, their state, beats and statistics, tags, proxies
+// and maintenance windows.
+type Module struct {
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	// Env is what checks may use; the server sets Docker, Resource,
+	// Chromium and Deno through ProbeEnv.
+	Env probe.Env
+	// Container reports a container's state on a WeManageIt environment.
+	Container func(ctx context.Context, environmentID, container string) (probe.ContainerState, error)
+	// Resource checks a WeManageIt resource: a stack, server, Kubernetes
+	// workload or Swarm service.
+	Resource func(ctx context.Context, r Resource) probe.Result
+	// OnChange is told about each important beat and each reminder while
+	// a monitor stays down, after it is stored.
+	OnChange func(ctx context.Context, c Change)
+	// Now replaces time.Now in tests.
+	Now func() time.Time
+
+	sched *scheduler
+}
+
+// Statuses as beats store them (Uptime Kuma's numbering).
+const (
+	Down        = 0
+	Up          = 1
+	Pending     = 2
+	Maintenance = 3
+)
+
+// StatusWord names a beat status.
+func StatusWord(s int) string {
+	switch s {
+	case Down:
+		return "down"
+	case Up:
+		return "up"
+	case Pending:
+		return "pending"
+	case Maintenance:
+		return "maintenance"
+	}
+	return "unknown"
+}
+
+// Monitor types handled by the module rather than probe.
+const (
+	TypePush       = "push"
+	TypeGroup      = "group"
+	TypeManual     = "manual"
+	TypeStack      = "stack"
+	TypeServer     = "server"
+	TypeKubernetes = "kubernetes"
+	TypeSwarm      = "swarm"
+)
+
+var moduleTypes = []string{TypePush, TypeGroup, TypeManual, TypeStack, TypeServer, TypeKubernetes, TypeSwarm}
+
+// Resource is the WeManageIt resource behind a monitor.
+type Resource struct {
+	// Kind is container, stack, server, kubernetes or swarm.
+	Kind          string `json:"kind"`
+	EnvironmentID string `json:"environmentId,omitempty"`
+	// ID is the stack or Swarm ID.
+	ID string `json:"id,omitempty"`
+	// Name is the container's name, the workload as namespace/kind/name,
+	// or the Swarm service's name.
+	Name string `json:"name,omitempty"`
+	// Label is what the picker showed, kept for display after renames.
+	Label string `json:"label,omitempty"`
+}
+
+const schema = `CREATE TABLE uptime_proxies(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,protocol text NOT NULL CHECK(protocol IN ('http','https','socks4','socks5','socks5h')),
+ host text NOT NULL,port integer NOT NULL CHECK(port BETWEEN 1 AND 65535),username text NOT NULL DEFAULT '',password text NOT NULL DEFAULT '',
+ is_default boolean NOT NULL DEFAULT false,version integer NOT NULL DEFAULT 1,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE uptime_monitors(id uuid PRIMARY KEY,name text NOT NULL,type text NOT NULL,parent_id uuid REFERENCES uptime_monitors(id) ON DELETE SET NULL,
+ description text NOT NULL DEFAULT '',spec jsonb NOT NULL DEFAULT '{}',secrets text NOT NULL DEFAULT '',
+ interval_s integer NOT NULL DEFAULT 60,retry_interval_s integer NOT NULL DEFAULT 60,max_retries integer NOT NULL DEFAULT 0,resend_every integer NOT NULL DEFAULT 0,
+ active boolean NOT NULL DEFAULT true,weight integer NOT NULL DEFAULT 0,resource jsonb,proxy_id uuid REFERENCES uptime_proxies(id) ON DELETE SET NULL,
+ push_token_digest text UNIQUE,alerters uuid[] NOT NULL DEFAULT '{}',vantage jsonb NOT NULL DEFAULT '{}',
+ cert_expiry boolean NOT NULL DEFAULT true,domain_expiry boolean NOT NULL DEFAULT false,
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL,version integer NOT NULL DEFAULT 1,
+ created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX uptime_monitors_parent ON uptime_monitors(parent_id);
+CREATE TABLE uptime_state(monitor_id uuid PRIMARY KEY REFERENCES uptime_monitors(id) ON DELETE CASCADE,
+ status text NOT NULL DEFAULT 'unknown',retries integer NOT NULL DEFAULT 0,down_count integer NOT NULL DEFAULT 0,
+ last_check timestamptz,last_change timestamptz,latency_ms integer,message text NOT NULL DEFAULT '',cert jsonb,
+ response text NOT NULL DEFAULT '',screenshot bytea,last_push timestamptz);
+CREATE TABLE uptime_beats(monitor_id uuid NOT NULL REFERENCES uptime_monitors(id) ON DELETE CASCADE,at timestamptz NOT NULL,
+ status smallint NOT NULL,latency_ms integer,message text NOT NULL DEFAULT '',vantage text NOT NULL DEFAULT 'core',important boolean NOT NULL DEFAULT false);
+CREATE INDEX uptime_beats_monitor ON uptime_beats(monitor_id,at DESC);
+CREATE INDEX uptime_beats_important ON uptime_beats(monitor_id,at DESC) WHERE important;
+CREATE INDEX uptime_beats_time ON uptime_beats USING brin(at);
+CREATE TABLE uptime_stats(monitor_id uuid NOT NULL REFERENCES uptime_monitors(id) ON DELETE CASCADE,period char(1) NOT NULL CHECK(period IN ('m','h','d')),
+ bucket timestamptz NOT NULL,up integer NOT NULL DEFAULT 0,down integer NOT NULL DEFAULT 0,maintenance integer NOT NULL DEFAULT 0,
+ latency_sum bigint NOT NULL DEFAULT 0,latency_n integer NOT NULL DEFAULT 0,latency_min integer,latency_max integer,
+ PRIMARY KEY(monitor_id,period,bucket));
+CREATE INDEX uptime_stats_time ON uptime_stats(period,bucket);
+CREATE TABLE uptime_tags(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,color text NOT NULL DEFAULT '#00cbea',created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE uptime_monitor_tags(monitor_id uuid NOT NULL REFERENCES uptime_monitors(id) ON DELETE CASCADE,tag_id uuid NOT NULL REFERENCES uptime_tags(id) ON DELETE CASCADE,
+ value text NOT NULL DEFAULT '',PRIMARY KEY(monitor_id,tag_id,value));
+CREATE TABLE uptime_maintenance(id uuid PRIMARY KEY,title text NOT NULL,description text NOT NULL DEFAULT '',
+ strategy text NOT NULL CHECK(strategy IN ('manual','single','recurring-interval','recurring-weekday','recurring-day-of-month','cron')),
+ active boolean NOT NULL DEFAULT true,timezone text NOT NULL DEFAULT 'UTC',starts timestamptz,ends timestamptz,
+ start_time text NOT NULL DEFAULT '',end_time text NOT NULL DEFAULT '',weekdays integer[] NOT NULL DEFAULT '{}',days_of_month integer[] NOT NULL DEFAULT '{}',
+ interval_days integer NOT NULL DEFAULT 1,cron text NOT NULL DEFAULT '',duration_minutes integer NOT NULL DEFAULT 60,
+ monitor_ids uuid[] NOT NULL DEFAULT '{}',version integer NOT NULL DEFAULT 1,created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE uptime_settings(id integer PRIMARY KEY CHECK(id=1),retention_days integer NOT NULL DEFAULT 14,cert_days integer[] NOT NULL DEFAULT '{7,14,21}',
+ concurrency integer NOT NULL DEFAULT 256,chromium text NOT NULL DEFAULT '',version integer NOT NULL DEFAULT 1,updated_at timestamptz NOT NULL DEFAULT now());
+INSERT INTO uptime_settings(id) VALUES(1);`
+
+var migrations = []string{schema}
+
+// New migrates the module's tables.
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.uptime.schema'))`); err != nil {
+		return nil, err
+	}
+	for i, sql := range migrations {
+		var applied bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='uptime' AND version=$1)`, i+1).Scan(&applied); err != nil {
+			return nil, err
+		}
+		if !applied {
+			if _, err = tx.Exec(ctx, sql); err != nil {
+				return nil, err
+			}
+			if _, err = tx.Exec(ctx, `INSERT INTO module_migrations VALUES('uptime',$1)`, i+1); err != nil {
+				return nil, err
+			}
+		}
+	}
+	m := &Module{DB: db, Vault: vault}
+	m.sched = newScheduler(m)
+	return m, tx.Commit(ctx)
+}
+
+func (m *Module) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
+
+// Register adds the signed-in routes.
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/uptime/overview", m.overview)
+	mux.HandleFunc("GET /api/uptime/types", m.types)
+	mux.HandleFunc("GET /api/uptime/monitors", m.list)
+	mux.HandleFunc("POST /api/uptime/monitors", m.save)
+	mux.HandleFunc("POST /api/uptime/monitors/bulk", m.bulk)
+	mux.HandleFunc("GET /api/uptime/monitors/{id}", m.get)
+	mux.HandleFunc("PUT /api/uptime/monitors/{id}", m.save)
+	mux.HandleFunc("DELETE /api/uptime/monitors/{id}", m.remove)
+	mux.HandleFunc("POST /api/uptime/monitors/{id}/{action}", m.action)
+	mux.HandleFunc("GET /api/uptime/monitors/{id}/beats", m.beats)
+	mux.HandleFunc("GET /api/uptime/monitors/{id}/stats", m.stats)
+	mux.HandleFunc("GET /api/uptime/monitors/{id}/events", m.events)
+	mux.HandleFunc("DELETE /api/uptime/monitors/{id}/beats", m.clearBeats)
+	mux.HandleFunc("GET /api/uptime/monitors/{id}/response", m.response)
+	mux.HandleFunc("GET /api/uptime/monitors/{id}/screenshot", m.screenshot)
+	mux.HandleFunc("GET /api/uptime/tags", m.tags)
+	mux.HandleFunc("POST /api/uptime/tags", m.saveTag)
+	mux.HandleFunc("PUT /api/uptime/tags/{id}", m.saveTag)
+	mux.HandleFunc("DELETE /api/uptime/tags/{id}", m.removeTag)
+	mux.HandleFunc("GET /api/uptime/proxies", m.proxies)
+	mux.HandleFunc("POST /api/uptime/proxies", m.saveProxy)
+	mux.HandleFunc("PUT /api/uptime/proxies/{id}", m.saveProxy)
+	mux.HandleFunc("DELETE /api/uptime/proxies/{id}", m.removeProxy)
+	mux.HandleFunc("GET /api/uptime/maintenance", m.maintenance)
+	mux.HandleFunc("POST /api/uptime/maintenance", m.saveMaintenance)
+	mux.HandleFunc("PUT /api/uptime/maintenance/{id}", m.saveMaintenance)
+	mux.HandleFunc("DELETE /api/uptime/maintenance/{id}", m.removeMaintenance)
+	mux.HandleFunc("GET /api/uptime/settings", m.settings)
+	mux.HandleFunc("PUT /api/uptime/settings", m.saveSettings)
+}
+
+// RegisterPublic adds the routes services call without signing in: push.
+func (m *Module) RegisterPublic(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/push/{token}", m.push)
+	mux.HandleFunc("POST /api/push/{token}", m.push)
+}
+
+// Run schedules checks until ctx ends. Only one Core runs the scheduler at
+// a time: it holds a session advisory lock.
+func (m *Module) Run(ctx context.Context) {
+	m.sched.run(ctx)
+}
+
+// CheckOnce checks a monitor now, records the result and writes it out,
+// whether or not this Core runs the scheduler.
+func (m *Module) CheckOnce(ctx context.Context, id string) error {
+	err := m.sched.runOne(ctx, id)
+	m.sched.flush(ctx)
+	return err
+}

@@ -646,6 +646,23 @@ export type TokenTestInput = { token: string; };
 export type Trigger = { actionId: string; address: string; argument: string; config: Record<string, unknown> | null; description: string; enabled: boolean; endpoint: string; events: number; flowId: string; folderId: string | null; id: string; kind: string; lastError: string; lastEventAt: string | null; name: string; owner: string; secret: string; status: string; version: number; workspaceId: string; };
 export type TriggerInput = { actionId?: string; argument?: string; config?: Record<string, unknown>; description?: string; enabled?: boolean; flowId?: string; kind: string; name: string; secret?: string; version?: number; workspaceId?: string; };
 export type URL = { url: string; };
+export type UptimeBeat = { at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; };
+export type UptimeBulk = { action: string; ids: string[]; };
+export type UptimeHistory = { avgLatency: number | null; bucketSeconds: number; buckets: ({ at: string; avgLatency: number | null; down: number; maintenance: number; maxLatency: number | null; minLatency: number | null; up: number; })[] | null; range: string; uptime: number | null; };
+export type UptimeMonitor = { active: boolean; alerters: string[] | null; certExpiry: boolean; createdAt: string; description: string; domainExpiry: boolean; id: string; intervalSeconds: number; maxRetries: number; name: string; parentId: string | null; proxyId: string | null; pushToken: string; resendEvery: number; resource: { environmentId: string; id: string; kind: string; label: string; name: string; } | null; retryIntervalSeconds: number; secrets: string[] | null; spec: unknown; state: { avgLatency24h: number | null; cert: { chainNotAfter: string; error: string; issuer: string; names: string[] | null; notAfter: string; notBefore: string; subject: string; valid: boolean; } | null; lastChange: string | null; lastCheck: string | null; latencyMs: number | null; message: string; recent: ({ at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; })[] | null; status: string; uptime1y: number | null; uptime24h: number | null; uptime30d: number | null; }; tags: ({ color: string; id: string; name: string; value: string; })[] | null; type: string; updatedAt: string; version: number; weight: number; };
+export type UptimeMonitorInput = { active?: boolean | null; alerters?: string[] | null; certExpiry?: boolean | null; clearSecrets?: string[] | null; description?: string; domainExpiry?: boolean; intervalSeconds?: number; maxRetries?: number; name: string; parentId?: string | null; proxyId?: string | null; resendEvery?: number; resource?: { environmentId?: string; id?: string; kind?: string; label?: string; name?: string; } | null; retryIntervalSeconds?: number; spec?: unknown; tags?: ({ color?: string; id?: string; name?: string; value?: string; })[] | null; type: string; version?: number; weight?: number; };
+export type UptimeOverview = { attention: ({ kind: string; message: string; monitorId: string; name: string; since: string | null; status: string; })[] | null; checks: number; counts: Record<string, number> | null; maintenance: ({ active: boolean; cron: string; daysOfMonth: number[] | null; description: string; durationMinutes: number; endTime: string; ends: string | null; from: string | null; id: string; intervalDays: number; monitorIds: string[] | null; on: boolean; startTime: string; starts: string | null; strategy: string; timezone: string; title: string; to: string | null; updatedAt: string; version: number; weekdays: number[] | null; })[] | null; overran: number; scheduler: boolean; uptime24h: number | null; };
+export type UptimeProxy = { applyToAll?: boolean; default?: boolean; hasPassword?: boolean; host: string; id?: string; monitors?: number; name: string; password?: string; port: number; protocol: string; username?: string; version?: number; };
+export type UptimeProxyID = { id: string; };
+export type UptimePushResult = { msg: string; ok: boolean; };
+export type UptimeResponse = { body: string; };
+export type UptimeScreenshot = string;
+export type UptimeSettings = { certDays?: number[] | null; chromium?: string; concurrency?: number; retentionDays?: number; updatedAt?: string; version?: number; };
+export type UptimeStatusInput = { message?: string; status?: string; };
+export type UptimeTag = { color?: string; id?: string; monitors?: number; name: string; };
+export type UptimeType = { agentOnly: boolean; type: string; };
+export type UptimeWindow = { active?: boolean; cron?: string; daysOfMonth?: number[] | null; description?: string; durationMinutes?: number; endTime?: string; ends?: string | null; id?: string; intervalDays?: number; monitorIds?: string[] | null; startTime?: string; starts?: string | null; strategy: string; timezone?: string; title: string; updatedAt?: string; version?: number; weekdays?: number[] | null; };
+export type UptimeWindowStatus = { active: boolean; cron: string; daysOfMonth: number[] | null; description: string; durationMinutes: number; endTime: string; ends: string | null; from: string | null; id: string; intervalDays: number; monitorIds: string[] | null; on: boolean; startTime: string; starts: string | null; strategy: string; timezone: string; title: string; to: string | null; updatedAt: string; version: number; weekdays: number[] | null; };
 export type User = { id: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type UserAccess = { allowed: number; apiKeys: ({ expiresAt: string; lastUsed: string | null; name: string; role: string; })[] | null; createdAt: string; denied: ({ access: string; method: string; path: string; title: string; })[] | null; email: string; emergency: boolean; expiresAt: string | null; explanation: string[] | null; history: ({ action: string; actor: string; at: string; outcome: string; resource: string; })[] | null; id: string; identities: ({ denied: boolean; groups: string[] | null; groupsAt: string | null; groupsState: string; kind: string; lastLogin: string | null; matched: string[] | null; provider: string; providerId: string; stale: boolean; })[] | null; lastSeen: string | null; offboarded: string | null; owner: string; ownerId: string; passkeys: number; reviews: ({ appliedAt: string | null; decidedAt: string | null; decidedBy: string; decision: string; dueAt: string; note: string; review: string; reviewId: string; reviewer: string; snapshot: Record<string, unknown> | null; userId: string; username: string; })[] | null; role: string; roleSource: string; roleSourceName: string; scope: string; sessions: ({ address: string; amr: string[] | null; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; })[] | null; status: string; statusReason: string; totp: boolean; username: string; workspaces: ({ id: string; name: string; role: string; via: string; })[] | null; };
 export type Version = { version: number; };
@@ -3139,6 +3156,177 @@ export interface Operations {
    */
   updateEmbedPolicy(body: WebViewSettings): Promise<WebViewSettings>;
   /**
+   * Read the Status overview.
+   * Monitor counts by status, monitors that are down or pending and certificates expiring within the warning days, uptime over 24 hours across active monitors, maintenance windows on now or within 7 days, and the scheduler's state (checks run, and checks skipped because the previous one was still running).
+   * `GET /api/uptime/overview` · requires any role.
+   */
+  readStatusOverview(query?: Query): Promise<UptimeOverview>;
+  /**
+   * List monitor types.
+   * Every monitor type this Core can check; agentOnly types run on an agent with -uptime.
+   * `GET /api/uptime/types` · requires any role.
+   */
+  listMonitorTypes(query?: Query): Promise<UptimeType[]>;
+  /**
+   * List uptime monitors.
+   * Filters: type, parent (a group's ID), tag (a tag ID), state (up, down, pending, maintenance, paused, unknown) and q (name, URL or host). recent=1 adds each monitor's last 40 beats. Secret settings are never returned; secrets names those that are stored. In resource mode, only monitors the caller may read.
+   * `GET /api/uptime/monitors` · requires any role.
+   */
+  listUptimeMonitors(query?: Query): Promise<UptimeMonitor[]>;
+  /**
+   * Create an uptime monitor.
+   * name (up to 150 characters), type (see /api/uptime/types), spec (the type's settings, with Uptime Kuma's field names), intervalSeconds 20–86400 (push up to 30 days; default 60), retryIntervalSeconds, maxRetries 0–100, resendEvery 0–10000 down checks, parentId (a group), resource (the WeManageIt container, stack, server, Kubernetes workload or Swarm service for those types), proxyId, tags ({id, value}), alerters, certExpiry and domainExpiry. A push monitor's pushToken is returned once.
+   * `POST /api/uptime/monitors` · requires administrator.
+   */
+  createUptimeMonitor(body: UptimeMonitorInput): Promise<UptimeMonitor>;
+  /**
+   * Change several monitors.
+   * action pause or resume (operators) or delete (administrators) for 1–1000 ids, in one transaction.
+   * `POST /api/uptime/monitors/bulk` · requires operator or administrator.
+   */
+  changeSeveralMonitors(body: UptimeBulk): Promise<OK>;
+  /**
+   * Read an uptime monitor.
+   * With its state, uptime over 24 hours, 30 days and a year, and its last 100 beats.
+   * `GET /api/uptime/monitors/{id}` · requires any role.
+   */
+  readUptimeMonitor(id: string, query?: Query): Promise<UptimeMonitor>;
+  /**
+   * Update an uptime monitor.
+   * Replaces the monitor, tags included. Secret settings left out keep their stored value; clearSecrets names those to remove. Current version required; 409 when it changed. Needs write on the monitor.
+   * `PUT /api/uptime/monitors/{id}` · requires administrator.
+   */
+  updateUptimeMonitor(id: string, body: UptimeMonitorInput): Promise<UptimeMonitor>;
+  /**
+   * Delete an uptime monitor.
+   * With its history. A deleted group's monitors move to its parent. Needs write on the monitor.
+   * `DELETE /api/uptime/monitors/{id}` · requires administrator.
+   */
+  deleteUptimeMonitor(id: string): Promise<OK>;
+  /**
+   * Act on an uptime monitor.
+   * pause, resume, check (now) and status (manual monitors: {status: up, down or maintenance, message}) need execute on the monitor; clone (a paused copy) and push-token (a new push token, returned once) need write.
+   * `POST /api/uptime/monitors/{id}/{action}` · requires operator or administrator.
+   */
+  actOnUptimeMonitor(id: string, action: string, body: UptimeStatusInput): Promise<UptimeMonitor>;
+  /**
+   * List a monitor's beats.
+   * Newest first over the last hours (1–24, default 1), at most 5000. status 0 down, 1 up, 2 pending, 3 maintenance.
+   * `GET /api/uptime/monitors/{id}/beats` · requires any role.
+   */
+  listMonitorSBeats(id: string, query?: Query): Promise<UptimeBeat[]>;
+  /**
+   * Read a monitor's history.
+   * range 1h, 6h, 24h (default), 7d, 30d or 1y: about 300 buckets of up, down and maintenance counts with average, minimum and maximum response times, and the range's uptime. Pending counts as up; maintenance is left out of uptime.
+   * `GET /api/uptime/monitors/{id}/stats` · requires any role.
+   */
+  readMonitorSHistory(id: string, query?: Query): Promise<UptimeHistory>;
+  /**
+   * List a monitor's events.
+   * Important beats (status changes), newest first, 100 at a time; before (an RFC 3339 time) pages back.
+   * `GET /api/uptime/monitors/{id}/events` · requires any role.
+   */
+  listMonitorSEvents(id: string, query?: Query): Promise<UptimeBeat[]>;
+  /**
+   * Clear a monitor's history.
+   * what=events deletes the events only; what=stats also deletes the uptime statistics; otherwise every beat.
+   * `DELETE /api/uptime/monitors/{id}/beats` · requires administrator.
+   */
+  clearMonitorSHistory(id: string): Promise<OK>;
+  /**
+   * Read the last saved response.
+   * The start of the last response body, kept when the monitor saves responses (sealed at rest). Needs write on the monitor.
+   * `GET /api/uptime/monitors/{id}/response` · requires administrator.
+   */
+  readLastSavedResponse(id: string, query?: Query): Promise<UptimeResponse>;
+  /**
+   * Read the last screenshot.
+   * The real-browser monitor's last JPEG screenshot.
+   * `GET /api/uptime/monitors/{id}/screenshot` · requires any role.
+   */
+  readLastScreenshot(id: string, query?: Query): Promise<UptimeScreenshot>;
+  /**
+   * List uptime tags.
+   * With how many monitors carry each.
+   * `GET /api/uptime/tags` · requires any role.
+   */
+  listUptimeTags(query?: Query): Promise<UptimeTag[]>;
+  /**
+   * Create an uptime tag.
+   * name (up to 60 characters, unique) and color (#rrggbb).
+   * `POST /api/uptime/tags` · requires administrator.
+   */
+  createUptimeTag(body: UptimeTag): Promise<UptimeTag>;
+  /**
+   * Update an uptime tag.
+   * `PUT /api/uptime/tags/{id}` · requires administrator.
+   */
+  updateUptimeTag(id: string, body: UptimeTag): Promise<UptimeTag>;
+  /**
+   * Delete an uptime tag.
+   * Removes it from every monitor.
+   * `DELETE /api/uptime/tags/{id}` · requires administrator.
+   */
+  deleteUptimeTag(id: string): Promise<OK>;
+  /**
+   * List uptime proxies.
+   * Passwords are never returned; hasPassword says whether one is stored.
+   * `GET /api/uptime/proxies` · requires any role.
+   */
+  listUptimeProxies(query?: Query): Promise<UptimeProxy[]>;
+  /**
+   * Create an uptime proxy.
+   * protocol http, https, socks4, socks5 or socks5h; host; port; optional username and password (sealed). default makes it the choice for new HTTP monitors; applyToAll sets it on every HTTP, keyword and JSON query monitor.
+   * `POST /api/uptime/proxies` · requires administrator.
+   */
+  createUptimeProxy(body: UptimeProxy): Promise<UptimeProxyID>;
+  /**
+   * Update an uptime proxy.
+   * An empty password keeps the stored one. Current version required; 409 when it changed.
+   * `PUT /api/uptime/proxies/{id}` · requires administrator.
+   */
+  updateUptimeProxy(id: string, body: UptimeProxy): Promise<UptimeProxyID>;
+  /**
+   * Delete an uptime proxy.
+   * Monitors using it connect directly.
+   * `DELETE /api/uptime/proxies/{id}` · requires administrator.
+   */
+  deleteUptimeProxy(id: string): Promise<OK>;
+  /**
+   * List maintenance windows.
+   * Each window, whether it is on now, and its current or next occurrence.
+   * `GET /api/uptime/maintenance` · requires any role.
+   */
+  listMaintenanceWindows(query?: Query): Promise<UptimeWindowStatus[]>;
+  /**
+   * Create a maintenance window.
+   * strategy manual (on while active), single (starts to ends), recurring-interval (every intervalDays from starts), recurring-weekday (weekdays 0–6, Sunday first), recurring-day-of-month (daysOfMonth 1–31, -1 for the last day) or cron (5 fields, lasting durationMinutes). Recurring windows run from startTime to endTime (HH:MM, crossing midnight when the end is earlier) in timezone (IANA), between the optional starts and ends dates. monitorIds are silenced, with a group's monitors: their beats are maintenance and nothing is notified.
+   * `POST /api/uptime/maintenance` · requires operator or administrator.
+   */
+  createMaintenanceWindow(body: UptimeWindow): Promise<UptimeWindow>;
+  /**
+   * Update a maintenance window.
+   * Current version required; 409 when it changed.
+   * `PUT /api/uptime/maintenance/{id}` · requires operator or administrator.
+   */
+  updateMaintenanceWindow(id: string, body: UptimeWindow): Promise<UptimeWindow>;
+  /**
+   * Delete a maintenance window.
+   * `DELETE /api/uptime/maintenance/{id}` · requires operator or administrator.
+   */
+  deleteMaintenanceWindow(id: string): Promise<OK>;
+  /**
+   * Read Status settings.
+   * `GET /api/uptime/settings` · requires any role.
+   */
+  readStatusSettings(query?: Query): Promise<UptimeSettings>;
+  /**
+   * Update Status settings.
+   * retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks. Current version required.
+   * `PUT /api/uptime/settings` · requires administrator.
+   */
+  updateStatusSettings(body: UptimeSettings): Promise<UptimeSettings>;
+  /**
    * Find a server's web interfaces.
    * Containers with a web interface: published TCP ports (at the server's address: the saved one, the endpoint's host, or WeManageIt's own host for a local socket; ports bound to loopback are left out, as are well-known database, mail and broker ports, and other ports are marked likely false), Traefik router Host rules, Caddy and Homepage labels, a wemanageit.web.url label and plugins' public Pangolin routes. Each link says whether the embed policy allows it. Published web ports are listed in unaddressed while the address is unknown. Kubernetes clusters are not searched. Needs read access to the server.
    * `GET /api/environments/{id}/web-apps` · requires any role.
@@ -5605,6 +5793,7 @@ export interface Operations {
 /** name: [method, path, path parameters, has body] */
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
+  actOnUptimeMonitor: ["POST","/api/uptime/monitors/{id}/{action}",["id","action"],true],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
@@ -5653,6 +5842,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changePluginConnection: ["PUT","/api/plugins/{id}/connections/{conn}",["id","conn"],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
+  changeSeveralMonitors: ["POST","/api/uptime/monitors/bulk",[],true],
   changeSwarmConfigSLabels: ["PUT","/api/swarms/{id}/configs/{object}",["id","object"],true],
   changeSwarmNode: ["PUT","/api/swarms/{id}/nodes/{node}",["id","node"],true],
   changeSwarmSecretSLabels: ["PUT","/api/swarms/{id}/secrets/{object}",["id","object"],true],
@@ -5673,6 +5863,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
+  clearMonitorSHistory: ["DELETE","/api/uptime/monitors/{id}/beats",["id"],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
   commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
@@ -5724,6 +5915,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createIngress: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses",["id","ns"],true],
   createKubernetesApplication: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/applications",["id","ns"],true],
   createKubernetesNamespace: ["POST","/api/environments/{id}/kubernetes/namespaces",["id"],true],
+  createMaintenanceWindow: ["POST","/api/uptime/maintenance",[],true],
   createOnboardingKey: ["POST","/api/agent-keys",[],true],
   createOrImportStack: ["POST","/api/stacks",[],true],
   createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
@@ -5736,6 +5928,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSwarmConfig: ["POST","/api/swarms/{id}/configs",["id"],true],
   createSwarmSecret: ["POST","/api/swarms/{id}/secrets",["id"],true],
   createSwarmService: ["POST","/api/swarms/{id}/services",["id"],true],
+  createUptimeMonitor: ["POST","/api/uptime/monitors",[],true],
+  createUptimeProxy: ["POST","/api/uptime/proxies",[],true],
+  createUptimeTag: ["POST","/api/uptime/tags",[],true],
   createVolumeClaim: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/claims",["id","ns"],true],
   createVolumeProtectionPlan: ["POST","/api/environments/{id}/kubernetes/protection",["id"],true],
   createWebViewBoard: ["POST","/api/web-views/boards",[],true],
@@ -5780,6 +5975,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteItemForGood: ["DELETE","/api/workspaces/{id}/trash/{entry}",["id","entry"],false],
   deleteKubernetesNamespace: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}",["id","ns"],false],
   deleteKubernetesObject: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",["id","ns","kind","name"],false],
+  deleteMaintenanceWindow: ["DELETE","/api/uptime/maintenance/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
@@ -5789,6 +5985,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   deleteTalosCluster: ["DELETE","/api/kubernetes/omni/clusters/{cluster}",["cluster"],false],
   deleteThroughKubernetesAPIProxy: ["DELETE","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  deleteUptimeMonitor: ["DELETE","/api/uptime/monitors/{id}",["id"],false],
+  deleteUptimeProxy: ["DELETE","/api/uptime/proxies/{id}",["id"],false],
+  deleteUptimeTag: ["DELETE","/api/uptime/tags/{id}",["id"],false],
   deleteWebViewBoard: ["DELETE","/api/web-views/boards/{id}",["id"],false],
   deleteWorkerGroup: ["DELETE","/api/worker-groups/{name}",["name"],true],
   deleteWorkspace: ["DELETE","/api/workspaces/{id}",["id"],true],
@@ -5939,7 +6138,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listKubernetesVolumes: ["GET","/api/environments/{id}/kubernetes/storage",["id"],false],
   listKubernetesWorkloads: ["GET","/api/environments/{id}/kubernetes/workloads",["id"],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
+  listMaintenanceWindows: ["GET","/api/uptime/maintenance",[],false],
   listManagedServers: ["GET","/api/agents",[],false],
+  listMonitorSBeats: ["GET","/api/uptime/monitors/{id}/beats",["id"],false],
+  listMonitorSEvents: ["GET","/api/uptime/monitors/{id}/events",["id"],false],
+  listMonitorTypes: ["GET","/api/uptime/types",[],false],
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
   listPackageUpdatePlans: ["GET","/api/environments/{id}/host/update-plans",["id"],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
@@ -5987,6 +6190,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
+  listUptimeMonitors: ["GET","/api/uptime/monitors",[],false],
+  listUptimeProxies: ["GET","/api/uptime/proxies",[],false],
+  listUptimeTags: ["GET","/api/uptime/tags",[],false],
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
   listWebsiteImages: ["GET","/api/websites/sites/{id}/assets",["id"],false],
@@ -6133,8 +6339,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readKubernetesPod: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}",["id","ns","pod"],false],
   readKubernetesWorkload: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}",["id","ns","kind","name"],false],
   readLastPackageUpdateCheck: ["GET","/api/environments/{id}/host/updates",["id"],false],
+  readLastSavedResponse: ["GET","/api/uptime/monitors/{id}/response",["id"],false],
+  readLastScreenshot: ["GET","/api/uptime/monitors/{id}/screenshot",["id"],false],
   readMailServer: ["GET","/api/authentication/mail",[],false],
   readMarketplace: ["GET","/api/marketplace",[],false],
+  readMonitorSHistory: ["GET","/api/uptime/monitors/{id}/stats",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
@@ -6161,6 +6370,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServiceLogs: ["GET","/api/service-logs",[],false],
   readSideroOmniConnection: ["GET","/api/kubernetes/omni",[],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
+  readStatusOverview: ["GET","/api/uptime/overview",[],false],
+  readStatusSettings: ["GET","/api/uptime/settings",[],false],
   readSupportedLanguageMatrix: ["GET","/api/actions/languages",[],false],
   readSwarmConfig: ["GET","/api/swarms/{id}/configs/{object}",["id","object"],false],
   readSwarmJoinCommands: ["GET","/api/swarms/{id}/join",["id"],false],
@@ -6172,6 +6383,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
+  readUptimeMonitor: ["GET","/api/uptime/monitors/{id}",["id"],false],
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebViewBoard: ["GET","/api/web-views/boards/{id}",["id"],false],
@@ -6398,12 +6610,17 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateGuest: ["POST","/api/proxmox-update-plans/{id}/run",["id"],true],
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
+  updateMaintenanceWindow: ["PUT","/api/uptime/maintenance/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
+  updateStatusSettings: ["PUT","/api/uptime/settings",[],true],
+  updateUptimeMonitor: ["PUT","/api/uptime/monitors/{id}",["id"],true],
+  updateUptimeProxy: ["PUT","/api/uptime/proxies/{id}",["id"],true],
+  updateUptimeTag: ["PUT","/api/uptime/tags/{id}",["id"],true],
   updateWebViewBoard: ["PUT","/api/web-views/boards/{id}",["id"],true],
   updateWebsite: ["PUT","/api/websites/sites/{id}",["id"],true],
   updateWebsitesSettings: ["PUT","/api/websites/settings",[],true],
