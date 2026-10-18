@@ -201,6 +201,47 @@ Each gate is off, warn or block. An image fails when it has an open finding (not
 
 Every decision is recorded with its reasons and exceptions under **Gate**, and audited. Agents older than this version cannot run Compose's pull and image listing; with *Images not scanned* set to block, their Compose deployments are blocked until they are upgraded.
 
+## Fixes for findings
+
+For each open finding, WeManageIt works out whether an update you can apply would fix it, and shows the answer on the finding as its **fix state**:
+
+| Fix state | Meaning |
+|---|---|
+| **Fix available** | A checked update no longer has the finding |
+| **Update insufficient** | Updates exist, but every checked one still has it |
+| **No fix** | The advisory has no fixed version (affected, will not fix, fix deferred, end of life) |
+| **No candidate** | The advisory has a fix, but no update WeManageIt can apply provides it, such as no newer tag of the image |
+| **Not checked** | Not looked at yet, or the check could not finish (a registry was unreachable) |
+
+Findings with no fix, no candidate or an insufficient update get a **recheck date**, *Recheck after* days (7 by default) later. Filter the list by fix state (`fix=available` and so on).
+
+**Check for fixes** on a finding, an SBOM or a server (operators and administrators) runs a `vulnerability.candidates` execution. With *Check for fixes after each scan* under **Policy → Patching**, servers are checked after every scan too. It is off by default, because a check pulls images onto the server.
+
+For each vulnerable image a container runs, a check looks for **candidates**:
+
+- **The same tag, rebuilt**: the registry serves a newer digest for the tag the container uses, such as a rebuilt `busybox:1` or `nginx:1.27`. Risk low.
+- **Newer tags on the same track**: tags of the same form (the same `v` prefix, number of parts and suffix family, so `1.27.1-alpine3.20` may move to `1.27.4-alpine3.21` but not to `1.27.4`), newer, and within *Tags* (patch, minor by default, or major). Pre-releases (`rc`, `beta`, `edge` and so on) never count, and floating tags such as `latest` or `16` only follow their own tag. At most *Tags per image* (3 by default) are checked: the newest patch, then the newest minor, then the newest major. A patch is risk low, a minor medium and a major high.
+
+Registries are asked with the same credentials as [image updates](IMAGE-UPDATES.md). Each candidate is then **checked**, so nothing is offered as a fix on the strength of a version number:
+
+1. It is pulled onto the server by its digest, so the tag the server runs does not move.
+2. Its SBOM is made and matched against the advisory database like any image.
+3. Each open finding of the image it would replace gets a **verdict**: *clears* (not reported in the candidate), *still affected*, or *unknown* (it could not be pulled, is for another platform, or the scanner supports nothing in it), with the evidence. A stale advisory database is noted on the evidence.
+4. Findings the candidate has that the current image does not are listed with it. A candidate that adds a critical or known exploited finding is risk high.
+5. Unless *Keep checked images* is on, an image pulled only for the check is removed again once nothing uses it. Its SBOM is kept, so it is not exported again if it is deployed later. Candidate images do not count in findings, SBOMs or reports until a scan finds them running.
+
+A finding's **Fixes** (`GET …/findings/{id}/fixes`) lists every candidate checked for it, with the verdict, the evidence, its risk and what else it clears.
+
+**Policy → Patching** (`patching` in the policy):
+
+| Setting | |
+|---|---|
+| Check for fixes after each scan (`autoCheck`) | Off by default |
+| Tags (`tags`) | How far a versioned tag may move: `patch`, `minor` (default) or `major` |
+| Tags per image (`maxPerImage`) | 1–5, default 3 |
+| Keep checked images (`keepPulled`) | Leave pulled candidates on the server (off by default) |
+| Recheck after (`recheckDays`) | 1–365 days, default 7 |
+
 ## Remediation plans
 
 **Remediation → Generate plan** turns the open findings of a server and priorities into steps. Each step lists the findings it fixes. A plan starts as a draft, and an administrator marks it reviewed, with a note.
@@ -208,6 +249,7 @@ Every decision is recorded with its reasons and exceptions under **Gate**, and a
 | Step | When |
 |---|---|
 | Upgrade packages | A server's own packages have fixed versions; the step suggests the package manager command (apt, apk, dnf or zypper) |
+| Update the image | A checked [candidate](#fixes-for-findings) clears findings: the one that clears the most at the lowest risk, on every server it was checked on. The step lists only what the candidate verifiably clears; the rest gets its own step. Newer tags of Compose services are not offered here, because their Compose file names the tag |
 | Deploy the fixed image | A newer, scanned image of the same repository no longer has these findings |
 | Run the build again | A saved image build produces the repository |
 | Rebuild the image | Otherwise, with the packages and fixed versions to pick up |
@@ -234,6 +276,7 @@ Maintenance windows are set under **Policy**: a name, days of the week, a start 
    | Step | Action |
    |---|---|
    | Upgrade packages | The agent upgrades the listed packages with apt, apk, dnf or zypper (needs `-host-root` and `-os-updates`; see [AGENT-SETUP.md](AGENT-SETUP.md#vulnerabilities)) |
+   | Update the image | Each container using the image is recreated with the candidate's reference, pulled first and keeping its configuration; the original is kept stopped until the step is healthy. Compose services of a rebuilt tag are redeployed with a fresh pull. If a container then runs another image than the one checked (the tag moved since), the output says so and the rescan decides |
    | Deploy the fixed image | Each container or Compose service using the image is redeployed with a fresh pull of its configured tag |
    | Run the build again | The saved build runs, then the workloads are redeployed with its image |
    | Rebuild the image | Redeployed with a fresh pull, for images rebuilt elsewhere |
@@ -242,7 +285,7 @@ Maintenance windows are set under **Policy**: a name, days of the week, a start 
    Deployments during a run go through the deployment gate like any other.
 
 4. **Health.** The containers must be running, and healthy if they have a health check, for *Health wait* (default 60 seconds).
-5. **Rollback.** If an image step leaves a workload unhealthy, or its redeploy fails, the previous image IDs are tagged again and the workloads are redeployed from them without pulling. The step is *rolled back*, or *rollback failed* with the reason. Package upgrades and Procedures are not rolled back automatically; the step says to restore from the recorded backup.
+5. **Rollback.** If an image step leaves a workload unhealthy, or its redeploy fails, the previous image IDs are tagged again and the workloads are redeployed from them without pulling. Containers given a new image are recreated with the reference they ran before, and the stopped originals are removed once they run again. The step is *rolled back*, or *rollback failed* with the reason. Package upgrades and Procedures are not rolled back automatically; the step says to restore from the recorded backup.
 6. **Rescan.** The server's images (or packages) are scanned again, exactly as they run now.
 7. **Verify.** A finding is **verified** when the rescan no longer reports it: either the scan resolved it, or the old image is no longer in use and nothing that replaced it reports the same advisory and package. Verified findings get a history entry with the run, the backup and the before and after states. Findings still reported stay open with a *Still reported* entry, and the step fails.
 
@@ -350,7 +393,7 @@ Grype was evaluated and is not supported: it does not read the source-package na
 
 ## API
 
-See [API.md](API.md#vulnerabilities). Findings, SBOMs, downloads and reports are available to every role, within their server access; scans, disputes, imports, settings, database changes, remediation runs and sending reports need an administrator.
+See [API.md](API.md#vulnerabilities). Findings, fixes, SBOMs, downloads and reports are available to every role, within their server access; operators and administrators check for fixes and generate plans; scans, disputes, imports, settings, database changes, remediation runs and sending reports need an administrator.
 
 ## Not covered yet
 
@@ -388,6 +431,8 @@ Live acceptance on real hosts and images is tracked as CVE-LIVE: real package up
   - exceptions: approval by a second person, re-evaluation when the severity rises, expiry and revocation
   - deployment, Compose and build gates with exceptions and recorded decisions
   - remediation plans with a fixed image, mitigations and no-fix conditions
+- `internal/modules/vulnerabilities` `TestNewerTags` checks which tags are updates of a versioned tag (tracks, suffix families, pre-releases, floating and date tags), and `internal/modules/registries` `TestRegistries` lists tags with the registry's credentials.
+- `internal/server` `TestVulnerabilityCandidates` checks a fake engine and registry for fixes. It covers a patch tag that clears a finding, a minor tag that also adds a critical one, a rebuilt floating tag, pulls by digest and removal afterwards, fix states with recheck dates, and counts unchanged by candidates. Then a plan updates both containers, rolls back when they are unhealthy (to the previous reference, without pulling, removing the originals) and verifies the fix after the rescan.
 - `internal/server` `TestRemediationLifecycle` runs the discovery-to-remediation lifecycle against a fake engine and scanner with known-vulnerable and fixed images. It covers:
   - mitigations that stay open with their residual risk, and a denied approval
   - runs refused for draft plans and outside maintenance windows, and an override with its reason

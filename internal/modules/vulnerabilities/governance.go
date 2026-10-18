@@ -91,7 +91,9 @@ type Governance struct {
 	// listed see every server.
 	Access    map[string][]string `json:"access"`
 	Retention Retention           `json:"retention"`
-	Version   int                 `json:"version"`
+	// Patching is how fixes for findings are looked for.
+	Patching PatchingPolicy `json:"patching"`
+	Version  int            `json:"version"`
 }
 
 // Window is a weekly maintenance window, shared with package updates.
@@ -212,6 +214,7 @@ func (g *Governance) defaults() {
 	if g.AI.BaseURL == "" {
 		g.AI.BaseURL = "https://api.anthropic.com"
 	}
+	g.Patching.defaults()
 	if g.Retention == (Retention{}) {
 		g.Retention = Retention{ResolvedDays: 365, ScanDays: 180, DecisionDays: 365, RunDays: 730, DraftDays: 365, ReportDays: 365}
 	}
@@ -220,6 +223,9 @@ func (g *Governance) defaults() {
 // validate checks the parts of the policy added for remediation and reports.
 func (g Governance) validate() error {
 	if err := maintenance.Validate(g.Windows); err != nil {
+		return err
+	}
+	if err := g.Patching.validate(); err != nil {
 		return err
 	}
 	r := g.Remediation

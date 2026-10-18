@@ -131,6 +131,7 @@ Administrator routes under `/api/backups`: list snapshots, retention and backup 
 - `PUT …/findings/{id}/workflow` sets the state, owner and due date (operators).
 - `…/exceptions` lists, requests (operators), decides (`PUT …/{id}/decision`) and revokes exceptions.
 - `GET …/gate` lists gate decisions.
+- `GET …/findings/{id}/fixes` says whether updates fix a finding: its fix state, recheck date and every checked update with a verdict and evidence. `GET …/candidates` lists checked updates (`environment`, `artifact`); `POST …/candidates/check` (operators, 202 Job) checks a server, an SBOM or a finding for fixes. `GET …/findings?fix=` filters by fix state.
 - `…/plans` generates (operators), reads, reviews and deletes remediation plans.
 - `POST …/plans/{id}/runs` runs a reviewed plan (administrators): `when` is `now` (202 Job; 409 outside the maintenance windows unless `override` gives a reason) or `window` (201, scheduled). `procedures` maps step numbers to Procedures. `GET …/runs` (`?plan=`) and `…/runs/{id}` read runs with each step's backup, before and after states, rollback and verified findings; `DELETE …/runs/{id}` cancels a scheduled run.
 - `GET …/reports/{kind}` downloads `summary`, `vulnerabilities`, `sboms`, `backups` (operators) or `remediation` as `format=json|csv|md`. `POST …/reports/{kind}/send` sends one to the Alerters (administrators), and `GET …/reports` lists what was sent.

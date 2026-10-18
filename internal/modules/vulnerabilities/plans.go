@@ -37,6 +37,9 @@ type PlanFinding struct {
 
 // PlanItem is one remediation step. Actions:
 //   - upgrade-packages: upgrade a server's packages (Command suggests how);
+//   - update-image: deploy a fix candidate (CandidateID), a newer digest or
+//     tag of the image that was pulled and scanned without these findings
+//     (FixedImage, FixedArtifactID);
 //   - use-fixed-image: deploy an image already scanned without these
 //     findings (FixedArtifactID);
 //   - rebuild: run a saved image build (BuildID) so it picks up the fixes;
@@ -54,6 +57,9 @@ type PlanItem struct {
 	BuildName       string        `json:"buildName,omitempty"`
 	FixedArtifactID string        `json:"fixedArtifactId,omitempty"`
 	FixedImage      string        `json:"fixedImage,omitempty"`
+	CandidateID     string        `json:"candidateId,omitempty"`
+	Change          string        `json:"change,omitempty"`
+	Risk            string        `json:"risk,omitempty"`
 	Findings        []PlanFinding `json:"findings"`
 }
 
@@ -204,9 +210,38 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 		}
 		brow.Close()
 	}
+	ids := make([]string, 0, len(artifacts))
+	for _, a := range artifacts {
+		ids = append(ids, a.id)
+	}
+	updates, err := m.bestCandidates(ctx, ids, filter.Environment)
+	if err != nil {
+		return nil, err
+	}
 	items := []PlanItem{}
 	for _, a := range artifacts {
 		fixable, unfixed, mitigated := []PlanFinding{}, []PlanFinding{}, []PlanFinding{}
+		// A checked update clears what it verifiably clears, fix or not.
+		if u, ok := updates[a.id]; ok {
+			item := PlanItem{ArtifactID: a.id, Kind: a.kind, Target: a.name, Action: "update-image", CandidateID: u.id, FixedImage: u.reference, FixedArtifactID: u.artifact,
+				Change: u.change, Risk: u.risk, Findings: []PlanFinding{}}
+			rest := []PlanFinding{}
+			for _, f := range a.findings {
+				if u.clears[f.ID] && mitigations[a.id][f.ID] == "" {
+					item.Findings = append(item.Findings, f)
+				} else {
+					rest = append(rest, f)
+				}
+			}
+			if len(item.Findings) > 0 {
+				item.Detail = fmt.Sprintf("Update to %s (%s): it was pulled and scanned, and no longer has these %d findings", u.reference, changeLabel[u.change], len(item.Findings))
+				if u.introduces > 0 {
+					item.Detail += fmt.Sprintf("; it has %d others the current image does not", u.introduces)
+				}
+				items = append(items, item)
+				a.findings = rest
+			}
+		}
 		for _, f := range a.findings {
 			switch {
 			case mitigations[a.id][f.ID] != "":
@@ -444,3 +479,77 @@ func (m *Module) removePlan(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "vulnerability.plan.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
+
+var changeLabel = map[string]string{"digest": "the same tag, rebuilt", "patch": "a patch release", "minor": "a minor release", "major": "a major release"}
+
+type bestUpdate struct {
+	id, reference, artifact, change, risk string
+	clears                                map[string]bool
+	introduces                            int
+}
+
+// bestCandidates picks, for each SBOM, the checked update that clears the
+// most findings on every server it was checked on, at the lowest risk.
+// Tag changes of Compose services are left out: their Compose file has to
+// change.
+func (m *Module) bestCandidates(ctx context.Context, artifacts []string, environment string) (map[string]bestUpdate, error) {
+	list, err := m.loadCandidates(ctx, `c.state='checked' AND c.subject_kind='image' AND c.artifact_id::text=ANY($1) AND ($2='' OR c.environment_id::text=$2)`, artifacts, environment)
+	if err != nil {
+		return nil, err
+	}
+	type group struct {
+		bestUpdate
+		ok bool
+	}
+	groups := map[string]map[string]*group{}
+	order := []string{}
+	for _, c := range list {
+		if groups[c.ArtifactID] == nil {
+			groups[c.ArtifactID] = map[string]*group{}
+		}
+		g := groups[c.ArtifactID][c.Candidate]
+		clears := map[string]bool{}
+		for _, v := range c.Verdicts {
+			if v.Verdict == "clears" {
+				clears[v.FindingID] = true
+			}
+		}
+		if g == nil {
+			g = &group{bestUpdate{c.ID, c.Detail.Reference, c.CandidateArtifactID, c.Detail.Change, c.Risk, clears, len(c.Detail.Introduces)}, true}
+			groups[c.ArtifactID][c.Candidate] = g
+			order = append(order, c.ArtifactID+"\x00"+c.Candidate)
+		} else {
+			// On several servers, only what it clears on all of them.
+			for id := range g.clears {
+				if !clears[id] {
+					delete(g.clears, id)
+				}
+			}
+			if rank := riskRank[c.Risk]; rank > riskRank[g.risk] {
+				g.risk = c.Risk
+			}
+		}
+		if c.Source == "image-tag" {
+			for _, ct := range c.Detail.Containers {
+				if ct.Project != "" {
+					g.ok = false
+				}
+			}
+		}
+	}
+	out := map[string]bestUpdate{}
+	for _, key := range order {
+		artifact, reference, _ := strings.Cut(key, "\x00")
+		g := groups[artifact][reference]
+		if !g.ok || len(g.clears) == 0 {
+			continue
+		}
+		b, ok := out[artifact]
+		if !ok || len(g.clears) > len(b.clears) || (len(g.clears) == len(b.clears) && riskRank[g.risk] < riskRank[b.risk]) {
+			out[artifact] = g.bestUpdate
+		}
+	}
+	return out, nil
+}
+
+var riskRank = map[string]int{"low": 0, "medium": 1, "high": 2}

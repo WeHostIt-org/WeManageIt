@@ -185,8 +185,9 @@ type fakeImages struct {
 	containers []map[string]any
 	images     map[string][]string // ID → packages
 	names      map[string]string   // ID → tag, when not derived from the ID
-	tags       map[string]string   // reference → ID, from image tag requests
+	tags       map[string]string   // reference → ID, from image tag requests and pulls
 	exports    map[string]int
+	removed    []string
 }
 
 func (d *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -238,6 +239,9 @@ func (d *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				id = known
 			}
 		}
+		if d.images[id] == nil && d.images[d.tags[id]] != nil {
+			id = d.tags[id]
+		}
 		if d.images[id] == nil {
 			w.WriteHeader(404)
 			json.NewEncoder(w).Encode(map[string]string{"message": "No such image"})
@@ -256,6 +260,11 @@ func (d *fakeImages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		tw.WriteHeader(&tar.Header{Name: "packages", Mode: 0644, Size: int64(len(content)), Typeflag: tar.TypeReg})
 		tw.Write([]byte(content))
 		tw.Close()
+	case strings.HasPrefix(p, "/images/") && r.Method == "DELETE":
+		id := strings.TrimPrefix(p, "/images/")
+		delete(d.images, id)
+		d.removed = append(d.removed, id)
+		json.NewEncoder(w).Encode([]map[string]string{{"Deleted": id}})
 	default:
 		w.WriteHeader(404)
 	}

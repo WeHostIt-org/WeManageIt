@@ -729,6 +729,10 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		return queue.RunNow(ctx, p, out)
 	}
+	// Fix candidates: registries say what newer images exist; checks pull
+	// them, and plans recreate containers with them.
+	vulnModule.RemoteDigest, vulnModule.RemoteTags = registryModule.RemoteDigest, registryModule.RemoteTags
+	vulnModule.Pull, vulnModule.ReplaceImage, vulnModule.RemoveContainer = containerModule.Pull, containerModule.ReplaceImage, containerModule.RemoveNow
 	vulnModule.OSUpdate = agentModule.OSUpdate
 	vulnModule.Backup = func(ctx context.Context, environmentID string, maxAge time.Duration, runFirst bool, out io.Writer) (vulnerabilities.BackupEvidence, error) {
 		policy, name, run, at, ran, err := policyModule.Recent(ctx, environmentID, maxAge, runFirst, out)

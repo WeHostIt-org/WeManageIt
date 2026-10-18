@@ -105,7 +105,7 @@ Changes are for administrators. `GET /api/summary` includes `imageUpdates`. See 
 
 - Notifications other than one webhook, such as email or per-user channels.
 - Checking Kubernetes workloads.
-- Version-tag discovery: checks follow the tag a container already uses, such as `1.27`, and do not suggest moving to `1.28`.
+- Version-tag discovery: checks follow the tag a container already uses, such as `1.27`, and do not suggest moving to `1.28`. [Vulnerabilities](VULNERABILITIES.md#fixes-for-findings) does look for newer tags, for images with findings, and offers them when they fix something.
 
 ## Verification
 

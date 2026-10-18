@@ -584,7 +584,12 @@ func (m *Module) executeScan(ctx context.Context, raw json.RawMessage, out io.Wr
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid scan")
 	}
-	return m.scanEnvironment(ctx, in, out)
+	if err := m.scanEnvironment(ctx, in, out); err != nil {
+		return err
+	}
+	// Look for updates that fix what the scan found, when the policy says so.
+	m.queueCandidates(context.WithoutCancel(ctx), in.EnvironmentID)
+	return nil
 }
 
 // scanEnvironment scans a server, as executions and remediation steps do.
@@ -688,6 +693,10 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 			return err
 		}
 	}
+	// Images a fix check pulled are in use now, so their findings count.
+	if _, err = tx.Exec(ctx, `UPDATE vuln_artifacts SET candidate=false WHERE candidate AND id IN (SELECT artifact_id FROM vuln_links WHERE environment_id=$1)`, env.ID); err != nil {
+		return err
+	}
 	// Coverage is kept apart from findings: what was scanned, not what was found.
 	if _, err = tx.Exec(ctx, `INSERT INTO vuln_coverage(environment_id,scanned_at,scope,images,sboms,failed,host,host_error) VALUES($1,now(),$2,$3,$4,$5,$6,$7)
  ON CONFLICT(environment_id) DO UPDATE SET scanned_at=now(),scope=EXCLUDED.scope,images=EXCLUDED.images,sboms=EXCLUDED.sboms,failed=EXCLUDED.failed,host=EXCLUDED.host,host_error=EXCLUDED.host_error`,
@@ -731,7 +740,7 @@ func (m *Module) executeRescan(ctx context.Context, raw json.RawMessage, out io.
 
 func (m *Module) rescan(ctx context.Context, ids []string, out io.Writer) error {
 	if len(ids) == 0 {
-		rows, err := m.DB.Query(ctx, `SELECT id::text FROM vuln_artifacts ORDER BY name`)
+		rows, err := m.DB.Query(ctx, `SELECT id::text FROM vuln_artifacts WHERE NOT candidate ORDER BY name`)
 		if err != nil {
 			return err
 		}
