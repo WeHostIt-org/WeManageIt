@@ -8,6 +8,7 @@ import Repositories from "./Repositories";
 import Snapshots from "./Snapshots";
 import Overview from "./Overview";
 import Coverage from "./Coverage";
+import RecoveryPage from "./recovery/RecoveryPage";
 import { ResourceHeader, Tabs } from "../../components/workspace";
 import { size } from "./format";
 import { LegacyNotice } from "./layout/LegacyNotice";
@@ -46,9 +47,9 @@ const triggers: Record<string, string> = {
 
 // The sections follow how an operator works through backups: is everything
 // protected (Overview), what runs (Policies), what can be restored
-// (Snapshots), where it is kept (Repositories), what is left out
-// (Coverage), and Core's own database last. "recovery" is the slot for the
-// restore flows (recovery/), mounted by adding its entry here.
+// (Snapshots), what comes back whole (Recovery: containers and machines),
+// where it is kept (Repositories), what is left out (Coverage), and Core's
+// own database last.
 type Tab =
   | "overview"
   | "policies"
@@ -61,6 +62,7 @@ const tabs: [Tab, string][] = [
   ["overview", "Overview"],
   ["policies", "Policies"],
   ["snapshots", "Snapshots"],
+  ["recovery", "Recovery"],
   ["repositories", "Repositories"],
   ["coverage", "Coverage"],
   ["core", "Core database"],
@@ -85,7 +87,7 @@ export default function Backups({
       <ResourceHeader
         crumbs={[{ label: "Backup & recovery" }, { label: "Backups" }]}
         title="Backups"
-        meta="Servers' files, Docker volumes and databases with restic, and snapshots of Core's own database"
+        meta="Servers' files, containers, whole machines and databases with restic, and snapshots of Core's own database"
       />
       <LegacyNotice />
       <Tabs
@@ -120,6 +122,7 @@ export default function Backups({
         {tab === "snapshots" && (
           <Snapshots environments={environments} policy={snapshotPolicy} />
         )}
+        {tab === "recovery" && <RecoveryPage environments={environments} />}
         {tab === "core" && <CoreDatabase />}
       </Tabs>
     </div>

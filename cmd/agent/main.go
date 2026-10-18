@@ -38,6 +38,8 @@ func main() {
 	flag.BoolVar(&config.Builds, "builds", false, "Allow Docker image builds from Core, including their pre-build commands, which run as this agent's user")
 	flag.BoolVar(&config.Backups, "backups", false, "Allow restic backups of paths and Docker volumes this agent can read, to repositories set in Core")
 	flag.BoolVar(&config.BackupCommands, "backup-commands", false, "Also allow backup hooks and command sources (such as database dumps), which run as this agent's user")
+	flag.BoolVar(&config.MachineBackups, "machine-backups", false, "Allow machine images: every local file system, or whole disks, with the disk layout for bare-metal restores. Needs -backups and the agent running as root on the host")
+	flag.BoolVar(&config.Recovery, "recovery", false, "Run in a recovery environment (a live system booted on the machine to restore): allows bare-metal restores, which erase the disks they are given")
 	flag.StringVar(&config.Restic, "restic", "restic", "restic executable for backups (default: the one next to this agent, then restic on PATH)")
 	flag.Func("backup-mount", "A host directory backups may reach, as host=agent (add :ro to never write there), such as /srv=/host/srv or C:\\=/host/c; repeatable. When set, policies name host paths and nothing outside these is reached", func(s string) error {
 		m, err := agent.ParseBackupMount(s)
@@ -56,6 +58,10 @@ func main() {
 	log.Printf("WeManageIt agent %s", version.Version)
 	if config.Async && (config.CheckinInterval < 30*time.Second || config.CheckinInterval > 24*time.Hour) {
 		log.Fatal("Use a check-in interval between 30s and 24h")
+	}
+	if config.Recovery {
+		// A recovery agent restores; it reads repositories like a backup agent.
+		config.Backups = true
 	}
 	client, err := agent.New(config)
 	if err != nil {

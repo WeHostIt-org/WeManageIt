@@ -14,14 +14,14 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 324 | 0 |
 | Automation | 219 | 114 |
 | Git, GitOps and integrations | 113 | 0 |
-| Backup & recovery | 82 | 0 |
+| Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
 | Platform | 6 | 17 |
-| **Total** | **861** | **136** |
+| **Total** | **868** | **136** |
 
-Also: 64 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 65 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -1053,7 +1053,7 @@ Also: 64 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Repositories, restores and recovery
 
-[Backup policies](BACKUP-POLICIES.md), [Backup administration](BACKUP-ADMINISTRATION.md), [Disaster recovery](DISASTER-RECOVERY.md), [Kubernetes protection](KUBERNETES-PROTECTION.md), [Proxmox](PROXMOX.md), [Notification recipes](NOTIFICATION-RECIPES.md), [Upgrades](UPGRADES.md) · Live check: `BK-LIVE`, `PROXMOX-LIVE`, `K8S-PROTECT-LIVE`, `HOSTPKG-LIVE`, `NOTIFY-LIVE`, `AGENT-PLATFORM-LIVE`, `HELM-LIVE`
+[Backup policies](BACKUP-POLICIES.md), [Backup administration](BACKUP-ADMINISTRATION.md), [Disaster recovery](DISASTER-RECOVERY.md), [Kubernetes protection](KUBERNETES-PROTECTION.md), [Proxmox](PROXMOX.md), [Notification recipes](NOTIFICATION-RECIPES.md), [Upgrades](UPGRADES.md) · Live check: `BK-LIVE`, `CONTAINER-RESTORE-LIVE`, `MACHINE-LIVE`, `PROXMOX-LIVE`, `K8S-PROTECT-LIVE`, `HOSTPKG-LIVE`, `NOTIFY-LIVE`, `AGENT-PLATFORM-LIVE`, `HELM-LIVE`
 
 **Repository destinations and credentials**
 
@@ -1088,6 +1088,13 @@ Also: 64 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-1078 — Guard in-place Docker volume restores against running containers and read-only mounts; identify every skipped source and partial result, and document the stop/restore/restart workflow.
 - [x] WMI-1079 — Provide restore-test workflows using isolated target paths with cleanup and recorded outcomes. Arkeep advertises restore tests; WeManageIt acceptance must prove recovered data is readable rather than treating a restore exit code as sufficient.
 - [x] WMI-1080 — Validate application-level recovery with database import/startup checks, file integrity/metadata checks and measured recovery time; retain evidence tied to the exact snapshot.
+- [x] WMI-1232 — Back up a container whole as one recovery point: its volumes and bind mounts, `docker inspect` configuration, Compose files and labels, and optionally its image streamed without staging; consistent through a pause, a stop or commands run inside it, always undone.
+- [x] WMI-1233 — Image a whole machine: every local file system with its disk layout (partition tables, file system UUIDs, LVM, boot mode and loader), or whole disks block by block through LVM snapshots; name layouts a bare-metal restore cannot rebuild.
+- [x] WMI-1234 — Restore a container alongside the original or in its place (keeping the original), on the same or another server, from a reviewed dry-run plan that names the image source, volumes, bind targets, networks and conflicts.
+- [x] WMI-1235 — Restore a machine bare-metal from a recovery environment (live system or netboot running the agent in recovery mode): map disks, review what is erased, confirm by host name, rebuild partitions, LVM and file systems with their UUIDs, restore and reinstall the bootloader.
+- [x] WMI-1236 — Choose a container's or machine's recovery point by time (the newest at or before it), with a preview of what it holds.
+- [x] WMI-1237 — Test container restores in temporary volumes without a network (running and healthy for a window, then removed) and machine images for bootability; count them in coverage and the backup gate.
+- [x] WMI-1238 — Generate one-time recovery commands and iPXE netboot scripts for bare-metal restores.
 
 **Coverage and safe change orchestration**
 
@@ -1565,6 +1572,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
 - [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
 - [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, kubeconfig files from managed providers, managed clusters connected with EKS, AKS and GKE credentials, and Talos clusters provisioned through a real Sidero Omni.
+- [ ] CONTAINER-RESTORE-LIVE — Capture real containers (PostgreSQL with exec dumps, paused and stopped services, Compose projects, locally built images) and restore them alongside, in place and on another server, plus container restore tests, on real Docker engines.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
 - [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
@@ -1583,6 +1591,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] K8S-LIVE — In real clusters (k3s, EKS, GKE, AKS, Talos from Omni) with RBAC-limited and impersonating accounts: provider sign-in, upgrades and node drains, the cluster dashboard, namespace, ConfigMap, Secret, networking and storage management, application deployment and editing, Helm releases from repositories, OCI and Git, GitOps reconciliation, metrics-server and Prometheus charts, pod exec and the kubectl shell, access bindings and admission policies.
 - [ ] K8S-PROTECT-LIVE — In real clusters with CSI drivers (k3s with Longhorn, EKS EBS, GKE PD): snapshot plans, application quiescing, restore drills into isolated namespaces and restores of PVCs, with snapshot classes and retention.
 - [ ] LOGS-LIVE — Verify logs, Compose service logs, inspection masking, one-off commands, docker run options (limits, GPUs, devices, health checks) and build deployments on real Docker engines and agent-managed servers.
+- [ ] MACHINE-LIVE — Image real servers (ext4 and XFS on GPT and MBR, LVM, UEFI and BIOS, GRUB and systemd-boot; block images through LVM snapshots) and rebuild them bare-metal on new hardware and virtual machines from Debian Live, Ubuntu live and SystemRescue, booted from USB and over iPXE, then boot them.
 - [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
 - [ ] MOVE-LIVE — Move stacks, Git deployments and containers with large volumes between real Docker hosts and agent-managed servers (direct to agent, agent to agent), including databases, bind mounts, external networks, private registries, health checks and rollback after a failed start.
 - [ ] MS-LIVE — Verify two real Linux hosts, live Docker/Compose/Git operations, NAT/proxy reconnect, restart recovery and timed certificate renewal.

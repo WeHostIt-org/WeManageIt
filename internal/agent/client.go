@@ -58,6 +58,11 @@ type Config struct {
 	// Restic is the restic executable, found on PATH by default.
 	Backups, BackupCommands bool
 	Restic                  string
+	// MachineBackups allows machine sources, which read every file (or
+	// every listed disk) on the server. Recovery runs the agent in a
+	// recovery environment, where it may rebuild disks for bare-metal
+	// restores; normal agents refuse them.
+	MachineBackups, Recovery bool
 	// BackupMounts are the host directories backups may reach and where
 	// the agent sees them; when set, policy paths, volume data and local
 	// repositories are host paths translated through them, and nothing
@@ -94,6 +99,13 @@ type Client struct {
 	buildCommand imagebuild.Command
 	// osCommand starts package managers; tests replace it.
 	osCommand func(ctx context.Context, name string, args ...string) *exec.Cmd
+	// sysCommand runs disk and system commands for machine images and
+	// bare-metal restores; tests replace it. goos is the platform tests
+	// pretend to be.
+	sysCommand func(ctx context.Context, stdin io.Reader, name string, args ...string) ([]byte, error)
+	goos       string
+	// recoveryDir replaces /mnt/wmi-target in tests.
+	recoveryDir string
 }
 
 func New(config Config) (*Client, error) {

@@ -177,7 +177,7 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 		hostCovers := []covering{}
 		for _, p := range mine {
 			for _, src := range p.Sources {
-				if src.Kind == "path" || src.Kind == "command" {
+				if src.Kind == "path" || src.Kind == "command" || src.Kind == "machine" {
 					hostCovers = append(hostCovers, covering{p, coverageKey{p.ID, src.Name, ""}})
 				}
 			}
@@ -209,7 +209,8 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 					case src.Kind == "volume" && src.Volume == name,
 						src.Kind == "volumes" && !slices.Contains(src.Skip, name):
 						volumeCovers[name] = append(volumeCovers[name], covering{p, coverageKey{p.ID, src.Name, name}})
-					case src.Kind == "path" && mountpoint != "" && slices.ContainsFunc(src.Paths, func(sp string) bool { return pathCovers(sp, mountpoint) }):
+					case src.Kind == "machine" && src.Mode != "block",
+						src.Kind == "path" && mountpoint != "" && slices.ContainsFunc(src.Paths, func(sp string) bool { return pathCovers(sp, mountpoint) }):
 						volumeCovers[name] = append(volumeCovers[name], covering{p, coverageKey{p.ID, src.Name, ""}})
 					}
 				}
@@ -253,13 +254,21 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 				data++
 				var these []covering
 				if kind == "volume" {
-					these = volumeCovers[volume]
+					these = slices.Clone(volumeCovers[volume])
 				} else {
 					for _, p := range mine {
 						for _, src := range p.Sources {
-							if src.Kind == "path" && slices.ContainsFunc(src.Paths, func(sp string) bool { return pathCovers(sp, source) }) {
+							if (src.Kind == "path" && slices.ContainsFunc(src.Paths, func(sp string) bool { return pathCovers(sp, source) })) || (src.Kind == "machine" && src.Mode != "block") {
 								these = append(these, covering{p, coverageKey{p.ID, src.Name, ""}})
 							}
+						}
+					}
+				}
+				// A container source copies all of its container's data.
+				for _, p := range mine {
+					for _, src := range p.Sources {
+						if src.Kind == "container" && src.Container == res.Name {
+							these = append(these, covering{p, coverageKey{p.ID, src.Name, ""}})
 						}
 					}
 				}

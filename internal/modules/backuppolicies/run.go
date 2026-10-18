@@ -23,7 +23,8 @@ import (
 func toAgent(sources []Source) []agentprotocol.BackupSource {
 	out := []agentprotocol.BackupSource{}
 	for _, s := range sources {
-		out = append(out, agentprotocol.BackupSource{Name: s.Name, Kind: s.Kind, Paths: s.Paths, Volume: s.Volume, Skip: s.Skip, Command: s.Command, Args: s.Args, Filename: s.Filename, Timeout: s.Timeout})
+		out = append(out, agentprotocol.BackupSource{Name: s.Name, Kind: s.Kind, Paths: s.Paths, Volume: s.Volume, Skip: s.Skip, Command: s.Command, Args: s.Args, Filename: s.Filename, Timeout: s.Timeout,
+			Container: s.Container, Consistency: s.Consistency, PreExec: s.PreExec, PostExec: s.PostExec, IncludeImage: s.IncludeImage, Mode: s.Mode, Devices: s.Devices, Snapshot: s.Snapshot})
 	}
 	return out
 }

@@ -57,6 +57,10 @@ type Backup struct {
 	Download     *BackupDownload  `json:",omitempty"`
 	Keys         *BackupKeys      `json:",omitempty"`
 	Copy         *BackupCopy      `json:",omitempty"`
+	// ContainerRestore and MachineRestore are the container-restore and
+	// machine-restore (and machine-test) actions' input.
+	ContainerRestore *BackupContainerRestore `json:",omitempty"`
+	MachineRestore   *BackupMachineRestore   `json:",omitempty"`
 }
 
 // BackupCopy copies snapshots from another repository into the first
@@ -311,7 +315,12 @@ type BackupRestoreSource struct {
 //   - volume: the Docker volume named Volume;
 //   - volumes: every Docker volume on the server when the backup runs,
 //     except those in Skip, each as its own snapshot;
-//   - command: the standard output of Command with Args, saved as Filename.
+//   - command: the standard output of Command with Args, saved as Filename;
+//   - container: the container named Container, its volumes, bind mounts,
+//     configuration and Compose files (and, with IncludeImage, its image),
+//     made consistent as Consistency says;
+//   - machine: the whole server, in Mode filesystem (every local file
+//     system and the disk layout) or block (each of Devices as an image).
 type BackupSource struct {
 	Name, Kind string
 	Paths      []string `json:",omitempty"`
@@ -323,6 +332,18 @@ type BackupSource struct {
 	// Timeout bounds a command source, in seconds; 0 leaves it to the
 	// execution timeout.
 	Timeout int `json:",omitempty"`
+	// Container sources: Consistency is none, exec (PreExec before and
+	// PostExec after the copy, run inside the container), pause or stop.
+	Container    string   `json:",omitempty"`
+	Consistency  string   `json:",omitempty"`
+	PreExec      []string `json:",omitempty"`
+	PostExec     []string `json:",omitempty"`
+	IncludeImage bool     `json:",omitempty"`
+	// Machine sources: Mode filesystem or block; block reads Devices,
+	// through an LVM snapshot when Snapshot is lvm.
+	Mode     string   `json:",omitempty"`
+	Devices  []string `json:",omitempty"`
+	Snapshot string   `json:",omitempty"`
 }
 
 // BackupHook runs Command with Args before (Phase pre) or after (post) the

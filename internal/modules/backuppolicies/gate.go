@@ -216,7 +216,7 @@ func (m *Module) Gate(ctx context.Context, environmentID, kind, target string) (
 		keys := []coverageKey{}
 		for _, pol := range policies {
 			for _, src := range pol.Sources {
-				if src.Kind == "path" && slices.ContainsFunc(src.Paths, func(sp string) bool { return pathCovers(sp, p) }) {
+				if (src.Kind == "path" && slices.ContainsFunc(src.Paths, func(sp string) bool { return pathCovers(sp, p) })) || (src.Kind == "machine" && src.Mode != "block") {
 					keys = append(keys, coverageKey{pol.ID, src.Name, ""})
 				}
 			}
@@ -230,7 +230,20 @@ func (m *Module) Gate(ctx context.Context, environmentID, kind, target string) (
 				switch {
 				case src.Kind == "volume" && src.Volume == name, src.Kind == "volumes" && !slices.Contains(src.Skip, name):
 					keys = append(keys, coverageKey{pol.ID, src.Name, name})
-				case src.Kind == "path" && mountpoint != "" && slices.ContainsFunc(src.Paths, func(sp string) bool { return pathCovers(sp, mountpoint) }):
+				case src.Kind == "machine" && src.Mode != "block",
+					src.Kind == "path" && mountpoint != "" && slices.ContainsFunc(src.Paths, func(sp string) bool { return pathCovers(sp, mountpoint) }):
+					keys = append(keys, coverageKey{pol.ID, src.Name, ""})
+				}
+			}
+		}
+		return keys
+	}
+	// A container source copies all of its container's data.
+	containerKeys := func(name string) []coverageKey {
+		keys := []coverageKey{}
+		for _, pol := range policies {
+			for _, src := range pol.Sources {
+				if src.Kind == "container" && src.Container == name {
 					keys = append(keys, coverageKey{pol.ID, src.Name, ""})
 				}
 			}
@@ -243,7 +256,7 @@ func (m *Module) Gate(ctx context.Context, environmentID, kind, target string) (
 		keys := []coverageKey{}
 		for _, pol := range policies {
 			for _, src := range pol.Sources {
-				if src.Kind == "path" || src.Kind == "command" {
+				if src.Kind == "path" || src.Kind == "command" || src.Kind == "machine" {
 					keys = append(keys, coverageKey{pol.ID, src.Name, ""})
 				}
 			}
@@ -292,10 +305,10 @@ func (m *Module) Gate(ctx context.Context, environmentID, kind, target string) (
 				c := GateCheck{Kind: "container", Name: name, Data: destination}
 				if mk == "volume" {
 					c.Data += " (volume " + volume + ")"
-					judge(&c, volumeKeys(volume, mountpoints[volume]))
+					judge(&c, append(volumeKeys(volume, mountpoints[volume]), containerKeys(name)...))
 				} else {
 					c.Data += " (" + source + ")"
-					judge(&c, pathKeys(source))
+					judge(&c, append(pathKeys(source), containerKeys(name)...))
 				}
 				res.Resources = append(res.Resources, c)
 			}

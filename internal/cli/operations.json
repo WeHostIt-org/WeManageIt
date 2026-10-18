@@ -4553,7 +4553,7 @@
     "Method": "POST",
     "Path": "/api/agents/install",
     "Title": "Create an agent install command",
-    "Note": "Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core) or docker; terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once.",
+    "Note": "Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once.",
     "Access": "admin",
     "Input": "AgentInstallInput",
     "Output": "AgentInstall",
@@ -9866,6 +9866,136 @@
       "id"
     ],
     "Status": 200
+  },
+  {
+    "Name": "listProtectedContainersAndMachines",
+    "Method": "GET",
+    "Path": "/api/backup-recovery/items",
+    "Title": "List protected containers and machines",
+    "Note": "Every container and machine with recovery points in the catalog (container and machine sources), with its server, policies, number of points, newest point (latestId) and last restore test.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BackupRecoveryItems",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listContainerSOrMachineSRecoveryPoints",
+    "Method": "GET",
+    "Path": "/api/backup-recovery/timeline",
+    "Title": "List a container's or machine's recovery points",
+    "Note": "kind container with name and host, or kind machine with name (its host). Newest first, with repository, policy, size, whether the capture saved the image, holds and the last restore test. With at (RFC 3339), selected is the point to restore for that time: the newest at or before it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BackupRecoveryPointList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listServerSDisksForBareMetalRestore",
+    "Method": "GET",
+    "Path": "/api/backup-recovery/disks",
+    "Title": "List a server's disks for a bare-metal restore",
+    "Note": "The disks environmentId's agent sees, with size, model, serial, partitions and what is mounted from them. The agent must run in a recovery environment (-recovery) or with -machine-backups.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryDisk[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "planContainerRestore",
+    "Method": "POST",
+    "Path": "/api/backup-recovery/container/plan",
+    "Title": "Plan a container restore",
+    "Note": "Plans restoring a container capture (snapshotId of its data snapshot) with a dry run on environmentId (default: the server that made it). mode alongside creates it as name (default the original) with new volumes \u003cvolume\u003e-restored-\u003cid\u003e and bind mounts' data under bindRoot (empty or new directories; original bind paths are never written); replace (its own server only) stops the original, renames it \u003cname\u003e-replaced-\u003cid\u003e and keeps it. The plan says how the image arrives (present, load from the capture, pull by digest), each volume, bind mount, network and published port, and the conflicts that stop it (name or port in use, existing volumes, missing host paths). dropPorts leaves published ports out; start starts it. Expires after an hour.",
+    "Access": "admin",
+    "Input": "BackupContainerPlanInput",
+    "Output": "BackupRecoveryPlan",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "planBareMetalRestore",
+    "Method": "POST",
+    "Path": "/api/backup-recovery/machine/plan",
+    "Title": "Plan a bare-metal restore",
+    "Note": "Plans rebuilding a machine from its image (snapshotId of its files or layout snapshot) on environmentId, a server booted into a recovery environment, with disks mapping each of the machine's disks to a disk there (at least as large, nothing mounted from it). The plan lists the disks it erases, every step (partition tables, LVM, file systems with their UUIDs, the restore, the bootloader and initramfs) and why it cannot run (unsupported layouts such as RAID, ZFS, Btrfs or LUKS). newIdentity removes the restored agent identity. Expires after an hour.",
+    "Access": "admin",
+    "Input": "BackupMachinePlanInput",
+    "Output": "BackupRecoveryPlan",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readContainerOrMachineRestorePlan",
+    "Method": "GET",
+    "Path": "/api/backup-recovery/plans/{id}",
+    "Title": "Read a container or machine restore plan",
+    "Note": "status is planned, queued, restored, failed or changed (the server or snapshot changed after review; nothing was written). result is the agent's result once it ran: its steps and what it created.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BackupRecoveryPlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runReviewedContainerOrMachineRestore",
+    "Method": "POST",
+    "Path": "/api/backup-recovery/plans/{id}/run",
+    "Title": "Run a reviewed container or machine restore",
+    "Note": "Queues backup.recovery for the reviewed plan, once: digest must match and the plan must have no conflicts; replacing a container needs confirm, its name, and a bare-metal restore the machine's host name, since its disks are erased. The execution plans again and restores only if nothing changed since the review. Audited.",
+    "Access": "admin",
+    "Input": "BackupRunPlan",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readCaptureSManifest",
+    "Method": "GET",
+    "Path": "/api/backup-snapshots/{id}/manifest",
+    "Title": "Read a capture's manifest",
+    "Note": "The manifest a container or machine capture saved with its data: for a container its image, mounts, networks and Compose project (the inspect document is left out), for a machine its disks, partition tables, LVM groups, mounts, boot mode, loader and anything a bare-metal restore cannot rebuild. Read through environmentId's agent or as browsing chooses.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "BackupCaptureManifest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testRestoringContainer",
+    "Method": "POST",
+    "Path": "/api/backup-snapshots/{id}/container-test",
+    "Title": "Test restoring a container",
+    "Note": "Queues backup.recoverytest: restores the container capture into temporary volumes on environmentId (default its own server), runs it without a network or published ports for window seconds (5–600, default 30), passes when it stays running and, with a health check, is healthy, then removes the container and its data. Recorded with the restore tests.",
+    "Access": "admin",
+    "Input": "BackupContainerTestInput",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "testMachineImage",
+    "Method": "POST",
+    "Path": "/api/backup-snapshots/{id}/machine-test",
+    "Title": "Test a machine image",
+    "Note": "Queues backup.recoverytest: restores /boot and /etc of a filesystem machine image into a temporary directory on environmentId (default the server that made it) and checks it could boot: a kernel and initramfs, the bootloader's configuration, fstab's file systems among those recorded, and a layout a bare-metal restore can rebuild. Recorded with the restore tests.",
+    "Access": "admin",
+    "Input": "BackupMachineTestInput",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
   },
   {
     "Name": "planBackupRestore",

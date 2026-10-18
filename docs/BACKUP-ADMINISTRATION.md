@@ -64,6 +64,9 @@ Each node's agent enrols as a server named after the node, with its identity kep
 | List a repository's snapshots | Snapshots | `wmi repositories snapshots <repository>` | `GET /api/backup-snapshots?repository=<id>` |
 | Check integrity | 🛡 on a repository | `wmi repositories verify <repository> --server <s> [--mode full]` | `POST /api/backup-repositories/{id}/verify` |
 | Restore a directory | Restore from… | `wmi repositories restore <repository> --server <s> --target /restore [--snapshot ID] [--path /srv/app]` | `POST /api/backup-repositories/{id}/restore` |
+| Restore a container or a whole machine | Recovery → Restore… | `wmi call` with the recovery operations | `POST /api/backup-recovery/container/plan`, `/machine/plan`, then `/api/backup-recovery/plans/{id}/run` |
+| Test restoring a container or machine | Recovery → flask | `wmi call` | `POST /api/backup-snapshots/{id}/container-test`, `/machine-test` |
+| Recovery media for bare metal | Recovery → Recovery media | — | `POST /api/agents/install` with method `recovery` |
 | Repository keys | 🔑 on a repository | `wmi repositories keys <repository> --server <s>` | `GET /api/backup-repositories/{id}/keys` |
 | Back up Core's database | Backups → Core database | `wmi backups create`, `wmi backups download latest` | `POST /api/backups` |
 | Anything else | | `wmi call <operation>` (`wmi ops` lists them) | the [contract](openapi.json) |
@@ -73,7 +76,8 @@ The CLI signs in with an API key (`wmi login`, or `WMI_URL` and `WMI_API_KEY`; `
 ## Recovery
 
 - A file or directory: restore it from a snapshot into an empty directory, then move it into place ([Restoring](BACKUP-POLICIES.md#restoring)); review in-place restores first ([Reviewed restores](BACKUP-POLICIES.md#reviewed-restores)).
-- A server: enrol a replacement and restore onto it ([Disaster recovery](DISASTER-RECOVERY.md#a-managed-server-is-lost)).
+- A server: enrol a replacement and restore onto it ([Disaster recovery](DISASTER-RECOVERY.md#a-managed-server-is-lost)), or rebuild it from its machine image ([bare metal](DISASTER-RECOVERY.md#a-machine-must-be-rebuilt-from-bare-metal)).
+- A container: restore it whole, on its own server or another ([Recovery](BACKUP-POLICIES.md#recovery)).
 - Core: restore its database snapshot with `master.key` ([Disaster recovery](DISASTER-RECOVERY.md#core-and-its-database-are-lost)).
 - Without WeManageIt: restic opens every repository with its password ([Restoring with restic](BACKUP-POLICIES.md#restoring-with-restic)).
 
