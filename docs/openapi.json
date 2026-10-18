@@ -8913,6 +8913,32 @@
                         }
                       ]
                     },
+                    "runs": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "bytesAdded": {
+                                "type": "integer"
+                              },
+                              "startedAt": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "schedule": {
                       "type": "string"
                     },
