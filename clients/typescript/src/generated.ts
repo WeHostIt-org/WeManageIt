@@ -195,6 +195,7 @@ export type EmailInput = { current?: string; email?: string; };
 export type EmailRoute = { email: string; };
 export type EmergencyInput = { emergency: boolean; };
 export type EmergencyResult = { emergency: boolean; };
+export type EncryptionReport = { checks: ({ area: string; detail: string; fix: string; id: string; items: string[] | null; name: string; page: string; state: string; })[] | null; counts: Record<string, number> | null; generatedAt: string; };
 export type Environment = { connection: { asleep: boolean; checkinSeconds: number; lastSeen: string; mode: string; snapshotAt: string | null; } | null; endpoint: string; hasTLS: boolean; id: string; kind: string; name: string; security: { denyBindMounts: boolean; denyCapabilities: boolean; denyDevices: boolean; denyHostNamespaces: boolean; denyPrivileged: boolean; denyTerminals: boolean; }; tags: string[] | null; };
 export type EnvironmentInput = { endpoint?: string; kind?: string; name?: string; tags?: string[] | null; tls?: { ca?: string; certificate?: string; cloud?: { accessKeyId?: string; clientId?: string; clientSecret?: string; cluster?: string; location?: string; project?: string; provider?: string; region?: string; resourceGroup?: string; secretAccessKey?: string; serviceAccountJson?: string; subscriptionId?: string; tenantId?: string; } | null; key?: string; token?: string; } | null; };
 export type EnvironmentSecurity = { denyBindMounts?: boolean; denyCapabilities?: boolean; denyDevices?: boolean; denyHostNamespaces?: boolean; denyPrivileged?: boolean; denyTerminals?: boolean; };
@@ -4754,6 +4755,12 @@ export interface Operations {
    */
   setAutomaticCertificates(body: TLSACME): Promise<TLSACMEStatus>;
   /**
+   * Read the encryption status.
+   * How each network path of this installation is protected: browsers and clients to Core (HTTPS, certificate trust, HSTS, plain HTTP redirected or forwarded by a proxy), agents and workers (mutual TLS, TLS, through a proxy or plain), Core to PostgreSQL (socket, TLS verified or not, plain), callbacks and the public URL, and outbound destinations (audit forwarding, alert destinations, plugin connections). Each check has a state (encrypted, local, warning or plain), what protects it and, when it is not encrypted, the fix; counts per state. The overview's attention queue lists plain paths.
+   * `GET /api/security/encryption` · requires administrator.
+   */
+  readEncryptionStatus(query?: Query): Promise<EncryptionReport>;
+  /**
    * Save workspace settings.
    * refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values.
    * `PUT /api/settings` · requires administrator.
@@ -6092,6 +6099,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readEachPolicySRecoveryPoints: ["GET","/api/backup-recovery-points",[],false],
   readEditableContainerDefinition: ["GET","/api/environments/{id}/containers/{container}/definition",["id","container"],false],
   readEmbedPolicy: ["GET","/api/web-views/settings",[],false],
+  readEncryptionStatus: ["GET","/api/security/encryption",[],false],
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
   readEventTrigger: ["GET","/api/triggers/{id}",["id"],false],
   readExecutionAndOutput: ["GET","/api/jobs/{id}",["id"],false],
