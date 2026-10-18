@@ -107,6 +107,9 @@ type Module struct {
 	Forget    func(ctx context.Context, id string) error
 	// PublicURL is Core's public address from Settings.
 	PublicURL func(ctx context.Context) string
+	// CoreCA is the authority of Core's HTTPS certificate when public roots
+	// do not trust it (see agents.Module.CoreCA).
+	CoreCA func(ctx context.Context) string
 	// EC2Endpoint and Poll are replaced in tests.
 	EC2Endpoint func(region string) string
 	Poll        time.Duration

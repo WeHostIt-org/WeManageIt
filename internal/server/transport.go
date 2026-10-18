@@ -64,9 +64,9 @@ func PlainHTTP(next http.Handler, challenge func(http.Handler) http.Handler, obs
 		}
 		kind := PlainRedirected
 		switch {
-		case Loopback(r):
+		case platform.Loopback(r):
 			kind = PlainLoopback
-		case ForwardedHTTPS(r):
+		case platform.ForwardedHTTPS(r):
 			kind = PlainProxy
 		}
 		if observe != nil {
@@ -80,32 +80,11 @@ func PlainHTTP(next http.Handler, challenge func(http.Handler) http.Handler, obs
 	})
 }
 
-// Loopback reports whether a request came from this machine.
-func Loopback(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	ip := net.ParseIP(host)
-	return err == nil && ip != nil && ip.IsLoopback()
-}
-
-// ForwardedHTTPS reports whether a reverse proxy says the client used HTTPS.
-func ForwardedHTTPS(r *http.Request) bool {
-	if strings.EqualFold(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]), "https") {
-		return true
-	}
-	for _, part := range strings.Split(strings.Split(r.Header.Get("Forwarded"), ",")[0], ";") {
-		k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
-		if ok && strings.EqualFold(k, "proto") && strings.EqualFold(strings.Trim(v, `"`), "https") {
-			return true
-		}
-	}
-	return false
-}
-
 // LoopbackOnly serves only connections from this machine: the plain HTTP
 // listener beside HTTPS, used by health checks and Actions.
 func LoopbackOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !Loopback(r) {
+		if !platform.Loopback(r) {
 			platform.Error(w, 403, "This listener only accepts connections from this machine")
 			return
 		}

@@ -32,6 +32,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
 )
 
@@ -198,7 +199,7 @@ type Module struct {
 // AgentALPN is the protocol name agents add to their TLS handshake to ask
 // Core for mutual TLS. Core still negotiates HTTP: the name only selects a
 // configuration that requests the agent's certificate.
-const AgentALPN = "wmi-agent/1"
+const AgentALPN = agentprotocol.ALPN
 
 // publiclyTrusted reports whether a certificate chains to this machine's
 // public roots, as browsers would check it.
@@ -946,4 +947,45 @@ func (m *Module) Renew(ctx context.Context) {
 		return
 	}
 	_, _ = m.generate(ctx, Generate{Hostnames: names, Days: 365}, "system")
+}
+
+// AgentTrust is the authority (PEM) agents should trust for Core, or ""
+// when Core does not serve HTTPS itself or public roots already trust its
+// certificate. With the local authority it is that authority (also when
+// Let's Encrypt covers some names, since agents may use another); with an
+// uploaded or file certificate from a private authority, the chain's
+// self-signed top.
+func (m *Module) AgentTrust(ctx context.Context) string {
+	if !m.Options.Enabled {
+		return ""
+	}
+	m.mu.RLock()
+	source, trusted, current := m.source, m.trusted, m.current
+	m.mu.RUnlock()
+	if m.Options.CertFile == "" && source == "generated" {
+		ca, err := m.Authority(ctx)
+		if err != nil {
+			return ""
+		}
+		return ca
+	}
+	if trusted || current == nil || len(current.Certificate) < 2 {
+		return ""
+	}
+	top, err := x509.ParseCertificate(current.Certificate[len(current.Certificate)-1])
+	if err != nil || !top.IsCA || top.CheckSignatureFrom(top) != nil {
+		return ""
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: top.Raw}))
+}
+
+// AuthorityFingerprint is the SHA-256 fingerprint (lower-case hex, as
+// agents take it with -ca-fingerprint) of AgentTrust's authority, or "".
+func (m *Module) AuthorityFingerprint(ctx context.Context) string {
+	b, _ := pem.Decode([]byte(m.AgentTrust(ctx)))
+	if b == nil {
+		return ""
+	}
+	sum := sha256.Sum256(b.Bytes)
+	return hex.EncodeToString(sum[:])
 }

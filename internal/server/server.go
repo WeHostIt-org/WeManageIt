@@ -1055,6 +1055,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	certificateModule.Register(private)
 	certificateModule.PublicURL = actionModule.PublicURL
+	// Agents trust Core's authority from enrolment, and connect with mutual
+	// TLS when they reach Core directly.
+	certificateModule.ClientCAs = agentModule.ClientCAs
+	agentModule.CoreCA = certificateModule.AgentTrust
+	builderModule.CoreCA = certificateModule.AgentTrust
 	// Azure Container Instances, reached as a service principal.
 	aciModule, err := aci.New(migrationCtx, db, vault)
 	if err != nil {

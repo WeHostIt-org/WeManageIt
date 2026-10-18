@@ -6,10 +6,13 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -34,6 +37,10 @@ import (
 
 type Config struct {
 	Core, Name, KeyFile, StateFile, Socket, CAFile, HostRoot string
+	// CAFingerprint pins Core's certificate authority by its SHA-256
+	// fingerprint: the agent downloads it from Core once and trusts it, so
+	// a Core with its own authority needs no CA file.
+	CAFingerprint string
 	// Terminal allows host shells; container exec needs only the Docker socket.
 	Terminal bool
 	// Async checks in every CheckinInterval with a snapshot instead of holding a
@@ -106,6 +113,9 @@ type Client struct {
 	goos       string
 	// recoveryDir replaces /mnt/wmi-target in tests.
 	recoveryDir string
+	// caFile is -ca's PEM; pinnedCA the authority -ca-fingerprint fetched.
+	caFile   []byte
+	pinnedCA string
 }
 
 func New(config Config) (*Client, error) {
@@ -118,22 +128,16 @@ func New(config Config) (*Client, error) {
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
 	useBundled(&config)
-	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+	var caFile []byte
 	if config.CAFile != "" {
-		pem, err := os.ReadFile(config.CAFile)
-		if err != nil {
+		if caFile, err = os.ReadFile(config.CAFile); err != nil {
 			return nil, err
 		}
-		pool, err := x509.SystemCertPool()
-		if err != nil {
-			pool = x509.NewCertPool()
-		}
-		if !pool.AppendCertsFromPEM(pem) {
+		if !x509.NewCertPool().AppendCertsFromPEM(caFile) {
 			return nil, errors.New("Invalid Core CA file")
 		}
-		tlsConfig.RootCAs = pool
 	}
-	c := &Client{config: config, procRoot: "/", osCommand: config.OSCommand, http: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConfig}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+	c := &Client{config: config, procRoot: "/", osCommand: config.OSCommand, caFile: caFile, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
@@ -156,7 +160,120 @@ func New(config Config) (*Client, error) {
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
+	// Core's HTTPS is verified against the system roots, -ca and the CA
+	// Core sent at enrolment, rebuilt for each connection (see dialCore).
+	c.http = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DialTLSContext: c.dialCore, ForceAttemptHTTP2: false},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if config.CAFingerprint != "" && c.identity.CoreCA == "" {
+		if c.pinnedCA, err = fetchPinnedCA(config.Core, config.CAFingerprint); err != nil {
+			return nil, err
+		}
+	}
 	return c, nil
+}
+
+// roots are the authorities trusted for Core: the system's, -ca, the CA
+// fetched with -ca-fingerprint and the one stored with the identity.
+func (c *Client) roots() *x509.CertPool {
+	pool, err := x509.SystemCertPool()
+	if err != nil {
+		pool = x509.NewCertPool()
+	}
+	c.mu.RLock()
+	extra := [][]byte{c.caFile, []byte(c.pinnedCA), []byte(c.identity.CoreCA)}
+	c.mu.RUnlock()
+	for _, pem := range extra {
+		if len(pem) > 0 {
+			pool.AppendCertsFromPEM(pem)
+		}
+	}
+	return pool
+}
+
+// dialCore opens a verified TLS connection to Core. It offers the agent
+// protocol name, so a Core that terminates TLS itself asks for the
+// agent's certificate and the connection is mutually authenticated; behind
+// a TLS-terminating proxy, the signed requests alone authenticate it.
+func (c *Client) dialCore(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext(ctx, network, addr)
+	if err != nil {
+		return nil, err
+	}
+	conn := tls.Client(raw, &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host, RootCAs: c.roots(),
+		NextProtos: []string{"http/1.1", agentprotocol.ALPN}, GetClientCertificate: c.clientCertificate})
+	hctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err = conn.HandshakeContext(hctx); err != nil {
+		raw.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+// clientCertificate presents the agent's identity, or nothing before it has
+// one (enrolment).
+func (c *Client) clientCertificate(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+	c.mu.RLock()
+	identity := c.identity
+	c.mu.RUnlock()
+	if identity.ID == "" {
+		return &tls.Certificate{}, nil
+	}
+	key, err := privateKey(identity)
+	if err != nil {
+		return &tls.Certificate{}, nil
+	}
+	der, _ := base64.StdEncoding.DecodeString(identity.Certificate)
+	return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
+}
+
+// fetchPinnedCA downloads Core's certificate authority from
+// /agent/v1/ca.pem and accepts it only when its SHA-256 fingerprint (of
+// the DER certificate, as Settings shows it) is the one given. The download
+// itself cannot be verified yet; the fingerprint, copied from Core's
+// signed-in UI, is what authenticates it, and nothing else is sent or
+// trusted on that connection.
+func fetchPinnedCA(core, fingerprint string) (string, error) {
+	want := strings.ToLower(strings.NewReplacer(":", "", " ", "").Replace(fingerprint))
+	if len(want) != 64 {
+		return "", errors.New("-ca-fingerprint must be a SHA-256 fingerprint (64 hex digits, colons allowed)")
+	}
+	// The fingerprint below authenticates what this connection returns.
+	insecure := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} // #nosec G402 -- checked against the pinned fingerprint
+	client := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: insecure},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Get(core + "/agent/v1/ca.pem")
+	if err != nil {
+		return "", fmt.Errorf("download Core's certificate authority: %w", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return "", fmt.Errorf("download Core's certificate authority: HTTP %d", res.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	if err != nil {
+		return "", err
+	}
+	for rest := body; ; {
+		var block *pem.Block
+		if block, rest = pem.Decode(rest); block == nil {
+			break
+		}
+		sum := sha256.Sum256(block.Bytes)
+		if hex.EncodeToString(sum[:]) != want {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil || !cert.IsCA {
+			return "", errors.New("the certificate matching -ca-fingerprint is not a certificate authority")
+		}
+		return string(pem.EncodeToMemory(block)), nil
+	}
+	return "", errors.New("Core's certificate authority does not match -ca-fingerprint; check the fingerprint in Settings → HTTPS")
 }
 func privateKey(identity agentprotocol.Identity) (ed25519.PrivateKey, error) {
 	raw, err := base64.StdEncoding.DecodeString(identity.PrivateKey)
@@ -190,6 +307,16 @@ func (c *Client) save(identity agentprotocol.Identity) error {
 	if _, err := privateKey(identity); err != nil {
 		return err
 	}
+	// Keep trusting Core's authority when a response leaves it out (older
+	// Core, or a publicly trusted certificate since).
+	c.mu.RLock()
+	if identity.CoreCA == "" {
+		identity.CoreCA = c.identity.CoreCA
+	}
+	if identity.CoreCA == "" {
+		identity.CoreCA = c.pinnedCA
+	}
+	c.mu.RUnlock()
 	dir := filepath.Dir(c.config.StateFile)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -223,6 +350,12 @@ func (c *Client) save(identity agentprotocol.Identity) error {
 	c.mu.Lock()
 	c.identity = identity
 	c.mu.Unlock()
+	// New connections present the new certificate (mutual TLS).
+	if c.http != nil {
+		if t, ok := c.http.Transport.(*http.Transport); ok {
+			t.CloseIdleConnections()
+		}
+	}
 	return nil
 }
 func (c *Client) post(ctx context.Context, path string, in, out any, signed bool) (int, error) {

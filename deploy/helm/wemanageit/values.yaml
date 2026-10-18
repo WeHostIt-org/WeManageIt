@@ -44,6 +44,10 @@ backupAgent:
   enabled: false
   # Core's HTTPS address the agents connect to.
   core: https://manage.example.org
+  # When Core serves its own certificate (not a public one): the SHA-256
+  # fingerprint of its authority from Settings → HTTPS. Agents fetch the
+  # authority and pin it.
+  caFingerprint: ""
   # An existing Secret with the onboarding key under the key enrollment.key.
   enrollmentSecret: wemanageit-enrollment
   # Host directories policies may back up, mounted read-only at /host<path>

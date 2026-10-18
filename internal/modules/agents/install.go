@@ -2,8 +2,10 @@ package agents
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
+	"encoding/hex"
 	"net/http"
 	"net/url"
 	"os"
@@ -204,7 +206,19 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	command := "curl -fsSL " + quote(core+"/agent/v1/install.sh") + " | sudo sh -s -- " + strings.Join(args, " ")
-	answer := map[string]any{"keyId": id, "command": command, "expiresAt": expires, "core": core, "name": in.Name}
+	pinned := false
+	if ca := m.coreCA(r.Context()); ca != "" {
+		// Core's certificate is not publicly trusted: the command fetches
+		// Core's authority, accepts it only with this exact digest, and
+		// verifies everything after that (the script, the agent download and
+		// the agent's connection) against it. Nothing is skipped silently.
+		sum := sha256.Sum256([]byte(ca))
+		hash := hex.EncodeToString(sum[:])
+		command = `ca=$(mktemp) && curl -fsSLk -o "$ca" ` + quote(core+"/agent/v1/ca.pem") + ` && echo "` + hash + `  $ca" | sha256sum -c --quiet && ` +
+			`curl -fsSL --cacert "$ca" ` + quote(core+"/agent/v1/install.sh") + ` | sudo sh -s -- --ca-file "$ca" --ca-sha256 ` + hash + " " + strings.Join(args, " ")
+		pinned = true
+	}
+	answer := map[string]any{"keyId": id, "command": command, "expiresAt": expires, "core": core, "name": in.Name, "pinnedAuthority": pinned}
 	if in.Method == "recovery" {
 		kernel, initrd := in.Kernel, in.Initrd
 		if kernel == "" {

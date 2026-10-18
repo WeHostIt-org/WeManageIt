@@ -123,6 +123,9 @@ spec:
             - "-kubernetes"
             - "-key-file=/etc/wemanageit/enrollment.key"
             - "-identity=/var/lib/wemanageit-agent/identity.json"
+            # When Core serves its own certificate (not a public one), add the
+            # fingerprint of its authority from Settings → HTTPS:
+            # - "-ca-fingerprint=AB:CD:..."
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

@@ -181,6 +181,11 @@ func (m *Module) launch(ctx context.Context, b Builder, out io.Writer) (*Lease, 
 	if !strings.HasPrefix(core, "https://") {
 		return nil, errors.New("Set Core's HTTPS address on the Builder, or the public URL in Settings, so instances can reach Core")
 	}
+	// Instances trust Core's own authority when it is not publicly trusted
+	// and the Builder names no CA.
+	if a.CoreCA == "" && m.CoreCA != nil {
+		a.CoreCA = m.CoreCA(ctx)
+	}
 	c, err := m.ec2(ctx, b)
 	if err != nil {
 		return nil, err

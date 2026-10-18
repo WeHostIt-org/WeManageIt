@@ -37,6 +37,11 @@ type Module struct {
 	AwakeGrace, IdleSleep time.Duration
 	// OnCheckin receives each asynchronous check-in's snapshot.
 	OnCheckin func(ctx context.Context, id string, at time.Time, snapshot map[string]json.RawMessage)
+	// CoreCA returns the authority (PEM) of Core's HTTPS certificate when
+	// public roots do not trust it, or "". Enrolment and renewal send it to
+	// agents, which then trust it, and /agent/v1/ca.pem serves it for
+	// install commands and -ca-fingerprint.
+	CoreCA func(context.Context) string
 	// AgentDir holds the agent binaries the install script downloads;
 	// AGENT_DIR when empty.
 	AgentDir string
@@ -60,6 +65,8 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS platform text NOT NULL DEFAULT '';
 -- For in-app upgrades: the container the agent runs in ('none' outside one) and its image.
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS container text NOT NULL DEFAULT '';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS image text NOT NULL DEFAULT '';
+-- How its last request reached Core: mtls, tls, proxy (HTTPS ended at a reverse proxy), local or plain.
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS transport text NOT NULL DEFAULT '';
 `
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -139,9 +146,10 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	public.HandleFunc("POST /agent/v1/enroll", m.enroll)
 	public.HandleFunc("POST /agent/v1/{action}", m.authenticated)
 	public.HandleFunc("GET /agent/v1/terminal/{task}", m.terminalSocket)
+	public.HandleFunc("GET /agent/v1/ca.pem", m.serveCoreCA)
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), `SELECT a.id,e.name,e.tags,a.last_seen,a.revoked,COALESCE((SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id),now()),e.kind,a.mode,a.checkin_seconds,a.snapshot_at FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
+	rows, err := m.DB.Query(r.Context(), `SELECT a.id,e.name,e.tags,a.last_seen,a.revoked,COALESCE((SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id),now()),e.kind,a.mode,a.checkin_seconds,a.snapshot_at,a.transport FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load servers")
 		return
@@ -153,10 +161,10 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		var tags []string
 		var seen, expiry time.Time
 		var revoked bool
-		var kind, mode string
+		var kind, mode, transport string
 		var seconds int
 		var snapshotAt *time.Time
-		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt) != nil {
+		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt, &transport) != nil {
 			platform.Error(w, 500, "Could not read servers")
 			return
 		}
@@ -166,7 +174,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			window = time.Duration(seconds*2+60) * time.Second
 		}
 		c := connection{name: name, mode: mode}
-		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "lastSeen": seen, "revoked": revoked, "online": !revoked && time.Since(seen) < window, "certificateExpires": expiry, "kind": kind, "mode": mode, "checkinSeconds": seconds, "snapshotAt": snapshotAt, "asleep": m.asleep(c, id)})
+		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "lastSeen": seen, "revoked": revoked, "online": !revoked && time.Since(seen) < window, "certificateExpires": expiry, "kind": kind, "mode": mode, "checkinSeconds": seconds, "snapshotAt": snapshotAt, "asleep": m.asleep(c, id), "transport": transport})
 	}
 	if rows.Err() != nil {
 		platform.Error(w, 500, "Could not load servers")
@@ -396,5 +404,36 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Enrollment unavailable")
 		return
 	}
-	platform.JSON(w, 201, agentprotocol.Identity{ID: id, Certificate: cert})
+	platform.JSON(w, 201, agentprotocol.Identity{ID: id, Certificate: cert, CoreCA: m.coreCA(r.Context())})
+}
+
+// coreCA is the authority agents should trust for Core, or "".
+func (m *Module) coreCA(ctx context.Context) string {
+	if m.CoreCA == nil {
+		return ""
+	}
+	return m.CoreCA(ctx)
+}
+
+// serveCoreCA serves Core's certificate authority to install commands and
+// agents started with -ca-fingerprint, which check its fingerprint before
+// trusting it. It is public data. 404 when Core's certificate is publicly
+// trusted, so there is nothing to pin.
+func (m *Module) serveCoreCA(w http.ResponseWriter, r *http.Request) {
+	ca := m.coreCA(r.Context())
+	if ca == "" {
+		platform.Error(w, 404, "Core's certificate is trusted by public authorities; no authority to pin")
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-pem-file")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(ca))
+}
+
+// ClientCAs is the authority that signs agent certificates, for verifying
+// them in TLS handshakes.
+func (m *Module) ClientCAs() *x509.CertPool {
+	p := x509.NewCertPool()
+	p.AddCert(m.ca)
+	return p
 }

@@ -23,6 +23,15 @@ type Host = {
   checkinSeconds: number;
   snapshotAt: string | null;
   asleep: boolean;
+  transport: "" | "mtls" | "tls" | "proxy" | "local" | "plain";
+};
+// transports describes how a server's last request reached Core.
+const transports = {
+  mtls: "Mutual TLS",
+  tls: "TLS (update the agent for mutual TLS)",
+  proxy: "HTTPS to a reverse proxy",
+  local: "This machine",
+  plain: "Plain HTTP (not encrypted)",
 };
 type Key = {
   id: string;
@@ -278,6 +287,12 @@ export default function Servers({
                 <dd>{new Date(h.lastSeen).toLocaleString()}</dd>
                 <dt>Certificate expires</dt>
                 <dd>{new Date(h.certificateExpires).toLocaleDateString()}</dd>
+                {h.transport && (
+                  <>
+                    <dt>Connection</dt>
+                    <dd>{transports[h.transport]}</dd>
+                  </>
+                )}
               </dl>
               <div className="card-bottom">
                 <button

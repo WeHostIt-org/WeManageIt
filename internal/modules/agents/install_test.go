@@ -2,6 +2,9 @@ package agents
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -91,5 +94,38 @@ func TestInstallCommandEnrollsOnce(t *testing.T) {
 	}
 	if !strings.Contains(out.Command, "--method docker --image 'registry.wehostit.org/wehostit_staff/wemanageit/agent:latest'") {
 		t.Fatalf("docker command %q", out.Command)
+	}
+}
+
+// TestInstallCommandPinsCoreAuthority: with a Core certificate public roots
+// do not trust, the command fetches Core's authority, accepts it only with
+// its digest, and verifies the script, the download and the agent with it.
+func TestInstallCommandPinsCoreAuthority(t *testing.T) {
+	m, mux := fixture(t)
+	request(t, mux, "GET", "/agent/v1/ca.pem", nil, "", 404)
+	ca := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+	m.CoreCA = func(context.Context) string { return ca }
+	if got := request(t, mux, "GET", "/agent/v1/ca.pem", nil, "", 200); string(got) != ca {
+		t.Fatalf("ca.pem %q", got)
+	}
+	var out struct {
+		Command         string
+		PinnedAuthority bool
+	}
+	if err := json.Unmarshal(request(t, mux, "POST", "/api/agents/install", map[string]any{"core": "https://manage.example.org", "method": "systemd"}, "admin", 201), &out); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(ca))
+	hash := hex.EncodeToString(sum[:])
+	want := `ca=$(mktemp) && curl -fsSLk -o "$ca" 'https://manage.example.org/agent/v1/ca.pem' && echo "` + hash + `  $ca" | sha256sum -c --quiet && ` +
+		`curl -fsSL --cacert "$ca" 'https://manage.example.org/agent/v1/install.sh' | sudo sh -s -- --ca-file "$ca" --ca-sha256 ` + hash + ` --core 'https://manage.example.org' --key '`
+	if !out.PinnedAuthority || !strings.HasPrefix(out.Command, want) {
+		t.Fatalf("command %q", out.Command)
+	}
+	// The script verifies the digest itself, and passes the authority on.
+	for _, s := range []string{`--ca-sha256) ca_sha256=`, `[ "$got" = "$ca_sha256" ] || fail`, `--cacert "$ca_file"`, `-ca /etc/wemanageit/core-ca.pem`, `-ca=/etc/wemanageit/core-ca.pem`} {
+		if !bytes.Contains(installScript, []byte(s)) {
+			t.Errorf("install.sh lacks %s", s)
+		}
 	}
 }
