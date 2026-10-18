@@ -27,6 +27,8 @@ type KindField struct {
 	Placeholder string `json:"placeholder,omitempty"`
 	// Default fills an empty value.
 	Default string `json:"default,omitempty"`
+	// Multiline lets a secret span lines (headers).
+	Multiline bool `json:"multiline,omitempty"`
 }
 
 // Kind describes a destination: its settings and how it sends.
@@ -115,7 +117,7 @@ func validateFields(k *Kind, f map[string]string) error {
 			}
 			continue
 		}
-		if x.Type != "textarea" && strings.ContainsAny(v, "\r\n") {
+		if x.Type != "textarea" && !x.Multiline && strings.ContainsAny(v, "\r\n") {
 			return fmt.Errorf("%s must be one line", x.Label)
 		}
 		switch x.Type {

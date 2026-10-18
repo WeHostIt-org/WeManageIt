@@ -16,6 +16,14 @@ import {
   type Tagged,
 } from "./model";
 
+type AlerterRow = {
+  id: string;
+  name: string;
+  kind: string;
+  enabled: boolean;
+  uptimeDefault: boolean;
+};
+
 const resourceTypes = ["docker", "stack", "server", "kubernetes", "swarm"];
 
 // MonitorEditor creates or changes a monitor. Secret settings already
@@ -57,14 +65,31 @@ export default function MonitorEditor({
   );
   const [proxyId, setProxyId] = useState(monitor?.proxyId ?? "");
   const [certExpiry, setCertExpiry] = useState(monitor?.certExpiry ?? true);
+  const [domainExpiry, setDomainExpiry] = useState(
+    monitor?.domainExpiry ?? false,
+  );
   const [clear, setClear] = useState<string[]>([]);
   const [proxies, setProxies] = useState<Proxy[]>([]);
+  const [alerterList, setAlerterList] = useState<AlerterRow[] | null>(null);
+  const [alerters, setAlerters] = useState<string[] | null>(
+    monitor?.alerters ?? null,
+  );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const stored = new Set(monitor?.secrets ?? []);
   const web = webTypes.includes(type);
 
   useEffect(() => {
+    api<AlerterRow[]>("/alerters")
+      .then((list) => {
+        setAlerterList(list);
+        // New monitors start with the Alerters ticked by default.
+        if (!monitor)
+          setAlerters(
+            list.filter((a) => a.uptimeDefault && a.enabled).map((a) => a.id),
+          );
+      })
+      .catch(() => setAlerterList([]));
     api<Proxy[]>("/uptime/proxies")
       .then((p) => {
         setProxies(p);
@@ -87,6 +112,7 @@ export default function MonitorEditor({
       : []),
     ["mon-timing", "Timing"],
     ...(web ? ([["mon-http", "Request"]] as [string, string][]) : []),
+    ["mon-notify", "Notifications"],
     ["mon-organize", "Organize"],
   ];
 
@@ -109,8 +135,9 @@ export default function MonitorEditor({
         description,
         tags: picked,
         proxyId: web && proxyId ? proxyId : null,
-        alerters: monitor?.alerters ?? [],
+        alerters: alerters ?? monitor?.alerters ?? [],
         certExpiry,
+        domainExpiry,
         active: monitor?.active ?? true,
         clearSecrets: clear,
         version: monitor?.version ?? 0,
@@ -469,6 +496,59 @@ export default function MonitorEditor({
               </div>
             </Section>
           )}
+          <Section id="mon-notify" title="Notifications">
+            <p className="st-quiet">
+              Tick the Alerters this monitor tells when it goes down, comes back
+              up and, if set under Timing, while it stays down; and when its
+              certificate or domain is about to expire. With none ticked,
+              Alerters whose rules select uptime alerts still receive them.
+            </p>
+            {alerterList === null ? (
+              <p className="st-quiet">Loading Alerters…</p>
+            ) : alerterList.length === 0 ? (
+              <p className="st-quiet">
+                No Alerters yet. Add them under Overview → Alerts → Add Alerter.
+              </p>
+            ) : (
+              <fieldset className="st-tag-pick">
+                <legend className="sr-only">Alerters</legend>
+                {alerterList.map((a) => (
+                  <label key={a.id} className="check st-alerter">
+                    <input
+                      type="checkbox"
+                      checked={(alerters ?? []).includes(a.id)}
+                      onChange={(e) =>
+                        setAlerters(
+                          e.target.checked
+                            ? [...(alerters ?? []), a.id]
+                            : (alerters ?? []).filter((x) => x !== a.id),
+                        )
+                      }
+                    />
+                    <span>
+                      {a.name}
+                      <small>
+                        {a.kind}
+                        {a.enabled ? "" : " · paused"}
+                        {a.uptimeDefault ? " · ticked on new monitors" : ""}
+                      </small>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <div className="form-grid">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={domainExpiry}
+                  onChange={(e) => setDomainExpiry(e.target.checked)}
+                />
+                Warn before the domain registration expires (checked daily
+                through RDAP)
+              </label>
+            </div>
+          </Section>
           <Section id="mon-organize" title="Organize">
             <div className="form-grid">
               <Field label="Group">

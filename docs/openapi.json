@@ -3659,6 +3659,9 @@
                     "label": {
                       "type": "string"
                     },
+                    "multiline": {
+                      "type": "boolean"
+                    },
                     "options": {
                       "anyOf": [
                         {

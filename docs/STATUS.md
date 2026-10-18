@@ -4,7 +4,7 @@ The **Status** workspace checks whether your services answer. It covers websites
 
 Status is separate from [Monitoring](MONITORING.md), which measures the CPU, memory and disk of agent servers. Status asks whether a service answers, from the outside.
 
-> **What is built.** This page describes the engine and the workspace (phase a). Notifications for monitors, public status pages, custom domains, the page editor, the Docker socket proxy, checks run by agents and the Uptime Kuma import are later phases. [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status) lists each one as remaining.
+> **What is built.** This page describes the engine, the workspace and notifications (phases a and b). Public status pages, custom domains, the page editor, the Docker socket proxy, checks run by agents and the Uptime Kuma import are later phases. [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status) lists each one as remaining.
 
 ## Pages
 
@@ -46,10 +46,10 @@ Status follows Uptime Kuma's rules, so imported monitors behave the same:
 - A failed check is **pending** while retries remain (checked again at the retry interval), then **down**. A successful check is **up** and resets the retries.
 - **Upside down** turns success into failure and the other way round.
 - A monitor in a maintenance window records **maintenance** and is not checked. A **paused** monitor records nothing.
-- A change of state is an **event**: the first check, up to down, pending to down, down to up, and anything to or from maintenance. Events are listed on the monitor's page; notifications for them come with the notifications phase.
+- A change of state is an **event**: the first check, up to down, pending to down, down to up, and anything to or from maintenance. Events are listed on the monitor's page, and down and up are notified (see [Notifications](#notifications)).
 - A **group** is down when any monitor in it is down, and reports which. A pending member leaves the group up.
 - **Push** monitors are down when no push arrived within the interval. A new push monitor waits one interval for its first push.
-- **Remind while down** (resend) counts down checks between reminders. Reminders are sent once notifications arrive.
+- **Remind while down** (resend) sends a reminder every that many down checks.
 
 Uptime counts pending as up and leaves maintenance out.
 
@@ -62,6 +62,21 @@ curl -fsS "https://manage.example.org/api/push/<token>?status=up&msg=OK&ping="
 ```
 
 The path and parameters are Uptime Kuma's: `status` is `up` (the default) or `down`, `msg` is the message, and `ping` is a response time in milliseconds. `GET` and `POST` both work, and no sign-in is needed. Tokens are 32 random characters and are stored only as a digest. **Replace push token** in the monitor's menu issues a new one, and the old one stops working at once. An unknown token or a paused monitor answers 404 with `{"ok":false}`, and each token accepts at most 10 pushes a second.
+
+## Notifications
+
+Monitors notify through [Alerters](ALERTS.md), the same destinations every other WeManageIt alert uses, with the same retries, delivery list and inbox.
+
+- **Per monitor:** the editor's **Notifications** section ticks the Alerters a monitor tells, as in Uptime Kuma. Alerters marked **Tick on new uptime monitors** start ticked on new monitors, and **Add to every monitor** (Status settings → Notifications) ticks one on every existing monitor. A ticked Alerter receives the monitor's alerts whatever its own rules select, but still applies its minimum level and its send-resolved setting.
+- **By rules:** a monitor with no Alerters ticked goes by Alerters' rules. Choose the alert type **Uptime monitor** (or certificate) on an Alerter to receive every such monitor's alerts. Allow and block lists can name uptime monitors and monitor tags.
+- **What is sent:**
+  - **Down:** a critical alert, "Shop is down", with the result, response time and what was checked. It is resolved when the monitor is up again, and a resolution is sent to Alerters that send resolutions.
+  - **Reminders while down:** one-time events, when **Remind while down** is set.
+  - **Pending, maintenance and pause:** not notified, as in Kuma.
+- **Expiry warnings:** for monitors that make TLS connections, the certificate's earliest expiry in the chain is compared with the warning days (Status settings, default 7, 14 and 21). Crossing the first warning day opens an **Uptime certificate** alert, critical at the shortest day or once expired. Each later day sends a reminder, and a renewed certificate resolves it. **Warn before the domain registration expires** does the same for the domain's registration, read once a day through [RDAP](https://about.rdap.org) from the registry IANA lists for its top-level domain. Domains whose registry publishes no RDAP service say so on the monitor.
+- **Destinations:** besides Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise, email and webhooks, Alerters reach the services Uptime Kuma supports: native kinds for chat, incident-response, push, SMS and email services, and template webhooks with presets for the others. [ALERTS.md](ALERTS.md#destinations) lists them.
+- **Prometheus:** `GET /api/uptime/metrics` answers with Uptime Kuma's metric names (`monitor_status`, `monitor_response_time`, `monitor_cert_days_remaining`, `monitor_cert_is_valid`) for scraping with an API key.
+- **Dead-man's switch:** Status settings take a heartbeat URL, such as healthchecks.io, Cronitor, Better Stack or an Uptime Kuma push monitor. WeManageIt requests it every 30–3600 seconds while it checks monitors, so an outside service tells you when WeManageIt itself stops. The address is stored encrypted, and the last result is shown.
 
 ## Checking at scale
 

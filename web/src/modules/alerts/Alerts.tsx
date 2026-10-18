@@ -17,6 +17,7 @@ import {
 } from "../../components/ui";
 import { Deliveries } from "./Deliveries";
 import { useContributions } from "../marketplace/Contributions";
+import { KindFields, KindSelect, type Kind } from "./KindFields";
 
 type Delivery = {
   alerter: string;
@@ -42,7 +43,7 @@ type Alert = {
   deliveries: Delivery[];
 };
 type Ref = {
-  kind: "environment" | "stack" | "container";
+  kind: "environment" | "stack" | "container" | "monitor" | "monitor-tag";
   id: string;
   name: string;
 };
@@ -60,7 +61,9 @@ type Destination = {
   password: string;
   from: string;
   to: string[] | null;
+  fields?: Record<string, string> | null;
 };
+type Named = { id: string; name: string };
 type Alerter = {
   id: string;
   name: string;
@@ -73,6 +76,7 @@ type Alerter = {
   allow: Ref[];
   block: Ref[];
   sendResolved: boolean;
+  uptimeDefault: boolean;
   version: number;
   lastSent: string | null;
   lastError: string;
@@ -89,6 +93,8 @@ export const alertTypes: [string, string][] = [
   ["backup_maintenance", "Repository maintenance"],
   ["identity", "Account security"],
   ["swarm_health", "Swarm degraded or down"],
+  ["uptime_monitor", "Uptime monitor down"],
+  ["uptime_certificate", "Certificate or domain expiring"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as
@@ -157,6 +163,7 @@ export default function Alerts({
     [alerts, setAlerts] = useState<Alert[]>([]),
     [alerters, setAlerters] = useState<Alerter[]>([]),
     [stacks, setStacks] = useState<Stack[]>([]),
+    [kindList, setKindList] = useState<Kind[]>([]),
     [editing, setEditing] = useState<Alerter | null>(null),
     [remove, setRemove] = useState<Alerter | null>(null),
     [error, setError] = useState(""),
@@ -177,10 +184,14 @@ export default function Alerts({
     return () => clearInterval(timer);
   }, [state]);
   useEffect(() => {
-    if (admin)
+    if (admin) {
       api<Stack[]>("/stacks")
         .then(setStacks)
         .catch(() => setStacks([]));
+      api<Kind[]>("/alerters/kinds")
+        .then(setKindList)
+        .catch(() => setKindList([]));
+    }
   }, [admin]);
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -221,6 +232,7 @@ export default function Alerts({
                   allow: [],
                   block: [],
                   sendResolved: true,
+                  uptimeDefault: false,
                   version: 0,
                   lastSent: null,
                   lastError: "",
@@ -408,7 +420,9 @@ export default function Alerts({
                   <td>
                     <strong>{a.name}</strong>
                     <small>
-                      {kinds.find(([k]) => k === a.kind)?.[1]}
+                      {kindList.find((k) => k.name === a.kind)?.label ??
+                        kinds.find(([k]) => k === a.kind)?.[1] ??
+                        a.kind}
                       {!a.enabled && " · paused"}
                     </small>
                   </td>
@@ -482,6 +496,7 @@ export default function Alerts({
           alerter={editing}
           environments={environments}
           stacks={stacks}
+          kinds={kindList}
           onClose={() => setEditing(null)}
           onSaved={(name) => {
             setEditing(null);
@@ -517,18 +532,30 @@ export default function Alerts({
   );
 }
 
+const refKinds: Record<Ref["kind"], string> = {
+  environment: "Environment",
+  stack: "Stack",
+  container: "Container",
+  monitor: "Uptime monitor",
+  "monitor-tag": "Monitor tag",
+};
+
 function RefPicker({
   label,
   refs,
   onChange,
   environments,
   stacks,
+  monitors,
+  tags,
 }: {
   label: string;
   refs: Ref[];
   onChange: (refs: Ref[]) => void;
   environments: Environment[];
   stacks: Stack[];
+  monitors: Named[];
+  tags: Named[];
 }) {
   const [kind, setKind] = useState<Ref["kind"]>("environment"),
     [choice, setChoice] = useState(""),
@@ -543,6 +570,11 @@ function RefPicker({
       const s = stacks.find((x) => x.id === choice);
       const env = environments.find((e) => e.id === s?.environmentId);
       if (s) ref = { kind, id: s.id, name: `${s.name} (${env?.name ?? "?"})` };
+    } else if (kind === "monitor" || kind === "monitor-tag") {
+      const x = (kind === "monitor" ? monitors : tags).find(
+        (x) => x.id === choice,
+      );
+      if (x) ref = { kind, id: x.id, name: x.name };
     } else {
       const e = docker.find((x) => x.id === choice);
       if (e && container.trim())
@@ -564,7 +596,7 @@ function RefPicker({
         {refs.length === 0 && <span className="muted">None</span>}
         {refs.map((r) => (
           <span className="update-chip" key={r.kind + r.id}>
-            {r.kind}: {r.name}
+            {refKinds[r.kind] ?? r.kind}: {r.name}
             <button
               type="button"
               className="icon-button"
@@ -585,9 +617,11 @@ function RefPicker({
             setChoice("");
           }}
         >
-          <option value="environment">Environment</option>
-          <option value="stack">Stack</option>
-          <option value="container">Container</option>
+          {Object.entries(refKinds).map(([k, l]) => (
+            <option key={k} value={k}>
+              {l}
+            </option>
+          ))}
         </select>
         <select
           aria-label={label + " resource"}
@@ -597,7 +631,11 @@ function RefPicker({
           <option value="">Choose…</option>
           {(kind === "stack"
             ? stacks.map((s) => [s.id, s.name] as const)
-            : docker.map((e) => [e.id, e.name] as const)
+            : kind === "monitor"
+              ? monitors.map((x) => [x.id, x.name] as const)
+              : kind === "monitor-tag"
+                ? tags.map((x) => [x.id, x.name] as const)
+                : docker.map((e) => [e.id, e.name] as const)
           ).map(([id, name]) => (
             <option key={id} value={id}>
               {name}
@@ -624,12 +662,14 @@ function AlerterEditor({
   alerter,
   environments,
   stacks,
+  kinds: kindList,
   onClose,
   onSaved,
 }: {
   alerter: Alerter;
   environments: Environment[];
   stacks: Stack[];
+  kinds: Kind[];
   onClose: () => void;
   onSaved: (name: string) => void;
 }) {
@@ -641,8 +681,30 @@ function AlerterEditor({
   const [headers, setHeaders] = useState(""),
     [to, setTo] = useState((alerter.destination.to ?? []).join(", ")),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [monitors, setMonitors] = useState<Named[]>([]),
+    [tags, setTags] = useState<Named[]>([]);
+  useEffect(() => {
+    api<Named[]>("/uptime/monitors")
+      .then((l) => setMonitors(l.map((x) => ({ id: x.id, name: x.name }))))
+      .catch(() => setMonitors([]));
+    api<Named[]>("/uptime/tags")
+      .then((l) => setTags(l.map((x) => ({ id: x.id, name: x.name }))))
+      .catch(() => setTags([]));
+  }, []);
   const d = a.destination;
+  // Registered kinds come from the server; the eight built-in ones keep
+  // their own forms below.
+  const registered = kindList.find((k) => k.name === a.kind && !k.builtin);
+  const selectable: Kind[] = kindList.length
+    ? kindList
+    : kinds.map(([name, label]) => ({
+        name,
+        label,
+        group: "other",
+        fields: [],
+        builtin: true,
+      }));
   const set = (patch: Partial<Destination>) =>
     setA({ ...a, destination: { ...d, ...patch } });
   // Saved secrets are not sent back; leaving the field empty keeps them.
@@ -669,6 +731,11 @@ function AlerterEditor({
       destination: {
         ...d,
         headers: Object.keys(parsed).length ? parsed : null,
+        fields: registered
+          ? Object.fromEntries(
+              Object.entries(d.fields ?? {}).filter(([, v]) => v !== ""),
+            )
+          : null,
         to: to
           .split(/[,\n]/)
           .map((s) => s.trim())
@@ -715,18 +782,35 @@ function AlerterEditor({
             />
           </Field>
           <Field label="Destination">
-            <select
-              value={a.kind}
-              onChange={(e) => setA({ ...a, kind: e.target.value })}
-            >
-              {kinds.map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <div>
+              <KindSelect
+                kinds={selectable}
+                value={a.kind}
+                onChange={(kind) =>
+                  setA({
+                    ...a,
+                    kind,
+                    destination: {
+                      ...d,
+                      fields:
+                        kind === alerter.kind ? alerter.destination.fields : {},
+                    },
+                  })
+                }
+              />
+            </div>
           </Field>
         </div>
+        {registered && (
+          <KindFields
+            kind={registered}
+            values={d.fields ?? {}}
+            configured={
+              alerter.id && alerter.kind === a.kind ? alerter.configured : []
+            }
+            onChange={(fields) => set({ fields })}
+          />
+        )}
         {urlLabel[a.kind] && (
           <Field
             label={urlLabel[a.kind][0]}
@@ -943,6 +1027,16 @@ function AlerterEditor({
               <label className="check">
                 <input
                   type="checkbox"
+                  checked={a.uptimeDefault}
+                  onChange={(e) =>
+                    setA({ ...a, uptimeDefault: e.target.checked })
+                  }
+                />
+                Tick on new uptime monitors
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
                   checked={a.enabled}
                   onChange={(e) => setA({ ...a, enabled: e.target.checked })}
                 />
@@ -956,6 +1050,8 @@ function AlerterEditor({
             onChange={(allow) => setA({ ...a, allow })}
             environments={environments}
             stacks={stacks}
+            monitors={monitors}
+            tags={tags}
           />
           <RefPicker
             label="Never for these resources (blocklist)"
@@ -963,6 +1059,8 @@ function AlerterEditor({
             onChange={(block) => setA({ ...a, block })}
             environments={environments}
             stacks={stacks}
+            monitors={monitors}
+            tags={tags}
           />
         </fieldset>
         <div className="form-actions">

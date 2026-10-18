@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import RowMenu from "../../components/RowMenu";
 import { ErrorBox, Field, Modal } from "../../components/ui";
-import { Ago, Panel, ResourceHeader } from "../../components/workspace";
+import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
 import type { Proxy, Settings, Tag } from "./model";
 
@@ -14,6 +14,10 @@ export default function StatusSettings({ role }: { role: Role }) {
   const [tag, setTag] = useState<Partial<Tag> | null>(null);
   const [proxy, setProxy] = useState<Partial<Proxy> | null>(null);
   const [error, setError] = useState("");
+  const [alerterList, setAlerterList] = useState<
+    { id: string; name: string; kind: string; uptimeDefault: boolean }[]
+  >([]);
+  const [applied, setApplied] = useState<Record<string, number>>({});
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const load = () => {
@@ -29,6 +33,12 @@ export default function StatusSettings({ role }: { role: Role }) {
     api<Proxy[]>("/uptime/proxies")
       .then(setProxies)
       .catch(() => {});
+    if (admin)
+      api<{ id: string; name: string; kind: string; uptimeDefault: boolean }[]>(
+        "/alerters",
+      )
+        .then(setAlerterList)
+        .catch(() => {});
   };
   useEffect(load, []);
   if (!s)
@@ -61,6 +71,18 @@ export default function StatusSettings({ role }: { role: Role }) {
       setError(message(err));
     } finally {
       setBusy(false);
+    }
+  }
+  async function applyAll(id: string, name: string) {
+    if (!confirm(`Tick ${name} on every monitor?`)) return;
+    try {
+      const out = await api<{ monitors: number }>(
+        `/uptime/alerters/${id}/apply`,
+        "POST",
+      );
+      setApplied((a) => ({ ...a, [id]: out.monitors }));
+    } catch (e) {
+      setError(message(e));
     }
   }
   async function removeTag(t: Tag) {
@@ -147,6 +169,64 @@ export default function StatusSettings({ role }: { role: Role }) {
                 />
               </Field>
             </div>
+            <h3 className="st-subhead">Dead-man's switch</h3>
+            <p className="st-quiet">
+              WeManageIt requests this address while it checks monitors, so an
+              outside service (healthchecks.io, Cronitor, Better Stack, an
+              Uptime Kuma push monitor…) can tell you when WeManageIt itself
+              stops. The address is stored encrypted.
+            </p>
+            <div className="form-grid">
+              <Field label="Heartbeat URL">
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={s.deadmanUrl ?? ""}
+                  placeholder={
+                    s.hasDeadman
+                      ? "Stored; leave empty to keep it"
+                      : "https://hc-ping.com/…"
+                  }
+                  onChange={(e) => set({ deadmanUrl: e.target.value })}
+                />
+              </Field>
+              <Field label="Every (seconds)" hint="30–3600.">
+                <input
+                  type="number"
+                  min={30}
+                  max={3600}
+                  value={s.deadmanSeconds}
+                  onChange={(e) =>
+                    set({ deadmanSeconds: Number(e.target.value) })
+                  }
+                />
+              </Field>
+            </div>
+            {s.hasDeadman && (
+              <>
+                <p className="st-quiet" role="status">
+                  {s.deadmanAt ? (
+                    s.deadmanError ? (
+                      <Status tone="bad">{s.deadmanError}</Status>
+                    ) : (
+                      <Status tone="good">
+                        Last request answered <Ago at={s.deadmanAt} />
+                      </Status>
+                    )
+                  ) : (
+                    "Not requested yet"
+                  )}
+                </p>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!s.clearDeadman}
+                    onChange={(e) => set({ clearDeadman: e.target.checked })}
+                  />
+                  Remove the stored heartbeat URL
+                </label>
+              </>
+            )}
           </fieldset>
           {admin && (
             <div className="form-actions">
@@ -159,6 +239,42 @@ export default function StatusSettings({ role }: { role: Role }) {
             </div>
           )}
         </form>
+      </Panel>
+      <Panel
+        title="Notifications"
+        flush
+        meta="Alerters live under Overview → Alerts"
+      >
+        {alerterList.length === 0 ? (
+          <p className="st-quiet st-pad">
+            No Alerters yet. Monitors notify the Alerters ticked on them, or
+            those whose rules select uptime alerts.
+          </p>
+        ) : (
+          <ul className="st-list">
+            {alerterList.map((a) => (
+              <li key={a.id}>
+                <strong>{a.name}</strong>
+                <small>
+                  {a.kind}
+                  {a.uptimeDefault ? " · ticked on new monitors" : ""}
+                  {applied[a.id] !== undefined
+                    ? ` · added to ${applied[a.id]} monitors`
+                    : ""}
+                </small>
+                {admin && (
+                  <button type="button" onClick={() => applyAll(a.id, a.name)}>
+                    Add to every monitor
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="st-quiet st-pad">
+          Prometheus can scrape <code>/api/uptime/metrics</code> with an API
+          key, using Uptime Kuma's metric names.
+        </p>
       </Panel>
       <div className="workspace-columns st-even">
         <Panel
