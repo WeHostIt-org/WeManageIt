@@ -8,6 +8,8 @@ import { AddressForm, pageFor } from "./AddPage";
 import {
   containerState,
   hostOf,
+  loadBoards,
+  loadPolicy,
   sourceLabels,
   useScans,
   type Board,
@@ -42,14 +44,19 @@ export default function WebApps({
   const [notice, setNotice] = useState("");
   const admin = user.role === "admin";
   useEffect(() => {
-    api<Board[]>("/web-views/boards")
+    loadBoards()
       .then(setBoards)
       .catch(() => setBoards([]));
-    api<Policy>("/web-views/settings")
+    loadPolicy()
       .then(setPolicy)
       .catch(() => setPolicy(null));
   }, []);
-  async function addTo(board: Board | null, app: WebApp, scan: ServerScan, l: Link) {
+  async function addTo(
+    board: Board | null,
+    app: WebApp,
+    scan: ServerScan,
+    l: Link,
+  ) {
     setError("");
     setNotice("");
     try {
@@ -66,9 +73,12 @@ export default function WebApps({
           version: board.version,
         });
       } else {
-        await api("/web-views/boards", "POST", { name: "My board", items: [item] });
+        await api("/web-views/boards", "POST", {
+          name: "My board",
+          items: [item],
+        });
       }
-      setBoards(await api<Board[]>("/web-views/boards"));
+      setBoards(await loadBoards());
       setNotice(`${app.name} added to ${board?.name ?? "My board"}`);
     } catch (e) {
       setError(message(e));
@@ -97,8 +107,8 @@ export default function WebApps({
       <p className="wv-lede">
         Found from published ports, Traefik, Caddy and Homepage labels, a{" "}
         <code>wemanageit.web.url</code> label and Pangolin routes. Add a{" "}
-        <code>wemanageit.web.url</code> label to a container to name its
-        address yourself.
+        <code>wemanageit.web.url</code> label to a container to name its address
+        yourself.
       </p>
       <ErrorBox error={error} />
       {notice && (
@@ -129,10 +139,16 @@ export default function WebApps({
                   type="button"
                   className="text-button"
                   onClick={() =>
-                    setEditing(editing === scan.environment.id ? "" : scan.environment.id)
+                    setEditing(
+                      editing === scan.environment.id
+                        ? ""
+                        : scan.environment.id,
+                    )
                   }
                 >
-                  {d.addressSource === "saved" ? "Change address" : "Set address"}
+                  {d.addressSource === "saved"
+                    ? "Change address"
+                    : "Set address"}
                 </button>
               ) : undefined
             }
@@ -168,7 +184,12 @@ export default function WebApps({
               </p>
             )}
             {d && d.apps.length > 0 && (
-              <div className="table-scroll" tabIndex={0} role="region" aria-label={`Web apps on ${scan.environment.name}`}>
+              <div
+                className="table-scroll"
+                tabIndex={0}
+                role="region"
+                aria-label={`Web apps on ${scan.environment.name}`}
+              >
                 <table>
                   <thead>
                     <tr>
@@ -184,8 +205,9 @@ export default function WebApps({
                     {d.apps.map((app) => {
                       const [tone, words] = containerState(app);
                       const best =
-                        app.urls.find((l) => l.allowed && l.source !== "port") ??
-                        app.urls.find((l) => l.allowed);
+                        app.urls.find(
+                          (l) => l.allowed && l.source !== "port",
+                        ) ?? app.urls.find((l) => l.allowed);
                       return (
                         <tr key={app.containerId || app.container}>
                           <th scope="row">
@@ -193,7 +215,10 @@ export default function WebApps({
                               type="button"
                               className="row-link"
                               onClick={() =>
-                                onOpenContainer(scan.environment.id, app.container)
+                                onOpenContainer(
+                                  scan.environment.id,
+                                  app.container,
+                                )
                               }
                             >
                               <span>
@@ -212,14 +237,25 @@ export default function WebApps({
                               {app.urls.map((l) => (
                                 <li key={l.url}>
                                   <span className="kind-tag">
-                                    {l.source === "port" ? l.detail : sourceLabels[l.source]}
+                                    {l.source === "port"
+                                      ? l.detail
+                                      : sourceLabels[l.source]}
                                   </span>
-                                  <a href={l.url} target="_blank" rel="noopener noreferrer">
+                                  <a
+                                    href={l.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
                                     {hostOf(l.url)}
-                                    <ExternalLink size={13} aria-hidden="true" />
+                                    <ExternalLink
+                                      size={13}
+                                      aria-hidden="true"
+                                    />
                                   </a>
                                   {!l.allowed && (
-                                    <small className="wv-blocked">{l.blocked}</small>
+                                    <small className="wv-blocked">
+                                      {l.blocked}
+                                    </small>
                                   )}
                                 </li>
                               ))}
@@ -227,7 +263,8 @@ export default function WebApps({
                                 <li className="wv-quiet">
                                   Port{app.unaddressed.length === 1 ? "" : "s"}{" "}
                                   {app.unaddressed.join(", ")}: set the server's
-                                  address to link {app.unaddressed.length === 1 ? "it" : "them"}
+                                  address to link{" "}
+                                  {app.unaddressed.length === 1 ? "it" : "them"}
                                 </li>
                               )}
                             </ul>
@@ -239,7 +276,8 @@ export default function WebApps({
                                 actions={[
                                   ...boards.map((b) => ({
                                     label: `Add to ${b.name}`,
-                                    onSelect: () => void addTo(b, app, scan, best),
+                                    onSelect: () =>
+                                      void addTo(b, app, scan, best),
                                     disabled: b.items.length >= 48,
                                     reason:
                                       b.items.length >= 48
@@ -250,7 +288,8 @@ export default function WebApps({
                                     ? [
                                         {
                                           label: "Add to a new board",
-                                          onSelect: () => void addTo(null, app, scan, best),
+                                          onSelect: () =>
+                                            void addTo(null, app, scan, best),
                                         },
                                       ]
                                     : []),

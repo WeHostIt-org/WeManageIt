@@ -1,6 +1,7 @@
 package webviews
 
 import (
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/url"
@@ -79,6 +80,15 @@ func TestDiscover(t *testing.T) {
 	none := discover([]map[string]any{row("app", "running", "Up", nil, port("0.0.0.0", 8080, 80))}, "", nil)
 	if len(none) != 1 || len(none[0].URLs) != 0 || len(none[0].Unaddressed) != 1 || none[0].Unaddressed[0] != 8080 {
 		t.Fatalf("unaddressed %+v", none)
+	}
+	// Lists are arrays in JSON, never null: "urls": null blanked the web app.
+	b, _ := json.Marshal(none[0])
+	if !strings.Contains(string(b), `"urls":[]`) || !strings.Contains(string(b), `"unaddressed":[8080]`) {
+		t.Fatalf("JSON %s", b)
+	}
+	b, _ = json.Marshal(discover([]map[string]any{row("web", "running", "Up", map[string]any{"caddy": "web.example.com"})}, "", nil)[0])
+	if !strings.Contains(string(b), `"unaddressed":[]`) {
+		t.Fatalf("JSON %s", b)
 	}
 	v6 := discover([]map[string]any{row("app", "running", "Up", nil, port("0.0.0.0", 80, 80))}, "fd00::5", nil)
 	if v6[0].URLs[0].URL != "http://[fd00::5]/" {

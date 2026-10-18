@@ -20,12 +20,15 @@ import { Ago } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
 import { api, message, type Environment, type User } from "../../lib/api";
 import AddPage, { pageFor } from "./AddPage";
+import Boundary from "./Boundary";
 import EditPage from "./EditPage";
 import Tile, { ContainerStatus, Frame, PageIcon } from "./Tile";
 import {
   findApp,
   hostOf,
   lastBoard,
+  loadBoards,
+  loadPolicy,
   rememberBoard,
   useScans,
   type Board,
@@ -47,7 +50,8 @@ function suggestions(scans: ServerScan[] | null, present: Set<string>) {
       const link =
         app.urls.find((l) => l.allowed && l.source !== "port") ??
         app.urls.find((l) => l.allowed && l.likely);
-      if (link && !present.has(link.url)) out.push({ app, scan, url: link.url });
+      if (link && !present.has(link.url))
+        out.push({ app, scan, url: link.url });
     }
   return out.slice(0, 6);
 }
@@ -191,7 +195,10 @@ function TabsView({
             aria-label={`Reload ${current.title}`}
             title="Reload"
             onClick={() =>
-              setReloads((r) => ({ ...r, [current.id]: (r[current.id] ?? 0) + 1 }))
+              setReloads((r) => ({
+                ...r,
+                [current.id]: (r[current.id] ?? 0) + 1,
+              }))
             }
           >
             <RotateCw size={16} aria-hidden="true" />
@@ -211,7 +218,9 @@ function TabsView({
             className="icon-button"
             aria-label={`Show ${current.title} full screen`}
             title="Full screen"
-            onClick={() => void stage.current?.requestFullscreen().catch(() => {})}
+            onClick={() =>
+              void stage.current?.requestFullscreen().catch(() => {})
+            }
           >
             <Maximize2 size={16} aria-hidden="true" />
           </button>
@@ -243,11 +252,20 @@ function TabsView({
               className="wv-frame"
               hidden={item.id !== current.id}
             >
-              <Frame
-                item={item}
-                checks={checks}
-                reloads={reloads[item.id] ?? 0}
-              />
+              <Boundary
+                label={
+                  typeof item.title === "string" && item.title
+                    ? item.title
+                    : "A page"
+                }
+                compact
+              >
+                <Frame
+                  item={item}
+                  checks={checks}
+                  reloads={reloads[item.id] ?? 0}
+                />
+              </Boundary>
             </div>
           ))}
       </div>
@@ -284,7 +302,7 @@ export default function Boards({
 
   async function load(select?: string) {
     try {
-      const list = await api<Board[]>("/web-views/boards");
+      const list = await loadBoards();
       for (const b of list) versions.current[b.id] = b.version;
       setBoards(list);
       if (select) setBoardId(select);
@@ -295,12 +313,11 @@ export default function Boards({
   }
   useEffect(() => {
     void load();
-    api<Policy>("/web-views/settings")
+    loadPolicy()
       .then(setPolicy)
       .catch(() => setPolicy(null));
   }, []);
-  const board =
-    boards?.find((b) => b.id === boardId) ?? boards?.[0] ?? null;
+  const board = boards?.find((b) => b.id === boardId) ?? boards?.[0] ?? null;
   useEffect(() => {
     if (board) rememberBoard(board.id);
   }, [board?.id]);
@@ -308,7 +325,9 @@ export default function Boards({
   // persist shows a change at once and saves boards one change at a time,
   // each against the version the last save returned.
   function persist(next: Board) {
-    setBoards((list) => list?.map((b) => (b.id === next.id ? next : b)) ?? list);
+    setBoards(
+      (list) => list?.map((b) => (b.id === next.id ? next : b)) ?? list,
+    );
     setSaving("saving");
     const run = queue.current.then(async () => {
       const saved = await api<{ id: string; version: number }>(
@@ -326,7 +345,11 @@ export default function Boards({
         (list) =>
           list?.map((b) =>
             b.id === next.id
-              ? { ...b, version: saved.version, updatedAt: new Date().toISOString() }
+              ? {
+                  ...b,
+                  version: saved.version,
+                  updatedAt: new Date().toISOString(),
+                }
               : b,
           ) ?? list,
       );
@@ -408,7 +431,8 @@ export default function Boards({
   }
   const containerOpener = (item: Item) =>
     item.source
-      ? () => onOpenContainer(item.source!.environmentId, item.source!.container)
+      ? () =>
+          onOpenContainer(item.source!.environmentId, item.source!.container)
       : undefined;
   const present = useMemo(
     () => new Set(board?.items.map((i) => i.url) ?? []),
@@ -495,9 +519,9 @@ export default function Boards({
           <div className="wv-welcome-copy">
             <h1 id="wv-welcome">Your web apps, beside your servers</h1>
             <p>
-              Pin the dashboards and admin pages you check every day, such
-              as Grafana, your router or a container's own interface, to a
-              board. Each board is yours: arrange pages as a grid or as tabs.
+              Pin the dashboards and admin pages you check every day, such as
+              Grafana, your router or a container's own interface, to a board.
+              Each board is yours: arrange pages as a grid or as tabs.
             </p>
             <div className="wv-welcome-actions">
               <button
@@ -536,11 +560,7 @@ export default function Boards({
                 </p>
               </div>
               <div className="resource-actions">
-                <div
-                  className="wv-segmented"
-                  role="group"
-                  aria-label="Layout"
-                >
+                <div className="wv-segmented" role="group" aria-label="Layout">
                   <button
                     type="button"
                     aria-pressed={board.layout === "grid"}
@@ -569,7 +589,10 @@ export default function Boards({
                 <RowMenu
                   label={board.name}
                   actions={[
-                    { label: "Rename board…", onSelect: () => setNaming("rename") },
+                    {
+                      label: "Rename board…",
+                      onSelect: () => setNaming("rename"),
+                    },
                     {
                       label: "Move board earlier",
                       onSelect: () => void moveBoard(-1),
@@ -622,35 +645,49 @@ export default function Boards({
               aria-label={`Pages on ${board.name}`}
             >
               {board.items.map((item, i) => (
-                <div role="listitem" key={item.id} className="wv-cell" style={{ display: "contents" }}>
-                  <Tile
-                    item={item}
-                    index={i}
-                    count={board.items.length}
-                    checks={checks}
-                    app={findApp(scans, item.source)}
-                    dragging={dragging === item.id}
-                    onChange={(next) =>
-                      void change(
-                        board.items.map((x) => (x.id === next.id ? next : x)),
-                      )
+                <div
+                  role="listitem"
+                  key={item.id}
+                  className="wv-cell"
+                  style={{ display: "contents" }}
+                >
+                  <Boundary
+                    label={
+                      typeof item.title === "string" && item.title
+                        ? item.title
+                        : "A page"
                     }
-                    onEdit={() => setEditing(item)}
-                    onRemove={() =>
-                      void change(board.items.filter((x) => x.id !== item.id))
-                    }
-                    onMove={(to) => move(i, to)}
-                    onDragStart={() => setDragging(item.id)}
-                    onDragEnd={() => setDragging("")}
-                    onDrop={() => {
-                      const from = board.items.findIndex(
-                        (x) => x.id === dragging,
-                      );
-                      if (from >= 0) move(from, i);
-                      setDragging("");
-                    }}
-                    onOpenContainer={containerOpener(item)}
-                  />
+                    compact
+                  >
+                    <Tile
+                      item={item}
+                      index={i}
+                      count={board.items.length}
+                      checks={checks}
+                      app={findApp(scans, item.source)}
+                      dragging={dragging === item.id}
+                      onChange={(next) =>
+                        void change(
+                          board.items.map((x) => (x.id === next.id ? next : x)),
+                        )
+                      }
+                      onEdit={() => setEditing(item)}
+                      onRemove={() =>
+                        void change(board.items.filter((x) => x.id !== item.id))
+                      }
+                      onMove={(to) => move(i, to)}
+                      onDragStart={() => setDragging(item.id)}
+                      onDragEnd={() => setDragging("")}
+                      onDrop={() => {
+                        const from = board.items.findIndex(
+                          (x) => x.id === dragging,
+                        );
+                        if (from >= 0) move(from, i);
+                        setDragging("");
+                      }}
+                      onOpenContainer={containerOpener(item)}
+                    />
+                  </Boundary>
                 </div>
               ))}
             </div>
@@ -686,7 +723,9 @@ export default function Boards({
         <NameDialog
           title={naming === "new" ? "New board" : `Rename ${board?.name}`}
           initial={
-            naming === "new" ? `Board ${(boards.length ?? 0) + 1}` : (board?.name ?? "")
+            naming === "new"
+              ? `Board ${(boards.length ?? 0) + 1}`
+              : (board?.name ?? "")
           }
           action={naming === "new" ? "Create board" : "Rename"}
           onSave={async (name) => {
@@ -697,7 +736,10 @@ export default function Boards({
         />
       )}
       {deleting && board && (
-        <Modal title={`Delete ${board.name}?`} onClose={() => setDeleting(false)}>
+        <Modal
+          title={`Delete ${board.name}?`}
+          onClose={() => setDeleting(false)}
+        >
           <p>
             {board.items.length === 0
               ? "The board is empty."

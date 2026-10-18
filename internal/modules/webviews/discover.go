@@ -116,7 +116,10 @@ func discover(rows []map[string]any, address string, ingress map[string]string) 
 			name = id[:min(12, len(id))]
 		}
 		a := App{Container: name, ContainerID: id, Image: str(row["Image"]), State: str(row["State"]), Status: str(row["Status"]),
-			Project: labels["com.docker.compose.project"], Service: labels["com.docker.compose.service"]}
+			Project: labels["com.docker.compose.project"], Service: labels["com.docker.compose.service"],
+			// Lists are never null in JSON: a container whose ports wait for
+			// the server's address has no links yet.
+			URLs: []Link{}, Unaddressed: []int{}}
 		a.Health = health(a.Status)
 		a.Name = firstOf(labels["wemanageit.web.name"], labels["homepage.name"], labels["org.opencontainers.image.title"], a.Service, name)
 		seen := map[string]bool{}

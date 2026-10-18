@@ -76,8 +76,26 @@ const discovery = {
   address: "127.0.0.1",
   addressSource: "saved",
   notes: [],
-  states: { status: { state: "running", health: "healthy" } },
+  states: {
+    status: { state: "running", health: "healthy" },
+    agent: { state: "running", health: "" },
+  },
   apps: [
+    // As released servers sent it: a container whose web port waits for
+    // the server's address had "urls": null, which blanked the app.
+    {
+      container: "agent",
+      containerId: "b".repeat(64),
+      name: "Agent app",
+      image: "nginx:1.29",
+      state: "running",
+      status: "Up 1 hour",
+      health: "",
+      project: "",
+      service: "",
+      urls: null,
+      unaddressed: [8080],
+    },
     {
       container: "status",
       containerId: "a".repeat(64),
@@ -122,7 +140,7 @@ async function shot(name) {
 const tile = (name) => page.locator(".wv-tile", { hasText: name });
 const boardItems = async () => {
   const res = await page.request.get(base + "/api/web-views/boards");
-  assert.ok(res.ok());
+  assert.ok(res.ok(), res.status() + " " + (await res.text()));
   return (await res.json())[0].items;
 };
 try {
@@ -189,8 +207,18 @@ try {
   // framing.
   await page.getByRole("button", { name: "Add page" }).click();
   const picker = page.getByRole("dialog", { name: "Add a page to My board" });
-  await picker.getByLabel("Search containers, or paste an address").fill("kuma");
+  await picker
+    .getByLabel("Search containers, or paste an address")
+    .fill("kuma");
   await expect(picker.getByText("Status page")).toBeVisible();
+  await picker.getByLabel("Search containers, or paste an address").fill("");
+  await expect(picker.getByText("Agent app")).toBeVisible();
+  await expect(
+    picker.getByText("Ports 8080 need the server's address"),
+  ).toBeVisible();
+  await picker
+    .getByLabel("Search containers, or paste an address")
+    .fill("kuma");
   await expect(
     picker.getByRole("button", { name: /already on My board/ }),
   ).toBeVisible();
@@ -203,9 +231,13 @@ try {
   await picker.getByRole("button", { name: "Done" }).click();
   const router = tile("Router");
   await expect(
-    router.getByText(`127.0.0.1:${pages.address().port} does not allow embedding`),
+    router.getByText(
+      `127.0.0.1:${pages.address().port} does not allow embedding`,
+    ),
   ).toBeVisible();
-  await expect(router.getByText("It sends X-Frame-Options: DENY")).toBeVisible();
+  await expect(
+    router.getByText("It sends X-Frame-Options: DENY"),
+  ).toBeVisible();
   const open = router.getByRole("link", { name: "Open in a new tab" });
   await expect(open).toHaveAttribute("target", "_blank");
   await expect(open).toHaveAttribute("rel", "noopener noreferrer");
@@ -241,14 +273,38 @@ try {
   );
   await shot("tabs");
 
+  // A page that cannot be drawn shows an error in its own tile, with
+  // Retry; the board, its other pages and the app stay.
+  await page.route("**/api/web-views/boards", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const res = await route.fetch();
+    const boards = await res.json();
+    boards[0].items[0].blocked = { unexpected: "shape" };
+    return route.fulfill({ response: res, json: boards });
+  });
+  await page.goto(base + "/#Boards");
+  await page.reload();
+  await page.getByRole("button", { name: "Grid" }).click();
+  const broken = page
+    .getByRole("alert")
+    .filter({ hasText: "could not be shown" });
+  await expect(broken).toBeVisible();
+  await expect(broken.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(tile("Status page")).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toBeVisible();
+  await shot("tile-error");
+  await page.unroute("**/api/web-views/boards");
+
   // The embed policy.
   await page.goto(base + "/#Embed%20policy");
-  await page
-    .getByLabel("Who may embed any address")
-    .selectOption("admin");
+  await page.getByLabel("Who may embed any address").selectOption("admin");
   await page.getByLabel("Allowed hosts").fill("*.example.com");
   await page.getByRole("button", { name: "Save policy" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Saved" }),
+  ).toBeVisible();
   const policy = await (
     await page.request.get(base + "/api/web-views/settings")
   ).json();
@@ -282,7 +338,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Web views browser checks passed: first-run board from a discovered app, picker search and pasted address, refused framing with its fallback and override, sandbox attributes, keyboard reorder and resize persisted, tabs layout, embed policy, mobile layout.",
+    "Web views browser checks passed: first-run board from a discovered app beside one whose port waits for an address (urls null), picker search and pasted address, refused framing with its fallback and override, sandbox attributes, keyboard reorder and resize persisted, tabs layout, a broken page contained to its tile with Retry, embed policy, mobile layout.",
   );
 } finally {
   await browser.close();

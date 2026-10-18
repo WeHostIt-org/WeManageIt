@@ -309,7 +309,8 @@ export default function Tile({
       handle.removeEventListener("pointercancel", up);
       document.body.classList.remove("wv-busy");
       setSize(null);
-      if (next.w !== item.w || next.h !== item.h) onChange({ ...item, ...next });
+      if (next.w !== item.w || next.h !== item.h)
+        onChange({ ...item, ...next });
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);

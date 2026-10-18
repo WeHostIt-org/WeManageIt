@@ -32,12 +32,7 @@ export type Board = {
   updatedAt: string;
 };
 export type LinkSource =
-  | "port"
-  | "traefik"
-  | "caddy"
-  | "homepage"
-  | "label"
-  | "pangolin";
+  "port" | "traefik" | "caddy" | "homepage" | "label" | "pangolin";
 export type Link = {
   url: string;
   source: LinkSource;
@@ -132,7 +127,9 @@ export function monogram(title: string) {
     .split(/[\s._:/-]+/)
     .filter(Boolean);
   const letters =
-    words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2);
+    words.length > 1
+      ? words[0][0] + words[1][0]
+      : (words[0] ?? "?").slice(0, 2);
   return letters.toUpperCase();
 }
 
@@ -151,8 +148,7 @@ export function asURL(text: string): string | null {
   if (!looksLikeHost) return null;
   const bare = /^(\d+\.){3}\d+(:\d+)?$/.test(host) || !host.includes(".");
   try {
-    return new URL(withScheme ? t : (bare ? "http://" : "https://") + t)
-      .href;
+    return new URL(withScheme ? t : (bare ? "http://" : "https://") + t).href;
   } catch {
     return null;
   }
@@ -258,10 +254,115 @@ export type ServerScan = {
   error?: string;
 };
 
+const list = <T>(v: unknown): T[] => (Array.isArray(v) ? v : []);
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+const count = (v: unknown, fallback: number) =>
+  typeof v === "number" && Number.isFinite(v) ? v : fallback;
+
+// readDiscovery fills in what a server left out or sent as null: servers
+// before 1.x sent "urls": null for containers whose web ports wait for the
+// server's address, which blanked the whole app.
+export function readDiscovery(raw: unknown): Discovery {
+  const d = (raw ?? {}) as Partial<Discovery>;
+  return {
+    environmentId: text(d.environmentId),
+    environment: text(d.environment),
+    address: text(d.address),
+    addressSource: (d.addressSource ?? "") as Discovery["addressSource"],
+    notes: list<string>(d.notes),
+    states:
+      d.states && typeof d.states === "object"
+        ? d.states
+        : ({} as Discovery["states"]),
+    apps: list<Partial<WebApp>>(d.apps).map((a) => ({
+      container: text(a.container),
+      containerId: text(a.containerId),
+      name: text(a.name) || text(a.container),
+      image: text(a.image),
+      state: text(a.state),
+      status: text(a.status),
+      health: text(a.health),
+      project: text(a.project),
+      service: text(a.service),
+      urls: list<Partial<Link>>(a.urls)
+        .filter((l) => typeof l.url === "string")
+        .map((l) => ({
+          url: l.url!,
+          source: (l.source ?? "label") as LinkSource,
+          detail: text(l.detail),
+          port: l.port,
+          likely: l.likely !== false,
+          allowed: l.allowed !== false,
+          blocked: l.blocked || undefined,
+        })),
+      unaddressed: list<number>(a.unaddressed),
+    })),
+  };
+}
+
+// readBoards fills in what a board or page left out, so a board saved by an
+// older version still shows.
+export function readBoards(raw: unknown): Board[] {
+  return list<Partial<Board>>(raw)
+    .filter((b) => typeof b.id === "string")
+    .map((b) => ({
+      id: b.id!,
+      name: text(b.name) || "Board",
+      layout: b.layout === "tabs" ? "tabs" : "grid",
+      position: count(b.position, 0),
+      version: count(b.version, 1),
+      updatedAt: text(b.updatedAt) || new Date().toISOString(),
+      items: list<Partial<Item>>(b.items)
+        .filter((i) => typeof i.id === "string" && typeof i.url === "string")
+        .map((i) => ({
+          id: i.id!,
+          url: i.url!,
+          title: text(i.title) || hostOf(i.url!),
+          icon: text(i.icon),
+          source:
+            i.source && typeof i.source.environmentId === "string"
+              ? i.source
+              : undefined,
+          w: Math.min(12, Math.max(2, count(i.w, 6))),
+          h: Math.min(20, Math.max(3, count(i.h, 8))),
+          sandbox: i.sandbox === "isolated" ? "isolated" : "standard",
+          zoom: Math.min(100, Math.max(50, count(i.zoom, 100))),
+          refresh: count(i.refresh, 0),
+          blocked: i.blocked || undefined,
+        })),
+    }));
+}
+
+// readPolicy fills in what the embed policy left out.
+export function readPolicy(raw: unknown): Policy {
+  const p = (raw ?? {}) as Partial<Policy>;
+  return {
+    anyUrlRole:
+      p.anyUrlRole === "operator" || p.anyUrlRole === "admin"
+        ? p.anyUrlRole
+        : "viewer",
+    allowedHosts: list<string>(p.allowedHosts),
+    allowHttp: p.allowHttp !== false,
+    probe: p.probe !== false,
+    version: count(p.version, 1),
+    updatedAt: text(p.updatedAt) || new Date().toISOString(),
+  };
+}
+
+export async function loadPolicy() {
+  return readPolicy(await api<unknown>("/web-views/settings"));
+}
+
+export async function loadBoards() {
+  return readBoards(await api<unknown>("/web-views/boards"));
+}
+
 export async function scan(environment: Environment): Promise<ServerScan> {
   try {
-    const discovery = await api<Discovery>(
-      `/environments/${encodeURIComponent(environment.id)}/web-apps`,
+    const discovery = readDiscovery(
+      await api<unknown>(
+        `/environments/${encodeURIComponent(environment.id)}/web-apps`,
+      ),
     );
     return { environment, discovery };
   } catch (e) {
@@ -320,7 +421,11 @@ export function findApp(
   // as an app; its state still is.
   const seen = s.discovery.states[source.container];
   return seen
-    ? ({ ...seen, container: source.container, name: source.container } as WebApp)
+    ? ({
+        ...seen,
+        container: source.container,
+        name: source.container,
+      } as WebApp)
     : "missing";
 }
 

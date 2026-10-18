@@ -204,6 +204,9 @@ func (m *Module) Load(ctx context.Context) (Settings, error) {
 	var s Settings
 	err := m.DB.QueryRow(ctx, `SELECT any_url_role,allowed_hosts,allow_http,probe,version,updated_at FROM webview_settings WHERE id=1`).
 		Scan(&s.AnyURLRole, &s.AllowedHosts, &s.AllowHTTP, &s.Probe, &s.Version, &s.UpdatedAt)
+	if s.AllowedHosts == nil {
+		s.AllowedHosts = []string{}
+	}
 	return s, err
 }
 
@@ -658,9 +661,6 @@ func (m *Module) apps(w http.ResponseWriter, r *http.Request) {
 				l.Blocked = p.allows(u)
 			}
 			l.Allowed = l.Blocked == ""
-		}
-		if out.Apps[i].Unaddressed == nil {
-			out.Apps[i].Unaddressed = []int{}
 		}
 	}
 	platform.JSON(w, 200, out)
