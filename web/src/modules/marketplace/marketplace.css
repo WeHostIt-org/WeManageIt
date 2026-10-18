@@ -289,36 +289,332 @@
   font-size: 1.0625rem;
   font-weight: 650;
 }
+/* The preview can be clicked through: its tabs, the outline of every tab,
+   and a read-only mock of the chosen tab's sections with sample data. */
+.lands-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.lands-sample {
+  flex: none;
+  padding: 0.0625rem 0.5rem;
+  border: 1px dashed var(--control-edge);
+  border-radius: 999px;
+  color: var(--secondary);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
 .lands-tabs {
   display: flex;
-  gap: 1.125rem;
+  gap: 0.25rem 1rem;
   border-bottom: 1px solid var(--divider);
-  color: var(--secondary);
   white-space: nowrap;
   overflow: hidden;
 }
-.lands-tabs > span {
-  padding-bottom: 0.5rem;
+.lands-tabs.all {
+  flex-wrap: wrap;
+}
+.lands-tabs > button {
+  min-height: 2rem;
+  padding: 0 0 0.375rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--secondary);
+  font: inherit;
+}
+.lands-tabs > button:hover:not(:disabled) {
+  background: none;
+  color: var(--foreground);
+}
+.lands-tabs > button:active:not(:disabled) {
+  transform: none;
+}
+.lands-tabs > button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 .lands-tabs .more {
   margin-left: auto;
   flex: none;
+  color: var(--cyan);
 }
 .lands-tabs .on {
   color: var(--cyan);
   box-shadow: inset 0 -2px var(--cyan);
 }
+.lands-panel {
+  display: grid;
+  gap: 0.75rem;
+  max-height: 22rem;
+  padding: 0.75rem 0 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-edge) transparent;
+}
+.lands-panel:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.lands-section {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--panel-raised);
+}
+.lands-section.danger {
+  border-color: color-mix(in srgb, var(--status-bad) 40%, var(--divider));
+}
+.lands-section > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+}
+.lands-section-title {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.lands-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.lands-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.625rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--control-edge);
+  border-radius: 6px;
+  color: var(--secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: default;
+  justify-self: start;
+}
+.lands-button.is-primary {
+  border-color: color-mix(in srgb, var(--cyan) 60%, var(--control-edge));
+  color: var(--cyan);
+}
+.lands-button.is-danger {
+  border-color: color-mix(in srgb, var(--status-bad) 60%, var(--control-edge));
+  color: var(--status-bad);
+}
+.lands-note,
+.lands-drawn {
+  margin: 0;
+  color: var(--secondary);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+.lands-drawn {
+  padding: 0.75rem;
+  border: 1px dashed var(--divider);
+  border-radius: 6px;
+}
+.lands-note code,
+.lands-drawn code {
+  font-size: 0.6875rem;
+}
+.lands-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.lands-input {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--canvas);
+  color: var(--secondary);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.lands-input.tall {
+  min-height: 3rem;
+  align-items: flex-start;
+  padding-top: 0.375rem;
+}
+.lands-table {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.lands-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+.lands-table th,
+.lands-table td {
+  padding: 0.375rem 0.5rem 0.375rem 0;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+  white-space: nowrap;
+}
+.lands-table th {
+  color: var(--secondary);
+  font-weight: 600;
+}
+.lands-table tr:last-child td {
+  border-bottom: 0;
+}
+.lands-table td.link {
+  color: var(--cyan);
+}
+.lands-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.375rem 1rem;
+  margin: 0;
+  font-size: 0.75rem;
+}
+.lands-facts dt {
+  color: var(--secondary);
+}
+.lands-facts dd {
+  margin: 0;
+}
+.lands-form {
+  display: grid;
+  gap: 0.5rem;
+}
+.lands-field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+}
+.lands-label {
+  font-weight: 600;
+}
+.lands-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.lands-box {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1px solid var(--control-edge);
+  border-radius: 3px;
+}
+.lands-chart {
+  display: grid;
+  gap: 0.375rem;
+}
+.lands-chart svg {
+  width: 100%;
+  max-height: 5.5rem;
+}
+.lands-chart .first {
+  fill: var(--cyan);
+  stroke: var(--cyan);
+}
+.lands-chart .second {
+  fill: var(--pink);
+  stroke: var(--pink);
+}
+.lands-chart polyline {
+  fill: none;
+  stroke-width: 1.5;
+}
+.lands-chart polyline.second {
+  stroke-dasharray: 3 2;
+}
+.lands-chart rect.second {
+  opacity: 0.55;
+}
+.lands-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--secondary);
+}
+.lands-legend .first::before,
+.lands-legend .second::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 2px;
+  margin: 0 0.375rem 0.2rem 0;
+  vertical-align: middle;
+  background: var(--cyan);
+}
+.lands-legend .second::before {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--pink) 0 3px,
+    transparent 3px 5px
+  );
+}
+/* The outline of every tab; choosing a row opens that tab above. */
+.lands-outline {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 0.8125rem;
+  overflow: hidden;
+}
+.lands-outline li + li {
+  border-top: 1px solid var(--divider);
+}
 .lands-row {
   display: grid;
   grid-template-columns: minmax(5.5rem, 0.6fr) 1fr;
   gap: 0.75rem;
-  padding: 0.625rem 0;
-  border-bottom: 1px solid var(--divider);
+  width: 100%;
+  min-height: 0;
+  padding: 0.625rem 1.125rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
   color: var(--secondary);
+  font: inherit;
+  text-align: left;
   font-variant-numeric: tabular-nums;
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.lands-row:last-child {
-  border-bottom: 0;
+.lands-row:hover:not(:disabled) {
+  background: var(--panel-raised);
+}
+.lands-row:active:not(:disabled) {
+  transform: none;
+  background: color-mix(in srgb, var(--cyan) 8%, var(--panel-raised));
+}
+.lands-row[aria-current="true"] {
+  background: color-mix(in srgb, var(--cyan) 10%, var(--panel));
+}
+.lands-row[aria-current="true"] .lands-tab {
+  color: var(--cyan);
+}
+.lands-row:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lands-row {
+    transition: none;
+  }
+  .plugin-card:has(.plugin-card-open:active) {
+    transform: none;
+  }
 }
 
 /* Shelves and cards */
@@ -393,7 +689,13 @@
   border-color: var(--control-edge);
   background: var(--panel-raised);
 }
-.plugin-card:has(:focus-visible) {
+/* Pressing anywhere on the card presses the card, not only its name. */
+.plugin-card:has(.plugin-card-open:active) {
+  border-color: color-mix(in srgb, var(--cyan) 55%, var(--control-edge));
+  background: color-mix(in srgb, var(--cyan) 6%, var(--panel-raised));
+  transform: translateY(1px);
+}
+.plugin-card:has(.plugin-card-open:focus-visible) {
   outline: 2px solid var(--cyan);
   outline-offset: 3px;
 }
@@ -423,6 +725,12 @@
 .plugin-card h3 button:hover:not(:disabled) {
   background: none;
 }
+/* Buttons move down 1px while pressed; a transform here would shrink the
+   overlay below to the name mid-press, so the click would land outside it
+   and nothing would open. The card moves instead. */
+.plugin-card h3 button:active:not(:disabled) {
+  transform: none;
+}
 /* The name's button covers the whole card, so any part of it opens. */
 .plugin-card h3 button::after {
   content: "";
@@ -432,6 +740,30 @@
 }
 .plugin-card h3 button:focus-visible {
   outline: none;
+}
+/* Update sits above the card's overlay, so it reviews the update instead of
+   opening the details. */
+.plugin-card-update {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  padding: 0.125rem 0.625rem;
+  border-color: color-mix(in srgb, var(--status-warn) 55%, var(--control-edge));
+  border-radius: 999px;
+  color: var(--foreground);
+  font-size: var(--text-detail);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.plugin-card-update:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-warn) 12%, var(--panel-raised));
+}
+.plugin-card-update:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }
 .plugin-summary {
   margin: 0;
