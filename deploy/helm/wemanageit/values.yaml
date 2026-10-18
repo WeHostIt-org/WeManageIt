@@ -10,6 +10,11 @@ core:
   # a URL this chart stores in a Secret.
   databaseSecret: ""
   databaseURL: ""
+  # Serve HTTPS in the pod too, so the hop from the ingress is encrypted
+  # (Core generates its certificate; see docs/TLS.md). With nginx, keep
+  # ingress.backendHTTPS so the controller connects over HTTPS. Set false
+  # only if the ingress must reach Core over plain HTTP.
+  tls: true
   # True behind an HTTPS ingress (sets secure cookies).
   secureCookies: true
   # Core's data directory: master.key, Core database snapshots and caches.
@@ -28,6 +33,10 @@ ingress:
   host: manage.example.org
   tlsSecret: ""
   annotations: {}
+  # Ask ingress-nginx to connect to Core over HTTPS (with core.tls).
+  # Other controllers need their own setting; without one, the ingress
+  # reaches Core over plain HTTP, which Settings → Encryption shows.
+  backendHTTPS: true
 
 # A backup agent on every node, to back up the node's files with backup
 # policies. Each node enrols as its own server with the onboarding key.
@@ -35,6 +44,10 @@ backupAgent:
   enabled: false
   # Core's HTTPS address the agents connect to.
   core: https://manage.example.org
+  # When Core serves its own certificate (not a public one): the SHA-256
+  # fingerprint of its authority from Settings → HTTPS. Agents fetch the
+  # authority and pin it.
+  caFingerprint: ""
   # An existing Secret with the onboarding key under the key enrollment.key.
   enrollmentSecret: wemanageit-enrollment
   # Host directories policies may back up, mounted read-only at /host<path>

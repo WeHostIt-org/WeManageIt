@@ -3,7 +3,11 @@ import { Check, Copy } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 
-type Install = { command: string; expiresAt: string };
+type Install = {
+  command: string;
+  expiresAt: string;
+  pinnedAuthority?: boolean;
+};
 type Host = { id: string; name: string; online: boolean };
 
 // AgentInstall generates the one-line command that installs and enrols an
@@ -114,6 +118,13 @@ export default function AgentInstall({
             {copied ? "Copied" : "Copy command"}
           </button>
         </div>
+        {install.pinnedAuthority && (
+          <p className="muted">
+            Core uses its own certificate authority, so the command first
+            fetches it and checks its fingerprint. Everything after that,
+            including the agent&rsquo;s connection, is verified against it.
+          </p>
+        )}
         {method === "docker" && (
           <p className="muted">
             If the agent image's registry is private, run{" "}

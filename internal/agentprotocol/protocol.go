@@ -18,7 +18,20 @@ import (
 
 // Enrollment registers a server. Kind is "kubernetes" for agents running in a cluster.
 type Enrollment struct{ Key, Name, CSR, Kind string }
-type Identity struct{ ID, Certificate, PrivateKey string }
+type Identity struct {
+	ID, Certificate, PrivateKey string
+	// CoreCA is the certificate authority (PEM) of Core's HTTPS certificate
+	// when public roots do not trust it. Agents keep it with their identity
+	// and trust it for Core from then on, so no CA file has to be copied.
+	CoreCA string `json:",omitempty"`
+}
+
+// ALPN is the protocol name agents offer in their TLS handshake. Core then
+// asks for the agent's certificate (mutual TLS) and checks that signed
+// requests use the same one; browsers never offer it, so they are never
+// asked for a certificate.
+const ALPN = "wmi-agent/1"
+
 type Task struct {
 	ID, Kind, Method, Path, Action, Project, Definition string
 	Header                                              http.Header

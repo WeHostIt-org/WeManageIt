@@ -21,10 +21,14 @@
 #   --builds            image builds
 #   --terminal          host shells (systemd only)
 #   --force             replace an existing installation and identity
+#   --ca-file FILE      Core's certificate authority, when public authorities do
+#                       not trust Core's certificate; used for the downloads and
+#                       kept for the agent (-ca)
+#   --ca-sha256 HASH    the SHA-256 digest FILE must have
 # See docs/AGENT-SETUP.md.
 set -eu
 
-core= key= name= method=systemd image= force=
+core= key= name= method=systemd image= force= ca_file= ca_sha256= copy=
 host_management= backups= builds= terminal= machine_backups=
 
 fail() { printf 'wemanageit-agent: %s\n' "$*" >&2; exit 1; }
@@ -33,9 +37,9 @@ warn() { printf 'warning: %s\n' "$*" >&2; }
 
 download() { # url file
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --retry 3 -o "$2" "$1"
+		curl -fsSL --retry 3 ${ca_file:+--cacert "$ca_file"} -o "$2" "$1"
 	elif command -v wget >/dev/null 2>&1; then
-		wget -q -O "$2" "$1"
+		wget -q ${ca_file:+--ca-certificate="$ca_file"} -O "$2" "$1"
 	else
 		fail "curl or wget is required"
 	fi
@@ -73,7 +77,7 @@ install_systemd() {
 
 	say "Downloading the agent for linux-$arch from $core"
 	tmp=$(mktemp)
-	trap 'rm -f "$tmp"' EXIT
+	trap 'rm -f "$tmp" ${copy:+"$copy"}' EXIT
 	download "$core/agent/v1/download/linux-$arch" "$tmp" || fail "could not download the agent from Core; try --method docker"
 	chmod 0755 "$tmp"
 	version=$("$tmp" -version) || fail "the downloaded agent does not run on this server"
@@ -124,6 +128,10 @@ UNIT
 	[ -z "$machine_backups" ] || flags="$flags -machine-backups"
 	[ -z "$builds" ] || flags="$flags -builds"
 	[ -z "$terminal" ] || flags="$flags -terminal"
+	if [ -n "$ca_file" ]; then
+		install -m 0644 "$ca_file" /etc/wemanageit/core-ca.pem
+		flags="$flags -ca /etc/wemanageit/core-ca.pem"
+	fi
 	if [ -n "$flags" ]; then
 		install -d -m 0755 "${dropin%/*}"
 		{
@@ -189,6 +197,10 @@ run_recovery() {
 	printf '%s\n' "$key" >"$dir/enrollment.key"
 	say "Starting the recovery agent as $name. Keep this system running until the restore finishes"
 	echo "    Then choose $name as the recovery server in Core: Backups → Recovery → Restore a machine"
+	if [ -n "$ca_file" ]; then
+		install -m 0644 "$ca_file" "$dir/core-ca.pem"
+		exec "$dir/wemanageit-agent" -core "$core" -name "$name" -key-file "$dir/enrollment.key" -identity "$dir/identity.json" -ca "$dir/core-ca.pem" -recovery
+	fi
 	exec "$dir/wemanageit-agent" -core "$core" -name "$name" -key-file "$dir/enrollment.key" -identity "$dir/identity.json" -recovery
 }
 
@@ -214,6 +226,7 @@ install_docker() {
 	install -d -m 0700 "$dir" "$dir/secrets"
 	printf '%s\n' "$key" >"$dir/secrets/enrollment.key"
 	chmod 0600 "$dir/secrets/enrollment.key"
+	[ -z "$ca_file" ] || install -m 0644 "$ca_file" "$dir/secrets/core-ca.pem"
 	{
 		echo "# Written by the WeManageIt installer. See docs/AGENT-SETUP.md."
 		echo "name: wemanageit-agent"
@@ -227,6 +240,7 @@ install_docker() {
 		[ -z "$host_management" ] || echo "      - -host-root=/host"
 		[ -z "$backups" ] || echo "      - -backups"
 		[ -z "$builds" ] || echo "      - -builds"
+		[ -z "$ca_file" ] || echo "      - -ca=/etc/wemanageit/core-ca.pem"
 		echo "    volumes:"
 		echo "      - /var/run/docker.sock:/var/run/docker.sock"
 		echo "      - ./secrets:/etc/wemanageit:ro"
@@ -271,6 +285,8 @@ main() {
 		--builds) builds=1; shift ;;
 		--terminal) terminal=1; shift ;;
 		--force) force=1; shift ;;
+		--ca-file) ca_file=${2:-}; shift 2 ;;
+		--ca-sha256) ca_sha256=${2:-}; shift 2 ;;
 		*) fail "unknown option $1" ;;
 		esac
 	done
@@ -281,6 +297,17 @@ main() {
 	[ "$(id -u)" -eq 0 ] || fail "run as root, for example with sudo"
 	[ "$(uname -s)" = Linux ] || fail "this installer supports Linux; see docs/AGENT-SETUP.md for macOS and Windows"
 	[ -n "$name" ] || name=$(uname -n)
+	if [ -n "$ca_file" ]; then
+		# Work on a copy only root can change, then check its digest.
+		copy=$(mktemp)
+		trap 'rm -f "$copy"' EXIT
+		cat "$ca_file" >"$copy" || fail "cannot read $ca_file"
+		ca_file=$copy
+		if [ -n "$ca_sha256" ]; then
+			got=$(sha256sum "$ca_file" | cut -d" " -f1)
+			[ "$got" = "$ca_sha256" ] || fail "Core's certificate authority does not match the install command; generate a new command in Core"
+		fi
+	fi
 	umask 077
 
 	case "$method" in

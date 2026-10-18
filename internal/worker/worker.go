@@ -7,12 +7,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,6 +43,9 @@ type Options struct {
 	Dir string
 	// Insecure skips TLS verification, for testing only.
 	Insecure bool
+	// CAFile adds a certificate authority for Core's HTTPS, such as Core's own
+	// (Settings → HTTPS → Download authority).
+	CAFile string
 	// Heartbeat is how often the worker reports in (default 10 seconds).
 	Heartbeat time.Duration
 	// Poll is how often an idle worker asks for work (default 1 second).
@@ -75,11 +81,40 @@ func New(o Options) *Worker {
 	}
 	o.URL = strings.TrimRight(o.URL, "/")
 	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	var caErr error
+	if o.CAFile != "" {
+		pool, err := x509.SystemCertPool()
+		if err != nil {
+			pool = x509.NewCertPool()
+		}
+		pem, err := os.ReadFile(o.CAFile)
+		if err == nil && !pool.AppendCertsFromPEM(pem) {
+			err = errors.New("no certificates in it")
+		}
+		if err != nil {
+			caErr = err
+		} else {
+			transport.TLSClientConfig.RootCAs = pool
+		}
+	}
 	if o.Insecure {
-		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+		transport.TLSClientConfig.InsecureSkipVerify = true // #nosec G402 -- --insecure, announced below and to Core
 	}
 	w := &Worker{o: o, client: &http.Client{Transport: transport, Timeout: 60 * time.Second}}
 	w.logger = log.New(io.MultiWriter(o.Log, lineWriter{w}), "", log.LstdFlags)
+	// Insecure settings are never silent: they go to the log and to Core.
+	if caErr != nil {
+		w.logger.Printf("warning: could not read the CA file %s (%v); using the system's authorities", o.CAFile, caErr)
+	}
+	if o.Insecure {
+		w.logger.Printf("warning: --insecure turns TLS verification off; anyone on the network path can impersonate Core. Use --ca-file instead")
+	}
+	if u, err := url.Parse(o.URL); err == nil && u.Scheme == "http" {
+		if ip := net.ParseIP(u.Hostname()); u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback()) {
+			w.logger.Printf("warning: %s is plain HTTP, so the worker's token and jobs travel unencrypted; use Core's https:// address", o.URL)
+		}
+	}
 	return w
 }
 

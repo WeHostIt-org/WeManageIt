@@ -3173,7 +3173,7 @@ impl Client {
 
     /// Create an agent install command.
     ///
-    /// Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once.
+    /// Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
     ///
     /// `POST /api/agents/install` · requires administrator.
     ///
@@ -6584,7 +6584,7 @@ impl Client {
 
     /// Read Core's HTTPS certificate.
     ///
-    /// Whether Core serves HTTPS (started with TLS=on or TLS_CERT_FILE), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.
+    /// Whether Core serves HTTPS (the default; TLS=off serves plain HTTP behind a proxy), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.
     ///
     /// `GET /api/tls` · requires administrator.
     pub async fn read_core_s_h_t_t_p_s_certificate(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -6620,6 +6620,26 @@ impl Client {
     /// `GET /api/tls/authority` · requires any role.
     pub async fn download_local_certificate_authority(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/tls/authority", query, None).await
+    }
+
+    /// Set automatic certificates.
+    ///
+    /// Turns certificates from Let's Encrypt (or the ACME directory in TLS_ACME_DIRECTORY) on or off for 1–10 public DNS names. Turning them on needs acceptTerms. Core asks for them in the background, answers the authority's challenges on its HTTPS port (tls-alpn-01) and plain HTTP (http-01), keeps serving its current certificate until one arrives, and retries failures after an hour, doubling to a day. 409 when the version is stale or TLS_ACME_DOMAINS sets them. Audited.
+    ///
+    /// `PUT /api/tls/acme` · requires administrator.
+    ///
+    /// Body schema: `TLSACME` in the OpenAPI contract.
+    pub async fn set_automatic_certificates<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/tls/acme", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the encryption status.
+    ///
+    /// How each network path of this installation is protected: browsers and clients to Core (HTTPS, certificate trust, HSTS, plain HTTP redirected or forwarded by a proxy), agents and workers (mutual TLS, TLS, through a proxy or plain), Core to PostgreSQL (socket, TLS verified or not, plain), callbacks and the public URL, and outbound destinations (audit forwarding, alert destinations, plugin connections). Each check has a state (encrypted, local, warning or plain), what protects it and, when it is not encrypted, the fix; counts per state. The overview's attention queue lists plain paths.
+    ///
+    /// `GET /api/security/encryption` · requires administrator.
+    pub async fn read_encryption_status(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/security/encryption", query, None).await
     }
 
     /// Save workspace settings.

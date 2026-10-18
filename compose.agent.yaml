@@ -14,7 +14,11 @@ services:
     command:
       - -core=https://manage.example.org
       - -name=production-toronto-01
-      # - -ca=/etc/wemanageit/core-ca.pem  # for a private Core CA
+      # When browsers need Core's authority trusted (Core's own certificate,
+      # not a public one), give its fingerprint from Settings → HTTPS; the
+      # agent fetches and pins it, then keeps it with its identity:
+      # - -ca-fingerprint=AB:CD:...
+      # - -ca=/etc/wemanageit/core-ca.pem  # or a private CA file
       # - -builds                           # allow image builds
       # - -checkouts=/var/lib/wemanageit-agent/checkouts
       # - -projects=/srv/wemanageit/projects  # Git deployments with repository files; mount below at the same path

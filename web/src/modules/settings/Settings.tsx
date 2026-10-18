@@ -14,6 +14,7 @@ import { Versions } from "./Versions";
 import { Telemetry } from "./Telemetry";
 import { ResetMFA } from "./ResetMFA";
 import { HTTPS } from "./HTTPS";
+import { Encryption } from "./Encryption";
 export default function Settings({
   settings,
   onSaved,
@@ -310,6 +311,7 @@ export default function Settings({
             </form>
           </section>
         )}
+        {admin && <Encryption />}
         {admin && <HTTPS />}
         {admin && <MailServer />}
         {admin && <Versions />}

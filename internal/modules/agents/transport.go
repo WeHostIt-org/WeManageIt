@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/x509"
@@ -34,6 +35,18 @@ type pending struct {
 	artifact string
 }
 
+// Transport says how an agent request reached Core: "mtls" (TLS with the
+// agent's certificate, verified in the handshake), "tls" (TLS to Core, no
+// client certificate: an older agent), "proxy" (plain HTTP from a reverse
+// proxy that says it terminated HTTPS), "local" (plain HTTP from this
+// machine) or "plain" (plain HTTP over the network).
+func Transport(r *http.Request) string {
+	if r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
+		return "mtls"
+	}
+	return platform.RequestTransport(r)
+}
+
 func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
 	invalid := errors.New("Invalid or revoked agent identity")
 	timestamp, err := strconv.ParseInt(r.Header.Get("X-WMI-Time"), 10, 64)
@@ -65,6 +78,17 @@ func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
 	if err != nil || !ed25519.Verify(pub, agentprotocol.Message(r, body), signature) {
 		return "", invalid
 	}
+	// With mutual TLS, the connection must belong to the agent that signed
+	// the request. The handshake verified its certificate against the agent
+	// authority; it may be the previous one for a while after a renewal,
+	// on a connection opened before it.
+	transport := Transport(r)
+	if transport == "mtls" {
+		peer := r.TLS.PeerCertificates[0]
+		if !bytes.Equal(peer.Raw, der) && (peer.Subject.CommonName != cert.Subject.CommonName || len(r.TLS.VerifiedChains) == 0) {
+			return "", invalid
+		}
+	}
 	var id string
 	err = m.DB.QueryRow(r.Context(), `SELECT a.id FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked AND c.expires_at>now()`, cert.SerialNumber.String(), cert.Subject.CommonName).Scan(&id)
 	if err != nil {
@@ -91,7 +115,7 @@ func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
 		container, image = "", ""
 	}
 	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END,
- container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END WHERE id=$1 AND NOT revoked`, id, agentVersion, platform, container, image)
+ container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END,transport=$6 WHERE id=$1 AND NOT revoked`, id, agentVersion, platform, container, image, transport)
 	if err != nil {
 		return "", invalid
 	}
@@ -185,7 +209,7 @@ func (m *Module) renew(w http.ResponseWriter, r *http.Request, id, csr string) {
 		platform.Error(w, 500, "Renewal unavailable")
 		return
 	}
-	platform.JSON(w, 200, agentprotocol.Identity{ID: id, Certificate: cert})
+	platform.JSON(w, 200, agentprotocol.Identity{ID: id, Certificate: cert, CoreCA: m.coreCA(r.Context())})
 }
 func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 	// Agents restarted in standard mode leave asynchronous mode.

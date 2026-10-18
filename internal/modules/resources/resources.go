@@ -38,6 +38,9 @@ type Module struct {
 	// CoreCertificate is when Core's HTTPS certificate expires, or nil when
 	// Core serves plain HTTP.
 	CoreCertificate func() *time.Time
+	// Unencrypted counts network paths that carry data in plain text (see
+	// the encryption module).
+	Unencrypted func(ctx context.Context) int
 	// Approvals lists the waiting approvals a user may answer.
 	Approvals func(ctx context.Context, u platform.User) ([]WaitingApproval, error)
 	// Vulnerabilities counts the open findings in a user's scope that call

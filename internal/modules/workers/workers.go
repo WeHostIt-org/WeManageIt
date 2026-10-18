@@ -140,6 +140,10 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	// How each worker's last heartbeat reached Core (platform.RequestTransport).
+	if _, err = tx.Exec(ctx, `ALTER TABLE workers ADD COLUMN IF NOT EXISTS transport text NOT NULL DEFAULT ''`); err != nil {
+		return nil, err
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, Actions: a, Logs: logs}, tx.Commit(ctx)
 }
 
@@ -506,10 +510,10 @@ func (m *Module) heartbeat(w http.ResponseWriter, r *http.Request, g Group) {
 		in.Runtimes = []string{}
 	}
 	var id string
-	err := m.DB.QueryRow(r.Context(), `INSERT INTO workers(id,group_name,name,hostname,os,arch,version,runtimes,running) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+	err := m.DB.QueryRow(r.Context(), `INSERT INTO workers(id,group_name,name,hostname,os,arch,version,runtimes,running,transport) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$11)
  ON CONFLICT (group_name,name) DO UPDATE SET hostname=EXCLUDED.hostname,os=EXCLUDED.os,arch=EXCLUDED.arch,version=EXCLUDED.version,runtimes=EXCLUDED.runtimes,
- running=EXCLUDED.running,last_seen=now(),started_at=CASE WHEN workers.last_seen<now()-make_interval(secs=>$10) THEN now() ELSE workers.started_at END RETURNING id`,
-		platform.ID(), g.Name, in.Name, short(in.Hostname, 200), short(in.OS, 50), short(in.Arch, 50), short(in.Version, 50), in.Runtimes, in.Running, m.live().Seconds()).Scan(&id)
+ running=EXCLUDED.running,transport=EXCLUDED.transport,last_seen=now(),started_at=CASE WHEN workers.last_seen<now()-make_interval(secs=>$10) THEN now() ELSE workers.started_at END RETURNING id`,
+		platform.ID(), g.Name, in.Name, short(in.Hostname, 200), short(in.OS, 50), short(in.Arch, 50), short(in.Version, 50), in.Runtimes, in.Running, m.live().Seconds(), platform.RequestTransport(r)).Scan(&id)
 	if err != nil {
 		platform.Error(w, 500, "Could not record the worker")
 		return

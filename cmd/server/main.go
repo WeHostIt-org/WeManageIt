@@ -63,8 +63,13 @@ func main() {
 	if count == 0 {
 		log.Printf("First-run setup token (required only once): %s", token)
 	}
-	// TLS=on (or certificate files) serves HTTPS natively; see docs/TLS.md.
-	tlsOn := get("TLS", "off") == "on" || os.Getenv("TLS_CERT_FILE") != ""
+	// Core serves HTTPS unless TLS=off, which is meant for running behind
+	// an HTTPS reverse proxy; see docs/TLS.md.
+	tlsMode := strings.ToLower(get("TLS", "on"))
+	if tlsMode != "on" && tlsMode != "off" && tlsMode != "auto" {
+		log.Fatal("TLS must be on or off")
+	}
+	tlsOn := tlsMode != "off" || os.Getenv("TLS_CERT_FILE") != ""
 	app, err := server.New(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true")
 	if err != nil {
 		log.Fatal(err)
@@ -82,7 +87,20 @@ func main() {
 				log.Fatal("TLS_HOSTNAMES: ", err)
 			}
 		}
-		app.Certificates.Options = certificates.Options{Enabled: true, CertFile: os.Getenv("TLS_CERT_FILE"), KeyFile: os.Getenv("TLS_KEY_FILE"), Hostnames: names}
+		var acmeDomains []string
+		if raw := os.Getenv("TLS_ACME_DOMAINS"); raw != "" {
+			for _, d := range strings.Split(raw, ",") {
+				if d = strings.ToLower(strings.TrimSpace(d)); d != "" {
+					if !certificates.PublicName(d) {
+						log.Fatal("TLS_ACME_DOMAINS: ", d, " is not a public DNS name")
+					}
+					acmeDomains = append(acmeDomains, d)
+				}
+			}
+		}
+		app.Certificates.Options = certificates.Options{Enabled: true, CertFile: os.Getenv("TLS_CERT_FILE"), KeyFile: os.Getenv("TLS_KEY_FILE"), Hostnames: names,
+			ACMEDomains: acmeDomains, ACMEEmail: os.Getenv("TLS_ACME_EMAIL"), ACMEDirectory: os.Getenv("TLS_ACME_DIRECTORY")}
+		app.Certificates.HSTS = strings.ToLower(os.Getenv("TLS_HSTS"))
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		err = app.Certificates.Start(ctx)
 		cancel()
@@ -107,6 +125,9 @@ func main() {
 		base = "http://" + local
 	}
 	app.Actions.APIBase = get("ACTIONS_API_URL", base)
+	if err := server.CheckCallback(app.Actions.APIBase, listen, local, tlsOn); err != nil {
+		log.Fatal("ACTIONS_API_URL: ", err)
+	}
 	app.Actions.Deno = get("DENO_BIN", "deno")
 	if dir, err := filepath.Abs(filepath.Join(get("DATA_DIR", "data"), "deno")); err == nil {
 		app.Actions.DenoDir = dir
@@ -135,13 +156,18 @@ func main() {
 	// extra are the loopback and redirect listeners that run beside HTTPS.
 	var extra []*http.Server
 	if tlsOn {
-		srv.Handler = server.Transport(app, get("TLS_HSTS", "false") == "true")
+		// One port serves HTTPS and answers plain HTTP with a redirect, so
+		// http:// links keep working; see server.Sniff.
+		observe := func(p server.Plain) { app.Certificates.Observe(string(p)) }
+		srv.Handler = server.Transport(server.PlainHTTP(app, app.Certificates.ACMEHTTP, observe), app.Certificates.HSTSFor)
 		srv.TLSConfig = app.Certificates.TLSConfig()
 		extra = append(extra, newServer(local, server.LoopbackOnly(app)))
 		if addr := os.Getenv("HTTP_REDIRECT_ADDR"); addr != "" {
-			extra = append(extra, newServer(addr, server.RedirectHTTPS(port)))
+			extra = append(extra, newServer(addr, app.Certificates.ACMEHTTP(server.RedirectHTTPS(port))))
 		}
 		go app.Certificates.Run(workerCtx)
+	} else {
+		srv.Handler = server.ObservePlain(app, func(p server.Plain) { app.Certificates.Observe(string(p)) })
 	}
 	for _, s := range extra {
 		go func() {
@@ -217,10 +243,13 @@ func main() {
 		_ = srv.Shutdown(ctx)
 	}()
 	if tlsOn {
-		log.Printf("WeManageIt %s listening on %s (HTTPS)", version.Version, srv.Addr)
-		err = srv.ListenAndServeTLS("", "")
+		var l net.Listener
+		if l, err = net.Listen("tcp", srv.Addr); err == nil {
+			log.Printf("WeManageIt %s listening on %s (HTTPS; plain HTTP is redirected)", version.Version, srv.Addr)
+			err = srv.Serve(server.Sniff(l, srv.TLSConfig))
+		}
 	} else {
-		log.Printf("WeManageIt %s listening on %s", version.Version, srv.Addr)
+		log.Printf("WeManageIt %s listening on %s (plain HTTP: TLS=off)", version.Version, srv.Addr)
 		err = srv.ListenAndServe()
 	}
 	if err != nil && err != http.ErrServerClosed {

@@ -1673,6 +1673,103 @@ td > input[type="checkbox"] {
 .https-panel a svg {
   vertical-align: -0.125rem;
 }
+.https-panel .acme-names {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+.https-panel .acme-names li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+}
+.https-panel .acme-names small {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.https-panel .check-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin-block: 0.5rem 0.75rem;
+}
+.https-panel .check-row input {
+  margin-top: 0.2rem;
+}
+
+/* Settings → Encryption: every network path and how it is protected */
+.encryption-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.encryption-head h3 {
+  margin: 0;
+}
+.encryption-head .text-button svg {
+  vertical-align: -0.2rem;
+  margin-right: 0.25rem;
+}
+.encryption-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  margin: 1rem 0 1.25rem;
+}
+.encryption-area + .encryption-area {
+  margin-top: 1.5rem;
+}
+.encryption-area h4 {
+  margin: 0 0 0.25rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.encryption-area ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.encryption-check {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--divider);
+}
+.encryption-check-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.encryption-check p {
+  max-width: 72ch;
+  margin: 0.25rem 0 0;
+  color: var(--secondary);
+}
+.encryption-check .encryption-items {
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.encryption-check .encryption-fix {
+  color: var(--foreground);
+}
+.encryption-fix span {
+  margin-right: 0.375rem;
+  font-weight: 600;
+}
+.encryption-check.plain .encryption-fix span {
+  color: var(--status-bad);
+}
+.encryption-check.warning .encryption-fix span {
+  color: var(--status-warn);
+}
 
 /* Builders: servers and instances with their state */
 .builder-servers {

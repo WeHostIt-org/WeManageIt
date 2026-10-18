@@ -4,7 +4,11 @@ kind: Ingress
 metadata:
   name: {{ include "wemanageit.name" . }}
   labels: {{- include "wemanageit.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
+  {{- $annotations := .Values.ingress.annotations | default dict }}
+  {{- if and .Values.core.tls .Values.ingress.backendHTTPS }}
+  {{- $annotations = merge (dict "nginx.ingress.kubernetes.io/backend-protocol" "HTTPS") $annotations }}
+  {{- end }}
+  {{- with $annotations }}
   annotations: {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -11,6 +12,13 @@ import (
 
 // DatabaseURL reads DATABASE_URL, or builds the Docker Compose default from
 // DATABASE_PASSWORD_FILE and DATABASE_HOST. Core and the wmi CLI share it.
+//
+// DATABASE_HOST is host:port, or the directory of PostgreSQL's Unix socket
+// (such as /var/run/postgresql), which never touches a network.
+// DATABASE_SSLMODE (disable, allow, prefer, require, verify-ca or
+// verify-full) defaults to prefer over TCP, which uses TLS whenever the
+// server offers it, and to disable on a socket; DATABASE_SSLROOTCERT names
+// the CA file for verify-ca and verify-full.
 func DatabaseURL() (string, error) {
 	if v := os.Getenv("DATABASE_URL"); v != "" {
 		return v, nil
@@ -26,8 +34,73 @@ func DatabaseURL() (string, error) {
 	if err != nil {
 		return "", errors.New("Provide DATABASE_URL or a readable DATABASE_PASSWORD_FILE")
 	}
-	u := &url.URL{Scheme: "postgres", User: url.UserPassword("wmi", strings.TrimSpace(string(password))), Host: host, Path: "/wemanageit", RawQuery: "sslmode=disable"}
+	socket := strings.HasPrefix(host, "/")
+	mode := os.Getenv("DATABASE_SSLMODE")
+	switch mode {
+	case "":
+		mode = "prefer"
+		if socket {
+			mode = "disable"
+		}
+	case "disable", "allow", "prefer", "require", "verify-ca", "verify-full":
+	default:
+		return "", errors.New("DATABASE_SSLMODE must be disable, allow, prefer, require, verify-ca or verify-full")
+	}
+	q := url.Values{"sslmode": {mode}}
+	if ca := os.Getenv("DATABASE_SSLROOTCERT"); ca != "" {
+		q.Set("sslrootcert", ca)
+	}
+	u := &url.URL{Scheme: "postgres", User: url.UserPassword("wmi", strings.TrimSpace(string(password))), Host: host, Path: "/wemanageit"}
+	if socket {
+		u.Host = ""
+		q.Set("host", host)
+	}
+	u.RawQuery = q.Encode()
 	return u.String(), nil
+}
+
+// DatabaseLink describes how Core reaches PostgreSQL right now.
+type DatabaseLink struct {
+	// Kind is socket (Unix socket), local (TCP on this machine), tls or
+	// plain (TCP over a network).
+	Kind string `json:"kind"`
+	// Verified is set when TLS checks the server's certificate
+	// (verify-ca or verify-full).
+	Verified bool   `json:"verified"`
+	Version  string `json:"version,omitempty"`
+	Host     string `json:"host"`
+}
+
+// DatabaseTransport asks the server how this connection reached it.
+func DatabaseTransport(ctx context.Context, db *pgxpool.Pool) (DatabaseLink, error) {
+	var link DatabaseLink
+	var ssl *bool
+	var version, client *string
+	err := db.QueryRow(ctx, `SELECT s.ssl, s.version, host(inet_client_addr()) FROM pg_stat_ssl s WHERE s.pid=pg_backend_pid()`).Scan(&ssl, &version, &client)
+	if err != nil {
+		return link, err
+	}
+	cfg := db.Config().ConnConfig
+	link.Host = cfg.Host
+	switch {
+	case client == nil:
+		link.Kind = "socket"
+	case ssl != nil && *ssl:
+		link.Kind = "tls"
+		if version != nil {
+			link.Version = *version
+		}
+		// pgx skips Go's own check for prefer and require; verify-ca adds
+		// its own check, verify-full uses Go's.
+		if t := cfg.TLSConfig; t != nil && (!t.InsecureSkipVerify || t.VerifyPeerCertificate != nil) {
+			link.Verified = true
+		}
+	case net.ParseIP(*client) != nil && net.ParseIP(*client).IsLoopback():
+		link.Kind = "local"
+	default:
+		link.Kind = "plain"
+	}
+	return link, nil
 }
 
 func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {

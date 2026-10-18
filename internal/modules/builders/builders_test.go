@@ -331,7 +331,11 @@ func TestAWSInstances(t *testing.T) {
 	cfg := func(spot, fallback bool, max int) *AWS {
 		return &AWS{Region: "eu-west-1", AccessKeyID: "AKIAEXAMPLEKEY123", ImageID: "ami-0123456789abcdef0", InstanceType: "c7i.large",
 			SubnetID: "subnet-0123abcd", SecurityGroupIDs: []string{"sg-0123abcd"}, Spot: spot, OnDemandFallback: fallback, MaxInstances: max,
-			CoreCA: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----", Setup: "echo it's set up", BootMinutes: 2, MaxMinutes: 60}
+			Setup: "echo it's set up", BootMinutes: 2, MaxMinutes: 60}
+	}
+	// No CA on the Builder: instances get Core's own authority.
+	f.m.CoreCA = func(context.Context) string {
+		return "-----BEGIN CERTIFICATE-----\nMIICORE\n-----END CERTIFICATE-----"
 	}
 	builder := f.save(Builder{Name: "cloud", Kind: "aws", AWS: cfg(true, true, 1)})
 
@@ -362,7 +366,7 @@ func TestAWSInstances(t *testing.T) {
 	r := runs[1]
 	ud, _ := base64.StdEncoding.DecodeString(r.Get("UserData"))
 	user := string(ud)
-	for _, want := range []string{"enrollment.key", "token-", "'-core=https://core.example.org'", "'-name=" + lease.Name + "'", "'-builds'", "-checkouts=", "core-ca.pem", "echo it's set up", "sleep 3600; shutdown -h now", DefaultAgentImage} {
+	for _, want := range []string{"enrollment.key", "token-", "'-core=https://core.example.org'", "'-name=" + lease.Name + "'", "'-builds'", "-checkouts=", "core-ca.pem", "MIICORE", "echo it's set up", "sleep 3600; shutdown -h now", DefaultAgentImage} {
 		if !strings.Contains(user, want) {
 			t.Errorf("user data lacks %q:\n%s", want, user)
 		}

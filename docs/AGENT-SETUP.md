@@ -14,6 +14,7 @@ The dialog waits and shows when the server has connected. The command:
 
 - carries a single-use onboarding key, valid for 1 hour, 24 hours or 7 days. It is listed under **Servers → Onboarding keys** as *Install command: \<name\>*, and revoking it there invalidates the command. The key ends up in the server's shell history, so keep the validity short.
 - downloads the installer from Core (`GET /agent/v1/install.sh`, which holds no secrets), so the server must reach Core over HTTPS. Core uses its public URL from **Settings**, or the address the browser used when that is not set; plain HTTP is refused.
+- when Core serves its own certificate (from its local authority, or another one public authorities do not trust), first fetches Core's authority from `GET /agent/v1/ca.pem` and accepts it only if its SHA-256 digest matches the one in the command. The script, the agent download and the agent's connection are then verified against it, and the agent keeps it (`/etc/wemanageit/core-ca.pem`, `-ca`). No certificate has to be copied by hand, and nothing skips verification.
 - installs as a **system service** (`--method systemd`): it downloads the agent binary for the server's architecture (amd64, arm64 or armv7) from Core, which serves the binaries in its image (`AGENT_DIR`), installs `deploy/wemanageit-agent.service`, writes `/etc/wemanageit/agent.env` and the key, and adds a drop-in, `install.conf`, for the options chosen: `-host-root /`, `-backups` (with `ProtectHome=read-only`), `-machine-backups` (machine images; implies `-backups`), `-builds` and `-terminal` (with the sandbox lifted, as in `wemanageit-agent-terminal.conf`).
 - or runs the agent once in a live system for a bare-metal restore (`--method recovery`; see [Backups](#backups)).
 - or as a **Docker container** (`--method docker`): it writes `/opt/wemanageit-agent/compose.yaml` like `compose.agent.yaml`, with the agent image at Core's version (`WMI_AGENT_IMAGE` on Core overrides it), and starts it. Run `docker login` for a private registry first. Host terminals need the system service.
@@ -36,7 +37,7 @@ Differences from the systemd service:
 
 ## Linux installation
 
-1. Expose Core through a trusted HTTPS reverse proxy. Forward `/agent/v1/` unchanged, preserve Host and allow requests of at least 35 seconds. Do not put a browser-only login challenge on agent routes. No inbound port is needed on managed hosts. Both machines need accurate system clocks.
+1. Make Core reachable over HTTPS: directly (Core serves HTTPS by default, see [TLS.md](TLS.md)) or through a reverse proxy. With a proxy, forward `/agent/v1/` unchanged, preserve Host and allow requests of at least 35 seconds. Do not put a browser-only login challenge on agent routes. No inbound port is needed on managed hosts. Both machines need accurate system clocks.
 2. Install Docker Engine and its Compose plugin on the host. Build with Go 1.26+:
 
    ```sh
@@ -63,7 +64,7 @@ Differences from the systemd service:
 
 6. Wait for the server to appear online, then open its containers. Remove the host's copy of the enrollment key after success; retain the reusable key securely if needed for other hosts.
 
-For a private HTTPS CA, add `-ca /etc/wemanageit/core-ca.pem` to ExecStart in a systemd override (clear ExecStart first). TLS verification cannot be disabled. This CA establishes trust in Core's HTTPS certificate, separate from the agent identity CA.
+When public authorities do not trust Core's certificate, give the agent `-ca-fingerprint` with the SHA-256 fingerprint of Core's authority from **Settings → HTTPS** (or `WMI_CA_FINGERPRINT` in `agent.env`): the agent downloads the authority from `/agent/v1/ca.pem`, accepts it only with that fingerprint and verifies Core against it. Or give a CA file with `-ca /etc/wemanageit/core-ca.pem` (`WMI_CA`). After enrolment, Core sends its authority with the agent's certificate and the agent keeps it in its identity file, so later starts need neither. TLS verification cannot be disabled. This authority establishes trust in Core's HTTPS certificate, separate from the agent identity CA.
 
 The service runs as root to control Docker. Socket access grants host-level control regardless of Unix account name. Agent-host Compose jobs invoke the installed `docker compose` plugin. Existing single-file, image-based Compose restrictions apply; bind paths refer to that host.
 
@@ -107,7 +108,7 @@ Hardware acceptance (`AGENT-PLATFORM-LIVE`) still needs a run of the archive on 
 
 ## Protocol and limits
 
-Requests carry certificate-verified signatures over method, path, timestamp, nonce and body hash inside verified HTTPS. This is application-level certificate authentication, not TLS-layer mutual authentication at the proxy. Replay nonces persist across Core restarts. Agent routes need no browser session or CSRF header; every route except enrolment requires a valid signature. Do not log enrollment bodies or identity headers at the proxy.
+Requests carry certificate-verified signatures over method, path, timestamp, nonce and body hash inside verified HTTPS. When the agent reaches Core directly, the connection is also **mutual TLS**: agents offer the protocol name `wmi-agent/1`, Core then asks for their identity certificate in the handshake and verifies it against the agent authority, and refuses a signed request whose agent differs from the connection's. Browsers never offer that name, so they are never asked for a certificate. Through a TLS-terminating proxy, the signatures alone authenticate agents. **Servers** shows how each server last connected: mutual TLS, TLS (an agent older than mutual TLS, still accepted), HTTPS to a reverse proxy, or plain HTTP. Replay nonces persist across Core restarts. Agent routes need no browser session or CSRF header; every route except enrolment requires a valid signature. Do not log enrollment bodies or identity headers at the proxy.
 
 Long polls last up to 20 seconds. Online means an authenticated request within 60 seconds, not necessarily a healthy Docker engine. Agents execute up to four requests concurrently; Core bounds outstanding work to 16 per host. Output streams in bounded chunks. Existing job timeouts apply, capped at two hours. Core cancels requests after heartbeat expiry; agents check leases every five seconds and cancel local clients if Core disappears. Engine mutations already accepted can still finish: inspect before retrying.
 

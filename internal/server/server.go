@@ -31,6 +31,7 @@ import (
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/delivery"
+	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/fleets"
 	"wemanageit/internal/modules/flows"
@@ -1054,6 +1055,15 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	certificateModule.Register(private)
+	certificateModule.PublicURL = actionModule.PublicURL
+	// Agents trust Core's authority from enrolment, and connect with mutual
+	// TLS when they reach Core directly.
+	certificateModule.ClientCAs = agentModule.ClientCAs
+	agentModule.CoreCA = certificateModule.AgentTrust
+	builderModule.CoreCA = certificateModule.AgentTrust
+	// Settings → Encryption: how every network path is protected.
+	encryptionModule := &encryption.Module{DB: db, Vault: vault, Certificates: certificateModule, APIBase: func() string { return actionModule.APIBase }, PublicURL: actionModule.PublicURL}
+	encryptionModule.Register(private)
 	// Azure Container Instances, reached as a service principal.
 	aciModule, err := aci.New(migrationCtx, db, vault)
 	if err != nil {
@@ -1061,6 +1071,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	aciModule.Register(private)
 	resourceModule.CoreCertificate = certificateModule.Expiry
+	resourceModule.Unencrypted = encryptionModule.Unencrypted
 	// Every API operation is recorded before it runs (see the audit module).
 	recorded := auditModule.Inner(guarded)
 	(&apimodule.Module{Handler: Security(a.Protect(recorded)), Secure: secure}).Register(private)

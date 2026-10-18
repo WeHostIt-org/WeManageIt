@@ -12,6 +12,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/tls/certificate", m.upload)
 	mux.HandleFunc("POST /api/tls/generate", m.regenerate)
 	mux.HandleFunc("GET /api/tls/authority", m.authority)
+	mux.HandleFunc("PUT /api/tls/acme", m.setACME)
 }
 
 func (m *Module) status(w http.ResponseWriter, r *http.Request) {
@@ -28,7 +29,7 @@ func (m *Module) status(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errVersion), errors.Is(err, errFiles):
+	case errors.Is(err, errVersion), errors.Is(err, errFiles), errors.Is(err, errACMEEnvironment):
 		platform.Error(w, 409, err.Error())
 	default:
 		platform.Error(w, 400, err.Error())
@@ -81,4 +82,22 @@ func (m *Module) authority(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-pem-file")
 	w.Header().Set("Content-Disposition", `attachment; filename="wemanageit-ca.pem"`)
 	_, _ = w.Write([]byte(ca))
+}
+
+func (m *Module) setACME(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in ACMEInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	s, err := m.SetACME(r.Context(), in, platform.CurrentUser(r).Username)
+	if err != nil {
+		platform.Audit(m.DB, r, "tls.acme", "core", "failure")
+		m.fail(w, err)
+		return
+	}
+	platform.Audit(m.DB, r, "tls.acme", "core", "success")
+	platform.JSON(w, 200, s)
 }

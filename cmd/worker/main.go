@@ -20,7 +20,8 @@ func main() {
 	flag.StringVar(&o.Token, "token", os.Getenv("WMI_WORKER_TOKEN"), "the worker group's token (WMI_WORKER_TOKEN)")
 	flag.StringVar(&o.Name, "name", os.Getenv("WMI_WORKER_NAME"), "this worker's name in its group (default: the host name)")
 	flag.StringVar(&o.Dir, "dir", os.Getenv("WMI_WORKER_DIR"), "where executions' files go while they run")
-	flag.BoolVar(&o.Insecure, "insecure", false, "skip TLS verification (testing only)")
+	flag.StringVar(&o.CAFile, "ca-file", os.Getenv("WMI_CA_FILE"), "certificate authority for Core's HTTPS, such as Core's own from Settings → HTTPS (WMI_CA_FILE)")
+	flag.BoolVar(&o.Insecure, "insecure", false, "skip TLS verification (testing only; logged as a warning and reported to Core)")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Parse()
 	if *showVersion {

@@ -127,6 +127,13 @@ func (m *Module) attention(w http.ResponseWriter, r *http.Request) {
 					Detail: "Replace or regenerate it in Settings", Reason: "Expiring credentials", Page: "Settings", At: out.GeneratedAt})
 			}
 		}
+		if m.Unencrypted != nil {
+			if n := m.Unencrypted(ctx); n > 0 {
+				out.Items = append(out.Items, AttentionItem{Source: "encryption", ID: "encryption", Level: "warning",
+					Title:  fmt.Sprintf("%d connection%s not encrypted", n, map[bool]string{true: " is", false: "s are"}[n == 1]),
+					Detail: "Settings → Encryption names each one and how to fix it", Reason: "Plain-text traffic", Page: "Settings", At: out.GeneratedAt})
+			}
+		}
 	}
 	rank := map[string]int{"critical": 0, "warning": 1}
 	sort.SliceStable(out.Items, func(i, j int) bool {
