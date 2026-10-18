@@ -21,9 +21,35 @@ export type ProviderPolicy = {
   maxAuthAgeMinutes: number;
   reauthHours: number;
   guests?: boolean;
+  usernameClaim?: string;
+  emailClaim?: string;
+  syncProfile?: boolean;
 };
 
 export type ClaimInfo = { name: string; type: string; value: string };
+
+/** What a provider's claims would name and give a new account (redacted). */
+export type AccountProfile = {
+  username: string;
+  usernameClaim: string;
+  email: string;
+  emailClaim: string;
+  emailUnverified: boolean;
+  displayName: string;
+};
+
+export type Rename = {
+  userId: string;
+  from: string;
+  to: string;
+  claim: string;
+  reason: string;
+};
+export type RenamePlan = {
+  renames: Rename[];
+  skipped: Rename[];
+  applied: boolean;
+};
 
 export type Evaluation = {
   matched: Mapping[];
@@ -48,6 +74,8 @@ export type ProviderTest = {
   tenant: string;
   tenantAllowed: boolean;
   mapping: Evaluation | null;
+  account?: AccountProfile | null;
+  usernameTaken?: boolean;
 };
 
 export type ProviderHealth = {

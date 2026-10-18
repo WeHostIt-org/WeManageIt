@@ -269,6 +269,15 @@ impl Client {
         self.call("POST", "/api/authentication/mappings/simulate", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Preview renaming generated account names.
+    ///
+    /// Lists the provider's linked accounts whose username is still the generated <kind>-<16 hex> name, with the name the claims of their last sign-in give them (suffixed when taken) and the accounts that cannot be renamed. Usernames set any other way are never listed.
+    ///
+    /// `GET /api/authentication/providers/{id}/renames` · requires administrator.
+    pub async fn preview_renaming_generated_account_names(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/authentication/providers/{id}/renames", &[("id", id)]), query, None).await
+    }
+
     /// Check a provider's connection.
     ///
     /// Discovery, endpoints, callback address, client credentials or directory bind, and CA validity, without signing anyone in. staged=true checks staged credentials.

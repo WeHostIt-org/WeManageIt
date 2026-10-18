@@ -2066,3 +2066,16 @@ input[type="file"]::file-selector-button {
 input[type="file"]::file-selector-button:hover {
   background: var(--selected);
 }
+
+/* Rename from last sign-in: note, plan, skipped accounts and actions
+   stack with one rhythm. */
+.identity-renames .rpanel-body {
+  display: grid;
+  gap: 0.75rem;
+}
+.identity-renames .identity-note {
+  margin: 0;
+}
+.identity-skipped {
+  margin-top: 0.5rem;
+}

@@ -606,12 +606,24 @@ func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow o
 	if approval && invite == nil {
 		status = "pending"
 	}
-	email := ""
-	if invite != nil {
-		role, source, email = invite.Role, "manual", invite.Email
+	// The name, email and display name come from the claims. A name or
+	// address another account holds is never a reason to link to it.
+	prof := profileFromClaims(p, claims)
+	name, err := newAccountName(ctx, tx, p, prof, id)
+	if err != nil {
+		return "", "failed"
 	}
-	name := p.Kind + "-" + strings.ReplaceAll(id, "-", "")[:16]
-	if _, err := tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,email) VALUES($1,$2,'',$3,$4,$5,$6)`, id, name, role, status, source, email); err != nil {
+	email, err := freeEmail(ctx, tx, prof.Email, id)
+	if err != nil {
+		return "", "failed"
+	}
+	if invite != nil {
+		role, source = invite.Role, "manual"
+		if invite.Email != "" {
+			email = invite.Email
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,email,display_name) VALUES($1,$2,'',$3,$4,$5,$6,$7)`, id, name, role, status, source, email, prof.DisplayName); err != nil {
 		return "", "failed"
 	}
 	if invite != nil {
@@ -725,8 +737,10 @@ func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context
 			id, err = matched, nil
 		}
 	}
+	created := ""
 	if err != nil {
-		created, outcome := m.provisionSSO(ctx, tx, p, flow, claims)
+		var outcome string
+		created, outcome = m.provisionSSO(ctx, tx, p, flow, claims)
 		if created == "" {
 			fail("", outcome)
 			return
@@ -753,6 +767,12 @@ func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context
 	if _, err = tx.Exec(ctx, `UPDATE auth_identities SET last_login=now(),claims=$3 WHERE user_id=$1 AND provider_id=$2`, id, p.ID, m.sealClaims(claims)); err != nil {
 		fail("", "")
 		return
+	}
+	if p.Policy.SyncProfile && created == "" {
+		if err = syncProfile(ctx, tx, p, id, profileFromClaims(p, claims)); err != nil {
+			fail("", "")
+			return
+		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		fail("", "")

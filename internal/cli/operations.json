@@ -357,6 +357,20 @@
     "Status": 200
   },
   {
+    "Name": "previewRenamingGeneratedAccountNames",
+    "Method": "GET",
+    "Path": "/api/authentication/providers/{id}/renames",
+    "Title": "Preview renaming generated account names",
+    "Note": "Lists the provider's linked accounts whose username is still the generated \u003ckind\u003e-\u003c16 hex\u003e name, with the name the claims of their last sign-in give them (suffixed when taken) and the accounts that cannot be renamed. Usernames set any other way are never listed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ProviderRenamePlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "checkProviderSConnection",
     "Method": "POST",
     "Path": "/api/authentication/providers/{id}/check",
