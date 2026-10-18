@@ -143,3 +143,4 @@ Nothing an existing installation does stops working on upgrade:
 - Refusing plaintext egress by policy (an administrator switch), once the status card has shown what would break.
 - Plugin relay: carry a CA per connection to the agent.
 - The Mailcow plugin's IMAP TLS choice (see above), in the plugins repository.
+- Netboot recovery (`--method recovery` through iPXE): live-config fetches `/agent/v1/recovery-hook.sh` before any pinning can run, so it needs a publicly trusted certificate on Core. The install command's own recovery path (`install.sh --method recovery`) does pin and passes `-ca` to the recovery agent. Carry the CA digest on the kernel command line (`wmi.ca=`) and fetch the hook through a pinned step.
