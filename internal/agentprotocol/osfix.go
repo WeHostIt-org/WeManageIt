@@ -64,9 +64,11 @@ type OSCandidates struct {
 }
 
 // OSProcessesRequest is the body of an "os-processes" task: only files of
-// these packages count when it names any.
+// these packages count when it names any. Using lists every process that
+// maps them, replaced or not, to predict what an install restarts.
 type OSProcessesRequest struct {
 	Packages []string
+	Using    bool `json:",omitempty"`
 }
 
 // StaleUnit is a systemd unit whose processes still use replaced files.

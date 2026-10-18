@@ -3491,6 +3491,129 @@ td .resource-details {
 .sla-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+.finding-fixes {
+  border-top: 1px solid var(--divider, var(--line));
+  margin: 14px 0;
+  padding-top: 12px;
+}
+.fixes-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.fixes-head h4 {
+  margin: 0;
+}
+.fixes-head .button-row {
+  margin-left: auto;
+}
+.fix-candidates {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0;
+}
+.fix-candidates th,
+.fix-candidates td {
+  border-top: 1px solid var(--divider, var(--line));
+  padding: 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.fix-candidates small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.fix-adds {
+  color: var(--status-warn, var(--muted));
+}
+.fix-suggestions {
+  margin: 4px 0 8px;
+  padding-left: 1.25rem;
+}
+.fix-suggestions li {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+.finding-fixes h5 {
+  margin: 12px 0 4px;
+  font-size: var(--text-data, 0.9375rem);
+}
+small.fix-line {
+  display: block;
+  font-weight: 550;
+}
+small.fix-line.good {
+  color: var(--status-good);
+}
+small.fix-line.warn {
+  color: var(--status-warn);
+}
+small.fix-line.bad {
+  color: var(--status-bad);
+}
+.plan-summary {
+  margin-bottom: 14px;
+}
+.plan-summary > small {
+  display: block;
+  margin-top: 6px;
+}
+.plan-remains,
+.dry-run {
+  margin: 10px 0;
+}
+.plan-remains summary,
+.dry-run summary {
+  cursor: pointer;
+}
+.plan-remains li small {
+  display: block;
+}
+.step-changes {
+  margin: 6px 0;
+}
+.plan-items .step-changes li,
+.plan-items .dry-checks li {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+.step-changes li {
+  margin: 4px 0;
+}
+.plan-review {
+  border-top: 1px solid var(--divider, var(--line));
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.dry-checks {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+}
+.dry-checks li {
+  margin: 3px 0;
+}
+.auto-rules > li {
+  border: 1px solid var(--divider, var(--line));
+  border-radius: 8px;
+  padding: 12px;
+  margin: 8px 0;
+}
+.rule-sources {
+  grid-column: 1 / -1;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.rule-sources legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
 @media (max-width: 500px) {
   .sla-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

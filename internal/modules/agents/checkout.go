@@ -256,6 +256,21 @@ func (m *Module) OSProcesses(ctx context.Context, id string, packages []string) 
 	return res, err
 }
 
+// OSProcessesUsing lists what maps packages' files on a server now,
+// replaced or not, to predict which services an install restarts.
+func (m *Module) OSProcessesUsing(ctx context.Context, id string, packages []string) (agentprotocol.OSProcesses, error) {
+	var res agentprotocol.OSProcesses
+	body, err := json.Marshal(agentprotocol.OSProcessesRequest{Packages: packages, Using: true})
+	if err != nil {
+		return res, err
+	}
+	err = m.agentJSON(ctx, id, agentprotocol.Task{Kind: "os-processes", Body: body}, "service restart checks", &res)
+	if err == nil && res.Error != "" {
+		err = errors.New(res.Error)
+	}
+	return res, err
+}
+
 // OSRestart restarts systemd units on a server (-host-root and
 // -os-updates).
 func (m *Module) OSRestart(ctx context.Context, id string, units []string) (agentprotocol.OSRestart, error) {

@@ -62,6 +62,10 @@ type PatchingPolicy struct {
 	MaxPerImage int    `json:"maxPerImage"`
 	KeepPulled  bool   `json:"keepPulled"`
 	RecheckDays int    `json:"recheckDays"`
+	// Approval is how plans are approved, and Auto the rules that approve
+	// and schedule some without a person.
+	Approval ApprovalPolicy `json:"approval"`
+	Auto     []AutoRule     `json:"auto"`
 	// Refresh updates servers' package metadata before checking their
 	// packages (agents with -os-updates). Reboot is when a server whose
 	// fix needs a restart restarts: window (inside a maintenance window,
@@ -85,6 +89,10 @@ func (p *PatchingPolicy) defaults() {
 	if p.Reboot == "" {
 		p.Reboot = "window"
 	}
+	p.Approval.defaults()
+	if p.Auto == nil {
+		p.Auto = []AutoRule{}
+	}
 }
 
 func (p PatchingPolicy) validate() error {
@@ -93,6 +101,12 @@ func (p PatchingPolicy) validate() error {
 	}
 	if p.Reboot != "window" && p.Reboot != "always" && p.Reboot != "never" {
 		return errors.New("Restarts are window, always or never")
+	}
+	if err := p.Approval.validate(); err != nil {
+		return err
+	}
+	if err := validateAuto(p.Auto); err != nil {
+		return err
 	}
 	return nil
 }
@@ -169,14 +183,15 @@ type Candidate struct {
 }
 
 // FixInfo is whether updates would fix a finding, with every candidate's
-// verdict for it.
+// verdict for it, and ways to reduce the risk when none does.
 type FixInfo struct {
-	FindingID  string      `json:"findingId"`
-	State      string      `json:"state"`
-	Fixed      string      `json:"fixed"`
-	CheckedAt  *time.Time  `json:"checkedAt"`
-	RecheckAt  *time.Time  `json:"recheckAt"`
-	Candidates []Candidate `json:"candidates"`
+	Suggestions []Suggestion `json:"suggestions"`
+	FindingID   string       `json:"findingId"`
+	State       string       `json:"state"`
+	Fixed       string       `json:"fixed"`
+	CheckedAt   *time.Time   `json:"checkedAt"`
+	RecheckAt   *time.Time   `json:"recheckAt"`
+	Candidates  []Candidate  `json:"candidates"`
 }
 
 // CandidateCheck asks for fixes: of a finding (on every server using it),
@@ -284,6 +299,10 @@ func (m *Module) fixes(w http.ResponseWriter, r *http.Request) {
 		if sc.environment(c.EnvironmentID) {
 			out.Candidates = append(out.Candidates, c)
 		}
+	}
+	out.Suggestions = []Suggestion{}
+	if out.State != "available" {
+		out.Suggestions = m.suggestions(ctx, out.FindingID)
 	}
 	platform.JSON(w, 200, out)
 }
@@ -416,6 +435,9 @@ func (m *Module) executeCandidates(ctx context.Context, raw json.RawMessage, out
 	}
 	if len(failures) > 0 {
 		return errors.New(strings.Join(failures, "; "))
+	}
+	if err := m.autoPlans(ctx, in.Environments, out); err != nil {
+		return err
 	}
 	fmt.Fprintln(out, "Check complete.")
 	return nil

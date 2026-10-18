@@ -391,6 +391,15 @@ var (
 	containerCgroup = regexp.MustCompile(`(?:docker[-/]|libpod-|containerd[-/]|cri-containerd-)([0-9a-f]{64})(?:\.scope)?$`)
 )
 
+// mappedFile is the file a maps line maps, if any.
+func mappedFile(line string) (string, bool) {
+	f := strings.Fields(line)
+	if len(f) < 6 || !strings.HasPrefix(f[5], "/") {
+		return "", false
+	}
+	return strings.TrimSuffix(strings.Join(f[5:], " "), " (deleted)"), true
+}
+
 // staleMapping is a mapped file that was deleted or replaced on disk.
 func (c *Client) staleMapping(line string) (string, bool) {
 	f := strings.Fields(line)
@@ -486,6 +495,9 @@ func (c *Client) osProcesses(ctx context.Context, task agentprotocol.Task) agent
 		scanner.Buffer(make([]byte, 64<<10), 1<<20)
 		for scanner.Scan() {
 			path, ok := c.staleMapping(scanner.Text())
+			if in.Using {
+				path, ok = mappedFile(scanner.Text())
+			}
 			if !ok || (owned != nil && !owned[usrMerged(path)]) || containsString(stale, path) {
 				continue
 			}

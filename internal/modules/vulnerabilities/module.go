@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
@@ -92,6 +93,11 @@ type Module struct {
 	// package (patching.osv); empty uses https://api.osv.dev.
 	OSVURL    string
 	OSVClient *http.Client
+	// OSProcessesNow lists what uses packages' files now, for a dry run's
+	// predicted restarts; OpenApproval opens a plan's approval in
+	// Approvals.
+	OSProcessesNow func(ctx context.Context, agent string, packages []string) (agentprotocol.OSProcesses, error)
+	OpenApproval   func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
 	// Notify delivers a report to the Alerters.
 	Notify func(ctx context.Context, key, title, message string) error
 	// Ingress reads how workloads are reached through ingress such as
@@ -474,6 +480,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=10)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, reviewSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',10);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, wake: make(chan struct{}, 1)}, tx.Commit(ctx)
 }
 
@@ -492,6 +506,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("vulnerability.remediate", m.executeRemediation)
 	m.Jobs.Handle("vulnerability.ai", m.executeDraft)
 	m.Jobs.Handle("vulnerability.candidates", m.executeCandidates)
+	m.Jobs.Handle("vulnerability.dryrun", m.executeDryRun)
 	mux.HandleFunc("GET /api/vulnerabilities", m.overview)
 	mux.HandleFunc("PUT /api/vulnerabilities/settings", m.saveSettings)
 	mux.HandleFunc("POST /api/vulnerabilities/scan", m.scan)
@@ -521,6 +536,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/vulnerabilities/plans", m.createPlan)
 	mux.HandleFunc("GET /api/vulnerabilities/plans/{id}", m.plan)
 	mux.HandleFunc("PUT /api/vulnerabilities/plans/{id}/review", m.reviewPlan)
+	mux.HandleFunc("POST /api/vulnerabilities/plans/{id}/dry-run", m.dryRun)
+	mux.HandleFunc("POST /api/vulnerabilities/plans/{id}/approval", m.requestApproval)
+	mux.HandleFunc("GET /api/vulnerabilities/rechecks", m.rechecks)
 	mux.HandleFunc("DELETE /api/vulnerabilities/plans/{id}", m.removePlan)
 	mux.HandleFunc("POST /api/vulnerabilities/plans/{id}/runs", m.startRun)
 	mux.HandleFunc("GET /api/vulnerabilities/runs", m.runs)

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,16 +52,18 @@ type Approval struct {
 	Form        json.RawMessage `json:"form,omitempty"`
 	RequireAuth bool            `json:"requireAuth"`
 	// DisallowSelf stops whoever started the run from approving it.
-	DisallowSelf bool           `json:"disallowSelf"`
-	Groups       []string       `json:"groups"`
-	StartedBy    string         `json:"startedBy"`
-	State        string         `json:"state"`
-	Response     map[string]any `json:"response,omitempty"`
-	Message      string         `json:"message,omitempty"`
-	Responder    string         `json:"responder,omitempty"`
-	CreatedAt    time.Time      `json:"createdAt"`
-	ExpiresAt    time.Time      `json:"expiresAt"`
-	ResolvedAt   *time.Time     `json:"resolvedAt,omitempty"`
+	DisallowSelf bool     `json:"disallowSelf"`
+	Groups       []string `json:"groups"`
+	// Roles are the Core roles that may answer it (any when empty).
+	Roles      []string       `json:"roles"`
+	StartedBy  string         `json:"startedBy"`
+	State      string         `json:"state"`
+	Response   map[string]any `json:"response,omitempty"`
+	Message    string         `json:"message,omitempty"`
+	Responder  string         `json:"responder,omitempty"`
+	CreatedAt  time.Time      `json:"createdAt"`
+	ExpiresAt  time.Time      `json:"expiresAt"`
+	ResolvedAt *time.Time     `json:"resolvedAt,omitempty"`
 	// CanRespond reports whether the caller may approve or reject it.
 	CanRespond bool `json:"canRespond"`
 	// Why says why the caller may not respond.
@@ -108,6 +111,7 @@ type Request struct {
 	Form                          json.RawMessage
 	RequireAuth, DisallowSelf     bool
 	Groups                        []string
+	Roles                         []string
 	Timeout                       time.Duration
 	StartedBy                     platform.User
 }
@@ -119,6 +123,9 @@ type Module struct {
 	Base func(ctx context.Context) string
 	// Apply checks a response against a form (an Action input schema).
 	Apply func(form json.RawMessage, values map[string]any) (map[string]any, error)
+	// Resolved is told when an approval is answered, for kinds that do
+	// not poll (remediation plans).
+	Resolved func(ctx context.Context, a Approval)
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -139,6 +146,18 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	// Version 2: remediation plans wait for approvals too, and an approval
+	// can require a Core role of whoever answers it.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='approvals' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, `ALTER TABLE approvals DROP CONSTRAINT approvals_kind_check;
+ALTER TABLE approvals ADD CONSTRAINT approvals_kind_check CHECK(kind IN ('workflow','flow','remediation')),ADD COLUMN roles text[] NOT NULL DEFAULT '{}';
+INSERT INTO module_migrations VALUES('approvals',2);`); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -149,13 +168,13 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 // expired.
 const columns = `id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,
  COALESCE(started_by::text,''),started_by_name,CASE WHEN state='waiting' AND expires_at<now() THEN 'expired' ELSE state END,
- response,message,responder,created_at,expires_at,resolved_at`
+ response,message,responder,created_at,expires_at,resolved_at,roles`
 
 func scan(row pgx.Row) (Approval, error) {
 	var a Approval
 	var form, resp []byte
 	err := row.Scan(&a.ID, &a.WorkspaceID, &a.Kind, &a.RunID, &a.Key, &a.SourceID, &a.SourceName, &a.Title, &a.Description, &form, &a.RequireAuth,
-		&a.DisallowSelf, &a.Groups, &a.startedID, &a.StartedBy, &a.State, &resp, &a.Message, &a.Responder, &a.CreatedAt, &a.ExpiresAt, &a.ResolvedAt)
+		&a.DisallowSelf, &a.Groups, &a.startedID, &a.StartedBy, &a.State, &resp, &a.Message, &a.Responder, &a.CreatedAt, &a.ExpiresAt, &a.ResolvedAt, &a.Roles)
 	if len(form) > 0 && string(form) != "null" {
 		a.Form = form
 	}
@@ -164,6 +183,9 @@ func scan(row pgx.Row) (Approval, error) {
 	}
 	if a.Groups == nil {
 		a.Groups = []string{}
+	}
+	if a.Roles == nil {
+		a.Roles = []string{}
 	}
 	return a, err
 }
@@ -200,6 +222,9 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	if q.Groups == nil {
 		q.Groups = []string{}
 	}
+	if q.Roles == nil {
+		q.Roles = []string{}
+	}
 	var form any
 	if len(q.Form) > 0 && string(q.Form) != "null" {
 		form = string(q.Form)
@@ -208,10 +233,10 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	if q.StartedBy.ID != "" {
 		started = q.StartedBy.ID
 	}
-	_, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,now()+make_interval(secs => $16)) ON CONFLICT (kind,run_id,key) DO NOTHING`,
+	_, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,now()+make_interval(secs => $16),$17) ON CONFLICT (kind,run_id,key) DO NOTHING`,
 		platform.ID(), q.WorkspaceID, q.Kind, q.RunID, q.Key, q.SourceID, q.SourceName, q.Title, q.Description, form, q.RequireAuth, q.DisallowSelf,
-		q.Groups, started, q.StartedBy.Username, q.Timeout.Seconds())
+		q.Groups, started, q.StartedBy.Username, q.Timeout.Seconds(), q.Roles)
 	if err != nil {
 		return Approval{}, err
 	}
@@ -338,6 +363,9 @@ func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool,
 	if workspaces.Role(ctx, m.DB, a.WorkspaceID, u) == "" {
 		return false, "You are not a member of this workspace"
 	}
+	if len(a.Roles) > 0 && !slices.Contains(a.Roles, u.Role) {
+		return false, "Only " + strings.Join(a.Roles, " or ") + " users may respond"
+	}
 	if a.DisallowSelf && u.ID == a.startedID {
 		return false, "You started this run; someone else must approve it"
 	}
@@ -389,5 +417,9 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 	if tag.RowsAffected() == 0 {
 		return a, errChanged
 	}
-	return m.ByID(ctx, a.ID)
+	out, err := m.ByID(ctx, a.ID)
+	if err == nil && m.Resolved != nil {
+		m.Resolved(ctx, out)
+	}
+	return out, err
 }

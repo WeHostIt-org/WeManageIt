@@ -13,6 +13,13 @@ import {
   X,
 } from "lucide-react";
 import { PolicyMore, RunsPanel } from "./Remediation";
+import {
+  PatchingPolicy,
+  PlanReview,
+  PlanSummary,
+  StepDetail,
+  riskTone,
+} from "./Fixes";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import type { Job } from "../jobs/Executions";
@@ -521,6 +528,14 @@ export function Exceptions({
   );
 }
 
+const planStatus: Record<string, string> = {
+  draft: "Draft",
+  pending: "Waiting for approval",
+  reviewed: "Approved",
+  rejected: "Rejected",
+  stale: "Out of date",
+};
+
 const actionLabels: Record<string, string> = {
   "upgrade-packages": "Upgrade packages",
   "update-image": "Update the image",
@@ -662,9 +677,18 @@ export function Plans({
                     findings
                   </td>
                   <td>
-                    <Badge tone={p.status === "reviewed" ? "good" : "warn"}>
-                      {p.status}
+                    <Badge
+                      tone={
+                        p.status === "reviewed"
+                          ? "good"
+                          : p.status === "rejected" || p.status === "stale"
+                            ? "bad"
+                            : "warn"
+                      }
+                    >
+                      {planStatus[p.status] ?? p.status}
                     </Badge>
+                    {p.auto && <Badge tone="neutral">Automatic</Badge>}
                     {p.reviewedBy && (
                       <small>
                         {p.reviewedBy}, {day(p.reviewedAt)}
@@ -679,6 +703,7 @@ export function Plans({
       )}
       {open && (
         <Modal title={open.name} onClose={() => setOpen(null)} wide>
+          <PlanSummary plan={open} />
           <ol className="plain-list plan-items" aria-label="Plan steps">
             {open.items.map((item, i) => (
               <li key={i}>
@@ -694,7 +719,14 @@ export function Plans({
                   {actionLabels[item.action] ?? item.action}
                 </Badge>{" "}
                 <strong>{item.target}</strong>
+                {item.risk && (
+                  <>
+                    {" "}
+                    <Badge tone={riskTone[item.risk]}>{item.risk} risk</Badge>
+                  </>
+                )}
                 <p>{item.detail}</p>
+                <StepDetail item={item} />
                 {item.command && (
                   <pre className="log-output">{item.command}</pre>
                 )}
@@ -728,8 +760,25 @@ export function Plans({
               ))}
             </div>
           )}
+          <PlanReview
+            plan={open}
+            policy={data.policy}
+            operator={role !== "viewer"}
+            onJob={onJob}
+            onChanged={() =>
+              void api<Plan>(`/vulnerabilities/plans/${open.id}`)
+                .then((p) => {
+                  setOpen(p);
+                  void load();
+                })
+                .catch((e) => setError(message(e)))
+            }
+          />
           <RunsPanel plan={open} admin={role === "admin"} onJob={onJob} />
-          {open.status === "reviewed" ? (
+          {open.status === "pending" ||
+          open.status === "stale" ||
+          (data.policy.patching?.approval?.mode === "approvals" &&
+            open.status !== "reviewed") ? null : open.status === "reviewed" ? (
             <p className="muted">
               Reviewed by {open.reviewedBy} on {day(open.reviewedAt)}
               {open.reviewNote && ": " + open.reviewNote}
@@ -1242,6 +1291,7 @@ export function PolicyTab({
             people={data.people}
             environments={environments}
           />
+          <PatchingPolicy policy={policy} setPolicy={setPolicy} admin={admin} />
           {admin && (
             <div className="form-actions">
               <button className="primary" disabled={busy}>

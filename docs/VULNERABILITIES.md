@@ -240,6 +240,15 @@ What runs an image decides what counts as its update, and how a plan applies it:
 - **Stacks Git owns.** For a stack deployed from a repository, the step commits the same change to a new branch (`wmi/patch/<run>-<step>`) and opens a merge request (GitLab) or pull request (GitHub, Gitea, Forgejo) with the account's token; on other hosts, or when the request cannot be opened, the branch is pushed and the step links to opening one. Nothing is committed to the deployed branch. The findings become **fix pending** with the request, and are **verified** by the first scan after it is merged and deployed, once the vulnerable image runs nowhere and nothing on the server reports the advisory. Stacks from a Resource Sync are left to a person, with the change to make.
 - **Compose projects that are not saved stacks**, and anything else WeManageIt cannot change, get a *manual* change saying what to do; a step whose every change is manual is shown as **Update by hand** and does not run.
 
+**When nothing fixes it**, the finding's Fixes says so in words (*No fix exists*, *No update provides the fix*, *Updates do not fix it*) and suggests, from what WeManageIt already knows:
+
+- reducing exposure: a container public through Pangolin (with or without its sign-in) can be contained with a network-access mitigation, and published ports can be closed;
+- removing an image no running container uses;
+- the advisory's own guidance, linked;
+- recording a mitigation or accepting the risk until the recheck date.
+
+**Rechecks** (`GET …/rechecks`) are the findings whose recheck date has come; with *Check for fixes after each scan* on, their servers are checked again automatically.
+
 A finding's **Fixes** (`GET …/findings/{id}/fixes`) lists every candidate checked for it, with the verdict, the evidence, its risk and what else it clears.
 
 ### A server's own packages
@@ -275,7 +284,33 @@ A plan then has an **Install packages** step, with the exact versions checked, a
 
 ## Remediation plans
 
-**Remediation → Generate plan** turns the open findings of a server and priorities into steps. Each step lists the findings it fixes. A plan starts as a draft, and an administrator marks it reviewed, with a note.
+**Remediation → Generate plan** turns the open findings of a server and priorities into steps. **Plan this fix** on a finding's Fixes makes a plan for that finding alone (`filter.findings`). Each step lists the findings it fixes.
+
+Every plan says, before anyone approves it:
+
+- **Clears**: findings a step fixes with a checked update (the image or package was scanned or compared without them);
+- **Probably clears**: findings of steps without a checked update, such as a rebuild;
+- **Remain**: the plan's other findings, each with why (no fixed version, no package with the fix, mitigated, needs a person);
+- **Risk**, the highest of its steps', and **downtime**, an estimate: 30 seconds per container or service recreated, 2 minutes per app update, 1 minute per plugin update, 5 minutes per server restart. Merge requests take effect when merged.
+
+A **dry run** (operators and administrators, a `vulnerability.dryrun` execution) checks every step on every server without changing anything, and keeps the result on the plan:
+
+- the step still matches what it was planned from;
+- the maintenance window and the backup gate;
+- the registry still serves the image that was checked (a moved tag fails it: check for fixes again);
+- the Compose and Git lines it would change, as removed and added lines;
+- for packages, the package manager's own simulation (`apt-get -s`, `dnf --assumeno` and so on, with removals flagged) and the services that use the packages now and would restart.
+
+**Approving a plan.** *Plans are approved* under **Policy → Patching** says how:
+
+- **By an administrator's review** (the default): an administrator marks the draft reviewed, with a note.
+- **In Approvals**: **Request approval** (operators and administrators) opens an entry in [Approvals](APPROVALS.md), in the policy's workspace (the default workspace when unset). Its description is the plan's summary and dry run. Only signed-in administrators who are members of the workspace (of its *Approval groups* when set) may answer, and with *Nobody approves their own plan* not the person who asked. The plan waits as **Waiting for approval**; approving it makes it reviewed, rejecting it **Rejected** (it can be asked for again), and an approval that expires (*Approvals wait*, 1–720 hours) returns it to draft. Marking it reviewed directly is refused in this mode.
+
+Approving never runs a plan; running it stays a separate action. The exception is **automatic plans**: rules under **Policy → Patching** (off until you add one) approve and schedule plans for the next maintenance window after each fix check. A rule names the update sources it covers (rebuilt tags, newer tags, app releases, plugin versions, server packages), the priorities and the highest risk. A rule never covers merge requests or manual changes, server restarts unless it allows them, or a server whose remediation run failed in the last 14 days, and it needs a maintenance window. Automatic plans are marked **Automatic**, reviewed by "policy: <rule>", and audited.
+
+**Out of date.** Each step keeps a digest of what it was planned from: its findings, still open at the same versions, and its update as checked. A run, and a dry run, skip a step whose digest changed (a newer scan or fix check) as **Out of date**, and the plan has to be made again.
+
+Plans from before this version have no summary or digest, and run as they did.
 
 | Step | When |
 |---|---|
@@ -289,7 +324,7 @@ A plan then has an **Install packages** step, with the exact versions checked, a
 
 ## Remediation runs
 
-An administrator runs a reviewed plan from the plan's **Runs** panel (`POST …/plans/{id}/runs`). A plan that is still a draft does not run.
+An administrator runs a reviewed plan from the plan's **Runs** panel (`POST …/plans/{id}/runs`). A plan that is still a draft, waiting for approval, rejected or out of date does not run.
 
 **When it runs:**
 
@@ -468,6 +503,7 @@ Live acceptance on real hosts and images is tracked as CVE-LIVE: real package up
 - `internal/server` `TestVulnerabilityStackFixes` fixes findings through what owns each image: a saved stack's Compose file (with a rollback that restores it), a merge request to the repository that owns a stack (fix pending, then verified by the scan after it runs), a Mailcow-like app's newest release (all its images in one step, not their own newer tags) and a plugin's catalog version (not a newer tag of its image).
 - `internal/agent` `TestOSCandidates` asks apt, dnf, apk, zypper and pacman for candidates and compares them by the distribution's rules (newer, below the fix, nothing newer, no package), without changing metadata unless asked; `TestOSProcesses` finds replaced files on a fake `/proc` by unit, container and otherwise, limited to the packages' files, and PID 1's need for a restart; `TestOSRestart` restarts units (SSH last) and refuses ones that need a reboot; `TestOSInstallVersions` installs exact versions and simulates without `-os-updates`.
 - `internal/server` `TestVulnerabilityHostFixes` fixes a server's packages through a real agent with a fake package manager, `/proc` and systemd: candidates compared by dpkg, a package the repositories cannot fix with OSV's note, an install of the exact versions, a restart of the service running the old library, verification, and the kernel fix waiting for a restart outside a window, verified once the server restarted.
+- `internal/server` `TestRemediationReview` covers a plan before it runs: its summary (clears, remains with reasons, risk, downtime), a plan for one finding, dry runs that pass and that find a moved tag, approval in Approvals (only administrators, not the requester, rejection, review refused in that mode), an automatic rule that plans and schedules a patch tag for the next window, a step that went out of date, and the suggestions and rechecks of findings without a fix.
 - `internal/server` `TestRemediationLifecycle` runs the discovery-to-remediation lifecycle against a fake engine and scanner with known-vulnerable and fixed images. It covers:
   - mitigations that stay open with their residual risk, and a denied approval
   - runs refused for draft plans and outside maintenance windows, and an override with its reason

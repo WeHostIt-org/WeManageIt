@@ -114,8 +114,15 @@ func (m *Module) Check(ctx context.Context) error {
 	if err = m.applyExceptions(ctx, io.Discard); err != nil {
 		return err
 	}
-	// Remediation runs whose window has come, weekly reports and retention.
+	// Remediation runs whose window has come, plans whose approval
+	// expired, findings due for a fix check, weekly reports and retention.
 	if err = m.startScheduled(ctx); err != nil {
+		return err
+	}
+	if err = m.expireApprovals(ctx); err != nil {
+		return err
+	}
+	if err = m.queueRechecks(ctx); err != nil {
 		return err
 	}
 	g, err := m.governance(ctx)
