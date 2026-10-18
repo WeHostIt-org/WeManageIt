@@ -10,6 +10,9 @@ import {
 } from "../../components/workspace";
 import { JobDialog } from "../jobs/Executions";
 import { size } from "./format";
+import { RunTimeline, type RunMark } from "./layout/RunTimeline";
+import { CapacityMeter, type RepositoryUse } from "./layout/CapacityMeter";
+import { HealthSummary, backupHealth } from "./layout/HealthSummary";
 
 type Dashboard = {
   policies: number;
@@ -87,6 +90,7 @@ type PolicyPoints = {
   copies: Copy[];
   tested?: string;
   testStatus?: string;
+  runs: RunMark[];
 };
 
 const runTone: Record<string, Tone> = {
@@ -132,6 +136,7 @@ export default function Overview({
   const [d, setD] = useState<Dashboard | null>(null),
     [points, setPoints] = useState<PolicyPoints[] | null>(null),
     [tests, setTests] = useState<RestoreTest[]>([]),
+    [repos, setRepos] = useState<RepositoryUse[] | null>(null),
     [job, setJob] = useState(""),
     [error, setError] = useState("");
   useEffect(() => {
@@ -148,6 +153,9 @@ export default function Overview({
     void api<RestoreTest[]>("/backup-restore-tests?limit=5")
       .then(setTests)
       .catch(() => {});
+    void api<RepositoryUse[]>("/backup-repositories")
+      .then(setRepos)
+      .catch(() => setRepos([]));
   }, [server]);
   if (!d) return <ErrorBox error={error} />;
   if (d.policies === 0 && d.snapshots === 0)
@@ -174,6 +182,14 @@ export default function Overview({
     }),
     { succeeded: 0, partial: 0, failed: 0, bytes: 0 },
   );
+  const testedPolicies = points
+    ? points.filter(
+        (p) =>
+          p.testStatus === "passed" &&
+          p.tested &&
+          Date.now() - new Date(p.tested).getTime() < 30 * day,
+      ).length
+    : null;
   const late = (points ?? []).filter(
     (p) =>
       p.enabled &&
@@ -192,14 +208,28 @@ export default function Overview({
           </button>
         </p>
       )}
+      {points && (
+        <HealthSummary
+          {...backupHealth({
+            failing: d.attention.filter((a) =>
+              a.reason.startsWith("Last run failed"),
+            ).length,
+            attention: d.attention.length + late.length,
+            stale: copies.length - fresh,
+            copies: copies.length,
+            unchecked: copies.length - verified,
+          })}
+        >
+          {d.enabledPolicies} of {d.policies} polic
+          {d.policies === 1 ? "y" : "ies"} enabled on {d.servers} server
+          {d.servers === 1 ? "" : "s"}
+          {testedPolicies !== null &&
+            ` · ${testedPolicies} restore-tested in the last 30 days`}
+        </HealthSummary>
+      )}
       <MetricStrip
         label="Backup totals"
         items={[
-          {
-            label: "Policies",
-            value: `${d.enabledPolicies} enabled`,
-            detail: `${d.policies} total on ${d.servers} server${d.servers === 1 ? "" : "s"}`,
-          },
           {
             label: "Fresh copies",
             value: points ? `${fresh} of ${copies.length}` : "…",
@@ -211,12 +241,12 @@ export default function Overview({
             detail: "Repository checks; not proof an application restores",
           },
           {
-            label: "Stored",
-            value: d.measured ? size(d.storedBytes) : "Not measured",
-            detail:
-              d.measured < d.repositories
-                ? `${d.measured} of ${d.repositories} repositories measured`
-                : `${d.snapshots.toLocaleString()} snapshots in ${d.repositories} repositories`,
+            label: "Restore tested",
+            value:
+              points && testedPolicies !== null
+                ? `${testedPolicies} of ${points.length}`
+                : "…",
+            detail: "Policies whose latest restore test passed in 30 days",
           },
         ]}
       />
@@ -277,9 +307,10 @@ export default function Overview({
         </Panel>
       )}
       <Panel
-        title="Recovery points"
+        title="Policies"
+        className="bk-policies"
         flush
-        meta="Each destination is a separate copy with its own freshness"
+        meta="Run history, then each destination as a separate copy with its own freshness"
         action={
           <button
             type="button"
@@ -291,18 +322,14 @@ export default function Overview({
         }
       >
         {!points ? (
-          <p className="panel-note">Loading recovery points…</p>
+          <p className="panel-note">Loading policies…</p>
         ) : (
-          <div
-            className="table-scroll"
-            tabIndex={0}
-            aria-label="Recovery points"
-          >
+          <div className="table-scroll" tabIndex={0} aria-label="Policies">
             <table>
               <thead>
                 <tr>
                   <th scope="col">Policy</th>
-                  <th scope="col">Last run</th>
+                  <th scope="col">Runs</th>
                   <th scope="col">Copies</th>
                   <th scope="col">Next run</th>
                   <th scope="col">Restore test</th>
@@ -324,21 +351,12 @@ export default function Overview({
                         {!p.enabled && " · disabled"}
                       </small>
                     </th>
-                    <td>
-                      {p.lastStatus ? (
-                        <>
-                          <Status tone={runTone[p.lastStatus] ?? "neutral"}>
-                            {p.lastStatus[0].toUpperCase() +
-                              p.lastStatus.slice(1)}
-                          </Status>
-                          {p.lastRunAt && (
-                            <small className="row-detail">
-                              <Ago at={p.lastRunAt} />
-                            </small>
-                          )}
-                        </>
-                      ) : (
-                        <Status tone="unknown">Never ran</Status>
+                    <td className="bk-history">
+                      <RunTimeline runs={p.runs ?? []} label={p.name} />
+                      {p.lastStatus && p.lastRunAt && (
+                        <small className="row-detail">
+                          Last {p.lastStatus} <Ago at={p.lastRunAt} />
+                        </small>
                       )}
                     </td>
                     <td>
@@ -417,7 +435,36 @@ export default function Overview({
           </div>
         )}
       </Panel>
-      <div className="workspace-columns">
+      <div className="bk-columns">
+        <Panel
+          title="Repositories"
+          flush
+          meta={
+            d.measured
+              ? `${size(d.storedBytes)} stored` +
+                (d.measured < d.repositories
+                  ? `, ${d.measured} of ${d.repositories} measured`
+                  : "")
+              : "Not measured"
+          }
+          action={
+            <button
+              type="button"
+              className="text-button"
+              onClick={onRepositories}
+            >
+              Manage
+            </button>
+          }
+        >
+          {!repos ? (
+            <p className="panel-note">Loading repositories…</p>
+          ) : repos.length === 0 ? (
+            <p className="panel-note">No repositories yet.</p>
+          ) : (
+            <CapacityMeter repositories={repos} onOpen={onRepositories} />
+          )}
+        </Panel>
         <Panel title="Last 30 days" meta={`${size(totals.bytes)} added`}>
           <p className="panel-text">
             {totals.succeeded} succeeded · {totals.partial} partial ·{" "}
@@ -460,67 +507,67 @@ export default function Overview({
             <li className="trend-key failed">Failed (top)</li>
           </ul>
         </Panel>
-        <Panel title="Restore tests" flush>
-          {tests.length === 0 ? (
-            <p className="panel-note">
-              No restore tests yet. Test a snapshot from Snapshots, or add the
-              step "Test restoring a backup policy's latest snapshot" to a
-              scheduled Procedure.
-            </p>
-          ) : (
-            <ul className="attention-list">
-              {tests.map((t) => (
-                <li key={t.id}>
-                  <span />
-                  <div>
-                    <strong>{t.policy || t.repository}</strong>
-                    <span>
-                      {t.status === "passed"
-                        ? `${t.verified} files (${size(t.verifiedBytes)}) read back on ${t.server}`
-                        : t.error || `on ${t.server}`}
-                      {t.evidence &&
-                        ` · recovered in ${t.evidence.totalSeconds.toFixed(1)}s` +
-                          (t.checks.length
-                            ? `, ${t.checks.filter((c) => c.status === "passed").length} of ${t.checks.length} checks passed`
-                            : "")}
-                    </span>
-                    <small>
-                      <Status
-                        tone={
-                          t.status === "passed"
-                            ? "good"
-                            : t.status === "failed"
-                              ? "bad"
-                              : "neutral"
-                        }
-                      >
-                        {t.status}
-                      </Status>
-                      <Ago at={t.startedAt} />
-                      <a
-                        className="text-button"
-                        href={`/api/backup-restore-tests/${t.id}/evidence`}
-                        download
-                      >
-                        Evidence
-                      </a>
-                      {t.jobId && (
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => setJob(t.jobId)}
-                        >
-                          Output
-                        </button>
-                      )}
-                    </small>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
       </div>
+      <Panel title="Restore tests" flush>
+        {tests.length === 0 ? (
+          <p className="panel-note">
+            No restore tests yet. Test a snapshot from Snapshots, or add the
+            step "Test restoring a backup policy's latest snapshot" to a
+            scheduled Procedure.
+          </p>
+        ) : (
+          <ul className="attention-list">
+            {tests.map((t) => (
+              <li key={t.id}>
+                <span />
+                <div>
+                  <strong>{t.policy || t.repository}</strong>
+                  <span>
+                    {t.status === "passed"
+                      ? `${t.verified} files (${size(t.verifiedBytes)}) read back on ${t.server}`
+                      : t.error || `on ${t.server}`}
+                    {t.evidence &&
+                      ` · recovered in ${t.evidence.totalSeconds.toFixed(1)}s` +
+                        (t.checks.length
+                          ? `, ${t.checks.filter((c) => c.status === "passed").length} of ${t.checks.length} checks passed`
+                          : "")}
+                  </span>
+                  <small>
+                    <Status
+                      tone={
+                        t.status === "passed"
+                          ? "good"
+                          : t.status === "failed"
+                            ? "bad"
+                            : "neutral"
+                      }
+                    >
+                      {t.status}
+                    </Status>
+                    <Ago at={t.startedAt} />
+                    <a
+                      className="text-button"
+                      href={`/api/backup-restore-tests/${t.id}/evidence`}
+                      download
+                    >
+                      Evidence
+                    </a>
+                    {t.jobId && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => setJob(t.jobId)}
+                      >
+                        Output
+                      </button>
+                    )}
+                  </small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
       <Panel title="Recent runs" flush>
         {d.recent.length === 0 ? (
           <p className="panel-note">No runs yet.</p>

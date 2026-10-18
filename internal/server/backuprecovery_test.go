@@ -686,6 +686,7 @@ func TestBackupDashboard(t *testing.T) {
 				Snapshots  int
 				Latest     *time.Time
 			}
+			Runs []struct{ Status string }
 		}
 	}
 	json.Unmarshal(f.call("GET", "/api/backup-recovery-points", nil, 200), &points)
@@ -695,7 +696,8 @@ func TestBackupDashboard(t *testing.T) {
 	}
 	gp, np := points.Policies[byName["good"]], points.Policies[byName["never"]]
 	if len(points.Policies) != 3 || gp.LastStatus != "succeeded" || len(gp.Copies) != 1 || gp.Copies[0].Snapshots != 1 || gp.Copies[0].Latest == nil ||
-		np.LastStatus != "" || len(np.Copies) != 1 || np.Copies[0].Latest != nil || points.Policies[byName["bad"]].LastStatus != "failed" {
+		np.LastStatus != "" || len(np.Copies) != 1 || np.Copies[0].Latest != nil || points.Policies[byName["bad"]].LastStatus != "failed" ||
+		len(gp.Runs) == 0 || gp.Runs[len(gp.Runs)-1].Status != "succeeded" || len(np.Runs) != 0 {
 		t.Fatalf("recovery points %+v", points)
 	}
 	var summary struct {

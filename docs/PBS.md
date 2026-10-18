@@ -30,6 +30,6 @@ Scripts that called `/api/pbs` use the plugin's handlers instead, through `POST 
 
 ## Verification
 
-Core: `TestLegacyPBS` in `internal/modules/plugins` creates the former `pbs_servers` table with a server, checks that `GET /api/plugins/legacy` reports it waiting, installs a plugin with the PBS plugin's connection fields, and checks that the install step recreates the connection under its old ID with its secret and fingerprint, once, and that the report then shows it carried over. With `WMI_TEST_PBS_PLUGIN` set to the plugin's directory, the same test installs the real plugin. The web check `web/tests/backup-workspace.mjs` covers the waiting notice.
+Core: `TestLegacyPBS` in `internal/modules/plugins` creates the former `pbs_servers` table with a server, checks that `GET /api/plugins/legacy` reports it waiting, installs a plugin with the PBS plugin's connection fields, and checks that the install step recreates the connection under its old ID with its secret and fingerprint, once, and that the report then shows it carried over. With `WMI_TEST_PBS_PLUGIN` set to the plugin's directory, the same test installs the real plugin. The web check `web/tests/backup-policies.mjs` covers the waiting notice on Backups.
 
 Plugin: `tests/pbs_test.ts` in wemanageit-plugins runs every tab's handlers against a PBS stand-in. Real PBS servers are covered by PBS-LIVE in [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md).

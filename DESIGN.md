@@ -272,6 +272,13 @@ Line charts on divider gridlines with secondary tabular axis labels; series one 
 ### Code Editor
 Monaco uses the Graphite themes: the editor sits on the panel surface with a slightly lifted line highlight, secondary line numbers, the cyan cursor and a translucent cyan selection, and widgets on the raised tone with edge borders. High-contrast preference switches to Monaco's own high-contrast themes.
 
+### Backup Workspace
+Backup & recovery → Backups follows how an operator works through backups: Overview, Policies, Snapshots, Repositories, Coverage, Core database (styles in web/src/modules/backups/backups.css, prefix `bk-`; shared pieces in web/src/modules/backups/layout).
+- **Verdict:** one status line above the metric strip, in words: failing, then needs attention, then stale copies, then unchecked integrity; it only reads "fresh and checked" when none apply. A supporting sentence beside it in secondary text.
+- **Run history:** each policy's last 14 runs as small marks, oldest first, drawn by shape so colour is never the only carrier: filled succeeded, half-filled partial, crossed failed, dashed running, dotted empty slot. A status-text summary in words sits under the marks; each mark names its time and result for assistive technology.
+- **Repository capacity:** a divider-separated list inside a flush panel; each repository's share of everything measured as a thin cyan meter on the raised tone, with integrity as status text and compression, snapshots and policies in detail size. Free space is never guessed for restic repositories; an unmeasured one says "Not measured".
+- **Hand-over notice:** when a former built-in integration's data waits for its plugin (Proxmox Backup Server), a quiet 8px divider-bordered inset with a cyan icon, the count in words and one text-button link; it is not an alert, because nothing is wrong or lost.
+
 ### Marketplace
 Integrations → Marketplace is a storefront inside Graphite.
 - **Header:** the title and a wide search.

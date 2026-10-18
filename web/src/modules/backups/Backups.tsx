@@ -10,6 +10,8 @@ import Overview from "./Overview";
 import Coverage from "./Coverage";
 import { ResourceHeader, Tabs } from "../../components/workspace";
 import { size } from "./format";
+import { LegacyNotice } from "./layout/LegacyNotice";
+import "./backups.css";
 
 type Snapshot = {
   name: string;
@@ -42,14 +44,25 @@ const triggers: Record<string, string> = {
   cli: "CLI",
 };
 
+// The sections follow how an operator works through backups: is everything
+// protected (Overview), what runs (Policies), what can be restored
+// (Snapshots), where it is kept (Repositories), what is left out
+// (Coverage), and Core's own database last. "recovery" is the slot for the
+// restore flows (recovery/), mounted by adding its entry here.
 type Tab =
-  "overview" | "coverage" | "policies" | "repositories" | "snapshots" | "core";
+  | "overview"
+  | "policies"
+  | "snapshots"
+  | "repositories"
+  | "coverage"
+  | "recovery"
+  | "core";
 const tabs: [Tab, string][] = [
   ["overview", "Overview"],
-  ["coverage", "Coverage"],
-  ["policies", "Server backups"],
-  ["repositories", "Repositories"],
+  ["policies", "Policies"],
   ["snapshots", "Snapshots"],
+  ["repositories", "Repositories"],
+  ["coverage", "Coverage"],
   ["core", "Core database"],
 ];
 
@@ -71,9 +84,10 @@ export default function Backups({
     <div className="workspace-page">
       <ResourceHeader
         crumbs={[{ label: "Backup & recovery" }, { label: "Backups" }]}
-        title="Backup operations"
+        title="Backups"
         meta="Servers' files, Docker volumes and databases with restic, and snapshots of Core's own database"
       />
+      <LegacyNotice />
       <Tabs
         label="Backup sections"
         tabs={tabs.map(([id, label]) => ({ id, label }))}
