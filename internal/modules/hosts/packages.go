@@ -627,23 +627,7 @@ func (m *Module) runPackages(ctx context.Context, raw json.RawMessage, out io.Wr
 	}
 	ev.RebootRequired = after.RebootRequired
 	if p.Reboot == "always" || (p.Reboot == "if-required" && after.RebootRequired) {
-		s, _ := m.packageSettings(ctx)
-		fmt.Fprintln(out, "Restarting the server.")
-		if m.Reboot == nil {
-			return errors.New("Restarts are unavailable")
-		}
-		// A server can go down before the agent's answer arrives; the
-		// new boot time decides then.
-		rebootCtx, cancel := context.WithTimeout(ctx, time.Minute)
-		err = m.Reboot(rebootCtx, agent, out)
-		cancel()
-		switch {
-		case err != nil && rebootCtx.Err() != nil && ctx.Err() == nil:
-			fmt.Fprintln(out, "The agent did not confirm the restart; checking whether the server restarted.")
-		case err != nil:
-			return errors.New("The restart failed: " + err.Error())
-		}
-		boot, err := m.waitForBoot(ctx, agent, before.BootTime, time.Duration(s.RebootMinutes)*time.Minute, out)
+		boot, err := m.restart(ctx, agent, before.BootTime, out)
 		if err != nil {
 			return err
 		}
@@ -690,6 +674,48 @@ func (m *Module) check(ctx context.Context, env, agent string) (agentprotocol.OS
 	_, _ = m.DB.Exec(ctx, `INSERT INTO host_update_checks(environment_id,result,checked_at) VALUES($1,$2,$3)
  ON CONFLICT(environment_id) DO UPDATE SET result=EXCLUDED.result,checked_at=EXCLUDED.checked_at`, env, b, m.now())
 	return c, nil
+}
+
+// restart restarts a server through its agent and waits, within the
+// settings' restart wait, until it is back with a new boot time.
+func (m *Module) restart(ctx context.Context, agent string, before time.Time, out io.Writer) (time.Time, error) {
+	s, _ := m.packageSettings(ctx)
+	fmt.Fprintln(out, "Restarting the server.")
+	if m.Reboot == nil {
+		return time.Time{}, errors.New("Restarts are unavailable")
+	}
+	// A server can go down before the agent's answer arrives; the new boot
+	// time decides then.
+	rebootCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	err := m.Reboot(rebootCtx, agent, out)
+	cancel()
+	switch {
+	case err != nil && rebootCtx.Err() != nil && ctx.Err() == nil:
+		fmt.Fprintln(out, "The agent did not confirm the restart; checking whether the server restarted.")
+	case err != nil:
+		return time.Time{}, errors.New("The restart failed: " + err.Error())
+	}
+	return m.waitForBoot(ctx, agent, before, time.Duration(s.RebootMinutes)*time.Minute, out)
+}
+
+// Restart restarts a server through its agent and returns its boot times
+// before and after, once it is back.
+func (m *Module) Restart(ctx context.Context, agent string, out io.Writer) (time.Time, time.Time, error) {
+	before, err := m.hostStatus(ctx, agent)
+	if err != nil {
+		return time.Time{}, time.Time{}, errors.New("Could not read the server's boot time to verify a restart: " + err.Error())
+	}
+	after, err := m.restart(ctx, agent, before.BootTime, out)
+	return before.BootTime, after, err
+}
+
+// BootTime reads when a server started, through its agent.
+func (m *Module) BootTime(ctx context.Context, agent string) (time.Time, error) {
+	s, err := m.hostStatus(ctx, agent)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return s.BootTime, nil
 }
 
 // waitForBoot waits until the server answers with a boot time after the

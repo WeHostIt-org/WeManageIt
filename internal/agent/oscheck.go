@@ -49,6 +49,8 @@ func packageManager(release map[string]string) string {
 			return "dnf"
 		case "opensuse", "opensuse-leap", "opensuse-tumbleweed", "sles", "suse", "sle-micro":
 			return "zypper"
+		case "arch", "archlinux", "manjaro", "endeavouros":
+			return "pacman"
 		}
 	}
 	return ""
@@ -67,6 +69,8 @@ func checkCommand(manager string) (args []string, metadata []string) {
 		return []string{"apk", "list", "-u"}, []string{"var/cache/apk", "lib/apk/db/installed"}
 	case "zypper":
 		return []string{"zypper", "--non-interactive", "--no-refresh", "list-updates"}, []string{"var/cache/zypp/raw"}
+	case "pacman":
+		return []string{"pacman", "-Qu"}, []string{"var/lib/pacman/sync"}
 	}
 	return nil, nil
 }
@@ -139,6 +143,11 @@ func parseUpdates(manager, output string) []agentprotocol.PendingUpdate {
 				_, current := apkSplit(m[3])
 				out = append(out, agentprotocol.PendingUpdate{Name: name, Available: available, Current: current, Repository: m[2]})
 			}
+		case "pacman":
+			// openssl 3.3.1-1 -> 3.3.2-1
+			if f := strings.Fields(line); len(f) == 4 && f[2] == "->" {
+				out = append(out, agentprotocol.PendingUpdate{Name: f[0], Current: f[1], Available: f[3]})
+			}
 		case "zypper":
 			f := strings.Split(line, "|")
 			if len(f) >= 6 && strings.TrimSpace(f[0]) == "v" {
@@ -200,6 +209,8 @@ func (c *Client) osCheck(ctx context.Context) agentprotocol.OSUpdateCheck {
 	case err == nil:
 	case res.Manager == "dnf" && errors.As(err, &exit) && exit.ExitCode() == 100:
 		// dnf check-update exits 100 when there are updates.
+	case res.Manager == "pacman" && errors.As(err, &exit) && exit.ExitCode() == 1 && strings.TrimSpace(output.String()) == "":
+		// pacman -Qu exits 1 when there are none.
 	case errors.As(err, &exit):
 		res.Error = fmt.Sprintf("%s exited with status %d", args[0], exit.ExitCode())
 		return res

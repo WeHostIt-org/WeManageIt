@@ -67,7 +67,9 @@ type PlanItem struct {
 	App       *CandidateApp    `json:"app,omitempty"`
 	Plugin    *CandidatePlugin `json:"plugin,omitempty"`
 	Artifacts []string         `json:"artifacts,omitempty"`
-	Findings  []PlanFinding    `json:"findings"`
+	// Packages are what an install-packages step installs.
+	Packages []PackageChange `json:"packages,omitempty"`
+	Findings []PlanFinding   `json:"findings"`
 }
 
 // Plan is a remediation plan, reviewed by an administrator before use.
@@ -228,6 +230,21 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 	items := []PlanItem{}
 	for _, a := range artifacts {
 		fixable, unfixed, mitigated := []PlanFinding{}, []PlanFinding{}, []PlanFinding{}
+		// A server's checked packages: install what clears findings; what
+		// the repositories have no fix for is said so.
+		if a.kind == "host" {
+			item, rest, err := m.hostPlan(ctx, a)
+			if err != nil {
+				return nil, err
+			}
+			if item != nil {
+				items = append(items, *item)
+			}
+			a.findings = rest
+			if none := m.noPackage(ctx, a); none != nil {
+				items = append(items, *none)
+			}
+		}
 		// A checked update clears what it verifiably clears, fix or not.
 		if u, ok := updates[a.id]; ok {
 			item := PlanItem{ArtifactID: a.id, Kind: a.kind, Target: a.name, Action: "update-image", CandidateID: u.id, FixedImage: u.reference, FixedArtifactID: u.artifact,

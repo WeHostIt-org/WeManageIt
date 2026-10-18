@@ -41668,6 +41668,46 @@
                     "kind": {
                       "type": "string"
                     },
+                    "packages": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "compare": {
+                                "type": "string"
+                              },
+                              "evidence": {
+                                "type": "string"
+                              },
+                              "fixed": {
+                                "type": "string"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "repository": {
+                                "type": "string"
+                              },
+                              "security": {
+                                "type": "boolean"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "plugin": {
                       "anyOf": [
                         {
@@ -41985,6 +42025,99 @@
                         {
                           "format": "date-time",
                           "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "host": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "bootAfter": {
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "bootBefore": {
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "containers": {
+                              "anyOf": [
+                                {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "failed": {
+                              "anyOf": [
+                                {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "other": {
+                              "anyOf": [
+                                {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "pending": {
+                              "type": "boolean"
+                            },
+                            "reboot": {
+                              "type": "string"
+                            },
+                            "restarted": {
+                              "anyOf": [
+                                {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "type": "object"
                         },
                         {
                           "type": "null"
@@ -52743,8 +52876,17 @@
                   "maxPerImage": {
                     "type": "integer"
                   },
+                  "osv": {
+                    "type": "boolean"
+                  },
+                  "reboot": {
+                    "type": "string"
+                  },
                   "recheckDays": {
                     "type": "integer"
+                  },
+                  "refresh": {
+                    "type": "boolean"
                   },
                   "tags": {
                     "type": "string"
@@ -53028,8 +53170,17 @@
               "maxPerImage": {
                 "type": "integer"
               },
+              "osv": {
+                "type": "boolean"
+              },
+              "reboot": {
+                "type": "string"
+              },
               "recheckDays": {
                 "type": "integer"
+              },
+              "refresh": {
+                "type": "boolean"
               },
               "tags": {
                 "type": "string"

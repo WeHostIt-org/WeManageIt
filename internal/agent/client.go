@@ -85,6 +85,9 @@ type Config struct {
 	// OSCommand starts package managers and the restart; nil runs them on
 	// the system. Tests replace it.
 	OSCommand func(ctx context.Context, name string, args ...string) *exec.Cmd
+	// ProcRoot is the parent of the host's /proc; empty is /. Tests
+	// replace it.
+	ProcRoot string
 	// PluginRelay lets Core relay plugins' HTTP requests through this
 	// server, to services only it can reach.
 	PluginRelay bool
@@ -137,7 +140,7 @@ func New(config Config) (*Client, error) {
 			return nil, errors.New("Invalid Core CA file")
 		}
 	}
-	c := &Client{config: config, procRoot: "/", osCommand: config.OSCommand, caFile: caFile, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+	c := &Client{config: config, procRoot: firstNonEmpty(config.ProcRoot, "/"), osCommand: config.OSCommand, caFile: caFile, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
@@ -658,6 +661,23 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if body, err = json.Marshal(c.osCheck(ctx)); err == nil {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
+		}
+	case "os-candidates", "os-processes", "os-restart":
+		var result any
+		switch task.Kind {
+		case "os-candidates":
+			result = c.osCandidates(ctx, task)
+		case "os-processes":
+			result = c.osProcesses(ctx, task)
+		default:
+			result, err = c.osRestart(ctx, task, io.Discard)
+		}
+		if err == nil {
+			var body []byte
+			if body, err = json.Marshal(result); err == nil {
+				out.header.Set("Content-Type", "application/json")
+				_, err = out.Write(body)
+			}
 		}
 	case "packages":
 		out.header.Set("Content-Type", "application/x-tar")

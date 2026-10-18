@@ -62,6 +62,14 @@ type PatchingPolicy struct {
 	MaxPerImage int    `json:"maxPerImage"`
 	KeepPulled  bool   `json:"keepPulled"`
 	RecheckDays int    `json:"recheckDays"`
+	// Refresh updates servers' package metadata before checking their
+	// packages (agents with -os-updates). Reboot is when a server whose
+	// fix needs a restart restarts: window (inside a maintenance window,
+	// the default), always (when the run runs) or never. OSV asks OSV
+	// where a server's missing fixes are, as notes.
+	Refresh bool   `json:"refresh"`
+	Reboot  string `json:"reboot"`
+	OSV     bool   `json:"osv"`
 }
 
 func (p *PatchingPolicy) defaults() {
@@ -74,11 +82,17 @@ func (p *PatchingPolicy) defaults() {
 	if p.RecheckDays == 0 {
 		p.RecheckDays = 7
 	}
+	if p.Reboot == "" {
+		p.Reboot = "window"
+	}
 }
 
 func (p PatchingPolicy) validate() error {
 	if _, ok := changeRank[p.Tags]; !ok || p.MaxPerImage < 1 || p.MaxPerImage > 5 || p.RecheckDays < 1 || p.RecheckDays > 365 {
 		return errors.New("Patching needs tags patch, minor or major, 1–5 tags per image and a recheck of 1–365 days")
+	}
+	if p.Reboot != "window" && p.Reboot != "always" && p.Reboot != "never" {
+		return errors.New("Restarts are window, always or never")
 	}
 	return nil
 }
@@ -461,8 +475,10 @@ func (m *Module) checkEnvironment(ctx context.Context, environmentID, artifact s
 		return err
 	}
 	fmt.Fprintf(out, "Checking %s for fixes: %d vulnerable images in use.\n", env.Name, len(subjects))
+	// The server's own packages, through its agent.
+	hostErr := m.checkHost(ctx, env, artifact, p, out)
 	if len(subjects) == 0 {
-		return nil
+		return hostErr
 	}
 	e, err := containers.NewEngine(ctx, env, credentials, m.Environments.AgentTransport)
 	if err != nil {
@@ -574,6 +590,9 @@ func (m *Module) checkEnvironment(ctx context.Context, environmentID, artifact s
 		if err = m.updateFixStates(ctx, []string{a}, complete[a], p.RecheckDays); err != nil {
 			return err
 		}
+	}
+	if hostErr != nil {
+		failures = append(failures, hostErr.Error())
 	}
 	if len(failures) > 0 {
 		return fmt.Errorf("Some fixes of %s could not be checked: %s", env.Name, strings.Join(failures, "; "))

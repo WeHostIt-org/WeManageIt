@@ -90,6 +90,8 @@ type StepResult struct {
 	FinishedAt  *time.Time        `json:"finishedAt"`
 	Procedure   string            `json:"procedure,omitempty"`
 	Extra       map[string]string `json:"extra,omitempty"`
+	// Host is what a host step restarted.
+	Host *HostSteps `json:"host,omitempty"`
 }
 
 // RollbackResult states a step's rollback condition and what happened.
@@ -332,7 +334,7 @@ func (m *Module) startScheduled(ctx context.Context) error {
 	return nil
 }
 
-var executable = []string{"upgrade-packages", "update-image", "use-fixed-image", "rebuild", "rebuild-image"}
+var executable = []string{"upgrade-packages", "install-packages", "update-image", "use-fixed-image", "rebuild", "rebuild-image"}
 
 // executeRemediation runs a plan's steps: a canary first, then batches,
 // stopping after the policy's failure limit.
@@ -604,6 +606,9 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		change      GitChange
 	}
 	proposals := []proposal{}
+	// A restart that has to wait for a window keeps the findings that need
+	// it fix pending.
+	rebootPending := false
 	res.Procedure = procedure
 	envIDs := []string{}
 	for _, p := range places {
@@ -749,6 +754,17 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 					}
 				}
 			}
+		case item.Action == "install-packages":
+			res.Rollback.Condition = "Package installs are not rolled back automatically; restore the server from its backup if it misbehaves"
+			hs, err := m.installPackages(ctx, item, p.env, e, g, out)
+			res.Host = &hs
+			if err != nil {
+				fail("%v", err)
+				return
+			}
+			if hs.Pending {
+				rebootPending = true
+			}
 		case item.Action == "upgrade-packages":
 			res.Rollback.Condition = "Package upgrades are not rolled back automatically; restore the server from its backup if it misbehaves"
 			agent, ok := strings.CutPrefix(p.env.Endpoint, "agent://")
@@ -845,8 +861,17 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 	}
 	// Evidence: which findings are gone.
 	ids := []string{}
+	waiting := []PlanFinding{}
 	for _, f := range item.Findings {
+		if rebootPending && rebootPackages.MatchString(f.Package) {
+			waiting = append(waiting, f)
+			continue
+		}
 		ids = append(ids, f.ID)
+	}
+	if err = m.awaitRestart(ctx, run, res.Index, envIDs, waiting); err != nil {
+		fail("%v", err)
+		return
 	}
 	if err = m.verify(ctx, run, item, res, ids, envIDs); err != nil {
 		fail("%v", err)

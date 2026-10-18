@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
@@ -76,6 +77,21 @@ type Module struct {
 	// Apps are what plugins say about the apps they manage and the images
 	// they run.
 	Apps AppSource
+	// Host packages, through the agent: OSCandidates asks the package
+	// manager which versions it would install; OSInstall installs exact
+	// versions (or simulates); OSProcesses finds what still runs replaced
+	// files; OSRestart restarts systemd units; HostBoot reads the boot
+	// time; Restart restarts the server and waits for it.
+	OSCandidates func(ctx context.Context, agent string, in agentprotocol.OSCandidatesRequest) (agentprotocol.OSCandidates, error)
+	OSInstall    func(ctx context.Context, agent string, spec agentprotocol.OSUpdate, out io.Writer) error
+	OSProcesses  func(ctx context.Context, agent string, packages []string) (agentprotocol.OSProcesses, error)
+	OSRestart    func(ctx context.Context, agent string, units []string) (agentprotocol.OSRestart, error)
+	HostBoot     func(ctx context.Context, agent string) (time.Time, error)
+	Restart      func(ctx context.Context, agent string, out io.Writer) (time.Time, time.Time, error)
+	// OSVURL and OSVClient reach OSV for notes on findings without a fixed
+	// package (patching.osv); empty uses https://api.osv.dev.
+	OSVURL    string
+	OSVClient *http.Client
 	// Notify delivers a report to the Alerters.
 	Notify func(ctx context.Context, key, title, message string) error
 	// Ingress reads how workloads are reached through ingress such as
@@ -447,6 +463,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, changeSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',8);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=9)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, hostSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',9);`); err != nil {
 			return nil, err
 		}
 	}

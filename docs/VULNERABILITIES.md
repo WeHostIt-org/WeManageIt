@@ -242,6 +242,24 @@ What runs an image decides what counts as its update, and how a plan applies it:
 
 A finding's **Fixes** (`GET …/findings/{id}/fixes`) lists every candidate checked for it, with the verdict, the evidence, its risk and what else it clears.
 
+### A server's own packages
+
+For agent servers, a check also asks the server's package manager, through its agent, which version of each vulnerable package it would install from its configured repositories, and compares that version with the advisory's fixed version **by the distribution's own rules**, so backports and epochs are right (`3.0.15-1~deb12u1` is at or above `3.0.11-1~deb12u2`, `1:1.2.13` is below `1:1.3`). It supports apt, dnf, apk, zypper and pacman; Windows Update is not supported. The fixed version is the one Trivy reads from the distribution's security tracker (such as the Debian Security Tracker), so the check says whether *this server's* repositories have it:
+
+- at or above the fix: **Fix available**, with the command and comparison as evidence;
+- below it: **Update insufficient**;
+- nothing newer than what is installed: **No candidate**; the repositories do not have the fix (for example the security repository is not configured, or the distribution has not released it);
+- newer but not comparable: *probably fixes*.
+
+With *Ask OSV* on, findings without a fixed package also get a note from [OSV](https://osv.dev) saying where the fix is released, such as "fixed in Debian:13 1:1.3.dfsg-3".
+
+A plan then has an **Install packages** step, with the exact versions checked, and a **No package with the fix** step for what the repositories cannot fix. Running the step:
+
+1. installs exactly those versions (`apt-get install pkg=version`, `dnf upgrade pkg-version` and so on);
+2. finds the processes still running replaced files (as needrestart does), and restarts their systemd units (`systemctl try-restart`) and containers. A unit that is not active afterwards fails the step. Processes outside units and containers are listed for you;
+3. restarts the server when it needs it: a kernel, microcode, libc, systemd or D-Bus update, the distribution's own *restart required*, PID 1 or the D-Bus daemon running old files, or more than 20 processes running an old libc or OpenSSL. *Restart the server* says when: **inside a maintenance window** (the default), **always**, or **never**. A restart that has to wait leaves those findings **fix pending**; the first scan after the server has restarted verifies them;
+4. rescans the server's packages and verifies the rest.
+
 **Policy → Patching** (`patching` in the policy):
 
 | Setting | |
@@ -251,6 +269,9 @@ A finding's **Fixes** (`GET …/findings/{id}/fixes`) lists every candidate chec
 | Tags per image (`maxPerImage`) | 1–5, default 3 |
 | Keep checked images (`keepPulled`) | Leave pulled candidates on the server (off by default) |
 | Recheck after (`recheckDays`) | 1–365 days, default 7 |
+| Refresh package lists (`refresh`) | Update servers' package metadata before checking (agents with `-os-updates`; off by default) |
+| Restart the server (`reboot`) | `window` (default), `always` or `never` |
+| Ask OSV (`osv`) | Notes from OSV for findings without a fixed package (off by default; it sends advisory IDs to api.osv.dev) |
 
 ## Remediation plans
 
@@ -411,7 +432,7 @@ These are tracked in the feature checklist:
 
 - VEX statements
 - notifications for new and overdue findings
-- reboots after package upgrades (a run upgrades packages; reboot the server yourself when a kernel or libc update needs it)
+- Windows Update
 
 Live acceptance on real hosts and images is tracked as CVE-LIVE: real package upgrades, private registries, changed tags and digests, restored application data and closure after rescanning.
 
@@ -445,6 +466,8 @@ Live acceptance on real hosts and images is tracked as CVE-LIVE: real package up
 - `internal/server` `TestVulnerabilityCandidates` checks a fake engine and registry for fixes. It covers a patch tag that clears a finding, a minor tag that also adds a critical one, a rebuilt floating tag, pulls by digest and removal afterwards, fix states with recheck dates, and counts unchanged by candidates. Then a plan updates both containers, rolls back when they are unhealthy (to the previous reference, without pulling, removing the originals) and verifies the fix after the rescan.
 - `internal/modules/vulnerabilities` `TestSetComposeImage` changes one service's image and nothing else (comments, quotes, CRLF), names variables instead of editing them, and refuses anchors, builds and multi-line values. `internal/modules/git` `TestCommitAndFiles` and `TestOpenRequest` branch from the deployed branch without changing it and open merge and pull requests on GitLab, GitHub and Gitea. `internal/pluginkit` `TestAppContributions` checks `apps` and `images`.
 - `internal/server` `TestVulnerabilityStackFixes` fixes findings through what owns each image: a saved stack's Compose file (with a rollback that restores it), a merge request to the repository that owns a stack (fix pending, then verified by the scan after it runs), a Mailcow-like app's newest release (all its images in one step, not their own newer tags) and a plugin's catalog version (not a newer tag of its image).
+- `internal/agent` `TestOSCandidates` asks apt, dnf, apk, zypper and pacman for candidates and compares them by the distribution's rules (newer, below the fix, nothing newer, no package), without changing metadata unless asked; `TestOSProcesses` finds replaced files on a fake `/proc` by unit, container and otherwise, limited to the packages' files, and PID 1's need for a restart; `TestOSRestart` restarts units (SSH last) and refuses ones that need a reboot; `TestOSInstallVersions` installs exact versions and simulates without `-os-updates`.
+- `internal/server` `TestVulnerabilityHostFixes` fixes a server's packages through a real agent with a fake package manager, `/proc` and systemd: candidates compared by dpkg, a package the repositories cannot fix with OSV's note, an install of the exact versions, a restart of the service running the old library, verification, and the kernel fix waiting for a restart outside a window, verified once the server restarted.
 - `internal/server` `TestRemediationLifecycle` runs the discovery-to-remediation lifecycle against a fake engine and scanner with known-vulnerable and fixed images. It covers:
   - mitigations that stay open with their residual risk, and a denied approval
   - runs refused for draft plans and outside maintenance windows, and an override with its reason
