@@ -48,6 +48,15 @@ const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
 });
 const page = await context.newPage();
+// WMI_SCREENSHOT_DIR keeps screenshots of the fixes and patch plan views.
+const shot = async (name) => {
+  const dir = process.env.WMI_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/vulnerabilities-${name}.png`,
+      fullPage: true,
+    });
+};
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 const json = (route, body, status = 200) =>
@@ -284,6 +293,24 @@ try {
       hasKey: true,
     },
     access: {},
+    patching: {
+      autoCheck: false,
+      tags: "minor",
+      maxPerImage: 3,
+      keepPulled: false,
+      recheckDays: 7,
+      refresh: false,
+      reboot: "window",
+      osv: false,
+      approval: {
+        mode: "approvals",
+        workspace: "",
+        groups: [],
+        noSelfApproval: true,
+        expiresHours: 168,
+      },
+      auto: [],
+    },
     retention: {
       resolvedDays: 365,
       scanDays: 180,
@@ -316,6 +343,7 @@ try {
     review: "",
     findings: 0,
   };
+  let planned = null;
   let workflowBody = null,
     exceptionBody = null,
     decision = null,
@@ -323,6 +351,9 @@ try {
     savedPolicy = null;
   const queries = [];
   let disputed = null;
+  let fixCheck = null,
+    dryRuns = 0,
+    approvalAsked = 0;
   let savedSettings = null;
   let scanned = null;
   let uploaded = 0;
@@ -400,61 +431,203 @@ try {
       decision = JSON.parse(req.postData());
       return json(route, { status: "approved" });
     }
+    if (path === "/api/vulnerabilities/findings/f2/fixes")
+      return json(route, {
+        findingId: "f2",
+        state: "no-fix",
+        fixed: "",
+        checkedAt: "2026-10-09T07:00:00Z",
+        recheckAt: "2026-10-16T07:00:00Z",
+        candidates: [],
+        suggestions: [
+          {
+            kind: "ports",
+            detail:
+              "shop-web-1 publishes 443->443/tcp: stop publishing what does not need to be reachable",
+          },
+          {
+            kind: "accept",
+            detail:
+              "Record what limits the risk as a mitigation, or accept the risk; WeManageIt looks for a fix again on 2026-10-16",
+          },
+        ],
+      });
+    if (path === "/api/vulnerabilities/candidates/check") {
+      fixCheck = JSON.parse(req.postData());
+      return json(route, { id: "j1", state: "pending" }, 202);
+    }
+    if (path === "/api/vulnerabilities/plans/p1/dry-run") {
+      dryRuns++;
+      return json(route, { id: "j1", state: "pending" }, 202);
+    }
+    if (path === "/api/vulnerabilities/plans/p1/approval") {
+      approvalAsked++;
+      return json(route, { id: "ap1", kind: "remediation" });
+    }
+    if (path === "/api/vulnerabilities/plans/p1")
+      return json(route, { ...planned, status: "pending", approvalId: "ap1" });
     if (path === "/api/vulnerabilities/plans" && req.method() === "POST") {
       planBody = JSON.parse(req.postData());
-      return json(route, {
-        id: "p1",
-        name: planBody.name,
-        status: "draft",
-        filter: planBody.filter,
-        createdBy: "vuln-admin",
-        createdAt: "2026-10-10T06:00:00Z",
-        reviewedBy: "",
-        reviewedAt: null,
-        reviewNote: "",
-        items: [
-          {
-            action: "upgrade-packages",
-            artifactId: "h1",
-            kind: "host",
-            target: "db-01",
-            detail:
-              "Upgrade 1 packages on db-01 to their fixed versions: libssl3 3.0.9-1 → 3.0.11-1~deb12u2",
-            command: "apt-get update && apt-get install --only-upgrade libssl3",
-            findings: [
+      return json(
+        route,
+        (planned = {
+          id: "p1",
+          name: planBody.name,
+          status: "draft",
+          version: 2,
+          approvalId: "",
+          auto: "",
+          summary: {
+            clears: [
+              {
+                id: "f1",
+                advisory: "CVE-2023-5363",
+                package: "libssl3",
+                target: image.name,
+                bucket: "P1",
+                kev: false,
+                step: 0,
+              },
+            ],
+            likely: [
               {
                 id: "f9",
                 advisory: "CVE-2023-5363",
                 package: "libssl3",
-                installed: "3.0.9-1",
-                fixed: "3.0.11-1~deb12u2",
-                status: "fixed",
+                target: "db-01",
                 bucket: "P1",
                 kev: false,
+                step: 1,
               },
             ],
-          },
-          {
-            action: "no-fix",
-            artifactId: "a1",
-            kind: "image",
-            target: image.name,
-            detail: "No fixed version exists (affected).",
-            findings: [
+            remains: [
               {
                 id: "f2",
                 advisory: temp.advisory,
                 package: "bash",
-                installed: "5.2",
-                fixed: "",
-                status: "affected",
+                target: image.name,
                 bucket: "P4",
                 kev: false,
+                step: 2,
+                reason: "No fixed version exists",
+              },
+            ],
+            risk: "medium",
+            steps: 2,
+            downtime: {
+              seconds: 60,
+              longest: 30,
+              basis: "An estimate, not a measurement",
+            },
+          },
+          dryRun: {
+            at: "2026-10-10T06:05:00Z",
+            ok: true,
+            steps: [
+              {
+                index: 0,
+                action: "update-image",
+                target: image.name,
+                environment: "shop",
+                ok: true,
+                checks: [
+                  {
+                    name: "Registry",
+                    ok: true,
+                    detail:
+                      "ghcr.io/team/web:1.2.4 is still the checked image 333333333333",
+                  },
+                ],
+                changes: [
+                  "shop line 3: - image: ghcr.io/team/web:1",
+                  "shop line 3: + image: ghcr.io/team/web:1.2.4",
+                ],
+                restarts: [],
+                reboot: false,
               },
             ],
           },
-        ],
-      });
+          filter: planBody.filter,
+          createdBy: "vuln-admin",
+          createdAt: "2026-10-10T06:00:00Z",
+          reviewedBy: "",
+          reviewedAt: null,
+          reviewNote: "",
+          items: [
+            {
+              action: "update-image",
+              artifactId: "a1",
+              kind: "image",
+              target: image.name,
+              risk: "low",
+              detail:
+                "Update to ghcr.io/team/web:1.2.4 (a patch release): it was pulled and scanned, and no longer has these 1 findings",
+              changes: [
+                {
+                  kind: "stack",
+                  environmentId: shop.id,
+                  target: "shop",
+                  detail:
+                    "Change the stack shop's Compose file (web → ghcr.io/team/web:1.2.4), then redeploy those services",
+                },
+              ],
+              findings: [
+                {
+                  id: "f1",
+                  advisory: "CVE-2023-5363",
+                  package: "libssl3",
+                  installed: "3.0.9-1",
+                  fixed: "3.0.11-1~deb12u2",
+                  status: "fixed",
+                  bucket: "P1",
+                  kev: false,
+                },
+              ],
+            },
+            {
+              action: "upgrade-packages",
+              artifactId: "h1",
+              kind: "host",
+              target: "db-01",
+              detail:
+                "Upgrade 1 packages on db-01 to their fixed versions: libssl3 3.0.9-1 → 3.0.11-1~deb12u2",
+              command:
+                "apt-get update && apt-get install --only-upgrade libssl3",
+              findings: [
+                {
+                  id: "f9",
+                  advisory: "CVE-2023-5363",
+                  package: "libssl3",
+                  installed: "3.0.9-1",
+                  fixed: "3.0.11-1~deb12u2",
+                  status: "fixed",
+                  bucket: "P1",
+                  kev: false,
+                },
+              ],
+            },
+            {
+              action: "no-fix",
+              artifactId: "a1",
+              kind: "image",
+              target: image.name,
+              detail: "No fixed version exists (affected).",
+              findings: [
+                {
+                  id: "f2",
+                  advisory: temp.advisory,
+                  package: "bash",
+                  installed: "5.2",
+                  fixed: "",
+                  status: "affected",
+                  bucket: "P4",
+                  kev: false,
+                },
+              ],
+            },
+          ],
+        }),
+      );
     }
     if (path === "/api/vulnerabilities/plans") return json(route, []);
     if (path === "/api/vulnerabilities/runs") return json(route, []);
@@ -574,9 +747,11 @@ try {
   await page.getByLabel("Fix available").check();
   await page.getByLabel("Priority", { exact: true }).selectOption("P1");
   await page.getByLabel("Owner", { exact: true }).selectOption("u2");
+  await page.getByLabel("Fix state").selectOption("no-fix");
   await expect
     .poll(() => queries.at(-1))
     .toMatchObject({
+      fix: "no-fix",
       state: "open",
       severity: "HIGH",
       q: "openssl",
@@ -586,6 +761,7 @@ try {
     });
   await page.getByLabel("Priority", { exact: true }).selectOption("");
   await page.getByLabel("Owner", { exact: true }).selectOption("");
+  await page.getByLabel("Fix state").selectOption("");
   await expect(table.getByRole("row")).toHaveCount(2);
   await page.getByLabel("Severity").selectOption("");
   await page.getByLabel("Search findings").fill("");
@@ -603,6 +779,12 @@ try {
     "Debian Security Tracker",
   );
   await expect(dialog.getByLabel("History")).toContainText("detected");
+  // Nothing fixes it: said so, with what limits the risk and a recheck.
+  const fixes = dialog.getByRole("region", { name: "Fixes" });
+  await expect(fixes).toContainText("No fix exists");
+  await expect(fixes).toContainText("shop-web-1 publishes 443->443/tcp");
+  await expect(fixes).toContainText("Looked at again on");
+  await shot("finding-fixes");
   await expect(dialog.getByRole("button", { name: "Dispute" })).toBeDisabled();
   await dialog.getByLabel("Dispute note").fill("bash is not reachable");
   await dialog.getByRole("button", { name: "Dispute" }).click();
@@ -650,6 +832,10 @@ try {
       mitigation: "restrict-network",
       residualRisk: "low",
     });
+  await fixes.getByRole("button", { name: "Check for fixes" }).click();
+  await expect.poll(() => fixCheck).toEqual({ findingId: "f2" });
+  const job = page.getByRole("dialog").filter({ hasText: "Scanning shop." });
+  await job.getByRole("button", { name: "Close dialog" }).click();
   await dialog.getByRole("button", { name: "Close dialog" }).click();
 
   // Exceptions: approve the pending request.
@@ -678,20 +864,45 @@ try {
       name: "October",
       filter: { environment: "", priority: ["P1", "P2"] },
     });
-  const steps = page.getByRole("dialog").getByLabel("Plan steps");
+  const plan = page.getByRole("dialog");
+  const what = plan.getByLabel("What the plan does");
+  await expect(what).toContainText("Clears1");
+  await expect(what).toContainText("Probably clears1");
+  await expect(what).toContainText("Remain1");
+  await expect(what).toContainText("Riskmedium");
+  await plan.getByText("1 findings remain, and why").click();
+  await expect(plan).toContainText("No fixed version exists");
+  const steps = plan.getByLabel("Plan steps");
+  await expect(steps).toContainText("Update the image");
+  await expect(steps.getByLabel("Changes")).toContainText("Compose file");
   await expect(steps).toContainText("Upgrade packages");
   await expect(steps).toContainText(
     "apt-get update && apt-get install --only-upgrade libssl3",
   );
   await expect(steps).toContainText("No fix available");
   // A draft plan cannot run until it is reviewed.
-  await expect(page.getByRole("dialog").getByLabel("Runs")).toContainText(
+  await expect(plan.getByLabel("Runs")).toContainText(
     "Plans run once an administrator has reviewed them",
   );
+  await expect(plan).toContainText("Dry run passed");
+  await plan.getByText("Dry run passed").click();
+  await expect(plan).toContainText("+ image: ghcr.io/team/web:1.2.4");
+  await shot("plan");
+  // Approved in Approvals, so there is no review form.
+  await expect(plan.getByRole("button", { name: "Mark reviewed" })).toHaveCount(
+    0,
+  );
+  await plan.getByRole("button", { name: "Request approval" }).click();
+  await expect.poll(() => approvalAsked).toBe(1);
+  await expect(plan).toContainText("Waiting for an administrator in Approvals");
+  await plan.getByRole("button", { name: "Dry run" }).click();
+  await expect.poll(() => dryRuns).toBe(1);
   await page
     .getByRole("dialog")
+    .filter({ hasText: "Scanning shop." })
     .getByRole("button", { name: "Close dialog" })
     .click();
+  await plan.getByRole("button", { name: "Close dialog" }).click();
 
   // Coverage and gate decisions.
   await page.getByRole("tab", { name: "Coverage" }).click();
@@ -729,12 +940,28 @@ try {
   await page.getByLabel("Deployments").selectOption("block");
   await expect(page.getByLabel("Window name")).toHaveValue("Nightly");
   await page.getByLabel("Batch size").fill("2");
+  await page.getByLabel(/Check for fixes after each scan/).check();
+  await page.getByLabel("Tags", { exact: true }).selectOption("patch");
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  await page.getByLabel("Rule name").fill("Rebuilt tags at night");
+  await shot("policy");
   await page.getByRole("button", { name: "Save policy" }).click();
   await expect.poll(() => savedPolicy?.gate.deployments).toBe("block");
   assert.deepEqual(savedPolicy.criticality, { [shop.id]: "critical" });
   assert.equal(savedPolicy.version, 1);
   assert.equal(savedPolicy.remediation.batchSize, 2);
   assert.equal(savedPolicy.windows[0].start, "02:00");
+  assert.equal(savedPolicy.patching.autoCheck, true);
+  assert.equal(savedPolicy.patching.tags, "patch");
+  assert.deepEqual(savedPolicy.patching.auto, [
+    {
+      name: "Rebuilt tags at night",
+      sources: ["image-digest"],
+      priorities: [],
+      maxRisk: "low",
+      reboot: false,
+    },
+  ]);
 
   // SBOMs with coverage and downloads.
   await page.getByRole("tab", { name: "SBOMs (2)" }).click();
@@ -810,9 +1037,15 @@ try {
     ),
     "Vulnerabilities overflows on mobile",
   );
+  await page
+    .getByRole("button", { name: /Details of TEMP-0841856-B18BAF/ })
+    .click();
+  await page.getByRole("region", { name: "Fixes" }).waitFor();
+  await shot("finding-fixes-mobile");
+  await page.getByRole("button", { name: "Close dialog" }).click();
   assert.deepEqual(errors, []);
   console.log(
-    "Vulnerability browser checks passed: missing scanner, priority summary, stale and unsupported notices, findings with priority, owner and filters, evidence, history, dispute, workflow and mitigation request, exception approval, remediation plan and its review gate, coverage, reports (downloads, Alerters, AI drafts), gate decisions, policy with windows and remediation limits, SBOMs and downloads, database upload, settings, scan and mobile layout.",
+    "Vulnerability browser checks passed: missing scanner, priority summary, stale and unsupported notices, findings with priority, owner and filters, evidence, history, dispute, workflow and mitigation request, fixes with suggestions and a fix check, the fix-state filter, exception approval, remediation plan with its summary, changes, dry run and approval request, coverage, reports (downloads, Alerters, AI drafts), gate decisions, policy with windows, remediation limits and patching rules, SBOMs and downloads, database upload, settings, scan and mobile layout.",
   );
 } finally {
   await browser.close();

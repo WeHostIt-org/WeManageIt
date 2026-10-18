@@ -554,6 +554,11 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		fmt.Fprintf(out, "  %s: %s\n", item.Target, res.Detail)
 	}
 	fmt.Fprintf(out, "Step %d: %s %s.\n", res.Index+1, item.Action, item.Target)
+	if why := m.staleReason(ctx, item); why != "" && run.Procedures[strconv.Itoa(res.Index)] == "" {
+		res.Status, res.Detail = "stale", "Not run, the plan is out of date: "+why+". Make the plan again"
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
 	// Which server, and for images which containers.
 	type place struct {
 		env   environments.Environment

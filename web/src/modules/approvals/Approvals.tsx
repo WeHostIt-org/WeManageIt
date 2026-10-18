@@ -16,10 +16,16 @@ import SchemaForm, {
 } from "../actions/SchemaForm";
 import { Markdown } from "../actions/ResultView";
 
+const kindLabels: Record<string, string> = {
+  workflow: "Workflow",
+  flow: "Flow",
+  remediation: "Remediation plan",
+};
+
 export type Approval = {
   id: string;
   workspaceId: string;
-  kind: "workflow" | "flow";
+  kind: "workflow" | "flow" | "remediation";
   runId: string;
   key: string;
   sourceId: string;
@@ -296,8 +302,8 @@ export default function Approvals({ workspace }: { workspace?: string }) {
                 <div>
                   <strong>{a.title}</strong>
                   <small>
-                    {a.kind === "workflow" ? "Workflow" : "Flow"} {a.sourceName}{" "}
-                    · {new Date(a.createdAt).toLocaleString()}
+                    {kindLabels[a.kind] ?? a.kind} {a.sourceName} ·{" "}
+                    {new Date(a.createdAt).toLocaleString()}
                   </small>
                 </div>
                 <Badge tone={approvalTone(a.state)}>{a.state}</Badge>
