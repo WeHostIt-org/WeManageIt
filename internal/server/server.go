@@ -569,7 +569,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
-	uptimeSources{db: db, env: env, agents: agentModule, containers: containerModule, stacks: stackModule, kubernetes: kubernetesModule, swarm: swarmModule}.wire(uptimeModule)
+	uptimeSources{db: db, env: env, agents: agentModule, containers: containerModule, stacks: stackModule, kubernetes: kubernetesModule, swarm: swarmModule, alerts: alertModule}.wire(uptimeModule)
 	uptimeModule.Register(private)
 	uptimeModule.RegisterPublic(public)
 	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {

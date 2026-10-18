@@ -1,0 +1,41 @@
+{
+  "name": "waha",
+  "label": "WAHA (WhatsApp HTTP API)",
+  "group": "chat",
+  "docs": "https://waha.devlike.pro/docs/how-to/send-messages/",
+  "fields": [
+    {
+      "key": "apiUrl",
+      "label": "API URL",
+      "type": "url",
+      "required": true,
+      "placeholder": "http://waha:3000"
+    },
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret"
+    },
+    {
+      "key": "session",
+      "label": "Session",
+      "type": "text",
+      "required": true,
+      "default": "default"
+    },
+    {
+      "key": "chatId",
+      "label": "Chat ID",
+      "type": "text",
+      "required": true,
+      "placeholder": "12132132130@c.us"
+    }
+  ],
+  "url": "{{.Fields.apiUrl | trimSuffix \"/\"}}/api/sendText",
+  "contentType": "application/json",
+  "headers": {
+    "X-Api-Key": "{{.Fields.apiKey}}",
+    "Accept": "application/json"
+  },
+  "body": "{\"session\": {{json .Fields.session}}, \"chatId\": {{json .Fields.chatId}}, \"text\": {{json .Text}}}"
+}

@@ -1,0 +1,37 @@
+{
+  "name": "signalgrid",
+  "label": "Signalgrid",
+  "group": "push",
+  "docs": "https://web.signalgrid.co/docs",
+  "fields": [
+    {
+      "key": "clientKey",
+      "label": "Client key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "channel",
+      "label": "Channel token",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "url": "https://api.signalgrid.co/v1/push",
+  "contentType": "application/x-www-form-urlencoded",
+  "form": {
+    "client_key": "{{.Fields.clientKey}}",
+    "channel": "{{.Fields.channel}}",
+    "title": "{{.Title}}",
+    "body": "{{.Body}}",
+    "type": "{{if eq .Event `resolve`}}SUCCESS{{else if eq .Event `test`}}INFO{{else if eq .Level `critical`}}CRIT{{else if eq .Level `warning`}}WARN{{else}}INFO{{end}}",
+    "critical": "false"
+  },
+  "success": {
+    "field": "code",
+    "equals": [
+      "200"
+    ],
+    "message": "text"
+  }
+}

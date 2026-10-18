@@ -1,0 +1,36 @@
+{
+  "name": "max",
+  "label": "MAX",
+  "group": "chat",
+  "docs": "https://dev.max.ru/docs-api/methods/POST/messages",
+  "fields": [
+    {
+      "key": "apiUrl",
+      "label": "API URL",
+      "type": "url",
+      "required": true,
+      "default": "https://platform-api.max.ru"
+    },
+    {
+      "key": "botToken",
+      "label": "Bot token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "chatId",
+      "label": "Chat ID",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "url": "{{.Fields.apiUrl | trimSuffix \"/\"}}/messages",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "{{.Fields.botToken}}"
+  },
+  "query": {
+    "chat_id": "{{.Fields.chatId}}"
+  },
+  "body": "{\"text\": {{json (truncate 4000 .Text)}}}"
+}

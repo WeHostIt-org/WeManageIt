@@ -1,0 +1,36 @@
+{
+  "name": "whapi",
+  "label": "Whapi.Cloud (WhatsApp)",
+  "group": "chat",
+  "docs": "https://whapi.readme.io/reference/sendmessagetext",
+  "fields": [
+    {
+      "key": "apiUrl",
+      "label": "API URL",
+      "type": "url",
+      "required": true,
+      "default": "https://gate.whapi.cloud"
+    },
+    {
+      "key": "token",
+      "label": "API token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "recipient",
+      "label": "Recipient",
+      "type": "text",
+      "required": true,
+      "placeholder": "15550000000",
+      "hint": "A phone number or chat ID"
+    }
+  ],
+  "url": "{{.Fields.apiUrl | trimSuffix \"/\"}}/messages/text",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "Bearer {{.Fields.token}}",
+    "Accept": "application/json"
+  },
+  "body": "{\"to\": {{json .Fields.recipient}}, \"body\": {{json .Text}}}"
+}

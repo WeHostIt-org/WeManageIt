@@ -1,0 +1,41 @@
+{
+  "name": "callmebot",
+  "label": "CallMeBot",
+  "group": "chat",
+  "docs": "https://www.callmebot.com/",
+  "fields": [
+    {
+      "key": "service",
+      "label": "Service",
+      "type": "select",
+      "options": [
+        "whatsapp",
+        "telegram",
+        "signal"
+      ],
+      "default": "whatsapp"
+    },
+    {
+      "key": "recipient",
+      "label": "Phone number or Telegram user",
+      "type": "text",
+      "required": true,
+      "placeholder": "+34600000000",
+      "hint": "Your phone number for WhatsApp and Signal (or the Signal UUID CallMeBot gave you), or @username for Telegram"
+    },
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "hint": "The key CallMeBot sent you; WhatsApp and Signal only"
+    }
+  ],
+  "method": "GET",
+  "url": "{{if eq .Fields.service `telegram`}}https://api.callmebot.com/text.php{{else if eq .Fields.service `signal`}}https://signal.callmebot.com/signal/send.php{{else}}https://api.callmebot.com/whatsapp.php{{end}}",
+  "query": {
+    "phone": "{{if ne .Fields.service `telegram`}}{{.Fields.recipient}}{{end}}",
+    "user": "{{if eq .Fields.service `telegram`}}{{.Fields.recipient}}{{end}}",
+    "apikey": "{{if ne .Fields.service `telegram`}}{{.Fields.apiKey}}{{end}}",
+    "text": "{{.Text | truncate 1000}}"
+  }
+}

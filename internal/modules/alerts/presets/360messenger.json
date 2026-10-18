@@ -1,0 +1,39 @@
+{
+  "name": "360messenger",
+  "label": "360messenger (WhatsApp)",
+  "group": "chat",
+  "docs": "https://360messenger.com/",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "target",
+      "label": "Send to",
+      "type": "select",
+      "options": [
+        "phone",
+        "group"
+      ],
+      "default": "phone"
+    },
+    {
+      "key": "recipient",
+      "label": "Phone number or group ID",
+      "type": "text",
+      "required": true,
+      "placeholder": "447488888888",
+      "hint": "A phone number with its country code and no +, or a WhatsApp group ID when sending to a group"
+    }
+  ],
+  "url": "https://api.360messenger.com/v2/{{if eq .Fields.target `group`}}sendGroup{{else}}sendMessage{{end}}",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "Bearer {{.Fields.apiKey}}",
+    "Accept": "application/json"
+  },
+  "body": "{ {{if eq .Fields.target `group`}}\"groupId\"{{else}}\"phonenumber\"{{end}}: {{json .Fields.recipient}}, \"text\": {{json .Text}} }"
+}

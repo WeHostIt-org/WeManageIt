@@ -1,0 +1,43 @@
+{
+  "name": "smspartner",
+  "label": "SMS Partner",
+  "group": "sms",
+  "docs": "https://www.docpartner.dev/",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "phoneNumbers",
+      "label": "Phone numbers",
+      "type": "text",
+      "required": true,
+      "placeholder": "+33600000000",
+      "hint": "Separated by commas"
+    },
+    {
+      "key": "sender",
+      "label": "Sender",
+      "type": "text",
+      "default": "WeManageIt",
+      "hint": "3–11 characters"
+    }
+  ],
+  "url": "https://api.smspartner.fr/v1/send",
+  "contentType": "application/json",
+  "headers": {
+    "cache-control": "no-cache",
+    "Accept": "application/json"
+  },
+  "body": "{\"apiKey\": {{json .Fields.apiKey}}, \"phoneNumbers\": {{json .Fields.phoneNumbers}}, \"sender\": {{json (truncate 11 .Fields.sender)}}, \"message\": {{json (.Text | ascii | truncate 639)}}}",
+  "success": {
+    "field": "success",
+    "equals": [
+      "true"
+    ],
+    "message": "message"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "techulus-push",
+  "label": "Push by Techulus",
+  "group": "push",
+  "docs": "https://docs.push.techulus.com/api-documentation",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "channel",
+      "label": "Channel",
+      "type": "text",
+      "hint": "Optional"
+    },
+    {
+      "key": "sound",
+      "label": "Sound",
+      "type": "text",
+      "hint": "Optional"
+    },
+    {
+      "key": "timeSensitive",
+      "label": "Time sensitive",
+      "type": "bool",
+      "default": "true"
+    }
+  ],
+  "url": "https://push.techulus.com/api/v1/notify/{{pathescape .Fields.apiKey}}",
+  "contentType": "application/json",
+  "body": "{\"title\": {{json .Title}}, \"body\": {{json .Body}}, \"timeSensitive\": {{if eq .Fields.timeSensitive `true`}}true{{else}}false{{end}}{{if .Fields.channel}}, \"channel\": {{json .Fields.channel}}{{end}}{{if .Fields.sound}}, \"sound\": {{json .Fields.sound}}{{end}}}"
+}

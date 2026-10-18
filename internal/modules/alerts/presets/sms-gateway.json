@@ -1,0 +1,41 @@
+{
+  "name": "sms-gateway",
+  "label": "SMS Gateway for Android",
+  "group": "sms",
+  "docs": "https://github.com/louislam/uptime-kuma/wiki/Notification-Methods",
+  "fields": [
+    {
+      "key": "url",
+      "label": "Gateway address",
+      "type": "url",
+      "required": true,
+      "placeholder": "http://192.168.1.20:8080"
+    },
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "to",
+      "label": "Phone number",
+      "type": "text",
+      "required": true,
+      "placeholder": "+15550000000"
+    }
+  ],
+  "url": "{{.Fields.url | trimSuffix \"/\"}}/api/v1/sms/send",
+  "contentType": "application/json",
+  "headers": {
+    "X-API-Key": "{{.Fields.apiKey}}"
+  },
+  "body": "{\"to\": {{json .Fields.to}}, \"body\": {{json (truncate 1000 .Text)}}}",
+  "success": {
+    "field": "status",
+    "notEquals": [
+      "failed"
+    ],
+    "message": "message"
+  }
+}

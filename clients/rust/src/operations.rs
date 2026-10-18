@@ -4232,6 +4232,24 @@ impl Client {
         self.call("DELETE", &crate::path("/api/uptime/maintenance/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Add an Alerter to every monitor.
+    ///
+    /// Uptime Kuma's apply on all existing monitors: the Alerter is added to every monitor that does not have it; monitors returns how many changed.
+    ///
+    /// `POST /api/uptime/alerters/{id}/apply` · requires administrator.
+    pub async fn add_alerter_to_every_monitor(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/uptime/alerters/{id}/apply", &[("id", id)]), &[], None).await
+    }
+
+    /// Read uptime metrics for Prometheus.
+    ///
+    /// Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url, monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.
+    ///
+    /// `GET /api/uptime/metrics` · requires any role.
+    pub async fn read_uptime_metrics_for_prometheus(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/uptime/metrics", query, None).await
+    }
+
     /// Read Status settings.
     ///
     /// `GET /api/uptime/settings` · requires any role.
@@ -8189,6 +8207,15 @@ impl Client {
         self.call("POST", &crate::path("/api/alerts/{id}/resolve", &[("id", id)]), &[], None).await
     }
 
+    /// List Alerter destination kinds.
+    ///
+    /// Every destination: the eight built-in kinds (builtin, with their own fields) and the registered ones with their settings (key, label, type text, url, secret, textarea, select, number or bool, required, options, hint, placeholder, default), group (chat, incident, push, sms, email, automation, other), a link to the provider's setup page, and whether it is a template webhook preset. Registered kinds keep their settings in destination.fields; secret ones are write-only like other secrets.
+    ///
+    /// `GET /api/alerters/kinds` · requires administrator.
+    pub async fn list_alerter_destination_kinds(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/alerters/kinds", query, None).await
+    }
+
     /// List Alerters.
     ///
     /// Secret destination fields are never returned; configured lists those that are set.
@@ -8200,7 +8227,7 @@ impl Client {
 
     /// Create an Alerter.
     ///
-    /// kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, and containers as <environment ID>/<name>.
+    /// kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as <environment ID>/<name>, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.
     ///
     /// `POST /api/alerters` · requires administrator.
     ///

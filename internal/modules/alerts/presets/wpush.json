@@ -1,0 +1,38 @@
+{
+  "name": "wpush",
+  "label": "WPush",
+  "group": "push",
+  "docs": "https://wpush.cn/document",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "channel",
+      "label": "Channel",
+      "type": "select",
+      "options": [
+        "wechat",
+        "sms",
+        "mail",
+        "feishu",
+        "dingtalk",
+        "wechat_work"
+      ],
+      "default": "wechat"
+    }
+  ],
+  "url": "https://api.wpush.cn/api/v1/send",
+  "contentType": "application/json",
+  "body": "{\"title\": {{json .Title}}, \"content\": {{json .Body}}, \"apikey\": {{json .Fields.apiKey}}, \"channel\": {{json .Fields.channel}}}",
+  "success": {
+    "field": "code",
+    "equals": [
+      "0"
+    ],
+    "message": "message"
+  }
+}

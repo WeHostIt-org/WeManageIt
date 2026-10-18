@@ -1,0 +1,70 @@
+{
+  "name": "turbosmtp",
+  "label": "turboSMTP",
+  "group": "email",
+  "docs": "https://serversmtp.com/turbo-api/",
+  "fields": [
+    {
+      "key": "region",
+      "label": "Region",
+      "type": "select",
+      "options": [
+        "global",
+        "eu"
+      ],
+      "default": "global"
+    },
+    {
+      "key": "consumerKey",
+      "label": "Consumer key",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "consumerSecret",
+      "label": "Consumer secret",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "from",
+      "label": "From",
+      "type": "text",
+      "required": true,
+      "placeholder": "alerts@example.org"
+    },
+    {
+      "key": "to",
+      "label": "To",
+      "type": "text",
+      "required": true,
+      "placeholder": "ops@example.org",
+      "hint": "Separated by commas"
+    },
+    {
+      "key": "cc",
+      "label": "Cc",
+      "type": "text",
+      "hint": "Optional"
+    },
+    {
+      "key": "bcc",
+      "label": "Bcc",
+      "type": "text",
+      "hint": "Optional"
+    },
+    {
+      "key": "subject",
+      "label": "Subject",
+      "type": "text",
+      "hint": "Defaults to the alert title"
+    }
+  ],
+  "url": "https://{{if eq .Fields.region `eu`}}api.eu.turbo-smtp.com{{else}}api.turbo-smtp.com{{end}}/api/v2/mail/send",
+  "contentType": "application/json",
+  "headers": {
+    "consumerKey": "{{.Fields.consumerKey}}",
+    "consumerSecret": "{{.Fields.consumerSecret}}"
+  },
+  "body": "{\"from\": {{json (trim .Fields.from)}}, \"to\": {{json .Fields.to}}, \"subject\": {{json (default .Title .Fields.subject)}}, \"content\": {{json .Body}}{{if .Fields.cc}}, \"cc\": {{json .Fields.cc}}{{end}}{{if .Fields.bcc}}, \"bcc\": {{json .Fields.bcc}}{{end}}}"
+}

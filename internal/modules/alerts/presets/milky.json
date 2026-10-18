@@ -1,0 +1,42 @@
+{
+  "name": "milky",
+  "label": "Milky (QQ)",
+  "group": "chat",
+  "docs": "https://milky.ntqqrev.org/",
+  "fields": [
+    {
+      "key": "url",
+      "label": "Milky API address",
+      "type": "url",
+      "required": true,
+      "placeholder": "http://127.0.0.1:3000"
+    },
+    {
+      "key": "accessToken",
+      "label": "Access token",
+      "type": "secret"
+    },
+    {
+      "key": "messageType",
+      "label": "Send to",
+      "type": "select",
+      "options": [
+        "private",
+        "group"
+      ],
+      "default": "private"
+    },
+    {
+      "key": "receiverId",
+      "label": "User or group ID",
+      "type": "number",
+      "required": true
+    }
+  ],
+  "url": "{{.Fields.url | trimSuffix \"/\"}}/api/{{if eq .Fields.messageType `group`}}send_group_message{{else}}send_private_message{{end}}",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "{{if .Fields.accessToken}}Bearer {{.Fields.accessToken}}{{end}}"
+  },
+  "body": "{ {{if eq .Fields.messageType `group`}}\"group_id\"{{else}}\"user_id\"{{end}}: {{.Fields.receiverId}}, \"message\": [{\"type\": \"text\", \"data\": {\"text\": {{json .Text}}}}]}"
+}

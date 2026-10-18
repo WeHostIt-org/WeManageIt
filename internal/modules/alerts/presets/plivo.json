@@ -1,0 +1,41 @@
+{
+  "name": "plivo",
+  "label": "Plivo SMS",
+  "group": "sms",
+  "docs": "https://www.plivo.com/docs/messaging/api/message/send-a-message",
+  "fields": [
+    {
+      "key": "authId",
+      "label": "Auth ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "authToken",
+      "label": "Auth token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "from",
+      "label": "Sender",
+      "type": "text",
+      "required": true,
+      "placeholder": "+14150000000"
+    },
+    {
+      "key": "to",
+      "label": "Phone number",
+      "type": "text",
+      "required": true,
+      "placeholder": "+14150000001",
+      "hint": "Several numbers separated by <"
+    }
+  ],
+  "url": "https://api.plivo.com/v1/Account/{{pathescape .Fields.authId}}/Message/",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "{{basic .Fields.authId .Fields.authToken}}"
+  },
+  "body": "{\"src\": {{json .Fields.from}}, \"dst\": {{json .Fields.to}}, \"text\": {{json (truncate 1600 .Text)}}}"
+}

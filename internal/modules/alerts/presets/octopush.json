@@ -1,0 +1,53 @@
+{
+  "name": "octopush",
+  "label": "Octopush",
+  "group": "sms",
+  "docs": "https://dev.octopush.com/en/sms-gateway-api-documentation/send-sms/",
+  "fields": [
+    {
+      "key": "apiLogin",
+      "label": "API login",
+      "type": "text",
+      "required": true,
+      "hint": "The email address of your account"
+    },
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "phoneNumber",
+      "label": "Phone number",
+      "type": "text",
+      "required": true,
+      "placeholder": "+33600000000"
+    },
+    {
+      "key": "smsType",
+      "label": "SMS type",
+      "type": "select",
+      "options": [
+        "sms_premium",
+        "sms_low_cost"
+      ],
+      "default": "sms_premium"
+    },
+    {
+      "key": "sender",
+      "label": "Sender",
+      "type": "text",
+      "default": "WeManageIt",
+      "hint": "3–11 letters or digits"
+    }
+  ],
+  "url": "https://api.octopush.com/v1/public/sms-campaign/send",
+  "contentType": "application/json",
+  "headers": {
+    "api-key": "{{.Fields.apiKey}}",
+    "api-login": "{{.Fields.apiLogin}}",
+    "cache-control": "no-cache"
+  },
+  "body": "{\"recipients\": [{\"phone_number\": {{json .Fields.phoneNumber}}}], \"text\": {{json (.Text | ascii | truncate 1000)}}, \"type\": {{json .Fields.smsType}}, \"purpose\": \"alert\", \"sender\": {{json .Fields.sender}}}"
+}

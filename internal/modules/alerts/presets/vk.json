@@ -1,0 +1,47 @@
+{
+  "name": "vk",
+  "label": "VK",
+  "group": "chat",
+  "docs": "https://dev.vk.com/en/method/messages.send",
+  "fields": [
+    {
+      "key": "accessToken",
+      "label": "Community access token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "peerId",
+      "label": "Peer ID",
+      "type": "text",
+      "required": true,
+      "hint": "A user ID, or 2000000000 plus a chat number"
+    },
+    {
+      "key": "apiVersion",
+      "label": "API version",
+      "type": "text",
+      "default": "5.199"
+    },
+    {
+      "key": "dontParseLinks",
+      "label": "Do not expand links",
+      "type": "bool",
+      "default": "true"
+    }
+  ],
+  "url": "https://api.vk.ru/method/messages.send",
+  "contentType": "application/x-www-form-urlencoded",
+  "form": {
+    "access_token": "{{.Fields.accessToken}}",
+    "v": "{{.Fields.apiVersion}}",
+    "peer_id": "{{.Fields.peerId}}",
+    "message": "{{truncate 4000 .Text}}",
+    "dont_parse_links": "{{if eq .Fields.dontParseLinks `true`}}1{{else}}0{{end}}",
+    "random_id": "{{.Nonce}}"
+  },
+  "success": {
+    "field": "response",
+    "message": "error.error_msg"
+  }
+}

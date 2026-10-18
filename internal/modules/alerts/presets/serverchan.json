@@ -1,0 +1,18 @@
+{
+  "name": "serverchan",
+  "label": "ServerChan",
+  "group": "push",
+  "docs": "https://sct.ftqq.com/sendkey",
+  "fields": [
+    {
+      "key": "sendKey",
+      "label": "SendKey",
+      "type": "secret",
+      "required": true,
+      "hint": "Turbo (SCT…) and ServerChan³ (sctp…) keys both work"
+    }
+  ],
+  "url": "{{with submatch \"^(?i)sctp(\\\\d+)t\" .Fields.sendKey}}https://{{.}}.push.ft07.com/send/{{$.Fields.sendKey}}.send{{else}}https://sctapi.ftqq.com/{{.Fields.sendKey}}.send{{end}}",
+  "contentType": "application/json",
+  "body": "{\"title\": {{json (truncate 32 .Title)}}, \"desp\": {{json .Body}}}"
+}

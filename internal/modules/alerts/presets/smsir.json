@@ -1,0 +1,48 @@
+{
+  "name": "smsir",
+  "label": "SMS.ir",
+  "group": "sms",
+  "docs": "https://app.sms.ir/developer/help/verify",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "mobile",
+      "label": "Mobile number",
+      "type": "text",
+      "required": true,
+      "placeholder": "9120000000"
+    },
+    {
+      "key": "templateId",
+      "label": "Template ID",
+      "type": "number",
+      "required": true
+    },
+    {
+      "key": "parameter",
+      "label": "Template parameter",
+      "type": "text",
+      "default": "alert",
+      "hint": "The parameter name in your verify template; it receives up to 25 characters of the title"
+    }
+  ],
+  "url": "https://api.sms.ir/v1/send/verify",
+  "contentType": "application/json",
+  "headers": {
+    "X-API-Key": "{{.Fields.apiKey}}",
+    "Accept": "application/json"
+  },
+  "body": "{\"mobile\": {{json .Fields.mobile}}, \"templateId\": {{.Fields.templateId}}, \"parameters\": [{\"name\": {{json .Fields.parameter}}, \"value\": {{json (.Title | ascii | trim | truncate 25)}}}]}",
+  "success": {
+    "field": "status",
+    "equals": [
+      "1"
+    ],
+    "message": "message"
+  }
+}

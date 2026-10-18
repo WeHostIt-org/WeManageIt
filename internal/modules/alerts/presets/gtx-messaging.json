@@ -1,0 +1,35 @@
+{
+  "name": "gtx-messaging",
+  "label": "GTX Messaging",
+  "group": "sms",
+  "docs": "https://www.gtx-messaging.com/en/api-docs/http/",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "from",
+      "label": "Sender",
+      "type": "text",
+      "required": true,
+      "placeholder": "WeManageIt"
+    },
+    {
+      "key": "to",
+      "label": "Phone number",
+      "type": "text",
+      "required": true,
+      "placeholder": "+49000000000"
+    }
+  ],
+  "url": "https://rest.gtx-messaging.net/smsc/sendsms/{{pathescape .Fields.apiKey}}/json",
+  "contentType": "application/x-www-form-urlencoded",
+  "form": {
+    "from": "{{trim .Fields.from}}",
+    "to": "{{trim .Fields.to}}",
+    "text": "{{.Text | replace `🔴 ` `` | replace `✅ ` `` | truncate 900}}"
+  }
+}

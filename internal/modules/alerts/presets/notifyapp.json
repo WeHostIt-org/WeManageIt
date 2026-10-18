@@ -1,0 +1,32 @@
+{
+  "name": "notifyapp",
+  "label": "NotifyApp",
+  "group": "push",
+  "docs": "https://getnotifyapp.com/",
+  "fields": [
+    {
+      "key": "deviceId",
+      "label": "Device ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "token",
+      "label": "Token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "iconUrl",
+      "label": "Icon URL",
+      "type": "url",
+      "hint": "Optional"
+    }
+  ],
+  "url": "https://push.getnotifyapp.com/notify-json/{{pathescape .Fields.deviceId}}",
+  "contentType": "application/json",
+  "query": {
+    "token": "{{.Fields.token}}"
+  },
+  "body": "{\"title\": {{json .Title}}, \"text\": {{json .Body}}{{if eq .Event `open`}}, \"timeSensitive\": true{{end}}{{if .Fields.iconUrl}}, \"iconUrl\": {{json .Fields.iconUrl}}{{end}}}"
+}

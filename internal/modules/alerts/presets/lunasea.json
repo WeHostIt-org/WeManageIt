@@ -1,0 +1,28 @@
+{
+  "name": "lunasea",
+  "label": "LunaSea",
+  "group": "push",
+  "docs": "https://docs.lunasea.app/lunasea/notifications/custom-notifications",
+  "fields": [
+    {
+      "key": "target",
+      "label": "Send to",
+      "type": "select",
+      "options": [
+        "device",
+        "user"
+      ],
+      "default": "device"
+    },
+    {
+      "key": "id",
+      "label": "Device or user ID",
+      "type": "secret",
+      "required": true,
+      "hint": "From LunaSea's Settings → Notifications"
+    }
+  ],
+  "url": "https://notify.lunasea.app/v1/custom/{{.Fields.target}}/{{pathescape .Fields.id}}",
+  "contentType": "application/json",
+  "body": "{\"title\": {{json .Title}}, \"body\": {{json .Body}}}"
+}

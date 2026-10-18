@@ -1,0 +1,42 @@
+{
+  "name": "openwa",
+  "label": "OpenWA",
+  "group": "chat",
+  "docs": "https://github.com/rmyndharis/OpenWA",
+  "fields": [
+    {
+      "key": "apiUrl",
+      "label": "API URL",
+      "type": "url",
+      "required": true,
+      "placeholder": "http://openwa:2785"
+    },
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "session",
+      "label": "Session",
+      "type": "text",
+      "required": true,
+      "default": "default"
+    },
+    {
+      "key": "chatId",
+      "label": "Chat ID",
+      "type": "text",
+      "required": true,
+      "placeholder": "628123456789@c.us"
+    }
+  ],
+  "url": "{{.Fields.apiUrl | trimSuffix \"/\"}}/api/sessions/{{pathescape .Fields.session}}/messages/send-text",
+  "contentType": "application/json",
+  "headers": {
+    "X-Api-Key": "{{.Fields.apiKey}}",
+    "Accept": "application/json"
+  },
+  "body": "{\"chatId\": {{json .Fields.chatId}}, \"text\": {{json .Text}}}"
+}

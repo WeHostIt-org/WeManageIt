@@ -1,0 +1,25 @@
+{
+  "name": "wxpusher",
+  "label": "WxPusher",
+  "group": "push",
+  "docs": "https://wxpusher.zjiecode.com/docs/#/?id=spt",
+  "fields": [
+    {
+      "key": "spt",
+      "label": "SPT",
+      "type": "secret",
+      "required": true,
+      "hint": "Your simple push token; several separated by commas, up to 10"
+    }
+  ],
+  "url": "https://wxpusher.zjiecode.com/api/send/message/simple-push",
+  "contentType": "application/json",
+  "body": "{\"content\": {{json .Text}}, \"summary\": {{json (truncate 100 .Title)}}, \"contentType\": 1, \"sptList\": {{json (split \",\" .Fields.spt)}}}",
+  "success": {
+    "field": "code",
+    "equals": [
+      "1000"
+    ],
+    "message": "msg"
+  }
+}

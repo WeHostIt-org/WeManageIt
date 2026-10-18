@@ -1,0 +1,22 @@
+{
+  "name": "google-sheets",
+  "label": "Google Sheets",
+  "group": "automation",
+  "docs": "https://developers.google.com/apps-script/guides/web",
+  "fields": [
+    {
+      "key": "webAppUrl",
+      "label": "Apps Script web app URL",
+      "type": "secret",
+      "required": true,
+      "placeholder": "https://script.google.com/macros/s/…/exec",
+      "hint": "Deploy a script whose doPost(e) appends JSON.parse(e.postData.contents) to the sheet, with access for anyone"
+    }
+  ],
+  "url": "{{.Fields.webAppUrl}}",
+  "contentType": "application/json",
+  "body": "{\"timestamp\": {{json .SentAt}}, \"status\": \"{{if eq .Event \"resolve\"}}UP{{else if eq .Event \"test\"}}TEST{{else}}DOWN{{end}}\", \"monitorName\": {{json (default .Title .Resource)}}, \"monitorUrl\": \"\", \"message\": {{json .Text}}, \"responseTime\": \"N/A\", \"statusCode\": \"N/A\", \"level\": {{json .Level}}, \"type\": {{json .Type}}, \"environment\": {{json .Environment}}}",
+  "success": {
+    "redirect": true
+  }
+}

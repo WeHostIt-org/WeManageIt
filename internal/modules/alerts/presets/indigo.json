@@ -1,0 +1,47 @@
+{
+  "name": "indigo",
+  "label": "Indigo",
+  "group": "automation",
+  "docs": "https://www.indigodomo.com/docs/api",
+  "fields": [
+    {
+      "key": "url",
+      "label": "Indigo server URL",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://myreflector.indigodomo.net"
+    },
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "action",
+      "label": "Action",
+      "type": "select",
+      "options": [
+        "variable",
+        "actionGroup"
+      ],
+      "default": "variable",
+      "hint": "Set a variable to the message, or run an action group"
+    },
+    {
+      "key": "objectId",
+      "label": "Variable or action group ID",
+      "type": "number",
+      "required": true
+    }
+  ],
+  "url": "{{.Fields.url | trimSuffix \"/\"}}/v2/api/command",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "Bearer {{.Fields.apiKey}}"
+  },
+  "body": "{\"id\": \"wemanageit\", {{if eq .Fields.action `actionGroup`}}\"message\": \"indigo.actionGroup.execute\", \"objectId\": {{.Fields.objectId}}{{else}}\"message\": \"indigo.variable.updateValue\", \"objectId\": {{.Fields.objectId}}, \"parameters\": {\"value\": {{json .Text}}}{{end}}}",
+  "success": {
+    "notContains": "\"error\""
+  }
+}

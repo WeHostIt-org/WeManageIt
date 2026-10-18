@@ -1,0 +1,45 @@
+{
+  "name": "smsmanager",
+  "label": "SmsManager",
+  "group": "sms",
+  "docs": "https://smsmanager.cz/api/http",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "number",
+      "label": "Phone numbers",
+      "type": "text",
+      "required": true,
+      "placeholder": "420777000000",
+      "hint": "Separated by commas"
+    },
+    {
+      "key": "gateway",
+      "label": "Gateway",
+      "type": "select",
+      "options": [
+        "high",
+        "economy",
+        "lowcost",
+        "direct"
+      ],
+      "default": "high"
+    }
+  ],
+  "method": "GET",
+  "url": "https://http-api.smsmanager.cz/Send",
+  "query": {
+    "apikey": "{{.Fields.apiKey}}",
+    "number": "{{.Fields.number}}",
+    "message": "{{.Text | ascii | truncate 900}}",
+    "gateway": "{{.Fields.gateway}}"
+  },
+  "success": {
+    "contains": "OK"
+  }
+}

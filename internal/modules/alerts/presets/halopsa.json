@@ -1,0 +1,31 @@
+{
+  "name": "halopsa",
+  "label": "HaloPSA",
+  "group": "incident",
+  "docs": "https://halopsa.com/guides/article/?kbid=2046",
+  "fields": [
+    {
+      "key": "webhookUrl",
+      "label": "Incoming webhook URL",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "username",
+      "label": "User name",
+      "type": "text",
+      "hint": "Optional basic authentication"
+    },
+    {
+      "key": "password",
+      "label": "Password",
+      "type": "secret"
+    }
+  ],
+  "url": "{{.Fields.webhookUrl}}",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "{{if .Fields.username}}{{basic .Fields.username .Fields.password}}{{end}}"
+  },
+  "body": "{\"title\": {{json .Title}}, \"status\": \"{{if eq .Event `resolve`}}UP{{else if eq .Event `test`}}NOTIFICATION{{else}}DOWN{{end}}\", \"monitor\": {{json (default \"WeManageIt\" .Resource)}}, \"monitor_id\": {{json .Key}}, \"message\": {{json .Text}}, \"level\": {{json .Level}}, \"timestamp\": {{json .SentAt}}}"
+}

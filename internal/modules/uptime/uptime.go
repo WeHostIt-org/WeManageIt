@@ -34,6 +34,10 @@ type Module struct {
 	// OnChange is told about each important beat and each reminder while
 	// a monitor stays down, after it is stored.
 	OnChange func(ctx context.Context, c Change)
+	// Notifier delivers monitor and expiry alerts.
+	Notifier Notifier
+	// Client makes the dead-man's-switch and RDAP requests.
+	Client *http.Client
 	// Now replaces time.Now in tests.
 	Now func() time.Time
 
@@ -130,7 +134,13 @@ CREATE TABLE uptime_settings(id integer PRIMARY KEY CHECK(id=1),retention_days i
  concurrency integer NOT NULL DEFAULT 256,chromium text NOT NULL DEFAULT '',version integer NOT NULL DEFAULT 1,updated_at timestamptz NOT NULL DEFAULT now());
 INSERT INTO uptime_settings(id) VALUES(1);`
 
-var migrations = []string{schema}
+// schema2 adds expiry warnings and the dead-man's switch.
+const schema2 = `ALTER TABLE uptime_state ADD COLUMN cert_notified integer NOT NULL DEFAULT 0,ADD COLUMN domain_expires timestamptz,
+ ADD COLUMN domain_checked timestamptz,ADD COLUMN domain_error text NOT NULL DEFAULT '',ADD COLUMN domain_notified integer NOT NULL DEFAULT 0;
+ALTER TABLE uptime_settings ADD COLUMN deadman_url text NOT NULL DEFAULT '',ADD COLUMN deadman_seconds integer NOT NULL DEFAULT 60,
+ ADD COLUMN deadman_at timestamptz,ADD COLUMN deadman_error text NOT NULL DEFAULT '';`
+
+var migrations = []string{schema, schema2}
 
 // New migrates the module's tables.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -197,6 +207,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/uptime/maintenance", m.saveMaintenance)
 	mux.HandleFunc("PUT /api/uptime/maintenance/{id}", m.saveMaintenance)
 	mux.HandleFunc("DELETE /api/uptime/maintenance/{id}", m.removeMaintenance)
+	mux.HandleFunc("POST /api/uptime/alerters/{id}/apply", m.applyAlerter)
+	mux.HandleFunc("GET /api/uptime/metrics", m.metrics)
 	mux.HandleFunc("GET /api/uptime/settings", m.settings)
 	mux.HandleFunc("PUT /api/uptime/settings", m.saveSettings)
 }

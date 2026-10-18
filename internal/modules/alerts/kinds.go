@@ -175,3 +175,17 @@ var builtinLabels = map[string]string{"slack": "Slack or Mattermost", "discord":
 
 var builtinGroups = map[string]string{"slack": "chat", "discord": "chat", "telegram": "chat", "ntfy": "push", "gotify": "push",
 	"apprise": "automation", "email": "email", "webhook": "automation"}
+
+// KindNames lists every destination kind: the built-in ones, then the
+// registered ones by name.
+func KindNames() []string {
+	out := slices.Clone(builtinKinds)
+	kindsMu.RLock()
+	extra := make([]string, 0, len(registry))
+	for name := range registry {
+		extra = append(extra, name)
+	}
+	kindsMu.RUnlock()
+	slices.Sort(extra)
+	return append(out, extra...)
+}

@@ -1,0 +1,29 @@
+{
+  "name": "freemobile",
+  "label": "Free Mobile SMS",
+  "group": "sms",
+  "docs": "https://mobile.free.fr/account/mes-options/notifications-sms",
+  "fields": [
+    {
+      "key": "user",
+      "label": "User ID",
+      "type": "text",
+      "required": true,
+      "hint": "Your Free Mobile login"
+    },
+    {
+      "key": "pass",
+      "label": "API key",
+      "type": "secret",
+      "required": true,
+      "hint": "Turn on Notifications par SMS in your subscriber area to get it"
+    }
+  ],
+  "method": "GET",
+  "url": "https://smsapi.free-mobile.fr/sendmsg",
+  "query": {
+    "user": "{{.Fields.user}}",
+    "pass": "{{.Fields.pass}}",
+    "msg": "{{.Text | truncate 999}}"
+  }
+}

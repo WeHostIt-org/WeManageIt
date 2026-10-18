@@ -1,0 +1,67 @@
+{
+  "name": "smsc",
+  "label": "SMSC",
+  "group": "sms",
+  "docs": "https://smsc.kz/api/http/send/sms/",
+  "fields": [
+    {
+      "key": "server",
+      "label": "Server",
+      "type": "select",
+      "options": [
+        "smsc.kz",
+        "smsc.ru",
+        "smsc.ua"
+      ],
+      "default": "smsc.kz"
+    },
+    {
+      "key": "login",
+      "label": "Login",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "Password",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "phones",
+      "label": "Phone numbers",
+      "type": "text",
+      "required": true,
+      "placeholder": "77000000000",
+      "hint": "Separated by commas"
+    },
+    {
+      "key": "sender",
+      "label": "Sender",
+      "type": "text",
+      "hint": "Optional"
+    },
+    {
+      "key": "translit",
+      "label": "Transliterate",
+      "type": "bool",
+      "default": "false"
+    }
+  ],
+  "method": "GET",
+  "url": "https://{{.Fields.server}}/sys/send.php",
+  "query": {
+    "fmt": "3",
+    "charset": "utf-8",
+    "translit": "{{if eq .Fields.translit `true`}}1{{else}}0{{end}}",
+    "login": "{{.Fields.login}}",
+    "psw": "{{.Fields.password}}",
+    "phones": "{{.Fields.phones}}",
+    "mes": "{{truncate 900 .Text}}",
+    "sender": "{{.Fields.sender}}"
+  },
+  "success": {
+    "field": "id",
+    "message": "error"
+  }
+}

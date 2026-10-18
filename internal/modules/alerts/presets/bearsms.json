@@ -1,0 +1,52 @@
+{
+  "name": "bearsms",
+  "label": "BearSMS",
+  "group": "sms",
+  "docs": "https://app.bearsms.com/index.php?app=main&inc=feature_sendsms&op=sendsms",
+  "fields": [
+    {
+      "key": "username",
+      "label": "User name",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "hashKey",
+      "label": "Webservice token",
+      "type": "secret",
+      "required": true,
+      "hint": "Under Preferences → Webservices"
+    },
+    {
+      "key": "phoneNumber",
+      "label": "Phone number",
+      "type": "text",
+      "required": true,
+      "placeholder": "+15550000000"
+    },
+    {
+      "key": "senderId",
+      "label": "Sender ID",
+      "type": "text",
+      "hint": "Optional"
+    }
+  ],
+  "method": "GET",
+  "url": "https://app.bearsms.com/index.php",
+  "query": {
+    "app": "ws",
+    "u": "{{.Fields.username}}",
+    "h": "{{.Fields.hashKey}}",
+    "op": "pv",
+    "to": "{{.Fields.phoneNumber}}",
+    "msg": "{{.Text | ascii | truncate 640}}",
+    "from": "{{.Fields.senderId}}"
+  },
+  "success": {
+    "field": "data.0.status",
+    "equals": [
+      "OK"
+    ],
+    "message": "error_string"
+  }
+}

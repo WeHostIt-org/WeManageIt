@@ -1,0 +1,27 @@
+{
+  "name": "pushy",
+  "label": "Pushy",
+  "group": "push",
+  "docs": "https://pushy.me/docs/api/send-notifications",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "Secret API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "deviceToken",
+      "label": "Device token or topic",
+      "type": "text",
+      "required": true,
+      "hint": "A device token, or /topics/name"
+    }
+  ],
+  "url": "https://api.pushy.me/push",
+  "contentType": "application/json",
+  "query": {
+    "api_key": "{{.Fields.apiKey}}"
+  },
+  "body": "{\"to\": {{json .Fields.deviceToken}}, \"data\": {\"title\": {{json .Title}}, \"message\": {{json .Body}}}, \"notification\": {\"title\": {{json .Title}}, \"body\": {{json .Body}}, \"badge\": 1, \"sound\": \"ping.aiff\"}}"
+}

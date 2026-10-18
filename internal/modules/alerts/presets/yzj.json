@@ -1,0 +1,35 @@
+{
+  "name": "yzj",
+  "label": "YZJ (Yunzhijia)",
+  "group": "chat",
+  "docs": "https://open.yunzhijia.com/opendocs/docs.html#/tutorial/index/robot",
+  "fields": [
+    {
+      "key": "webhookUrl",
+      "label": "Robot webhook URL",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://www.yunzhijia.com/gateway/robot/webhook/send"
+    },
+    {
+      "key": "token",
+      "label": "Token",
+      "type": "secret",
+      "required": true
+    }
+  ],
+  "url": "{{.Fields.webhookUrl}}",
+  "contentType": "application/json",
+  "query": {
+    "yzjtype": "0",
+    "yzjtoken": "{{.Fields.token}}"
+  },
+  "body": "{\"content\": {{json .Text}}}",
+  "success": {
+    "field": "success",
+    "equals": [
+      "true"
+    ],
+    "message": "errmsg"
+  }
+}

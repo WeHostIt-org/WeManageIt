@@ -1,0 +1,43 @@
+{
+  "name": "evolution",
+  "label": "Evolution API (WhatsApp)",
+  "group": "chat",
+  "docs": "https://doc.evolution-api.com/",
+  "fields": [
+    {
+      "key": "apiUrl",
+      "label": "API URL",
+      "type": "url",
+      "required": true,
+      "default": "https://evolapicloud.com",
+      "hint": "Your Evolution API server"
+    },
+    {
+      "key": "instance",
+      "label": "Instance name",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "recipient",
+      "label": "Recipient",
+      "type": "text",
+      "required": true,
+      "placeholder": "5511999999999",
+      "hint": "A phone number with its country code, or a group JID"
+    }
+  ],
+  "url": "{{.Fields.apiUrl | trimSuffix \"/\"}}/message/sendText/{{pathescape .Fields.instance}}",
+  "contentType": "application/json",
+  "headers": {
+    "apikey": "{{.Fields.apiKey}}",
+    "Accept": "application/json"
+  },
+  "body": "{\"number\": {{json .Fields.recipient}}, \"text\": {{json .Text}}}"
+}
