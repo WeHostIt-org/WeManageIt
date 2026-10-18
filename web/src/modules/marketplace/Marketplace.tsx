@@ -1261,19 +1261,36 @@ function Review({
     job?.state === "succeeded" ||
     job?.state === "failed" ||
     job?.state === "cancelled";
+  // polls counts reads of the install's state; a failed read is shown and
+  // tried again, so a passing network error never freezes the dialog.
+  const [polls, setPolls] = useState(0),
+    [since, setSince] = useState(0);
   useEffect(() => {
     if (!job || finished) return;
     const t = setTimeout(async () => {
       try {
         const next = await api<Job>("/jobs/" + job.id);
+        setError("");
         setJob(next);
         if (next.state === "succeeded") await onInstalled();
       } catch (e) {
-        setError(message(e));
+        setError(
+          `Could not read the installation's progress: ${message(e)}. Trying again…`,
+        );
+      } finally {
+        setPolls((n) => n + 1);
       }
     }, 800);
     return () => clearTimeout(t);
-  }, [job]);
+  }, [job, polls]);
+  useEffect(() => {
+    if (job?.state === "pending" && !since) setSince(Date.now());
+  }, [job?.state]);
+  // An install that has not started after a few seconds is waiting for an
+  // execution slot, or executions are paused; it fails with the reason
+  // after ten minutes.
+  const waiting =
+    job?.state === "pending" && since > 0 && Date.now() - since > 5000;
   async function install() {
     setBusy(true);
     setError("");
@@ -1366,6 +1383,16 @@ function Review({
                 </Status>
               ) : failed ? (
                 <Status tone="bad">Installation {job.state}.</Status>
+              ) : waiting ? (
+                <>
+                  <Status tone="warn">Waiting to start…</Status>
+                  <p className="muted">
+                    The installation is queued but has not started. Executions
+                    may be paused, or Core is busy: Settings › Executions shows
+                    what is running. If it cannot start within ten minutes, it
+                    fails and says why.
+                  </p>
+                </>
               ) : (
                 <Status tone="unknown">Installing… ({job.state})</Status>
               )}

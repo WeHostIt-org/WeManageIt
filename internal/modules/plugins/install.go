@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
@@ -158,9 +160,33 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 202, job)
 }
 
+// installWait is how long an install may wait to start before it fails
+// with the reason, and installTimeout how long it may run. Installs have
+// their own execution slots, so they only wait when executions are paused
+// or several installs run at once.
+var (
+	installWait    = 10 * time.Minute
+	installTimeout = 10 * time.Minute
+)
+
+// expireInstalls fails installs that could not start in installWait, so
+// the Marketplace shows why instead of "Installing… (pending)" forever.
+func (m *Module) expireInstalls(ctx context.Context) {
+	if m.Jobs == nil {
+		return
+	}
+	if n, err := m.Jobs.ExpirePending(ctx, "plugin.install", installWait); err != nil {
+		log.Printf("Plugin installs waiting to start could not be checked: %v", err)
+	} else if n > 0 {
+		log.Printf("%d plugin install(s) did not start within %s and were marked failed", n, installWait)
+	}
+}
+
 // runInstall fetches and checks the bundle, then installs it, keeping the
 // plugin's connection when it is an update.
 func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Writer) error {
+	ctx, cancel := context.WithTimeout(ctx, installTimeout)
+	defer cancel()
 	var p installPayload
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return err
