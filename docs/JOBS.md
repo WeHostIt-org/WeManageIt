@@ -5,7 +5,7 @@ Container creation/replacement, Compose validate/deploy/start/stop/down and publ
 ## State and recovery
 
 - `pending`: persisted and waiting for capacity; survives a restart. Cancelling transitions directly to `cancelled` without calling the engine.
-- `running`: claimed by the dispatcher. Output is saved approximately every second. Cancellation sets `cancelRequested`; the resource remains locked until the handler exits and the terminal state is committed.
+- `running`: claimed by the dispatcher. Output is saved approximately every second. Cancellation sets `cancelRequested`; the resource remains locked until the handler exits and the terminal state is committed. A handler that has not returned two minutes after its timeout or cancellation is recorded as `failed`, saying so, so it stops holding an execution slot; its resources stay locked until it does return.
 - `succeeded`: the handler completed without an error or cancellation request.
 - `failed`: the operation, timeout, permission recheck, or handler failed. `interrupted=true` marks worker shutdown/startup recovery.
 - `cancelled`: cancelled while pending, or a running cancellation request was observed when finalizing. Container replacement attempts bounded recovery; shared data changes cannot be undone. Other engine changes are not rolled back.
@@ -16,7 +16,7 @@ On startup, previously running jobs are marked failed/interrupted, keeping saved
 
 Administrators manage these in **Executions → Execution settings**:
 
-- Concurrent workers: 1–32, default 2.
+- Concurrent workers: 1–32, default 2. Procedure runs, Flow runs and plugin installs have their own slots (up to four of each), so they never wait behind other work. A plugin install that cannot start within 10 minutes (for example while executions are paused) fails, saying why.
 - Timeout: 1–1440 minutes, default 30; captured when each job starts.
 - Pause: prevents new claims while letting running work finish. Already claimed work may start during the brief settings-poll interval.
 - Worker tags Core runs: Core claims untagged work, and work with these tags; other tagged work waits for a [worker group](WORKERS.md) with its tag.

@@ -30,9 +30,26 @@ type Module struct {
 	// Delegated confirms, when an execution starts, that its actor still
 	// holds the permission or right that let them queue it.
 	Delegated func(ctx context.Context, actorID, grant string) bool
+	// StopGrace is how long a handler has to return after its execution
+	// times out or is cancelled; one that does not is recorded as failed so
+	// it stops holding an execution slot. Two minutes when zero.
+	StopGrace time.Duration
 	// beat is when the dispatcher last looked for work (Unix nanoseconds),
 	// for readiness probes.
 	beat atomic.Int64
+}
+
+// ownSlots are kinds counted apart from the shared concurrency limit, up
+// to four running each: Procedure and Flow runs, which wait on their
+// child executions, and plugin installs, which a person waits for and
+// which must not queue behind background work.
+const ownSlots = `'procedure.run','flow.run','plugin.install'`
+
+func (m *Module) stopGrace() time.Duration {
+	if m.StopGrace > 0 {
+		return m.StopGrace
+	}
+	return 2 * time.Minute
 }
 
 // Heartbeat is when the dispatcher last looked for work; zero when it is
@@ -208,10 +225,10 @@ func (m *Module) claim(ctx context.Context, owner string, limit int, tags []stri
 	defer tx.Rollback(ctx)
 	var actor string
 	err = tx.QueryRow(ctx, `WITH next AS (
- SELECT id FROM jobs j WHERE state='pending' AND (j.tag=ANY($3) OR kind IN ('procedure.run','flow.run') OR kind<>'action.run') AND (run_after IS NULL OR run_after<=now())
+ SELECT id FROM jobs j WHERE state='pending' AND (j.tag=ANY($3) OR kind IN (`+ownSlots+`) OR kind<>'action.run') AND (run_after IS NULL OR run_after<=now())
  AND (parent_id IS NULL OR EXISTS(SELECT 1 FROM jobs p WHERE p.id=j.parent_id AND p.state='running' AND NOT p.cancel_requested))
- AND ((kind IN ('procedure.run','flow.run') AND (SELECT count(*) FROM jobs r WHERE r.state='running' AND r.kind=j.kind) < 4)
- OR (kind NOT IN ('procedure.run','flow.run') AND (SELECT count(*) FROM jobs WHERE state='running' AND NOT remote AND kind NOT IN ('procedure.run','flow.run')) < $2))
+ AND ((kind IN (`+ownSlots+`) AND (SELECT count(*) FROM jobs r WHERE r.state='running' AND r.kind=j.kind) < 4)
+ OR (kind NOT IN (`+ownSlots+`) AND (SELECT count(*) FROM jobs WHERE state='running' AND NOT remote AND kind NOT IN (`+ownSlots+`)) < $2))
  ORDER BY priority DESC,sequence FOR UPDATE SKIP LOCKED LIMIT 1)
  UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor`, owner, limit, tags).Scan(&id, &payload, &kind, &actor)
 	if err != nil {
@@ -255,6 +272,9 @@ func (m *Module) execute(parent context.Context, owner, id, kind, encrypted stri
 	ticker := time.NewTicker(m.PollInterval)
 	defer ticker.Stop()
 	var result error
+	// abandoned is set when the handler did not return in time; its
+	// resource leases are released only once it does.
+	abandoned := false
 wait:
 	for {
 		select {
@@ -271,8 +291,24 @@ wait:
 				cancel()
 			}
 		case <-ctx.Done():
-			// Handlers must honor context cancellation; don't release the resource lock before they exit.
-			result = <-done
+			// Handlers must honor context cancellation. One that does not
+			// would hold its execution slot forever and starve the queue, so
+			// after a grace period it is recorded as failed; its resource
+			// leases stay until it exits.
+			grace := time.NewTimer(m.stopGrace())
+			select {
+			case result = <-done:
+				grace.Stop()
+			case <-grace.C:
+				abandoned = true
+				result = fmt.Errorf("The execution did not stop within %s of being stopped or timing out, so it was marked failed to free its execution slot. Its work may still be running in Core; its resources stay locked until it ends.", m.stopGrace())
+				go func() {
+					<-done
+					c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					defer cancel()
+					_, _ = m.DB.Exec(c, `DELETE FROM job_leases WHERE job_id=$1`, id)
+				}()
+			}
 			break wait
 		}
 	}
@@ -314,8 +350,10 @@ wait:
 	if _, err = tx.Exec(finishCtx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now(),progress=COALESCE($5::jsonb,progress) WHERE id=$4`, state, m.Vault.Seal(text), interrupted, id, progressJSON(text)); err != nil {
 		return
 	}
-	if _, err = tx.Exec(finishCtx, `DELETE FROM job_leases WHERE job_id=$1`, id); err != nil {
-		return
+	if !abandoned {
+		if _, err = tx.Exec(finishCtx, `DELETE FROM job_leases WHERE job_id=$1`, id); err != nil {
+			return
+		}
 	}
 	if err = audit(finishCtx, tx, actor, "job.finished", id, state); err != nil {
 		return

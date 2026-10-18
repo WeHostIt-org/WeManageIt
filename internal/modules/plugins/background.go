@@ -138,6 +138,7 @@ func (m *Module) RunBackground(ctx context.Context) {
 	defer tick.Stop()
 	var pruned time.Time
 	for {
+		m.expireInstalls(ctx)
 		m.backgroundTick(ctx, started, &running)
 		if time.Since(pruned) > time.Hour {
 			pruned = time.Now()
