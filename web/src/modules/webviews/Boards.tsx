@@ -28,6 +28,7 @@ import {
   hostOf,
   lastBoard,
   loadBoards,
+  loadPolicy,
   rememberBoard,
   useScans,
   type Board,
@@ -312,7 +313,7 @@ export default function Boards({
   }
   useEffect(() => {
     void load();
-    api<Policy>("/web-views/settings")
+    loadPolicy()
       .then(setPolicy)
       .catch(() => setPolicy(null));
   }, []);

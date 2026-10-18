@@ -149,6 +149,10 @@ func TestWebViews(t *testing.T) {
 	// addresses; pages already on a board stay, shown as blocked.
 	var s map[string]any
 	f.decode(f.call(viewer, "GET", "/api/web-views/settings", nil, 200), &s)
+	// Lists are arrays, never null, so the web app can read them as such.
+	if hosts, ok := s["allowedHosts"].([]any); !ok || len(hosts) != 0 {
+		t.Fatalf("allowedHosts %v", s["allowedHosts"])
+	}
 	if s["anyUrlRole"] != "viewer" || s["allowHttp"] != true || s["probe"] != true {
 		t.Fatalf("default policy %v", s)
 	}

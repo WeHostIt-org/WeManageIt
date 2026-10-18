@@ -9,6 +9,7 @@ import {
   containerState,
   hostOf,
   loadBoards,
+  loadPolicy,
   sourceLabels,
   useScans,
   type Board,
@@ -46,7 +47,7 @@ export default function WebApps({
     loadBoards()
       .then(setBoards)
       .catch(() => setBoards([]));
-    api<Policy>("/web-views/settings")
+    loadPolicy()
       .then(setPolicy)
       .catch(() => setPolicy(null));
   }, []);

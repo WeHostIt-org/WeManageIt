@@ -333,6 +333,26 @@ export function readBoards(raw: unknown): Board[] {
     }));
 }
 
+// readPolicy fills in what the embed policy left out.
+export function readPolicy(raw: unknown): Policy {
+  const p = (raw ?? {}) as Partial<Policy>;
+  return {
+    anyUrlRole:
+      p.anyUrlRole === "operator" || p.anyUrlRole === "admin"
+        ? p.anyUrlRole
+        : "viewer",
+    allowedHosts: list<string>(p.allowedHosts),
+    allowHttp: p.allowHttp !== false,
+    probe: p.probe !== false,
+    version: count(p.version, 1),
+    updatedAt: text(p.updatedAt) || new Date().toISOString(),
+  };
+}
+
+export async function loadPolicy() {
+  return readPolicy(await api<unknown>("/web-views/settings"));
+}
+
 export async function loadBoards() {
   return readBoards(await api<unknown>("/web-views/boards"));
 }

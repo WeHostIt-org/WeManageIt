@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ErrorBox, Field } from "../../components/ui";
 import { Ago, Panel, ResourceHeader } from "../../components/workspace";
 import { api, message } from "../../lib/api";
-import type { Policy } from "./model";
+import { loadPolicy, readPolicy, type Policy } from "./model";
 
 // EmbedPolicy is where administrators decide what people may embed.
 export default function EmbedPolicy() {
@@ -16,7 +16,7 @@ export default function EmbedPolicy() {
     setHosts(p.allowedHosts.join("\n"));
   };
   useEffect(() => {
-    api<Policy>("/web-views/settings")
+    loadPolicy()
       .then(show)
       .catch((e) => setError(message(e)));
   }, []);
@@ -37,10 +37,12 @@ export default function EmbedPolicy() {
     setError("");
     try {
       show(
-        await api<Policy>("/web-views/settings", "PUT", {
-          ...policy,
-          allowedHosts: hosts.split(/[\s,]+/).filter(Boolean),
-        }),
+        readPolicy(
+          await api<unknown>("/web-views/settings", "PUT", {
+            ...policy,
+            allowedHosts: hosts.split(/[\s,]+/).filter(Boolean),
+          }),
+        ),
       );
       setSaved(true);
     } catch (err) {
