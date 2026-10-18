@@ -566,7 +566,9 @@ try {
   await list.getByRole("button", { name: "storage-01", exact: true }).click();
   await expect(page.getByText("Debian GNU/Linux 12 (bookworm)")).toBeVisible();
   await page.getByRole("button", { name: "Choose where" }).click();
-  await expect(page.getByLabel("Recovery server", { exact: true })).toHaveValue(rescue.id);
+  await expect(page.getByLabel("Recovery server", { exact: true })).toHaveValue(
+    rescue.id,
+  );
   const mapping = page.getByLabel("Restore /dev/vda onto");
   await expect(mapping).toHaveValue("/dev/nvme0n1");
   await expect(
