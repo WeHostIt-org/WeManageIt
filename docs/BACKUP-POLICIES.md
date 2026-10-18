@@ -8,11 +8,16 @@ Backup policies back up servers' files, Docker volumes and command output, such 
 
 Restoring needs only restic and the repository password, not WeManageIt.
 
-Find them under **Administration → Backups**:
+Find them under **Backup & recovery → Backups**, whose tabs follow how you work through backups:
 
-- **Server backups:** policies, their schedules, last runs and history
+- **Overview:** whether everything is protected (below)
+- **Policies:** policies, their schedules, last runs and history
+- **Snapshots:** what can be restored
 - **Repositories:** where policies save to
+- **Coverage:** what is protected and what is left out
 - **Core database:** snapshots of WeManageIt's own database ([BACKUPS.md](BACKUPS.md))
+
+Proxmox Backup Server is a plugin now ([PBS.md](PBS.md)). While servers saved by the former built-in integration wait for it, Backups says how many and links to the Marketplace; once it is installed, it links to the plugin's page.
 
 All of it is for administrators.
 
@@ -20,8 +25,11 @@ All of it is for administrators.
 
 Backups opens on its **Overview**:
 
-- totals: enabled policies, servers backed up, repositories, snapshots in the catalog, and the size stored in the measured repositories;
+- **the verdict**, one line in words: failing policies first, then policies needing attention, then copies older than 2 days, then copies whose integrity was never checked; only when none of those apply does it say every copy is fresh and checked. Beside it, how many policies are enabled on how many servers, and how many passed a restore test in 30 days;
+- totals: fresh copies, copies whose integrity was checked, and policies restore-tested in 30 days, each of all;
 - **Needs attention**: enabled policies whose last run did not succeed (with why), that have not backed up successfully for 2 days, or that never ran;
+- **Policies**: each policy's **run history**, its last 14 runs oldest first, each drawn by its shape (filled succeeded, half-filled partial, crossed failed, dashed running) and summarised in words; then each destination as a separate copy with its freshness and integrity check, the next run and the last restore test;
+- **Repositories**: what each repository stores as a share of everything measured, with its compression, snapshots, policies and integrity check. Restic repositories have no fixed size, so free space is never guessed, and an unmeasured repository says so;
 - **Last 30 days**: runs per day by outcome (succeeded, partial, failed or interrupted) and the bytes they added to repositories;
 - **Recent runs**, each with its execution output, and its policy leading to that policy's snapshots.
 

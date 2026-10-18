@@ -169,7 +169,6 @@ import Registries from "./modules/registries/Registries";
 import Fleets from "./modules/fleets/Fleets";
 import AppTemplates from "./modules/templates/AppTemplates";
 import Backups from "./modules/backups/Backups";
-import BackupServers from "./modules/pbs/BackupServers";
 import Identity from "./modules/auth/Identity";
 import StepUp from "./modules/auth/StepUp";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
@@ -306,7 +305,6 @@ export default function App() {
       [
         "Activity",
         "Backups",
-        "Proxmox Backup Server",
         "Identity & access",
         "Import",
         "Shared configuration",
@@ -978,7 +976,6 @@ export default function App() {
           ["Activity", History],
           ["Service logs", ScrollText],
           ["Backups", DatabaseBackup],
-          ["Proxmox Backup Server", Server],
           ["Identity & access", UserCog],
           ["Import", ImportIcon],
         ] as typeof nav)
@@ -1558,7 +1555,6 @@ export default function App() {
                 onClearServer={() => setBackupServer(undefined)}
               />
             )}
-            {page === "Proxmox Backup Server" && admin && <BackupServers />}
             {page === "Identity & access" && admin && <Identity />}
             {page === "Import" && admin && (
               <Import environments={environments} />

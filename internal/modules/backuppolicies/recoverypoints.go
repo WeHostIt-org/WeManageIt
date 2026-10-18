@@ -29,7 +29,19 @@ type PolicyPoints struct {
 	Copies     []CopyPoint `json:"copies"`
 	Tested     *time.Time  `json:"tested,omitempty"`
 	TestStatus string      `json:"testStatus,omitempty"`
+	// Runs are the policy's last runs, oldest first, for its run history.
+	Runs []RunMark `json:"runs"`
 }
+
+// RunMark is one run in a policy's history.
+type RunMark struct {
+	Status     string    `json:"status"`
+	StartedAt  time.Time `json:"startedAt"`
+	BytesAdded int64     `json:"bytesAdded"`
+}
+
+// historyRuns is how many runs a policy's history shows.
+const historyRuns = 14
 
 // CopyPoint is one destination of a policy.
 type CopyPoint struct {
@@ -74,10 +86,31 @@ func (m *Module) recoveryPoints(w http.ResponseWriter, r *http.Request) {
 			p.LastStatus = *status
 		}
 		p.Copies = []CopyPoint{}
+		p.Runs = []RunMark{}
 		index[p.ID] = len(out.Policies)
 		out.Policies = append(out.Policies, p)
 	}
 	rows.Close()
+	runs, err := m.DB.Query(ctx, `SELECT r.policy_id::text,r.status,r.started_at,`+bytesAdded+` FROM (
+ SELECT *,row_number() OVER (PARTITION BY policy_id ORDER BY started_at DESC) n FROM backup_runs) r
+ WHERE r.n<=$1 ORDER BY r.policy_id,r.started_at`, historyRuns)
+	if err != nil {
+		platform.Error(w, 500, "Could not load recovery points")
+		return
+	}
+	for runs.Next() {
+		var policy string
+		var mark RunMark
+		if err = runs.Scan(&policy, &mark.Status, &mark.StartedAt, &mark.BytesAdded); err != nil {
+			runs.Close()
+			platform.Error(w, 500, "Could not load recovery points")
+			return
+		}
+		if i, ok := index[policy]; ok {
+			out.Policies[i].Runs = append(out.Policies[i].Runs, mark)
+		}
+	}
+	runs.Close()
 	rows, err = m.DB.Query(ctx, `SELECT pr.policy_id::text,r.id::text,r.name,r.kind,r.immutability,r.verify_status,r.verified_at,
  (SELECT max(s.time) FROM backup_snapshots s WHERE s.policy_id=pr.policy_id AND s.repository_id=r.id),
  (SELECT count(*) FROM backup_snapshots s WHERE s.policy_id=pr.policy_id AND s.repository_id=r.id)

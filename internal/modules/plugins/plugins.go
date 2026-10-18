@@ -98,6 +98,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/plugins/uploads", m.upload)
 	mux.HandleFunc("POST /api/plugins/install", m.install)
 	mux.HandleFunc("GET /api/plugins", m.list)
+	m.registerLegacy(mux)
 	mux.HandleFunc("GET /api/plugins/{id}", m.get)
 	mux.HandleFunc("DELETE /api/plugins/{id}", m.uninstall)
 	mux.HandleFunc("PUT /api/plugins/{id}/connection", m.saveConnection)

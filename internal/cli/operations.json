@@ -3737,6 +3737,18 @@
     "Status": 200
   },
   {
+    "Name": "listIntegrationsWaitingForTheirPlugin",
+    "Method": "GET",
+    "Path": "/api/plugins/legacy",
+    "Title": "List integrations waiting for their plugin",
+    "Note": "Integrations an earlier WeManageIt had built in and that are official plugins now, such as Proxmox Backup Server and Pangolin, whose kept tables still hold rows: how many, whether the plugin is installed and how many connections it has. Installing the plugin carries the rows over; nothing is deleted.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PluginLegacy[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readInstalledPlugin",
     "Method": "GET",
     "Path": "/api/plugins/{id}",
@@ -3988,86 +4000,6 @@
     "Input": "PluginRelayInput",
     "Output": "PluginRelayOutput",
     "Params": [],
-    "Status": 200
-  },
-  {
-    "Name": "listProxmoxBackupServers",
-    "Method": "GET",
-    "Path": "/api/pbs",
-    "Title": "List Proxmox Backup Servers",
-    "Note": "Servers read with API tokens; token secrets are never returned. datastores counts the last discovery.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PBSServer[]",
-    "Params": [],
-    "Status": 200
-  },
-  {
-    "Name": "addProxmoxBackupServer",
-    "Method": "POST",
-    "Path": "/api/pbs",
-    "Title": "Add a Proxmox Backup Server",
-    "Note": "url is the server's HTTPS address (such as https://pbs.example.org:8007); tokenId is user@realm!name and tokenSecret its write-only secret; fingerprint pins a self-signed certificate. Give the token the Audit role: WeManageIt only reads.",
-    "Access": "admin",
-    "Input": "PBSInput",
-    "Output": "IDVersion",
-    "Params": [],
-    "Status": 200
-  },
-  {
-    "Name": "updateProxmoxBackupServer",
-    "Method": "PUT",
-    "Path": "/api/pbs/{id}",
-    "Title": "Update a Proxmox Backup Server",
-    "Note": "Current version required. An empty tokenSecret keeps the saved one.",
-    "Access": "admin",
-    "Input": "PBSInput",
-    "Output": "IDVersion",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "removeProxmoxBackupServer",
-    "Method": "DELETE",
-    "Path": "/api/pbs/{id}",
-    "Title": "Remove a Proxmox Backup Server",
-    "Note": "Removes it from WeManageIt; nothing changes on the server.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "OK",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "discoverProxmoxBackupServer",
-    "Method": "POST",
-    "Path": "/api/pbs/{id}/discover",
-    "Title": "Discover a Proxmox Backup Server",
-    "Note": "Reads the version, datastores with capacity and garbage-collection space, namespaces, backup groups with snapshot counts, last backup, verification (ok, failed, never) and protected snapshots, and the verify, prune and sync jobs. Paths the token may not read are listed in missing. Read-only.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PBSInventory",
-    "Params": [
-      "id"
-    ],
-    "Status": 200
-  },
-  {
-    "Name": "readProxmoxBackupServerSInventory",
-    "Method": "GET",
-    "Path": "/api/pbs/{id}/inventory",
-    "Title": "Read a Proxmox Backup Server's inventory",
-    "Note": "The last discovered inventory; 404 before the first discovery.",
-    "Access": "admin",
-    "Input": "",
-    "Output": "PBSInventory",
-    "Params": [
-      "id"
-    ],
     "Status": 200
   },
   {

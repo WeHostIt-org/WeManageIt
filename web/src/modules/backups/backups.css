@@ -1,0 +1,245 @@
+/* Backup workspace (Backup & recovery → Backups), in Graphite: the health
+   verdict, policies' run history, repository capacity and the Proxmox
+   Backup Server hand-over notice. Prefix bk-; the recovery flows keep their
+   own prefix in recovery/recovery.css. */
+
+/* The verdict sits on the canvas above the metric strip: words and icon
+   carry the state, the tone colours only the status text. */
+.bk-health {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.875rem;
+}
+.bk-health .status-text {
+  font-size: var(--text-lg, 1.125rem);
+  font-weight: 650;
+}
+.bk-health .status-text svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  align-self: center;
+}
+.bk-health p {
+  margin: 0;
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+
+/* Run history: one mark per run, oldest first. Shape carries the result
+   so it never depends on colour: filled succeeded, half partial, crossed
+   failed, hollow running. */
+.bk-timeline {
+  display: grid;
+  gap: 0.375rem;
+  min-inline-size: 11rem;
+}
+.bk-timeline ol {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bk-timeline .bk-mark {
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  flex: 0 0 auto;
+  inline-size: 0.6875rem;
+  block-size: 1rem;
+  color: var(--divider);
+}
+.bk-mark svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  fill: currentColor;
+}
+.bk-mark svg .edge {
+  fill: none;
+  stroke: currentColor;
+}
+.bk-mark svg .cross {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.bk-mark.ok {
+  color: var(--status-good);
+}
+.bk-mark.partial {
+  color: var(--status-warn);
+}
+.bk-mark.failed {
+  color: var(--status-bad);
+}
+.bk-mark.running {
+  color: var(--cyan);
+}
+.bk-mark.running svg .edge {
+  stroke-dasharray: 2 2;
+}
+.bk-timeline .bk-mark.empty {
+  border: 1px dotted var(--divider);
+  border-radius: 2px;
+}
+.bk-timeline .status-text {
+  font-size: var(--text-detail);
+  font-weight: 500;
+}
+
+/* Repository capacity: one row per repository, divided by rules inside
+   the panel; the meter is the repository's share of everything stored. */
+.bk-capacity {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bk-capacity li {
+  display: grid;
+  gap: 0.5rem;
+  padding: var(--row-pad) var(--panel-pad);
+  border-block-end: 1px solid var(--divider);
+}
+.bk-capacity li:last-child {
+  border-block-end: 0;
+}
+.bk-capacity-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+}
+.bk-capacity-head .row-link,
+.bk-capacity-head strong {
+  font-weight: 600;
+}
+.bk-capacity-size {
+  margin-inline-start: auto;
+  font-size: var(--text-data);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.bk-meter {
+  block-size: 0.5rem;
+  border-radius: 999px;
+  background: var(--panel-raised);
+  overflow: hidden;
+}
+.bk-meter span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--cyan);
+}
+.bk-capacity-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.875rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.bk-capacity-detail .status-text {
+  font-size: var(--text-detail);
+}
+
+/* The hand-over notice for Proxmox Backup Server: a quiet inset, not an
+   alert, because nothing is wrong and nothing is lost. */
+.bk-legacy {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.875rem var(--panel-pad);
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.bk-legacy > svg {
+  color: var(--cyan);
+  margin-block-start: 0.125rem;
+}
+.bk-legacy p {
+  margin: 0;
+  max-inline-size: 72ch;
+  color: var(--secondary);
+}
+.bk-legacy strong {
+  color: var(--foreground);
+}
+.bk-legacy .text-button {
+  white-space: nowrap;
+}
+
+/* Policies table: the history column needs room; the copies column wraps. */
+.bk-policies td.bk-history {
+  min-inline-size: 12rem;
+}
+
+/* Two equal columns for capacity and the 30-day timeline; one below
+   1100px, as the resource workspace stacks. */
+.bk-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--gap);
+}
+@media (max-width: 1100px) {
+  .bk-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .bk-legacy {
+    grid-template-columns: auto 1fr;
+  }
+  .bk-legacy .text-button {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .bk-capacity-size {
+    margin-inline-start: 0;
+    inline-size: 100%;
+  }
+}
+@media (forced-colors: active) {
+  .bk-mark,
+  .bk-meter span {
+    forced-color-adjust: none;
+  }
+}
+
+/* A source that could not be read says so, with Retry, instead of
+   reading as empty. */
+.bk-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.875rem;
+  padding: var(--row-pad) var(--panel-pad);
+}
+.bk-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* The 30-day chart's scale: divider gridlines at the tallest day and half
+   of it, named in words below. */
+.bk-gridline {
+  stroke: var(--divider);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.bk-scale {
+  margin: 0.25rem 0 0;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+}

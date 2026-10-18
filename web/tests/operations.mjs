@@ -458,7 +458,7 @@ try {
   const desktop = page.viewportSize();
   for (const [target, where, heading] of [
     ["Alerts", "Overview", "Alerts"],
-    ["Backups", "Backup & recovery", "Backup operations"],
+    ["Backups", "Backup & recovery", "Backups"],
   ]) {
     await page.setViewportSize(desktop);
     await area(where);

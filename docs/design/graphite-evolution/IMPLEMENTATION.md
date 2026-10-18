@@ -29,7 +29,7 @@ Status words used below:
 - **Built:** the full-page policy editor with a Review step. Existing policies stay editable.
 - **Built:** snapshot holds, with a reason and an expiry. Retention runs a dry run on the agent first; when the agent cannot preview, retention is skipped for that run and the run says so. A retention preview shows what the next prune would remove.
 - **Built:** replication between repositories with `restic copy`, as a maintenance action and as a Procedure step.
-- **Built:** a read-only Proxmox Backup Server connector (pinned TLS fingerprint, API token), covering datastores, usage, garbage collection, namespaces, snapshots, and verify, prune and sync jobs. Live acceptance is tracked by PBS-LIVE.
+- **Built, then moved to a plugin:** the Proxmox Backup Server connector (pinned TLS fingerprint, API token) is now the official `wemanageit.pbs` plugin (see docs/PBS.md). Live acceptance is tracked by PBS-LIVE.
 - **Built:** server, stack and container pages open the same canonical vulnerability findings, filtered by image. There is no second, contextual copy of the findings.
 
 ## D — Automation

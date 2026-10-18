@@ -88,6 +88,14 @@ try {
     hasTLS: true,
     kind: "docker",
   };
+  // Two servers the former built-in Proxmox Backup Server integration kept.
+  await page.route(/\/api\/plugins\/legacy$/, (route) =>
+    route.fulfill({
+      json: [
+        { plugin: "wemanageit.pbs", rows: 2, installed: false, connections: 0 },
+      ],
+    }),
+  );
   await page.route(/\/api\/environments$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const res = await route.fetch();
@@ -226,7 +234,7 @@ try {
   );
   await expect(page.getByText("No server backups yet")).toBeVisible();
   // Without a repository, the policy tab sends you to add one.
-  await page.getByRole("tab", { name: "Server backups" }).click();
+  await page.getByRole("tab", { name: "Policies" }).click();
   await expect(page.getByText("No backup policies yet")).toBeVisible();
   await page.getByRole("button", { name: "Add a repository" }).click();
   await expect(page.getByRole("tab", { name: "Repositories" })).toHaveAttribute(
@@ -818,7 +826,7 @@ try {
   ).toContainText("Disabled");
 
   // A policy with paths, every volume and a database dump.
-  await page.getByRole("tab", { name: "Server backups" }).click();
+  await page.getByRole("tab", { name: "Policies" }).click();
   await page.getByRole("button", { name: "New policy" }).click();
   dialog = page.getByRole("form", { name: "Backup policy" });
   await dialog.getByLabel("Name", { exact: true }).fill("nightly");
@@ -1446,6 +1454,12 @@ try {
           nextRun: new Date(Date.now() + 36e5).toISOString(),
           lastStatus: "partial",
           lastRunAt: new Date(Date.now() - 36e5).toISOString(),
+          runs: ["succeeded", "succeeded", "failed", "partial"].map(
+            (status, i) => ({
+              status,
+              startedAt: new Date(Date.now() - (4 - i) * 864e5).toISOString(),
+            }),
+          ),
           copies: [
             {
               repositoryId: "a",
@@ -1529,6 +1543,16 @@ try {
     ]),
   );
   await page.getByRole("tab", { name: "Overview" }).click();
+  // Proxmox Backup Server moved to a plugin; saved servers wait for it.
+  const handOver = page.getByRole("complementary", {
+    name: "Proxmox Backup Server",
+  });
+  await expect(handOver).toContainText(
+    "2 Proxmox Backup Servers wait for the plugin.",
+  );
+  await expect(
+    handOver.getByRole("link", { name: "Install from Marketplace" }),
+  ).toHaveAttribute("href", "#Marketplace");
   const restoreTests = page.getByRole("region", { name: "Restore tests" });
   await expect(restoreTests).toContainText("12 files (4.0 KiB) read back");
   await expect(restoreTests).toContainText(
@@ -1537,16 +1561,25 @@ try {
   await expect(
     restoreTests.getByRole("link", { name: "Evidence" }),
   ).toHaveAttribute("href", "/api/backup-restore-tests/t1/evidence");
+  // The verdict: a failing policy outranks everything else.
+  const health = page.locator(".bk-health");
+  await expect(health).toContainText("1 policy is failing");
+  await expect(health).toContainText("2 of 3 policies enabled");
   const totals = page.getByLabel("Backup totals");
-  await expect(totals).toContainText("2 enabled");
-  await expect(totals).toContainText("3 total");
-  await expect(totals).toContainText("5.0 GiB");
-  await expect(totals).toContainText("1 of 2 repositories measured");
   await expect(totals).toContainText("1 of 2");
-  const points = page.getByRole("region", { name: "Recovery points" });
+  await expect(totals).toContainText("Restore tested");
+  await expect(
+    page.getByRole("region", { name: "Repositories" }),
+  ).toContainText("5.0 GiB stored, 1 of 2 measured");
+  const points = page.getByRole("region", { name: "Policies" });
   await expect(points).toContainText("Fresh");
   await expect(points).toContainText("No recovery point yet");
   await expect(points).toContainText("Integrity never checked");
+  // Run history: four runs, summarised in words, each mark named.
+  await expect(points).toContainText("2 succeeded · 1 partial · 1 failed");
+  await expect(
+    points.getByRole("list", { name: "nightly: last 4 runs, oldest first" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Needs attention" }),
   ).toContainText("Last run failed: Nothing to back up");
@@ -2933,7 +2966,7 @@ try {
   await expect(page.getByRole("button", { name: "Back up now" })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("tab", { name: "Server backups" }).click();
+  await page.getByRole("tab", { name: "Policies" }).click();
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,

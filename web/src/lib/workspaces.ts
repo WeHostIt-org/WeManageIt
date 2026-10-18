@@ -56,7 +56,6 @@ export const pageAreas = {
   Trash: "Automation",
   "Workspace settings": "Automation",
   Backups: "Backup & recovery",
-  "Proxmox Backup Server": "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
   "Identity & access": "Security & access",
@@ -90,6 +89,8 @@ export function pageFromLocation(): Page {
   if (location.hash.startsWith("#plugin/")) return "Plugin";
   try {
     const value = decodeURIComponent(location.hash.slice(1));
+    // Proxmox Backup Server moved to a plugin; Backups says where it went.
+    if (value === "Proxmox Backup Server") return "Backups";
     if (value === "Settings" || Object.hasOwn(pageAreas, value))
       return value as Page;
   } catch {

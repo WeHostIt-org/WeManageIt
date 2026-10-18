@@ -364,7 +364,7 @@ function Editor({
       <ResourceHeader
         crumbs={[
           { label: "Backup & recovery" },
-          { label: "Server backups", onClick: onClose },
+          { label: "Policies", onClick: onClose },
           { label: policy ? policy.name : "New policy" },
         ]}
         title={policy ? "Edit " + policy.name : "New backup policy"}
