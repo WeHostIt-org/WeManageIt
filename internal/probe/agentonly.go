@@ -176,7 +176,9 @@ func checkTailscalePing(ctx context.Context, s *Spec, env *Env) Result {
 	}
 	wait := 5 * time.Second
 	if d, ok := ctx.Deadline(); ok {
-		wait = max(time.Until(d)-time.Second, time.Second)
+		// Leave the command a margin to answer; the extra half second
+		// keeps coarse clocks from rounding up to the whole deadline.
+		wait = max(time.Until(d)-1500*time.Millisecond, time.Second)
 	}
 	out, err := env.Exec(ctx, "tailscale", "ping", "--c", "1", "--timeout", fmt.Sprintf("%ds", int(wait.Seconds())), host)
 	for _, l := range strings.Split(string(out), "\n") {

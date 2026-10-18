@@ -178,17 +178,31 @@ func isTimeout(err error) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
+// Windows reports socket errors as WinSock codes, which syscall's POSIX
+// errors do not match.
+const (
+	wsaConnReset   = syscall.Errno(10054)
+	wsaConnRefused = syscall.Errno(10061)
+	wsaHostUnreach = syscall.Errno(10065)
+)
+
+// isErrno says whether err is the POSIX error or its WinSock equivalent.
+func isErrno(err error, posix, winsock syscall.Errno) bool {
+	var errno syscall.Errno
+	return errors.Is(err, posix) || (errors.As(err, &errno) && errno == winsock)
+}
+
 // netErrText shortens a network error for a monitor message.
 func netErrText(err error) string {
 	var dnsErr *net.DNSError
 	switch {
 	case err == nil:
 		return ""
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case isErrno(err, syscall.ECONNREFUSED, wsaConnRefused):
 		return "connection refused"
-	case errors.Is(err, syscall.ECONNRESET):
+	case isErrno(err, syscall.ECONNRESET, wsaConnReset):
 		return "connection reset"
-	case errors.Is(err, syscall.EHOSTUNREACH):
+	case isErrno(err, syscall.EHOSTUNREACH, wsaHostUnreach):
 		return "host unreachable"
 	case errors.Is(err, syscall.ENETUNREACH):
 		return "network unreachable"
