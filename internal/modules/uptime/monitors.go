@@ -572,8 +572,9 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Monitor not found")
 		return
 	}
-	m.addRecent(r.Context(), []Monitor{mon}, 100)
-	platform.JSON(w, 200, mon)
+	list := []Monitor{mon}
+	m.addRecent(r.Context(), list, 100)
+	platform.JSON(w, 200, list[0])
 }
 
 func (m *Module) save(w http.ResponseWriter, r *http.Request) {

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,42 +53,72 @@ func init() {
 }
 
 var (
-	gamedigOnce sync.Once
+	gamedigMu   sync.Mutex
+	gamedigDir  string
 	gamedigPath string
-	gamedigErr  error
 )
 
 // gamedigModule is the GameDig module's path: Env.GameDig's gamedig.mjs,
-// or the embedded bundle written once to a temporary directory of this
-// process.
+// or the embedded bundle written to a temporary directory of this
+// process. The file is checked before each use and written again when it
+// is gone (a temp cleaner may remove it); a failure is not remembered.
 func gamedigModule(env *Env) (string, error) {
 	if env.GameDig != "" {
 		return filepath.Join(env.GameDig, "gamedig.mjs"), nil
 	}
-	gamedigOnce.Do(func() {
-		zr, err := gzip.NewReader(bytes.NewReader(gamedigBundle))
-		if err != nil {
-			gamedigErr = err
-			return
+	gamedigMu.Lock()
+	defer gamedigMu.Unlock()
+	if gamedigPath != "" {
+		if _, err := os.Stat(gamedigPath); err == nil {
+			return gamedigPath, nil
 		}
-		b, err := io.ReadAll(zr)
-		if err != nil {
-			gamedigErr = err
-			return
+		gamedigPath = ""
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(gamedigBundle))
+	if err != nil {
+		return "", err
+	}
+	b, err := io.ReadAll(zr)
+	if err != nil {
+		return "", err
+	}
+	if gamedigDir != "" {
+		if fi, err := os.Stat(gamedigDir); err != nil || !fi.IsDir() {
+			gamedigDir = ""
 		}
+	}
+	if gamedigDir == "" {
 		dir, err := os.MkdirTemp("", "wemanageit-gamedig-")
 		if err != nil {
-			gamedigErr = err
-			return
+			return "", err
 		}
-		p := filepath.Join(dir, "gamedig.mjs")
-		if err := os.WriteFile(p, b, 0o644); err != nil {
-			gamedigErr = err
-			return
+		gamedigDir = dir
+	}
+	p := filepath.Join(gamedigDir, "gamedig.mjs")
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		return "", err
+	}
+	gamedigPath = p
+	return p, nil
+}
+
+// gamedigSlots bounds the Deno processes running at once.
+var gamedigSlots = make(chan struct{}, max(runtime.NumCPU()*2, 4))
+
+// gamedigEnv is the environment Deno runs with: only what it needs to
+// start, never the server's secrets.
+func gamedigEnv() []string {
+	keys := []string{"PATH", "HOME", "DENO_DIR", "TMPDIR", "TMP", "TEMP"}
+	if runtime.GOOS == "windows" {
+		keys = append(keys, "SystemRoot", "USERPROFILE")
+	}
+	var env []string
+	for _, k := range keys {
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
 		}
-		gamedigPath = p
-	})
-	return gamedigPath, gamedigErr
+	}
+	return append(env, "NO_COLOR=1", "DENO_NO_UPDATE_CHECK=1")
 }
 
 // gamedigReply is the entry module's one line of output.
@@ -124,6 +155,12 @@ func checkGameDig(ctx context.Context, s *Spec, env *Env) Result {
 
 	ctx, cancel := context.WithTimeout(ctx, gamedigLimit)
 	defer cancel()
+	select {
+	case gamedigSlots <- struct{}{}:
+		defer func() { <-gamedigSlots }()
+	case <-ctx.Done():
+		return fail("timed out waiting for a free GameDig slot")
+	}
 	attempt := 10 * time.Second
 	if d, ok := ctx.Deadline(); ok {
 		attempt = max(time.Until(d)-time.Second, time.Second)
@@ -136,7 +173,7 @@ func checkGameDig(ctx context.Context, s *Spec, env *Env) Result {
 		"--deny-read", "--deny-write", "--deny-env", "--deny-run", "--deny-ffi", module}
 	cmd := exec.CommandContext(ctx, env.Deno, args...)
 	cmd.Stdin = bytes.NewReader(in)
-	cmd.Env = append(os.Environ(), "NO_COLOR=1", "DENO_NO_UPDATE_CHECK=1")
+	cmd.Env = gamedigEnv()
 	cmd.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &cappedWriter{w: &stdout, n: 1 << 20}

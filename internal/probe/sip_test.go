@@ -107,6 +107,23 @@ func TestSIP(t *testing.T) {
 	}
 }
 
+// TestSIPEndlessStream stops reading a server that streams without a
+// newline.
+func TestSIPEndlessStream(t *testing.T) {
+	port := netTestListen(t, func(c net.Conn) {
+		chunk := []byte(strings.Repeat("x", 64<<10))
+		for {
+			if _, err := c.Write(chunk); err != nil {
+				return
+			}
+		}
+	})
+	r := netRun(t, &Spec{Type: "sip-options", Hostname: "127.0.0.1", Port: port, SIPTransport: "tcp"}, nil)
+	if r.Up || !strings.Contains(r.Message, "too much data") {
+		t.Fatalf("got up=%v %q, want too much data", r.Up, r.Message)
+	}
+}
+
 func TestSIPValidate(t *testing.T) {
 	s := &Spec{Type: "sip-options", Hostname: "pbx", SIPTransport: "sctp"}
 	if err := Validate(s); err == nil || !strings.Contains(err.Error(), "SIP transport") {

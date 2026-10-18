@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -9,7 +10,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +27,9 @@ type fakeCDP struct {
 	navError string
 	noLoad   bool
 	shots    map[int][]byte // by JPEG quality
+	// hang stops answering after Page.navigate until unblock is closed.
+	hang    bool
+	unblock chan struct{}
 
 	mu       sync.Mutex
 	methods  []string
@@ -54,12 +57,22 @@ func (f *fakeCDP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer c.CloseNow()
 	c.SetReadLimit(1 << 20)
 	ctx := r.Context()
+	f.serve(func() ([]byte, error) {
+		_, b, err := c.Read(ctx)
+		return b, err
+	}, func(b []byte) {
+		c.Write(ctx, websocket.MessageText, b)
+	})
+}
+
+// serve answers the messages read until read fails.
+func (f *fakeCDP) serve(read func() ([]byte, error), write func([]byte)) {
 	send := func(v any) {
 		b, _ := json.Marshal(v)
-		c.Write(ctx, websocket.MessageText, b)
+		write(b)
 	}
 	for {
-		_, b, err := c.Read(ctx)
+		b, err := read()
 		if err != nil {
 			return
 		}
@@ -89,6 +102,10 @@ func (f *fakeCDP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			reply(map[string]any{"sessionId": "S1"})
 		case "Page.navigate":
+			if f.hang {
+				<-f.unblock
+				return
+			}
 			if m.SessionID != "S1" {
 				send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32000, "message": "no session"}})
 				continue
@@ -210,49 +227,94 @@ func TestBrowserNoBrowser(t *testing.T) {
 	}
 }
 
-func TestDevToolsEndpoint(t *testing.T) {
-	tests := []struct {
-		line, want string
-		ok         bool
-	}{
-		{"", "", false},
-		{"[1018/041200.000:WARNING:x.cc(12)] something", "", false},
-		{"DevTools listening on ws://127.0.0.1:41235/devtools/browser/9f1c-2a", "ws://127.0.0.1:41235/devtools/browser/9f1c-2a", true},
-		{"DevTools listening on ws://[::1]:9222/devtools/browser/x \r", "ws://[::1]:9222/devtools/browser/x", true},
-		{"[0101/000000.1:INFO:a.cc(1)] DevTools listening on ws://127.0.0.1:1/devtools/browser/y", "ws://127.0.0.1:1/devtools/browser/y", true},
-		{"DevTools listening on http://127.0.0.1:1/", "", false},
-	}
-	for _, tt := range tests {
-		got, ok := devToolsEndpoint(tt.line)
-		if got != tt.want || ok != tt.ok {
-			t.Fatalf("devToolsEndpoint(%q) = %q, %v; want %q, %v", tt.line, got, ok, tt.want, tt.ok)
-		}
-	}
-}
-
 func (f *fakeCDP) query() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.versionQ
 }
 
-// TestBrowserLaunch starts a stand-in for Chromium that prints its
-// DevTools address like Chromium does and then hangs; the check must use
-// the address, kill the process and remove its profile.
-func TestBrowserLaunch(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("needs a shell script")
-	}
-	fake := &fakeCDP{status: 200}
+// TestBrowserDeadline drops the connection at once when the check's time
+// is up instead of closing the page and waiting on the browser.
+func TestBrowserDeadline(t *testing.T) {
+	fake := &fakeCDP{status: 200, hang: true, unblock: make(chan struct{})}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	dir := t.TempDir()
-	args := filepath.Join(dir, "args")
-	exe := filepath.Join(dir, "chromium")
-	script := "#!/bin/sh\necho \"$@\" > " + args + "\necho 'DevTools listening on ws" + strings.TrimPrefix(srv.URL, "http") + "/devtools/browser/abc' >&2\nsleep 30\n"
-	if err := os.WriteFile(exe, []byte(script), 0o755); err != nil {
+	defer close(fake.unblock)
+	s := Spec{Type: "real-browser", URL: "https://example.test/", TimeoutMs: 500,
+		RemoteBrowser: "ws" + strings.TrimPrefix(srv.URL, "http") + "/devtools/browser/abc"}
+	start := time.Now()
+	r := Run(context.Background(), &s, nil)
+	if r.Up {
+		t.Fatalf("got up with %q", r.Message)
+	}
+	if took := time.Since(start); took > 1500*time.Millisecond {
+		t.Fatalf("took %v past a 500 ms timeout", took)
+	}
+	if m := fake.called(); slices.Contains(m, "Target.closeTarget") {
+		t.Fatalf("closed the page after the deadline; calls %v", m)
+	}
+}
+
+// TestBrowserLocalWindows refuses a local Chromium where the DevTools
+// pipe is not available.
+func TestBrowserLocalWindows(t *testing.T) {
+	old := browserPipeSupported
+	browserPipeSupported = false
+	defer func() { browserPipeSupported = old }()
+	s := Spec{Type: "real-browser", URL: "https://example.test/", TimeoutMs: 1000}
+	r := Run(context.Background(), &s, &Env{Chromium: "chromium"})
+	if r.Up || !strings.Contains(r.Message, "use a remote browser on Windows") {
+		t.Fatalf("got up=%v %q, want a refusal", r.Up, r.Message)
+	}
+}
+
+// fakeChromiumEnv makes the test binary act as Chromium: it writes its
+// arguments to the file the variable names and speaks the DevTools
+// protocol on fds 3 and 4, then hangs until killed.
+const fakeChromiumEnv = "WEMANAGEIT_FAKE_CHROMIUM"
+
+func TestMain(m *testing.M) {
+	if args := os.Getenv(fakeChromiumEnv); args != "" {
+		fakeChromium(args)
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func fakeChromium(argsFile string) {
+	os.WriteFile(argsFile, []byte(strings.Join(os.Args[1:], " ")), 0o644)
+	in, out := os.NewFile(3, "devtools-in"), os.NewFile(4, "devtools-out")
+	r := bufio.NewReader(in)
+	var wmu sync.Mutex
+	(&fakeCDP{status: 200}).serve(func() ([]byte, error) {
+		b, err := r.ReadBytes(0)
+		if err != nil {
+			return nil, err
+		}
+		return b[:len(b)-1], nil
+	}, func(b []byte) {
+		wmu.Lock()
+		defer wmu.Unlock()
+		out.Write(append(b, 0))
+	})
+	time.Sleep(30 * time.Second)
+	os.Exit(0)
+}
+
+// TestBrowserLaunch starts the test binary as a stand-in for Chromium
+// that speaks the DevTools pipe; the check must use the pipe, kill the
+// process and remove its profile.
+func TestBrowserLaunch(t *testing.T) {
+	if !browserPipeSupported {
+		t.Skip("no DevTools pipe on this system")
+	}
+	exe, err := os.Executable()
+	if err != nil {
 		t.Fatal(err)
 	}
+	dir := t.TempDir()
+	args := filepath.Join(dir, "args")
+	t.Setenv(fakeChromiumEnv, args)
 	start := time.Now()
 	s := Spec{Type: "real-browser", URL: "https://example.test/", TimeoutMs: 5000}
 	r := Run(context.Background(), &s, &Env{Chromium: exe})
@@ -272,14 +334,15 @@ func TestBrowserLaunch(t *testing.T) {
 			profile = p
 		}
 	}
-	if !strings.Contains(string(b), "--headless=new") || profile == "" {
+	if !strings.Contains(string(b), "--headless=new") || !strings.Contains(string(b), "--remote-debugging-pipe") ||
+		strings.Contains(string(b), "--remote-debugging-port") || profile == "" {
 		t.Fatalf("arguments %q", b)
 	}
 	if _, err := os.Stat(profile); !os.IsNotExist(err) {
 		t.Fatalf("profile %s left behind: %v", profile, err)
 	}
 
-	// A browser that exits without an address reports what it printed.
+	// A browser that exits without speaking reports what it printed.
 	bad := filepath.Join(dir, "broken")
 	os.WriteFile(bad, []byte("#!/bin/sh\necho 'error while loading shared libraries: libnss3.so' >&2\nexit 127\n"), 0o755)
 	r = Run(context.Background(), &s, &Env{Chromium: bad})

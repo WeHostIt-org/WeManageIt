@@ -2,7 +2,9 @@ package probe
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/textproto"
 	"strings"
 	"time"
@@ -55,7 +57,8 @@ func checkSMTP(ctx context.Context, s *Spec, env *Env) Result {
 		}
 		conn = tc
 	}
-	tp := textproto.NewConn(conn)
+	budget := newReadCap(textReadMax)
+	tp := textproto.NewConn(budget.conn(conn))
 	_, banner, err := tp.ReadResponse(220)
 	if err != nil {
 		return result(fail("banner: %s", smtpErrText(err)))
@@ -76,7 +79,7 @@ func checkSMTP(ctx context.Context, s *Spec, env *Env) Result {
 		if err != nil {
 			return result(fail("TLS: %s", netErrText(err)))
 		}
-		tp = textproto.NewConn(tc)
+		tp = textproto.NewConn(budget.conn(tc))
 		if _, err := smtpEHLO(tp); err != nil {
 			return result(fail("EHLO after STARTTLS: %s", smtpErrText(err)))
 		}
@@ -116,4 +119,44 @@ func smtpErrText(err error) string {
 		return fmt.Sprintf("%d %s", e.Code, e.Msg)
 	}
 	return netErrText(err)
+}
+
+// textReadMax caps what a text protocol check (SMTP, SIP) reads from a
+// server, so one streaming bytes without newlines cannot grow memory.
+const textReadMax = 1 << 20
+
+var errTooMuchData = errors.New("the server sent too much data")
+
+// readCap is a shared budget of bytes still allowed to be read.
+type readCap struct{ left int64 }
+
+func newReadCap(n int64) *readCap { return &readCap{left: n} }
+
+// reader is r drawing on the budget: past it, reads fail.
+func (c *readCap) reader(r io.Reader) io.Reader { return &cappedReader{r: r, c: c} }
+
+// conn is rwc with its reads drawing on the budget.
+func (c *readCap) conn(rwc io.ReadWriteCloser) io.ReadWriteCloser {
+	return struct {
+		io.Reader
+		io.Writer
+		io.Closer
+	}{c.reader(rwc), rwc, rwc}
+}
+
+type cappedReader struct {
+	r io.Reader
+	c *readCap
+}
+
+func (r *cappedReader) Read(p []byte) (int, error) {
+	if r.c.left <= 0 {
+		return 0, errTooMuchData
+	}
+	if int64(len(p)) > r.c.left {
+		p = p[:r.c.left]
+	}
+	n, err := r.r.Read(p)
+	r.c.left -= int64(n)
+	return n, err
 }

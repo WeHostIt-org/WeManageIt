@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -110,7 +111,22 @@ func checkMQTT(ctx context.Context, s *Spec, env *Env) Result {
 		wait = time.Until(d)
 	}
 	opts.SetConnectTimeout(wait)
-	var cert *Cert
+	// cert is set by paho's dial goroutine, which may still be running
+	// when a connect times out.
+	var (
+		certMu   sync.Mutex
+		seenCert *Cert
+	)
+	setCert := func(c *Cert) {
+		certMu.Lock()
+		seenCert = c
+		certMu.Unlock()
+	}
+	certNow := func() *Cert {
+		certMu.Lock()
+		defer certMu.Unlock()
+		return seenCert
+	}
 	if broker.Scheme == "tcp" || broker.Scheme == "ssl" {
 		opts.SetCustomOpenConnectionFn(func(u *url.URL, _ mqtt.ClientOptions) (net.Conn, error) {
 			conn, err := env.dial(ctx, s.network("tcp"), u.Host)
@@ -123,20 +139,23 @@ func checkMQTT(ctx context.Context, s *Spec, env *Env) Result {
 				return nil, err
 			}
 			cs := tc.ConnectionState()
-			cert = certOf(&cs, tlsCfg, u.Hostname())
+			setCert(certOf(&cs, tlsCfg, u.Hostname()))
 			return tc, nil
 		})
 	}
 	msgs := make(chan mqtt.Message, 1)
 	c := mqtt.NewClient(opts)
 	t := c.Connect()
+	// Disconnect also ends a connection still being set up when the wait
+	// below times out.
+	defer c.Disconnect(0)
 	if !t.WaitTimeout(wait) {
-		return Result{Message: "no answer from the broker", Cert: cert}
+		return Result{Message: "no answer from the broker", Cert: certNow()}
 	}
 	if err := t.Error(); err != nil {
-		return Result{Message: "connecting: " + redactSecrets(err.Error(), m.Password), Cert: cert}
+		return Result{Message: "connecting: " + redactSecrets(err.Error(), m.Password), Cert: certNow()}
 	}
-	defer c.Disconnect(0)
+	cert := certNow()
 	st := c.Subscribe(m.Topic, 0, func(_ mqtt.Client, msg mqtt.Message) {
 		select {
 		case msgs <- msg:

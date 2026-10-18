@@ -129,7 +129,18 @@ func redisErr(s *Spec, err error) string {
 type respConn struct {
 	w io.Writer
 	r *bufio.Reader
+	// left is what the current reply may still read.
+	left int
 }
+
+// Limits on what a server may send, so one streaming bytes without
+// newlines cannot grow memory.
+const (
+	redisLineMax  = 64 << 10
+	redisReplyMax = 4 << 20
+)
+
+var errRedisTooLong = errors.New("reply too long")
 
 // redisError is an error reply (-ERR …).
 type redisError string
@@ -146,18 +157,32 @@ func (c *respConn) do(args ...string) (string, error) {
 	if _, err := io.WriteString(c.w, b.String()); err != nil {
 		return "", err
 	}
+	c.left = redisReplyMax
 	return c.read(0)
 }
 
+// line reads one line of at most redisLineMax bytes.
 func (c *respConn) line() (string, error) {
-	l, err := c.r.ReadString('\n')
-	if err != nil {
+	var l []byte
+	for {
+		frag, err := c.r.ReadSlice('\n')
+		if len(l)+len(frag) > min(redisLineMax, c.left) {
+			return "", errRedisTooLong
+		}
+		l = append(l, frag...)
+		if err == nil {
+			break
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
 		if errors.Is(err, io.EOF) {
 			return "", errors.New("connection closed by the server")
 		}
 		return "", err
 	}
-	return strings.TrimRight(l, "\r\n"), nil
+	c.left -= len(l)
+	return strings.TrimRight(string(l), "\r\n"), nil
 }
 
 func (c *respConn) read(depth int) (string, error) {
@@ -184,6 +209,10 @@ func (c *respConn) read(depth int) (string, error) {
 		if n < 0 {
 			return "", nil
 		}
+		if n+2 > c.left {
+			return "", errRedisTooLong
+		}
+		c.left -= n + 2
 		buf := make([]byte, n+2)
 		if _, err := io.ReadFull(c.r, buf); err != nil {
 			return "", err

@@ -787,6 +787,11 @@ func snmpGetV3(ctx context.Context, conn net.Conn, c *SNMP, oid string) (*snmpPD
 		if resp.Tag != snmpGetResponse || resp.ReqID != id {
 			return nil, errors.New("unexpected SNMPv3 answer")
 		}
+		// Reports may come unauthenticated, but the answer must be at the
+		// request's security level, or anyone could forge it.
+		if want := flags & (snmpFlagAuth | snmpFlagPriv); respMsg.Flags&want != want {
+			return nil, errors.New("the agent answered without authentication")
+		}
 		return resp, nil
 	}
 }

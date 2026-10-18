@@ -302,7 +302,7 @@ func (s *scheduler) read(ctx context.Context, id string) (*live, error) {
 	var proxyID *string
 	var lastCheck, lastPush *time.Time
 	err := s.m.DB.QueryRow(ctx, `SELECT m.name,m.type,m.parent_id::text,m.spec,m.secrets,m.interval_s,m.retry_interval_s,m.max_retries,m.resend_every,
- m.active,m.resource,m.proxy_id::text,COALESCE(s.status,'unknown'),COALESCE(s.retries,0),COALESCE(s.down_count,0),s.last_check,s.last_push
+ m.active,m.resource,m.proxy_id::text,COALESCE(s.status,'unknown'),COALESCE(s.retries,0),COALESCE(s.down_count,0),s.last_check,COALESCE(s.last_push,m.created_at)
  FROM uptime_monitors m LEFT JOIN uptime_state s ON s.monitor_id=m.id WHERE m.id::text=$1`, id).
 		Scan(&l.name, &l.typ, &parent, &spec, &sealed, &l.interval, &l.retry, &l.maxRetries, &l.resendEvery, &l.active, &l.resource, &proxyID,
 			&status, &l.retries, &l.downCount, &lastCheck, &lastPush)
@@ -565,7 +565,7 @@ func (s *scheduler) runOne(ctx context.Context, id string) error {
 		if !lastPush.IsZero() && now.Sub(lastPush) <= interval {
 			return nil
 		}
-		r = probe.Result{Message: "No push received within " + interval.String()}
+		r = probe.Result{Message: "No push received within " + words(interval)}
 	case TypeGroup:
 		r = s.group(id)
 	case TypeStack, TypeServer, TypeKubernetes, TypeSwarm:
@@ -978,4 +978,21 @@ func heapFix(s *scheduler, l *live) {
 	if l.index >= 0 && l.index < len(s.heap) && s.heap[l.index] == l {
 		heap.Fix(&s.heap, l.index)
 	}
+}
+
+// words writes a duration as people say it: 90 seconds, 5 minutes, 24 hours.
+func words(d time.Duration) string {
+	n, unit := int(d/time.Second), "second"
+	switch {
+	case d%(24*time.Hour) == 0 && d >= 48*time.Hour:
+		n, unit = int(d/(24*time.Hour)), "day"
+	case d%time.Hour == 0:
+		n, unit = int(d/time.Hour), "hour"
+	case d%time.Minute == 0:
+		n, unit = int(d/time.Minute), "minute"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s", n, unit)
 }

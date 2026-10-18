@@ -72,7 +72,7 @@ func checkSIP(ctx context.Context, s *Spec, env *Env) Result {
 	if network == "udp" {
 		status, code, err = sipReadUDP(conn, callID)
 	} else {
-		status, code, err = sipReadStream(bufio.NewReader(conn), callID)
+		status, code, err = sipReadStream(bufio.NewReader(newReadCap(textReadMax).reader(conn)), callID)
 	}
 	if err != nil {
 		r := fail("no SIP response: %s", netErrText(err))

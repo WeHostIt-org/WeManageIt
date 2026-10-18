@@ -41,7 +41,7 @@ func validateDatabase(s *Spec) error {
 		_, err = oracleURL(s)
 	}
 	if err != nil {
-		return errors.New(redactSecrets("connection string: "+err.Error(), connSecrets(s.DatabaseConnectionString)...))
+		return errors.New(redactSecrets("connection string: "+err.Error(), dbSecrets(s)...))
 	}
 	return nil
 }
@@ -59,7 +59,7 @@ func dbQuery(s *Spec) string {
 // dbFail is a failed Result for err with the connection string's secrets
 // removed (drivers sometimes echo the DSN).
 func dbFail(s *Spec, err error) Result {
-	return fail("%s", redactSecrets(err.Error(), connSecrets(s.DatabaseConnectionString)...))
+	return fail("%s", redactSecrets(err.Error(), dbSecrets(s)...))
 }
 
 func checkPostgres(ctx context.Context, s *Spec, env *Env) Result {
@@ -275,4 +275,16 @@ func redactSecrets(msg string, secrets ...string) string {
 		}
 	}
 	return msg
+}
+
+// dbSecrets is what a database check's messages must not show: the
+// connection string's secrets and, for Oracle, the password kept apart in
+// Auth (raw and as it is escaped into the driver's URL).
+func dbSecrets(s *Spec) []string {
+	out := connSecrets(s.DatabaseConnectionString)
+	if s.Type == "oracledb" && s.Auth != nil && s.Auth.Password != "" {
+		p := s.Auth.Password
+		out = append(out, p, url.QueryEscape(p), url.PathEscape(p))
+	}
+	return out
 }

@@ -125,10 +125,11 @@ func ntpJudge(s *Spec, rep *ntpReply) Result {
 }
 
 func ntpSigned(d time.Duration) string {
-	if d < 0 {
+	// Offsets that round to zero read +0.0, never -0.0.
+	if d <= -50*time.Microsecond {
 		return "-" + msLabel(-d)
 	}
-	return "+" + msLabel(d)
+	return "+" + msLabel(max(d, -d))
 }
 
 // ntpTime decodes a 64-bit NTP timestamp. Timestamps before 1968 are taken

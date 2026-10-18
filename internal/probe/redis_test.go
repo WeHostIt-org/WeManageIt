@@ -130,6 +130,31 @@ func TestRedisTLS(t *testing.T) {
 	}
 }
 
+// TestRedisReplyLimits stops reading a server that streams without end.
+func TestRedisReplyLimits(t *testing.T) {
+	bulk := "$1000000\r\n" + strings.Repeat("x", 1000000) + "\r\n"
+	cases := []struct {
+		name, reply string
+		ok          bool
+	}{
+		{"long line", "+" + strings.Repeat("x", redisLineMax) + "\r\n", false},
+		{"endless line", "+" + strings.Repeat("x", 10<<20), false},
+		{"line under the limit", "+" + strings.Repeat("x", redisLineMax-10) + "\r\n", true},
+		{"too much in total", "*5\r\n" + strings.Repeat(bulk, 5), false},
+		{"array under the limit", "*3\r\n" + strings.Repeat(bulk, 3), true},
+	}
+	for _, c := range cases {
+		rc := &respConn{w: io.Discard, r: bufio.NewReader(strings.NewReader(c.reply))}
+		_, err := rc.do("PING")
+		if (err == nil) != c.ok {
+			t.Errorf("%s: err %v, want ok=%v", c.name, err, c.ok)
+		}
+		if !c.ok && err != errRedisTooLong {
+			t.Errorf("%s: err %v, want %v", c.name, err, errRedisTooLong)
+		}
+	}
+}
+
 func TestRedisValidate(t *testing.T) {
 	for cs, want := range map[string]string{
 		"":                       "connection string is required",

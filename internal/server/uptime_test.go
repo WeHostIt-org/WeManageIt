@@ -94,7 +94,7 @@ func TestUptime(t *testing.T) {
 	if strings.Contains(string(web.Spec), "s3cret") || len(web.Secrets) != 1 || web.Secrets[0] != "headers" || len(web.Tags) != 1 || web.Tags[0].Value != "eu" {
 		t.Fatalf("created %+v spec %s", web, web.Spec)
 	}
-	if m := check(web.ID); m.State.Status != "up" || gotHeader.Load() != "s3cret" || m.State.LatencyMs == nil {
+	if m := check(web.ID); m.State.Status != "up" || gotHeader.Load() != "s3cret" || m.State.LatencyMs == nil || len(m.State.Recent) != 1 {
 		t.Fatalf("first check %+v", m.State)
 	}
 	// Saving without the header keeps it.
@@ -158,6 +158,10 @@ func TestUptime(t *testing.T) {
 	f.decode(f.call(f.admin, "POST", "/api/uptime/monitors", map[string]any{"name": "Backup job", "type": "push", "intervalSeconds": 3600}, 200), &push)
 	if len(push.PushToken) != 32 {
 		t.Fatalf("push token %q", push.PushToken)
+	}
+	// A new push monitor waits one interval for its first push.
+	if m := check(push.ID); m.State.Status != "unknown" {
+		t.Fatalf("new push monitor %+v", m.State)
 	}
 	res, err := http.Get(f.srv.URL + "/api/push/" + push.PushToken + "?status=up&msg=done&ping=42")
 	if err != nil {

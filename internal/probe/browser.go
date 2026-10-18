@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -67,42 +68,53 @@ func checkBrowser(ctx context.Context, s *Spec, env *Env) Result {
 		return fail("timed out waiting for a free browser")
 	}
 
-	wsURL, stop, err := browserEndpoint(ctx, s, env)
+	c, err := browserConnect(ctx, s, env)
 	if err != nil {
 		return fail("%s", err)
 	}
-	defer stop()
-
-	c, err := cdpDial(ctx, wsURL)
-	if err != nil {
-		return fail("browser: %s", err)
-	}
-	defer c.close()
+	defer c.close(ctx)
 	return browserVisit(ctx, c, s)
 }
 
-// browserEndpoint is the DevTools browser WebSocket address to use, and a
-// function releasing the browser.
-func browserEndpoint(ctx context.Context, s *Spec, env *Env) (string, func(), error) {
+// browserConnect connects to the remote browser over WebSocket, or starts
+// a local one and speaks to it over pipes.
+func browserConnect(ctx context.Context, s *Spec, env *Env) (*cdpConn, error) {
 	if s.RemoteBrowser != "" {
 		u, err := url.Parse(s.RemoteBrowser)
 		if err != nil {
-			return "", nil, errors.New("the remote browser address is not a URL")
+			return nil, errors.New("the remote browser address is not a URL")
 		}
+		wsURL := s.RemoteBrowser
 		switch u.Scheme {
 		case "ws", "wss":
-			return s.RemoteBrowser, func() {}, nil
 		case "http", "https":
-			ws, err := browserVersionEndpoint(ctx, u)
-			return ws, func() {}, err
+			if wsURL, err = browserVersionEndpoint(ctx, u); err != nil {
+				return nil, err
+			}
+		default:
+			return nil, errors.New("the remote browser address must be ws://, wss://, http:// or https://")
 		}
-		return "", nil, errors.New("the remote browser address must be ws://, wss://, http:// or https://")
+		c, err := cdpDial(ctx, wsURL)
+		if err != nil {
+			return nil, fmt.Errorf("browser: %s", err)
+		}
+		return c, nil
 	}
 	if env.Chromium == "" {
-		return "", nil, errors.New("no browser: set a remote browser or install Chromium on this server")
+		return nil, errors.New("no browser: set a remote browser or install Chromium on this server")
+	}
+	if !browserPipeSupported {
+		// The DevTools pipe needs inherited file descriptors 3 and 4,
+		// which Windows cannot pass; the TCP alternative would open the
+		// browser to every local user.
+		return nil, errors.New("local Chromium is not supported on Windows: use a remote browser on Windows")
 	}
 	return launchChromium(ctx, env.Chromium)
 }
+
+// browserPipeSupported is whether a local Chromium can be driven over
+// --remote-debugging-pipe.
+var browserPipeSupported = runtime.GOOS != "windows"
 
 // browserVersionEndpoint asks a DevTools HTTP endpoint (/json/version) for
 // its browser WebSocket address. The base's query (a token) is kept.
@@ -149,90 +161,107 @@ func browserErrText(err error) string {
 }
 
 // launchChromium starts a headless Chromium with a throwaway profile and
-// returns its DevTools address. The stop function kills the browser with
-// all its child processes and removes the profile.
-func launchChromium(ctx context.Context, exe string) (string, func(), error) {
+// connects to it over --remote-debugging-pipe: no DevTools port is opened,
+// so no other local user can drive the browser. Closing the connection
+// kills the browser with all its child processes and removes the profile.
+func launchChromium(ctx context.Context, exe string) (*cdpConn, error) {
 	dir, err := os.MkdirTemp("", "wemanageit-chromium-")
 	if err != nil {
-		return "", nil, fmt.Errorf("browser profile: %v", err)
+		return nil, fmt.Errorf("browser profile: %v", err)
 	}
-	args := []string{"--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + dir,
+	args := []string{"--headless=new", "--remote-debugging-pipe", "--user-data-dir=" + dir,
 		"--no-first-run", "--no-default-browser-check", "--disable-gpu"}
 	// Chromium refuses to start its sandbox as root; a root service has
-	// no other choice than running without it.
+	// no other choice than running without it. Pages then run unsandboxed
+	// as root: run the service as an unprivileged user to keep the sandbox.
 	if os.Geteuid() == 0 {
 		args = append(args, "--no-sandbox")
 	}
 	args = append(args, "about:blank")
+
+	// Chromium reads commands on fd 3 and writes replies and events on
+	// fd 4.
+	toBrowser, toBrowserW, err := os.Pipe()
+	if err != nil {
+		browserRemoveProfile(dir)
+		return nil, err
+	}
+	fromBrowserR, fromBrowser, err := os.Pipe()
+	if err != nil {
+		toBrowser.Close()
+		toBrowserW.Close()
+		browserRemoveProfile(dir)
+		return nil, err
+	}
 	cmd := exec.Command(exe, args...)
+	cmd.ExtraFiles = []*os.File{toBrowser, fromBrowser}
 	browserProcGroup(cmd)
 	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		os.RemoveAll(dir)
-		return "", nil, err
+	if err == nil {
+		err = cmd.Start()
 	}
-	if err := cmd.Start(); err != nil {
-		os.RemoveAll(dir)
-		return "", nil, fmt.Errorf("start Chromium: %v", err)
+	// The browser's ends are its own now: with them closed here, its exit
+	// shows as the end of the pipe.
+	toBrowser.Close()
+	fromBrowser.Close()
+	if err != nil {
+		toBrowserW.Close()
+		fromBrowserR.Close()
+		browserRemoveProfile(dir)
+		return nil, fmt.Errorf("start Chromium: %v", err)
 	}
 	var once sync.Once
 	stop := func() {
 		once.Do(func() {
 			browserKill(cmd)
 			cmd.Wait()
-			os.RemoveAll(dir)
+			browserRemoveProfile(dir)
 		})
 	}
 
-	found := make(chan string, 1)
+	// The last line Chromium printed tells why it did not start.
+	lastLine := make(chan string, 1)
 	go func() {
 		sc := bufio.NewScanner(stderr)
-		sent := false
 		var last string
 		for sc.Scan() {
-			if ws, ok := devToolsEndpoint(sc.Text()); ok && !sent {
-				found <- ws
-				sent = true
-			} else if !sent && strings.TrimSpace(sc.Text()) != "" {
+			if strings.TrimSpace(sc.Text()) != "" {
 				last = sc.Text()
 			}
 		}
-		if !sent {
-			found <- "!" + last
-		}
+		lastLine <- last
 		io.Copy(io.Discard, stderr)
 	}()
-	select {
-	case ws := <-found:
-		if rest, failed := strings.CutPrefix(ws, "!"); failed {
-			stop()
-			if rest == "" {
-				rest = "it exited"
-			}
-			return "", nil, fmt.Errorf("Chromium did not start: %s", browserTrim(rest, 200))
+
+	c := newCDPConn(newPipeTransport(toBrowserW, fromBrowserR), stop)
+	if err := c.call(ctx, "", "Browser.getVersion", map[string]any{}, nil); err != nil {
+		if ctx.Err() != nil {
+			c.close(ctx)
+			return nil, errors.New("Chromium did not start in time")
 		}
-		return ws, stop, nil
-	case <-ctx.Done():
-		stop()
-		return "", nil, errors.New("Chromium did not start in time")
+		var last string
+		select {
+		case last = <-lastLine:
+		case <-time.After(time.Second):
+		}
+		c.close(ctx)
+		if last == "" {
+			last = "it exited"
+		}
+		return nil, fmt.Errorf("Chromium did not start: %s", browserTrim(last, 200))
 	}
+	return c, nil
 }
 
-// devToolsEndpoint finds the browser address Chromium prints on stderr:
-// "DevTools listening on ws://127.0.0.1:port/devtools/browser/id".
-func devToolsEndpoint(line string) (string, bool) {
-	_, after, ok := strings.Cut(line, "DevTools listening on ")
-	if !ok {
-		return "", false
+// browserRemoveProfile removes a browser profile, retrying while the
+// browser's last processes may still hold files in it.
+func browserRemoveProfile(dir string) {
+	for range 5 {
+		if os.RemoveAll(dir) == nil {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
-	ws := strings.TrimSpace(after)
-	if !strings.HasPrefix(ws, "ws://") && !strings.HasPrefix(ws, "wss://") {
-		return "", false
-	}
-	if i := strings.IndexAny(ws, " \t"); i >= 0 {
-		ws = ws[:i]
-	}
-	return ws, true
 }
 
 func browserTrim(s string, n int) string {
@@ -252,9 +281,13 @@ func browserVisit(ctx context.Context, c *cdpConn, s *Spec) Result {
 		return fail("browser: open page: %s", err)
 	}
 	defer func() {
-		// The check's context may be over; closing the page must still
-		// happen.
-		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		// Once the check's time is up, teardown must not outlast it: the
+		// connection is dropped at once instead (a local browser is
+		// killed with its pages).
+		if ctx.Err() != nil {
+			return
+		}
+		cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		c.call(cctx, "", "Target.closeTarget", map[string]any{"targetId": target.TargetID}, nil)
 	}()
@@ -456,10 +489,92 @@ func (p *browserPage) result(s *Spec) (int, string, *Cert) {
 	return p.status, p.text, cert
 }
 
+// cdpTransport carries whole DevTools protocol messages.
+type cdpTransport interface {
+	send(ctx context.Context, msg []byte) error
+	recv() ([]byte, error)
+	// close ends the connection, at once when now is set rather than
+	// waiting on the other side.
+	close(now bool)
+}
+
+// cdpMessageMax is the largest message read: screenshots and large pages
+// come back in one message.
+const cdpMessageMax = 64 << 20
+
+// wsTransport is a remote browser's DevTools WebSocket.
+type wsTransport struct{ ws *websocket.Conn }
+
+func (t *wsTransport) send(ctx context.Context, msg []byte) error {
+	return t.ws.Write(ctx, websocket.MessageText, msg)
+}
+
+func (t *wsTransport) recv() ([]byte, error) {
+	_, b, err := t.ws.Read(context.Background())
+	return b, err
+}
+
+func (t *wsTransport) close(now bool) {
+	if now {
+		t.ws.CloseNow()
+		return
+	}
+	t.ws.Close(websocket.StatusNormalClosure, "")
+}
+
+// pipeTransport is a local Chromium's --remote-debugging-pipe: JSON
+// messages each ended by a NUL byte, written to the browser's fd 3 and
+// read from its fd 4.
+type pipeTransport struct {
+	w   *os.File
+	rf  *os.File
+	r   *bufio.Reader
+	wmu sync.Mutex
+}
+
+func newPipeTransport(w, r *os.File) *pipeTransport {
+	return &pipeTransport{w: w, rf: r, r: bufio.NewReaderSize(r, 64<<10)}
+}
+
+func (t *pipeTransport) send(ctx context.Context, msg []byte) error {
+	t.wmu.Lock()
+	defer t.wmu.Unlock()
+	d, _ := ctx.Deadline()
+	t.w.SetWriteDeadline(d)
+	stop := context.AfterFunc(ctx, func() { t.w.SetWriteDeadline(time.Now()) })
+	defer stop()
+	_, err := t.w.Write(append(msg, 0))
+	return err
+}
+
+func (t *pipeTransport) recv() ([]byte, error) {
+	var msg []byte
+	for {
+		frag, err := t.r.ReadSlice(0)
+		if len(msg)+len(frag) > cdpMessageMax {
+			return nil, errors.New("browser message too large")
+		}
+		msg = append(msg, frag...)
+		switch {
+		case err == nil:
+			return msg[:len(msg)-1], nil
+		case errors.Is(err, bufio.ErrBufferFull):
+		default:
+			return nil, err
+		}
+	}
+}
+
+func (t *pipeTransport) close(bool) {
+	t.w.Close()
+	t.rf.Close()
+}
+
 // cdpConn is a Chrome DevTools Protocol connection with flattened
 // sessions.
 type cdpConn struct {
-	ws     *websocket.Conn
+	t      cdpTransport
+	stop   func() // releases the browser after the connection is closed
 	nextID atomic.Int64
 
 	mu       sync.Mutex
@@ -490,18 +605,21 @@ func cdpDial(ctx context.Context, wsURL string) (*cdpConn, error) {
 		}
 		return nil, fmt.Errorf("connect: %s", netErrText(err))
 	}
-	// Screenshots and large pages come back in one message.
-	ws.SetReadLimit(64 << 20)
-	c := &cdpConn{ws: ws, pending: map[int64]chan cdpMessage{},
+	ws.SetReadLimit(cdpMessageMax)
+	return newCDPConn(&wsTransport{ws}, nil), nil
+}
+
+// newCDPConn starts reading t; stop, when set, is called after closing.
+func newCDPConn(t cdpTransport, stop func()) *cdpConn {
+	c := &cdpConn{t: t, stop: stop, pending: map[int64]chan cdpMessage{},
 		watchers: map[string]func(string, json.RawMessage){}, done: make(chan struct{})}
 	go c.read()
-	return c, nil
+	return c
 }
 
 func (c *cdpConn) read() {
-	ctx := context.Background()
 	for {
-		_, b, err := c.ws.Read(ctx)
+		b, err := c.t.recv()
 		if err != nil {
 			c.mu.Lock()
 			c.err = errors.New("browser connection closed")
@@ -562,7 +680,7 @@ func (c *cdpConn) call(ctx context.Context, session, method string, params, out 
 		delete(c.pending, id)
 		c.mu.Unlock()
 	}()
-	if err := c.ws.Write(ctx, websocket.MessageText, b); err != nil {
+	if err := c.t.send(ctx, b); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -584,6 +702,11 @@ func (c *cdpConn) call(ctx context.Context, session, method string, params, out 
 	}
 }
 
-func (c *cdpConn) close() {
-	c.ws.Close(websocket.StatusNormalClosure, "")
+// close ends the connection — without a closing handshake when the
+// check's time is up — and releases the browser.
+func (c *cdpConn) close(ctx context.Context) {
+	c.t.close(ctx.Err() != nil)
+	if c.stop != nil {
+		c.stop()
+	}
 }

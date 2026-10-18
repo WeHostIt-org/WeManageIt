@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"strings"
@@ -229,6 +230,14 @@ func TestConnSecrets(t *testing.T) {
 		msg := redactSecrets("failed: "+secret+" in "+cs, connSecrets(cs)...)
 		if strings.Contains(msg, secret) {
 			t.Errorf("%q: redacted message %q still has the password", cs, msg)
+		}
+	}
+	// Oracle's password may be kept apart in Auth.
+	ora := &Spec{Type: "oracledb", DatabaseConnectionString: "db:1521/XE", Auth: &Auth{Username: "sys", Password: "ora pw/1"}}
+	for _, shown := range []string{"ora pw/1", "ora+pw%2F1", "ora%20pw%2F1"} {
+		r := dbFail(ora, errors.New("ORA-01017 for "+shown))
+		if strings.Contains(r.Message, shown) {
+			t.Errorf("oracle: message %q still has the password %q", r.Message, shown)
 		}
 	}
 	if err := Validate(&Spec{Type: "mysql"}); err == nil || err.Error() != "connection string is required" {

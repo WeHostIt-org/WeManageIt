@@ -6,8 +6,11 @@ import (
 	"encoding/binary"
 	"net"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeA2S answers Source engine queries (info, players, rules) on UDP.
@@ -128,5 +131,63 @@ func TestGameDigSettings(t *testing.T) {
 	}
 	if len(gamedigBundle) > 4<<20 {
 		t.Fatalf("bundle is %d bytes", len(gamedigBundle))
+	}
+}
+
+// TestGameDigModule rewrites the bundle when a temp cleaner removed it.
+func TestGameDigModule(t *testing.T) {
+	p, err := gamedigModule(&Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Dir(p)); err != nil {
+		t.Fatal(err)
+	}
+	p2, err := gamedigModule(&Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(p2); err != nil || fi.Size() == 0 {
+		t.Fatalf("bundle not rewritten: %v", err)
+	}
+}
+
+// TestGameDigEnv passes Deno only the variables it needs.
+func TestGameDigEnv(t *testing.T) {
+	t.Setenv("WEMANAGEIT_SECRET_TEST", "hunter2")
+	t.Setenv("DENO_DIR", "/tmp/deno-cache")
+	env := gamedigEnv()
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "WEMANAGEIT_SECRET_TEST=") {
+			t.Fatalf("secret passed to Deno: %v", env)
+		}
+	}
+	for _, want := range []string{"DENO_DIR=/tmp/deno-cache", "NO_COLOR=1", "DENO_NO_UPDATE_CHECK=1"} {
+		if !slices.Contains(env, want) {
+			t.Fatalf("env %v lacks %s", env, want)
+		}
+	}
+}
+
+// TestGameDigSlots fails a check that cannot get a slot in time.
+func TestGameDigSlots(t *testing.T) {
+	n := cap(gamedigSlots)
+	if n < 4 {
+		t.Fatalf("%d slots, want at least 4", n)
+	}
+	for range n {
+		gamedigSlots <- struct{}{}
+	}
+	defer func() {
+		for range n {
+			<-gamedigSlots
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	s := Spec{Type: "gamedig", Game: "css", Hostname: "127.0.0.1", Port: 27015}
+	r := checkGameDig(ctx, &s, &Env{Deno: "deno-not-run"})
+	if r.Up || r.Message != "timed out waiting for a free GameDig slot" {
+		t.Fatalf("got up=%v %q", r.Up, r.Message)
 	}
 }

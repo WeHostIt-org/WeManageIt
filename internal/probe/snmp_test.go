@@ -48,6 +48,9 @@ type snmpTestAgent struct {
 	engineID  []byte
 	users     map[string]*SNMP
 	values    map[string]func() *ber.Packet
+	// noAuth answers authenticated requests without authentication, as
+	// a forger would.
+	noAuth bool
 }
 
 func (a *snmpTestAgent) varbinds(pdu *snmpPDUData, v1 bool) (int64, []snmpVarbind) {
@@ -110,7 +113,11 @@ func (a *snmpTestAgent) answer(t *testing.T, req []byte) []byte {
 		user = snmpNewUser(a.users[m.USM.User], a.engineID)
 	}
 	_, vbs := a.varbinds(pdu, false)
-	resp := &snmpV3Msg{MsgID: m.MsgID, Flags: m.Flags &^ snmpFlagReportable, ContextEngineID: a.engineID,
+	flags := m.Flags &^ snmpFlagReportable
+	if a.noAuth {
+		flags = 0
+	}
+	resp := &snmpV3Msg{MsgID: m.MsgID, Flags: flags, ContextEngineID: a.engineID,
 		USM: snmpUSM{EngineID: a.engineID, Boots: 1, Time: 1000, User: user.Name}}
 	b, err := snmpV3Encode(resp, user, snmpPDU(snmpGetResponse, pdu.ReqID, 0, 0, vbs))
 	if err != nil {
@@ -214,6 +221,27 @@ func TestSNMP(t *testing.T) {
 				t.Fatalf("got up=%v %q, want up=%v containing %q", r.Up, r.Message, tt.up, tt.message)
 			}
 		})
+	}
+}
+
+// TestSNMPv3Unauthenticated rejects an answer below the request's
+// security level, which anyone on the path could forge.
+func TestSNMPv3Unauthenticated(t *testing.T) {
+	users := map[string]*SNMP{
+		"sha":    {Username: "sha", AuthProtocol: "sha", AuthKey: "authpass1"},
+		"shaaes": {Username: "shaaes", AuthProtocol: "sha", AuthKey: "authpass1", PrivProtocol: "aes", PrivKey: "privpass1"},
+	}
+	agent := &snmpTestAgent{engineID: []byte{0x80, 0, 0x1f, 0x88, 0x80, 9}, users: users, noAuth: true,
+		values: map[string]func() *ber.Packet{"1.3.6.1.4.1.1.0": func() *ber.Packet { return snmpInt(42) }}}
+	port := snmpTestServer(t, agent)
+	for _, c := range users {
+		c := *c
+		c.Version, c.OID = "3", "1.3.6.1.4.1.1.0"
+		s := &Spec{Type: "snmp", Hostname: "127.0.0.1", Port: port, SNMP: &c}
+		r := netRun(t, s, nil)
+		if r.Up || !strings.Contains(r.Message, "the agent answered without authentication") {
+			t.Fatalf("%s: got up=%v %q, want an authentication failure", c.Username, r.Up, r.Message)
+		}
 	}
 }
 

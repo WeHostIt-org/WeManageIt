@@ -83,6 +83,24 @@ func TestSMTP(t *testing.T) {
 	}
 }
 
+// TestSMTPEndlessBanner stops reading a server that streams without a
+// newline.
+func TestSMTPEndlessBanner(t *testing.T) {
+	port := netTestListen(t, func(c net.Conn) {
+		c.Write([]byte("220 "))
+		chunk := []byte(strings.Repeat("x", 64<<10))
+		for {
+			if _, err := c.Write(chunk); err != nil {
+				return
+			}
+		}
+	})
+	r := netRun(t, &Spec{Type: "smtp", Hostname: "127.0.0.1", Port: port}, nil)
+	if r.Up || r.Message != "banner: the server sent too much data" {
+		t.Fatalf("got up=%v %q, want too much data", r.Up, r.Message)
+	}
+}
+
 func TestSMTPValidate(t *testing.T) {
 	s := &Spec{Type: "smtp", Hostname: "mx", SMTPSecurity: "ssl"}
 	if err := Validate(s); err == nil || !strings.Contains(err.Error(), "SMTP security") {

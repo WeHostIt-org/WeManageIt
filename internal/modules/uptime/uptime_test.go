@@ -129,3 +129,11 @@ func TestTargetHost(t *testing.T) {
 		t.Fatal(h)
 	}
 }
+
+func TestWords(t *testing.T) {
+	for d, want := range map[time.Duration]string{90 * time.Second: "90 seconds", time.Minute: "1 minute", 24 * time.Hour: "24 hours", 72 * time.Hour: "3 days"} {
+		if got := words(d); got != want {
+			t.Errorf("%s: %q, want %q", d, got, want)
+		}
+	}
+}
