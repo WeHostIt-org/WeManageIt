@@ -99,15 +99,19 @@ export function pageFromLocation(): Page {
 }
 
 // pluginFromLocation reads an installed plugin's page link,
-// #plugin/<id>/<tab>.
-export function pluginFromLocation(): { id: string; tab: string } | null {
+// #plugin/<id>/<tab>, optionally ?detail=<row key> to open one row's
+// detail (plugin API 5).
+export function pluginFromLocation(): {
+  id: string;
+  tab: string;
+  detail?: string;
+} | null {
   if (!location.hash.startsWith("#plugin/")) return null;
   try {
-    const [, id, tab] = location.hash
-      .slice(1)
-      .split("/")
-      .map(decodeURIComponent);
-    return id ? { id, tab: tab ?? "" } : null;
+    const [path, search = ""] = location.hash.slice(1).split("?");
+    const [, id, tab] = path.split("/").map(decodeURIComponent);
+    const detail = new URLSearchParams(search).get("detail") ?? undefined;
+    return id ? { id, tab: tab ?? "", ...(detail ? { detail } : {}) } : null;
   } catch {
     return null;
   }

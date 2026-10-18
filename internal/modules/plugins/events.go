@@ -140,12 +140,17 @@ func (m *Module) RecordEvents(ctx context.Context, p *Installed, conn, source st
 		var done []string
 		if decl.Alert != nil && m.Host.Raise != nil && m.Host.Resolve != nil {
 			key := eventAlertKey(p.ID, e.Type, conn, e.Key)
-			if e.Resolve {
+			// API 5 may read the level from the event's data, or raise none.
+			level := decl.Alert.LevelFor(e.Data)
+			switch {
+			case e.Resolve:
 				err = m.Host.Resolve(ctx, key, e.Message)
 				done = append(done, "alert resolved")
-			} else {
-				err = m.Host.Raise(ctx, p.ID, Alert{Key: key, Type: e.Type, Title: e.Title, Message: e.Message, EnvironmentID: e.EnvironmentID, Level: decl.Alert.Level})
-				done = append(done, decl.Alert.Level+" alert raised")
+			case level == "":
+				done = append(done, "no alert at this level")
+			default:
+				err = m.Host.Raise(ctx, p.ID, Alert{Key: key, Type: e.Type, Title: e.Title, Message: e.Message, EnvironmentID: e.EnvironmentID, Level: level})
+				done = append(done, level+" alert raised")
 			}
 			if err != nil {
 				done[len(done)-1] = "alert failed: " + err.Error()

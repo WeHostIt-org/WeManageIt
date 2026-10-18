@@ -119,7 +119,9 @@ func (m *Module) RunFlowStep(ctx context.Context, actor platform.User, ref, conn
 
 // stepInputs checks a step's inputs against its fields: required ones
 // are given, values have the field's type, select values are options,
-// and nothing undeclared is passed.
+// and nothing undeclared is passed. API 5 adds multiple selects (a list,
+// or comma-separated text), lists of objects checked item by item, code,
+// and fields left out while their when does not match.
 func stepInputs(fields []pluginkit.Field, args map[string]any) (map[string]any, error) {
 	known := map[string]bool{}
 	for _, f := range fields {
@@ -132,6 +134,9 @@ func stepInputs(fields []pluginkit.Field, args map[string]any) (map[string]any, 
 	}
 	out := map[string]any{}
 	for _, f := range fields {
+		if !shown(f, out) {
+			continue
+		}
 		v, ok := args[f.ID]
 		if !ok || v == nil || v == "" {
 			if f.Default != nil {
@@ -142,59 +147,149 @@ func stepInputs(fields []pluginkit.Field, args map[string]any) (map[string]any, 
 				continue
 			}
 		}
-		switch f.Type {
-		case "number":
-			switch n := v.(type) {
-			case float64:
-			case string:
-				x, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
-				if err != nil || math.IsNaN(x) || math.IsInf(x, 0) {
-					return nil, fmt.Errorf("%s must be a number", f.Label)
-				}
-				v = x
-			default:
-				return nil, fmt.Errorf("%s must be a number", f.Label)
-			}
-		case "boolean":
-			switch b := v.(type) {
-			case bool:
-			case string:
-				if b != "true" && b != "false" {
-					return nil, fmt.Errorf("%s must be true or false", f.Label)
-				}
-				v = b == "true"
-			default:
-				return nil, fmt.Errorf("%s must be true or false", f.Label)
-			}
-		default:
-			s, isString := v.(string)
-			if !isString {
-				switch n := v.(type) {
-				case float64:
-					s = strconv.FormatFloat(n, 'f', -1, 64)
-				case bool:
-					s = strconv.FormatBool(n)
-				default:
-					return nil, fmt.Errorf("%s must be text", f.Label)
-				}
-			}
-			if len(s) > 64<<10 {
-				return nil, fmt.Errorf("%s is too long", f.Label)
-			}
-			if f.Type == "select" {
-				found := false
-				for _, o := range f.Options {
-					found = found || o.Value == s
-				}
-				if !found {
-					return nil, fmt.Errorf("%s must be one of its options", f.Label)
-				}
-			}
-			v = s
+		v, err := stepValue(f, v)
+		if err != nil {
+			return nil, err
 		}
 		out[f.ID] = v
 	}
 	return out, nil
+}
+
+// shown says whether a field's when matches the values before it.
+func shown(f pluginkit.Field, values map[string]any) bool {
+	for id, want := range f.When {
+		var got []string
+		switch v := values[id].(type) {
+		case []string:
+			got = v
+		case string:
+			got = []string{v}
+		case bool:
+			got = []string{strconv.FormatBool(v)}
+		case float64:
+			got = []string{strconv.FormatFloat(v, 'f', -1, 64)}
+		}
+		match := false
+		for _, g := range got {
+			for _, w := range want {
+				match = match || g == w
+			}
+		}
+		if !match {
+			return false
+		}
+	}
+	return true
+}
+
+func stepValue(f pluginkit.Field, v any) (any, error) {
+	switch {
+	case f.Type == "number":
+		switch n := v.(type) {
+		case float64:
+			return n, nil
+		case string:
+			x, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+			if err != nil || math.IsNaN(x) || math.IsInf(x, 0) {
+				return nil, fmt.Errorf("%s must be a number", f.Label)
+			}
+			return x, nil
+		}
+		return nil, fmt.Errorf("%s must be a number", f.Label)
+	case f.Type == "boolean":
+		switch b := v.(type) {
+		case bool:
+			return b, nil
+		case string:
+			if b != "true" && b != "false" {
+				return nil, fmt.Errorf("%s must be true or false", f.Label)
+			}
+			return b == "true", nil
+		}
+		return nil, fmt.Errorf("%s must be true or false", f.Label)
+	case f.Type == "select" && f.Multiple:
+		var list []any
+		switch x := v.(type) {
+		case []any:
+			list = x
+		case string:
+			for _, part := range strings.Split(x, ",") {
+				if part = strings.TrimSpace(part); part != "" {
+					list = append(list, part)
+				}
+			}
+		default:
+			return nil, fmt.Errorf("%s must be a list of its options", f.Label)
+		}
+		chosen := []string{}
+		for _, e := range list {
+			s, ok := e.(string)
+			if !ok || !isOption(f, s) {
+				return nil, fmt.Errorf("%s must be a list of its options", f.Label)
+			}
+			chosen = append(chosen, s)
+		}
+		if f.Required && len(chosen) == 0 {
+			return nil, fmt.Errorf("%s is required", f.Label)
+		}
+		return chosen, nil
+	case f.Type == "list":
+		list, ok := v.([]any)
+		if !ok {
+			return nil, fmt.Errorf("%s must be a list of objects", f.Label)
+		}
+		least, most := f.Min, f.Max
+		if f.Required && least == 0 {
+			least = 1
+		}
+		if most == 0 {
+			most = 100
+		}
+		if len(list) < least || len(list) > most {
+			return nil, fmt.Errorf("%s takes %d to %d items", f.Label, least, most)
+		}
+		items := []any{}
+		for i, e := range list {
+			obj, ok := e.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("%s item %d must be an object", f.Label, i+1)
+			}
+			item, err := stepInputs(f.Fields, obj)
+			if err != nil {
+				return nil, fmt.Errorf("%s item %d: %w", f.Label, i+1, err)
+			}
+			items = append(items, item)
+		}
+		return items, nil
+	}
+	s, isString := v.(string)
+	if !isString {
+		switch n := v.(type) {
+		case float64:
+			s = strconv.FormatFloat(n, 'f', -1, 64)
+		case bool:
+			s = strconv.FormatBool(n)
+		default:
+			return nil, fmt.Errorf("%s must be text", f.Label)
+		}
+	}
+	if len(s) > 64<<10 {
+		return nil, fmt.Errorf("%s is too long", f.Label)
+	}
+	if f.Type == "select" && !isOption(f, s) {
+		return nil, fmt.Errorf("%s must be one of its options", f.Label)
+	}
+	return s, nil
+}
+
+func isOption(f pluginkit.Field, v string) bool {
+	for _, o := range f.Options {
+		if o.Value == v {
+			return true
+		}
+	}
+	return false
 }
 
 // stepOutputs checks a step's result against its declared outputs.

@@ -236,6 +236,8 @@ type Result struct {
 	Logs string `json:"logs,omitempty"`
 	// File is the file in Result, checked (API 4).
 	File *File `json:"-"`
+	// Secret is the label of a secret in Result, shown once (API 5).
+	Secret string `json:"-"`
 }
 
 // Run calls a handler of an installed plugin with the plugin's saved
@@ -298,6 +300,14 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 			return Result{Error: ferr.Error()}, nil
 		}
 		res.Result, res.File = raw, f
+	}
+	if err == nil && res.Error == "" && p.Manifest.API >= 5 {
+		// So is a secret, shown once (secrets.go).
+		label, serr := checkSecret(res.Result)
+		if serr != nil {
+			return Result{Error: serr.Error()}, nil
+		}
+		res.Secret = label
 	}
 	return res, err
 }
@@ -474,8 +484,9 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, err.Error())
 		return
 	}
-	if h.Mode == "write" || res.File != nil {
-		// Writes are recorded, and so is every file that leaves Core.
+	if h.Mode == "write" || res.File != nil || res.Secret != "" {
+		// Writes are recorded, and so is every file and secret that
+		// leaves Core.
 		outcome := "success"
 		if res.Error != "" {
 			outcome = "failure: " + res.Error
@@ -484,6 +495,8 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 			}
 		} else if res.File != nil {
 			outcome = fmt.Sprintf("success; file %s (%s, %d bytes)", res.File.Name, res.File.Type, res.File.Size)
+		} else if res.Secret != "" {
+			outcome = "success; secret shown: " + res.Secret
 		}
 		platform.Audit(m.DB, r, "plugin.call", id+"/"+handler, outcome)
 	}

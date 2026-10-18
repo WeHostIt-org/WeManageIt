@@ -137,7 +137,7 @@ func api4Summary(m *pluginkit.Manifest) []string {
 		var alerts []string
 		for _, e := range m.Events {
 			if e.Alert != nil {
-				alerts = append(alerts, e.Label+" ("+e.Alert.Level+")")
+				alerts = append(alerts, e.Label+" ("+e.Alert.Describe()+")")
 			}
 		}
 		out = append(out, fmt.Sprintf("Events: %d, which can start Flows and Actions through plugin triggers", len(m.Events)))
@@ -311,7 +311,7 @@ func (c *CLI) pluginInit(dir, id, name string) error {
 			{ID: "overview", Label: "Overview", Sections: []pluginkit.View{{Type: "facts", Source: "status", Items: []pluginkit.Column{{Key: "reachable", Label: "Reachable"}, {Key: "status", Label: "HTTP status", Format: "number"}}},
 				{Type: "chart", Title: "Activity", Source: "activity", Chart: "line", X: "day", Series: []pluginkit.Series{{Key: "items", Label: "Items"}}}}},
 			{ID: "items", Label: "Items", Sections: []pluginkit.View{{
-				Type: "table", Title: "Items", Source: "items", Key: "name", Search: true,
+				Type: "table", Title: "Items", Source: "items", Key: "name", Search: pluginkit.SearchLocal,
 				Columns: []pluginkit.Column{{Key: "name", Label: "Name"}, {Key: "state", Label: "State", Format: "status", Tones: map[string]string{"Ready": "good", "Paused": "warn"}}},
 				Actions: []pluginkit.Action{{Label: "Rename", Handler: "rename", Bind: map[string]string{"name": "name"}, Fields: []pluginkit.Field{{ID: "to", Label: "New name", Type: "text", Required: true}}}},
 			}}},

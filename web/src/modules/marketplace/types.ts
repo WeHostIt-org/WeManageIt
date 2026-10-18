@@ -16,7 +16,10 @@ export type Field = {
     | "agent"
     | "certificate"
     | "sharedValue"
-    | "fingerprint";
+    | "fingerprint"
+    | "list"
+    | "code"
+    | "file";
   required?: boolean;
   hint?: string;
   placeholder?: string;
@@ -24,13 +27,37 @@ export type Field = {
   // optionsFrom is a read handler giving a select's options.
   optionsFrom?: string;
   default?: unknown;
+  // API 5: a select taking several values, searched by its optionsFrom
+  // handler with fixed optionsArgs; when the field shows (field id to the
+  // values it shows for); a list's item fields and bounds; a code field's
+  // language; a file field's types and size.
+  multiple?: boolean;
+  search?: boolean;
+  optionsArgs?: Record<string, unknown>;
+  when?: Record<string, Scalar | Scalar[]>;
+  fields?: Field[];
+  min?: number;
+  max?: number;
+  language?: string;
+  accept?: string;
+  maxBytes?: number;
 };
+
+type Scalar = string | number | boolean;
 
 export type Column = {
   key: string;
   label: string;
   format?:
-    "text" | "mono" | "number" | "bytes" | "date" | "status" | "bool" | "list";
+    | "text"
+    | "mono"
+    | "number"
+    | "bytes"
+    | "date"
+    | "status"
+    | "bool"
+    | "list"
+    | "link";
   tones?: Record<string, "good" | "warn" | "bad" | "neutral">;
 };
 
@@ -43,6 +70,9 @@ export type Action = {
   when?: Record<string, string>;
   confirm?: string;
   danger?: boolean;
+  // API 5: field id to the row key it starts at, and what follows.
+  values?: Record<string, string>;
+  then?: "refresh" | "open" | "replace" | "none";
 };
 
 // Series is one series of a chart: the row key holding its values.
@@ -64,7 +94,8 @@ export type View = {
   filters?: Field[];
   columns?: Column[];
   key?: string;
-  search?: boolean;
+  // API 5: "server" sends the query to the source.
+  search?: boolean | "server";
   toolbar?: Action[];
   actions?: Action[];
   empty?: string;
@@ -80,6 +111,22 @@ export type View = {
   series?: Series[];
   unit?: string;
   detail?: Detail;
+  // API 5: a table paged by its source; a form's starting values (a read
+  // handler), danger and confirm; the capability a section requires.
+  paging?: "server";
+  pageSize?: number;
+  values?: string;
+  danger?: boolean;
+  confirm?: string;
+  requires?: string;
+};
+
+// Tab is one tab of a plugin's page; requires names a capability (API 5).
+export type Tab = {
+  id: string;
+  label: string;
+  sections: View[];
+  requires?: string;
 };
 
 // Output is a typed value a Flow step returns or an event carries.
@@ -95,8 +142,18 @@ export type PluginEvent = {
   id: string;
   label: string;
   fields?: Output[] | null;
-  alert?: { level: "info" | "warning" | "critical" } | null;
+  // API 5 may read the level from the event's data (levelFrom), through
+  // map; level is then the fallback.
+  alert?: {
+    level?: "info" | "warning" | "critical";
+    levelFrom?: string;
+    map?: Record<string, string>;
+  } | null;
 };
+
+// alertLevel describes the level of an event's alert for the review.
+export const alertLevel = (a: NonNullable<PluginEvent["alert"]>) =>
+  a.levelFrom ? `level from ${a.levelFrom}` : (a.level ?? "warning");
 export type Source = {
   id: string;
   label?: string;
@@ -121,7 +178,9 @@ export type Manifest = {
   permissions?: { operations?: string[] | null } | null;
   page?: {
     title: string;
-    tabs: { id: string; label: string; sections: View[] }[];
+    tabs: Tab[];
+    // API 5: a read handler returning { flag: boolean } per connection.
+    capabilities?: string;
   } | null;
   handlers: Record<
     string,
@@ -223,7 +282,7 @@ export function eventLabels(m: Manifest) {
   const out: string[] = [];
   for (const e of m.events ?? []) {
     out.push(`Triggers › event “${e.label}”`);
-    if (e.alert) out.push(`Alerts › ${e.label} (${e.alert.level})`);
+    if (e.alert) out.push(`Alerts › ${e.label} (${alertLevel(e.alert)})`);
   }
   return out;
 }

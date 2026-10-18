@@ -2,11 +2,17 @@
 // handler, showing its failure, formatting values, row menus and action
 // dialogs.
 import { useEffect, useState, type FormEvent } from "react";
-import { RefreshCw } from "lucide-react";
+import { Copy, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Modal } from "../../components/ui";
 import { Ago, Status, bytes, type Tone } from "../../components/workspace";
-import { FieldInputs, initial, missing, type Values } from "./Fields";
+import {
+  FieldInputs,
+  initial,
+  problem,
+  type Options,
+  type Values,
+} from "./Fields";
 import type { Action, Column, FileOut } from "./types";
 
 export type Row = Record<string, unknown>;
@@ -83,6 +89,33 @@ export function format(c: Column, v: unknown) {
       return (
         <code>{typeof v === "object" ? JSON.stringify(v) : String(v)}</code>
       );
+    case "link": {
+      // API 5: an https address or { href, label }; a #… link stays here.
+      const o =
+        typeof v === "object" ? (v as { href?: unknown; label?: unknown }) : {};
+      const href = String(typeof v === "object" ? (o.href ?? "") : v);
+      const label = String(o.label ?? href.replace(/^https:\/\//, ""));
+      if (/^https:\/\//.test(href))
+        return (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="plugin-link"
+          >
+            {label}
+            <ExternalLink size={14} aria-hidden="true" />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        );
+      if (href.startsWith("#"))
+        return (
+          <a href={href} className="plugin-link">
+            {label}
+          </a>
+        );
+      return label || "—";
+    }
     case "status": {
       const s = String(v).replace(/^./, (x) => x.toUpperCase());
       const tone: Tone =
@@ -124,19 +157,32 @@ export function ActionDialog({
   subject,
   onClose,
   onRun,
+  options,
+  row,
 }: {
   action: Action;
   subject?: string;
   onClose: () => void;
   onRun: (values: Values) => Promise<void>;
+  // options loads optionsFrom choices with the action's input, such as a
+  // row's bound values; without it, the surrounding OptionsContext's.
+  options?: Options;
+  // row is the row a row action runs on; its values start the fields
+  // the action's values name (API 5).
+  row?: Row;
 }) {
-  const [values, setValues] = useState<Values>(() => initial(action.fields)),
+  const [values, setValues] = useState<Values>(() => {
+      const start: Record<string, unknown> = {};
+      for (const [field, key] of Object.entries(action.values ?? {}))
+        start[field] = row?.[key];
+      return initial(action.fields, start);
+    }),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null);
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const gap = missing(action.fields, values);
-    if (gap) return setError(new Error(`${gap.label} is required`));
+    const gap = problem(action.fields, values);
+    if (gap) return setError(new Error(gap));
     setBusy(true);
     setError(null);
     try {
@@ -150,6 +196,7 @@ export function ActionDialog({
     <Modal
       title={subject ? `${action.label}: ${subject}` : action.label}
       onClose={onClose}
+      wide={action.fields?.some((f) => f.type === "list" || f.type === "code")}
     >
       <form className="plugin-action" onSubmit={submit}>
         {action.confirm && <p>{action.confirm}</p>}
@@ -158,6 +205,7 @@ export function ActionDialog({
             fields={action.fields}
             values={values}
             onChange={setValues}
+            options={options}
           />
         )}
         {error !== null && <Failure error={error} />}
@@ -175,5 +223,104 @@ export function ActionDialog({
         </div>
       </form>
     </Modal>
+  );
+}
+
+// Secret is a secret a handler returned to show once (API 5).
+export type Secret = { label: string; value: string };
+
+export const secretOf = (result: unknown): Secret | null => {
+  const s = (result as { secret?: Partial<Secret> } | null)?.secret;
+  return s && typeof s.label === "string" && typeof s.value === "string"
+    ? { label: s.label, value: s.value }
+    : null;
+};
+
+// SecretDialog shows a secret once, with Copy: WeManageIt keeps no copy,
+// so closing the dialog is the end of it.
+export function SecretDialog({
+  secret,
+  message: note,
+  onClose,
+}: {
+  secret: Secret;
+  message?: string;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Modal title={secret.label} onClose={onClose}>
+      <div className="plugin-secret">
+        {note && <p>{note}</p>}
+        <Status tone="warn">
+          Copy it now: it is shown only once and WeManageIt keeps no copy.
+        </Status>
+        <label>
+          {secret.label}
+          <span className="plugin-secret-value">
+            <code>{secret.value}</code>
+            <button
+              type="button"
+              onClick={() =>
+                void navigator.clipboard
+                  ?.writeText(secret.value)
+                  .then(() => setCopied(true))
+              }
+            >
+              <Copy size={16} aria-hidden="true" />
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </span>
+        </label>
+        <div className="plugin-dialog-actions">
+          <button type="button" className="primary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// TextOutput shows a handler's { text }, such as an export, with Copy and
+// Download.
+export function TextOutput({
+  text: out,
+  name,
+  type = "text/plain",
+}: {
+  text: string;
+  name: string;
+  type?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="plugin-output">
+      <div className="plugin-output-tools">
+        <button
+          type="button"
+          onClick={() =>
+            void navigator.clipboard?.writeText(out).then(() => setCopied(true))
+          }
+        >
+          <Copy size={16} aria-hidden="true" />
+          {copied ? "Copied" : "Copy"}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(new Blob([out], { type }));
+            a.download = name;
+            a.click();
+            URL.revokeObjectURL(a.href);
+          }}
+        >
+          <Download size={16} aria-hidden="true" />
+          Download
+        </button>
+      </div>
+      <pre>{out}</pre>
+    </div>
   );
 }

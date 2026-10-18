@@ -184,8 +184,20 @@ try {
   assert.ok(bytes.toString().startsWith("%PDF-1.4"), "the PDF's bytes");
   await client.getByRole("button", { name: "Close dialog" }).click();
 
-  // A ticket's thread with a reply form; replying refreshes the detail.
+  // A filter whose choices come from a handler (optionsFrom).
   await tab("Tickets");
+  const byClient = page.getByRole("combobox", { name: "Client" });
+  await expect(
+    byClient.locator("option", { hasText: "Ada Hosting" }),
+  ).toHaveCount(1);
+  await byClient.selectOption({ label: "Ada Hosting" });
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(page.getByText("Invoice question")).toBeVisible();
+  await expect(page.getByText("Server unreachable")).toHaveCount(0);
+  await byClient.selectOption({ label: "—" });
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+
+  // A ticket's thread with a reply form; replying refreshes the detail.
   await page.getByRole("button", { name: "Open Server unreachable" }).click();
   const ticket = page.locator("dialog", {
     hasText: "Ticket: Server unreachable",

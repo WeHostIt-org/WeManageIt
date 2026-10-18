@@ -114,9 +114,15 @@ export async function invoicePdf(args: { invoiceId: string }, ctx: Ctx) {
   return { file: { name: `${i.id}.pdf`, type: "application/pdf", bytes: new TextEncoder().encode(text) } };
 }
 
-export async function tickets(args: { status?: string }, ctx: Ctx) {
+// clientOptions gives the Tickets filter its choices (optionsFrom).
+export async function clientOptions(_: unknown, ctx: Ctx) {
   const { desk } = await load(ctx);
-  return desk.tickets.filter((t) => !args.status || t.status === args.status).map((t) => ({
+  return desk.clients.map((c) => ({ value: c.id, label: c.name }));
+}
+
+export async function tickets(args: { status?: string; clientId?: string }, ctx: Ctx) {
+  const { desk } = await load(ctx);
+  return desk.tickets.filter((t) => (!args.status || t.status === args.status) && (!args.clientId || t.clientId === args.clientId)).map((t) => ({
     id: t.id,
     subject: t.subject,
     client: clientName(desk, t.clientId),

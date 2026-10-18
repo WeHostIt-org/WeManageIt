@@ -25,14 +25,25 @@ import {
 } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
 import { JobDialog } from "../jobs/Executions";
-import { FieldInputs, initial, missing, toArgs, type Values } from "./Fields";
+import {
+  FieldInputs,
+  OptionsContext,
+  initial,
+  problem,
+  toArgs,
+  type Options,
+  type Values,
+} from "./Fields";
 import {
   ActionDialog,
   Failure,
+  SecretDialog,
   format,
   saveFile,
+  secretOf,
   text,
   type Row,
+  type Secret,
 } from "./parts";
 import { PluginChart } from "./Chart";
 import type { Column, Field, FileOut, Series } from "./types";
@@ -164,12 +175,17 @@ export function ViewBlocks({
   run,
   title,
   deps = [],
+  options,
 }: {
   load: () => Promise<unknown>;
   run: Runner;
   title?: string;
   deps?: unknown[];
+  // options loads optionsFrom choices for the blocks' fields, where no
+  // surrounding OptionsContext does (contributed panels).
+  options?: Options;
 }) {
+  const loader = useMemo(() => options, deps);
   const [blocks, setBlocks] = useState<Block[] | null>(null),
     [error, setError] = useState<unknown>(null),
     [loading, setLoading] = useState(false),
@@ -197,31 +213,55 @@ export function ViewBlocks({
   ) : (
     <Blocks blocks={blocks} run={run} reload={reload} />
   );
-  if (!title) return <div className="plugin-blocks">{body}</div>;
+  if (!title)
+    return (
+      <Provide options={loader}>
+        <div className="plugin-blocks">{body}</div>
+      </Provide>
+    );
   return (
-    <Panel
-      title={title}
-      meta={
-        at ? (
-          <>
-            Read <Ago at={at} />
-          </>
-        ) : undefined
-      }
-      action={
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={`Refresh ${title}`}
-          onClick={() => void reload()}
-          disabled={loading}
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-        </button>
-      }
-    >
-      {body}
-    </Panel>
+    <Provide options={loader}>
+      <Panel
+        title={title}
+        meta={
+          at ? (
+            <>
+              Read <Ago at={at} />
+            </>
+          ) : undefined
+        }
+        action={
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`Refresh ${title}`}
+            onClick={() => void reload()}
+            disabled={loading}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+          </button>
+        }
+      >
+        {body}
+      </Panel>
+    </Provide>
+  );
+}
+
+// Provide sets the options loader for the fields below, when there is one.
+function Provide({
+  options,
+  children,
+}: {
+  options?: Options;
+  children: ReactNode;
+}) {
+  return options ? (
+    <OptionsContext.Provider value={options}>
+      {children}
+    </OptionsContext.Provider>
+  ) : (
+    <>{children}</>
   );
 }
 
@@ -247,7 +287,8 @@ export function Blocks({
     [opened, setOpened] = useState<{ title: string; blocks: Block[] } | null>(
       null,
     ),
-    [job, setJob] = useState("");
+    [job, setJob] = useState(""),
+    [secret, setSecret] = useState<Secret | null>(null);
   async function perform(
     action: BlockAction,
     row: Row | undefined,
@@ -261,6 +302,9 @@ export function Blocks({
     if (result.download) save(result.download);
     saveFile(result);
     if (result.job) setJob(result.job);
+    // API 5: a secret is shown once.
+    const secret = secretOf(result);
+    if (secret) setSecret(secret);
     if (Array.isArray(result.blocks) && action.then === "replace" && replace) {
       replace(result.title, result.blocks);
       return;
@@ -344,6 +388,9 @@ export function Blocks({
             reload();
           }}
         />
+      )}
+      {secret && (
+        <SecretDialog secret={secret} onClose={() => setSecret(null)} />
       )}
     </div>
   );
@@ -682,8 +729,8 @@ function FormBlock({
     [job, setJob] = useState("");
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const gap = missing(fields, values);
-    if (gap) return setError(new Error(`${gap.label} is required`));
+    const gap = problem(fields, values);
+    if (gap) return setError(new Error(gap));
     setBusy(true);
     setError(null);
     setDone("");

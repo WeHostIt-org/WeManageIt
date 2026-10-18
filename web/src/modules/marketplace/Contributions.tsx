@@ -100,6 +100,11 @@ export function ContainerPanels({
             })
           }
           run={(handler, args) => call(c.plugin, handler, args, conn.id)}
+          options={(handler, input) =>
+            call(c.plugin, handler, input, conn.id) as Promise<
+              { value: string; label: string }[]
+            >
+          }
           deps={[environmentId, container, c.plugin, conn.id]}
         />
       ),
@@ -167,6 +172,11 @@ export function IdentityTab({
           })
         }
         run={(handler, args) => call(c.plugin, handler, args, conn)}
+        options={(handler, input) =>
+          call(c.plugin, handler, input, conn) as Promise<
+            { value: string; label: string }[]
+          >
+        }
         deps={[c.plugin, conn]}
       />
     </div>
@@ -200,9 +210,9 @@ export function ContainmentFields({
   const current = options.find((o) => o.key === choice) ?? options[0];
   const fields = current?.c.fields ?? [];
   const load = useCallback<Options>(
-    (handler) =>
+    (handler, input) =>
       current
-        ? (call(current.c.plugin, handler, {}, current.conn.id) as Promise<
+        ? (call(current.c.plugin, handler, input, current.conn.id) as Promise<
             { value: string; label: string }[]
           >)
         : Promise.resolve([]),
