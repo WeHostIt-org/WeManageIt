@@ -107,6 +107,7 @@ var ResourceKinds = []ResourceKind{
 	{"backup-policy", "Backup policies", []string{}, "backup_policies"},
 	{"swarm", "Docker Swarms", []string{"logs", "inspect"}, "swarms"},
 	{"uptime-monitor", "Uptime monitors", []string{}, "uptime_monitors"},
+	{"status-page", "Status pages", []string{}, "uptime_pages"},
 }
 
 func kindOf(name string) (ResourceKind, bool) {
