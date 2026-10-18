@@ -284,7 +284,7 @@ func loopback(host string) bool {
 }
 
 // outbound covers destinations administrators configure. Paths that refuse
-// plain text on their own (Git, registries, Kubernetes, Proxmox, PBS, OIDC,
+// plain text on their own (Git, registries, Kubernetes, Proxmox, OIDC,
 // LDAP) are listed together.
 func (m *Module) outbound(ctx context.Context, add func(Check)) {
 	// Audit forwarding.
@@ -353,7 +353,7 @@ func (m *Module) outbound(ctx context.Context, add func(Check)) {
 		}
 		add(c)
 	}
-	add(Check{ID: "verified", Area: "outbound", Name: "Git, registries, Kubernetes, Proxmox, PBS, single sign-on and LDAP", State: Encrypted,
+	add(Check{ID: "verified", Area: "outbound", Name: "Git, registries, Kubernetes, Proxmox, single sign-on and LDAP", State: Encrypted,
 		Detail: "These connections refuse plain text and always verify certificates (with a CA or fingerprint you give them)."})
 }
 

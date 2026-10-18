@@ -56,7 +56,7 @@ Facts come from `main` at `c9d0a46`. *Trust* says how the client decides whom it
 | S3, restic S3/REST, dependency mirrors | Yes | System roots / `RESTIC_CACERT` | rclone options can set `no_check_certificate` |
 | Kubernetes direct / kubeconfig / managed / Omni | No | Verification cannot be turned off; `insecure-skip-tls-verify` refused | |
 | Prometheus (cluster metrics) | Yes | Optional CA | |
-| Proxmox VE, PBS | No | System roots or a SHA-256 leaf pin | |
+| Proxmox VE (PBS was built in then; it is now a plugin, covered by plugin connections) | No | System roots or a SHA-256 leaf pin | |
 | OIDC, SAML metadata, JWKS, LDAP | https (loopback http for SAML/JWKS); LDAP is `ldaps://` only | CA appended | |
 | Plugin catalogs | https (http on loopback) | System roots | |
 | Plugin egress (Deno) | Yes, per the plugin's connection URL | `DENO_CERT` = Core's trusted certificates | `--allow-net` is host-only, so any port |
@@ -112,7 +112,7 @@ The application-level signatures stay. They work through any reverse proxy, and 
 
 ### 2.5 Egress: no silent downgrades
 
-Outbound paths that allow `http://` stay allowed, because people point them at services on their own network. They are counted and named on the status card instead: alert destinations, audit destinations (HTTP and plaintext syslog), SMTP with `security: none`, image-update notify URLs, Helm repositories, S3/restic endpoints, plugin connection URLs, the public URL itself, and `wmi-worker`s connected over plain HTTP. Paths that already refuse plaintext (Git, registries, Kubernetes, Proxmox, PBS, OIDC, LDAP) are listed as encrypted.
+Outbound paths that allow `http://` stay allowed, because people point them at services on their own network. They are counted and named on the status card instead: alert destinations, audit destinations (HTTP and plaintext syslog), SMTP with `security: none`, image-update notify URLs, Helm repositories, S3/restic endpoints, plugin connection URLs, the public URL itself, and `wmi-worker`s connected over plain HTTP. Paths that already refuse plaintext (Git, registries, Kubernetes, Proxmox, OIDC, LDAP) are listed as encrypted.
 
 ### 2.6 Security status card
 

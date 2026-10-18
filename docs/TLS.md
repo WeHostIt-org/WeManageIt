@@ -53,7 +53,7 @@ Agents and install commands trust Core's own authority without copying files: se
 | Public URL (containers, workers, links) | `https://` | Not set (containers cannot reach loopback), or `http://` |
 | Audit forwarding, alert destinations, plugin connections | `https://`, syslog over TLS, mail with STARTTLS or TLS | `http://` (other than loopback), syslog over UDP or TCP, mail with security *none* |
 
-Git, registries, Kubernetes, Proxmox, PBS, single sign-on and LDAP refuse plain text and always verify certificates, so they are listed as encrypted.
+Git, registries, Kubernetes, Proxmox, single sign-on and LDAP refuse plain text and always verify certificates, so they are listed as encrypted.
 
 ### PostgreSQL
 
