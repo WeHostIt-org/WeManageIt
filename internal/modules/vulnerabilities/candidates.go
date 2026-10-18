@@ -62,6 +62,18 @@ type PatchingPolicy struct {
 	MaxPerImage int    `json:"maxPerImage"`
 	KeepPulled  bool   `json:"keepPulled"`
 	RecheckDays int    `json:"recheckDays"`
+	// Approval is how plans are approved, and Auto the rules that approve
+	// and schedule some without a person.
+	Approval ApprovalPolicy `json:"approval"`
+	Auto     []AutoRule     `json:"auto"`
+	// Refresh updates servers' package metadata before checking their
+	// packages (agents with -os-updates). Reboot is when a server whose
+	// fix needs a restart restarts: window (inside a maintenance window,
+	// the default), always (when the run runs) or never. OSV asks OSV
+	// where a server's missing fixes are, as notes.
+	Refresh bool   `json:"refresh"`
+	Reboot  string `json:"reboot"`
+	OSV     bool   `json:"osv"`
 }
 
 func (p *PatchingPolicy) defaults() {
@@ -74,11 +86,27 @@ func (p *PatchingPolicy) defaults() {
 	if p.RecheckDays == 0 {
 		p.RecheckDays = 7
 	}
+	if p.Reboot == "" {
+		p.Reboot = "window"
+	}
+	p.Approval.defaults()
+	if p.Auto == nil {
+		p.Auto = []AutoRule{}
+	}
 }
 
 func (p PatchingPolicy) validate() error {
 	if _, ok := changeRank[p.Tags]; !ok || p.MaxPerImage < 1 || p.MaxPerImage > 5 || p.RecheckDays < 1 || p.RecheckDays > 365 {
 		return errors.New("Patching needs tags patch, minor or major, 1–5 tags per image and a recheck of 1–365 days")
+	}
+	if p.Reboot != "window" && p.Reboot != "always" && p.Reboot != "never" {
+		return errors.New("Restarts are window, always or never")
+	}
+	if err := p.Approval.validate(); err != nil {
+		return err
+	}
+	if err := validateAuto(p.Auto); err != nil {
+		return err
 	}
 	return nil
 }
@@ -155,14 +183,15 @@ type Candidate struct {
 }
 
 // FixInfo is whether updates would fix a finding, with every candidate's
-// verdict for it.
+// verdict for it, and ways to reduce the risk when none does.
 type FixInfo struct {
-	FindingID  string      `json:"findingId"`
-	State      string      `json:"state"`
-	Fixed      string      `json:"fixed"`
-	CheckedAt  *time.Time  `json:"checkedAt"`
-	RecheckAt  *time.Time  `json:"recheckAt"`
-	Candidates []Candidate `json:"candidates"`
+	Suggestions []Suggestion `json:"suggestions"`
+	FindingID   string       `json:"findingId"`
+	State       string       `json:"state"`
+	Fixed       string       `json:"fixed"`
+	CheckedAt   *time.Time   `json:"checkedAt"`
+	RecheckAt   *time.Time   `json:"recheckAt"`
+	Candidates  []Candidate  `json:"candidates"`
 }
 
 // CandidateCheck asks for fixes: of a finding (on every server using it),
@@ -270,6 +299,10 @@ func (m *Module) fixes(w http.ResponseWriter, r *http.Request) {
 		if sc.environment(c.EnvironmentID) {
 			out.Candidates = append(out.Candidates, c)
 		}
+	}
+	out.Suggestions = []Suggestion{}
+	if out.State != "available" {
+		out.Suggestions = m.suggestions(ctx, out.FindingID)
 	}
 	platform.JSON(w, 200, out)
 }
@@ -403,6 +436,9 @@ func (m *Module) executeCandidates(ctx context.Context, raw json.RawMessage, out
 	if len(failures) > 0 {
 		return errors.New(strings.Join(failures, "; "))
 	}
+	if err := m.autoPlans(ctx, in.Environments, out); err != nil {
+		return err
+	}
 	fmt.Fprintln(out, "Check complete.")
 	return nil
 }
@@ -461,8 +497,10 @@ func (m *Module) checkEnvironment(ctx context.Context, environmentID, artifact s
 		return err
 	}
 	fmt.Fprintf(out, "Checking %s for fixes: %d vulnerable images in use.\n", env.Name, len(subjects))
+	// The server's own packages, through its agent.
+	hostErr := m.checkHost(ctx, env, artifact, p, out)
 	if len(subjects) == 0 {
-		return nil
+		return hostErr
 	}
 	e, err := containers.NewEngine(ctx, env, credentials, m.Environments.AgentTransport)
 	if err != nil {
@@ -574,6 +612,9 @@ func (m *Module) checkEnvironment(ctx context.Context, environmentID, artifact s
 		if err = m.updateFixStates(ctx, []string{a}, complete[a], p.RecheckDays); err != nil {
 			return err
 		}
+	}
+	if hostErr != nil {
+		failures = append(failures, hostErr.Error())
 	}
 	if len(failures) > 0 {
 		return fmt.Errorf("Some fixes of %s could not be checked: %s", env.Name, strings.Join(failures, "; "))

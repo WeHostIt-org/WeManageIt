@@ -11,6 +11,7 @@ import {
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { ReportsTab } from "./Reports";
+import { FindingFixes, fixStates } from "./Fixes";
 import { AdvisoryData, Artifacts } from "./Inventory";
 import {
   CoverageTab,
@@ -45,6 +46,7 @@ function FindingDialog({
   environments,
   onClose,
   onChanged,
+  onJob,
 }: {
   id: string;
   role: string;
@@ -53,6 +55,7 @@ function FindingDialog({
   environments: Environment[];
   onClose: () => void;
   onChanged: () => void;
+  onJob: (id: string) => void;
 }) {
   const [f, setF] = useState<FindingDetail | null>(null),
     [note, setNote] = useState(""),
@@ -210,6 +213,14 @@ function FindingDialog({
                 </span>
               )}
             </dd>
+          </dl>
+          <FindingFixes
+            id={f.id}
+            advisory={f.advisory}
+            operator={operator}
+            onJob={onJob}
+          />
+          <dl className="finding-facts">
             <dt>Advisory source</dt>
             <dd>
               {f.sourceUrl ? (
@@ -447,12 +458,14 @@ function Findings({
   onChanged,
   focus,
   onClearFocus,
+  onJob,
 }: {
   role: string;
   data: Overview;
   environments: Environment[];
   version: number;
   onChanged: () => void;
+  onJob: (id: string) => void;
   // focus opens the same findings filtered to one resource.
   focus?: FindingFocus;
   onClearFocus?: () => void;
@@ -464,6 +477,7 @@ function Findings({
     [owner, setOwner] = useState(""),
     [workflow, setWorkflow] = useState(""),
     [fixable, setFixable] = useState(false),
+    [fix, setFix] = useState(""),
     [kev, setKev] = useState(false),
     [ingress, setIngress] = useState(""),
     [query, setQuery] = useState(focus?.query ?? ""),
@@ -479,6 +493,7 @@ function Findings({
     if (owner) params.set("owner", owner);
     if (workflow) params.set("workflow", workflow);
     if (fixable) params.set("fixable", "true");
+    if (fix) params.set("fix", fix);
     if (kev) params.set("kev", "true");
     if (ingress) params.set("ingress", ingress);
     if (query.trim()) params.set("q", query.trim());
@@ -505,6 +520,7 @@ function Findings({
     owner,
     workflow,
     fixable,
+    fix,
     kev,
     ingress,
     query,
@@ -607,6 +623,18 @@ function Findings({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <select
+          aria-label="Fix state"
+          value={fix}
+          onChange={(e) => setFix(e.target.value)}
+        >
+          <option value="">Any fix state</option>
+          {Object.entries(fixStates).map(([s, [label]]) => (
+            <option key={s} value={s}>
+              {label}
+            </option>
+          ))}
+        </select>
         <label className="check">
           <input
             type="checkbox"
@@ -686,6 +714,15 @@ function Findings({
                           </span>
                         )}
                       </small>
+                      {f.fixState &&
+                        f.fixState !== "unchecked" &&
+                        !f.resolvedAt && (
+                          <small
+                            className={"fix-line " + fixStates[f.fixState]?.[1]}
+                          >
+                            {fixStates[f.fixState]?.[0]}
+                          </small>
+                        )}
                     </td>
                     <td>
                       <strong>{f.artifact.name}</strong>
@@ -750,6 +787,7 @@ function Findings({
             void load();
             onChanged();
           }}
+          onJob={onJob}
         />
       )}
     </>
@@ -963,6 +1001,7 @@ export default function Vulnerabilities({
                 onChanged={() => void load()}
                 focus={focus}
                 onClearFocus={onClearFocus}
+                onJob={setJob}
               />
             </>
           )}

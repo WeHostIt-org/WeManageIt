@@ -774,6 +774,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return vulnerabilities.GitChange{Branch: c.Branch, Commit: c.Commit, URL: c.URL, Request: c.Request, Note: c.Note}, err
 	}
 	vulnModule.Apps = pluginApps{pluginModule}
+	// A server's own packages: candidates, exact installs, service restarts
+	// and server restarts through its agent.
+	vulnModule.OSCandidates, vulnModule.OSInstall = agentModule.OSCandidates, agentModule.OSInstall
+	vulnModule.OSProcesses, vulnModule.OSRestart = agentModule.OSProcesses, agentModule.OSRestart
+	vulnModule.HostBoot, vulnModule.Restart = hostModule.BootTime, hostModule.Restart
+	vulnModule.OSProcessesNow = agentModule.OSProcessesUsing
 	vulnModule.OSUpdate = agentModule.OSUpdate
 	vulnModule.Backup = func(ctx context.Context, environmentID string, maxAge time.Duration, runFirst bool, out io.Writer) (vulnerabilities.BackupEvidence, error) {
 		policy, name, run, at, ran, err := policyModule.Recent(ctx, environmentID, maxAge, runFirst, out)
@@ -1010,6 +1016,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	approvalModule.Register(private, public)
 	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
+	// Remediation plans can wait for an approval too.
+	vulnModule.OpenApproval, approvalModule.Resolved = approvalModule.Open, vulnModule.ApprovalResolved
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
 		out := []resources.WaitingApproval{}
