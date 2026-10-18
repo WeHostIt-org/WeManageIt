@@ -43,9 +43,10 @@ func (f *fakeEngine) event(s string) {
 	f.mu.Unlock()
 }
 
+// find looks a container up as Docker does: by its ID or its name.
 func (f *fakeEngine) find(name string) (string, map[string]any) {
 	for id, ct := range f.containers {
-		if id == name || strings.TrimPrefix(ct["Name"].(string), "/") == name {
+		if id == name || ct["Id"] == name || strings.TrimPrefix(ct["Name"].(string), "/") == name {
 			return id, ct
 		}
 	}
@@ -306,6 +307,37 @@ func TestContainerResolve(t *testing.T) {
 		if len(items) != 1 || items[0].Protected || !(strings.Contains(items[0].Reason, "-backup-commands") || strings.Contains(items[0].Reason, "No container named gone")) {
 			t.Fatalf("%s: %+v", s.Name, items)
 		}
+	}
+}
+
+// TestContainerDockerCalls makes the calls a capture makes around its copy,
+// without restic: it finds the container by name, then pauses, unpauses
+// and runs a command in it by the ID Docker answered, as the capture does.
+func TestContainerDockerCalls(t *testing.T) {
+	dir := t.TempDir()
+	f, socket := newFakeEngine(t, dir)
+	f.addWeb(t, socket)
+	c, err := New(Config{Core: "https://core.invalid", StateFile: filepath.Join(dir, "state", "identity.json"), Socket: socket, Backups: true, BackupCommands: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	ct, err := c.inspectContainer(ctx, "web")
+	if err != nil || ct.ID != "c1aaaaaaaaaa" || ct.Name != "web" {
+		t.Fatalf("inspect %+v %v", ct, err)
+	}
+	for _, op := range []string{"pause", "unpause"} {
+		if err := c.dockerJSON(ctx, "POST", "/containers/"+ct.ID+"/"+op, nil, nil); err != nil {
+			t.Fatalf("%s by ID: %v", op, err)
+		}
+	}
+	var out bytes.Buffer
+	code, err := c.dockerExec(ctx, ct.ID, []string{"pg_dumpall"}, nil, &out)
+	if err != nil || code != 0 || out.String() != "dumped the database\n" {
+		t.Fatalf("exec by ID: %d %v %q", code, err, out.String())
+	}
+	if !slices.Equal(f.events, []string{"pause web", "unpause web"}) || len(f.execs) != 1 {
+		t.Fatalf("events %v execs %v", f.events, f.execs)
 	}
 }
 
