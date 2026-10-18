@@ -1054,6 +1054,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	certificateModule.Register(private)
+	certificateModule.PublicURL = actionModule.PublicURL
 	// Azure Container Instances, reached as a service principal.
 	aciModule, err := aci.New(migrationCtx, db, vault)
 	if err != nil {

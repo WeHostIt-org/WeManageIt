@@ -9207,7 +9207,7 @@
     "Method": "GET",
     "Path": "/api/tls",
     "Title": "Read Core's HTTPS certificate",
-    "Note": "Whether Core serves HTTPS (started with TLS=on or TLS_CERT_FILE), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.",
+    "Note": "Whether Core serves HTTPS (the default; TLS=off serves plain HTTP behind a proxy), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.",
     "Access": "admin",
     "Input": "",
     "Output": "TLSStatus",
@@ -9247,6 +9247,18 @@
     "Access": "user",
     "Input": "",
     "Output": "PEMFile",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setAutomaticCertificates",
+    "Method": "PUT",
+    "Path": "/api/tls/acme",
+    "Title": "Set automatic certificates",
+    "Note": "Turns certificates from Let's Encrypt (or the ACME directory in TLS_ACME_DIRECTORY) on or off for 1–10 public DNS names. Turning them on needs acceptTerms. Core asks for them in the background, answers the authority's challenges on its HTTPS port (tls-alpn-01) and plain HTTP (http-01), keeps serving its current certificate until one arrives, and retries failures after an hour, doubling to a day. 409 when the version is stale or TLS_ACME_DOMAINS sets them. Audited.",
+    "Access": "admin",
+    "Input": "TLSACME",
+    "Output": "TLSACMEStatus",
     "Params": [],
     "Status": 200
   },

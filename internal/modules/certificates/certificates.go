@@ -22,8 +22,10 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +44,11 @@ type Options struct {
 	CertFile, KeyFile string
 	// Hostnames go into the first generated certificate.
 	Hostnames []string
+	// ACMEDomains (TLS_ACME_DOMAINS) get certificates from an ACME
+	// authority, ACMEDirectory (default Let's Encrypt), with ACMEEmail as
+	// the account contact. Without them, Settings can turn this on.
+	ACMEDomains              []string
+	ACMEEmail, ACMEDirectory string
 }
 
 // Certificate describes an X.509 certificate without its key.
@@ -82,6 +89,55 @@ type Status struct {
 	Version   int        `json:"version"`
 	UpdatedAt *time.Time `json:"updatedAt"`
 	UpdatedBy string     `json:"updatedBy"`
+	// Trusted is set when the served certificate chains to public roots,
+	// so browsers accept it without trusting the local authority.
+	Trusted bool `json:"trusted"`
+	// HSTS is auto, on or off (TLS_HSTS); auto sends it only with a
+	// trusted certificate.
+	HSTS string     `json:"hsts"`
+	ACME ACMEStatus `json:"acme"`
+	// PlainHTTP counts plain HTTP requests on the HTTPS port since Core
+	// started: redirected to HTTPS, from a proxy that terminated HTTPS, or
+	// from this machine.
+	PlainHTTP map[string]Traffic `json:"plainHttp"`
+}
+
+// Traffic counts requests of one kind.
+type Traffic struct {
+	Count int64      `json:"count"`
+	Last  *time.Time `json:"last"`
+}
+
+type traffic struct {
+	mu    sync.Mutex
+	kinds map[string]*Traffic
+}
+
+// Observe counts a plain HTTP request on the HTTPS port.
+func (m *Module) Observe(kind string) {
+	m.traffic.mu.Lock()
+	defer m.traffic.mu.Unlock()
+	if m.traffic.kinds == nil {
+		m.traffic.kinds = map[string]*Traffic{}
+	}
+	t := m.traffic.kinds[kind]
+	if t == nil {
+		t = &Traffic{}
+		m.traffic.kinds[kind] = t
+	}
+	now := m.now()
+	t.Count, t.Last = t.Count+1, &now
+}
+
+// PlainTraffic is a copy of the plain HTTP counts.
+func (m *Module) PlainTraffic() map[string]Traffic {
+	m.traffic.mu.Lock()
+	defer m.traffic.mu.Unlock()
+	out := map[string]Traffic{}
+	for k, v := range m.traffic.kinds {
+		out[k] = *v
+	}
+	return out
 }
 
 // Upload replaces the served certificate with a custom one.
@@ -106,13 +162,81 @@ type Module struct {
 	Serving bool
 	// Now is replaced in tests.
 	Now func() time.Time
+	// ClientCAs returns the authority that signs agent identities. A TLS
+	// handshake that offers the agent protocol (AgentALPN) is asked for a
+	// client certificate verified against it, so agents connecting
+	// directly authenticate at the TLS layer too. Browsers never offer it,
+	// so they are never asked for a certificate.
+	ClientCAs func() *x509.CertPool
+	// PublicURL is Core's configured public address, offered as the
+	// Let's Encrypt name.
+	PublicURL func(context.Context) string
+	// HSTS is "true" (always over HTTPS), "false" (never) or "" (only
+	// with a certificate browsers trust for the requested name).
+	HSTS string
 
 	mu      sync.RWMutex
 	current *tls.Certificate
 	leaf    *x509.Certificate
+	// trusted is set when the served certificate chains to a public root.
+	trusted bool
+	// source is the stored certificate's source (generated or custom).
+	source string
+	// extra holds certificates the local authority issued on demand for
+	// names the served certificate does not cover; issuer is that
+	// authority, read on first use.
+	extra   map[string]*tls.Certificate
+	issuer  *authority
 	stamp   string
 	checked time.Time
 	err     string
+
+	acme    acmeState
+	traffic traffic
+}
+
+// AgentALPN is the protocol name agents add to their TLS handshake to ask
+// Core for mutual TLS. Core still negotiates HTTP: the name only selects a
+// configuration that requests the agent's certificate.
+const AgentALPN = "wmi-agent/1"
+
+// publiclyTrusted reports whether a certificate chains to this machine's
+// public roots, as browsers would check it.
+func publiclyTrusted(pair tls.Certificate) bool {
+	if pair.Leaf == nil {
+		return false
+	}
+	inter := x509.NewCertPool()
+	for _, der := range pair.Certificate[1:] {
+		if c, err := x509.ParseCertificate(der); err == nil {
+			inter.AddCert(c)
+		}
+	}
+	_, err := pair.Leaf.Verify(x509.VerifyOptions{Intermediates: inter, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
+	return err == nil
+}
+
+// HSTSFor reports whether a response to r may ask browsers to use only
+// HTTPS: never over plain HTTP, and by default only when the certificate
+// served for the requested name is trusted by public roots, so a local
+// authority's certificate never locks browsers out.
+func (m *Module) HSTSFor(r *http.Request) bool {
+	if r.TLS == nil || m.HSTS == "false" {
+		return false
+	}
+	if m.HSTS == "true" {
+		return true
+	}
+	host := r.TLS.ServerName
+	if host == "" {
+		return false
+	}
+	if c := m.acmeCertificate(host); c != nil {
+		return true
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.trusted && m.leaf != nil && m.leaf.VerifyHostname(host) == nil
 }
 
 const schema = `CREATE TABLE IF NOT EXISTS core_tls(
@@ -138,7 +262,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, o Options
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.certificates.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema); err != nil {
+	if _, err = tx.Exec(ctx, schema+";"+acmeSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -165,8 +289,16 @@ func DefaultHostnames() []string {
 }
 
 // Start loads the certificate Core serves. Without files or a stored
-// certificate, it generates one for Options.Hostnames.
+// certificate, it generates one for Options.Hostnames. Certificates from
+// Let's Encrypt, when configured, are requested later by Run.
 func (m *Module) Start(ctx context.Context) error {
+	if err := m.configureACME(ctx); err != nil {
+		return err
+	}
+	return m.start(ctx)
+}
+
+func (m *Module) start(ctx context.Context) error {
 	if m.Options.CertFile != "" || m.Options.KeyFile != "" {
 		if m.Options.CertFile == "" || m.Options.KeyFile == "" {
 			return errors.New("set both TLS_CERT_FILE and TLS_KEY_FILE")
@@ -192,18 +324,136 @@ func (m *Module) Start(ctx context.Context) error {
 
 // TLSConfig is Core's server configuration. Certificates are looked up for
 // each handshake, so a new one applies without a restart.
+//
+// Let's Encrypt's tls-alpn-01 challenges are answered here, and a name with
+// a certificate from Let's Encrypt is served that certificate; every other
+// name gets the configured one. A handshake offering AgentALPN is asked for
+// an agent certificate (see ClientCAs).
 func (m *Module) TLSConfig() *tls.Config {
-	return &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1"}, GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-		if m.Options.CertFile != "" {
-			_ = m.loadFiles(false)
+	base := &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1", acmeALPN}, GetCertificate: m.certificate}
+	base.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		if m.ClientCAs == nil || !slices.Contains(hello.SupportedProtos, AgentALPN) {
+			return nil, nil
 		}
-		m.mu.RLock()
-		defer m.mu.RUnlock()
-		if m.current == nil {
-			return nil, errors.New("no certificate")
+		pool := m.ClientCAs()
+		if pool == nil {
+			return nil, nil
 		}
-		return m.current, nil
-	}}
+		c := base.Clone()
+		c.GetConfigForClient = nil
+		// Agents speak HTTP/1.1; their signed requests are checked against
+		// this certificate (see agents.authenticate).
+		c.NextProtos = []string{"http/1.1"}
+		c.ClientAuth, c.ClientCAs = tls.VerifyClientCertIfGiven, pool
+		return c, nil
+	}
+	return base
+}
+
+func (m *Module) certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if len(hello.SupportedProtos) == 1 && hello.SupportedProtos[0] == acmeALPN {
+		return m.acmeChallenge(hello)
+	}
+	if c := m.acmeCertificate(hello.ServerName); c != nil {
+		return c, nil
+	}
+	if m.Options.CertFile != "" {
+		_ = m.loadFiles(false)
+	}
+	if c := m.onDemand(hello.ServerName); c != nil {
+		return c, nil
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.current == nil {
+		return nil, errors.New("no certificate")
+	}
+	return m.current, nil
+}
+
+type authority struct {
+	cert *x509.Certificate
+	key  *ecdsa.PrivateKey
+	pem  string
+}
+
+// maxOnDemand bounds the names the local authority issues for on demand.
+const maxOnDemand = 100
+
+// onDemand returns a certificate from the local authority for a name the
+// generated certificate does not cover, such as another DNS name for this
+// machine, so a device that trusts the authority once never sees a warning
+// whichever name it uses. It only applies while Core serves a generated
+// certificate (never with uploaded certificates or files), keeps the
+// certificates in memory (90 days, replaced 30 days before expiry) and
+// issues for at most maxOnDemand names. Clients do not send IP addresses
+// as server names, so addresses still come from the generated certificate.
+func (m *Module) onDemand(name string) *tls.Certificate {
+	name = strings.ToLower(strings.TrimSuffix(name, "."))
+	if name == "" || m.Options.CertFile != "" || len(name) > 253 || net.ParseIP(name) != nil || !hostname.MatchString(name) || strings.HasPrefix(name, "*.") {
+		return nil
+	}
+	now := m.now()
+	m.mu.RLock()
+	if m.source != "generated" || m.leaf == nil || m.leaf.VerifyHostname(name) == nil {
+		m.mu.RUnlock()
+		return nil
+	}
+	c, full := m.extra[name], len(m.extra) >= maxOnDemand
+	issuer := m.issuer
+	m.mu.RUnlock()
+	if c != nil && c.Leaf.NotAfter.Sub(now) > 30*24*time.Hour {
+		return c
+	}
+	if full && c == nil {
+		return nil
+	}
+	if issuer == nil {
+		var caPEM, sealed string
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if m.DB.QueryRow(ctx, `SELECT ca_certificate,ca_key FROM core_tls WHERE source='generated'`).Scan(&caPEM, &sealed) != nil || sealed == "" {
+			return nil
+		}
+		keyPEM, err := m.Vault.Open(sealed)
+		if err != nil {
+			return nil
+		}
+		ca, key, err := parseAuthority(caPEM, keyPEM)
+		if err != nil {
+			return nil
+		}
+		issuer = &authority{ca, key, caPEM}
+	}
+	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil
+	}
+	notAfter := now.Add(90 * 24 * time.Hour)
+	if issuer.cert.NotAfter.Before(notAfter) {
+		notAfter = issuer.cert.NotAfter
+	}
+	t := &x509.Certificate{SerialNumber: serial(), Subject: pkix.Name{CommonName: name, Organization: []string{"WeManageIt"}}, DNSNames: []string{name},
+		NotBefore: now.Add(-time.Hour), NotAfter: notAfter, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, t, issuer.cert, &leafKey.PublicKey, issuer.key)
+	if err != nil {
+		return nil
+	}
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil
+	}
+	c = &tls.Certificate{Certificate: [][]byte{der, issuer.cert.Raw}, PrivateKey: leafKey, Leaf: leaf}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.source != "generated" {
+		return nil
+	}
+	if m.extra == nil {
+		m.extra = map[string]*tls.Certificate{}
+	}
+	m.extra[name], m.issuer = c, issuer
+	return c
 }
 
 // loadFiles re-reads the certificate files when their size or modification
@@ -244,7 +494,7 @@ func (m *Module) loadFiles(force bool) error {
 		return m.fileError(err)
 	}
 	m.mu.Lock()
-	m.current, m.leaf, m.stamp, m.err = &pair, leaf, stamp, ""
+	m.current, m.leaf, m.stamp, m.err, m.trusted = &pair, leaf, stamp, "", publiclyTrusted(pair)
 	m.mu.Unlock()
 	return nil
 }
@@ -258,8 +508,8 @@ func (m *Module) fileError(err error) error {
 
 // load reads the stored certificate into memory.
 func (m *Module) load(ctx context.Context) error {
-	var certPEM, sealed string
-	err := m.DB.QueryRow(ctx, `SELECT certificate,key FROM core_tls`).Scan(&certPEM, &sealed)
+	var certPEM, sealed, source string
+	err := m.DB.QueryRow(ctx, `SELECT certificate,key,source FROM core_tls`).Scan(&certPEM, &sealed, &source)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -275,7 +525,7 @@ func (m *Module) load(ctx context.Context) error {
 		return err
 	}
 	m.mu.Lock()
-	m.current, m.leaf = &pair, leaf
+	m.current, m.leaf, m.trusted, m.source, m.extra, m.issuer = &pair, leaf, publiclyTrusted(pair), source, nil, nil
 	m.mu.Unlock()
 	return nil
 }
@@ -394,14 +644,45 @@ func (m *Module) Status(ctx context.Context) (Status, error) {
 				}
 			}
 		}
-		if c.SelfSigned {
+		if c.SelfSigned && !m.trustedNow() {
 			s.Warnings = append(s.Warnings, "Browsers warn about this certificate until its authority is trusted on each device")
 		}
 	}
 	if !m.Options.Enabled {
-		s.Warnings = append(s.Warnings, "Core is serving plain HTTP; start it with TLS=on to use this certificate")
+		s.Warnings = append(s.Warnings, "Core is serving plain HTTP (TLS=off); keep it that way only behind an HTTPS reverse proxy, or remove TLS=off to serve HTTPS")
 	}
+	s.Trusted = m.trustedNow()
+	s.HSTS = map[string]string{"true": "on", "false": "off"}[m.HSTS]
+	if s.HSTS == "" {
+		s.HSTS = "auto"
+	}
+	s.ACME = m.ACMEStatus(ctx)
+	for _, n := range s.ACME.Names {
+		if n.State == "failed" {
+			s.Warnings = append(s.Warnings, "Let's Encrypt has not issued a certificate for "+n.Domain+" yet: "+n.Error)
+		}
+	}
+	s.PlainHTTP = m.PlainTraffic()
 	return s, nil
+}
+
+// trustedNow reports whether browsers trust what Core serves: the
+// configured certificate, or a certificate from the ACME authority.
+func (m *Module) trustedNow() bool {
+	m.mu.RLock()
+	trusted := m.trusted
+	m.mu.RUnlock()
+	if trusted {
+		return true
+	}
+	m.acme.mu.RLock()
+	defer m.acme.mu.RUnlock()
+	for _, n := range m.acme.names {
+		if n.cert != nil && n.cert.Leaf != nil && m.now().Before(n.cert.Leaf.NotAfter) {
+			return true
+		}
+	}
+	return false
 }
 
 // Expiry is when the served certificate expires, or nil when Core is not
@@ -442,7 +723,7 @@ func (m *Module) Upload(ctx context.Context, in Upload, actor string) (Status, e
 		return Status{}, err
 	}
 	m.mu.Lock()
-	m.current, m.leaf = &pair, leaf
+	m.current, m.leaf, m.trusted, m.source, m.extra, m.issuer = &pair, leaf, publiclyTrusted(pair), "custom", nil, nil
 	m.mu.Unlock()
 	return m.Status(ctx)
 }
@@ -543,7 +824,7 @@ func (m *Module) generate(ctx context.Context, in Generate, actor string) (*x509
 		return nil, err
 	}
 	m.mu.Lock()
-	m.current, m.leaf = &pair, leaf
+	m.current, m.leaf, m.trusted, m.source, m.extra, m.issuer = &pair, leaf, publiclyTrusted(pair), "generated", nil, nil
 	m.mu.Unlock()
 	return leaf, nil
 }
@@ -627,12 +908,16 @@ func (m *Module) store(ctx context.Context, version int, source, certPEM, keyPEM
 }
 
 // Run renews a generated certificate that expires within 30 days, keeping
-// its hostnames and authority. It checks hourly until ctx ends.
+// its hostnames and authority, hourly, and asks the ACME authority for
+// names that are due every minute, until ctx ends.
 func (m *Module) Run(ctx context.Context) {
-	t := time.NewTicker(time.Hour)
+	t := time.NewTicker(time.Minute)
 	defer t.Stop()
-	for {
-		m.Renew(ctx)
+	for i := 0; ; i++ {
+		if i%60 == 0 {
+			m.Renew(ctx)
+		}
+		m.RenewACME(ctx)
 		select {
 		case <-ctx.Done():
 			return

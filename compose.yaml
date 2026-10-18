@@ -19,11 +19,17 @@ services:
       # Set to true behind an HTTPS reverse proxy. Defaults to true when
       # Core serves HTTPS itself.
       SECURE_COOKIES: ${SECURE_COOKIES:-}
-      # TLS=on serves HTTPS on port 8080 with a certificate generated for
-      # TLS_HOSTNAMES (comma-separated), or one uploaded in Settings; see
-      # docs/TLS.md.
-      TLS: ${TLS:-off}
+      # Core serves HTTPS on port 8080 (https://<host>:9387; http:// is
+      # redirected) with a certificate from its local authority for
+      # TLS_HOSTNAMES (comma-separated: add the names and addresses you
+      # use), or one uploaded in Settings. TLS_ACME_DOMAINS gets a
+      # Let's Encrypt certificate instead, when Core is reachable on port
+      # 443 or 80 under that name. TLS=off serves plain HTTP, only for an
+      # HTTPS reverse proxy in front. See docs/TLS.md.
+      TLS: ${TLS:-on}
       TLS_HOSTNAMES: ${TLS_HOSTNAMES:-}
+      TLS_ACME_DOMAINS: ${TLS_ACME_DOMAINS:-}
+      TLS_ACME_EMAIL: ${TLS_ACME_EMAIL:-}
     secrets:
       - db_password
     volumes:

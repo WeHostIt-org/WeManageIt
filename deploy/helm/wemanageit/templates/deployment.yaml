@@ -30,6 +30,8 @@ spec:
           image: {{ .Values.image.server }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
+            - name: TLS
+              value: {{ ternary "on" "off" .Values.core.tls | quote }}
             - name: SECURE_COOKIES
               value: {{ .Values.core.secureCookies | quote }}
             - name: DATABASE_URL
@@ -41,14 +43,14 @@ spec:
             - name: http
               containerPort: 8080
           livenessProbe:
-            httpGet: { path: /livez, port: http }
+            httpGet: { path: /livez, port: http, scheme: {{ ternary "HTTPS" "HTTP" .Values.core.tls }} }
             periodSeconds: 10
             failureThreshold: 6
           readinessProbe:
-            httpGet: { path: /readyz, port: http }
+            httpGet: { path: /readyz, port: http, scheme: {{ ternary "HTTPS" "HTTP" .Values.core.tls }} }
             periodSeconds: 10
           startupProbe:
-            httpGet: { path: /readyz, port: http }
+            httpGet: { path: /readyz, port: http, scheme: {{ ternary "HTTPS" "HTTP" .Values.core.tls }} }
             periodSeconds: 5
             failureThreshold: 60
           volumeMounts:

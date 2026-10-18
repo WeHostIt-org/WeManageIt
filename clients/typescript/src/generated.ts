@@ -619,8 +619,10 @@ export type SwarmVolumeAvailability = { availability: string; };
 export type SwarmVolumeInput = { availability?: string; driver: string; group?: string; labels?: Record<string, string> | null; limitBytes?: number; name: string; options?: Record<string, string> | null; requiredBytes?: number; scope?: string; sharing?: string; };
 export type SwarmVolumes = { cluster: ({ availability: string; capacityBytes: number; createdAt: string; driver: string; group: string; id: string; labels: Record<string, string> | null; limitBytes: number; name: string; published: ({ node: string; state: string; })[] | null; requiredBytes: number; scope: string; services: string[] | null; sharing: string; version: number; })[] | null; local: ({ name: string; services: string[] | null; })[] | null; supported: boolean; };
 export type SyncResult = { changed: boolean; changes: ({ after: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; before: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; diff: string; error: string; kind: string; name: string; notes: string[] | null; op: string; })[] | null; commit: string; };
+export type TLSACME = { acceptTerms?: boolean; domains?: string[] | null; email?: string; enabled: boolean; version: number; };
+export type TLSACMEStatus = { available: boolean; directory: string; domains: string[] | null; email: string; enabled: boolean; names: ({ domain: string; error: string; nextAttempt: string | null; notAfter: string | null; state: string; })[] | null; source: string; suggested: string; updatedAt: string | null; updatedBy: string; version: number; };
 export type TLSGenerate = { days?: number; hostnames: string[] | null; version: number; };
-export type TLSStatus = { authority: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; certFile: string; certificate: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; enabled: boolean; error: string; hostnames: string[] | null; keyFile: string; serving: boolean; source: string; updatedAt: string | null; updatedBy: string; version: number; warnings: string[] | null; };
+export type TLSStatus = { acme: { available: boolean; directory: string; domains: string[] | null; email: string; enabled: boolean; names: ({ domain: string; error: string; nextAttempt: string | null; notAfter: string | null; state: string; })[] | null; source: string; suggested: string; updatedAt: string | null; updatedBy: string; version: number; }; authority: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; certFile: string; certificate: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; enabled: boolean; error: string; hostnames: string[] | null; hsts: string; keyFile: string; plainHttp: Record<string, { count: number; last: string | null; }> | null; serving: boolean; source: string; trusted: boolean; updatedAt: string | null; updatedBy: string; version: number; warnings: string[] | null; };
 export type TLSUpload = { certificate: string; key: string; version: number; };
 export type TOTPEnrollment = { challenge: string; secret: string; uri: string; };
 export type TOTPFinish = { challenge: string; code: string; };
@@ -4723,7 +4725,7 @@ export interface Operations {
   readWorkspaceSettings(query?: Query): Promise<Settings>;
   /**
    * Read Core's HTTPS certificate.
-   * Whether Core serves HTTPS (started with TLS=on or TLS_CERT_FILE), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.
+   * Whether Core serves HTTPS (the default; TLS=off serves plain HTTP behind a proxy), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.
    * `GET /api/tls` · requires administrator.
    */
   readCoreSHTTPSCertificate(query?: Query): Promise<TLSStatus>;
@@ -4745,6 +4747,12 @@ export interface Operations {
    * `GET /api/tls/authority` · requires any role.
    */
   downloadLocalCertificateAuthority(query?: Query): Promise<PEMFile>;
+  /**
+   * Set automatic certificates.
+   * Turns certificates from Let's Encrypt (or the ACME directory in TLS_ACME_DIRECTORY) on or off for 1–10 public DNS names. Turning them on needs acceptTerms. Core asks for them in the background, answers the authority's challenges on its HTTPS port (tls-alpn-01) and plain HTTP (http-01), keeps serving its current certificate until one arrives, and retries failures after an hour, doubling to a day. 409 when the version is stale or TLS_ACME_DOMAINS sets them. Audited.
+   * `PUT /api/tls/acme` · requires administrator.
+   */
+  setAutomaticCertificates(body: TLSACME): Promise<TLSACMEStatus>;
   /**
    * Save workspace settings.
    * refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values.
@@ -6308,6 +6316,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendTestMessage: ["POST","/api/authentication/mail/test",[],true],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   sendTestPing: ["POST","/api/backup-policies/{id}/healthcheck/test",["id"],false],
+  setAutomaticCertificates: ["PUT","/api/tls/acme",[],true],
   setBackupRepositorySCheckSchedule: ["PUT","/api/backup-repositories/{id}/verify-schedule",["id"],true],
   setBandwidthLimit: ["PUT","/api/backup-limits",[],true],
   setDeviceVariables: ["PUT","/api/fleets/devices/{id}/variables",["id"],true],

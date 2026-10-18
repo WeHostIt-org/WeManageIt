@@ -6304,7 +6304,7 @@ class Operations:
     def read_core_s_h_t_t_p_s_certificate(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Core's HTTPS certificate.
 
-        Whether Core serves HTTPS (started with TLS=on or TLS_CERT_FILE), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.
+        Whether Core serves HTTPS (the default; TLS=off serves plain HTTP behind a proxy), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.
 
         ``GET /api/tls`` · requires administrator.
         """
@@ -6338,6 +6338,16 @@ class Operations:
         ``GET /api/tls/authority`` · requires any role.
         """
         return self.call("GET", "/api/tls/authority", query, None)
+
+    def set_automatic_certificates(self, body: Any) -> Any:
+        """Set automatic certificates.
+
+        Turns certificates from Let's Encrypt (or the ACME directory in TLS_ACME_DIRECTORY) on or off for 1–10 public DNS names. Turning them on needs acceptTerms. Core asks for them in the background, answers the authority's challenges on its HTTPS port (tls-alpn-01) and plain HTTP (http-01), keeps serving its current certificate until one arrives, and retries failures after an hour, doubling to a day. 409 when the version is stale or TLS_ACME_DOMAINS sets them. Audited.
+
+        ``PUT /api/tls/acme`` · requires administrator.
+        Body schema: ``TLSACME`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/tls/acme", None, body)
 
     def save_workspace_settings(self, body: Any) -> Any:
         """Save workspace settings.
