@@ -144,7 +144,7 @@ func validateRepo(r Repo) error {
 	default:
 		return errors.New("Choose a supported provider")
 	}
-	if !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_./-]{0,199}$`).MatchString(r.Branch) || strings.Contains(r.Branch, "..") || strings.Contains(r.Branch, "//") || strings.HasSuffix(r.Branch, "/") || strings.HasSuffix(r.Branch, ".") || strings.Contains(r.Branch, ".lock") {
+	if !ValidBranch(r.Branch) {
 		return errors.New("Use a valid branch name, without refs/heads/ prefix")
 	}
 	if strings.HasPrefix(r.Branch, "refs/") {
@@ -172,6 +172,12 @@ func validateRepo(r Repo) error {
 		return errors.New("Webhooks currently support GitHub, GitLab, Gitea and Forgejo")
 	}
 	return nil
+}
+
+// ValidBranch accepts short branch names that cannot be read as Git
+// options or refer to other refs.
+func ValidBranch(b string) bool {
+	return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_./-]{0,199}$`).MatchString(b) && !strings.Contains(b, "..") && !strings.Contains(b, "//") && !strings.HasSuffix(b, "/") && !strings.HasSuffix(b, ".") && !strings.Contains(b, ".lock")
 }
 
 // ValidPath accepts clean repository-relative paths that cannot be read as Git options.

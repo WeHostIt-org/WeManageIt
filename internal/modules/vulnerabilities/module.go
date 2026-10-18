@@ -64,6 +64,18 @@ type Module struct {
 	Pull            func(ctx context.Context, environmentID, image string, out io.Writer) error
 	ReplaceImage    func(ctx context.Context, environmentID, name, image string, pull bool, out io.Writer) (backup, previous string, err error)
 	RemoveContainer func(ctx context.Context, environmentID, name string) error
+	// Stacks and Git: Stack reads a saved stack by its Compose project, with
+	// the repository that owns it; SaveStack saves a changed Compose file
+	// (version-checked); ReadGitFile reads a file at a repository's branch
+	// head; ProposeGit commits files to a new branch and opens a merge
+	// request.
+	Stack       func(ctx context.Context, environmentID, project string) (StackFile, error)
+	SaveStack   func(ctx context.Context, id string, version int, definition string, actor platform.User) error
+	ReadGitFile func(ctx context.Context, repositoryID, path string) ([]byte, error)
+	ProposeGit  func(ctx context.Context, repositoryID, branch string, files map[string][]byte, title, description string) (GitChange, error)
+	// Apps are what plugins say about the apps they manage and the images
+	// they run.
+	Apps AppSource
 	// Notify delivers a report to the Alerters.
 	Notify func(ctx context.Context, key, title, message string) error
 	// Ingress reads how workloads are reached through ingress such as
@@ -427,6 +439,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, candidateSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',7);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=8)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, changeSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',8);`); err != nil {
 			return nil, err
 		}
 	}

@@ -153,3 +153,48 @@ func TestAPI5Problems(t *testing.T) {
 		}
 	}
 }
+
+// TestAppContributions checks contributed apps and images: patterns,
+// handlers, the update step and the API version.
+func TestAppContributions(t *testing.T) {
+	raw, err := os.ReadFile(example5 + "/plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]bool{"handlers/mesh.ts": true}
+	load := func() *Manifest {
+		var m Manifest
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		job := m.Handlers["seed"]
+		job.Mode = "job"
+		m.Handlers["updateMail"] = job
+		m.Contributes.ProcedureSteps = []ProcedureStep{{ID: "update-mail", Label: "Update Mailcow", Targets: "peers", Run: "updateMail"}}
+		m.Contributes.Apps = []App{{ID: "mailcow", Label: "Mailcow", Project: "mailcow*", Images: []string{"ghcr.io/mailcow/*"}, Releases: "peers", Update: "update-mail"}}
+		m.Contributes.Images = []PluginImage{{Service: "connector", Reference: "ghcr.io/example/connector:2.4.1"}}
+		return &m
+	}
+	if p := load().Problems(files); len(p) != 0 {
+		t.Fatalf("valid apps refused: %v", p)
+	}
+	for name, change := range map[string]func(*Manifest){
+		"api 4":            func(m *Manifest) { m.API = 4 },
+		"no id":            func(m *Manifest) { m.Contributes.Apps[0].ID = "Mail Cow" },
+		"no label":         func(m *Manifest) { m.Contributes.Apps[0].Label = " " },
+		"nothing to match": func(m *Manifest) { m.Contributes.Apps[0].Project, m.Contributes.Apps[0].Images = "", nil },
+		"bad pattern":      func(m *Manifest) { m.Contributes.Apps[0].Images = []string{"ghcr.io/[mailcow"} },
+		"releases mode":    func(m *Manifest) { m.Contributes.Apps[0].Releases = "seed" },
+		"missing handler":  func(m *Manifest) { m.Contributes.Apps[0].Releases = "nothing" },
+		"update not step":  func(m *Manifest) { m.Contributes.Apps[0].Update = "other" },
+		"duplicate app":    func(m *Manifest) { m.Contributes.Apps = append(m.Contributes.Apps, m.Contributes.Apps[0]) },
+		"image reference":  func(m *Manifest) { m.Contributes.Images[0].Reference = "Not An Image" },
+		"image service":    func(m *Manifest) { m.Contributes.Images = append(m.Contributes.Images, m.Contributes.Images[0]) },
+	} {
+		m := load()
+		change(m)
+		if p := m.Problems(files); len(p) == 0 {
+			t.Errorf("%s: expected a problem", name)
+		}
+	}
+}

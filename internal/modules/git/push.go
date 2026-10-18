@@ -19,6 +19,24 @@ var ErrMoved = errors.New("The branch moved while committing; try again")
 // returns the new commit, or the head and false when nothing changed. A
 // branch that does not exist yet is created.
 func Commit(ctx context.Context, r Repo, c Credential, owned []string, files map[string][]byte, message, author, email string) (string, bool, error) {
+	return commitTo(ctx, r, c, "", owned, files, message, author, email)
+}
+
+// CommitBranch writes files as one commit on a new branch started from the
+// repository branch's head, for a change to propose. It fails when the
+// branch exists already.
+func CommitBranch(ctx context.Context, r Repo, c Credential, branch string, files map[string][]byte, message, author, email string) (string, error) {
+	if !ValidBranch(branch) || branch == r.Branch {
+		return "", fmt.Errorf("%q is not a branch name to propose a change on", branch)
+	}
+	base := r.Branch
+	r.Branch = branch
+	commit, _, err := commitTo(ctx, r, c, base, nil, files, message, author, email)
+	return commit, err
+}
+
+// commitTo commits on r.Branch, starting it from base when base is set.
+func commitTo(ctx context.Context, r Repo, c Credential, base string, owned []string, files map[string][]byte, message, author, email string) (string, bool, error) {
 	for _, p := range append(append([]string(nil), owned...), keys(files)...) {
 		if !ValidPath(p) {
 			return "", false, fmt.Errorf("%s is not a repository-relative path", p)
@@ -44,8 +62,21 @@ func Commit(ctx context.Context, r Repo, c Credential, owned []string, files map
 	// A separate index and an empty work tree: nothing is checked out.
 	index := []string{"GIT_INDEX_FILE=" + filepath.Join(t.dir, "wmi-index"), "GIT_WORK_TREE=" + work}
 	parent := ""
+	from := ref
+	if base != "" {
+		if strings.TrimSpace(heads) != "" {
+			return "", false, fmt.Errorf("The branch %s exists already", r.Branch)
+		}
+		from = "refs/heads/" + base
+		if heads, err = t.run(4096, "ls-remote", "--", r.URL, from); err != nil {
+			return "", false, err
+		}
+		if strings.TrimSpace(heads) == "" {
+			return "", false, fmt.Errorf("The branch %s does not exist", base)
+		}
+	}
 	if strings.TrimSpace(heads) != "" {
-		if _, err = t.run(4096, "fetch", "--no-tags", "--depth=1", "--", r.URL, ref); err != nil {
+		if _, err = t.run(4096, "fetch", "--no-tags", "--depth=1", "--", r.URL, from); err != nil {
 			return "", false, err
 		}
 		if parent, err = t.run(128, "rev-parse", "--verify", "FETCH_HEAD^{commit}"); err != nil {
@@ -97,7 +128,7 @@ func Commit(ctx context.Context, r Repo, c Credential, owned []string, files map
 	}
 	commit = strings.TrimSpace(commit)
 	if _, err = t.run(MaxFile, "push", "--", r.URL, commit+":"+ref); err != nil {
-		if ctx.Err() == nil {
+		if ctx.Err() == nil && base == "" {
 			if now, e := t.run(4096, "ls-remote", "--", r.URL, ref); e == nil && !strings.HasPrefix(strings.TrimSpace(now), parent) {
 				return "", false, ErrMoved
 			}

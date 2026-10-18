@@ -1211,6 +1211,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1127 — Validate the full discovery-to-remediation lifecycle against known-vulnerable/fixed fixtures, distro backports, stale advisories, false-positive exceptions, denied approvals, failed backup gates and failed rollback; separately verify representative real hosts, registries and workloads.
 - [x] WMI-1198 — Contextual vulnerability links: server, stack and container pages open the canonical findings filtered by image.
 - [x] WMI-1239 — Fix candidates for image findings: newer digests of the same tag and newer tags on the same track, pulled by digest and scanned before they are offered, with a verdict and evidence per finding, findings they would add, fix states and recheck dates; plans update containers to the checked image with rollback and verification ([design](design/vulnerability-remediation.md), phase a).
+- [x] WMI-1240 — Fixes through what owns the image: releases of apps plugins manage (plugin API 5 `apps`, such as Mailcow) applied as one step, plugin catalog versions (`images`), saved stacks' Compose files changed in place with rollback, and merge or pull requests to the repository that owns a stack (GitLab, GitHub, Gitea, Forgejo), verified once they run (phase b).
 
 #### Docker security controls
 

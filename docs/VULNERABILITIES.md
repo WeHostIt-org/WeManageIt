@@ -230,6 +230,16 @@ Registries are asked with the same credentials as [image updates](IMAGE-UPDATES.
 4. Findings the candidate has that the current image does not are listed with it. A candidate that adds a critical or known exploited finding is risk high.
 5. Unless *Keep checked images* is on, an image pulled only for the check is removed again once nothing uses it. Its SBOM is kept, so it is not exported again if it is deployed later. Candidate images do not count in findings, SBOMs or reports until a scan finds them running.
 
+### Apps, plugins, stacks and Git
+
+What runs an image decides what counts as its update, and how a plan applies it:
+
+- **Apps a plugin manages.** A plugin can say which Compose projects are an app it manages, and which releases of that app exist ([`contributes.apps`](PLUGINS.md#contributions)). The images of such a project follow the app's releases rather than their own newer tags: for [Mailcow](PLUGINS.md#mailcow), `dovecot-mailcow` moves to the image of the next Mailcow release, never to a newer Dovecot tag on its own. The newest releases (up to *Tags per image*) are checked like any candidate, image by image, and the plan applies the whole release in one step: through the plugin's own update step when it has one, or otherwise by changing every service's image in the saved stack (or its repository). A project two plugins claim belongs to neither.
+- **Images a plugin runs.** A plugin can name the images its deployment runs (`contributes.images`). When a newer catalog version of the plugin runs other images, that version is the candidate, and the plan updates the plugin from its catalog.
+- **Saved stacks.** A newer tag for a service of a saved stack changes that service's `image:` line in the stack's Compose file, keeping comments, quoting and everything else, and then redeploys the service. An image that comes from a variable (`${WEB_IMAGE}` or `name:${TAG}`), a YAML anchor or a build is left to a person, with what to set.
+- **Stacks Git owns.** For a stack deployed from a repository, the step commits the same change to a new branch (`wmi/patch/<run>-<step>`) and opens a merge request (GitLab) or pull request (GitHub, Gitea, Forgejo) with the account's token; on other hosts, or when the request cannot be opened, the branch is pushed and the step links to opening one. Nothing is committed to the deployed branch. The findings become **fix pending** with the request, and are **verified** by the first scan after it is merged and deployed, once the vulnerable image runs nowhere and nothing on the server reports the advisory. Stacks from a Resource Sync are left to a person, with the change to make.
+- **Compose projects that are not saved stacks**, and anything else WeManageIt cannot change, get a *manual* change saying what to do; a step whose every change is manual is shown as **Update by hand** and does not run.
+
 A finding's **Fixes** (`GET …/findings/{id}/fixes`) lists every candidate checked for it, with the verdict, the evidence, its risk and what else it clears.
 
 **Policy → Patching** (`patching` in the policy):
@@ -249,7 +259,7 @@ A finding's **Fixes** (`GET …/findings/{id}/fixes`) lists every candidate chec
 | Step | When |
 |---|---|
 | Upgrade packages | A server's own packages have fixed versions; the step suggests the package manager command (apt, apk, dnf or zypper) |
-| Update the image | A checked [candidate](#fixes-for-findings) clears findings: the one that clears the most at the lowest risk, on every server it was checked on. The step lists only what the candidate verifiably clears; the rest gets its own step. Newer tags of Compose services are not offered here, because their Compose file names the tag |
+| Update the image | A checked [candidate](#fixes-for-findings) clears findings: the one that clears the most at the lowest risk (among app releases, the newest), on every server it was checked on. The step lists only what the candidate verifiably clears; the rest gets its own step. It lists each change it makes on each server: recreate a container, change a saved stack, open a merge request, update an app or a plugin, or what a person has to do. One app release fixing several images is one step |
 | Deploy the fixed image | A newer, scanned image of the same repository no longer has these findings |
 | Run the build again | A saved image build produces the repository |
 | Rebuild the image | Otherwise, with the packages and fixed versions to pick up |
@@ -276,7 +286,7 @@ Maintenance windows are set under **Policy**: a name, days of the week, a start 
    | Step | Action |
    |---|---|
    | Upgrade packages | The agent upgrades the listed packages with apt, apk, dnf or zypper (needs `-host-root` and `-os-updates`; see [AGENT-SETUP.md](AGENT-SETUP.md#vulnerabilities)) |
-   | Update the image | Each container using the image is recreated with the candidate's reference, pulled first and keeping its configuration; the original is kept stopped until the step is healthy. Compose services of a rebuilt tag are redeployed with a fresh pull. If a container then runs another image than the one checked (the tag moved since), the output says so and the rescan decides |
+   | Update the image | Its changes: containers are recreated with the candidate's reference, pulled first and keeping their configuration, with the original kept stopped until the step is healthy; saved stacks get the new image in their Compose file (version-checked) and their services are redeployed with a fresh pull; rebuilt tags of stack services are redeployed with a fresh pull; apps run their plugin's update step; plugins are updated from their catalog. A merge request ends the step as **proposed**: it counts as done, and its findings are verified once it runs |
    | Deploy the fixed image | Each container or Compose service using the image is redeployed with a fresh pull of its configured tag |
    | Run the build again | The saved build runs, then the workloads are redeployed with its image |
    | Rebuild the image | Redeployed with a fresh pull, for images rebuilt elsewhere |
@@ -285,7 +295,7 @@ Maintenance windows are set under **Policy**: a name, days of the week, a start 
    Deployments during a run go through the deployment gate like any other.
 
 4. **Health.** The containers must be running, and healthy if they have a health check, for *Health wait* (default 60 seconds).
-5. **Rollback.** If an image step leaves a workload unhealthy, or its redeploy fails, the previous image IDs are tagged again and the workloads are redeployed from them without pulling. Containers given a new image are recreated with the reference they ran before, and the stopped originals are removed once they run again. The step is *rolled back*, or *rollback failed* with the reason. Package upgrades and Procedures are not rolled back automatically; the step says to restore from the recorded backup.
+5. **Rollback.** If an image step leaves a workload unhealthy, or its redeploy fails, the previous image IDs are tagged again and the workloads are redeployed from them without pulling. Containers given a new image are recreated with the reference they ran before, and the stopped originals are removed once they run again. Saved stacks get their previous Compose file back. App and plugin updates are not undone automatically; the step says to restore from its backup. The step is *rolled back*, or *rollback failed* with the reason. Package upgrades and Procedures are not rolled back automatically; the step says to restore from the recorded backup.
 6. **Rescan.** The server's images (or packages) are scanned again, exactly as they run now.
 7. **Verify.** A finding is **verified** when the rescan no longer reports it: either the scan resolved it, or the old image is no longer in use and nothing that replaced it reports the same advisory and package. Verified findings get a history entry with the run, the backup and the before and after states. Findings still reported stay open with a *Still reported* entry, and the step fails.
 
@@ -433,6 +443,8 @@ Live acceptance on real hosts and images is tracked as CVE-LIVE: real package up
   - remediation plans with a fixed image, mitigations and no-fix conditions
 - `internal/modules/vulnerabilities` `TestNewerTags` checks which tags are updates of a versioned tag (tracks, suffix families, pre-releases, floating and date tags), and `internal/modules/registries` `TestRegistries` lists tags with the registry's credentials.
 - `internal/server` `TestVulnerabilityCandidates` checks a fake engine and registry for fixes. It covers a patch tag that clears a finding, a minor tag that also adds a critical one, a rebuilt floating tag, pulls by digest and removal afterwards, fix states with recheck dates, and counts unchanged by candidates. Then a plan updates both containers, rolls back when they are unhealthy (to the previous reference, without pulling, removing the originals) and verifies the fix after the rescan.
+- `internal/modules/vulnerabilities` `TestSetComposeImage` changes one service's image and nothing else (comments, quotes, CRLF), names variables instead of editing them, and refuses anchors, builds and multi-line values. `internal/modules/git` `TestCommitAndFiles` and `TestOpenRequest` branch from the deployed branch without changing it and open merge and pull requests on GitLab, GitHub and Gitea. `internal/pluginkit` `TestAppContributions` checks `apps` and `images`.
+- `internal/server` `TestVulnerabilityStackFixes` fixes findings through what owns each image: a saved stack's Compose file (with a rollback that restores it), a merge request to the repository that owns a stack (fix pending, then verified by the scan after it runs), a Mailcow-like app's newest release (all its images in one step, not their own newer tags) and a plugin's catalog version (not a newer tag of its image).
 - `internal/server` `TestRemediationLifecycle` runs the discovery-to-remediation lifecycle against a fake engine and scanner with known-vulnerable and fixed images. It covers:
   - mitigations that stay open with their residual risk, and a denied approval
   - runs refused for draft plans and outside maintenance windows, and an override with its reason

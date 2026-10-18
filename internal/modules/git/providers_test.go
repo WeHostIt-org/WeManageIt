@@ -57,7 +57,7 @@ func TestCommitAndFiles(t *testing.T) {
 	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.TLS.Certificates[0].Certificate[0]}))
 	repo := Repo{URL: server.URL + "/defs.git", Branch: "main"}
 	cred := Credential{Username: "writer", Token: "push-token", CA: ca}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
 	// The first commit creates the branch.
@@ -98,6 +98,71 @@ func TestCommitAndFiles(t *testing.T) {
 	}
 	if _, _, err := Commit(ctx, repo, Credential{Username: "writer", Token: "wrong", CA: ca}, nil, map[string][]byte{"x": []byte("y")}, "m", "", ""); err == nil {
 		t.Fatal("a wrong token pushed")
+	}
+	// A proposed change: a new branch from main's head, main untouched.
+	proposed, err := CommitBranch(ctx, repo, cred, "wmi/patch/1", map[string][]byte{"README.md": []byte("patched")}, "Patch", "", "")
+	if err != nil || proposed == second {
+		t.Fatal(proposed, err)
+	}
+	if parent := run(bare, "rev-parse", "wmi/patch/1^"); parent != second {
+		t.Fatalf("branched from %s, not %s", parent, second)
+	}
+	if head := run(bare, "rev-parse", "main"); head != second {
+		t.Fatalf("main moved to %s", head)
+	}
+	_, branchFiles, _ := Files(ctx, Repo{URL: repo.URL, Branch: "wmi/patch/1"}, cred, "", "")
+	if string(branchFiles["README.md"]) != "patched" || string(branchFiles["ws/actions/b.yaml"]) != "name: b\n" {
+		t.Fatalf("branch files %v", branchFiles)
+	}
+	if _, err := CommitBranch(ctx, repo, cred, "wmi/patch/1", map[string][]byte{"x": []byte("y")}, "again", "", ""); err == nil || !strings.Contains(err.Error(), "exists already") {
+		t.Fatalf("an existing branch: %v", err)
+	}
+	if _, err := CommitBranch(ctx, repo, cred, "-x", nil, "m", "", ""); err == nil {
+		t.Fatal("an option as branch name")
+	}
+}
+
+// TestOpenRequest opens merge and pull requests through GitLab's, GitHub's
+// and Gitea's APIs, and links to opening one by hand elsewhere.
+func TestOpenRequest(t *testing.T) {
+	var got []string
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
+		got = append(got, r.Method+" "+r.URL.EscapedPath()+" "+r.Header.Get("PRIVATE-TOKEN")+r.Header.Get("Authorization")+" "+body["title"].(string))
+		switch {
+		case r.URL.Path == "/api/v4/projects/team/infra/merge_requests" && body["source_branch"] == "wmi/patch/1" && body["target_branch"] == "main" && body["remove_source_branch"] == true:
+			json.NewEncoder(w).Encode(map[string]any{"web_url": "https://gitlab.example/team/infra/-/merge_requests/7"})
+		case strings.HasSuffix(r.URL.Path, "/repos/team/infra/pulls") && body["head"] == "wmi/patch/1" && body["base"] == "main":
+			json.NewEncoder(w).Encode(map[string]any{"html_url": "https://example/team/infra/pull/8"})
+		default:
+			w.WriteHeader(422)
+		}
+	}))
+	defer api.Close()
+	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.TLS.Certificates[0].Certificate[0]}))
+	ctx := context.Background()
+	cases := []struct {
+		provider, url, api, want, auth string
+	}{
+		{"gitlab", "https://gitlab.example/team/infra.git", api.URL + "/api/v4", "https://gitlab.example/team/infra/-/merge_requests/7", "glpat"},
+		{"github", "https://github.com/team/infra", api.URL, "https://example/team/infra/pull/8", "Bearer glpat"},
+		{"gitea", "https://gitea.example/team/infra.git", api.URL + "/api/v1", "https://example/team/infra/pull/8", "token glpat"},
+	}
+	for _, c := range cases {
+		link, err := OpenRequest(ctx, Repo{Provider: c.provider, URL: c.url, Branch: "main"}, Credential{Token: "glpat", CA: ca, API: c.api}, "wmi/patch/1", "Fix CVE-2023-5363", "body")
+		if err != nil || link != c.want || !strings.Contains(got[len(got)-1], " "+c.auth+" Fix CVE-2023-5363") {
+			t.Errorf("%s: %q %v %v", c.provider, link, err, got)
+		}
+	}
+	if _, err := OpenRequest(ctx, Repo{Provider: "bitbucket", URL: "https://bitbucket.org/team/infra", Branch: "main"}, Credential{Token: "x"}, "b", "t", ""); err == nil {
+		t.Fatal("bitbucket")
+	}
+	if link := compareURL(Repo{Provider: "gitlab", URL: "https://gitlab.example/team/infra.git", Branch: "main"}, "wmi/patch/1"); link != "https://gitlab.example/team/infra/-/merge_requests/new?merge_request%5Bsource_branch%5D=wmi%2Fpatch%2F1" {
+		t.Fatal(link)
+	}
+	if link := compareURL(Repo{Provider: "github", URL: "https://github.com/team/infra", Branch: "main"}, "wmi/patch/1"); link != "https://github.com/team/infra/compare/main...wmi%2Fpatch%2F1" {
+		t.Fatal(link)
 	}
 }
 

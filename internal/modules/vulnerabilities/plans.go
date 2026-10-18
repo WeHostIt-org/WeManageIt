@@ -47,20 +47,27 @@ type PlanFinding struct {
 //   - mitigated: a configuration mitigation recorded on the findings;
 //   - no-fix: no fixed version exists; mitigate or accept the risk.
 type PlanItem struct {
-	Action          string        `json:"action"`
-	ArtifactID      string        `json:"artifactId"`
-	Kind            string        `json:"kind"`
-	Target          string        `json:"target"`
-	Detail          string        `json:"detail"`
-	Command         string        `json:"command,omitempty"`
-	BuildID         string        `json:"buildId,omitempty"`
-	BuildName       string        `json:"buildName,omitempty"`
-	FixedArtifactID string        `json:"fixedArtifactId,omitempty"`
-	FixedImage      string        `json:"fixedImage,omitempty"`
-	CandidateID     string        `json:"candidateId,omitempty"`
-	Change          string        `json:"change,omitempty"`
-	Risk            string        `json:"risk,omitempty"`
-	Findings        []PlanFinding `json:"findings"`
+	Action          string `json:"action"`
+	ArtifactID      string `json:"artifactId"`
+	Kind            string `json:"kind"`
+	Target          string `json:"target"`
+	Detail          string `json:"detail"`
+	Command         string `json:"command,omitempty"`
+	BuildID         string `json:"buildId,omitempty"`
+	BuildName       string `json:"buildName,omitempty"`
+	FixedArtifactID string `json:"fixedArtifactId,omitempty"`
+	FixedImage      string `json:"fixedImage,omitempty"`
+	CandidateID     string `json:"candidateId,omitempty"`
+	Change          string `json:"change,omitempty"`
+	Risk            string `json:"risk,omitempty"`
+	// Changes are what an update-image step does on each server; App and
+	// Plugin are the release or version it applies; Artifacts are every
+	// SBOM it fixes, when one app release fixes several images.
+	Changes   []PlanChange     `json:"changes,omitempty"`
+	App       *CandidateApp    `json:"app,omitempty"`
+	Plugin    *CandidatePlugin `json:"plugin,omitempty"`
+	Artifacts []string         `json:"artifacts,omitempty"`
+	Findings  []PlanFinding    `json:"findings"`
 }
 
 // Plan is a remediation plan, reviewed by an administrator before use.
@@ -234,11 +241,42 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 				}
 			}
 			if len(item.Findings) > 0 {
-				item.Detail = fmt.Sprintf("Update to %s (%s): it was pulled and scanned, and no longer has these %d findings", u.reference, changeLabel[u.change], len(item.Findings))
+				item.App, item.Plugin, item.Artifacts = u.app, u.plugin, []string{a.id}
+				switch {
+				case u.app != nil:
+					item.Target = u.app.Label + " (" + u.app.Project + ")"
+					item.Detail = fmt.Sprintf("Update %s from %s to %s: its images were pulled and scanned, and no longer have these %d findings", u.app.Label, u.app.Current, u.app.Version, len(item.Findings))
+				case u.plugin != nil:
+					item.Detail = fmt.Sprintf("Update the %s plugin from %s to %s, which runs %s: it was pulled and scanned, and no longer has these %d findings", u.plugin.Name, u.plugin.Current, u.plugin.Version, u.reference, len(item.Findings))
+				default:
+					item.Detail = fmt.Sprintf("Update to %s (%s): it was pulled and scanned, and no longer has these %d findings", u.reference, changeLabel[u.change], len(item.Findings))
+				}
 				if u.introduces > 0 {
 					item.Detail += fmt.Sprintf("; it has %d others the current image does not", u.introduces)
 				}
-				items = append(items, item)
+				item.Changes = m.planChanges(ctx, u)
+				manual := 0
+				for _, c := range item.Changes {
+					if c.Kind == "manual" {
+						manual++
+					}
+				}
+				if manual == len(item.Changes) {
+					item.Action = "manual-update"
+				}
+				// One app release fixes all its images in one step.
+				merged := false
+				for i := range items {
+					if o := &items[i]; u.app != nil && o.App != nil && o.Action == item.Action && o.App.Plugin == u.app.Plugin && o.App.App == u.app.App && o.App.Project == u.app.Project && o.App.Version == u.app.Version {
+						o.Findings = append(o.Findings, item.Findings...)
+						o.Artifacts = append(o.Artifacts, a.id)
+						o.Detail = fmt.Sprintf("Update %s from %s to %s: its images were pulled and scanned, and no longer have these %d findings", u.app.Label, u.app.Current, u.app.Version, len(o.Findings))
+						merged = true
+					}
+				}
+				if !merged {
+					items = append(items, item)
+				}
 				a.findings = rest
 			}
 		}
@@ -483,15 +521,17 @@ func (m *Module) removePlan(w http.ResponseWriter, r *http.Request) {
 var changeLabel = map[string]string{"digest": "the same tag, rebuilt", "patch": "a patch release", "minor": "a minor release", "major": "a major release"}
 
 type bestUpdate struct {
-	id, reference, artifact, change, risk string
-	clears                                map[string]bool
-	introduces                            int
+	id, reference, artifact, change, risk, source string
+	clears                                        map[string]bool
+	introduces                                    int
+	app                                           *CandidateApp
+	plugin                                        *CandidatePlugin
+	// rows are the candidate on each server it was checked on.
+	rows []Candidate
 }
 
 // bestCandidates picks, for each SBOM, the checked update that clears the
 // most findings on every server it was checked on, at the lowest risk.
-// Tag changes of Compose services are left out: their Compose file has to
-// change.
 func (m *Module) bestCandidates(ctx context.Context, artifacts []string, environment string) (map[string]bestUpdate, error) {
 	list, err := m.loadCandidates(ctx, `c.state='checked' AND c.subject_kind='image' AND c.artifact_id::text=ANY($1) AND ($2='' OR c.environment_id::text=$2)`, artifacts, environment)
 	if err != nil {
@@ -515,7 +555,7 @@ func (m *Module) bestCandidates(ctx context.Context, artifacts []string, environ
 			}
 		}
 		if g == nil {
-			g = &group{bestUpdate{c.ID, c.Detail.Reference, c.CandidateArtifactID, c.Detail.Change, c.Risk, clears, len(c.Detail.Introduces)}, true}
+			g = &group{bestUpdate{c.ID, c.Detail.Reference, c.CandidateArtifactID, c.Detail.Change, c.Risk, c.Source, clears, len(c.Detail.Introduces), c.Detail.App, c.Detail.Plugin, nil}, true}
 			groups[c.ArtifactID][c.Candidate] = g
 			order = append(order, c.ArtifactID+"\x00"+c.Candidate)
 		} else {
@@ -529,13 +569,7 @@ func (m *Module) bestCandidates(ctx context.Context, artifacts []string, environ
 				g.risk = c.Risk
 			}
 		}
-		if c.Source == "image-tag" {
-			for _, ct := range c.Detail.Containers {
-				if ct.Project != "" {
-					g.ok = false
-				}
-			}
-		}
+		g.rows = append(g.rows, c)
 	}
 	out := map[string]bestUpdate{}
 	for _, key := range order {
@@ -545,7 +579,10 @@ func (m *Module) bestCandidates(ctx context.Context, artifacts []string, environ
 			continue
 		}
 		b, ok := out[artifact]
-		if !ok || len(g.clears) > len(b.clears) || (len(g.clears) == len(b.clears) && riskRank[g.risk] < riskRank[b.risk]) {
+		same := ok && len(g.clears) == len(b.clears)
+		// Among equal app releases, the newest, so all of an app's images move together.
+		newer := same && g.risk == b.risk && g.app != nil && b.app != nil && compareVersions(g.app.Version, b.app.Version) > 0
+		if !ok || len(g.clears) > len(b.clears) || (same && riskRank[g.risk] < riskRank[b.risk]) || newer {
 			out[artifact] = g.bestUpdate
 		}
 	}

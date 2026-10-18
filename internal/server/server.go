@@ -733,6 +733,47 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	// them, and plans recreate containers with them.
 	vulnModule.RemoteDigest, vulnModule.RemoteTags = registryModule.RemoteDigest, registryModule.RemoteTags
 	vulnModule.Pull, vulnModule.ReplaceImage, vulnModule.RemoveContainer = containerModule.Pull, containerModule.ReplaceImage, containerModule.RemoveNow
+	// Saved stacks are changed in place; stacks Git owns get a merge request.
+	vulnModule.Stack = func(ctx context.Context, environmentID, project string) (vulnerabilities.StackFile, error) {
+		var id string
+		if err := db.QueryRow(ctx, `SELECT id::text FROM stacks WHERE environment_id::text=$1 AND name=$2`, environmentID, project).Scan(&id); err != nil {
+			return vulnerabilities.StackFile{}, errors.New(project + " is not a saved stack")
+		}
+		s, err := stackModule.WebhookTarget(ctx, id)
+		if err != nil {
+			return vulnerabilities.StackFile{}, err
+		}
+		out := vulnerabilities.StackFile{ID: s.ID, Name: s.Name, EnvironmentID: s.EnvironmentID, Definition: s.Definition, Version: s.Version, HostFiles: s.Configuration.Source == "host"}
+		o, err := automationModule.StackOwner(ctx, environmentID, project, s.Definition)
+		if err != nil {
+			return out, err
+		}
+		if o != nil {
+			out.Owner = &vulnerabilities.GitOwner{Kind: o.Kind, ID: o.ID, Name: o.Name, RepositoryID: o.ID, Repository: o.Repository, URL: o.URL, Branch: o.Branch, Path: o.Path}
+			if o.Kind == "sync" {
+				_ = db.QueryRow(ctx, `SELECT repository_id::text FROM gitops_syncs WHERE id::text=$1`, o.ID).Scan(&out.Owner.RepositoryID)
+			}
+		}
+		return out, nil
+	}
+	vulnModule.SaveStack = stackModule.RefreshDefinition
+	vulnModule.ReadGitFile = func(ctx context.Context, repositoryID, path string) ([]byte, error) {
+		r, c, err := gitModule.Credentials(ctx, repositoryID)
+		if err != nil {
+			return nil, err
+		}
+		t, err := gitmodule.OpenTree(ctx, r, c, "")
+		if err != nil {
+			return nil, err
+		}
+		defer t.Close()
+		return t.ReadBytes(path, gitmodule.MaxFile)
+	}
+	vulnModule.ProposeGit = func(ctx context.Context, repositoryID, branch string, files map[string][]byte, title, description string) (vulnerabilities.GitChange, error) {
+		c, err := gitModule.Propose(ctx, repositoryID, branch, files, title, description)
+		return vulnerabilities.GitChange{Branch: c.Branch, Commit: c.Commit, URL: c.URL, Request: c.Request, Note: c.Note}, err
+	}
+	vulnModule.Apps = pluginApps{pluginModule}
 	vulnModule.OSUpdate = agentModule.OSUpdate
 	vulnModule.Backup = func(ctx context.Context, environmentID string, maxAge time.Duration, runFirst bool, out io.Writer) (vulnerabilities.BackupEvidence, error) {
 		policy, name, run, at, ran, err := policyModule.Recent(ctx, environmentID, maxAge, runFirst, out)

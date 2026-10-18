@@ -376,6 +376,8 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | `syncKinds` | Resource Sync tables, such as `[[pangolin_blueprint]]` | `plan` (read), `apply` (job) and `release` (write) |
 | `exposure` | Ingress evidence for vulnerability priorities | `source` (read, returns `{ workloads, incomplete }`) |
 | `containment` | A network-access mitigation for vulnerability exceptions, with its `fields` | `validate` (read), `apply` and `release` (write) |
+| `apps` (API 5) | Apps the plugin manages, such as Mailcow, so a release that fixes [vulnerability findings](VULNERABILITIES.md#apps-plugins-stacks-and-git) can be offered: `id`, `label`, the Compose `project` and `images` it runs (path patterns such as `mailcow*` and `ghcr.io/mailcow/*`), and optionally `update`, one of its `procedureSteps` | `releases` (read, given `{ environmentId, project, services }`, returns `{ version, releases: [{ version, date, security, url, notes, images: { service: reference } }] }`); `update`'s `run` is given `{ target, version, environmentId }` |
+| `images` (API 5) | The images the plugin's own deployment runs, `[{ service, reference }]`, so a newer catalog version that runs other images can fix their findings | |
 
 ### The handler context
 

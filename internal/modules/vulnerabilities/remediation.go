@@ -407,7 +407,7 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			results[i].Batch = b + 1
 			m.step(ctx, run, plan.Items[i], &results[i], g, out)
 			save()
-			if results[i].Status == "succeeded" {
+			if results[i].Status == "succeeded" || results[i].Status == "proposed" {
 				succeeded++
 			} else {
 				failures++
@@ -558,7 +558,11 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		names []string
 	}
 	places := []place{}
-	rows, err := m.DB.Query(ctx, `SELECT l.environment_id::text,l.kind,l.resource FROM vuln_links l WHERE l.artifact_id::text=$1 ORDER BY 1,3`, item.ArtifactID)
+	artifacts := item.Artifacts
+	if len(artifacts) == 0 {
+		artifacts = []string{item.ArtifactID}
+	}
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT l.environment_id::text,l.kind,l.resource FROM vuln_links l WHERE l.artifact_id::text=ANY($1) ORDER BY 1,3`, artifacts)
 	if err != nil {
 		fail("%v", err)
 		return
@@ -595,6 +599,11 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		return
 	}
 	procedure := run.Procedures[strconv.Itoa(res.Index)]
+	type proposal struct {
+		environment string
+		change      GitChange
+	}
+	proposals := []proposal{}
 	res.Procedure = procedure
 	envIDs := []string{}
 	for _, p := range places {
@@ -661,7 +670,8 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		before := containerStates(ctx, e, names)
 		res.Before = append(res.Before, before...)
 		var targets []Target
-		if item.Kind == "image" && procedure == "" {
+		changes := item.Action == "update-image" && len(item.Changes) > 0 && procedure == ""
+		if item.Kind == "image" && procedure == "" && !changes {
 			if targets, err = m.targets(ctx, e, p.env.ID, names); err != nil {
 				fail("%v", err)
 				return
@@ -669,6 +679,7 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		}
 		// Containers given another image, to go back from.
 		replaced := []replacement{}
+		var st *changeState
 		// The action.
 		switch {
 		case procedure != "":
@@ -676,6 +687,25 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 			if err = m.runProcedure(ctx, run, procedure, out); err != nil {
 				fail("The Procedure failed: %v", err)
 				return
+			}
+		case changes:
+			res.Rollback.Condition = "If a workload is unhealthy afterwards, containers and stacks go back to the images that ran before, without pulling; app and plugin updates are restored from the backup"
+			st, err = m.applyChanges(ctx, run, res.Index, item, p.env, platform.User{ID: "", Username: run.RequestedBy}, out)
+			if err != nil {
+				if st.changed {
+					res.Rollback.Attempted = true
+					res.Rollback.Result = m.rollbackChanges(ctx, e, p.env, st, before, platform.User{Username: run.RequestedBy}, out)
+				}
+				fail("%v", err)
+				return
+			}
+			for _, c := range st.proposed {
+				proposals = append(proposals, proposal{p.env.ID, c})
+			}
+			replaced = st.replaced
+			if !st.changed {
+				// Only proposed: nothing runs differently here yet.
+				continue
 			}
 		case item.Action == "update-image":
 			res.Rollback.Condition = "If a workload is unhealthy afterwards, it is recreated from the image it ran before, without pulling"
@@ -774,7 +804,9 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		if problem != "" {
 			if item.Kind == "image" && procedure == "" {
 				res.Rollback.Attempted = true
-				if item.Action == "update-image" {
+				if st != nil {
+					res.Rollback.Result = m.rollbackChanges(ctx, e, p.env, st, before, platform.User{Username: run.RequestedBy}, out)
+				} else if item.Action == "update-image" {
 					res.Rollback.Result = m.rollbackReplaced(ctx, e, p.env, targets, replaced, before, out)
 				} else {
 					res.Rollback.Result = m.rollback(ctx, e, p.env, targets, before, out)
@@ -795,6 +827,21 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		if err = m.scanEnvironment(ctx, ScanRequest{EnvironmentID: p.env.ID, Host: item.Kind == "host", Trigger: "remediation"}, out); err != nil {
 			fmt.Fprintf(out, "  Rescan: %v\n", err)
 		}
+	}
+	// Changes proposed to Git: the findings are fix pending until what
+	// they change runs.
+	if len(proposals) > 0 {
+		links := []string{}
+		for _, c := range proposals {
+			if err = m.recordChange(ctx, run, res.Index, c.environment, c.change, item.Findings); err != nil {
+				fail("%v", err)
+				return
+			}
+			links = append(links, c.change.URL)
+		}
+		res.Status, res.Detail = "proposed", "Proposed "+strings.Join(links, ", ")+": the findings are verified once it is merged and the new image runs"
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
 	}
 	// Evidence: which findings are gone.
 	ids := []string{}

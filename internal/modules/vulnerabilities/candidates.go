@@ -115,6 +115,9 @@ type CandidateDetail struct {
 	Containers []CandidateContainer `json:"containers"`
 	Introduces []Introduced         `json:"introduces"`
 	Removed    bool                 `json:"removed"`
+	// App and Plugin say which app release or plugin version runs it.
+	App    *CandidateApp    `json:"app,omitempty"`
+	Plugin *CandidatePlugin `json:"plugin,omitempty"`
 }
 
 // Verdict is what a candidate does for one finding: clears,
@@ -175,7 +178,7 @@ type candidateJob struct {
 	Artifact     string
 }
 
-var riskOf = map[string]string{"digest": "low", "patch": "low", "minor": "medium", "major": "high"}
+var riskOf = map[string]string{"digest": "low", "patch": "low", "minor": "medium", "major": "high", "app": "medium", "plugin": "medium"}
 
 const candidateColumns = `c.id::text,c.subject_kind,c.subject_key,COALESCE(c.environment_id::text,''),COALESCE(e.name,''),c.artifact_id::text,c.source,c.current,c.candidate,
  c.detail,COALESCE(c.candidate_artifact_id::text,''),c.state,c.error,c.risk,c.found_at,c.checked_at,
@@ -414,6 +417,8 @@ type imageSubject struct {
 
 type imageCandidate struct {
 	source, reference, digest, change string
+	app                               *CandidateApp
+	plugin                            *CandidatePlugin
 }
 
 // checkEnvironment finds and checks candidates for the vulnerable images
@@ -465,10 +470,13 @@ func (m *Module) checkEnvironment(ctx context.Context, environmentID, artifact s
 	}
 	defer e.Close()
 	e.HTTP.Timeout = 0
-	// Compose projects and services, for how a plan would update them.
+	// Compose projects and services, for how a plan would update them, and
+	// the apps and plugins that manage what runs.
+	projects := map[string]*project{}
 	if b, err := e.Call(ctx, "GET", "/containers/json?all=true", nil); err == nil {
 		var list []struct {
 			Names  []string
+			Image  string
 			Labels map[string]string
 		}
 		_ = json.Unmarshal(b, &list)
@@ -477,11 +485,28 @@ func (m *Module) checkEnvironment(ctx context.Context, environmentID, artifact s
 			if len(c.Names) > 0 {
 				labels[strings.TrimPrefix(c.Names[0], "/")] = c.Labels
 			}
+			if name, service := c.Labels["com.docker.compose.project"], c.Labels["com.docker.compose.service"]; name != "" && service != "" {
+				if projects[name] == nil {
+					projects[name] = &project{name: name, services: map[string]string{}}
+				}
+				projects[name].services[service] = c.Image
+			}
 		}
 		for _, s := range subjects {
 			for i, c := range s.containers {
 				s.containers[i].Project, s.containers[i].Service = labels[c.Name]["com.docker.compose.project"], labels[c.Name]["com.docker.compose.service"]
 			}
+		}
+	}
+	var plugins []PluginImages
+	if m.Apps != nil {
+		apps, err := m.Apps.Apps(ctx)
+		if err != nil {
+			fmt.Fprintf(out, "  Apps that plugins manage could not be read: %v\n", err)
+		}
+		matchApps(apps, projects, out)
+		if plugins, err = m.Apps.Images(ctx); err != nil {
+			fmt.Fprintf(out, "  Plugin images could not be read: %v\n", err)
 		}
 	}
 	failures := []string{}
@@ -495,12 +520,37 @@ func (m *Module) checkEnvironment(ctx context.Context, environmentID, artifact s
 			touched = append(touched, s.artifact)
 			complete[s.artifact] = true
 		}
-		found, problems := m.findImageCandidates(ctx, env.ID, s, p)
+		// An app's or plugin's images follow its releases, not their own
+		// tags: only a rebuilt tag is looked for besides them.
+		var found []imageCandidate
+		var problems []string
+		app := (*project)(nil)
+		if c := s.containers[0]; c.Project != "" && projects[c.Project] != nil && projects[c.Project].app != nil {
+			app = projects[c.Project]
+		}
+		plugin, owner, problem := m.pluginCandidate(ctx, env.ID, plugins, s)
+		switch {
+		case app != nil:
+			found, problems = m.findImageCandidates(ctx, env.ID, s, p, false)
+			more, why := m.appCandidates(ctx, env.ID, app, s, p.MaxPerImage, out)
+			found, problems = append(found, more...), append(problems, why...)
+		case owner != nil:
+			found, problems = m.findImageCandidates(ctx, env.ID, s, p, false)
+			if plugin != nil {
+				found = append(found, *plugin)
+			} else if problem != "" {
+				problems = append(problems, problem)
+			} else {
+				fmt.Fprintf(out, "  %s: the %s plugin runs it, and no newer version of the plugin runs another image.\n", s.reference, owner.Name)
+			}
+		default:
+			found, problems = m.findImageCandidates(ctx, env.ID, s, p, true)
+		}
 		for _, problem := range problems {
 			fmt.Fprintf(out, "  %s: %s\n", s.reference, problem)
 			complete[s.artifact] = false
 		}
-		if len(found) == 0 && len(problems) == 0 {
+		if len(found) == 0 && len(problems) == 0 && app == nil && owner == nil {
 			fmt.Fprintf(out, "  %s: no newer image on its track.\n", s.reference)
 		}
 		kept := []string{}
@@ -544,7 +594,7 @@ func containsDigest(digests []string, digest string) bool {
 
 // findImageCandidates asks the registry for the reference's current digest
 // and its newer tags.
-func (m *Module) findImageCandidates(ctx context.Context, environmentID string, s *imageSubject, p PatchingPolicy) ([]imageCandidate, []string) {
+func (m *Module) findImageCandidates(ctx context.Context, environmentID string, s *imageSubject, p PatchingPolicy, withTags bool) ([]imageCandidate, []string) {
 	out, problems := []imageCandidate{}, []string{}
 	name, tag, digest := splitImage(s.reference)
 	if strings.HasPrefix(s.reference, "sha256:") || (tag == "" && digest != "") {
@@ -571,9 +621,9 @@ func (m *Module) findImageCandidates(ctx context.Context, environmentID string, 
 		if pinned {
 			ref += "@" + d
 		}
-		out = append(out, imageCandidate{"image-digest", ref, d, "digest"})
+		out = append(out, imageCandidate{source: "image-digest", reference: ref, digest: d, change: "digest"})
 	}
-	if m.RemoteTags == nil {
+	if m.RemoteTags == nil || !withTags {
 		return out, problems
 	}
 	callCtx, cancel := context.WithTimeout(ctx, time.Minute)
@@ -592,7 +642,7 @@ func (m *Module) findImageCandidates(ctx context.Context, environmentID string, 
 		if pinned {
 			ref += "@" + d
 		}
-		out = append(out, imageCandidate{"image-tag", ref, d, t.Change})
+		out = append(out, imageCandidate{source: "image-tag", reference: ref, digest: d, change: t.Change})
 	}
 	return out, problems
 }
@@ -654,7 +704,7 @@ func (m *Module) matchArtifact(ctx context.Context, id string) (vulnscan.Report,
 // verdict for each open finding of the image it would replace. A candidate
 // pulled only for the check is removed again unless the policy keeps it.
 func (m *Module) checkImageCandidate(ctx context.Context, e *containers.Engine, env environments.Environment, s *imageSubject, c imageCandidate, p PatchingPolicy, out io.Writer) (string, error) {
-	detail := CandidateDetail{Reference: c.reference, Digest: c.digest, Change: c.change, Containers: s.containers, Introduces: []Introduced{}}
+	detail := CandidateDetail{Reference: c.reference, Digest: c.digest, Change: c.change, Containers: s.containers, Introduces: []Introduced{}, App: c.app, Plugin: c.plugin}
 	var id string
 	raw, _ := json.Marshal(detail)
 	if err := m.DB.QueryRow(ctx, `INSERT INTO vuln_candidates(id,subject_kind,subject_key,environment_id,artifact_id,source,current,candidate,detail,state,risk)
