@@ -12,6 +12,8 @@ import {
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   CircleHelp,
   MinusCircle,
   XCircle,
@@ -105,6 +107,124 @@ export function MetricStrip({
 
 export type Tab = { id: string; label: string; badge?: ReactNode };
 
+// reduceMotion reports the person's reduced-motion choice, or the system's.
+const reduceMotion = () =>
+  document.documentElement.dataset.reduceMotion === "true" ||
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// TabStrip keeps a row of tabs on one line however many there are: the row
+// scrolls by wheel, touch and keyboard without a scrollbar of its own, a
+// chevron at either end appears only while there is more that way, and the
+// selected tab is scrolled into view when it changes. It wraps any element
+// with role="tablist".
+export function TabStrip({
+  active,
+  children,
+}: {
+  active: string;
+  children: ReactNode;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ before: false, after: false });
+  const listOf = () =>
+    host.current?.querySelector<HTMLElement>('[role="tablist"]') ?? null;
+  useEffect(() => {
+    const list = listOf();
+    if (!list) return;
+    const update = () => {
+      const end = list.scrollWidth - list.clientWidth;
+      const next = {
+        before: list.scrollLeft > 1,
+        after: list.scrollLeft < end - 1,
+      };
+      setMore((m) =>
+        m.before === next.before && m.after === next.after ? m : next,
+      );
+    };
+    // A vertical wheel moves an overflowing row sideways.
+    const wheel = (e: WheelEvent) => {
+      if (
+        list.scrollWidth <= list.clientWidth ||
+        Math.abs(e.deltaX) >= Math.abs(e.deltaY)
+      )
+        return;
+      const before = list.scrollLeft;
+      list.scrollLeft += e.deltaY;
+      if (list.scrollLeft !== before) e.preventDefault();
+    };
+    update();
+    list.addEventListener("scroll", update, { passive: true });
+    list.addEventListener("wheel", wheel, { passive: false });
+    const resized = new ResizeObserver(update);
+    resized.observe(list);
+    // Tabs come and go (counts, plugin tabs); measure again when they do.
+    const changed = new MutationObserver(update);
+    changed.observe(list, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    return () => {
+      list.removeEventListener("scroll", update);
+      list.removeEventListener("wheel", wheel);
+      resized.disconnect();
+      changed.disconnect();
+    };
+  }, []);
+  useEffect(() => {
+    const list = listOf();
+    const tab = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!list || !tab) return;
+    // Leave room for the chevron that may cover the row's end.
+    const room =
+      2.5 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const start = tab.offsetLeft,
+      end = start + tab.offsetWidth;
+    if (start - room < list.scrollLeft)
+      list.scrollLeft = Math.max(0, start - room);
+    else if (end + room > list.scrollLeft + list.clientWidth)
+      list.scrollLeft = end + room - list.clientWidth;
+  }, [active]);
+  const step = (direction: number) => {
+    const list = listOf();
+    list?.scrollBy({
+      left: direction * list.clientWidth * 0.75,
+      behavior: reduceMotion() ? "auto" : "smooth",
+    });
+  };
+  // The chevrons are for pointers; keyboard users move between tabs with
+  // the arrow keys, which scrolls the selected tab into view.
+  return (
+    <div className="tab-strip" ref={host}>
+      {children}
+      {more.before && (
+        <button
+          type="button"
+          className="tab-scroll before"
+          tabIndex={-1}
+          aria-hidden="true"
+          title="Earlier tabs"
+          onClick={() => step(-1)}
+        >
+          <ChevronLeft size={18} />
+        </button>
+      )}
+      {more.after && (
+        <button
+          type="button"
+          className="tab-scroll after"
+          tabIndex={-1}
+          aria-hidden="true"
+          title="More tabs"
+          onClick={() => step(1)}
+        >
+          <ChevronRight size={18} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 // Tabs follow the ARIA tabs pattern: arrow keys, Home and End move between
 // tabs and select them; only the selected tab is in the Tab order.
 export function Tabs({
@@ -142,26 +262,28 @@ export function Tabs({
   };
   return (
     <div className="tabs">
-      <div className="tab-list" role="tablist" aria-label={label} ref={list}>
-        {tabs.map((t, i) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`${base}-${t.id}`}
-            aria-selected={t.id === active}
-            aria-controls={`${base}-panel`}
-            tabIndex={t.id === active ? 0 : -1}
-            onClick={() => onChange(t.id)}
-            onKeyDown={(e) => move(e, i)}
-          >
-            {t.label}
-            {t.badge !== undefined && (
-              <span className="tab-badge">{t.badge}</span>
-            )}
-          </button>
-        ))}
-      </div>
+      <TabStrip active={active}>
+        <div className="tab-list" role="tablist" aria-label={label} ref={list}>
+          {tabs.map((t, i) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`${base}-${t.id}`}
+              aria-selected={t.id === active}
+              aria-controls={`${base}-panel`}
+              tabIndex={t.id === active ? 0 : -1}
+              onClick={() => onChange(t.id)}
+              onKeyDown={(e) => move(e, i)}
+            >
+              {t.label}
+              {t.badge !== undefined && (
+                <span className="tab-badge">{t.badge}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      </TabStrip>
       <div
         className="tab-panel"
         role="tabpanel"

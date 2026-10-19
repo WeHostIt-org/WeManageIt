@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, message, type Environment, type User } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
+import { TabStrip } from "../../components/workspace";
 import Groups from "./Groups";
 import Deployments from "./Deployments";
 import EdgeJobs from "./EdgeJobs";
@@ -128,6 +129,7 @@ export default function Fleets({
           </div>
         )}
       </dl>
+      <TabStrip active={current}>
       <div className="tab-list" role="tablist" aria-label="Fleet sections">
         {tabs.map(([t, label, count]) => (
           <button
@@ -143,6 +145,7 @@ export default function Fleets({
           </button>
         ))}
       </div>
+      </TabStrip>
       <div role="tabpanel" id={"fleet-panel-" + current} aria-labelledby={"fleet-tab-" + current}>
         {groups === null ? (
           <p className="muted">Loading…</p>
