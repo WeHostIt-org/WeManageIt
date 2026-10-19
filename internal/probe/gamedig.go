@@ -1,3 +1,5 @@
+//go:build !probe_lean
+
 package probe
 
 import (
@@ -234,17 +236,6 @@ func gamedigParse(out []byte, rep *gamedigReply) bool {
 		}
 	}
 	return false
-}
-
-func gamedigLastLine(s string) string {
-	lines := strings.Split(strings.TrimSpace(s), "\n")
-	for _, l := range lines {
-		// Deno prints the error first, then the stack.
-		if l = strings.TrimSpace(l); l != "" {
-			return browserTrim(strings.TrimPrefix(l, "error: "), 200)
-		}
-	}
-	return ""
 }
 
 func gamedigSummary(r gamedigReply) string {

@@ -2,6 +2,13 @@
 // connection, a DNS query, a database login and so on. Core's uptime
 // scheduler and agents with -uptime share it, so a check behaves the same
 // from every vantage point. It has no server dependencies.
+//
+// The probe_lean build tag leaves out the checkers with heavy drivers:
+// databases (MySQL, SQL Server, Oracle, PostgreSQL), MongoDB, Kafka, MQTT,
+// JSON query and GameDig (which embed goja and their scripts). Agents are
+// built with it, which keeps them about a quarter of the size; Core always
+// has every checker. A lean agent reports the types it runs, and Core gives
+// it only monitors of those types.
 package probe
 
 import (

@@ -40,8 +40,11 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
+# Agents leave out the uptime checkers with heavy drivers (probe_lean);
+# AGENT_TAGS="" builds them in full.
+ARG AGENT_TAGS=probe_lean
 RUN for arch in amd64 arm64 arm; do \
-      CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOARM=7 go build -trimpath \
+      CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOARM=7 go build -trimpath -tags="$AGENT_TAGS" \
         -ldflags="-s -w -X wemanageit/internal/version.Version=$VERSION" \
         -o /out/wemanageit-agent-linux-$arch ./cmd/agent || exit 1; \
     done

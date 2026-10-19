@@ -95,10 +95,14 @@ type UptimeResult struct {
 // UptimeResults is the body of POST /agent/v1/uptime/results: the plan
 // version the agent runs, the Core address it uses, and results (at most
 // MaxUptimeResults). An empty list still tells Core the agent checks.
+// Types are the monitor types this agent's build runs; agents built
+// without the heavy drivers (probe_lean) leave some out, and Core gives
+// them only monitors they can check. Older agents send none.
 type UptimeResults struct {
 	Plan    int            `json:"plan"`
 	Core    string         `json:"core"`
 	Results []UptimeResult `json:"results"`
+	Types   []string       `json:"types,omitempty"`
 }
 
 // MaxUptimeResults is the most results one post carries.

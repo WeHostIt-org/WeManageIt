@@ -15,6 +15,10 @@ VERSION=${VERSION:-dev}
 RESTIC_VERSION=${RESTIC_VERSION:-0.18.0}
 RCLONE_VERSION=${RCLONE_VERSION:-1.69.1}
 GO=${GO:-go}
+# probe_lean leaves the uptime checkers with heavy drivers (databases,
+# Kafka, MQTT, JSON query, GameDig) out of the agent; Core runs those.
+# AGENT_TAGS="" builds the full agent.
+AGENT_TAGS=${AGENT_TAGS-probe_lean}
 OUT=${OUT:-dist/agents}
 CACHE=${CACHE:-${TMPDIR:-/tmp}/wemanageit-agent-tools}
 
