@@ -18,9 +18,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
-| Status | 13 | 9 |
+| Status | 15 | 7 |
 | Platform | 6 | 17 |
-| **Total** | **881** | **145** |
+| **Total** | **883** | **143** |
 
 Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1323,6 +1323,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1249 — Notifications for monitors through Alerters: down opens a critical `uptime_monitor` alert resolved when the monitor is up, reminders while down, Alerters chosen per monitor (delivering whatever their rules select, still applying minimum level and send-resolved), Alerters ticked on new monitors and added to every monitor, rules by type, monitor and monitor tag otherwise; certificate and RDAP domain-registration expiry warnings on the warning days (`uptime_certificate`).
 - [x] WMI-1250 — Uptime Kuma's notification providers: a destination-kind registry with write-only settings and `GET /api/alerters/kinds`; 37 native kinds (Teams, Google Chat, Matrix, Rocket.Chat, Nextcloud Talk, Pumble, Zoho Cliq, Feishu, DingTalk, WeCom, LINE, Threema, Signal, KOOK, Bale, Stackfield, PagerDuty, Opsgenie, Jira Service Management, Splunk On-Call, Squadcast, GoAlert, Grafana OnCall, Alerta, SIGNL4, Keep, ClickUp, Home Assistant, Pushover, Pushbullet, Bark, Gorush, Twilio, SendGrid, Resend, Brevo, Alibaba Cloud SMS, Teltonika), incident tools closed on resolve; a template webhook kind and 60 presets for the other providers; Nostr through Apprise.
 - [x] WMI-1251 — Prometheus metrics for monitors with Uptime Kuma's names (`/api/uptime/metrics`, API keys), and a dead-man's-switch heartbeat requested while Core schedules checks, with its last result shown.
+- [x] WMI-1252 — Public status pages at `/status/<slug>`: groups of monitors with display names and links, an overall verdict, recent checks drawn by shape, 24-hour and 90-day uptime with a day strip, response time, certificate expiry and tags as chosen, incidents with update timelines and Kuma's styles, maintenance, logos and files, light, dark and automatic Graphite themes, Markdown descriptions and footers, refresh, noindex, embedding and analytics IDs (Google, Umami, Plausible, Matomo); RSS and Atom feeds, Uptime Kuma's status-page and heartbeat JSON, and Kuma-compatible badges; the Status pages and Incidents screens.
+- [x] WMI-1253 — Page CSS cleaned by a CSS tokenizer (no imports, scripts or outside URLs; fuzzed), and isolation: server-rendered pages with no script, a strict CSP with style hashes, `sandbox` on Core's host (an opaque origin), checked uploads (SVG without scripts) served with nosniff, and no private API without signing in.
 
 ### Platform
 
@@ -1553,8 +1555,6 @@ Sites keep their own framework, components and styling; nothing is converted to 
 
 [Design](design/status-monitoring.md)
 
-- [ ] WMI-1252 — Public status pages: groups of monitors, incidents with update timelines, maintenance, light, dark and automatic themes, logos, footers, analytics IDs, noindex, RSS and Atom, Kuma-compatible status JSON and badges, rendered on the server without user script.
-- [ ] WMI-1253 — Per-page CSS with a sanitizer, and isolation: a separate origin or a `CSP: sandbox` opaque origin, a strict CSP and host routing that exposes only status routes on status hosts.
 - [ ] WMI-1254 — Unlimited custom domains per status page with Check DNS, a routing proof, and certificates from the existing ACME and local-authority code (acme, internal or proxy mode); documented Traefik and Cloudflare setups.
 - [ ] WMI-1255 — The status page editor: templates with `wmi-*` slots, sanitized and fuzzed, Monaco editing with a slot reference, starter themes and examples, drafts, versions and restore, and a sandboxed live preview.
 - [ ] WMI-1256 — Docker hosts outside WeManageIt through a read-only socket proxy: setup snippets, a Core-side allowlist, a test that confirms writes are refused, and an entry in Infrastructure.

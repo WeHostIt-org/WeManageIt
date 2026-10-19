@@ -4,7 +4,7 @@ The **Status** workspace checks whether your services answer. It covers websites
 
 Status is separate from [Monitoring](MONITORING.md), which measures the CPU, memory and disk of agent servers. Status asks whether a service answers, from the outside.
 
-> **What is built.** This page describes the engine, the workspace and notifications (phases a and b). Public status pages, custom domains, the page editor, the Docker socket proxy, checks run by agents and the Uptime Kuma import are later phases. [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status) lists each one as remaining.
+> **What is built.** This page describes the engine, the workspace and notifications (phases a and b); [status pages](STATUS-PAGES.md) and incidents are phase c. Custom domains, the page editor, the Docker socket proxy, checks run by agents and the Uptime Kuma import are later phases. [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status) lists each one as remaining.
 
 ## Pages
 

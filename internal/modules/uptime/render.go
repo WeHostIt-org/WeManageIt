@@ -1,0 +1,674 @@
+package uptime
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"embed"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"html"
+	"html/template"
+	"log"
+	"math"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+//go:embed statuspage/base.css statuspage/page.html
+var statusFiles embed.FS
+
+var (
+	baseCSS      = mustRead("statuspage/base.css")
+	pageTemplate = template.Must(template.New("status").Funcs(template.FuncMap{
+		"iso":  func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"when": when,
+	}).ParseFS(statusFiles, "statuspage/page.html"))
+)
+
+func mustRead(name string) string {
+	b, err := statusFiles.ReadFile(name)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+// when formats a time for visitors, in UTC since pages run no script.
+func when(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") }
+
+// Beat bar and day strip geometry.
+const (
+	beatSlots = 60
+	beatW     = 6.0
+	beatGap   = 3.0
+	daySlots  = 90
+	dayW      = 4.0
+	dayGap    = 2.0
+)
+
+// statusView is everything a status page shows.
+type statusView struct {
+	Slug        string
+	Title       string
+	Theme       string
+	Description template.HTML
+	Footer      template.HTML
+	LogoURL     string
+	Overall     verdict
+	Groups      []groupView
+	// Open incidents first; Past are resolved within IncidentDays.
+	Open         []incidentView
+	Past         []incidentView
+	IncidentDays int
+	Windows      []windowView
+	Updated      time.Time
+	PoweredBy    bool
+	FeedRSS      string
+	FeedAtom     string
+	Refresh      int
+	NoIndex      bool
+	// Styles and Analytics are the <style> and <script> elements, whose
+	// hashes the policy lists.
+	Styles    template.HTML
+	Analytics template.HTML
+}
+
+type verdict struct {
+	// State is operational, partial, major, maintenance, unchecked or
+	// empty.
+	State string
+	Icon  string
+	Words string
+}
+
+type groupView struct {
+	Name     string
+	State    string
+	Summary  string
+	Monitors []monitorView
+}
+
+type monitorView struct {
+	ID         string
+	Name       string
+	State      string
+	Words      string
+	URL        string
+	Tags       []tagView
+	Beats      []markView
+	BeatsWidth string
+	BeatsLabel string
+	Days       []markView
+	DaysWidth  string
+	DaysLabel  string
+	DaysSpan   int
+	Uptime24   string
+	Uptime90   string
+	Response   string
+	Cert       string
+	CertState  string
+}
+
+type tagView struct{ Name, Value, Color string }
+
+// markView is one beat or day: its state, title and SVG geometry.
+type markView struct {
+	State                 string
+	Title                 string
+	X, W, Mid, Inset, InW string
+	Cross                 string
+}
+
+type incidentView struct {
+	ID, Title, Style, State, StateWords, Affects string
+	Started                                      time.Time
+	Resolved                                     *time.Time
+	Pinned                                       bool
+	Updates                                      []updateView
+}
+
+// certDays is how many whole days a certificate has left.
+func certDays(notAfter, now time.Time) int {
+	return int(math.Floor(notAfter.Sub(now).Hours() / 24))
+}
+
+type updateView struct {
+	State, StateWords string
+	At                time.Time
+	Body              template.HTML
+}
+
+type windowView struct {
+	Title       string
+	Description template.HTML
+	Active      bool
+	From, To    *time.Time
+}
+
+// Words for states, said the same way everywhere on a page.
+var stateWords = map[string]string{
+	"up": "Operational", "down": "Down", "pending": "Degraded", "maintenance": "Under maintenance",
+	"paused": "Not monitored", "unknown": "Not checked yet",
+}
+
+var incidentWords = map[string]string{
+	"investigating": "Investigating", "identified": "Identified", "monitoring": "Monitoring", "resolved": "Resolved",
+}
+
+func num(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) }
+
+// beatMarks draws the latest beats, oldest first, padded with empty slots
+// on the left.
+func beatMarks(beats []Beat) []markView {
+	if len(beats) > beatSlots {
+		beats = beats[len(beats)-beatSlots:]
+	}
+	out := make([]markView, 0, beatSlots)
+	empty := beatSlots - len(beats)
+	for i := 0; i < beatSlots; i++ {
+		x := float64(i) * (beatW + beatGap)
+		mk := markView{X: num(x), W: num(beatW), Mid: num(x + beatW/2), Inset: num(x + 0.5), InW: num(beatW - 1), State: "empty"}
+		if i >= empty {
+			b := beats[i-empty]
+			mk.State = StatusWord(b.Status)
+			mk.Title = when(b.At) + ": " + strings.ToLower(stateWords[mk.State])
+			if b.LatencyMs != nil {
+				mk.Title += fmt.Sprintf(", %d ms", *b.LatencyMs)
+			}
+			if b.Message != "" && b.Status != Up {
+				mk.Title += " — " + clipText(b.Message, 140)
+			}
+			mk.Cross = fmt.Sprintf("M%s 7.5L%s 12.5M%s 7.5L%s 12.5", num(x+1), num(x+beatW-1), num(x+beatW-1), num(x+1))
+		}
+		out = append(out, mk)
+	}
+	return out
+}
+
+func beatsLabel(name string, beats []Beat) string {
+	if len(beats) > beatSlots {
+		beats = beats[len(beats)-beatSlots:]
+	}
+	if len(beats) == 0 {
+		return name + ": no checks yet"
+	}
+	counts := map[string]int{}
+	for _, b := range beats {
+		counts[StatusWord(b.Status)]++
+	}
+	parts := []string{}
+	for _, s := range []string{"up", "down", "pending", "maintenance"} {
+		if counts[s] > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", counts[s], s))
+		}
+	}
+	return fmt.Sprintf("%s: last %d checks, %s", name, len(beats), strings.Join(parts, ", "))
+}
+
+// dayStat is one day of a monitor's statistics.
+type dayStat struct {
+	Day                   time.Time
+	Up, Down, Maintenance int64
+}
+
+// dayMarks draws the last daySlots days, today last.
+func dayMarks(days []dayStat, today time.Time) ([]markView, string) {
+	byDay := map[string]dayStat{}
+	for _, d := range days {
+		byDay[d.Day.UTC().Format("2006-01-02")] = d
+	}
+	out := make([]markView, 0, daySlots)
+	var up, down int64
+	for i := 0; i < daySlots; i++ {
+		day := today.AddDate(0, 0, i-daySlots+1)
+		x := float64(i) * (dayW + dayGap)
+		mk := markView{X: num(x), W: num(dayW), Mid: num(x + dayW/2), Inset: num(x + 0.5), InW: num(dayW - 1), State: "empty"}
+		d, ok := byDay[day.Format("2006-01-02")]
+		label := day.Format("2 Jan 2006")
+		switch {
+		case !ok || d.Up+d.Down+d.Maintenance == 0:
+			mk.Title = label + ": no data"
+		case d.Up+d.Down == 0:
+			mk.State, mk.Title = "maintenance", label+": maintenance"
+		default:
+			r := float64(d.Up) / float64(d.Up+d.Down)
+			switch {
+			case d.Down == 0:
+				mk.State = "up"
+			case r >= 0.95:
+				mk.State = "degraded"
+			default:
+				mk.State = "down"
+			}
+			mk.Title = fmt.Sprintf("%s: %s up", label, percent(r))
+			up, down = up+d.Up, down+d.Down
+		}
+		mk.Cross = fmt.Sprintf("M%s 11L%s 17M%s 11L%s 17", num(x+0.75), num(x+dayW-0.75), num(x+dayW-0.75), num(x+0.75))
+		out = append(out, mk)
+	}
+	if up+down == 0 {
+		return out, "No data"
+	}
+	return out, percent(float64(up)/float64(up+down)) + " uptime"
+}
+
+// percent writes a share as a percentage with two decimals, never
+// rounding a failure up to 100 %.
+func percent(r float64) string {
+	p := math.Floor(r*10000) / 100
+	if r < 1 && p >= 100 {
+		p = 99.99
+	}
+	return strconv.FormatFloat(p, 'f', 2, 64) + " %"
+}
+
+func clipText(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+// monitorURL is a monitor's address for "show URL": an http or https URL
+// without credentials.
+func monitorURL(spec json.RawMessage) string {
+	var s map[string]any
+	if json.Unmarshal(spec, &s) != nil {
+		return ""
+	}
+	raw, _ := s["url"].(string)
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	u.User = nil
+	return SafeLink(u.String())
+}
+
+var tagColor = regexp.MustCompile(`^#[0-9a-fA-F]{3,8}$`)
+
+// pageData is what a page shows, read from the database.
+type pageData struct {
+	page      Page
+	monitors  map[string]Monitor
+	days      map[string][]dayStat
+	incidents []Incident
+	windows   []WindowStatus
+	now       time.Time
+}
+
+// loadPageData reads a published page and everything on it.
+func (m *Module) loadPageData(ctx context.Context, slug string, beats int) (*pageData, error) {
+	p, err := m.loadPage(ctx, "slug=$1 AND published", slug)
+	if err != nil {
+		return nil, err
+	}
+	d := &pageData{page: p, monitors: map[string]Monitor{}, days: map[string][]dayStat{}, now: m.now()}
+	ids := pageMonitorIDs(p)
+	if len(ids) > 0 {
+		list, err := m.load(ctx, `WHERE m.id::text=ANY($1)`, ids)
+		if err != nil {
+			return nil, err
+		}
+		if beats > 0 {
+			m.addRecent(ctx, list, beats)
+		}
+		for _, mon := range list {
+			d.monitors[mon.ID] = mon
+		}
+		rows, err := m.DB.Query(ctx, `SELECT monitor_id::text,bucket,up,down,maintenance FROM uptime_stats WHERE period='d' AND monitor_id::text=ANY($1) AND bucket>$2 ORDER BY bucket`,
+			ids, d.now.AddDate(0, 0, -daySlots-1))
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			var s dayStat
+			if err := rows.Scan(&id, &s.Day, &s.Up, &s.Down, &s.Maintenance); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			d.days[id] = append(d.days[id], s)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	days := p.Options.IncidentDays
+	if days <= 0 {
+		days = 14
+	}
+	if d.incidents, err = m.Incidents(ctx, p.ID, d.now.AddDate(0, 0, -days), 50); err != nil {
+		return nil, err
+	}
+	all, err := m.windowStatus(ctx, 7*24*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range all {
+		if slices.ContainsFunc(w.MonitorIDs, func(id string) bool { return slices.Contains(ids, id) }) {
+			d.windows = append(d.windows, w)
+		}
+	}
+	return d, nil
+}
+
+func pageMonitorIDs(p Page) []string {
+	ids := []string{}
+	for _, g := range p.Groups {
+		for _, pm := range g.Monitors {
+			if !slices.Contains(ids, pm.MonitorID) {
+				ids = append(ids, pm.MonitorID)
+			}
+		}
+	}
+	return ids
+}
+
+// overallVerdict sums up the monitors' states.
+func overallVerdict(states []string) verdict {
+	counts := map[string]int{}
+	n := 0
+	for _, s := range states {
+		if s == "paused" {
+			continue
+		}
+		counts[s]++
+		n++
+	}
+	v := verdict{}
+	switch {
+	case n == 0:
+		v.State, v.Words = "empty", "No services are monitored here yet"
+	case counts["down"] > 0 && counts["down"] == n:
+		v.State, v.Words = "major", "Major outage"
+	case counts["down"] > 0 || counts["pending"] > 0:
+		v.State, v.Words = "partial", "Partial outage"
+	case counts["maintenance"] > 0:
+		v.State, v.Words = "maintenance", "Under maintenance"
+	case counts["unknown"] > 0:
+		v.State, v.Words = "unchecked", "Some systems not checked yet"
+	default:
+		v.State, v.Words = "operational", "All systems operational"
+	}
+	v.Icon = v.State
+	return v
+}
+
+// buildView turns page data into what the template shows.
+func buildView(d *pageData) *statusView {
+	p := d.page
+	v := &statusView{Slug: p.Slug, Title: p.Title, Theme: p.Theme, Description: Markdown(p.Description), Footer: Markdown(p.Footer),
+		Updated: d.now, PoweredBy: p.Options.ShowPoweredBy, IncidentDays: p.Options.IncidentDays, NoIndex: p.Options.NoIndex,
+		FeedRSS: "/status/" + p.Slug + "/feed.rss", FeedAtom: "/status/" + p.Slug + "/feed.atom", Refresh: p.Options.RefreshSeconds}
+	if v.IncidentDays <= 0 {
+		v.IncidentDays = 14
+	}
+	if p.Logo != nil {
+		v.LogoURL = "/status/" + p.Slug + "/assets/" + *p.Logo
+	}
+	today := time.Date(d.now.UTC().Year(), d.now.UTC().Month(), d.now.UTC().Day(), 0, 0, 0, 0, time.UTC)
+	names := map[string]string{}
+	var states []string
+	for _, g := range p.Groups {
+		gv := groupView{Name: g.Name}
+		gstates := []string{}
+		for _, pm := range g.Monitors {
+			mon, ok := d.monitors[pm.MonitorID]
+			if !ok {
+				continue
+			}
+			name := pm.DisplayName
+			if name == "" {
+				name = mon.Name
+			}
+			names[mon.ID] = name
+			mv := monitorView{ID: mon.ID, Name: name, State: mon.State.Status, DaysSpan: daySlots, BeatsLabel: beatsLabel(name, mon.State.Recent),
+				BeatsWidth: num(beatSlots*(beatW+beatGap) - beatGap), DaysWidth: num(daySlots*(dayW+dayGap) - dayGap)}
+			if _, known := stateWords[mv.State]; !known {
+				mv.State = "unknown"
+			}
+			mv.Words = stateWords[mv.State]
+			if pm.ShowURL {
+				mv.URL = monitorURL(mon.Spec)
+			}
+			if p.Options.ShowTags {
+				for _, t := range mon.Tags {
+					tv := tagView{Name: t.Name, Value: t.Value}
+					if tagColor.MatchString(t.Color) {
+						tv.Color = t.Color
+					}
+					mv.Tags = append(mv.Tags, tv)
+				}
+			}
+			mv.Beats = beatMarks(mon.State.Recent)
+			mv.Days, mv.Uptime90 = dayMarks(d.days[mon.ID], today)
+			mv.DaysLabel = fmt.Sprintf("%s: daily uptime over %d days, %s", name, daySlots, strings.ToLower(mv.Uptime90))
+			mv.Uptime24 = "no data"
+			if mon.State.Uptime24h != nil {
+				mv.Uptime24 = percent(*mon.State.Uptime24h)
+			}
+			if mon.State.AvgLatency24h != nil {
+				mv.Response = fmt.Sprintf("%.0f ms average", *mon.State.AvgLatency24h)
+			} else if mon.State.LatencyMs != nil {
+				mv.Response = fmt.Sprintf("%d ms", *mon.State.LatencyMs)
+			}
+			if p.Options.ShowCertExpiry && mon.State.Cert != nil && !mon.State.Cert.NotAfter.IsZero() {
+				left := certDays(mon.State.Cert.NotAfter, d.now)
+				mv.Cert, mv.CertState = fmt.Sprintf("%d days left", left), "ok"
+				switch {
+				case left < 0:
+					mv.Cert, mv.CertState = "expired", "bad"
+				case left < 7:
+					mv.CertState = "bad"
+				case left < 14:
+					mv.CertState = "warn"
+				}
+				if left == 1 {
+					mv.Cert = "1 day left"
+				}
+				if !mon.State.Cert.Valid && left >= 0 {
+					mv.Cert, mv.CertState = mv.Cert+", not trusted", "bad"
+				}
+			}
+			gv.Monitors = append(gv.Monitors, mv)
+			gstates = append(gstates, mv.State)
+			states = append(states, mv.State)
+		}
+		gverdict := overallVerdict(gstates)
+		gv.State = gverdict.State
+		switch gverdict.State {
+		case "operational":
+			gv.Summary = "Operational"
+		case "empty":
+			gv.Summary = ""
+		default:
+			gv.Summary = gverdict.Words
+		}
+		v.Groups = append(v.Groups, gv)
+	}
+	v.Overall = overallVerdict(states)
+	for _, in := range d.incidents {
+		iv := incidentView{ID: in.ID, Title: in.Title, Style: in.Style, State: in.State, StateWords: incidentWords[in.State], Started: in.StartedAt,
+			Resolved: in.ResolvedAt, Pinned: in.Pinned}
+		affected := []string{}
+		for _, id := range in.MonitorIDs {
+			if n, ok := names[id]; ok {
+				affected = append(affected, n)
+			}
+		}
+		iv.Affects = strings.Join(affected, ", ")
+		for _, u := range in.Updates {
+			iv.Updates = append(iv.Updates, updateView{State: u.State, StateWords: incidentWords[u.State], At: u.At, Body: Markdown(u.Body)})
+		}
+		if in.ResolvedAt == nil {
+			v.Open = append(v.Open, iv)
+		} else {
+			v.Past = append(v.Past, iv)
+		}
+	}
+	// Pinned open incidents first, then the newest.
+	slices.SortStableFunc(v.Open, func(a, b incidentView) int {
+		if a.Pinned != b.Pinned {
+			if a.Pinned {
+				return -1
+			}
+			return 1
+		}
+		return b.Started.Compare(a.Started)
+	})
+	for _, w := range d.windows {
+		v.Windows = append(v.Windows, windowView{Title: w.Title, Description: Markdown(w.Description), Active: w.On, From: w.From, To: w.To})
+	}
+	slices.SortStableFunc(v.Windows, func(a, b windowView) int {
+		if a.Active != b.Active {
+			if a.Active {
+				return -1
+			}
+			return 1
+		}
+		if a.From != nil && b.From != nil {
+			return a.From.Compare(*b.From)
+		}
+		return 0
+	})
+	return v
+}
+
+// rendered is a page's HTML with the headers it needs.
+type rendered struct {
+	pageID string
+	body   []byte
+	header map[string]string
+	at     time.Time
+}
+
+func hashOf(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+}
+
+// analyticsSnippet writes a provider's standard snippet from the page's
+// site ID and address, with the origins and inline script hashes the
+// policy must allow.
+func analyticsSnippet(a *Analytics) (snippet string, origins []string, hashes []string) {
+	if a == nil || a.Provider == "" || !analyticsID.MatchString(a.ID) {
+		return "", nil, nil
+	}
+	attr := html.EscapeString
+	jsString := func(s string) string {
+		b, _ := json.Marshal(s)
+		return string(b)
+	}
+	origin := func(raw string) (string, bool) {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			return "", false
+		}
+		return "https://" + u.Host, true
+	}
+	switch a.Provider {
+	case "google":
+		inline := "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config'," + jsString(a.ID) + ");"
+		snippet = `<script async src="https://www.googletagmanager.com/gtag/js?id=` + attr(url.QueryEscape(a.ID)) + `"></script>` + "\n<script>" + inline + "</script>"
+		return snippet, []string{"https://www.googletagmanager.com", "https://www.google-analytics.com", "https://*.google-analytics.com", "https://*.analytics.google.com"}, []string{hashOf(inline)}
+	case "umami":
+		o, ok := origin(a.URL)
+		if !ok {
+			return "", nil, nil
+		}
+		return `<script defer src="` + attr(strings.TrimRight(a.URL, "/")+"/script.js") + `" data-website-id="` + attr(a.ID) + `"></script>`, []string{o}, nil
+	case "plausible":
+		base := a.URL
+		if base == "" {
+			base = "https://plausible.io"
+		}
+		o, ok := origin(base)
+		if !ok {
+			return "", nil, nil
+		}
+		return `<script defer data-domain="` + attr(a.ID) + `" src="` + attr(strings.TrimRight(base, "/")+"/js/script.js") + `"></script>`, []string{o}, nil
+	case "matomo":
+		o, ok := origin(a.URL)
+		if !ok {
+			return "", nil, nil
+		}
+		inline := "var _paq=window._paq=window._paq||[];_paq.push(['trackPageView']);_paq.push(['enableLinkTracking']);(function(){var u=" +
+			jsString(strings.TrimRight(a.URL, "/")+"/") + ";_paq.push(['setTrackerUrl',u+'matomo.php']);_paq.push(['setSiteId'," + jsString(a.ID) +
+			"]);var d=document,g=d.createElement('script'),s=d.getElementsByTagName('script')[0];g.async=true;g.src=u+'matomo.js';s.parentNode.insertBefore(g,s);})();"
+		return "<script>" + inline + "</script>", []string{o}, []string{hashOf(inline)}
+	}
+	return "", nil, nil
+}
+
+// renderPage renders a page's HTML and the headers that go with it.
+func (m *Module) renderPage(d *pageData) (*rendered, error) {
+	v := buildView(d)
+	p := d.page
+	styles := []string{hashOf(baseCSS)}
+	tags := "<style>" + baseCSS + "</style>"
+	if p.CSS != "" {
+		css, err := sanitizeCSS(p.CSS, cssOptions{external: p.Options.ExternalImages, slug: p.Slug})
+		if err != nil {
+			log.Printf("uptime: status page %s: its CSS is left out: %v", p.Slug, err)
+		} else if strings.TrimSpace(css) != "" {
+			tags += "\n<style>" + css + "</style>"
+			styles = append(styles, hashOf(css))
+		}
+	}
+	v.Styles = template.HTML(tags)
+	snippet, origins, scripts := analyticsSnippet(p.Options.Analytics)
+	v.Analytics = template.HTML(snippet)
+	var buf bytes.Buffer
+	if err := pageTemplate.ExecuteTemplate(&buf, "document", v); err != nil {
+		return nil, err
+	}
+	return &rendered{pageID: p.ID, body: buf.Bytes(), header: statusHeaders(p.Options, styles, origins, scripts), at: d.now}, nil
+}
+
+// statusHeaders are the headers of a status page on Core's own host.
+func statusHeaders(o PageOptions, styles, origins, scripts []string) map[string]string {
+	img := "'self' data:"
+	if o.ExternalImages {
+		img += " https:"
+	}
+	script, connect := "'none'", "'none'"
+	sandbox := "sandbox allow-popups allow-popups-to-escape-sandbox"
+	if len(origins) > 0 {
+		script = strings.Join(append(slices.Clone(scripts), origins...), " ")
+		connect = strings.Join(origins, " ")
+		sandbox += " allow-scripts"
+	} else if o.RefreshSeconds > 0 {
+		// Chromium skips <meta http-equiv="refresh"> in a sandbox without
+		// allow-scripts; script-src 'none' still forbids every script.
+		sandbox += " allow-scripts"
+	}
+	ancestors := "'none'"
+	if o.Embed {
+		ancestors = "*"
+	}
+	csp := "default-src 'none'; style-src " + strings.Join(styles, " ") + "; img-src " + img + "; font-src 'self' data:; script-src " + script +
+		"; connect-src " + connect + "; base-uri 'none'; form-action 'none'; frame-ancestors " + ancestors + "; " + sandbox
+	h := map[string]string{
+		"Content-Type":            "text/html; charset=utf-8",
+		"Content-Security-Policy": csp,
+		"X-Content-Type-Options":  "nosniff",
+		"Referrer-Policy":         "no-referrer",
+		"Cache-Control":           "public, max-age=10",
+	}
+	if !o.Embed {
+		h["X-Frame-Options"] = "DENY"
+	}
+	if o.NoIndex {
+		h["X-Robots-Tag"] = "noindex"
+	}
+	return h
+}

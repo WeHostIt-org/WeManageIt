@@ -38,6 +38,12 @@ type Module struct {
 	Notifier Notifier
 	// Client makes the dead-man's-switch and RDAP requests.
 	Client *http.Client
+	// SanitizeCSS cleans a status page's CSS before it is saved; external
+	// allows https: images.
+	SanitizeCSS func(css string, external bool) (string, error)
+	// OnPageChanged is told when a page, its incidents or its files
+	// change, so cached renderings are dropped.
+	OnPageChanged func(pageID string)
 	// Now replaces time.Now in tests.
 	Now func() time.Time
 
@@ -140,7 +146,7 @@ const schema2 = `ALTER TABLE uptime_state ADD COLUMN cert_notified integer NOT N
 ALTER TABLE uptime_settings ADD COLUMN deadman_url text NOT NULL DEFAULT '',ADD COLUMN deadman_seconds integer NOT NULL DEFAULT 60,
  ADD COLUMN deadman_at timestamptz,ADD COLUMN deadman_error text NOT NULL DEFAULT '';`
 
-var migrations = []string{schema, schema2}
+var migrations = []string{schema, schema2, schema3}
 
 // New migrates the module's tables.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -166,7 +172,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			}
 		}
 	}
-	m := &Module{DB: db, Vault: vault}
+	m := &Module{DB: db, Vault: vault, SanitizeCSS: SanitizeCSS}
 	m.sched = newScheduler(m)
 	return m, tx.Commit(ctx)
 }
@@ -209,14 +215,27 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/uptime/maintenance/{id}", m.removeMaintenance)
 	mux.HandleFunc("POST /api/uptime/alerters/{id}/apply", m.applyAlerter)
 	mux.HandleFunc("GET /api/uptime/metrics", m.metrics)
+	mux.HandleFunc("GET /api/uptime/pages", m.pages)
+	mux.HandleFunc("POST /api/uptime/pages", m.savePage)
+	mux.HandleFunc("GET /api/uptime/pages/{id}", m.page)
+	mux.HandleFunc("PUT /api/uptime/pages/{id}", m.savePage)
+	mux.HandleFunc("DELETE /api/uptime/pages/{id}", m.removePage)
+	mux.HandleFunc("POST /api/uptime/pages/{id}/assets", m.uploadAsset)
+	mux.HandleFunc("DELETE /api/uptime/pages/{id}/assets/{asset}", m.removeAsset)
+	mux.HandleFunc("GET /api/uptime/incidents", m.incidents)
+	mux.HandleFunc("POST /api/uptime/incidents", m.saveIncident)
+	mux.HandleFunc("PUT /api/uptime/incidents/{id}", m.saveIncident)
+	mux.HandleFunc("DELETE /api/uptime/incidents/{id}", m.removeIncident)
 	mux.HandleFunc("GET /api/uptime/settings", m.settings)
 	mux.HandleFunc("PUT /api/uptime/settings", m.saveSettings)
 }
 
-// RegisterPublic adds the routes services call without signing in: push.
+// RegisterPublic adds the routes services and visitors call without
+// signing in: push, status pages, their JSON and feeds, and badges.
 func (m *Module) RegisterPublic(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/push/{token}", m.push)
 	mux.HandleFunc("POST /api/push/{token}", m.push)
+	m.RegisterStatus(mux)
 }
 
 // Run schedules checks until ctx ends. Only one Core runs the scheduler at

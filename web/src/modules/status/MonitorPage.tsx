@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pause, Play, RefreshCw } from "lucide-react";
+import { Megaphone, Pause, Play, RefreshCw } from "lucide-react";
 import LineChart from "../../components/LineChart";
 import RowMenu from "../../components/RowMenu";
 import { ErrorBox } from "../../components/ui";
@@ -20,6 +20,7 @@ import {
   type Role,
 } from "../../lib/api";
 import BeatBar from "./BeatBar";
+import { NewIncident } from "./Incidents";
 import MonitorEditor from "./MonitorEditor";
 import {
   beatStatus,
@@ -92,6 +93,7 @@ export default function MonitorPage({
   const [token, setToken] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [incident, setIncident] = useState(false);
   const admin = allows(role, "admin"),
     operator = allows(role, "operator");
 
@@ -337,6 +339,30 @@ export default function MonitorPage({
                     "No check has run yet."
                   )}
                 </p>
+                {operator && m.state.status === "down" && (
+                  <p className="st-latest">
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setIncident(true)}
+                    >
+                      <Megaphone size={16} aria-hidden="true" /> Open an
+                      incident
+                    </button>
+                  </p>
+                )}
+                {incident && (
+                  <NewIncident
+                    monitorId={m.id}
+                    monitors={monitors}
+                    onClose={() => setIncident(false)}
+                    onSaved={() => {
+                      setIncident(false);
+                      window.history.pushState(null, "", "#Incidents");
+                      dispatchEvent(new PopStateEvent("popstate"));
+                    }}
+                  />
+                )}
                 {m.type === "manual" && operator && (
                   <form
                     className="st-manual"

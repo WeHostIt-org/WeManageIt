@@ -403,6 +403,8 @@ export type KubernetesWebhookCreated = { id: string; path: string; token: string
 export type KubernetesWebhookInput = { action: string; anyImage?: boolean; };
 export type KubernetesWorkload = { events: ({ count: number; last: string; message: string; reason: string; type: string; })[] | null; jobs: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; stack: string; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; pods: ({ created: string; name: string; node: string; owner: string; phase: string; ready: string; reason: string; restarts: number; })[] | null; workload: { active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; stack: string; state: string; succeeded: number; suspended: boolean; updated: number; }; };
 export type KubernetesWorkloads = { apps: ({ name: string; namespace: string; state: string; workloads: string[] | null; })[] | null; health: { failing: number; healthy: number; idle: number; progressing: number; }; missing: string[] | null; readAt: string; workloads: ({ active: number; app: string; available: number; created: string; desired: number; failed: number; images: string[] | null; kind: string; lastRun: string | null; lastSuccess: string | null; manager: string; name: string; namespace: string; owner: string; problems: string[] | null; ready: number; revision: string; schedule: string; selector: Record<string, string> | null; stack: string; state: string; succeeded: number; suspended: boolean; updated: number; })[] | null; };
+export type KumaHeartbeats = { heartbeatList: Record<string, ({ msg: string; ping: number | null; status: number; time: string; })[] | null> | null; uptimeList: Record<string, number> | null; };
+export type KumaStatusPage = { config: { analyticsId: string | null; analyticsScriptUrl: string | null; analyticsType: string | null; autoRefreshInterval: number; customCSS: string; description: string; footerText: string; googleAnalyticsId: string | null; icon: string; published: boolean; showCertificateExpiry: boolean; showPoweredBy: boolean; showTags: boolean; slug: string; theme: string; title: string; }; incident: { content: string; createdDate: string; id: string; lastUpdatedDate: string; pin: boolean; style: string; title: string; } | null; maintenanceList: ({ active: boolean; description: string; id: string; status: string; strategy: string; timeslotList: ({ endDate: string; startDate: string; })[] | null; timezone: string; title: string; })[] | null; publicGroupList: ({ id: string; monitorList: ({ certExpiryDaysRemaining: number | null; id: string; name: string; sendUrl: boolean; tags: ({ color: string; name: string; tag_id: string; value: string; })[] | null; type: string; url: string; validCert: boolean | null; })[] | null; name: string; weight: number; })[] | null; };
 export type Lifecycle = { dormant: ({ createdAt: string; expiresAt: string | null; id: string; lastSeen: string | null; owner: string; reason: string; role: string; status: string; username: string; })[] | null; dormantDays: number; expiring: ({ createdAt: string; expiresAt: string | null; id: string; lastSeen: string | null; owner: string; reason: string; role: string; status: string; username: string; })[] | null; pending: ({ createdAt: string; expiresAt: string | null; id: string; lastSeen: string | null; owner: string; reason: string; role: string; status: string; username: string; })[] | null; suspended: ({ createdAt: string; expiresAt: string | null; id: string; lastSeen: string | null; owner: string; reason: string; role: string; status: string; username: string; })[] | null; unowned: ({ createdAt: string; expiresAt: string | null; id: string; lastSeen: string | null; owner: string; reason: string; role: string; status: string; username: string; })[] | null; };
 export type LinkConflict = { movable: boolean; provider: string; providerId: string; reason: string; username: string; };
 export type LocalImage = { containers: number; created: string; dangling: boolean; digests: string[] | null; id: string; size: number; tags: string[] | null; };
@@ -593,6 +595,10 @@ export type StackSource = { files: string[] | null; hostFiles: string[] | null; 
 export type StackValue = { name: string; secret: boolean; value: string; version: number; };
 export type StackValueInput = { secret?: boolean; value?: string; version: number; };
 export type Stats = { at: string; blockRead: number; blockWrite: number; cpu: number; memoryLimit: number; memoryPercent: number; memoryUsed: number; networkRx: number; networkTx: number; networks: ({ name: string; rxBytes: number; rxDropped: number; rxErrors: number; rxPackets: number; txBytes: number; txDropped: number; txErrors: number; txPackets: number; })[] | null; pids: number; };
+export type StatusPage = { assets: ({ contentType: string; id: string; name: string; size: number; })[] | null; css: string; description: string; footer: string; groups: ({ id: string; monitors: ({ displayName: string; monitorId: string; showUrl: boolean; })[] | null; name: string; })[] | null; id: string; logo: string | null; monitorCount: number; name: string; options: { analytics: { id: string; provider: string; url: string; } | null; embed: boolean; externalImages: boolean; incidentDays: number; noindex: boolean; refreshSeconds: number; showCertExpiry: boolean; showPoweredBy: boolean; showTags: boolean; }; published: boolean; slug: string; theme: string; title: string; updatedAt: string; version: number; };
+export type StatusPageAsset = { contentType: string; id: string; name: string; size: number; };
+export type StatusPageAssetInput = { data: string; name?: string; };
+export type StatusPageInput = { css?: string; description?: string; footer?: string; groups?: ({ id?: string; monitors?: ({ displayName?: string; monitorId?: string; showUrl?: boolean; })[] | null; name?: string; })[] | null; logo?: string | null; name?: string; options?: { analytics?: { id?: string; provider?: string; url?: string; } | null; embed?: boolean; externalImages?: boolean; incidentDays?: number; noindex?: boolean; refreshSeconds?: number; showCertExpiry?: boolean; showPoweredBy?: boolean; showTags?: boolean; }; published?: boolean; slug: string; theme?: string; title: string; version?: number; };
 export type StepUpFinish = { challenge?: string; code?: string; password?: string; };
 export type StepUpInput = { operation?: string; };
 export type StepUpOptions = { challenge: string; options: Record<string, unknown>; passkey: boolean; password: boolean; totp: boolean; };
@@ -658,9 +664,12 @@ export type Trigger = { actionId: string; address: string; argument: string; con
 export type TriggerInput = { actionId?: string; argument?: string; config?: Record<string, unknown>; description?: string; enabled?: boolean; flowId?: string; kind: string; name: string; secret?: string; version?: number; workspaceId?: string; };
 export type URL = { url: string; };
 export type UptimeApplied = { monitors: number; };
+export type UptimeBadge = string;
 export type UptimeBeat = { at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; };
 export type UptimeBulk = { action: string; ids: string[]; };
 export type UptimeHistory = { avgLatency: number | null; bucketSeconds: number; buckets: ({ at: string; avgLatency: number | null; down: number; maintenance: number; maxLatency: number | null; minLatency: number | null; up: number; })[] | null; range: string; uptime: number | null; };
+export type UptimeIncident = { id: string; monitorIds: string[] | null; pageIds: string[] | null; pinned: boolean; resolvedAt: string | null; startedAt: string; state: string; style: string; title: string; updatedAt: string; updates: ({ at: string; author: string; body: string; id: number; state: string; })[] | null; version: number; };
+export type UptimeIncidentInput = { body?: string; monitorIds?: string[] | null; pageIds?: string[] | null; pinned?: boolean | null; state?: string; style?: string; title: string; version?: number; };
 export type UptimeMetrics = string;
 export type UptimeMonitor = { active: boolean; alerters: string[] | null; certExpiry: boolean; createdAt: string; description: string; domainExpiry: boolean; id: string; intervalSeconds: number; maxRetries: number; name: string; parentId: string | null; proxyId: string | null; pushToken: string; resendEvery: number; resource: { environmentId: string; id: string; kind: string; label: string; name: string; } | null; retryIntervalSeconds: number; secrets: string[] | null; spec: unknown; state: { avgLatency24h: number | null; cert: { chainNotAfter: string; error: string; issuer: string; names: string[] | null; notAfter: string; notBefore: string; subject: string; valid: boolean; } | null; lastChange: string | null; lastCheck: string | null; latencyMs: number | null; message: string; recent: ({ at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; })[] | null; status: string; uptime1y: number | null; uptime24h: number | null; uptime30d: number | null; }; tags: ({ color: string; id: string; name: string; value: string; })[] | null; type: string; updatedAt: string; version: number; weight: number; };
 export type UptimeMonitorInput = { active?: boolean | null; alerters?: string[] | null; certExpiry?: boolean | null; clearSecrets?: string[] | null; description?: string; domainExpiry?: boolean; intervalSeconds?: number; maxRetries?: number; name: string; parentId?: string | null; proxyId?: string | null; resendEvery?: number; resource?: { environmentId?: string; id?: string; kind?: string; label?: string; name?: string; } | null; retryIntervalSeconds?: number; spec?: unknown; tags?: ({ color?: string; id?: string; name?: string; value?: string; })[] | null; type: string; version?: number; weight?: number; };
@@ -3353,6 +3362,72 @@ export interface Operations {
    */
   readUptimeMetricsForPrometheus(query?: Query): Promise<UptimeMetrics>;
   /**
+   * List status pages.
+   * Every page without its groups and files; in resource mode, the pages the caller may read.
+   * `GET /api/uptime/pages` · requires any role.
+   */
+  listStatusPages(query?: Query): Promise<StatusPage[]>;
+  /**
+   * Create a status page.
+   * title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, analytics {provider google, umami, plausible or matomo, id, url}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
+   * `POST /api/uptime/pages` · requires administrator.
+   */
+  createStatusPage(body: StatusPageInput): Promise<StatusPage>;
+  /**
+   * Read a status page.
+   * With its groups and files.
+   * `GET /api/uptime/pages/{id}` · requires any role.
+   */
+  readStatusPage(id: string, query?: Query): Promise<StatusPage>;
+  /**
+   * Update a status page.
+   * Replaces the page, groups included. Current version required; 409 when it changed. Needs write on the page.
+   * `PUT /api/uptime/pages/{id}` · requires administrator.
+   */
+  updateStatusPage(id: string, body: StatusPageInput): Promise<StatusPage>;
+  /**
+   * Delete a status page.
+   * With its files. Needs write on the page.
+   * `DELETE /api/uptime/pages/{id}` · requires administrator.
+   */
+  deleteStatusPage(id: string): Promise<OK>;
+  /**
+   * Upload a status page file.
+   * name and data (base64, up to 1 MiB): PNG, JPEG, GIF, WebP, ICO, SVG without scripts or external links, WOFF or WOFF2, recognised by their bytes; up to 50 per page. CSS refers to them as assets/<id>.
+   * `POST /api/uptime/pages/{id}/assets` · requires administrator.
+   */
+  uploadStatusPageFile(id: string, body: StatusPageAssetInput): Promise<StatusPageAsset>;
+  /**
+   * Delete a status page file.
+   * A logo that was this file is cleared.
+   * `DELETE /api/uptime/pages/{id}/assets/{asset}` · requires administrator.
+   */
+  deleteStatusPageFile(id: string, asset: string): Promise<OK>;
+  /**
+   * List incidents.
+   * Open incidents first, then those resolved within days (default 90), with their updates newest first; page limits them to one status page.
+   * `GET /api/uptime/incidents` · requires any role.
+   */
+  listIncidents(query?: Query): Promise<UptimeIncident[]>;
+  /**
+   * Open an incident.
+   * title, style (info, warning, danger, primary, light, dark), state (investigating, identified, monitoring, resolved), pinned (default true), pageIds, monitorIds and body, the first update in Markdown.
+   * `POST /api/uptime/incidents` · requires operator or administrator.
+   */
+  openIncident(body: UptimeIncidentInput): Promise<UptimeIncident>;
+  /**
+   * Update an incident.
+   * Replaces its title, style, state, pinning, pages and monitors; body adds an update (a state change without one records "Marked <state>."). resolved closes it. Current version required.
+   * `PUT /api/uptime/incidents/{id}` · requires operator or administrator.
+   */
+  updateIncident(id: string, body: UptimeIncidentInput): Promise<UptimeIncident>;
+  /**
+   * Delete an incident.
+   * With its updates.
+   * `DELETE /api/uptime/incidents/{id}` · requires operator or administrator.
+   */
+  deleteIncident(id: string): Promise<OK>;
+  /**
    * Read Status settings.
    * `GET /api/uptime/settings` · requires any role.
    */
@@ -6006,6 +6081,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSchedule: ["POST","/api/schedules",[],true],
   createSecret: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets",["id","ns"],true],
   createService: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/services",["id","ns"],true],
+  createStatusPage: ["POST","/api/uptime/pages",[],true],
   createSwarmConfig: ["POST","/api/swarms/{id}/configs",["id"],true],
   createSwarmSecret: ["POST","/api/swarms/{id}/secrets",["id"],true],
   createSwarmService: ["POST","/api/swarms/{id}/services",["id"],true],
@@ -6053,6 +6129,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteHTTPRoute: ["DELETE","/api/http-routes/{id}",["id"],true],
   deleteImageBuild: ["DELETE","/api/builds/{id}",["id"],false],
   deleteImport: ["DELETE","/api/imports/{id}",["id"],false],
+  deleteIncident: ["DELETE","/api/uptime/incidents/{id}",["id"],false],
   deleteItemForGood: ["DELETE","/api/workspaces/{id}/trash/{entry}",["id","entry"],false],
   deleteKubernetesNamespace: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}",["id","ns"],false],
   deleteKubernetesObject: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",["id","ns","kind","name"],false],
@@ -6064,6 +6141,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
+  deleteStatusPage: ["DELETE","/api/uptime/pages/{id}",["id"],false],
+  deleteStatusPageFile: ["DELETE","/api/uptime/pages/{id}/assets/{asset}",["id","asset"],false],
   deleteTalosCluster: ["DELETE","/api/kubernetes/omni/clusters/{cluster}",["cluster"],false],
   deleteThroughKubernetesAPIProxy: ["DELETE","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   deleteUptimeMonitor: ["DELETE","/api/uptime/monitors/{id}",["id"],false],
@@ -6208,6 +6287,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
   listImageBuilds: ["GET","/api/builds",[],false],
   listImports: ["GET","/api/imports",[],false],
+  listIncidents: ["GET","/api/uptime/incidents",[],false],
   listIngressClasses: ["GET","/api/environments/{id}/kubernetes/ingressclasses",["id"],false],
   listInstalledPlugins: ["GET","/api/plugins",[],false],
   listIntegrationsWaitingForTheirPlugin: ["GET","/api/plugins/legacy",[],false],
@@ -6263,6 +6343,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSharedConfigurationValues: ["GET","/api/shared-values",[],false],
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
+  listStatusPages: ["GET","/api/uptime/pages",[],false],
   listStorageClasses: ["GET","/api/environments/{id}/kubernetes/storageclasses",["id"],false],
   listSwarmConfigs: ["GET","/api/swarms/{id}/configs",["id"],false],
   listSwarmNetworks: ["GET","/api/swarms/{id}/networks",["id"],false],
@@ -6304,6 +6385,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveDraftToBranchHead: ["POST","/api/websites/sites/{id}/draft/rebase",["id"],true],
   moveItemToAnotherWorkspace: ["POST","/api/workspaces/{id}/items/{kind}/{item}/move",["id","kind","item"],true],
   moveWorkload: ["POST","/api/moves",[],true],
+  openIncident: ["POST","/api/uptime/incidents",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   patchThroughKubernetesAPIProxy: ["PATCH","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
@@ -6457,6 +6539,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSideroOmniConnection: ["GET","/api/kubernetes/omni",[],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
   readStatusOverview: ["GET","/api/uptime/overview",[],false],
+  readStatusPage: ["GET","/api/uptime/pages/{id}",["id"],false],
   readStatusSettings: ["GET","/api/uptime/settings",[],false],
   readSupportedLanguageMatrix: ["GET","/api/actions/languages",[],false],
   readSwarmConfig: ["GET","/api/swarms/{id}/configs/{object}",["id","object"],false],
@@ -6700,6 +6783,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateGuest: ["POST","/api/proxmox-update-plans/{id}/run",["id"],true],
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
+  updateIncident: ["PUT","/api/uptime/incidents/{id}",["id"],true],
   updateMaintenanceWindow: ["PUT","/api/uptime/maintenance/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
@@ -6707,6 +6791,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
+  updateStatusPage: ["PUT","/api/uptime/pages/{id}",["id"],true],
   updateStatusSettings: ["PUT","/api/uptime/settings",[],true],
   updateUptimeMonitor: ["PUT","/api/uptime/monitors/{id}",["id"],true],
   updateUptimeProxy: ["PUT","/api/uptime/proxies/{id}",["id"],true],
@@ -6724,6 +6809,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
   uploadPluginBundle: ["POST","/api/plugins/uploads",[],true],
+  uploadStatusPageFile: ["POST","/api/uptime/pages/{id}/assets",["id"],true],
   useConfigMapOrSecretInWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach",["id","ns","kind","name"],true],
   verifyAuditChain: ["GET","/api/audit/verify",[],false],
   verifyProxmoxBackup: ["POST","/api/proxmox/{id}/backups/verify",["id"],true],

@@ -81,6 +81,8 @@ export const pageAreas = {
   "Embed policy": "Web views",
   "Status overview": "Status",
   Monitors: "Status",
+  "Status pages": "Status",
+  Incidents: "Status",
   Maintenance: "Status",
   "Status settings": "Status",
 } satisfies Record<string, WorkspaceArea>;
@@ -112,6 +114,8 @@ export function pageFromLocation(): Page {
   if (location.hash.startsWith("#plugin/")) return "Plugin";
   // A monitor's page opens over the Monitors list.
   if (location.hash.startsWith("#monitor/")) return "Monitors";
+  // A status page's editor opens over the Status pages list.
+  if (location.hash.startsWith("#page/")) return "Status pages";
   try {
     const value = decodeURIComponent(location.hash.slice(1));
     // Proxmox Backup Server moved to a plugin; Backups says where it went.

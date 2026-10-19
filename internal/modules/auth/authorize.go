@@ -353,6 +353,14 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 		return target, true
 	case t[1] == "backup-policies" && t[2] == "{id}":
 		return resourceTarget{Kind: "backup-policy", ID: p[2], Level: level("run", "retention-preview", "healthcheck/test")}, true
+	case len(t) >= 4 && t[1] == "uptime" && t[2] == "pages" && t[3] == "{id}":
+		// Reading a page needs read; its design, files and domains need
+		// write.
+		lvl := "write"
+		if get {
+			lvl = "read"
+		}
+		return resourceTarget{Kind: "status-page", ID: p[3], Level: lvl}, true
 	case len(t) >= 4 && t[1] == "uptime" && t[2] == "monitors" && t[3] == "{id}":
 		// Checking, pausing, resuming and setting a manual status run the
 		// monitor; everything else that is not a read changes it.
@@ -458,6 +466,7 @@ var listRoutes = map[string]listRoute{
 	"GET /api/backup-policies":  {"backup-policy", "id"},
 	"GET /api/swarms":           {"swarm", "id"},
 	"GET /api/uptime/monitors":  {"uptime-monitor", "id"},
+	"GET /api/uptime/pages":     {"status-page", "id"},
 	"GET /api/git/repositories": {"repository", "id"},
 	"GET /api/terminals":        {"server", "environmentId"},
 	"GET /api/actions":          {"action", "id"},
