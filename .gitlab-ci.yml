@@ -100,6 +100,10 @@ agent-build:
     - for f in wemanageit-agent-*; do gzip -9 "$f"; done
     - sha256sum wemanageit-agent-*.gz >> SHA256SUMS
     - ls -l
+    # Lean agents compress to about 5 MB; fail rather than grow silently.
+    - |
+      big=$(find . -name 'wemanageit-agent-*.gz' -size +8M)
+      if [ -n "$big" ]; then echo "Agents over 8 MB compressed: $big"; exit 1; fi
   artifacts:
     paths: [dist/agents/]
     expire_in: 1 week
