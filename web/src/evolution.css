@@ -2185,3 +2185,18 @@ input[type="file"]::file-selector-button:hover {
   color: var(--secondary);
   font-size: var(--text-detail);
 }
+
+/* A provider sign-in another account holds: what happened and the one
+   safe fix, above the rest of Account & security. */
+.link-conflict {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 var(--gap);
+  padding: var(--panel-pad);
+  background: var(--panel);
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+}
+.link-conflict p {
+  margin: 0;
+}

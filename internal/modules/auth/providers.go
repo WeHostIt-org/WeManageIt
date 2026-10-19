@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/oauth2"
@@ -391,10 +392,23 @@ type oauthFlow struct {
 	Invite string `json:",omitempty"`
 	// App is the app a guest signs in for, to return to it.
 	App string `json:",omitempty"`
+	// Link marks linking a sign-in to the signed-in account. SessionID is
+	// that session, which survives token rotation during the round trip,
+	// and Started is when the link began, to tell a fresh provider login
+	// from a browser still signed in as someone else.
+	Link      bool   `json:",omitempty"`
+	SessionID string `json:",omitempty"`
+	Started   int64  `json:",omitempty"`
 }
 
 func authURL(cfg *oauth2.Config, state string, flow oauthFlow) string {
-	return cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(flow.Verifier), oauth2.SetAuthURLParam("nonce", flow.Nonce), oauth2.SetAuthURLParam("prompt", "select_account"))
+	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(flow.Verifier), oauth2.SetAuthURLParam("nonce", flow.Nonce), oauth2.SetAuthURLParam("prompt", "select_account")}
+	if flow.Link && !strings.Contains(cfg.Endpoint.AuthURL, "github.com") {
+		// Linking always asks who you are: a browser still signed in to
+		// the provider as someone else must not link their account.
+		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))
+	}
+	return cfg.AuthCodeURL(state, opts...)
 }
 
 func (m *Module) startProvider(w http.ResponseWriter, r *http.Request) { m.providerFlow(w, r, "", "") }
@@ -423,6 +437,8 @@ func (m *Module) providerFlow(w http.ResponseWriter, r *http.Request, user, invi
 		flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Invite: invite, App: app}
 		if user != "" {
 			flow.Session = digest(cookieValue(r, "wmi_session"))
+			flow.Link, flow.Started = true, time.Now().Unix()
+			flow.SessionID, _ = r.Context().Value(sessionKey{}).(string)
 		}
 		m.startSAML(w, r, p, s, flow, user)
 		return
@@ -436,6 +452,8 @@ func (m *Module) providerFlow(w http.ResponseWriter, r *http.Request, user, invi
 	flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Verifier: oauth2.GenerateVerifier(), Nonce: randomToken(), Invite: invite, App: app}
 	if user != "" {
 		flow.Session = digest(cookieValue(r, "wmi_session"))
+		flow.Link, flow.Started = true, time.Now().Unix()
+		flow.SessionID, _ = r.Context().Value(sessionKey{}).(string)
 	}
 	state, err := m.challenge(r.Context(), user, "oauth", flow)
 	if err != nil {
@@ -455,7 +473,7 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 			m.recordHealth(r.Context(), r.PathValue("id"), false, reason)
 		}
 		platform.Audit(m.DB, r, "auth.sso", r.PathValue("id"), "failed: "+reason)
-		http.Redirect(w, r, "/?auth="+outcome, 303)
+		http.Redirect(w, r, authRedirect(outcome, r.PathValue("id")), 303)
 	}
 	state := r.URL.Query().Get("state")
 	if state == "" || state != cookieValue(r, "wmi_oauth") {
@@ -469,9 +487,10 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 		fail("", "")
 		return
 	}
+	fail = m.linkFailures(fail, linkedUser, flow)
 	p, s, err := m.provider(r.Context(), flow.ProviderID)
-	if err != nil || (!p.Enabled && !flow.Test) || p.Version != flow.Version {
-		fail("", "")
+	if reason, code := providerChanged(p, err, flow); code != "" {
+		fail(reason, code)
 		return
 	}
 	if flow.Staged {
@@ -707,27 +726,16 @@ func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context
 	defer tx.Rollback(ctx)
 	var version int
 	if err = tx.QueryRow(ctx, `SELECT version FROM auth_providers WHERE id=$1 AND enabled FOR SHARE`, p.ID).Scan(&version); err != nil || version != flow.Version {
-		fail("", "")
+		_ = tx.Rollback(ctx)
+		if err != nil {
+			fail("The provider was turned off during the sign-in", "link-disabled")
+		} else {
+			fail(fmt.Sprintf("The provider's settings changed during the sign-in (version %d, now %d)", flow.Version, version), "link-changed")
+		}
 		return
 	}
 	if linkedUser != "" {
-		var valid bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.user_id=$2 AND s.expires_at>now() AND u.status='active')`, flow.Session, linkedUser).Scan(&valid); err != nil || !valid {
-			fail("", "")
-			return
-		}
-		if _, err = tx.Exec(ctx, `INSERT INTO auth_identities VALUES($1,$2,$3,$4)`, platform.ID(), linkedUser, p.ID, subject); err != nil {
-			fail("", "")
-			return
-		}
-		if err = tx.Commit(ctx); err != nil {
-			fail("", "")
-			return
-		}
-		r = r.WithContext(platform.WithUser(r.Context(), platform.User{ID: linkedUser, Username: "linked-user:" + linkedUser}))
-		platform.Audit(m.DB, r, "auth.identity.link", p.ID, "success")
-		m.notifyUser(r.Context(), linkedUser, "warning", "Sign-in linked for {user}", "A sign-in from "+p.Name+" was linked to the account. If it was not you, unlink it under Account & security.")
-		http.Redirect(w, r, "/?auth=linked", 303)
+		m.completeLink(w, r, ctx, tx, p, flow, linkedUser, subject, claims, fail)
 		return
 	}
 	var id string

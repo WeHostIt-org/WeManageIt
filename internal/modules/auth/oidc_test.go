@@ -115,7 +115,7 @@ func TestOIDCVerificationLinkingAndState(t *testing.T) {
 	}
 	cookie, state = start(true)
 	w = callback(cookie, state, "good")
-	if w.Header().Get("Location") != "/?auth=linked" {
+	if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "/?auth=linked&provider=") || !strings.HasSuffix(loc, "#Security") {
 		t.Fatal(w.Header())
 	}
 	// The identical external subject signs in as the explicitly linked local account.

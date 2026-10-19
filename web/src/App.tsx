@@ -92,6 +92,8 @@ import {
   type Detail,
   type Page,
   type WorkspaceArea,
+  clearAuthOutcome,
+  isLinkOutcome,
 } from "./lib/workspaces";
 import ServerWorkspace from "./modules/infrastructure/ServerWorkspace";
 import StackWorkspace from "./modules/infrastructure/StackWorkspace";
@@ -264,6 +266,15 @@ export default function App() {
   const scrolls = useRef<Partial<Record<Page, number>>>({});
   const pageRef = useRef(page);
   pageRef.current = page;
+  // A sign-in's ?auth= outcome is spent once someone is signed in; link
+  // outcomes are shown, then removed, by Account & security.
+  useEffect(() => {
+    if (
+      user &&
+      !isLinkOutcome(new URLSearchParams(location.search).get("auth"))
+    )
+      clearAuthOutcome();
+  }, [user]);
   useEffect(() => {
     const navigate = () => {
       const w = wikiFromLocation();
