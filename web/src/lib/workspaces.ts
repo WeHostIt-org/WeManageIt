@@ -85,11 +85,29 @@ export const pageAreas = {
   "Status settings": "Status",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
+/** A provider link's outcome (?auth=linked or link-…), shown on Account &
+ * security. */
+export function isLinkOutcome(auth: string | null) {
+  return auth === "linked" || !!auth?.startsWith("link-");
+}
+
+/** Removes a provider callback's ?auth= and &provider= from the address,
+ * keeping the page. */
+export function clearAuthOutcome() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has("auth")) return;
+  q.delete("auth");
+  q.delete("provider");
+  const rest = q.toString();
+  history.replaceState(
+    null,
+    "",
+    location.pathname + (rest ? "?" + rest : "") + location.hash,
+  );
+}
+
 export function pageFromLocation(): Page {
-  if (
-    new URLSearchParams(location.search).get("auth") === "linked" &&
-    !location.hash
-  )
+  if (isLinkOutcome(new URLSearchParams(location.search).get("auth")))
     return "Security";
   if (location.hash.startsWith("#plugin/")) return "Plugin";
   // A monitor's page opens over the Monitors list.

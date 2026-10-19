@@ -27,7 +27,7 @@ func TestMultiProviderCollisionsAndLinking(t *testing.T) {
 	}
 	// Linking: X adds a second sign-in from tenant B under another subject.
 	w := idp.follow(t, tenantB.ID, f.call(t, "POST", "/api/me/identities/"+tenantB.ID+"/link", nil, x, 200), map[string]any{"sub": "pat-b"})
-	if w.Header().Get("Location") != "/?auth=linked" {
+	if w.Header().Get("Location") != "/?auth=linked&provider="+tenantB.ID+"#Security" {
 		t.Fatalf("link %s", w.Header().Get("Location"))
 	}
 	_, again := idp.signIn(t, tenantB.ID, map[string]any{"sub": "pat-b"})
@@ -36,7 +36,7 @@ func TestMultiProviderCollisionsAndLinking(t *testing.T) {
 	}
 	// A subject held by Y cannot be linked to X.
 	w = idp.follow(t, tenantB.ID, f.call(t, "POST", "/api/me/identities/"+tenantB.ID+"/link", nil, x, 200), map[string]any{"sub": "same"})
-	if w.Header().Get("Location") != "/?auth=failed" {
+	if w.Header().Get("Location") != "/?auth=link-other&provider="+tenantB.ID+"#Security" {
 		t.Fatalf("stolen subject %s", w.Header().Get("Location"))
 	}
 	// Linking needs a recent sign-in of the owner, not just any session.

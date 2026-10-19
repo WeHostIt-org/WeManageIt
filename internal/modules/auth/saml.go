@@ -368,6 +368,11 @@ func (m *Module) startSAML(w http.ResponseWriter, r *http.Request, p Provider, s
 		return
 	}
 	flow.Nonce = req.ID
+	if flow.Link {
+		// Linking always asks who you are (see authURL).
+		force := true
+		req.ForceAuthn = &force
+	}
 	state, err := m.challenge(r.Context(), user, "oauth", flow)
 	if err != nil {
 		platform.Error(w, 500, "Could not start sign-in")
@@ -554,7 +559,7 @@ func (m *Module) samlFinish(w http.ResponseWriter, r *http.Request) {
 			m.recordHealth(r.Context(), r.PathValue("id"), false, reason)
 		}
 		platform.Audit(m.DB, r, "auth.sso", r.PathValue("id"), "failed: "+reason)
-		http.Redirect(w, r, "/?auth="+outcome, 303)
+		http.Redirect(w, r, authRedirect(outcome, r.PathValue("id")), 303)
 	}
 	var result samlResult
 	if _, err := m.readChallenge(r.Context(), r.URL.Query().Get("r"), "saml-result", &result, true); err != nil {
@@ -572,9 +577,10 @@ func (m *Module) samlFinish(w http.ResponseWriter, r *http.Request) {
 		fail("", "")
 		return
 	}
+	fail = m.linkFailures(fail, linkedUser, flow)
 	p, _, err := m.provider(r.Context(), flow.ProviderID)
-	if err != nil || (!p.Enabled && !flow.Test) || p.Version != flow.Version {
-		fail("", "")
+	if reason, code := providerChanged(p, err, flow); code != "" {
+		fail(reason, code)
 		return
 	}
 	test := func(subject string, claims map[string]any, failure string) {

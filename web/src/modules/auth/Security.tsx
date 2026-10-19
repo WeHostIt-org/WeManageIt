@@ -13,6 +13,7 @@ import { MyReviews } from "./IdentityLifecycle";
 import { MyElevation } from "./IdentitySecurity";
 import { AccountEmail } from "./AccountEmail";
 import { QRCode } from "./QRCode";
+import { clearAuthOutcome } from "../../lib/workspaces";
 type Info = {
   localPassword: boolean;
   totp: boolean;
@@ -21,6 +22,47 @@ type Info = {
   passkeys: { id: string; name: string }[];
   identities: { id: string; name: string; kind: string }[];
   providers: { id: string; name: string; kind: string }[];
+};
+type LinkConflict = {
+  providerId: string;
+  provider: string;
+  username: string;
+  movable: boolean;
+  reason: string;
+};
+// What a provider link ended with (?auth=…), in words; {p} is the
+// provider. The server never links by username or email.
+const linkMessages: Record<string, [ok: boolean, text: string]> = {
+  linked: [true, "{p} is linked. You can now sign in with it."],
+  "link-same": [true, "This {p} sign-in was already linked to your account."],
+  "link-other": [
+    false,
+    "This {p} sign-in is linked to another WeManageIt account, so it was not linked here.",
+  ],
+  "link-replace": [
+    false,
+    "Your account is already linked to a different {p} sign-in. Unlink that one first, then link again.",
+  ],
+  "link-expired": [
+    false,
+    "The link took too long, or your session ended. Nothing was linked; start again here.",
+  ],
+  "link-disabled": [
+    false,
+    "{p} was turned off while you were signing in, so nothing was linked. Ask an administrator.",
+  ],
+  "link-changed": [
+    false,
+    "{p}'s settings changed while you were signing in. Nothing was linked; start again.",
+  ],
+  "link-tenant": [
+    false,
+    "Your organization at {p} is not allowed to sign in here. Ask an administrator which provider to use.",
+  ],
+  "link-failed": [
+    false,
+    "{p} did not complete the sign-in, so nothing was linked. Try again, or ask an administrator to check the provider's health.",
+  ],
 };
 type APIKey = {
   id: string;
@@ -49,7 +91,11 @@ export default function Security({ user }: { user: User }) {
     [token, setToken] = useState(""),
     [confirm, setConfirm] = useState<{ title: string; path: string } | null>(
       null,
-    );
+    ),
+    [conflict, setConflict] = useState<LinkConflict | null>(null),
+    [retire, setRetire] = useState(true),
+    [moving, setMoving] = useState(false),
+    [moveError, setMoveError] = useState("");
   async function load() {
     try {
       const [i, k, s] = await Promise.all([
@@ -60,17 +106,62 @@ export default function Security({ user }: { user: User }) {
       setInfo(i);
       setKeys(k);
       setSessions(s);
+      return i;
     } catch (e) {
       setError(message(e));
+      return null;
     }
   }
   useEffect(() => {
-    void load();
-    if (new URLSearchParams(location.search).get("auth") === "linked") {
-      setNotice("Login method linked.");
-      history.replaceState(null, "", location.pathname);
-    }
+    const q = new URLSearchParams(location.search);
+    const outcome = q.get("auth") ?? "",
+      providerId = q.get("provider") ?? "";
+    const said = linkMessages[outcome];
+    if (said) clearAuthOutcome();
+    void load().then((i) => {
+      if (!said) return;
+      // The provider's name comes from the list, never from the address.
+      {
+        const name =
+          i?.providers.find((p) => p.id === providerId)?.name ?? "The provider";
+        const text = said[1].replace("{p}", name);
+        if (said[0]) setNotice(text);
+        else setError(text);
+      }
+    });
+    if (outcome === "link-other")
+      void api<LinkConflict>("/me/identities/conflict")
+        .then((c) => {
+          setConflict(c);
+          setError(
+            `This ${c.provider} account is already linked to another WeManageIt user (${c.username}). Sign out of ${c.provider} and sign in as yourself, then link again.`,
+          );
+        })
+        .catch(() => setConflict(null));
   }, []);
+  async function moveHere() {
+    setBusy(true);
+    try {
+      const r = await api<{ from: string; retired: boolean; provider: string }>(
+        "/me/identities/conflict/move",
+        "POST",
+        { retire },
+      );
+      setConflict(null);
+      setMoving(false);
+      setError("");
+      setMoveError("");
+      setNotice(
+        `${r.provider} now signs in to this account.` +
+          (r.retired ? ` ${r.from} was retired.` : ""),
+      );
+      await load();
+    } catch (e) {
+      setMoveError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -128,6 +219,62 @@ export default function Security({ user }: { user: User }) {
         description="Protect your account, connect login methods, and manage access for your tools."
       />
       <ErrorBox error={error} />
+      {conflict?.movable && (
+        <div
+          className="link-conflict"
+          role="region"
+          aria-label="Move the sign-in from another account"
+        >
+          <p>
+            <strong>Only if {conflict.username} is also you:</strong> it was
+            created automatically at an earlier {conflict.provider} sign-in and
+            holds nothing else, and you just signed in to {conflict.provider} as
+            that account. You can move its sign-in to this account instead.
+          </p>
+          <div className="button-row">
+            <button disabled={busy} onClick={() => setMoving(true)}>
+              Move the sign-in here
+            </button>
+            <button disabled={busy} onClick={() => setConflict(null)}>
+              Not now
+            </button>
+          </div>
+        </div>
+      )}
+      {moving && conflict && (
+        <Modal
+          title={`Move ${conflict.provider} to this account?`}
+          onClose={() => setMoving(false)}
+        >
+          <p>
+            {conflict.provider} will sign you in to{" "}
+            <strong>{user.username}</strong> instead of{" "}
+            <strong>{conflict.username}</strong>. Do this only if{" "}
+            {conflict.username} is yours: whoever signs in to{" "}
+            {conflict.provider} as that account will reach this one. Sessions of{" "}
+            {conflict.username} end. Nothing else is merged.
+          </p>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={retire}
+              onChange={(e) => setRetire(e.target.checked)}
+            />
+            Retire {conflict.username} (disable it; its history stays)
+          </label>
+          <ErrorBox error={moveError} />
+          <div className="form-actions">
+            <button onClick={() => setMoving(false)}>Cancel</button>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => void moveHere()}
+            >
+              Move sign-in
+            </button>
+          </div>
+        </Modal>
+      )}
       {notice && (
         <div className="success" role="status">
           {notice}

@@ -149,6 +149,11 @@ export default function Auth({
         .then(setMfa)
         .catch((e) => setError(message(e)));
     if (auth && outcomes[auth]) setError(outcomes[auth]);
+    // A link that ended after the session did: sign in, then link again.
+    else if (auth?.startsWith("link-"))
+      setError(
+        "Your session ended before the link finished, so nothing was linked. Sign in, then link it again from Account & security.",
+      );
     if (invite)
       void api<Offer>("/auth/invitations/" + encodeURIComponent(invite))
         .then(setOffer)
