@@ -1018,3 +1018,554 @@
 :root[data-motion="reduce"] .st-domain-actions .spin {
   animation: none;
 }
+
+/* Design editor: the page's template and CSS beside a live preview
+   (#page/<id>/design). The panes sit side by side when the workspace is
+   wide enough for the editor to keep about 560px; below that they stack,
+   and on phones they become Editor and Preview tabs. */
+.st-design-entry {
+  display: grid;
+  gap: 0.875rem;
+  justify-items: start;
+}
+.st-design-entry p {
+  margin: 0;
+  max-width: 65ch;
+  color: var(--secondary);
+}
+.st-design-entry .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.st-design {
+  container: st-design / inline-size;
+  --st-pane-height: clamp(30rem, calc(100vh - 15rem), 62rem);
+}
+.st-design .resource-actions {
+  align-items: center;
+}
+.st-design .resource-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.st-design > .success {
+  margin: 0;
+  white-space: normal;
+}
+.st-design-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: stretch;
+}
+.st-design-editor,
+.st-design-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: var(--st-pane-height);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.st-design-editor[hidden],
+.st-design-preview[hidden],
+.st-design-code[hidden],
+.st-design-ref[hidden] {
+  display: none;
+}
+
+/* Editor pane: Template, CSS and Reference tabs over the findings. */
+.st-design-editor .tabs {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.st-design-editor .tab-list {
+  flex: none;
+  padding: 0 var(--panel-pad);
+}
+.st-design-editor .tab-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.st-design-code {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+.st-design-code .code-editor-host {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 16rem;
+  border: 0;
+  border-radius: 0;
+}
+.st-design-ref {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.st-design-ref,
+.st-findings,
+.st-ref-code {
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-edge) transparent;
+}
+
+/* Findings: what cleaning removed, each with a way to its line. */
+.st-findings {
+  flex: 0 0 auto;
+  max-height: 11rem;
+  overflow: auto;
+  border-top: 1px solid var(--divider);
+  padding: 0.625rem var(--panel-pad);
+}
+.st-findings-clear {
+  margin: 0;
+}
+.st-findings-title {
+  display: flex;
+  align-items: center;
+  margin: 0 0 0.375rem;
+  font-size: var(--text-detail);
+  font-weight: 650;
+}
+.st-findings ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-findings li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.375rem 0;
+  font-size: var(--text-data);
+}
+.st-findings li + li {
+  border-top: 1px solid var(--divider);
+}
+.st-finding-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex: 0 0 6.5rem;
+  color: var(--status-warn);
+  font-weight: 550;
+}
+.st-finding-message {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.st-findings .text-button {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Preview pane: the toolbar over a stage that scales the frame to fit. */
+.st-design-preview > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.875rem;
+  min-height: 2.75rem;
+  padding: 0.5rem var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
+.st-design-preview h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.st-design-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.st-design-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-left: auto;
+}
+.st-design-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.st-design-theme select {
+  min-height: 2rem;
+  padding-block: 0.125rem;
+  font-size: var(--text-detail);
+}
+.st-design-tools .st-range button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.st-design-px {
+  color: var(--secondary);
+  font-weight: 400;
+}
+.st-frame-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  background: var(--canvas);
+}
+.st-frame-box {
+  flex: none;
+  overflow: hidden;
+  border-inline: 1px solid var(--divider);
+}
+.st-frame-box iframe {
+  display: block;
+  border: 0;
+  /* The page paints its own background; white stands in until it does. */
+  background: #fff;
+  transform-origin: 0 0;
+}
+.st-frame-empty {
+  align-self: center;
+}
+.st-design-scale {
+  margin: 0;
+  padding: 0.375rem var(--panel-pad);
+  border-top: 1px solid var(--divider);
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+}
+.st-design-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--status-bad);
+  font-size: var(--text-data);
+  overflow-wrap: anywhere;
+}
+.st-design-alert svg {
+  flex: none;
+  margin-top: 0.1875rem;
+}
+.st-design-alert.warn {
+  color: var(--status-warn);
+}
+.st-design-alert span {
+  color: var(--foreground);
+}
+.st-design-preview > .st-design-alert {
+  margin: 0.625rem var(--panel-pad);
+}
+.st-design-panes {
+  margin-bottom: calc(var(--gap) * -0.5);
+}
+.st-design-panes .tab-badge {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reference: how templates work, examples, slots, classes, properties. */
+.st-ref {
+  display: grid;
+  gap: 1.25rem;
+  padding: var(--panel-pad);
+}
+.st-ref-search {
+  max-width: 28rem;
+}
+.st-ref-section {
+  display: grid;
+  gap: 0.5rem;
+}
+.st-ref-section + .st-ref-section {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--divider);
+}
+.st-ref-section h3 {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.st-ref-prose {
+  display: grid;
+  gap: 0.625rem;
+  max-width: 68ch;
+}
+.st-ref-prose p,
+.st-ref-item p {
+  margin: 0;
+  color: var(--secondary);
+}
+.st-ref code,
+.st-ref-code {
+  font-family: "Cascadia Code", Consolas, monospace;
+}
+.st-ref-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-ref-item {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.875rem 0;
+}
+.st-ref-item + .st-ref-item {
+  border-top: 1px solid var(--divider);
+}
+.st-ref-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.st-ref-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  padding-block: 0.125rem;
+}
+.st-ref-name {
+  color: var(--cyan);
+  font-size: var(--text-data);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.st-ref-attrs {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+}
+.st-ref-attrs > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr);
+  gap: 0.75rem;
+  font-size: var(--text-data);
+}
+.st-ref-attrs dt code {
+  font-weight: 600;
+}
+.st-ref-attrs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.st-ref-attrs small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.st-ref-code {
+  margin: 0;
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--canvas);
+  font-size: var(--text-detail);
+  white-space: pre;
+}
+.st-ref-item summary {
+  width: fit-content;
+  color: var(--cyan);
+  cursor: pointer;
+  font-size: var(--text-detail);
+}
+.st-ref-item details[open] summary {
+  margin-bottom: 0.5rem;
+}
+.st-ref-item details pre + pre {
+  margin-top: 0.5rem;
+}
+.st-ref-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-ref-rows li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0;
+  font-size: var(--text-data);
+}
+.st-ref-rows li + li {
+  border-top: 1px solid var(--divider);
+}
+.st-ref-rows code {
+  overflow-wrap: anywhere;
+}
+.st-ref-rows span {
+  color: var(--secondary);
+}
+.st-ref-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+/* Starters, publish and history dialogs. */
+.st-starters,
+.st-versions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-starters li,
+.st-versions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.875rem 0;
+}
+.st-starters li + li,
+.st-versions li + li {
+  border-top: 1px solid var(--divider);
+}
+.st-starters li > div,
+.st-versions li > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.st-starters p {
+  margin: 0.25rem 0 0;
+  color: var(--secondary);
+  max-width: 60ch;
+}
+.st-versions strong {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.st-versions small {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.st-publish {
+  display: grid;
+  gap: 0.875rem;
+}
+.st-publish p,
+.st-publish ul {
+  margin: 0;
+}
+.st-publish ul {
+  display: grid;
+  gap: 0.25rem;
+  padding-left: 1.25rem;
+}
+.st-publish code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.st-dialog-actions {
+  justify-content: flex-end;
+  margin-top: 0.25rem;
+}
+.st-drawer {
+  margin: 0 0 0 auto;
+  width: min(26rem, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--foreground);
+}
+.st-drawer::backdrop {
+  background: #0009;
+}
+.st-drawer-inner {
+  display: grid;
+  align-content: start;
+  gap: 0.875rem;
+  padding: var(--panel-pad);
+}
+.st-drawer .modal-head {
+  margin: 0;
+}
+.st-drawer .modal-head h2 {
+  font-size: 1.0625rem;
+}
+
+@container st-design (max-width: 64rem) {
+  .st-design-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .st-design-editor {
+    height: clamp(26rem, 70vh, 40rem);
+  }
+  .st-design-preview {
+    height: clamp(28rem, 80vh, 48rem);
+  }
+}
+@media (max-width: 700px) {
+  .st-design-editor,
+  .st-design-preview {
+    height: clamp(24rem, calc(100dvh - 12rem), 44rem);
+  }
+  .st-design-preview > header {
+    padding-inline: 0.75rem;
+  }
+  .st-design-tools {
+    margin-left: 0;
+  }
+  .st-design-tools .st-range button {
+    padding-inline: 0.5rem;
+  }
+  .st-ref-rows li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .st-ref-rows span {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .st-ref-attrs > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-design-refresh .spin {
+    animation: none;
+  }
+}
+:root[data-motion="reduce"] .st-design-refresh .spin {
+  animation: none;
+}

@@ -1001,7 +1001,8 @@ export type StatusPage = {
 
 export type PageInput = Omit<StatusPage, "id" | "assets" | "updatedAt">;
 
-// Status pages are #page/<id>; a new one is #page/new.
+// Status pages are #page/<id>; a new one is #page/new. A page's design
+// editor is #page/<id>/design.
 export function pageRouteFromLocation(): string | null {
   if (!location.hash.startsWith("#page/")) return null;
   try {
@@ -1011,7 +1012,17 @@ export function pageRouteFromLocation(): string | null {
   }
 }
 
-export const pageHash = (id: string) => "#page/" + encodeURIComponent(id);
+export type PageView = "edit" | "design";
+
+export function pageViewFromLocation(): PageView {
+  const id = pageRouteFromLocation();
+  return id && id !== "new" && location.hash.slice(6).split("/")[1] === "design"
+    ? "design"
+    : "edit";
+}
+
+export const pageHash = (id: string, view: PageView = "edit") =>
+  "#page/" + encodeURIComponent(id) + (view === "design" ? "/design" : "");
 
 export const publicPath = (slug: string) => "/status/" + slug;
 

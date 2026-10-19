@@ -96,6 +96,8 @@ export default function CodeEditor({
   onCursor,
   shortcuts,
   jump,
+  insert,
+  readOnly = false,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -118,8 +120,11 @@ export default function CodeEditor({
   onCursor?: (line: number, column: number) => void;
   // Editor keybindings: Ctrl/Cmd+S saves, Ctrl/Cmd+Enter runs.
   shortcuts?: { save?: () => void; run?: () => void };
-  // A new object moves the cursor to its line.
-  jump?: { line: number };
+  // A new object moves the cursor to its line (and column, when given).
+  jump?: { line: number; column?: number };
+  // A new object inserts its text at the cursor, as one undoable edit.
+  insert?: { text: string };
+  readOnly?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null),
@@ -163,6 +168,7 @@ export default function CodeEditor({
       tabSize: 2,
       fixedOverflowWidgets: true,
       ariaLabel: label,
+      readOnly,
     });
     const subscription = model.onDidChangeContent(() =>
       latest.current(model.getValue()),
@@ -242,9 +248,28 @@ export default function CodeEditor({
   useEffect(() => {
     if (!jump || !editor.current) return;
     editor.current.revealLineInCenter(jump.line);
-    editor.current.setPosition({ lineNumber: jump.line, column: 1 });
+    editor.current.setPosition({
+      lineNumber: jump.line,
+      column: jump.column ?? 1,
+    });
     editor.current.focus();
   }, [jump]);
+  // insert puts text at the cursor as one undoable edit.
+  useEffect(() => {
+    const instance = editor.current;
+    const selection = instance?.getSelection();
+    if (!insert || !instance || !selection) return;
+    instance.executeEdits("wmi.insert", [
+      { range: selection, text: insert.text, forceMoveMarkers: true },
+    ]);
+    instance.pushUndoStop();
+    const at = instance.getPosition();
+    if (at) instance.revealPositionInCenter(at);
+    requestAnimationFrame(() => instance.focus());
+  }, [insert]);
+  useEffect(() => {
+    editor.current?.updateOptions({ readOnly });
+  }, [readOnly]);
   const actionId = collaboration?.actionId;
   useEffect(() => {
     if (!actionId || !editor.current) return;

@@ -1,0 +1,19 @@
+/* Graphite Light: the product's light theme, whatever the visitor's system prefers. */
+:root,
+:root[data-theme] {
+  color-scheme: light;
+  --st-canvas: #f3f5f7;
+  --st-surface: #ffffff;
+  --st-surface-raised: #edf1f4;
+  --st-edge: #cbd2d9;
+  --st-divider: #dde3e8;
+  --st-text: #172027;
+  --st-text-muted: #53606c;
+  --st-accent: #00788c;
+  --st-up: #196534;
+  --st-down: #a42d28;
+  --st-pending: #795000;
+  --st-maintenance: #1f5c94;
+  --st-empty: #aab4bd;
+  --st-mark: #ffffff;
+}

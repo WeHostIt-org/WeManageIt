@@ -13,6 +13,7 @@ import {
   ArrowUp,
   Copy,
   ExternalLink,
+  Code2,
   GripVertical,
   Plus,
   Search,
@@ -26,6 +27,7 @@ import { ResourceHeader, bytes } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
 import {
   newId,
+  pageHash,
   publicPath,
   target,
   type Asset,
@@ -99,6 +101,7 @@ const sections: [string, string][] = [
   ["pg-monitors", "Monitors"],
   ["pg-appearance", "Appearance"],
   ["pg-domains", "Domains"],
+  ["pg-design", "Design"],
   ["pg-css", "Custom CSS"],
   ["pg-options", "Options"],
 ];
@@ -136,6 +139,8 @@ export default function PageEditor({
   onOpen,
   onClose,
   onChanged,
+  onDesign,
+  hidden = false,
 }: {
   id: string;
   role: Role;
@@ -143,6 +148,8 @@ export default function PageEditor({
   onOpen: (id: string) => void;
   onClose: () => void;
   onChanged: () => void;
+  onDesign: () => void;
+  hidden?: boolean;
 }) {
   const creating = id === "new";
   const admin = allows(role, "admin");
@@ -182,7 +189,7 @@ export default function PageEditor({
   ];
   if (!draft)
     return (
-      <div className="workspace-page st-page">
+      <div className="workspace-page st-page" hidden={hidden}>
         <ResourceHeader crumbs={crumbs} title="Status page" />
         {loadError ? (
           <ErrorBox error={loadError} />
@@ -315,7 +322,7 @@ export default function PageEditor({
   const address = d.slug || "…";
   const analytics = d.options.analytics;
   return (
-    <div className="workspace-page st-page">
+    <div className="workspace-page st-page" hidden={hidden}>
       <ResourceHeader
         crumbs={crumbs}
         title={creating ? "New status page" : (page?.title ?? "")}
@@ -643,6 +650,33 @@ export default function PageEditor({
                 <PageDomains pageId={id} admin={admin} />
               </Section>
             )}
+            <Section id="pg-design" title="Design">
+              {creating ? (
+                <p className="st-quiet">
+                  Create the page first, then design its own layout here.
+                </p>
+              ) : (
+                <div className="st-design-entry">
+                  <p>
+                    Write the page's own template and CSS beside a live preview,
+                    or start from a starter design. Changes stay in a draft
+                    until you publish them.
+                  </p>
+                  {/* A link, so it stays usable in the read-only view. */}
+                  <a
+                    className="button"
+                    href={pageHash(id, "design")}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onDesign();
+                    }}
+                  >
+                    <Code2 size={16} aria-hidden="true" />
+                    {admin ? "Open the design editor" : "View the design"}
+                  </a>
+                </div>
+              )}
+            </Section>
             <Section id="pg-css" title="Custom CSS">
               <Field
                 label="CSS"

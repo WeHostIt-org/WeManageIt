@@ -2,7 +2,7 @@
 
 A status page tells your users how your services are doing, without signing in: chosen [uptime monitors](STATUS.md) in groups, their uptime and recent checks, open incidents with their updates, and planned maintenance. Pages are built in **Status → Status pages** and served by Core at `https://<core>/status/<slug>`.
 
-> **What is built.** Pages, incidents, the base themes, custom CSS, feeds, badges and Uptime Kuma's status-page JSON (phase c of [the design](design/status-monitoring.md)), and custom domains with automatic certificates (phase d). The template editor with live preview (phase e) is next; see [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status).
+> **What is built.** Pages, incidents, the base themes, custom CSS, feeds, badges and Uptime Kuma's status-page JSON (phase c of [the design](design/status-monitoring.md)), custom domains with automatic certificates (phase d), and the design editor with templates and a live preview (phase e). See [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status).
 
 ## Building a page
 
@@ -110,10 +110,77 @@ The CSS is cleaned when the page is saved:
 
 The editor says what was refused and on which line. External images are off by default, because they tell their host who views the page.
 
+## Designing a page
+
+For a page that looks entirely your own, open **Design** in the page editor. The design editor has three parts:
+
+- **Template** (HTML) and **CSS**, edited in the same code editor as the rest of WeManageIt.
+- A **live preview** as visitors would see the page, at desktop, tablet and phone widths.
+- A **Reference** of everything you can use, with examples you can insert.
+
+Changes are saved as a **draft** as you type, and visitors see nothing until you **Publish**. A design also has a **theme**: follow the visitor's system, light or dark. The preview is drawn in it, and publishing sets it on the page. Every published version is kept: **History** restores an earlier one into the draft.
+
+### Templates and slots
+
+A template is ordinary HTML with **slots**: `<wmi-…>` elements that WeManageIt fills with the page's live content, rendered and escaped by Core:
+
+```html
+<header class="hero">
+  <wmi-logo></wmi-logo>
+  <h1><wmi-text field="title"></wmi-text></h1>
+  <wmi-overall></wmi-overall>
+</header>
+<wmi-incidents limit="5"></wmi-incidents>
+<wmi-maintenance></wmi-maintenance>
+<section class="services">
+  <wmi-groups bars="90" uptime="30d"></wmi-groups>
+</section>
+<footer><wmi-text field="footer"></wmi-text> <wmi-feed-links></wmi-feed-links> <wmi-powered-by></wmi-powered-by></footer>
+```
+
+| Slot | Shows |
+|---|---|
+| `<wmi-overall>` | The overall verdict, in words and with an icon |
+| `<wmi-groups>`, `<wmi-group name>`, `<wmi-monitor id\|name>` | Every group, one group, or one monitor, with state, recent checks, uptime, response time, tags and certificate as the page's options allow |
+| `<wmi-uptime monitor range>`, `<wmi-status monitor>`, `<wmi-response monitor>` | One value, for your own layout |
+| `<wmi-chart monitor range>` | A response-time chart drawn by Core, with no script |
+| `<wmi-incidents limit state>`, `<wmi-maintenance>` | Incidents with their timelines; maintenance on now or coming up |
+| `<wmi-text field>` | The title, description or footer |
+| `<wmi-logo>`, `<wmi-updated>`, `<wmi-powered-by>`, `<wmi-feed-links>` | The logo, when the page was updated, the attribution and the feed links |
+
+The Reference lists every slot's attributes and allowed values. Slot output carries the same classes and `data-state` attributes as the built-in layout, so [your CSS](#styling-a-page) can style it. There are no loops, conditions or expressions in templates: slots do the repeating, so there is nothing to evaluate. An empty template uses the built-in layout.
+
+### What templates may contain
+
+Templates are cleaned on save and again on every render. Anything removed is listed under the editor with its line, for example "Removed `<script>` (line 4): status pages run no script".
+
+- **Allowed:** structural and text elements (sections, headings, paragraphs, lists, tables, links, images, `<details>`, `<time>`…), a safe subset of SVG, and the slots.
+- **Removed with their content:** `<script>`, `<style>`, `<link>`, `<meta>`, `<base>`, `<iframe>`, `<object>`, `<embed>`, forms and inputs, `<template>` and `<noscript>`.
+- **Attributes:** `class`, `id`, `title`, `lang`, `dir`, `role`, `aria-*`, `data-*` and the attributes each element needs. Event handlers (`on…`) and `style` attributes are removed; styling belongs in the CSS.
+- **Links:** `http`, `https`, `mailto`, `#…` and relative links. They open with `rel="noopener noreferrer nofollow"`.
+- **Images:** the page's own files (`assets/<id>`), inline PNG, JPEG, GIF and WebP images, and `https:` images when **External images** is on.
+
+### Starter designs
+
+**Start from** copies a starter's template, CSS and theme into the draft:
+
+- **Graphite:** the built-in look, written with slots.
+- **Graphite Light**
+- **Minimal:** one quiet column.
+- **Classic:** close to Uptime Kuma's layout, so moving from Kuma feels familiar.
+- **Terminal:** monospace, with accessible contrast.
+
+The Reference also has examples to insert: one big status light, a grid of service cards, and brand colours in CSS alone.
+
+### The preview is isolated too
+
+The preview is rendered by Core exactly as the public page would be, with the page's live data, and carries the page's own Content-Security-Policy. It is shown in a sandboxed frame with no scripts and no access to WeManageIt, so even a template you are still writing cannot act as you. The page's files are built into the preview, so images and fonts show before the page is published.
+
 ## Safety
 
 A status page is public and styled by you, so it is kept away from WeManageIt's own session in several ways:
 
+- **Templates are cleaned** by an allowlist and fuzz-tested against known injection tricks; slots are filled by Core after cleaning, so your HTML is never trusted.
 - **No script.** Pages run no JavaScript (`script-src 'none'`), apart from the snippet of a chosen analytics provider, which Core writes from its ID. Pasted code is never accepted. Automatic refresh uses `<meta http-equiv="refresh">`, which browsers only honour in a sandbox that allows scripts, so the sandbox carries `allow-scripts` then; the CSP still runs none.
 - **A strict Content-Security-Policy.** Nothing loads except the page's own styles (by hash), its own files and inline images; forms and `<base>` are refused; framing is refused unless **Embedding** is on.
 - **A separate origin.** On Core's own address, pages are served with the CSP `sandbox` directive, so even a mistake in Core's rendering could not act as the signed-in person: the page is an opaque origin with no cookies and no same-origin API access. [Custom domains](#custom-domains) are separate origins, where Core serves nothing but the page.

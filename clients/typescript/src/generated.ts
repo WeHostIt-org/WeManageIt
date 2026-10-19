@@ -595,6 +595,13 @@ export type StackSource = { files: string[] | null; hostFiles: string[] | null; 
 export type StackValue = { name: string; secret: boolean; value: string; version: number; };
 export type StackValueInput = { secret?: boolean; value?: string; version: number; };
 export type Stats = { at: string; blockRead: number; blockWrite: number; cpu: number; memoryLimit: number; memoryPercent: number; memoryUsed: number; networkRx: number; networkTx: number; networks: ({ name: string; rxBytes: number; rxDropped: number; rxErrors: number; rxPackets: number; txBytes: number; txDropped: number; txErrors: number; txPackets: number; })[] | null; pids: number; };
+export type StatusDesign = { draft: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; } | null; published: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; } | null; reference: { classes: ({ description: string; selector: string; })[] | null; slots: ({ attributes: ({ description: string; name: string; values: string; })[] | null; description: string; example: string; name: string; })[] | null; variables: ({ description: string; name: string; })[] | null; }; starters: ({ css: string; description: string; id: string; name: string; template: string; theme: string; })[] | null; };
+export type StatusDesignDraft = { draft: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; }; findings: ({ column: number; kind: string; line: number; message: string; })[] | null; };
+export type StatusDesignInput = { css?: string; template?: string; theme?: string; };
+export type StatusDesignPreview = { findings: ({ column: number; kind: string; line: number; message: string; })[] | null; html: string; };
+export type StatusDesignPublishInput = { expectedDraftUpdatedAt: string; };
+export type StatusDesignPublished = { published: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; }; };
+export type StatusDesignVersion = { author: string; createdAt: string; theme: string; version: number; };
 export type StatusDomain = { auto: boolean; certificate: { error: string; issuer: string; mode: string; notAfter: string | null; state: string; } | null; check: { advice: string[] | null; dns: { cloudflare: { a: string[] | null; aaaa: string[] | null; cname: string; error: string; }; google: { a: string[] | null; aaaa: string[] | null; cname: string; error: string; }; system: { a: string[] | null; aaaa: string[] | null; cname: string; error: string; }; }; pointsAtCore: boolean; proxied: string; routing: { error: string; ok: boolean; status: number; via: string; }; targets: string[] | null; txt: { found: boolean; ok: boolean; }; }; checkedAt: string | null; hostname: string; id: string; state: string; tls: string; token: string; verifiedAt: string | null; };
 export type StatusDomainInput = { hostname: string; tls?: string; };
 export type StatusDomainTLS = { tls: string; };
@@ -3437,6 +3444,48 @@ export interface Operations {
    */
   checkStatusPageDomain(id: string, domain: string): Promise<StatusDomain>;
   /**
+   * Read a status page's design.
+   * published (the live template and CSS with its version, starter theme, author and time; null when the page uses the built-in layout and has no CSS), draft (or null), the starter designs (id, name, description, template, css) and the editor's reference: every slot with its attributes and allowed values, the class names Core's markup carries and the CSS custom properties the base theme reads. Needs write on the page.
+   * `GET /api/uptime/pages/{id}/design` · requires administrator.
+   */
+  readStatusPageSDesign(id: string, query?: Query): Promise<StatusDesign>;
+  /**
+   * Save a status page's design draft.
+   * template (HTML with wmi-* slots, up to 128 KiB), css (up to 256 KiB) and theme (the starter it began from, or empty; a label only). The template is sanitized on save; the CSS is kept as written until it is clean. Answers the draft and findings ({kind removed-element, removed-attribute, removed-url, css, slot or limit, message, line, column}). 400 with error and findings only when the template cannot be read at all (too large, not UTF-8). Not live until published.
+   * `PUT /api/uptime/pages/{id}/design/draft` · requires administrator.
+   */
+  saveStatusPageSDesignDraft(id: string, body: StatusDesignInput): Promise<StatusDesignDraft>;
+  /**
+   * Discard a status page's design draft.
+   * The published design stays.
+   * `DELETE /api/uptime/pages/{id}/design/draft` · requires administrator.
+   */
+  discardStatusPageSDesignDraft(id: string): Promise<OK>;
+  /**
+   * Publish a status page's design draft.
+   * expectedDraftUpdatedAt is the draft's updatedAt the editor saw; 409 when the draft changed or is gone. The draft becomes a new version and the page's live template and CSS; the draft is cleared and the public page shows it at once. 400 with error and findings when the CSS is not clean. An empty template publishes the built-in layout.
+   * `POST /api/uptime/pages/{id}/design/publish` · requires administrator.
+   */
+  publishStatusPageSDesignDraft(id: string, body: StatusDesignPublishInput): Promise<StatusDesignPublished>;
+  /**
+   * List a status page's design versions.
+   * Published versions, newest first, up to 100: version, author, createdAt and theme.
+   * `GET /api/uptime/pages/{id}/design/versions` · requires administrator.
+   */
+  listStatusPageSDesignVersions(id: string, query?: Query): Promise<StatusDesignVersion[]>;
+  /**
+   * Restore a status page design version.
+   * Loads the version into the draft (replacing any draft) with its findings; it is not live until published.
+   * `POST /api/uptime/pages/{id}/design/versions/{version}/restore` · requires administrator.
+   */
+  restoreStatusPageDesignVersion(id: string, version: string): Promise<StatusDesignDraft>;
+  /**
+   * Preview a status page design.
+   * html is the full page document as the public page would render it with this template and CSS and the page's live data (files as /status/<slug>/assets/<id>), for an <iframe sandbox srcdoc>; findings as for a draft. Saves nothing. Up to 20 previews per user in 10 seconds (429 beyond).
+   * `POST /api/uptime/pages/{id}/design/preview` · requires administrator.
+   */
+  previewStatusPageDesign(id: string, body: StatusDesignInput): Promise<StatusDesignPreview>;
+  /**
    * List incidents.
    * Open incidents first, then those resolved within days (default 90), with their updates newest first; page limits them to one status page.
    * `GET /api/uptime/incidents` · requires any role.
@@ -6197,6 +6246,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
   detachVolumeClaimFromWorkload: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}",["id","ns","kind","name","claim"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
+  discardStatusPageSDesignDraft: ["DELETE","/api/uptime/pages/{id}/design/draft",["id"],false],
   discardWebsiteDraft: ["DELETE","/api/websites/sites/{id}/draft",["id"],false],
   discardWebsiteFileChange: ["DELETE","/api/websites/sites/{id}/code/file",["id"],false],
   disconnectDockerSwarm: ["DELETE","/api/swarms/{id}",["id"],false],
@@ -6379,6 +6429,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSharedConfigurationValues: ["GET","/api/shared-values",[],false],
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
+  listStatusPageSDesignVersions: ["GET","/api/uptime/pages/{id}/design/versions",["id"],false],
   listStatusPageSDomains: ["GET","/api/uptime/pages/{id}/domains",["id"],false],
   listStatusPages: ["GET","/api/uptime/pages",[],false],
   listStorageClasses: ["GET","/api/environments/{id}/kubernetes/storageclasses",["id"],false],
@@ -6447,10 +6498,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewRenamingGeneratedAccountNames: ["GET","/api/authentication/providers/{id}/renames",["id"],false],
   previewRenderedTemplate: ["POST","/api/templates/{id}/preview",["id"],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
+  previewStatusPageDesign: ["POST","/api/uptime/pages/{id}/design/preview",["id"],true],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
   proposeContentFilesWithAI: ["POST","/api/websites/sites/{id}/extractions",["id"],false],
   provisionTalosClusterWithOmni: ["POST","/api/kubernetes/omni/clusters",[],true],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
+  publishStatusPageSDesignDraft: ["POST","/api/uptime/pages/{id}/design/publish",["id"],true],
   publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   putThroughKubernetesAPIProxy: ["PUT","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
@@ -6577,6 +6630,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
   readStatusOverview: ["GET","/api/uptime/overview",[],false],
   readStatusPage: ["GET","/api/uptime/pages/{id}",["id"],false],
+  readStatusPageSDesign: ["GET","/api/uptime/pages/{id}/design",["id"],false],
   readStatusSettings: ["GET","/api/uptime/settings",[],false],
   readSupportedLanguageMatrix: ["GET","/api/actions/languages",[],false],
   readSwarmConfig: ["GET","/api/swarms/{id}/configs/{object}",["id","object"],false],
@@ -6673,6 +6727,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreFromBackupRepository: ["POST","/api/backup-repositories/{id}/restore",["id"],true],
   restoreProxmoxBackup: ["POST","/api/proxmox/{id}/backups/restore",["id"],true],
   restoreSnapshotSet: ["POST","/api/kubernetes-protection/{plan}/restore",["plan"],true],
+  restoreStatusPageDesignVersion: ["POST","/api/uptime/pages/{id}/design/versions/{version}/restore",["id","version"],false],
   retryAlertDelivery: ["POST","/api/alert-deliveries/{id}/retry",["id"],false],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
@@ -6727,6 +6782,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],
+  saveStatusPageSDesignDraft: ["PUT","/api/uptime/pages/{id}/design/draft",["id"],true],
   saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
   saveVulnerabilityPolicy: ["PUT","/api/vulnerabilities/policy",[],true],
   saveVulnerabilitySettings: ["PUT","/api/vulnerabilities/settings",[],true],

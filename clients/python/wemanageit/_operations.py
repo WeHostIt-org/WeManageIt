@@ -4193,6 +4193,72 @@ class Operations:
         """
         return self.call("POST", self._path("/api/uptime/pages/{id}/domains/{domain}/check", {"id": id, "domain": domain}), None, None)
 
+    def read_status_page_s_design(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a status page's design.
+
+        published (the live template and CSS with its version, starter theme, author and time; null when the page uses the built-in layout and has no CSS), draft (or null), the starter designs (id, name, description, template, css) and the editor's reference: every slot with its attributes and allowed values, the class names Core's markup carries and the CSS custom properties the base theme reads. Needs write on the page.
+
+        ``GET /api/uptime/pages/{id}/design`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/uptime/pages/{id}/design", {"id": id}), query, None)
+
+    def save_status_page_s_design_draft(self, id: str, body: Any) -> Any:
+        """Save a status page's design draft.
+
+        template (HTML with wmi-* slots, up to 128 KiB), css (up to 256 KiB) and theme (the starter it began from, or empty; a label only). The template is sanitized on save; the CSS is kept as written until it is clean. Answers the draft and findings ({kind removed-element, removed-attribute, removed-url, css, slot or limit, message, line, column}). 400 with error and findings only when the template cannot be read at all (too large, not UTF-8). Not live until published.
+
+        ``PUT /api/uptime/pages/{id}/design/draft`` · requires administrator.
+        Body schema: ``StatusDesignInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/pages/{id}/design/draft", {"id": id}), None, body)
+
+    def discard_status_page_s_design_draft(self, id: str) -> Any:
+        """Discard a status page's design draft.
+
+        The published design stays.
+
+        ``DELETE /api/uptime/pages/{id}/design/draft`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/pages/{id}/design/draft", {"id": id}), None, None)
+
+    def publish_status_page_s_design_draft(self, id: str, body: Any) -> Any:
+        """Publish a status page's design draft.
+
+        expectedDraftUpdatedAt is the draft's updatedAt the editor saw; 409 when the draft changed or is gone. The draft becomes a new version and the page's live template and CSS; the draft is cleared and the public page shows it at once. 400 with error and findings when the CSS is not clean. An empty template publishes the built-in layout.
+
+        ``POST /api/uptime/pages/{id}/design/publish`` · requires administrator.
+        Body schema: ``StatusDesignPublishInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/uptime/pages/{id}/design/publish", {"id": id}), None, body)
+
+    def list_status_page_s_design_versions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a status page's design versions.
+
+        Published versions, newest first, up to 100: version, author, createdAt and theme.
+
+        ``GET /api/uptime/pages/{id}/design/versions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/uptime/pages/{id}/design/versions", {"id": id}), query, None)
+
+    def restore_status_page_design_version(self, id: str, version: str) -> Any:
+        """Restore a status page design version.
+
+        Loads the version into the draft (replacing any draft) with its findings; it is not live until published.
+
+        ``POST /api/uptime/pages/{id}/design/versions/{version}/restore`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/uptime/pages/{id}/design/versions/{version}/restore", {"id": id, "version": version}), None, None)
+
+    def preview_status_page_design(self, id: str, body: Any) -> Any:
+        """Preview a status page design.
+
+        html is the full page document as the public page would render it with this template and CSS and the page's live data (files as /status/<slug>/assets/<id>), for an <iframe sandbox srcdoc>; findings as for a draft. Saves nothing. Up to 20 previews per user in 10 seconds (429 beyond).
+
+        ``POST /api/uptime/pages/{id}/design/preview`` · requires administrator.
+        Body schema: ``StatusDesignInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/uptime/pages/{id}/design/preview", {"id": id}), None, body)
+
     def list_incidents(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List incidents.
 

@@ -354,10 +354,10 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 	case t[1] == "backup-policies" && t[2] == "{id}":
 		return resourceTarget{Kind: "backup-policy", ID: p[2], Level: level("run", "retention-preview", "healthcheck/test")}, true
 	case len(t) >= 4 && t[1] == "uptime" && t[2] == "pages" && t[3] == "{id}":
-		// Reading a page needs read; its design, files and domains need
-		// write.
+		// Reading a page needs read; its design (even reading it: drafts
+		// are not public), files and domains need write.
 		lvl := "write"
-		if get {
+		if get && (len(t) == 4 || t[4] != "design") {
 			lvl = "read"
 		}
 		return resourceTarget{Kind: "status-page", ID: p[3], Level: lvl}, true

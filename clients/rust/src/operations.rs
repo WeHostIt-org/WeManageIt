@@ -4368,6 +4368,75 @@ impl Client {
         self.call("POST", &crate::path("/api/uptime/pages/{id}/domains/{domain}/check", &[("id", id), ("domain", domain)]), &[], None).await
     }
 
+    /// Read a status page's design.
+    ///
+    /// published (the live template and CSS with its version, starter theme, author and time; null when the page uses the built-in layout and has no CSS), draft (or null), the starter designs (id, name, description, template, css) and the editor's reference: every slot with its attributes and allowed values, the class names Core's markup carries and the CSS custom properties the base theme reads. Needs write on the page.
+    ///
+    /// `GET /api/uptime/pages/{id}/design` · requires administrator.
+    pub async fn read_status_page_s_design(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/uptime/pages/{id}/design", &[("id", id)]), query, None).await
+    }
+
+    /// Save a status page's design draft.
+    ///
+    /// template (HTML with wmi-* slots, up to 128 KiB), css (up to 256 KiB) and theme (the starter it began from, or empty; a label only). The template is sanitized on save; the CSS is kept as written until it is clean. Answers the draft and findings ({kind removed-element, removed-attribute, removed-url, css, slot or limit, message, line, column}). 400 with error and findings only when the template cannot be read at all (too large, not UTF-8). Not live until published.
+    ///
+    /// `PUT /api/uptime/pages/{id}/design/draft` · requires administrator.
+    ///
+    /// Body schema: `StatusDesignInput` in the OpenAPI contract.
+    pub async fn save_status_page_s_design_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/uptime/pages/{id}/design/draft", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Discard a status page's design draft.
+    ///
+    /// The published design stays.
+    ///
+    /// `DELETE /api/uptime/pages/{id}/design/draft` · requires administrator.
+    pub async fn discard_status_page_s_design_draft(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/uptime/pages/{id}/design/draft", &[("id", id)]), &[], None).await
+    }
+
+    /// Publish a status page's design draft.
+    ///
+    /// expectedDraftUpdatedAt is the draft's updatedAt the editor saw; 409 when the draft changed or is gone. The draft becomes a new version and the page's live template and CSS; the draft is cleared and the public page shows it at once. 400 with error and findings when the CSS is not clean. An empty template publishes the built-in layout.
+    ///
+    /// `POST /api/uptime/pages/{id}/design/publish` · requires administrator.
+    ///
+    /// Body schema: `StatusDesignPublishInput` in the OpenAPI contract.
+    pub async fn publish_status_page_s_design_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/uptime/pages/{id}/design/publish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a status page's design versions.
+    ///
+    /// Published versions, newest first, up to 100: version, author, createdAt and theme.
+    ///
+    /// `GET /api/uptime/pages/{id}/design/versions` · requires administrator.
+    pub async fn list_status_page_s_design_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/uptime/pages/{id}/design/versions", &[("id", id)]), query, None).await
+    }
+
+    /// Restore a status page design version.
+    ///
+    /// Loads the version into the draft (replacing any draft) with its findings; it is not live until published.
+    ///
+    /// `POST /api/uptime/pages/{id}/design/versions/{version}/restore` · requires administrator.
+    pub async fn restore_status_page_design_version(&self, id: &str, version: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/uptime/pages/{id}/design/versions/{version}/restore", &[("id", id), ("version", version)]), &[], None).await
+    }
+
+    /// Preview a status page design.
+    ///
+    /// html is the full page document as the public page would render it with this template and CSS and the page's live data (files as /status/<slug>/assets/<id>), for an <iframe sandbox srcdoc>; findings as for a draft. Saves nothing. Up to 20 previews per user in 10 seconds (429 beyond).
+    ///
+    /// `POST /api/uptime/pages/{id}/design/preview` · requires administrator.
+    ///
+    /// Body schema: `StatusDesignInput` in the OpenAPI contract.
+    pub async fn preview_status_page_design<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/uptime/pages/{id}/design/preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List incidents.
     ///
     /// Open incidents first, then those resolved within days (default 90), with their updates newest first; page limits them to one status page.

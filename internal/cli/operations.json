@@ -6216,6 +6216,105 @@
     "Status": 200
   },
   {
+    "Name": "readStatusPageSDesign",
+    "Method": "GET",
+    "Path": "/api/uptime/pages/{id}/design",
+    "Title": "Read a status page's design",
+    "Note": "published (the live template and CSS with its version, starter theme, author and time; null when the page uses the built-in layout and has no CSS), draft (or null), the starter designs (id, name, description, template, css) and the editor's reference: every slot with its attributes and allowed values, the class names Core's markup carries and the CSS custom properties the base theme reads. Needs write on the page.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StatusDesign",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveStatusPageSDesignDraft",
+    "Method": "PUT",
+    "Path": "/api/uptime/pages/{id}/design/draft",
+    "Title": "Save a status page's design draft",
+    "Note": "template (HTML with wmi-* slots, up to 128 KiB), css (up to 256 KiB) and theme (the starter it began from, or empty; a label only). The template is sanitized on save; the CSS is kept as written until it is clean. Answers the draft and findings ({kind removed-element, removed-attribute, removed-url, css, slot or limit, message, line, column}). 400 with error and findings only when the template cannot be read at all (too large, not UTF-8). Not live until published.",
+    "Access": "admin",
+    "Input": "StatusDesignInput",
+    "Output": "StatusDesignDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "discardStatusPageSDesignDraft",
+    "Method": "DELETE",
+    "Path": "/api/uptime/pages/{id}/design/draft",
+    "Title": "Discard a status page's design draft",
+    "Note": "The published design stays.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "publishStatusPageSDesignDraft",
+    "Method": "POST",
+    "Path": "/api/uptime/pages/{id}/design/publish",
+    "Title": "Publish a status page's design draft",
+    "Note": "expectedDraftUpdatedAt is the draft's updatedAt the editor saw; 409 when the draft changed or is gone. The draft becomes a new version and the page's live template and CSS; the draft is cleared and the public page shows it at once. 400 with error and findings when the CSS is not clean. An empty template publishes the built-in layout.",
+    "Access": "admin",
+    "Input": "StatusDesignPublishInput",
+    "Output": "StatusDesignPublished",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listStatusPageSDesignVersions",
+    "Method": "GET",
+    "Path": "/api/uptime/pages/{id}/design/versions",
+    "Title": "List a status page's design versions",
+    "Note": "Published versions, newest first, up to 100: version, author, createdAt and theme.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StatusDesignVersion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreStatusPageDesignVersion",
+    "Method": "POST",
+    "Path": "/api/uptime/pages/{id}/design/versions/{version}/restore",
+    "Title": "Restore a status page design version",
+    "Note": "Loads the version into the draft (replacing any draft) with its findings; it is not live until published.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StatusDesignDraft",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewStatusPageDesign",
+    "Method": "POST",
+    "Path": "/api/uptime/pages/{id}/design/preview",
+    "Title": "Preview a status page design",
+    "Note": "html is the full page document as the public page would render it with this template and CSS and the page's live data (files as /status/\u003cslug\u003e/assets/\u003cid\u003e), for an \u003ciframe sandbox srcdoc\u003e; findings as for a draft. Saves nothing. Up to 20 previews per user in 10 seconds (429 beyond).",
+    "Access": "admin",
+    "Input": "StatusDesignInput",
+    "Output": "StatusDesignPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listIncidents",
     "Method": "GET",
     "Path": "/api/uptime/incidents",

@@ -1,7 +1,8 @@
 {{/*
   The status page. "document" wraps "layout", which places the parts; each
-  part below is one future template slot (<wmi-overall>, <wmi-groups>, …),
-  so a page's own template can replace "layout" and place the same parts.
+  part below is what a template slot (<wmi-overall>, <wmi-groups>, …)
+  expands to, so a page's own template (.Body) replaces "layout" and places
+  the same parts. slots.go maps each slot to its template here.
 */}}
 {{define "document"}}<!doctype html>
 <html lang="en" class="wmi-status" data-theme="{{.Theme}}">
@@ -18,7 +19,7 @@
 {{.Analytics}}
 </head>
 <body class="st-body" data-state="{{.Overall.State}}">
-{{template "layout" .}}
+{{if .Custom}}{{.Body}}{{else}}{{template "layout" .}}{{end}}
 </body>
 </html>
 {{end}}
@@ -113,13 +114,13 @@
 {{if .Tags}}<ul class="st-tags" aria-label="Tags">{{range .Tags}}<li class="st-tag">{{if .Color}}<svg viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="{{.Color}}"/></svg>{{end}}{{.Name}}{{if .Value}}: {{.Value}}{{end}}</li>{{end}}</ul>
 {{end}}<span class="st-state" data-state="{{.State}}">{{template "icon" .State}}<span class="st-state-words">{{.Words}}</span></span>
 </div>
-<svg class="st-days" viewBox="0 0 {{.DaysWidth}} 28" preserveAspectRatio="none" role="img" aria-label="{{.DaysLabel}}">
+{{if .Days}}<svg class="st-days" viewBox="0 0 {{.DaysWidth}} 28" preserveAspectRatio="none" role="img" aria-label="{{.DaysLabel}}">
 {{range .Days}}<g class="st-day" data-state="{{.State}}"><title>{{.Title}}</title>{{if eq .State "empty"}}<circle class="st-beat-empty" cx="{{.Mid}}" cy="14" r="1.5"/>{{else if eq .State "up"}}<rect x="{{.X}}" y="0" width="{{.W}}" height="28" rx="1.5"/>{{else if eq .State "down"}}<rect x="{{.X}}" y="0" width="{{.W}}" height="28" rx="1.5"/><path class="st-beat-cross" d="{{.Cross}}"/>{{else if eq .State "degraded"}}<rect class="st-day-top" x="{{.Inset}}" y="0.5" width="{{.InW}}" height="27" rx="1.5"/><rect x="{{.X}}" y="14" width="{{.W}}" height="14" rx="1.5"/>{{else}}<rect x="{{.Inset}}" y="0.5" width="{{.InW}}" height="27" rx="1.5"/>{{end}}</g>
 {{end}}</svg>
 <p class="st-days-legend"><span>{{.DaysSpan}} days ago</span><span class="st-uptime-90">{{.Uptime90}}</span><span>Today</span></p>
-<p class="st-monitor-meta">
-<span class="st-recent"><span>Recent checks</span>{{template "beats" .}}</span>
-<span class="st-uptime" data-range="24h">24 h: {{.Uptime24}}</span>
+{{end}}<p class="st-monitor-meta">
+{{if .Beats}}<span class="st-recent"><span>Recent checks</span>{{template "beats" .}}</span>
+{{end}}<span class="st-uptime" data-range="{{.UptimeRange}}">{{.UptimeLabel}}: {{.Uptime}}</span>
 {{if .Response}}<span class="st-response">Response: {{.Response}}</span>
 {{end}}{{if .Cert}}<span class="st-cert" data-state="{{.CertState}}">Certificate: {{.Cert}}</span>
 {{end}}</p>
@@ -140,6 +141,33 @@
 
 {{define "powered-by"}}{{if .PoweredBy}}<p class="st-powered">Powered by WeManageIt</p>
 {{end}}{{end}}
+
+{{/* Parts only templates place, through their slots. */}}
+
+{{define "title-text"}}{{.Title}}{{end}}
+
+{{define "updated-at"}}<p class="st-updated">Updated <time datetime="{{iso .Updated}}">{{when .Updated}}</time></p>
+{{end}}
+
+{{define "monitor-single"}}<ul class="st-monitors st-monitors-single">
+{{template "monitor" .}}</ul>
+{{end}}
+
+{{define "monitor-status"}}<span class="st-state" data-state="{{.State}}" data-monitor="{{.ID}}">{{template "icon" .State}}<span class="st-state-words">{{.Words}}</span></span>{{end}}
+
+{{define "monitor-uptime"}}<span class="st-uptime" data-range="{{.UptimeRange}}" data-monitor="{{.ID}}">{{.Uptime}}</span>{{end}}
+
+{{define "monitor-response"}}<span class="st-response" data-monitor="{{.ID}}">{{if .Response}}{{.Response}}{{else}}No data{{end}}</span>{{end}}
+
+{{define "chart"}}<figure class="st-chart" data-monitor="{{.ID}}" data-range="{{.Range}}">
+<svg class="st-chart-svg" viewBox="0 0 {{.Width}} {{.Height}}" preserveAspectRatio="none" role="img" aria-label="{{.Label}}">
+<line class="st-chart-axis" x1="0" y1="{{.Height}}" x2="{{.Width}}" y2="{{.Height}}"/>
+{{if .Area}}<path class="st-chart-area" d="{{.Area}}"/>
+{{end}}{{if .Line}}<path class="st-chart-line" d="{{.Line}}"/>
+{{end}}</svg>
+<figcaption class="st-chart-caption"><span class="st-chart-name">{{.Name}}</span> <span class="st-chart-summary">{{.Summary}}</span></figcaption>
+</figure>
+{{end}}
 
 {{define "icon"}}{{if eq . "up" "operational"}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><circle class="st-icon-fill" cx="10" cy="10" r="9"/><path class="st-icon-mark" d="M6 10.4l2.6 2.6L14 7.6"/></svg>{{else if eq . "down" "major"}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><rect class="st-icon-fill" x="1.5" y="1.5" width="17" height="17" rx="3"/><path class="st-icon-mark" d="M7 7l6 6M13 7l-6 6"/></svg>{{else if eq . "pending" "partial"}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><path class="st-icon-fill" d="M10 1.5L19 17.5H1z"/><path class="st-icon-mark" d="M10 7.5v4.2M10 14.6v.01"/></svg>{{else if eq . "maintenance"}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><circle class="st-icon-ring dashed" cx="10" cy="10" r="8.5"/><path class="st-icon-mark" d="M10 5.5V10l3 2"/></svg>{{else if eq . "paused"}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><circle class="st-icon-ring" cx="10" cy="10" r="8.5"/><path class="st-icon-mark" d="M8 6.5v7M12 6.5v7"/></svg>{{else}}<svg class="st-icon" data-state="{{.}}" viewBox="0 0 20 20" aria-hidden="true"><circle class="st-icon-ring dashed" cx="10" cy="10" r="8.5"/><circle class="st-icon-fill" cx="10" cy="10" r="2"/></svg>{{end}}{{end}}
 

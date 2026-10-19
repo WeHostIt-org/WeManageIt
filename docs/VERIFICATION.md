@@ -1250,3 +1250,15 @@ Branch `claude/status-domains` (phase d), on top of phase c. Run natively on Win
 - **Web:** `tsc -b` and the build pass. The Domains section was checked in the page editor; that check fixed an overflowing panel and record targets.
 - **Not verified:** a real Let's Encrypt certificate for a status name, through Cloudflare and Traefik on the four example domains (UPTIME-LIVE).
 
+## Status: design editor and templates — 2026-10-18
+
+Branch `claude/status-editor` (phase e), on top of phase d. Run natively on Windows with Go 1.26.9 and PostgreSQL 18.6 from G:, Node.js 24 and the desktop app's browser.
+
+- **Go:** gofmt and `go vet` are clean. Tests that pass:
+  - `internal/modules/uptime`: `TestSanitizeTemplate` and `TestSanitizeTemplateFindings` (allowlist, URLs, SVG, findings by line), `TestSlots`, `TestSlotFindings`, `TestTemplateCannotScript`, `TestStarters` (every starter renders clean), `TestDesignReference` and `TestDrawChart`.
+  - `FuzzSanitizeTemplate` for two minutes (about 890,000 inputs): the output never holds script, event handlers, unlisted URLs or elements outside the allowlist, and is stable when cleaned again.
+  - `api`, `auth`, `certificates` and `alerts`.
+  - In `internal/server`: `TestStatusDesign` (permissions, drafts, previews that save nothing, files inlined and the page's CSP in the preview, the theme, publishing to the public page, stale-draft conflicts, versions and restore, the preview rate limit), with `TestStatusPages`, `TestStatusDomains`, `TestUptime`, `TestPermissions` and `TestPlainHTTPStatusProof`.
+- **Web:** `tsc -b` and the build pass. Against a local Core (`TLS=off`) with a seeded page: Start from (Classic), autosave across a reload, a hostile line (`<script>`, `onclick`, an external image) reported by line and absent from the frame, the frame's empty sandbox and `<meta>` policy, Dark theme and phone width, Publish, History and the Reference. The public page then had the template, the dark theme, no script, and the preview's style hashes.
+- **Fixed by that check:** the editor and Core disagreed on what a design's theme is (a colour theme against a starter's ID), so every preview failed. A design's theme is now the page's colour theme, which publishing sets.
+

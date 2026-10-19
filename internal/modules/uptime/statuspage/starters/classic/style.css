@@ -1,0 +1,105 @@
+/* Classic: close to Uptime Kuma's status page. */
+:root,
+:root[data-theme] {
+  color-scheme: light;
+  --st-canvas: #f7f8fa;
+  --st-surface: #ffffff;
+  --st-surface-raised: #eef1f4;
+  --st-edge: #dee2e6;
+  --st-divider: #eceff2;
+  --st-text: #212529;
+  --st-text-muted: #5a636c;
+  --st-accent: #146c43;
+  --st-up: #1b7a44;
+  --st-down: #b02a37;
+  --st-pending: #8a5a00;
+  --st-maintenance: #1747c4;
+  --st-empty: #c8cdd2;
+  --st-mark: #ffffff;
+  --st-radius: 10px;
+}
+.ck-container {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 2.5rem 1rem 3rem;
+}
+.ck-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.ck-header .st-logo {
+  height: 3.5rem;
+}
+.ck-title {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+}
+.st-description {
+  margin-bottom: 1.5rem;
+}
+.st-overall {
+  margin: 1.5rem 0;
+  border-radius: var(--st-radius);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.st-group {
+  margin-bottom: 1.5rem;
+  border-radius: var(--st-radius);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.st-group-name {
+  font-size: 1.125rem;
+}
+.st-monitor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+}
+.st-monitor-meta {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+.st-uptime {
+  order: -1;
+  min-width: 4.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: var(--st-up);
+  color: #ffffff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+}
+.st-monitor[data-state="down"] .st-uptime {
+  background: var(--st-down);
+}
+.st-monitor[data-state="pending"] .st-uptime {
+  background: var(--st-pending);
+}
+.st-monitor[data-state="maintenance"] .st-uptime {
+  background: var(--st-maintenance);
+}
+.st-recent > span:first-child,
+.st-response,
+.st-cert {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .st-monitor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ck-footer {
+  margin-top: 2rem;
+  color: var(--st-text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}

@@ -1,0 +1,17 @@
+<div class="tm-screen">
+<header class="tm-header">
+<p class="tm-prompt" aria-hidden="true">$ status --all</p>
+<h1 class="tm-title"><wmi-text field="title"></wmi-text></h1>
+<wmi-overall></wmi-overall>
+</header>
+<wmi-incidents state="all" limit="10"></wmi-incidents>
+<wmi-maintenance></wmi-maintenance>
+<main class="tm-services">
+<wmi-groups bars="40" days="30" uptime="7d"></wmi-groups>
+</main>
+<footer class="tm-footer">
+<wmi-text field="footer"></wmi-text>
+<wmi-feed-links></wmi-feed-links>
+<wmi-powered-by></wmi-powered-by>
+</footer>
+</div>

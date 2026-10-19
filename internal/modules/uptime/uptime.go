@@ -165,7 +165,7 @@ const schema2 = `ALTER TABLE uptime_state ADD COLUMN cert_notified integer NOT N
 ALTER TABLE uptime_settings ADD COLUMN deadman_url text NOT NULL DEFAULT '',ADD COLUMN deadman_seconds integer NOT NULL DEFAULT 60,
  ADD COLUMN deadman_at timestamptz,ADD COLUMN deadman_error text NOT NULL DEFAULT '';`
 
-var migrations = []string{schema, schema2, schema3, schema4}
+var migrations = []string{schema, schema2, schema3, schema4, schema5}
 
 // New migrates the module's tables.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -246,6 +246,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/uptime/pages/{id}/domains/{domain}", m.setDomain)
 	mux.HandleFunc("DELETE /api/uptime/pages/{id}/domains/{domain}", m.removeDomain)
 	mux.HandleFunc("POST /api/uptime/pages/{id}/domains/{domain}/check", m.checkDomainNow)
+	m.registerDesign(mux)
 	mux.HandleFunc("GET /api/uptime/incidents", m.incidents)
 	mux.HandleFunc("POST /api/uptime/incidents", m.saveIncident)
 	mux.HandleFunc("PUT /api/uptime/incidents/{id}", m.saveIncident)
