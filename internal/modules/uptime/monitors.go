@@ -46,10 +46,12 @@ type Monitor struct {
 	Alerters             []string  `json:"alerters"`
 	CertExpiry           bool      `json:"certExpiry"`
 	DomainExpiry         bool      `json:"domainExpiry"`
-	Version              int       `json:"version"`
-	CreatedAt            time.Time `json:"createdAt"`
-	UpdatedAt            time.Time `json:"updatedAt"`
-	State                State     `json:"state"`
+	// Vantage is where the monitor is checked from (empty: the default).
+	Vantage   Vantage   `json:"vantage"`
+	Version   int       `json:"version"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	State     State     `json:"state"`
 	// PushToken is returned once, when a push monitor is created or its
 	// token is replaced.
 	PushToken string `json:"pushToken,omitempty"`
@@ -112,6 +114,9 @@ type MonitorInput struct {
 	Alerters             []string        `json:"alerters"`
 	CertExpiry           *bool           `json:"certExpiry"`
 	DomainExpiry         bool            `json:"domainExpiry"`
+	// Vantage is where it is checked from; nil keeps the stored choice
+	// (the default for a new monitor).
+	Vantage *Vantage `json:"vantage"`
 	// ClearSecrets lists secret paths to remove; other secrets left empty
 	// keep their stored value.
 	ClearSecrets []string `json:"clearSecrets"`
@@ -370,6 +375,13 @@ func (m *Module) validate(ctx context.Context, q pgx.Tx, id string, in *MonitorI
 			return nil, nil, errors.New("Alerters are named by their IDs")
 		}
 	}
+	if in.Vantage != nil {
+		if err := in.Vantage.clean(in.Type); err != nil {
+			return nil, nil, err
+		}
+	} else if probe.AgentOnly(in.Type) {
+		in.Vantage = &Vantage{Where: WhereAgents, Agents: []string{}}
+	}
 	if len(in.Tags) > 50 {
 		return nil, nil, errors.New("Use up to 50 tags")
 	}
@@ -436,7 +448,7 @@ func checkResource(kind string, r *Resource, container string) error {
 }
 
 const monitorColumns = `m.id,m.name,m.type,m.parent_id::text,m.description,m.spec,m.secrets,m.interval_s,m.retry_interval_s,m.max_retries,m.resend_every,
- m.active,m.weight,m.resource,m.proxy_id::text,m.alerters::text[],m.cert_expiry,m.domain_expiry,m.version,m.created_at,m.updated_at,
+ m.active,m.weight,m.resource,m.proxy_id::text,m.alerters::text[],m.cert_expiry,m.domain_expiry,m.vantage,m.version,m.created_at,m.updated_at,
  COALESCE(s.status,'unknown'),s.last_check,s.last_change,s.latency_ms,COALESCE(s.message,''),s.cert`
 
 const monitorFrom = ` FROM uptime_monitors m LEFT JOIN uptime_state s ON s.monitor_id=m.id`
@@ -445,14 +457,18 @@ func (m *Module) scanMonitor(row pgx.Row) (Monitor, error) {
 	var mon Monitor
 	var spec []byte
 	var sealed string
-	var cert []byte
+	var cert, vantage []byte
 	err := row.Scan(&mon.ID, &mon.Name, &mon.Type, &mon.ParentID, &mon.Description, &spec, &sealed, &mon.IntervalSeconds, &mon.RetryIntervalSeconds,
 		&mon.MaxRetries, &mon.ResendEvery, &mon.Active, &mon.Weight, &mon.Resource, &mon.ProxyID, &mon.Alerters, &mon.CertExpiry, &mon.DomainExpiry,
-		&mon.Version, &mon.CreatedAt, &mon.UpdatedAt, &mon.State.Status, &mon.State.LastCheck, &mon.State.LastChange, &mon.State.LatencyMs, &mon.State.Message, &cert)
+		&vantage, &mon.Version, &mon.CreatedAt, &mon.UpdatedAt, &mon.State.Status, &mon.State.LastCheck, &mon.State.LastChange, &mon.State.LatencyMs, &mon.State.Message, &cert)
 	if err != nil {
 		return mon, err
 	}
 	mon.Spec = spec
+	_ = json.Unmarshal(vantage, &mon.Vantage)
+	if mon.Vantage.Agents == nil {
+		mon.Vantage.Agents = []string{}
+	}
 	if len(cert) > 0 {
 		mon.State.Cert = &probe.Cert{}
 		_ = json.Unmarshal(cert, mon.State.Cert)
@@ -662,21 +678,27 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		digest = nil
 	}
 	u := platform.CurrentUser(r)
+	var vantage []byte
+	if in.Vantage != nil {
+		vantage, _ = json.Marshal(in.Vantage)
+	} else if creating {
+		vantage = []byte("{}")
+	}
 	if creating {
 		_, err = tx.Exec(ctx, `INSERT INTO uptime_monitors(id,name,type,parent_id,description,spec,secrets,interval_s,retry_interval_s,max_retries,resend_every,
- active,weight,resource,proxy_id,push_token_digest,alerters,cert_expiry,domain_expiry,created_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::uuid[],$18,$19,NULLIF($20,'')::uuid)`,
+ active,weight,resource,proxy_id,push_token_digest,alerters,cert_expiry,domain_expiry,created_by,vantage)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::uuid[],$18,$19,NULLIF($20,'')::uuid,$21)`,
 			id, in.Name, in.Type, in.ParentID, in.Description, specJSON, sealed, in.IntervalSeconds, in.RetryIntervalSeconds, in.MaxRetries, in.ResendEvery,
-			active, in.Weight, in.Resource, in.ProxyID, digest, in.Alerters, certExpiry, in.DomainExpiry, u.ID)
+			active, in.Weight, in.Resource, in.ProxyID, digest, in.Alerters, certExpiry, in.DomainExpiry, u.ID, vantage)
 		if err == nil {
 			_, err = tx.Exec(ctx, `INSERT INTO uptime_state(monitor_id) VALUES($1)`, id)
 		}
 	} else {
 		_, err = tx.Exec(ctx, `UPDATE uptime_monitors SET name=$2,type=$3,parent_id=$4,description=$5,spec=$6,secrets=$7,interval_s=$8,retry_interval_s=$9,
  max_retries=$10,resend_every=$11,active=$12,weight=$13,resource=$14,proxy_id=$15,push_token_digest=$16,alerters=$17::uuid[],cert_expiry=$18,
- domain_expiry=$19,version=version+1,updated_at=now() WHERE id=$1`,
+ domain_expiry=$19,vantage=COALESCE($20,vantage),version=version+1,updated_at=now() WHERE id=$1`,
 			id, in.Name, in.Type, in.ParentID, in.Description, specJSON, sealed, in.IntervalSeconds, in.RetryIntervalSeconds, in.MaxRetries, in.ResendEvery,
-			active, in.Weight, in.Resource, in.ProxyID, digest, in.Alerters, certExpiry, in.DomainExpiry)
+			active, in.Weight, in.Resource, in.ProxyID, digest, in.Alerters, certExpiry, in.DomainExpiry, vantage)
 		if err == nil && !active {
 			_, err = tx.Exec(ctx, `UPDATE uptime_state SET status='paused' WHERE monitor_id=$1`, id)
 		}
@@ -696,7 +718,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if creating {
 		action = "uptime.monitor.create"
 	}
-	after := map[string]any{"name": in.Name, "type": in.Type, "spec": spec, "secrets": secretNames(secrets), "intervalSeconds": in.IntervalSeconds, "active": active}
+	after := map[string]any{"name": in.Name, "type": in.Type, "spec": spec, "secrets": secretNames(secrets), "intervalSeconds": in.IntervalSeconds, "active": active, "vantage": in.Vantage}
 	var beforeAudit any
 	if before != nil {
 		beforeAudit = map[string]any{"name": before.Name, "type": before.Type, "spec": before.Spec, "secrets": before.Secrets, "intervalSeconds": before.IntervalSeconds, "active": before.Active}

@@ -90,6 +90,8 @@ type beatRow struct {
 	message   string
 	vantage   string
 	important bool
+	// verified is what the vantage points said (JSON), for decided beats.
+	verified []byte
 }
 
 type statKey struct {
@@ -270,6 +272,7 @@ func (s *scheduler) loop(ctx context.Context) error {
 			s.deadman(ctx)
 			s.domains(ctx)
 			s.statusDomains(ctx)
+			s.m.vantageTick(ctx)
 		}
 	}
 }
@@ -420,6 +423,7 @@ func (s *scheduler) reload(id string) {
 	l.next = s.m.now().Add(2 * time.Second)
 	s.put(l)
 	s.signal()
+	s.m.vantageChanged()
 }
 
 func (s *scheduler) forget(id string) {
@@ -431,6 +435,7 @@ func (s *scheduler) forget(id string) {
 		}
 		delete(s.mons, id)
 	}
+	s.m.vantageChanged()
 }
 
 // checkNow moves a monitor's next check to now.
@@ -607,6 +612,11 @@ func (s *scheduler) runOne(ctx context.Context, id string) error {
 			}
 		}
 	default:
+		vp := s.m.planOf(id)
+		if vp.where == WhereAgents {
+			s.agentsOnly(ctx, id, l, vp)
+			return nil
+		}
 		env := s.m.Env
 		if typ == "docker" && resource != nil {
 			// The engine is a socket-proxy host, read through the
@@ -626,6 +636,19 @@ func (s *scheduler) runOne(ctx context.Context, id string) error {
 			}
 		}
 		r = probe.Run(ctx, &spec, &env)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		// Agents verify Core's failures (consensus), and Core's own
+		// failures do not count while its network is degraded.
+		status, verified, unknown := s.judge(ctx, id, l, &r, vp)
+		if unknown {
+			s.setUnknown(id, r.Message+" (WeManageIt's network is degraded; no agent could check it)")
+			return nil
+		}
+		latency := int(r.Latency / time.Millisecond)
+		s.applyVerified(ctx, id, status, &latency, r, "core", verified)
+		return nil
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -701,6 +724,11 @@ func (s *scheduler) record(id string, status int, latency *int, message string) 
 
 // applyResult runs Uptime Kuma's retry rules on a check result.
 func (s *scheduler) applyResult(ctx context.Context, id string, status int, latency *int, r probe.Result, vantage string) {
+	s.applyVerified(ctx, id, status, latency, r, vantage, nil)
+}
+
+// applyVerified is applyResult for a result decided by vantage points.
+func (s *scheduler) applyVerified(ctx context.Context, id string, status int, latency *int, r probe.Result, vantage string, verified *Verified) {
 	s.mu.Lock()
 	l := s.mons[id]
 	if l == nil {
@@ -718,7 +746,7 @@ func (s *scheduler) applyResult(ctx context.Context, id string, status int, late
 		l.retries = 0
 	}
 	s.mu.Unlock()
-	s.apply(ctx, id, status, latency, r.Message, &r, vantage)
+	s.applyFull(ctx, id, status, latency, r.Message, &r, vantage, verified)
 }
 
 // important is Uptime Kuma's rule for beats that change state.
@@ -738,6 +766,11 @@ func important(prev, next int) bool {
 
 // apply records a beat and moves the monitor to status.
 func (s *scheduler) apply(ctx context.Context, id string, status int, latency *int, message string, r *probe.Result, vantage string) {
+	s.applyFull(ctx, id, status, latency, message, r, vantage, nil)
+}
+
+// applyFull is apply with the vantage points' agreement.
+func (s *scheduler) applyFull(ctx context.Context, id string, status int, latency *int, message string, r *probe.Result, vantage string, verified *Verified) {
 	now := s.m.now()
 	s.mu.Lock()
 	l := s.mons[id]
@@ -777,6 +810,9 @@ func (s *scheduler) apply(ctx context.Context, id string, status int, latency *i
 	s.mu.Unlock()
 
 	beat := beatRow{monitor: id, at: now, status: status, latency: latency, message: row.message, vantage: vantage, important: imp}
+	if verified != nil {
+		beat.verified, _ = json.Marshal(verified)
+	}
 	if vantage == "push" {
 		beat.vantage = "core"
 	}
@@ -839,8 +875,8 @@ func (s *scheduler) writeNow(ctx context.Context, b beatRow, row stateRow) error
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `INSERT INTO uptime_beats(monitor_id,at,status,latency_ms,message,vantage,important) VALUES($1,$2,$3,$4,$5,$6,true)`,
-		b.monitor, b.at, b.status, b.latency, b.message, b.vantage); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO uptime_beats(monitor_id,at,status,latency_ms,message,vantage,important,verified) VALUES($1,$2,$3,$4,$5,$6,true,$7)`,
+		b.monitor, b.at, b.status, b.latency, b.message, b.vantage, nullBytes(b.verified)); err != nil {
 		return err
 	}
 	if err := writeState(ctx, tx, b.monitor, row, s.sealResponse(row.response), true); err != nil {
@@ -915,17 +951,18 @@ func (s *scheduler) write(ctx context.Context, beats []beatRow, states map[strin
 	if len(beats) > 0 {
 		rows := make([][]any, 0, len(beats))
 		for _, b := range beats {
-			rows = append(rows, []any{b.monitor, b.at, int16(b.status), b.latency, b.message, b.vantage, b.important})
+			rows = append(rows, []any{b.monitor, b.at, int16(b.status), b.latency, b.message, b.vantage, b.important, nullBytes(b.verified)})
 		}
 		// Beats of monitors deleted meanwhile would break the copy: keep
 		// only those that still exist.
-		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE IF NOT EXISTS uptime_beats_in(monitor_id uuid,at timestamptz,status smallint,latency_ms integer,message text,vantage text,important boolean) ON COMMIT DELETE ROWS`); err != nil {
+		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE IF NOT EXISTS uptime_beats_in2(monitor_id uuid,at timestamptz,status smallint,latency_ms integer,message text,vantage text,important boolean,verified jsonb) ON COMMIT DELETE ROWS`); err != nil {
 			return err
 		}
-		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"uptime_beats_in"}, []string{"monitor_id", "at", "status", "latency_ms", "message", "vantage", "important"}, pgx.CopyFromRows(rows)); err != nil {
+		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"uptime_beats_in2"}, []string{"monitor_id", "at", "status", "latency_ms", "message", "vantage", "important", "verified"}, pgx.CopyFromRows(rows)); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO uptime_beats SELECT b.* FROM uptime_beats_in b JOIN uptime_monitors m ON m.id=b.monitor_id`); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO uptime_beats(monitor_id,at,status,latency_ms,message,vantage,important,verified)
+ SELECT b.monitor_id,b.at,b.status,b.latency_ms,b.message,b.vantage,b.important,b.verified FROM uptime_beats_in2 b JOIN uptime_monitors m ON m.id=b.monitor_id`); err != nil {
 			return err
 		}
 	}

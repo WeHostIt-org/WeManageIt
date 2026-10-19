@@ -4,7 +4,7 @@ The **Status** workspace checks whether your services answer. It covers websites
 
 Status is separate from [Monitoring](MONITORING.md), which measures the CPU, memory and disk of agent servers. Status asks whether a service answers, from the outside.
 
-> **What is built.** This page describes the engine, the workspace and notifications (phases a and b); [status pages](STATUS-PAGES.md) and incidents are phase c. The [Docker socket proxy](#docker-socket-proxy) is phase f. Checks run by agents and the Uptime Kuma import are later phases. [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status) lists each one as remaining.
+> **What is built.** This page describes the engine, the workspace, notifications, Docker hosts through a [socket proxy](#docker-socket-proxy) and checks verified by agents ([vantage points](#vantage-points)); [status pages](STATUS-PAGES.md), incidents, custom domains and the page editor are described there. The Uptime Kuma import is a later phase. [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status) lists it as remaining.
 
 ## Pages
 
@@ -12,10 +12,11 @@ Status is separate from [Monitoring](MONITORING.md), which measures the CPU, mem
 |---|---|
 | **Status overview** | A one-line verdict, monitor counts by state, uptime over 24 hours, monitors that are down or retrying, certificates expiring within the warning days, maintenance now or within 7 days, and checks the scheduler had to skip |
 | **Monitors** | Every monitor with its state, its last 30 checks, uptime over 24 hours and latest response time. Groups show their members beneath them. Search by name, address or host, and filter by state, type and tag. Select monitors to pause, resume or delete them together |
-| **Monitor page** (`#monitor/<id>`) | State, uptime over 24 hours, 30 days and a year, average response time and certificate. **Overview** holds the last 100 checks, the response-time chart (1 hour to 1 year), the push URL or screenshot where they apply, and details. **Events** lists changes of state. **Settings** is the editor |
+| **Monitor page** (`#monitor/<id>`) | State, uptime over 24 hours, 30 days and a year, average response time and certificate. **Overview** holds the last 100 checks, the response-time chart (1 hour to 1 year), the push URL or screenshot where they apply, and details. **Checks** shows each vantage point's latest result and the last decision. **Events** lists changes of state. **Settings** is the editor |
 | **Maintenance** | One-off and recurring windows |
 | **Docker sockets** | Administrators only: Docker hosts outside WeManageIt read through a read-only socket proxy, with each host's last test ([below](#docker-socket-proxy)) |
-| **Status settings** | History retention, certificate warning days, how many checks run at once, the Chromium path, tags and proxies |
+| **Vantage points** | WeManageIt's network (canaries, degraded mode), the agents that run uptime checks with their freshness, plans and monitors, the watchers, and the defaults for choosing agents |
+| **Status settings** | History retention, certificate warning days, how many checks run at once, the Chromium path, the canaries, tags and proxies |
 
 The beat bar draws each check by shape as well as colour: up is a filled bar, down a crossed bar, pending half filled, maintenance a dashed outline, and a slot with no check yet a dot. Hovering a mark shows its time, result, response time and message.
 
@@ -30,7 +31,7 @@ Pick what to check under **What to check**. Types are grouped as in the editor:
 | Network | **TCP port** (optionally with a TLS handshake or an expected TLS alert), **Ping**, **DNS** (A, AAAA, CAA, CNAME, MX, NS, PTR, SOA, SRV, TXT, from any resolver), **SMTP** (none, STARTTLS or TLS), **SIP OPTIONS**, **SNMP** (v1, v2c, v3 with MD5/SHA/SHA-256 and DES/AES), **RADIUS**, **NTP** (stratum, offset and dispersion thresholds), **SFTP** (a path exists; host key pinning), **Globalping** (probes worldwide) |
 | Databases and messaging | **PostgreSQL**, **MySQL/MariaDB**, **SQL Server**, **Oracle** (connect, then an optional query), **MongoDB** (a command, optionally with a JSONata check), **Redis** (PING), **Kafka producer**, **MQTT** (a message on a topic), **RabbitMQ** (no alarms), **gRPC** (the standard health check, or a call with a keyword in the reply) |
 | Games | **Game server** through [GameDig](https://github.com/gamedig/node-gamedig) (hundreds of games), **Steam game server** |
-| On an agent | **System service**, **PM2 process**, **Tailscale ping**: these run on an agent with `-uptime`, which a later phase adds; until then they report that no agent is available |
+| On an agent | **System service** (systemd or the Windows service manager), **PM2 process**, **Tailscale ping**: these run on agents with `-uptime` (see [Vantage points](#vantage-points)) |
 | Other | **Push** (the service reports in), **Group**, **Manual** (set by hand with a note) |
 
 HTTP checks also take a method, headers and a body (JSON, form, XML or raw), accepted status codes (`200-299`, `301`, …), how many redirects to follow, IPv4 or IPv6 only, a cache-busting query parameter, ignoring certificate errors, keeping the response body of failures, authentication and a proxy:
@@ -78,6 +79,62 @@ Monitors notify through [Alerters](ALERTS.md), the same destinations every other
 - **Destinations:** besides Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise, email and webhooks, Alerters reach the services Uptime Kuma supports: native kinds for chat, incident-response, push, SMS and email services, and template webhooks with presets for the others. [ALERTS.md](ALERTS.md#destinations) lists them.
 - **Prometheus:** `GET /api/uptime/metrics` answers with Uptime Kuma's metric names (`monitor_status`, `monitor_response_time`, `monitor_cert_days_remaining`, `monitor_cert_is_valid`) for scraping with an API key.
 - **Dead-man's switch:** Status settings take a heartbeat URL, such as healthchecks.io, Cronitor, Better Stack or an Uptime Kuma push monitor. WeManageIt requests it every 30–3600 seconds while it checks monitors, so an outside service tells you when WeManageIt itself stops. The address is stored encrypted, and the last result is shown.
+
+## Vantage points
+
+A **vantage point** is WeManageIt itself (Core) or an agent started with `-uptime` ([AGENT-SETUP.md](AGENT-SETUP.md#uptime-checks)). With agents, a monitor goes down only when its vantage points agree, so WeManageIt's own network trouble never reads as an outage of your services.
+
+### Where a monitor is checked
+
+The editor's **Vantage points** section chooses:
+
+- **Check from:** *WeManageIt only*, *Agents only* (for what only they can reach, such as a service on their private network), or *WeManageIt and agents*. The default is WeManageIt alone until an agent runs uptime checks, then WeManageIt and agents.
+- **Which agents:** chosen servers, or *any N* of the uptime agents, optionally only those with a tag. Each monitor keeps the same agents while they last, and monitors are spread over the agents. The defaults (2 agents, every agent, all must fail) are set on the **Vantage points** page.
+- **Agreement:** *all* (down only when every vantage point that answered fails; the default), *majority* (more than half fail) or *any* (one failure is enough, as Uptime Kuma does).
+
+System service, PM2 and Tailscale ping monitors are always checked by agents. Push, group, manual and WeManageIt-resource monitors, containers, real browsers and GameDig are checked by WeManageIt only.
+
+### How agents check
+
+Core sends each uptime agent its **check plan**: the monitors it checks, with their settings and the secrets they need. The plan is versioned, travels over the agent's signed, mutually authenticated connection as an `uptime-plan` task, and is sent again when anything in it changes. Asynchronous agents get it after their next check-in. The agent keeps the plan in its state directory, sealed with a key derived from its identity key and readable only by the agent (mode 0600), so it keeps checking across restarts and while Core is away.
+
+The agent runs each check on its own schedule with the same checker code as Core and posts results every 5 seconds, at once when a monitor changes state. Results it cannot deliver wait in a buffer (the last 24 hours, at most 50,000) and are uploaded when Core answers again, marked **late**, so history has no gap.
+
+When WeManageIt's own check of a monitor fails and its retries are used up, Core also asks the monitor's agents to check it now (`uptime-probe`) and waits up to 15 seconds for their answers.
+
+### Consensus
+
+An agent's answer counts while it is **fresh**: at most twice the interval plus 30 seconds old, from an agent that is online (seen within 60 seconds, the usual agent liveness). Offline and stale agents are no answer, never up or down.
+
+| WeManageIt's check | Agents' fresh answers | Result | Notification |
+|---|---|---|---|
+| up | any | **up** | — |
+| down | the agreement says up | **up**, the check reads "Core's path failing: …" | an **Uptime path** warning, once per outage: "WeManageIt cannot reach api.example.org (connection timed out), but web-01 and edge-02 confirm it is up." It is resolved when WeManageIt's own check succeeds |
+| down | the agreement says down | **down** (after retries, as usual) | down, naming the vantage points that agree: "… (verified by 3 of 3 vantage points: WeManageIt, web-01, edge-02)" |
+| down | none | **down**, marked "not verified: agents could not verify" | down |
+| — (WeManageIt's network degraded) | the agreement says down | **down** | down, verified by agents |
+| — (WeManageIt's network degraded) | none | **unknown**, not down | the one network alert covers it |
+
+For **agents only** monitors WeManageIt does not check: the agents' agreement decides, and without a fresh answer the monitor is **unknown** and raises nothing until one arrives.
+
+The monitor page's **Checks** tab lists each vantage point's latest result, whether it is fresh, and how the last decision was reached. Each decided check stores what every point said.
+
+### When WeManageIt is the problem
+
+- **Canaries.** WeManageIt checks a few independent targets every 30 seconds: by default its default gateway (by ping), `1.1.1.1:53` and `9.9.9.9:53` over TCP, and its public URL. Change them under **Status settings → WeManageIt's own network**: `gateway`, `public`, `host:port` or an `http(s)` address. A canary that cannot be checked (no default gateway found, no public URL set) does not count.
+- **Degraded mode.** When most canaries fail, or at least 30 % of WeManageIt's checks (5 at least) fail within a minute while agents report those monitors up, WeManageIt's network counts as **degraded**. Downs resting only on its own checks are held back (agent-verified downs still count), and one **Uptime core** alert says "WeManageIt's network is degraded; N monitors could only be checked by agents." It ends, and the alert is resolved, after two clean minutes. The **Vantage points** page shows the canaries and the state.
+- **Agents that cannot reach Core** show as stale or offline on the Vantage points page; their monitors fall back to the other vantage points, the *Server offline* alert covers the agent itself, and their buffered results arrive on reconnect.
+- **Dead-man's switch.** When everything is down, including the agents, the [dead-man's switch](#notifications) is the backstop: an outside service notices that WeManageIt stopped.
+
+### Watchers
+
+Watchers tell people when WeManageIt itself is down or unreachable, which WeManageIt cannot say about itself. On the **Vantage points** page, administrators choose 1–3 uptime agents in priority order and, for each, the Alerters it may use. Only Alerters that are one plain HTTPS request qualify: webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty and Opsgenie; never email.
+
+- A watcher that has had no answer from WeManageIt for **3 minutes** sends through its Alerters: "web-01 cannot reach WeManageIt (https://manage.example.org) since 14:03 UTC: connection refused. From web-01: 41 monitors up, 1 down (mail.example.org)."
+- It sends again **every 6 hours** while the outage lasts, and **once more** when WeManageIt answers.
+- To avoid three copies, watcher 2 waits 2 minutes more and watcher 3 four. Before sending, a watcher tries the other watchers' WeManageIt addresses from its own network. If WeManageIt answers there, the outage is the watcher's own path and it sends nothing. Otherwise it sends, saying that higher-priority watchers may already have. A duplicate in a real outage is acceptable; silence is not.
+
+**The trade-off.** A watcher keeps copies of its Alerters' addresses and tokens in its sealed plan, on the server it runs on. Anyone who controls that server's agent could read them. Give watchers only Alerters you would trust to that server; revoking the agent removes its plan from use, and changing an Alerter's token in WeManageIt sends watchers the new one.
 
 ## Checking at scale
 
@@ -182,6 +239,8 @@ A **Container** monitor's **Server** list shows Docker socket hosts beside WeMan
 | Create, change and delete maintenance windows | No | Yes | Yes |
 | Create, change, clone and delete monitors; tags, proxies and settings | No | No | Yes |
 | Docker socket hosts: add, change, test and delete | No | No | Yes |
+| See vantage points and watchers | Yes | Yes | Yes |
+| Change watchers, vantage defaults and canaries | No | No | Yes |
 
 **Uptime monitors** is also a [resource permission](PERMISSIONS.md) kind: read, execute (check, pause, resume, manual state) and write (change, delete, clone, push token, saved responses). A team can own its monitors without being administrators, and in resource mode people see only the monitors they may read.
 
@@ -195,8 +254,10 @@ See the [OpenAPI contract](openapi.json) under *uptime*:
 - `GET`/`POST /api/uptime/monitors`, `GET`/`PUT`/`DELETE /api/uptime/monitors/{id}`, `POST /api/uptime/monitors/bulk`
 - `POST /api/uptime/monitors/{id}/{pause|resume|check|status|clone|push-token}`
 - `GET /api/uptime/monitors/{id}/{beats|stats|events|response|screenshot}`, `DELETE /api/uptime/monitors/{id}/beats`
-- `/api/uptime/tags`, `/api/uptime/proxies`, `/api/uptime/maintenance`, `/api/uptime/settings`
+- `/api/uptime/tags`, `/api/uptime/proxies`, `/api/uptime/maintenance`, `/api/uptime/settings` (with `canaries`)
 - `GET`/`POST /api/uptime/docker-hosts`, `PUT`/`DELETE /api/uptime/docker-hosts/{id}`, `POST /api/uptime/docker-hosts/{id}/test`, `GET /api/uptime/docker-hosts/{id}/containers`
+- `GET`/`PUT /api/uptime/vantage` (vantage points; the defaults), `GET`/`PUT /api/uptime/watchers`, `GET /api/uptime/monitors/{id}/vantage`
+- Agents: `POST /agent/v1/uptime/results` (signed), and the tasks `uptime-plan` and `uptime-probe`
 - `GET`/`POST /api/push/{token}` (public)
 
 Monitor settings use Uptime Kuma's field names in `spec` (`url`, `keyword`, `jsonQuery`, `acceptedStatusCodes`, `hostname`, `port`, `dnsResolveType`, `databaseConnectionString`, …).
@@ -224,10 +285,13 @@ ICMP ping's live test needs a host where unprivileged ping sockets are allowed. 
 - containers on a fake Docker engine;
 - maintenance, the overview, deleting groups, bulk delete and audit records.
 
+**Vantage points** are tested in three places. The agent package tests the sealed plan (refusing another agent's plan, a wrong digest or an older version; sealing again after a key renewal), the schedule, the ring and late upload in chunks, and the watcher's timings with a fake clock. The module tests every row of the consensus table, how agents are chosen, and canaries and degraded mode with a fake clock. The server test `TestStatusVantage` runs a real agent with `-uptime` against Core over TLS: its plan, results, an on-demand probe when Core's path fails (up with an Uptime path warning), a down verified by both points, an agents-only monitor, late results, watchers, defaults, canaries and the install option.
+
 **Live acceptance (UPTIME-LIVE)** still needs:
 
 - real targets of every type;
 - a load run with thousands of monitors;
 - ICMP from the container image;
 - a real Chromium and remote browser;
-- GameDig against real game servers.
+- GameDig against real game servers;
+- a real Core outage watched by two agents, with real deliveries from the watchers.

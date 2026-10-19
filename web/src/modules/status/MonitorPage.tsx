@@ -22,6 +22,7 @@ import {
 import BeatBar from "./BeatBar";
 import { NewIncident } from "./Incidents";
 import MonitorEditor from "./MonitorEditor";
+import MonitorChecks from "./MonitorChecks";
 import {
   beatStatus,
   every,
@@ -307,6 +308,7 @@ export default function MonitorPage({
         onChange={onTab}
         tabs={[
           { id: "overview", label: "Overview" },
+          { id: "checks", label: "Checks" },
           { id: "events", label: "Events" },
           {
             id: "settings",
@@ -532,6 +534,9 @@ export default function MonitorPage({
               />
             </Panel>
           </div>
+        )}
+        {tab === "checks" && (
+          <MonitorChecks id={m.id} lastCheck={m.state.lastCheck} />
         )}
         {tab === "events" && (
           <Panel title="Events" meta="Changes of state, newest first" flush>

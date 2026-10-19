@@ -234,6 +234,7 @@ const specs: SectionSpec[] = [
           "Monitors",
           "Maintenance",
           "Docker sockets",
+          "Vantage points",
           "Status settings",
         ],
       },

@@ -91,6 +91,9 @@ type Config struct {
 	// PluginRelay lets Core relay plugins' HTTP requests through this
 	// server, to services only it can reach.
 	PluginRelay bool
+	// Uptime runs uptime checks from the plan Core sends (a vantage point
+	// for Status monitors), and lets Core make this server a watcher.
+	Uptime bool
 }
 type storedIdentity struct {
 	Core string
@@ -119,6 +122,39 @@ type Client struct {
 	// caFile is -ca's PEM; pinnedCA the authority -ca-fingerprint fetched.
 	caFile   []byte
 	pinnedCA string
+	// uptime runs uptime checks (-uptime); nil otherwise.
+	uptime *uptimeRunner
+	// coreOK is when a request to Core last got an answer; coreErr is the
+	// last failure. Watchers read them.
+	coreMu  sync.Mutex
+	coreOK  time.Time
+	coreErr string
+}
+
+// coreState reports when Core last answered and the last failure.
+func (c *Client) coreState() (time.Time, string) {
+	c.coreMu.Lock()
+	defer c.coreMu.Unlock()
+	return c.coreOK, c.coreErr
+}
+
+// reached records whether a request reached Core: any answer below 500
+// means it is up; proxies answer 502–504 when it is not.
+func (c *Client) reached(status int, err error) {
+	c.coreMu.Lock()
+	defer c.coreMu.Unlock()
+	switch {
+	case err != nil:
+		c.coreErr = err.Error()
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			c.coreErr = urlErr.Err.Error()
+		}
+	case status >= 500:
+		c.coreErr = fmt.Sprintf("HTTP %d", status)
+	default:
+		c.coreOK = time.Now()
+	}
 }
 
 func New(config Config) (*Client, error) {
@@ -144,6 +180,9 @@ func New(config Config) (*Client, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
+	if config.Uptime {
+		c.uptime = newUptime(c)
+	}
 	if config.Kubernetes {
 		if err = c.configureKubernetes(); err != nil {
 			return nil, err
@@ -353,6 +392,10 @@ func (c *Client) save(identity agentprotocol.Identity) error {
 	c.mu.Lock()
 	c.identity = identity
 	c.mu.Unlock()
+	// The uptime plan is sealed with a key derived from the identity key.
+	if c.uptime != nil {
+		c.uptime.reseal()
+	}
 	// New connections present the new certificate (mutual TLS).
 	if c.http != nil {
 		if t, ok := c.http.Transport.(*http.Transport); ok {
@@ -383,9 +426,11 @@ func (c *Client) post(ctx context.Context, path string, in, out any, signed bool
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
+		c.reached(0, err)
 		return 0, err
 	}
 	defer res.Body.Close()
+	c.reached(res.StatusCode, nil)
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return res.StatusCode, fmt.Errorf("Core rejected %s (HTTP %d)", path, res.StatusCode)
 	}
@@ -446,6 +491,12 @@ func (c *Client) Run(ctx context.Context) error {
 			return err
 		}
 		log.Print("Server enrolled; identity saved")
+	}
+	if c.uptime != nil {
+		uctx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); c.uptime.run(uctx) }()
+		defer func() { stop(); <-done }()
 	}
 	if c.config.Async {
 		return c.runAsync(ctx)
@@ -684,6 +735,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.packages(out)
 	case "http":
 		err = c.relay(ctx, task, out)
+	case agentprotocol.UptimePlanTask, agentprotocol.UptimeProbeTask:
+		err = c.uptimeTask(ctx, task, out)
 	case "host":
 		var body []byte
 		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)

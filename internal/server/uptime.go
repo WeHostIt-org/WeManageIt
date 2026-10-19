@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/certificates"
@@ -61,6 +63,25 @@ func (s uptimeSources) wire(m *uptime.Module) {
 		}
 		m.CoreNames = s.certs.CoreNames
 		m.ServesTLS = s.certs.ServesTLS
+	}
+	// Vantage points: uptime agents' liveness, plans, probes and posts,
+	// and the Alerters watchers may send through.
+	if s.agents != nil {
+		m.Agents = uptime.AgentLink{Online: s.agents.Online, Asleep: s.agents.Asleep, Wake: s.agents.Wake, Call: s.agents.Call}
+		s.agents.Uptime = m.AgentPost
+	}
+	m.WatcherKinds = alerts.WatcherKinds
+	m.WatcherAlerters = func(ctx context.Context, ids []string) ([]agentprotocol.UptimeAlerter, error) {
+		list, err := s.alerts.WatcherAlerters(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]agentprotocol.UptimeAlerter, len(list))
+		for i, a := range list {
+			dest, _ := json.Marshal(a.Destination)
+			out[i] = agentprotocol.UptimeAlerter{ID: a.ID, Name: a.Name, Kind: a.Kind, Destination: dest}
+		}
+		return out, nil
 	}
 	m.Env.Chromium = os.Getenv("UPTIME_CHROMIUM")
 	m.Env.Deno = os.Getenv("DENO_BIN")

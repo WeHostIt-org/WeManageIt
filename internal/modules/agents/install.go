@@ -110,6 +110,8 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		Tags                                                      []string
 		Hours                                                     int
 		HostManagement, Backups, MachineBackups, Builds, Terminal bool
+		// Uptime runs uptime checks for Status (-uptime).
+		Uptime bool
 		// Kernel and Initrd are a live system's for the recovery method's
 		// iPXE script.
 		Kernel, Initrd string
@@ -199,7 +201,7 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		for _, f := range []struct {
 			flag string
 			on   bool
-		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}} {
+		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--uptime", in.Uptime}} {
 			if f.on {
 				args = append(args, f.flag)
 			}

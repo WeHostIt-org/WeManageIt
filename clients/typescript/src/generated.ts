@@ -38,7 +38,7 @@ export type AdminSession = { address: string; amr: string[]; assurance: string; 
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentInstall = { command: string; core: string; expiresAt: string; ipxe: string; keyId: string; name: string; pinnedAuthority: boolean; };
-export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; tags?: string[]; terminal?: boolean; };
+export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; tags?: string[]; terminal?: boolean; uptime?: boolean; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
 export type AgentWake = { next: string; ok: boolean; };
@@ -684,18 +684,24 @@ export type UptimeHistory = { avgLatency: number | null; bucketSeconds: number; 
 export type UptimeIncident = { id: string; monitorIds: string[] | null; pageIds: string[] | null; pinned: boolean; resolvedAt: string | null; startedAt: string; state: string; style: string; title: string; updatedAt: string; updates: ({ at: string; author: string; body: string; id: number; state: string; })[] | null; version: number; };
 export type UptimeIncidentInput = { body?: string; monitorIds?: string[] | null; pageIds?: string[] | null; pinned?: boolean | null; state?: string; style?: string; title: string; version?: number; };
 export type UptimeMetrics = string;
-export type UptimeMonitor = { active: boolean; alerters: string[] | null; certExpiry: boolean; createdAt: string; description: string; domainExpiry: boolean; id: string; intervalSeconds: number; maxRetries: number; name: string; parentId: string | null; proxyId: string | null; pushToken: string; resendEvery: number; resource: { dockerHostId: string; environmentId: string; id: string; kind: string; label: string; name: string; } | null; retryIntervalSeconds: number; secrets: string[] | null; spec: unknown; state: { avgLatency24h: number | null; cert: { chainNotAfter: string; error: string; issuer: string; names: string[] | null; notAfter: string; notBefore: string; subject: string; valid: boolean; } | null; lastChange: string | null; lastCheck: string | null; latencyMs: number | null; message: string; recent: ({ at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; })[] | null; status: string; uptime1y: number | null; uptime24h: number | null; uptime30d: number | null; }; tags: ({ color: string; id: string; name: string; value: string; })[] | null; type: string; updatedAt: string; version: number; weight: number; };
-export type UptimeMonitorInput = { active?: boolean | null; alerters?: string[] | null; certExpiry?: boolean | null; clearSecrets?: string[] | null; description?: string; domainExpiry?: boolean; intervalSeconds?: number; maxRetries?: number; name: string; parentId?: string | null; proxyId?: string | null; resendEvery?: number; resource?: { dockerHostId?: string; environmentId?: string; id?: string; kind?: string; label?: string; name?: string; } | null; retryIntervalSeconds?: number; spec?: unknown; tags?: ({ color?: string; id?: string; name?: string; value?: string; })[] | null; type: string; version?: number; weight?: number; };
+export type UptimeMonitor = { active: boolean; alerters: string[] | null; certExpiry: boolean; createdAt: string; description: string; domainExpiry: boolean; id: string; intervalSeconds: number; maxRetries: number; name: string; parentId: string | null; proxyId: string | null; pushToken: string; resendEvery: number; resource: { dockerHostId: string; environmentId: string; id: string; kind: string; label: string; name: string; } | null; retryIntervalSeconds: number; secrets: string[] | null; spec: unknown; state: { avgLatency24h: number | null; cert: { chainNotAfter: string; error: string; issuer: string; names: string[] | null; notAfter: string; notBefore: string; subject: string; valid: boolean; } | null; lastChange: string | null; lastCheck: string | null; latencyMs: number | null; message: string; recent: ({ at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; })[] | null; status: string; uptime1y: number | null; uptime24h: number | null; uptime30d: number | null; }; tags: ({ color: string; id: string; name: string; value: string; })[] | null; type: string; updatedAt: string; vantage: { agents: string[] | null; any: number; quorum: string; tag: string; where: string; }; version: number; weight: number; };
+export type UptimeMonitorInput = { active?: boolean | null; alerters?: string[] | null; certExpiry?: boolean | null; clearSecrets?: string[] | null; description?: string; domainExpiry?: boolean; intervalSeconds?: number; maxRetries?: number; name: string; parentId?: string | null; proxyId?: string | null; resendEvery?: number; resource?: { dockerHostId?: string; environmentId?: string; id?: string; kind?: string; label?: string; name?: string; } | null; retryIntervalSeconds?: number; spec?: unknown; tags?: ({ color?: string; id?: string; name?: string; value?: string; })[] | null; type: string; vantage?: { agents?: string[] | null; any?: number; quorum?: string; tag?: string; where?: string; } | null; version?: number; weight?: number; };
+export type UptimeMonitorVantage = { decision: { agents: ({ at: string; id: string; message: string; name: string; up: boolean; })[] | null; core: { at: string; id: string; message: string; name: string; up: boolean; } | null; degraded: boolean; note: string; quorum: string; result: string; } | null; decisionAt: string | null; degraded: boolean; points: ({ assigned: boolean; at: string | null; fresh: boolean; id: string; late: boolean; latencyMs: number | null; message: string; name: string; online: boolean; status: number | null; })[] | null; quorum: string; vantage: { agents: string[] | null; any: number; quorum: string; tag: string; where: string; }; where: string; };
 export type UptimeOverview = { attention: ({ kind: string; message: string; monitorId: string; name: string; since: string | null; status: string; })[] | null; checks: number; counts: Record<string, number> | null; maintenance: ({ active: boolean; cron: string; daysOfMonth: number[] | null; description: string; durationMinutes: number; endTime: string; ends: string | null; from: string | null; id: string; intervalDays: number; monitorIds: string[] | null; on: boolean; startTime: string; starts: string | null; strategy: string; timezone: string; title: string; to: string | null; updatedAt: string; version: number; weekdays: number[] | null; })[] | null; overran: number; scheduler: boolean; uptime24h: number | null; };
 export type UptimeProxy = { applyToAll?: boolean; default?: boolean; hasPassword?: boolean; host: string; id?: string; monitors?: number; name: string; password?: string; port: number; protocol: string; username?: string; version?: number; };
 export type UptimeProxyID = { id: string; };
 export type UptimePushResult = { msg: string; ok: boolean; };
 export type UptimeResponse = { body: string; };
 export type UptimeScreenshot = string;
-export type UptimeSettings = { baseDomain?: string; baseTls?: string; certDays?: number[] | null; chromium?: string; clearDeadman?: boolean; concurrency?: number; deadmanAt?: string | null; deadmanError?: string; deadmanSeconds?: number; deadmanUrl?: string; domainTargets?: string[] | null; hasDeadman?: boolean; retentionDays?: number; updatedAt?: string; version?: number; };
+export type UptimeSettings = { baseDomain?: string; baseTls?: string; canaries?: string[] | null; certDays?: number[] | null; chromium?: string; clearDeadman?: boolean; concurrency?: number; deadmanAt?: string | null; deadmanError?: string; deadmanSeconds?: number; deadmanUrl?: string; domainTargets?: string[] | null; hasDeadman?: boolean; retentionDays?: number; updatedAt?: string; version?: number; };
 export type UptimeStatusInput = { message?: string; status?: string; };
 export type UptimeTag = { color?: string; id?: string; monitors?: number; name: string; };
 export type UptimeType = { agentOnly: boolean; type: string; };
+export type UptimeVantageDefaults = { any?: number; quorum?: string; tag?: string; };
+export type UptimeVantagePoints = { agents: ({ coreAddress: string; id: string; lastResults: string | null; lastSeen: string; late: number; mode: string; monitors: number; name: string; names: string[] | null; online: boolean; plan: number; planError: string; planSentAt: string | null; results: number; runningPlan: number; state: string; tags: string[] | null; watcher: number; })[] | null; core: { canaries: ({ at: string; latencyMs: number; message: string; skipped: boolean; target: string; up: boolean; })[] | null; checks: number; cleanSince: string | null; degraded: boolean; failing: number; since: string | null; }; defaults: { any: number; quorum: string; tag: string; }; scheduler: boolean; watchers: ({ agentId: string; alerters: string[] | null; name: string; priority: number; })[] | null; };
+export type UptimeWatcherList = ({ agentId: string; alerters: string[] | null; name: string; priority: number; })[];
+export type UptimeWatchers = { kinds: string[]; watchers: UptimeWatcherList; };
+export type UptimeWatchersInput = { watchers: UptimeWatcherList; };
 export type UptimeWindow = { active?: boolean; cron?: string; daysOfMonth?: number[] | null; description?: string; durationMinutes?: number; endTime?: string; ends?: string | null; id?: string; intervalDays?: number; monitorIds?: string[] | null; startTime?: string; starts?: string | null; strategy: string; timezone?: string; title: string; updatedAt?: string; version?: number; weekdays?: number[] | null; };
 export type UptimeWindowStatus = { active: boolean; cron: string; daysOfMonth: number[] | null; description: string; durationMinutes: number; endTime: string; ends: string | null; from: string | null; id: string; intervalDays: number; monitorIds: string[] | null; on: boolean; startTime: string; starts: string | null; strategy: string; timezone: string; title: string; to: string | null; updatedAt: string; version: number; weekdays: number[] | null; };
 export type User = { id: string; role: "viewer" | "operator" | "admin"; username: string; };
@@ -2726,7 +2732,7 @@ export interface Operations {
   revokeOnboardingKey(id: string): Promise<OK>;
   /**
    * Create an agent install command.
-   * Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
+   * Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
    * `POST /api/agents/install` · requires administrator.
    */
   createAgentInstallCommand(body: AgentInstallInput): Promise<AgentInstall>;
@@ -3287,6 +3293,12 @@ export interface Operations {
    */
   readLastSavedResponse(id: string, query?: Query): Promise<UptimeResponse>;
   /**
+   * Read a monitor's vantage points.
+   * How the monitor is checked now (where: core, agents or core+agents; quorum), each vantage point's latest result (Core, and every agent that checked it in the last 7 days) with whether it is assigned, online and fresh (within 2 × interval + 30 s), and the latest decision: the agreement recorded with the last beat vantage points decided.
+   * `GET /api/uptime/monitors/{id}/vantage` · requires any role.
+   */
+  readMonitorSVantagePoints(id: string, query?: Query): Promise<UptimeMonitorVantage>;
+  /**
    * Read the last screenshot.
    * The real-browser monitor's last JPEG screenshot.
    * `GET /api/uptime/monitors/{id}/screenshot` · requires any role.
@@ -3554,8 +3566,32 @@ export interface Operations {
    */
   readStatusSettings(query?: Query): Promise<UptimeSettings>;
   /**
+   * Read the vantage points.
+   * Core's network (canaries, Core's checks failing while agents report up in the last minute, degraded mode), every agent that runs uptime checks (-uptime) with its state (fresh, stale, offline or revoked), plan versions, results and the monitors it checks, the watchers, and the defaults for monitors left at the default vantage.
+   * `GET /api/uptime/vantage` · requires any role.
+   */
+  readVantagePoints(query?: Query): Promise<UptimeVantagePoints>;
+  /**
+   * Update the vantage defaults.
+   * Monitors left at the default vantage are checked by any `any` (1–10) of the uptime agents, with tag when set, agreeing by quorum (all, majority or any). Agents' plans are rebuilt. Audited.
+   * `PUT /api/uptime/vantage` · requires administrator.
+   */
+  updateVantageDefaults(body: UptimeVantageDefaults): Promise<UptimeVantageDefaults>;
+  /**
+   * List the Core-down watchers.
+   * Watchers in priority order with the Alerters they may send through, and the Alerter kinds watchers may use.
+   * `GET /api/uptime/watchers` · requires any role.
+   */
+  listCoreDownWatchers(query?: Query): Promise<UptimeWatchers>;
+  /**
+   * Replace the Core-down watchers.
+   * Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Audited.
+   * `PUT /api/uptime/watchers` · requires administrator.
+   */
+  replaceCoreDownWatchers(body: UptimeWatchersInput): Promise<UptimeWatchers>;
+  /**
    * Update Status settings.
-   * retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks; baseDomain (every published page is also served at <slug>.<baseDomain>, verified like any domain; empty for none) with baseTls (acme, internal or proxy); domainTargets (up to 10 IP addresses or host names status domains should point at; empty uses the public URL's host). Current version required.
+   * canaries (up to 10: gateway, public, host:port over TCP or an http(s) URL; omitted keeps them) are what Core checks every 30 seconds to tell its own network trouble from services'. retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks; baseDomain (every published page is also served at <slug>.<baseDomain>, verified like any domain; empty for none) with baseTls (acme, internal or proxy); domainTargets (up to 10 IP addresses or host names status domains should point at; empty uses the public URL's host). Current version required.
    * `PUT /api/uptime/settings` · requires administrator.
    */
   updateStatusSettings(body: UptimeSettings): Promise<UptimeSettings>;
@@ -6372,6 +6408,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listContainerSOrMachineSRecoveryPoints: ["GET","/api/backup-recovery/timeline",[],false],
   listContainerSProcesses: ["GET","/api/environments/{id}/containers/{container}/processes",["id","container"],false],
   listContentExtractionProposals: ["GET","/api/websites/sites/{id}/extractions",["id"],false],
+  listCoreDownWatchers: ["GET","/api/uptime/watchers",[],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
@@ -6645,6 +6682,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMailServer: ["GET","/api/authentication/mail",[],false],
   readMarketplace: ["GET","/api/marketplace",[],false],
   readMonitorSHistory: ["GET","/api/uptime/monitors/{id}/stats",["id"],false],
+  readMonitorSVantagePoints: ["GET","/api/uptime/monitors/{id}/vantage",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
@@ -6688,6 +6726,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
   readUptimeMetricsForPrometheus: ["GET","/api/uptime/metrics",[],false],
   readUptimeMonitor: ["GET","/api/uptime/monitors/{id}",["id"],false],
+  readVantagePoints: ["GET","/api/uptime/vantage",[],false],
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebViewBoard: ["GET","/api/web-views/boards/{id}",["id"],false],
@@ -6754,6 +6793,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
   reorderYourWebViewBoards: ["PUT","/api/web-views/board-order",[],true],
+  replaceCoreDownWatchers: ["PUT","/api/uptime/watchers",[],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
@@ -6935,6 +6975,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateUptimeMonitor: ["PUT","/api/uptime/monitors/{id}",["id"],true],
   updateUptimeProxy: ["PUT","/api/uptime/proxies/{id}",["id"],true],
   updateUptimeTag: ["PUT","/api/uptime/tags/{id}",["id"],true],
+  updateVantageDefaults: ["PUT","/api/uptime/vantage",[],true],
   updateWebViewBoard: ["PUT","/api/web-views/boards/{id}",["id"],true],
   updateWebsite: ["PUT","/api/websites/sites/{id}",["id"],true],
   updateWebsitesSettings: ["PUT","/api/websites/settings",[],true],

@@ -45,6 +45,8 @@ type Module struct {
 	// AgentDir holds the agent binaries the install script downloads;
 	// AGENT_DIR when empty.
 	AgentDir string
+	// Uptime answers uptime agents' posts; nil refuses them.
+	Uptime UptimeHandler
 }
 
 const schema = `
@@ -145,6 +147,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	public.HandleFunc("GET /agent/v1/download/{platform}", m.serveAgentBinary)
 	public.HandleFunc("POST /agent/v1/enroll", m.enroll)
 	public.HandleFunc("POST /agent/v1/{action}", m.authenticated)
+	public.HandleFunc("POST /agent/v1/uptime/{action}", m.uptimePost)
 	public.HandleFunc("GET /agent/v1/terminal/{task}", m.terminalSocket)
 	public.HandleFunc("GET /agent/v1/ca.pem", m.serveCoreCA)
 }

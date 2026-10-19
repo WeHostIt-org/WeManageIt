@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
 )
@@ -65,8 +66,20 @@ type Module struct {
 	// domain checks; nil uses real resolvers.
 	Resolver func(addr string) DNSResolver
 
-	sched *scheduler
-	hosts hostState
+	// Agents reaches uptime agents: their liveness, and the plan and
+	// probe tasks. WatcherAlerters returns the Alerters (kinds agents may
+	// send through) for watchers' plans.
+	Agents          AgentLink
+	WatcherAlerters func(ctx context.Context, ids []string) ([]agentprotocol.UptimeAlerter, error)
+	// WatcherKinds are the Alerter kinds watchers may send through.
+	WatcherKinds []string
+	// CheckCanary replaces the canary checks (tests).
+	CheckCanary func(ctx context.Context, target string) Canary
+
+	sched  *scheduler
+	hosts  hostState
+	vs     *vantageState
+	health *health
 }
 
 // Statuses as beats store them (Uptime Kuma's numbering).
@@ -168,7 +181,7 @@ const schema2 = `ALTER TABLE uptime_state ADD COLUMN cert_notified integer NOT N
 ALTER TABLE uptime_settings ADD COLUMN deadman_url text NOT NULL DEFAULT '',ADD COLUMN deadman_seconds integer NOT NULL DEFAULT 60,
  ADD COLUMN deadman_at timestamptz,ADD COLUMN deadman_error text NOT NULL DEFAULT '';`
 
-var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket}
+var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket, schemaVantage}
 
 // New migrates the module's tables.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -194,7 +207,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			}
 		}
 	}
-	m := &Module{DB: db, Vault: vault, SanitizeCSS: SanitizeCSS}
+	m := &Module{DB: db, Vault: vault, SanitizeCSS: SanitizeCSS, vs: newVantageState(), health: &health{}}
 	m.sched = newScheduler(m)
 	return m, tx.Commit(ctx)
 }
@@ -257,6 +270,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerDockerHosts(mux)
 	mux.HandleFunc("GET /api/uptime/settings", m.settings)
 	mux.HandleFunc("PUT /api/uptime/settings", m.saveSettings)
+	mux.HandleFunc("GET /api/uptime/vantage", m.vantagePoints)
+	mux.HandleFunc("PUT /api/uptime/vantage", m.saveVantageDefaults)
+	mux.HandleFunc("GET /api/uptime/watchers", m.watchers)
+	mux.HandleFunc("PUT /api/uptime/watchers", m.saveWatchers)
+	mux.HandleFunc("GET /api/uptime/monitors/{id}/vantage", m.monitorVantage)
 }
 
 // RegisterPublic adds the routes services and visitors call without

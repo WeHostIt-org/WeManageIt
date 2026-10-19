@@ -3063,7 +3063,7 @@ class Operations:
     def create_agent_install_command(self, body: Any) -> Any:
         """Create an agent install command.
 
-        Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
+        Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
 
         ``POST /api/agents/install`` · requires administrator.
         Body schema: ``AgentInstallInput`` in the OpenAPI contract.
@@ -3943,6 +3943,15 @@ class Operations:
         """
         return self.call("GET", self._path("/api/uptime/monitors/{id}/response", {"id": id}), query, None)
 
+    def read_monitor_s_vantage_points(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a monitor's vantage points.
+
+        How the monitor is checked now (where: core, agents or core+agents; quorum), each vantage point's latest result (Core, and every agent that checked it in the last 7 days) with whether it is assigned, online and fresh (within 2 × interval + 30 s), and the latest decision: the agreement recorded with the last beat vantage points decided.
+
+        ``GET /api/uptime/monitors/{id}/vantage`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/vantage", {"id": id}), query, None)
+
     def read_last_screenshot(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the last screenshot.
 
@@ -4360,10 +4369,48 @@ class Operations:
         """
         return self.call("GET", "/api/uptime/settings", query, None)
 
+    def read_vantage_points(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the vantage points.
+
+        Core's network (canaries, Core's checks failing while agents report up in the last minute, degraded mode), every agent that runs uptime checks (-uptime) with its state (fresh, stale, offline or revoked), plan versions, results and the monitors it checks, the watchers, and the defaults for monitors left at the default vantage.
+
+        ``GET /api/uptime/vantage`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/vantage", query, None)
+
+    def update_vantage_defaults(self, body: Any) -> Any:
+        """Update the vantage defaults.
+
+        Monitors left at the default vantage are checked by any `any` (1–10) of the uptime agents, with tag when set, agreeing by quorum (all, majority or any). Agents' plans are rebuilt. Audited.
+
+        ``PUT /api/uptime/vantage`` · requires administrator.
+        Body schema: ``UptimeVantageDefaults`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/uptime/vantage", None, body)
+
+    def list_core_down_watchers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the Core-down watchers.
+
+        Watchers in priority order with the Alerters they may send through, and the Alerter kinds watchers may use.
+
+        ``GET /api/uptime/watchers`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/watchers", query, None)
+
+    def replace_core_down_watchers(self, body: Any) -> Any:
+        """Replace the Core-down watchers.
+
+        Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Audited.
+
+        ``PUT /api/uptime/watchers`` · requires administrator.
+        Body schema: ``UptimeWatchersInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/uptime/watchers", None, body)
+
     def update_status_settings(self, body: Any) -> Any:
         """Update Status settings.
 
-        retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks; baseDomain (every published page is also served at <slug>.<baseDomain>, verified like any domain; empty for none) with baseTls (acme, internal or proxy); domainTargets (up to 10 IP addresses or host names status domains should point at; empty uses the public URL's host). Current version required.
+        canaries (up to 10: gateway, public, host:port over TCP or an http(s) URL; omitted keeps them) are what Core checks every 30 seconds to tell its own network trouble from services'. retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks; baseDomain (every published page is also served at <slug>.<baseDomain>, verified like any domain; empty for none) with baseTls (acme, internal or proxy); domainTargets (up to 10 IP addresses or host names status domains should point at; empty uses the public URL's host). Current version required.
 
         ``PUT /api/uptime/settings`` · requires administrator.
         Body schema: ``UptimeSettings`` in the OpenAPI contract.

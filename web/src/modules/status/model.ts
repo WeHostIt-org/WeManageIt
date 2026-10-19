@@ -63,6 +63,7 @@ export type Monitor = {
   alerters: string[];
   certExpiry: boolean;
   domainExpiry: boolean;
+  vantage: Vantage;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -173,8 +174,139 @@ export type Settings = {
   // Where status domains should point: addresses or one host; empty uses
   // WeManageIt's public address.
   domainTargets: string[];
+  // What Core checks to tell its own network trouble from services'.
+  canaries: string[];
   version: number;
   updatedAt: string;
+};
+
+// Vantage points: where a monitor is checked from. Empty where is the
+// default (core+agents once an uptime agent exists, core before).
+export type Where = "" | "core" | "agents" | "core+agents";
+export type Quorum = "" | "all" | "majority" | "any";
+export type Vantage = {
+  where: Where;
+  agents: string[];
+  any: number;
+  tag: string;
+  quorum: Quorum;
+};
+
+export const quorumLabel: Record<Exclude<Quorum, "">, string> = {
+  all: "All: down only when every vantage point fails",
+  majority: "Majority: down when more than half fail",
+  any: "Any: down when one fails",
+};
+
+// Types agents cannot run: Core's own resources, push, groups, containers
+// through Core's environments, real browsers and GameDig.
+export const coreOnlyTypes = [
+  "push",
+  "group",
+  "manual",
+  "stack",
+  "server",
+  "kubernetes",
+  "swarm",
+  "docker",
+  "real-browser",
+  "gamedig",
+];
+// Types only agents can run.
+export const agentOnlyTypes = ["system-service", "pm2", "tailscale-ping"];
+
+export type Canary = {
+  target: string;
+  up: boolean;
+  skipped: boolean;
+  message: string;
+  latencyMs: number;
+  at: string;
+};
+
+export type VantageAgent = {
+  id: string;
+  name: string;
+  tags: string[];
+  state: "fresh" | "stale" | "offline" | "revoked";
+  online: boolean;
+  mode: string;
+  lastSeen: string;
+  lastResults: string | null;
+  plan: number;
+  runningPlan: number;
+  planSentAt: string | null;
+  planError: string;
+  results: number;
+  late: number;
+  coreAddress: string;
+  monitors: number;
+  names: string[];
+  watcher: number;
+};
+
+export type Watcher = {
+  agentId: string;
+  name?: string;
+  priority: number;
+  alerters: string[];
+};
+
+export type VantagePoints = {
+  core: {
+    degraded: boolean;
+    since: string | null;
+    cleanSince: string | null;
+    canaries: Canary[];
+    checks: number;
+    failing: number;
+  };
+  scheduler: boolean;
+  agents: VantageAgent[];
+  watchers: Watcher[];
+  defaults: { any: number; quorum: Exclude<Quorum, "">; tag: string };
+};
+
+export type VerifiedPoint = {
+  id: string;
+  name: string;
+  up: boolean;
+  message: string;
+  at: string;
+};
+
+export type MonitorVantage = {
+  vantage: Vantage;
+  where: Exclude<Where, "">;
+  quorum: Exclude<Quorum, "">;
+  points: {
+    id: string;
+    name: string;
+    assigned: boolean;
+    online: boolean;
+    fresh: boolean;
+    at: string | null;
+    status: number | null;
+    latencyMs: number | null;
+    message: string;
+    late: boolean;
+  }[];
+  decision: {
+    quorum: string;
+    result: string;
+    degraded?: boolean;
+    core?: VerifiedPoint;
+    agents: VerifiedPoint[];
+    note: string;
+  } | null;
+  decisionAt: string | null;
+  degraded: boolean;
+};
+
+export const whereLabel: Record<Exclude<Where, "">, string> = {
+  core: "WeManageIt only",
+  agents: "Agents only",
+  "core+agents": "WeManageIt and agents",
 };
 
 export const statusTone: Record<MonitorStatus, Tone> = {

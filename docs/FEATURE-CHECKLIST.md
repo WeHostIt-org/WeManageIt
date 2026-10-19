@@ -18,9 +18,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
-| Status | 18 | 4 |
+| Status | 20 | 2 |
 | Platform | 6 | 17 |
-| **Total** | **886** | **140** |
+| **Total** | **888** | **138** |
 
 Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1328,6 +1328,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1254 — Unlimited custom domains per status page: Check DNS through the system, Cloudflare and Google resolvers with Cloudflare detection and advice, a routing proof (`/.well-known/wemanageit-status/<token>`, also over plain HTTP) before a name is verified, an optional TXT ownership record, rechecks every 10 minutes (pending) and daily (verified), a status base domain (`<slug>.<base>`), host routing that serves only the page on status names, and certificates through the certificates module (Let's Encrypt on Core's ACME account, Core's local authority, or the reverse proxy), listed under Settings → HTTPS; Traefik and Cloudflare setups documented.
 - [x] WMI-1255 — The status page design editor: templates with `wmi-*` slots (overall, groups, one group or monitor, single values, charts drawn by Core, incidents, maintenance, text, logo, feeds), cleaned by an allowlist sanitizer fuzzed for two minutes, Monaco editing with findings by line and a searchable slot reference with insertable examples, five starter designs (Graphite, Graphite Light, Minimal, Classic, Terminal), autosaved drafts, published versions with restore, a colour theme per design, and a live preview rendered by Core with the page's CSP in a sandboxed frame with no permissions.
 - [x] WMI-1256 — Docker hosts outside WeManageIt through a read-only socket proxy ([STATUS.md](STATUS.md#docker-socket-proxy)): **Status → Docker sockets** (administrators) stores each host's `tcp://` or `https://` address with a sealed, write-only client certificate, key and CA, and every change and test is audited. The Add dialog gives a `tecnativa/docker-socket-proxy` Compose snippet (`PING=1 VERSION=1 INFO=1 CONTAINERS=1 POST=0`, everything else 0, bound to a private address; `linuxserver/socket-proxy` compatible), a Traefik TCP router and a stunnel configuration with client certificates. Core's transport sends only `GET` to `/_ping`, `/version`, `/info`, `/containers/json` and `/containers/{id}/json` (optionally `/v1.xx`), refusing anything else before it leaves Core, with hard timeouts and no redirects. **Test connection** checks ping, version (API 1.41–1.47), the container list, and that the proxy refuses `GET /secrets`, `GET /images/json` and `POST /containers/wmi-probe-does-not-exist/start` (a 404 is red: "This proxy allows writes; set POST=0"), and flags plain `tcp://` to a public address, which also counts as a plain path on Settings → Encryption. Container monitors can pick these hosts beside servers, and **Add environment** has a *Docker host through a read-only socket proxy* entry that leads to Status.
+- [x] WMI-1257 — Agent vantage points: agents started with `-uptime` (and **Run uptime checks** in the install command) receive a versioned `uptime-plan` task over the signed, mutual-TLS channel (verified for agent, digest and version, kept sealed with a key derived from the identity key, mode 0600, and sealed again after renewal), run each monitor on its own schedule with `internal/probe` including system service, PM2 and Tailscale ping, post signed results every 5 seconds or at once on a change of state, buffer what Core cannot receive (24 hours or 50,000) and upload it later marked late, and answer `uptime-probe`; per-monitor vantage settings (core, agents or core+agents; chosen servers or any N by tag; all, majority or any), plans rebuilt on change and resent, asynchronous agents woken for them; the Vantage points screen, the monitor editor's Vantage points section and the monitor page's Checks tab.
+- [x] WMI-1258 — Consensus across Core and agents as the design's table (fresh within 2 × interval + 30 s from online agents; Core's path failing raises an `uptime_path` warning once per outage; downs name the agreeing vantage points or say they were not verified; agents-only monitors go unknown without answers), on-demand verification waiting up to 15 seconds when Core's retries are used up, Core's canaries (gateway, 1.1.1.1:53, 9.9.9.9:53 and the public URL by default, configurable) and degraded mode (most canaries failing, or 30 % of checks, at least 5, failing in a minute while agents see up; Core-only downs held back, one `uptime_core` alert, two clean minutes to leave), and 1–3 watcher agents with plain-HTTPS Alerters that send directly when Core is unreachable for 3 minutes, staggered 2 minutes per priority after trying the other watchers' Core addresses, again every 6 hours and once on recovery.
 
 ### Platform
 
@@ -1558,8 +1560,6 @@ Sites keep their own framework, components and styling; nothing is converted to 
 
 [Design](design/status-monitoring.md)
 
-- [ ] WMI-1257 — Agent vantage points: agents with `-uptime` run checks from a plan, buffer results while Core is away, run the agent-only types (system service, PM2, Tailscale ping) and verify failures on demand.
-- [ ] WMI-1258 — Consensus rules across Core and agents, Core's network canaries and degraded mode, and watcher agents that notify directly when Core is unreachable.
 - [ ] WMI-1259 — Import from Uptime Kuma (backup JSON, a live Socket.IO connection, the MariaDB backend) with plan, apply and history, and a Kuma-shaped export.
 - [ ] WMI-1260 — Web Push notifications to people's own browsers (VAPID), chosen from the notification inbox, like Uptime Kuma's Webpush.
 

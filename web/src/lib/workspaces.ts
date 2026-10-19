@@ -85,6 +85,7 @@ export const pageAreas = {
   Incidents: "Status",
   Maintenance: "Status",
   "Docker sockets": "Status",
+  "Vantage points": "Status",
   "Status settings": "Status",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";

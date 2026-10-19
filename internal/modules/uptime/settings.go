@@ -303,21 +303,28 @@ type Settings struct {
 	BaseTLS    string `json:"baseTls"`
 	// DomainTargets are the addresses or host names status domains should
 	// point at (up to 10); empty means the public URL's host.
-	DomainTargets []string  `json:"domainTargets"`
-	Version       int       `json:"version"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	DomainTargets []string `json:"domainTargets"`
+	// Canaries are what Core checks to tell its own network trouble from
+	// services' (gateway, public, host:port or an http(s) URL); nil on
+	// save keeps them.
+	Canaries  []string  `json:"canaries"`
+	Version   int       `json:"version"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 func (m *Module) loadSettings(ctx context.Context) (Settings, error) {
 	var s Settings
 	var days []int32
 	err := m.DB.QueryRow(ctx, `SELECT retention_days,cert_days,concurrency,chromium,deadman_url<>'',deadman_seconds,deadman_at,deadman_error,
- base_domain,base_tls,domain_targets,version,updated_at FROM uptime_settings WHERE id=1`).
+ base_domain,base_tls,domain_targets,canaries,version,updated_at FROM uptime_settings WHERE id=1`).
 		Scan(&s.RetentionDays, &days, &s.Concurrency, &s.Chromium, &s.HasDeadman, &s.DeadmanSeconds, &s.DeadmanAt, &s.DeadmanError,
-			&s.BaseDomain, &s.BaseTLS, &s.DomainTargets, &s.Version, &s.UpdatedAt)
+			&s.BaseDomain, &s.BaseTLS, &s.DomainTargets, &s.Canaries, &s.Version, &s.UpdatedAt)
 	s.CertDays = ints(days)
 	if s.DomainTargets == nil {
 		s.DomainTargets = []string{}
+	}
+	if s.Canaries == nil {
+		s.Canaries = []string{}
 	}
 	return s, err
 }
@@ -378,6 +385,17 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if len(in.Canaries) > 10 {
+		platform.Error(w, 400, "Use up to 10 canaries")
+		return
+	}
+	for i, c := range in.Canaries {
+		in.Canaries[i] = strings.TrimSpace(c)
+		if err := validCanary(in.Canaries[i]); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
 	sealed := ""
 	if in.DeadmanURL != "" {
 		if u, err := url.Parse(in.DeadmanURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(in.DeadmanURL) > 2048 {
@@ -395,9 +413,9 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `UPDATE uptime_settings SET retention_days=$1,cert_days=$2,concurrency=$3,chromium=$4,deadman_seconds=$6,
  deadman_url=CASE WHEN $7 THEN '' WHEN $8<>'' THEN $8 ELSE deadman_url END,base_domain=$9,base_tls=$10,domain_targets=$11,
- version=version+1,updated_at=now() WHERE id=1 AND version=$5`,
+ canaries=COALESCE($12,canaries),version=version+1,updated_at=now() WHERE id=1 AND version=$5`,
 		in.RetentionDays, in.CertDays, in.Concurrency, in.Chromium, in.Version, in.DeadmanSeconds, in.ClearDeadman, sealed,
-		in.BaseDomain, in.BaseTLS, in.DomainTargets)
+		in.BaseDomain, in.BaseTLS, in.DomainTargets, in.Canaries)
 	if err == nil && tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The settings changed since you opened them; reload and try again")
 		return

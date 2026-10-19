@@ -16,6 +16,7 @@ export default function StatusSettings({ role }: { role: Role }) {
   const [s, setS] = useState<Settings | null>(null);
   const [days, setDays] = useState("");
   const [targets, setTargets] = useState("");
+  const [canaries, setCanaries] = useState("");
   const [tags, setTags] = useState<Tag[]>([]);
   const [proxies, setProxies] = useState<Proxy[]>([]);
   const [tag, setTag] = useState<Partial<Tag> | null>(null);
@@ -33,6 +34,7 @@ export default function StatusSettings({ role }: { role: Role }) {
         setS(x);
         setDays(x.certDays.join(", "));
         setTargets((x.domainTargets ?? []).join(", "));
+        setCanaries((x.canaries ?? []).join(", "));
       })
       .catch((e) => setError(message(e)));
     api<Tag[]>("/uptime/tags")
@@ -74,10 +76,12 @@ export default function StatusSettings({ role }: { role: Role }) {
         baseDomain: (s?.baseDomain ?? "").trim().toLowerCase(),
         baseTls: s?.baseTls || "acme",
         domainTargets: targets.split(/[\s,]+/).filter(Boolean),
+        canaries: canaries.split(/[\s,]+/).filter(Boolean),
       });
       setS(next);
       setDays(next.certDays.join(", "));
       setTargets((next.domainTargets ?? []).join(", "));
+      setCanaries((next.canaries ?? []).join(", "));
       setSaved(true);
     } catch (err) {
       setError(message(err));
@@ -178,6 +182,30 @@ export default function StatusSettings({ role }: { role: Role }) {
                   value={s.chromium}
                   placeholder="/usr/bin/chromium"
                   onChange={(e) => set({ chromium: e.target.value })}
+                />
+              </Field>
+            </div>
+            <h3 className="st-subhead">WeManageIt's own network</h3>
+            <p className="st-quiet">
+              WeManageIt checks these canaries every 30 seconds. When most of
+              them fail, its network counts as degraded: downs resting only on
+              its own checks are held back and one alert says so. See Vantage
+              points.
+            </p>
+            <div className="form-grid">
+              <Field
+                label="Canaries"
+                hint="Comma separated: gateway (the default gateway, by ping), public (WeManageIt's public URL), host:port over TCP, or an http(s) address. Up to 10."
+              >
+                <input
+                  value={canaries}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  placeholder="gateway, 1.1.1.1:53, 9.9.9.9:53, public"
+                  onChange={(e) => {
+                    setSaved(false);
+                    setCanaries(e.target.value);
+                  }}
                 />
               </Field>
             </div>

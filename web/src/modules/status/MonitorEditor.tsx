@@ -14,7 +14,11 @@ import {
   type Resource,
   type Tag,
   type Tagged,
+  type Vantage,
+  type VantageAgent,
+  type VantagePoints,
 } from "./model";
+import VantageFields, { defaultVantage } from "./VantageFields";
 
 type AlerterRow = {
   id: string;
@@ -69,6 +73,10 @@ export default function MonitorEditor({
     monitor?.domainExpiry ?? false,
   );
   const [clear, setClear] = useState<string[]>([]);
+  const [vantage, setVantage] = useState<Vantage>(
+    monitor?.vantage ?? defaultVantage,
+  );
+  const [uptimeAgents, setUptimeAgents] = useState<VantageAgent[] | null>(null);
   const [proxies, setProxies] = useState<Proxy[]>([]);
   const [alerterList, setAlerterList] = useState<AlerterRow[] | null>(null);
   const [alerters, setAlerters] = useState<string[] | null>(
@@ -90,6 +98,9 @@ export default function MonitorEditor({
           );
       })
       .catch(() => setAlerterList([]));
+    api<VantagePoints>("/uptime/vantage")
+      .then((v) => setUptimeAgents(v.agents))
+      .catch(() => setUptimeAgents([]));
     api<Proxy[]>("/uptime/proxies")
       .then((p) => {
         setProxies(p);
@@ -111,6 +122,7 @@ export default function MonitorEditor({
       ? ([["mon-settings", "Settings"]] as [string, string][])
       : []),
     ["mon-timing", "Timing"],
+    ["mon-vantage", "Vantage points"],
     ...(web ? ([["mon-http", "Request"]] as [string, string][]) : []),
     ["mon-notify", "Notifications"],
     ["mon-organize", "Organize"],
@@ -138,6 +150,7 @@ export default function MonitorEditor({
         alerters: alerters ?? monitor?.alerters ?? [],
         certExpiry,
         domainExpiry,
+        vantage: { ...vantage, tag: vantage.tag.trim() },
         active: monitor?.active ?? true,
         clearSecrets: clear,
         version: monitor?.version ?? 0,
@@ -358,6 +371,17 @@ export default function MonitorEditor({
               Upside down: up when the check fails
             </label>
           </Section>
+          <VantageFields
+            type={type}
+            value={vantage}
+            agents={uptimeAgents}
+            onChange={setVantage}
+            section={(children) => (
+              <Section id="mon-vantage" title="Vantage points">
+                {children}
+              </Section>
+            )}
+          />
           {web && (
             <Section id="mon-http" title="Request">
               <div className="form-grid">
