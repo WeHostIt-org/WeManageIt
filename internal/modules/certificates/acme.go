@@ -79,6 +79,10 @@ type acmeState struct {
 	email     string
 	directory string
 	names     map[string]*acmeName
+	// extra are other modules' names by source; allowed is every name
+	// the authority may issue for (Core's and the extra acme ones).
+	extra   map[string][]Name
+	allowed map[string]bool
 }
 
 type acmeName struct {
@@ -148,25 +152,49 @@ func (m *Module) configureACME(ctx context.Context) error {
 	a := &m.acme
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if source == "" || !m.Options.Enabled {
-		a.manager, a.http01, a.source, a.domains, a.email, a.directory, a.names = nil, nil, source, domains, email, directory, nil
+	// Other modules' names (status pages' custom domains) use the same
+	// authority and account, even when Core's own names do not.
+	extra := a.extraACME()
+	if !m.Options.Enabled || (source == "" && len(extra) == 0) {
+		a.manager, a.http01, a.source, a.domains, a.email, a.directory, a.names, a.allowed = nil, nil, source, domains, email, directory, nil, nil
 		return nil
 	}
-	if a.manager != nil && slices.Equal(a.domains, domains) && a.email == email && a.directory == directory {
-		a.source = source
-		return nil
+	if source == "" {
+		domains = nil
 	}
-	mgr := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(domains...), Cache: acmeCache{m},
-		Email: email, Client: &acme.Client{DirectoryURL: directory}, RenewBefore: 30 * 24 * time.Hour}
-	names := map[string]*acmeName{}
-	for _, d := range domains {
+	all := slices.Clone(domains)
+	for _, h := range extra {
+		if !slices.Contains(all, h) {
+			all = append(all, h)
+		}
+	}
+	if a.manager == nil || a.email != email || a.directory != directory {
+		// The host policy reads the allowed names on each request, so
+		// names can change without a new manager.
+		mgr := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: m.acmePolicy, Cache: acmeCache{m},
+			Email: email, Client: &acme.Client{DirectoryURL: directory}, RenewBefore: 30 * 24 * time.Hour}
+		a.manager, a.http01 = mgr, mgr.HTTPHandler(nil)
+	}
+	names, allowed := map[string]*acmeName{}, map[string]bool{}
+	for _, d := range all {
+		allowed[d] = true
 		if old := a.names[d]; old != nil && a.directory == directory {
 			names[d] = old
 		} else {
 			names[d] = &acmeName{state: "waiting"}
 		}
 	}
-	a.manager, a.http01, a.source, a.domains, a.email, a.directory, a.names = mgr, mgr.HTTPHandler(nil), source, domains, email, directory, names
+	a.source, a.domains, a.email, a.directory, a.names, a.allowed = source, domains, email, directory, names, allowed
+	return nil
+}
+
+// acmePolicy lets the authority issue only for configured names.
+func (m *Module) acmePolicy(_ context.Context, host string) error {
+	m.acme.mu.RLock()
+	defer m.acme.mu.RUnlock()
+	if !m.acme.allowed[strings.ToLower(host)] {
+		return errors.New("acme: " + host + " is not one of Core's names")
+	}
 	return nil
 }
 

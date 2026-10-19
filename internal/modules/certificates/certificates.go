@@ -358,6 +358,11 @@ func (m *Module) certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, erro
 	if c := m.acmeCertificate(hello.ServerName); c != nil {
 		return c, nil
 	}
+	if name := strings.ToLower(strings.TrimSuffix(hello.ServerName, ".")); name != "" && m.internalName(name) {
+		if c := m.issueFor(name); c != nil {
+			return c, nil
+		}
+	}
 	if m.Options.CertFile != "" {
 		_ = m.loadFiles(false)
 	}
@@ -390,13 +395,24 @@ const maxOnDemand = 100
 // issues for at most maxOnDemand names. Clients do not send IP addresses
 // as server names, so addresses still come from the generated certificate.
 func (m *Module) onDemand(name string) *tls.Certificate {
+	return m.issue(name, false)
+}
+
+// issue makes or reuses a local-authority certificate for name. registered
+// names (another module's, such as a status page's domain) skip the
+// on-demand rules: they get one whatever certificate Core serves, without
+// the limit, as long as the local authority exists.
+func (m *Module) issue(name string, registered bool) *tls.Certificate {
 	name = strings.ToLower(strings.TrimSuffix(name, "."))
-	if name == "" || m.Options.CertFile != "" || len(name) > 253 || net.ParseIP(name) != nil || !hostname.MatchString(name) || strings.HasPrefix(name, "*.") {
+	if name == "" || len(name) > 253 || net.ParseIP(name) != nil || !hostname.MatchString(name) || strings.HasPrefix(name, "*.") {
+		return nil
+	}
+	if !registered && m.Options.CertFile != "" {
 		return nil
 	}
 	now := m.now()
 	m.mu.RLock()
-	if m.source != "generated" || m.leaf == nil || m.leaf.VerifyHostname(name) == nil {
+	if !registered && (m.source != "generated" || m.leaf == nil || m.leaf.VerifyHostname(name) == nil) {
 		m.mu.RUnlock()
 		return nil
 	}
@@ -406,14 +422,14 @@ func (m *Module) onDemand(name string) *tls.Certificate {
 	if c != nil && c.Leaf.NotAfter.Sub(now) > 30*24*time.Hour {
 		return c
 	}
-	if full && c == nil {
+	if full && c == nil && !registered {
 		return nil
 	}
 	if issuer == nil {
 		var caPEM, sealed string
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if m.DB.QueryRow(ctx, `SELECT ca_certificate,ca_key FROM core_tls WHERE source='generated'`).Scan(&caPEM, &sealed) != nil || sealed == "" {
+		if m.DB.QueryRow(ctx, `SELECT ca_certificate,ca_key FROM core_tls WHERE ca_key<>''`).Scan(&caPEM, &sealed) != nil || sealed == "" {
 			return nil
 		}
 		keyPEM, err := m.Vault.Open(sealed)
@@ -447,7 +463,7 @@ func (m *Module) onDemand(name string) *tls.Certificate {
 	c = &tls.Certificate{Certificate: [][]byte{der, issuer.cert.Raw}, PrivateKey: leafKey, Leaf: leaf}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.source != "generated" {
+	if m.source != "generated" && !registered {
 		return nil
 	}
 	if m.extra == nil {
