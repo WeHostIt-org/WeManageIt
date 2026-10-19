@@ -4417,6 +4417,73 @@ class Operations:
         """
         return self.call("PUT", "/api/uptime/settings", None, body)
 
+    def list_uptime_kuma_imports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Uptime Kuma imports.
+
+        The last 100 reads of Uptime Kuma, newest first; applied counts items created or updated.
+
+        ``GET /api/uptime/imports`` · requires administrator.
+        """
+        return self.call("GET", "/api/uptime/imports", query, None)
+
+    def read_uptime_kuma(self, body: Any) -> Any:
+        """Read Uptime Kuma.
+
+        Reads Kuma once and saves what it found, sealed, with a plan. source backup: file, a Kuma 1.x backup's JSON (or WeManageIt's export). source live: address, username, password and token (the 2FA code) of Kuma 1.x or 2.x, over Socket.IO; Kuma 2.x's SQLite database is read this way. source mariadb: host, port, username, password, database and tls of Kuma 2.x's MariaDB, read-only. historyDays (1–365, live and mariadb) also reads heartbeats. Credentials are not stored. 400 says why Kuma could not be read (wrong password, a 2FA code is needed or was refused, unreachable).
+
+        ``POST /api/uptime/imports`` · requires administrator.
+        Body schema: ``UptimeKumaSource`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/imports", None, body)
+
+    def read_uptime_kuma_import_plan(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an Uptime Kuma import plan.
+
+        Every item (tags, proxies, notifications, monitors, maintenance, status pages, incidents, domains) with its status (new, exists by name, attention with reasons), planned action (create, update or skip), the allowed actions, notes and the last result; Kuma's Docker hosts with their environments. Secrets are never returned.
+
+        ``GET /api/uptime/imports/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/uptime/imports/{id}", {"id": id}), query, None)
+
+    def map_uptime_kuma_import(self, id: str, body: Any) -> Any:
+        """Map an Uptime Kuma import.
+
+        dockerHosts maps Kuma Docker host IDs to Docker environment IDs (empty leaves one unmapped; by default names are matched); appriseUrl is the Apprise API address for Kuma's Apprise notifications. Current version required.
+
+        ``PUT /api/uptime/imports/{id}/mapping`` · requires administrator.
+        Body schema: ``UptimeImportMapping`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/imports/{id}/mapping", {"id": id}), None, body)
+
+    def apply_uptime_kuma_import(self, id: str, body: Any) -> Any:
+        """Apply an Uptime Kuma import.
+
+        Runs an uptime.import execution that creates or updates items in dependency order through the API as you, and records a result per item: created, updated, skipped, attention (with the reason) or failed. actions maps item keys to create, update or skip (others keep the planned action); history imports the heartbeats read with the import into the checks and statistics of monitors it creates; paused creates monitors paused. Applying again skips what now exists. Current version required.
+
+        ``POST /api/uptime/imports/{id}/apply`` · requires administrator.
+        Body schema: ``UptimeImportApply`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/uptime/imports/{id}/apply", {"id": id}), None, body)
+
+    def delete_uptime_kuma_import(self, id: str) -> Any:
+        """Delete an Uptime Kuma import.
+
+        Removes what was read, with its secrets; imported items stay.
+
+        ``DELETE /api/uptime/imports/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/imports/{id}", {"id": id}), None, None)
+
+    def export_monitors_in_uptime_kuma_s_format(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export monitors in Uptime Kuma's format.
+
+        An Uptime Kuma 1.x backup (Settings → Backup) of WeManageIt's monitors, Alerters as notifications, tags, proxies and Docker hosts. Secrets (passwords, headers, bodies, tokens, webhook addresses) are left out unless secrets=true. Push tokens are never included. Monitor types Kuma lacks are listed under wemanageit.skipped.
+
+        ``GET /api/uptime/export`` · requires administrator.
+        """
+        return self.call("GET", "/api/uptime/export", query, None)
+
     def find_server_s_web_interfaces(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Find a server's web interfaces.
 

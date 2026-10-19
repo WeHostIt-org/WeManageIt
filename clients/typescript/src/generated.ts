@@ -681,8 +681,14 @@ export type UptimeDockerCheck = { apiVersion: string; containers: number; ok: bo
 export type UptimeDockerContainer = { image: string; name: string; state: string; status: string; };
 export type UptimeDockerHost = { ca?: string; certificate?: string; check?: { apiVersion?: string; containers?: number; ok?: boolean; public?: boolean; steps?: ({ id?: string; message?: string; name?: string; state?: string; })[] | null; version?: string; } | null; checkedAt?: string | null; clear?: string[] | null; createdAt?: string; hasCa?: boolean; hasCertificate?: boolean; hasKey?: boolean; id?: string; key?: string; monitors?: number; name: string; plain?: boolean; public?: boolean; url: string; version?: number; };
 export type UptimeHistory = { avgLatency: number | null; bucketSeconds: number; buckets: ({ at: string; avgLatency: number | null; down: number; maintenance: number; maxLatency: number | null; minLatency: number | null; up: number; })[] | null; range: string; uptime: number | null; };
+export type UptimeImport = { address: string; appliedAt: string | null; appriseUrl: string; createdAt: string; createdBy: string; dockerHosts: ({ daemon: string; environmentId: string; id: string; monitors: number; name: string; })[] | null; historyBeats: number; historyDays: number; id: string; items: ({ action: string; actions: string[] | null; detail: string; existingId: string; key: string; kind: string; name: string; notes: string[] | null; reasons: string[] | null; result: { id: string; message: string; status: string; } | null; status: string; })[] | null; jobId: string; kumaVersion: string; notes: string[] | null; source: string; targets: ({ id: string; kind: string; name: string; })[] | null; version: number; };
+export type UptimeImportApply = { actions?: Record<string, string> | null; history?: boolean; paused?: boolean; version?: number; };
+export type UptimeImportMapping = { appriseUrl?: string; dockerHosts?: Record<string, string> | null; version?: number; };
+export type UptimeImportSummary = { address: string; applied: number; appliedAt: string | null; createdAt: string; createdBy: string; id: string; source: string; };
 export type UptimeIncident = { id: string; monitorIds: string[] | null; pageIds: string[] | null; pinned: boolean; resolvedAt: string | null; startedAt: string; state: string; style: string; title: string; updatedAt: string; updates: ({ at: string; author: string; body: string; id: number; state: string; })[] | null; version: number; };
 export type UptimeIncidentInput = { body?: string; monitorIds?: string[] | null; pageIds?: string[] | null; pinned?: boolean | null; state?: string; style?: string; title: string; version?: number; };
+export type UptimeKumaBackup = { dockerHostList: (Record<string, unknown>)[]; monitorList: (Record<string, unknown>)[]; notificationList: (Record<string, unknown>)[]; proxyList: (Record<string, unknown>)[]; version: string; };
+export type UptimeKumaSource = { address?: string; database?: string; file?: string; historyDays?: number; host?: string; password?: string; port?: number; source: string; tls?: boolean; token?: string; username?: string; };
 export type UptimeMetrics = string;
 export type UptimeMonitor = { active: boolean; alerters: string[] | null; certExpiry: boolean; createdAt: string; description: string; domainExpiry: boolean; id: string; intervalSeconds: number; maxRetries: number; name: string; parentId: string | null; proxyId: string | null; pushToken: string; resendEvery: number; resource: { dockerHostId: string; environmentId: string; id: string; kind: string; label: string; name: string; } | null; retryIntervalSeconds: number; secrets: string[] | null; spec: unknown; state: { avgLatency24h: number | null; cert: { chainNotAfter: string; error: string; issuer: string; names: string[] | null; notAfter: string; notBefore: string; subject: string; valid: boolean; } | null; lastChange: string | null; lastCheck: string | null; latencyMs: number | null; message: string; recent: ({ at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; })[] | null; status: string; uptime1y: number | null; uptime24h: number | null; uptime30d: number | null; }; tags: ({ color: string; id: string; name: string; value: string; })[] | null; type: string; updatedAt: string; vantage: { agents: string[] | null; any: number; quorum: string; tag: string; where: string; }; version: number; weight: number; };
 export type UptimeMonitorInput = { active?: boolean | null; alerters?: string[] | null; certExpiry?: boolean | null; clearSecrets?: string[] | null; description?: string; domainExpiry?: boolean; intervalSeconds?: number; maxRetries?: number; name: string; parentId?: string | null; proxyId?: string | null; resendEvery?: number; resource?: { dockerHostId?: string; environmentId?: string; id?: string; kind?: string; label?: string; name?: string; } | null; retryIntervalSeconds?: number; spec?: unknown; tags?: ({ color?: string; id?: string; name?: string; value?: string; })[] | null; type: string; vantage?: { agents?: string[] | null; any?: number; quorum?: string; tag?: string; where?: string; } | null; version?: number; weight?: number; };
@@ -3596,6 +3602,48 @@ export interface Operations {
    */
   updateStatusSettings(body: UptimeSettings): Promise<UptimeSettings>;
   /**
+   * List Uptime Kuma imports.
+   * The last 100 reads of Uptime Kuma, newest first; applied counts items created or updated.
+   * `GET /api/uptime/imports` · requires administrator.
+   */
+  listUptimeKumaImports(query?: Query): Promise<UptimeImportSummary[]>;
+  /**
+   * Read Uptime Kuma.
+   * Reads Kuma once and saves what it found, sealed, with a plan. source backup: file, a Kuma 1.x backup's JSON (or WeManageIt's export). source live: address, username, password and token (the 2FA code) of Kuma 1.x or 2.x, over Socket.IO; Kuma 2.x's SQLite database is read this way. source mariadb: host, port, username, password, database and tls of Kuma 2.x's MariaDB, read-only. historyDays (1–365, live and mariadb) also reads heartbeats. Credentials are not stored. 400 says why Kuma could not be read (wrong password, a 2FA code is needed or was refused, unreachable).
+   * `POST /api/uptime/imports` · requires administrator.
+   */
+  readUptimeKuma(body: UptimeKumaSource): Promise<UptimeImport>;
+  /**
+   * Read an Uptime Kuma import plan.
+   * Every item (tags, proxies, notifications, monitors, maintenance, status pages, incidents, domains) with its status (new, exists by name, attention with reasons), planned action (create, update or skip), the allowed actions, notes and the last result; Kuma's Docker hosts with their environments. Secrets are never returned.
+   * `GET /api/uptime/imports/{id}` · requires administrator.
+   */
+  readUptimeKumaImportPlan(id: string, query?: Query): Promise<UptimeImport>;
+  /**
+   * Map an Uptime Kuma import.
+   * dockerHosts maps Kuma Docker host IDs to Docker environment IDs (empty leaves one unmapped; by default names are matched); appriseUrl is the Apprise API address for Kuma's Apprise notifications. Current version required.
+   * `PUT /api/uptime/imports/{id}/mapping` · requires administrator.
+   */
+  mapUptimeKumaImport(id: string, body: UptimeImportMapping): Promise<UptimeImport>;
+  /**
+   * Apply an Uptime Kuma import.
+   * Runs an uptime.import execution that creates or updates items in dependency order through the API as you, and records a result per item: created, updated, skipped, attention (with the reason) or failed. actions maps item keys to create, update or skip (others keep the planned action); history imports the heartbeats read with the import into the checks and statistics of monitors it creates; paused creates monitors paused. Applying again skips what now exists. Current version required.
+   * `POST /api/uptime/imports/{id}/apply` · requires administrator.
+   */
+  applyUptimeKumaImport(id: string, body: UptimeImportApply): Promise<Job>;
+  /**
+   * Delete an Uptime Kuma import.
+   * Removes what was read, with its secrets; imported items stay.
+   * `DELETE /api/uptime/imports/{id}` · requires administrator.
+   */
+  deleteUptimeKumaImport(id: string): Promise<OK>;
+  /**
+   * Export monitors in Uptime Kuma's format.
+   * An Uptime Kuma 1.x backup (Settings → Backup) of WeManageIt's monitors, Alerters as notifications, tags, proxies and Docker hosts. Secrets (passwords, headers, bodies, tokens, webhook addresses) are left out unless secrets=true. Push tokens are never included. Monitor types Kuma lacks are listed under wemanageit.skipped.
+   * `GET /api/uptime/export` · requires administrator.
+   */
+  exportMonitorsInUptimeKumaSFormat(query?: Query): Promise<UptimeKumaBackup>;
+  /**
    * Find a server's web interfaces.
    * Containers with a web interface: published TCP ports (at the server's address: the saved one, the endpoint's host, or WeManageIt's own host for a local socket; ports bound to loopback are left out, as are well-known database, mail and broker ports, and other ports are marked likely false), Traefik router Host rules, Caddy and Homepage labels, a wemanageit.web.url label and plugins' public Pangolin routes. Each link says whether the embed policy allows it. Published web ports are listed in unaddressed while the address is unknown. Kubernetes clusters are not searched. Needs read access to the server.
    * `GET /api/environments/{id}/web-apps` · requires any role.
@@ -6121,6 +6169,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   applyKubernetesRoleBindings: ["POST","/api/environments/{id}/kubernetes/access/sync",["id"],false],
   applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
+  applyUptimeKumaImport: ["POST","/api/uptime/imports/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
   approveApplicationDeployment: ["POST","/api/templates/deployments/{id}/approve",["id"],false],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
@@ -6307,6 +6356,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteStatusPageFile: ["DELETE","/api/uptime/pages/{id}/assets/{asset}",["id","asset"],false],
   deleteTalosCluster: ["DELETE","/api/kubernetes/omni/clusters/{cluster}",["cluster"],false],
   deleteThroughKubernetesAPIProxy: ["DELETE","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  deleteUptimeKumaImport: ["DELETE","/api/uptime/imports/{id}",["id"],false],
   deleteUptimeMonitor: ["DELETE","/api/uptime/monitors/{id}",["id"],false],
   deleteUptimeProxy: ["DELETE","/api/uptime/proxies/{id}",["id"],false],
   deleteUptimeTag: ["DELETE","/api/uptime/tags/{id}",["id"],false],
@@ -6346,6 +6396,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportActivityHistory: ["GET","/api/audit/export",[],false],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
+  exportMonitorsInUptimeKumaSFormat: ["GET","/api/uptime/export",[],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
@@ -6524,6 +6575,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
+  listUptimeKumaImports: ["GET","/api/uptime/imports",[],false],
   listUptimeMonitors: ["GET","/api/uptime/monitors",[],false],
   listUptimeProxies: ["GET","/api/uptime/proxies",[],false],
   listUptimeTags: ["GET","/api/uptime/tags",[],false],
@@ -6545,6 +6597,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mCPServerStream: ["GET","/api/mcp",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
   mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
+  mapUptimeKumaImport: ["PUT","/api/uptime/imports/{id}/mapping",["id"],true],
   markAllYourNotificationsRead: ["POST","/api/notifications/read",[],false],
   markFailedRunResolved: ["POST","/api/jobs/{id}/resolve",["id"],true],
   markNotificationRead: ["POST","/api/notifications/{id}/read",["id"],false],
@@ -6724,6 +6777,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
+  readUptimeKuma: ["POST","/api/uptime/imports",[],true],
+  readUptimeKumaImportPlan: ["GET","/api/uptime/imports/{id}",["id"],false],
   readUptimeMetricsForPrometheus: ["GET","/api/uptime/metrics",[],false],
   readUptimeMonitor: ["GET","/api/uptime/monitors/{id}",["id"],false],
   readVantagePoints: ["GET","/api/uptime/vantage",[],false],

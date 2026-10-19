@@ -935,7 +935,7 @@ func (s *scheduler) flush(ctx context.Context) {
 				}
 			}
 			for k, v := range stats {
-				s.mergeStat(k, v)
+				mergeStat(s.stats, k, v)
 			}
 		}
 		s.batchMu.Unlock()
@@ -997,6 +997,15 @@ func (s *scheduler) write(ctx context.Context, beats []beatRow, states map[strin
 // counts as up (the service answered, or retries are not exhausted), as in
 // Uptime Kuma.
 func (s *scheduler) addStats(b beatRow) {
+	s.batchMu.Lock()
+	defer s.batchMu.Unlock()
+	for k, d := range beatStats(b) {
+		mergeStat(s.stats, k, d)
+	}
+}
+
+// beatStats is a beat's share of the minute, hour and day statistics.
+func beatStats(b beatRow) map[statKey]*statDelta {
 	d := statDelta{latencyMin: -1, latencyMax: -1}
 	switch b.status {
 	case Up, Pending:
@@ -1010,18 +1019,18 @@ func (s *scheduler) addStats(b beatRow) {
 		d.latencySum, d.latencyN, d.latencyMin, d.latencyMax = int64(*b.latency), 1, *b.latency, *b.latency
 	}
 	t := b.at.UTC()
-	s.batchMu.Lock()
-	defer s.batchMu.Unlock()
+	out := map[statKey]*statDelta{}
 	for _, k := range []statKey{{b.monitor, 'm', t.Truncate(time.Minute)}, {b.monitor, 'h', t.Truncate(time.Hour)}, {b.monitor, 'd', time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)}} {
 		c := d
-		s.mergeStat(k, &c)
+		out[k] = &c
 	}
+	return out
 }
 
-func (s *scheduler) mergeStat(k statKey, d *statDelta) {
-	cur := s.stats[k]
+func mergeStat(stats map[statKey]*statDelta, k statKey, d *statDelta) {
+	cur := stats[k]
 	if cur == nil {
-		s.stats[k] = d
+		stats[k] = d
 		return
 	}
 	cur.up += d.up

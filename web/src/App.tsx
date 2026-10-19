@@ -160,6 +160,7 @@ import UptimeMaintenance from "./modules/status/Maintenance";
 import StatusSettings from "./modules/status/StatusSettings";
 import DockerSockets from "./modules/status/DockerSockets";
 import VantagePoints from "./modules/status/Vantage";
+import KumaImport from "./modules/status/KumaImport";
 import WebApps from "./modules/webviews/WebApps";
 import EmbedPolicy from "./modules/webviews/EmbedPolicy";
 import WebViewsBoundary from "./modules/webviews/Boundary";
@@ -1052,6 +1053,7 @@ export default function App() {
     ...(admin ? [["Docker sockets", Cable] as [Page, typeof Server]] : []),
     ["Vantage points", RadioTower],
     ["Status settings", SlidersHorizontal],
+    ...(admin ? [["Uptime import", ImportIcon] as [Page, typeof Server]] : []),
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -1603,6 +1605,7 @@ export default function App() {
             {page === "Vantage points" && <VantagePoints role={user.role} />}
             {page === "Status settings" && <StatusSettings role={user.role} />}
             {page === "Docker sockets" && <DockerSockets role={user.role} />}
+            {page === "Uptime import" && admin && <KumaImport />}
             {page === "Web apps" && (
               <WebViewsBoundary label="Web apps">
                 <WebApps

@@ -87,6 +87,7 @@ export const pageAreas = {
   "Docker sockets": "Status",
   "Vantage points": "Status",
   "Status settings": "Status",
+  "Uptime import": "Status",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 /** A provider link's outcome (?auth=linked or link-…), shown on Account &

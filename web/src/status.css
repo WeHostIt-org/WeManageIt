@@ -1743,3 +1743,86 @@
 .st-vantage-intro {
   margin-bottom: 0.75rem;
 }
+
+/* Import from Uptime Kuma */
+.st-kuma-sources {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+.st-kuma-sources legend {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+.st-kuma-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--panel-raised);
+  cursor: pointer;
+}
+.st-kuma-source:has(input:checked) {
+  border-color: var(--cyan);
+}
+.st-kuma-source input {
+  flex: none;
+  width: auto;
+  margin: 0.2rem 0 0;
+}
+.st-kuma-source small {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.st-kuma-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.st-kuma-notes {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.25rem;
+}
+.st-kuma-review select,
+.st-kuma-hosts select {
+  min-width: 7rem;
+}
+.st-kuma-review .st-kuma-group th {
+  padding-top: 1rem;
+  background: var(--canvas);
+  font-weight: 600;
+  text-align: left;
+}
+.st-kuma-review .st-kuma-group .st-quiet {
+  margin-left: 0.25rem;
+  font-weight: 400;
+}
+.st-kuma-notes-cell {
+  min-width: 16rem;
+  max-width: 32rem;
+}
+.st-kuma-notes-cell p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.st-kuma-notes-cell p + p {
+  margin-top: 0.25rem;
+}
+.st-kuma-reason {
+  color: var(--status-warn);
+  font-size: var(--text-detail);
+}
+@media (forced-colors: active) {
+  .st-kuma-source:has(input:checked) {
+    border-color: Highlight;
+  }
+}

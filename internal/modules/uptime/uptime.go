@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
 )
@@ -75,6 +76,13 @@ type Module struct {
 	WatcherKinds []string
 	// CheckCanary replaces the canary checks (tests).
 	CheckCanary func(ctx context.Context, target string) Canary
+
+	// Jobs runs uptime.import executions; API is Core's API router, which
+	// imports call in process as the importing administrator.
+	Jobs *jobs.Module
+	API  http.Handler
+	// KumaClient reads Uptime Kuma (tests replace it).
+	KumaClient *http.Client
 
 	sched  *scheduler
 	hosts  hostState
@@ -181,7 +189,7 @@ const schema2 = `ALTER TABLE uptime_state ADD COLUMN cert_notified integer NOT N
 ALTER TABLE uptime_settings ADD COLUMN deadman_url text NOT NULL DEFAULT '',ADD COLUMN deadman_seconds integer NOT NULL DEFAULT 60,
  ADD COLUMN deadman_at timestamptz,ADD COLUMN deadman_error text NOT NULL DEFAULT '';`
 
-var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket, schemaVantage}
+var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket, schemaVantage, schemaImport}
 
 // New migrates the module's tables.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -275,6 +283,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/uptime/watchers", m.watchers)
 	mux.HandleFunc("PUT /api/uptime/watchers", m.saveWatchers)
 	mux.HandleFunc("GET /api/uptime/monitors/{id}/vantage", m.monitorVantage)
+	m.registerImport(mux)
 }
 
 // RegisterPublic adds the routes services and visitors call without

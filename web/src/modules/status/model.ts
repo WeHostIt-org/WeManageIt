@@ -1379,3 +1379,63 @@ export function checkSummary(c: DockerCheck): { tone: Tone; text: string } {
     };
   return { tone: "good", text: "Read-only, all checks passed" };
 }
+// Uptime Kuma import (GET /api/uptime/imports/{id}).
+export type ImportAction = "create" | "update" | "skip";
+export type ImportItem = {
+  key: string;
+  kind:
+    | "tag"
+    | "proxy"
+    | "notification"
+    | "monitor"
+    | "maintenance"
+    | "page"
+    | "incident"
+    | "domain";
+  name: string;
+  detail: string;
+  status: "new" | "exists" | "attention";
+  action: ImportAction;
+  actions: ImportAction[];
+  reasons: string[];
+  notes: string[];
+  existingId?: string;
+  result?: {
+    status: "created" | "updated" | "skipped" | "attention" | "failed";
+    message: string;
+    id?: string;
+  };
+};
+export type UptimeImport = {
+  id: string;
+  source: "backup" | "live" | "mariadb";
+  address: string;
+  kumaVersion: string;
+  createdAt: string;
+  createdBy: string;
+  version: number;
+  jobId: string;
+  appliedAt: string | null;
+  items: ImportItem[];
+  dockerHosts: {
+    id: string;
+    name: string;
+    daemon: string;
+    environmentId: string;
+    monitors: number;
+  }[];
+  targets: { id: string; name: string; kind: string }[];
+  appriseUrl: string;
+  historyDays: number;
+  historyBeats: number;
+  notes: string[];
+};
+export type UptimeImportSummary = {
+  id: string;
+  source: UptimeImport["source"];
+  address: string;
+  createdAt: string;
+  createdBy: string;
+  appliedAt: string | null;
+  applied: number;
+};

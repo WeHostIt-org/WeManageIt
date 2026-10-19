@@ -4,7 +4,9 @@ The **Status** workspace checks whether your services answer. It covers websites
 
 Status is separate from [Monitoring](MONITORING.md), which measures the CPU, memory and disk of agent servers. Status asks whether a service answers, from the outside.
 
-> **What is built.** This page describes the engine, the workspace, notifications, Docker hosts through a [socket proxy](#docker-socket-proxy) and checks verified by agents ([vantage points](#vantage-points)); [status pages](STATUS-PAGES.md), incidents, custom domains and the page editor are described there. The Uptime Kuma import is a later phase. [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status) lists it as remaining.
+> **What is built.** This page describes the engine, the workspace, notifications, Docker hosts through a [socket proxy](#docker-socket-proxy) and checks verified by agents ([vantage points](#vantage-points)); [status pages](STATUS-PAGES.md), incidents, custom domains and the page editor are described there. [Uptime Kuma import](IMPORT.md#uptime-kuma) is described in IMPORT.md.
+
+> **Moving from Uptime Kuma?** **Status → Uptime import** reads a Kuma backup file, a running Kuma 1.x or 2.x, or Kuma 2.x's MariaDB. It imports monitors (push tokens included), notifications as Alerters, tags, proxies, maintenance, status pages and, if you choose, history. **Export for Kuma** writes the other way. See [IMPORT.md](IMPORT.md#uptime-kuma).
 
 ## Pages
 
@@ -258,6 +260,7 @@ See the [OpenAPI contract](openapi.json) under *uptime*:
 - `GET`/`POST /api/uptime/docker-hosts`, `PUT`/`DELETE /api/uptime/docker-hosts/{id}`, `POST /api/uptime/docker-hosts/{id}/test`, `GET /api/uptime/docker-hosts/{id}/containers`
 - `GET`/`PUT /api/uptime/vantage` (vantage points; the defaults), `GET`/`PUT /api/uptime/watchers`, `GET /api/uptime/monitors/{id}/vantage`
 - Agents: `POST /agent/v1/uptime/results` (signed), and the tasks `uptime-plan` and `uptime-probe`
+- `/api/uptime/imports` and `GET /api/uptime/export` (Uptime Kuma; see [IMPORT.md](IMPORT.md#uptime-kuma))
 - `GET`/`POST /api/push/{token}` (public)
 
 Monitor settings use Uptime Kuma's field names in `spec` (`url`, `keyword`, `jsonQuery`, `acceptedStatusCodes`, `hostname`, `port`, `dnsResolveType`, `databaseConnectionString`, …).

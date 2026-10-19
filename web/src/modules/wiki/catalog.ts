@@ -208,8 +208,8 @@ const specs: SectionSpec[] = [
       },
       {
         file: "IMPORT.md",
-        label: "Import from Komodo or Portainer",
-        pages: ["Import"],
+        label: "Import from Komodo, Portainer or Uptime Kuma",
+        pages: ["Import", "Uptime import"],
       },
     ],
   },

@@ -6533,6 +6533,98 @@
     "Status": 200
   },
   {
+    "Name": "listUptimeKumaImports",
+    "Method": "GET",
+    "Path": "/api/uptime/imports",
+    "Title": "List Uptime Kuma imports",
+    "Note": "The last 100 reads of Uptime Kuma, newest first; applied counts items created or updated.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "UptimeImportSummary[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readUptimeKuma",
+    "Method": "POST",
+    "Path": "/api/uptime/imports",
+    "Title": "Read Uptime Kuma",
+    "Note": "Reads Kuma once and saves what it found, sealed, with a plan. source backup: file, a Kuma 1.x backup's JSON (or WeManageIt's export). source live: address, username, password and token (the 2FA code) of Kuma 1.x or 2.x, over Socket.IO; Kuma 2.x's SQLite database is read this way. source mariadb: host, port, username, password, database and tls of Kuma 2.x's MariaDB, read-only. historyDays (1–365, live and mariadb) also reads heartbeats. Credentials are not stored. 400 says why Kuma could not be read (wrong password, a 2FA code is needed or was refused, unreachable).",
+    "Access": "admin",
+    "Input": "UptimeKumaSource",
+    "Output": "UptimeImport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readUptimeKumaImportPlan",
+    "Method": "GET",
+    "Path": "/api/uptime/imports/{id}",
+    "Title": "Read an Uptime Kuma import plan",
+    "Note": "Every item (tags, proxies, notifications, monitors, maintenance, status pages, incidents, domains) with its status (new, exists by name, attention with reasons), planned action (create, update or skip), the allowed actions, notes and the last result; Kuma's Docker hosts with their environments. Secrets are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "UptimeImport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "mapUptimeKumaImport",
+    "Method": "PUT",
+    "Path": "/api/uptime/imports/{id}/mapping",
+    "Title": "Map an Uptime Kuma import",
+    "Note": "dockerHosts maps Kuma Docker host IDs to Docker environment IDs (empty leaves one unmapped; by default names are matched); appriseUrl is the Apprise API address for Kuma's Apprise notifications. Current version required.",
+    "Access": "admin",
+    "Input": "UptimeImportMapping",
+    "Output": "UptimeImport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyUptimeKumaImport",
+    "Method": "POST",
+    "Path": "/api/uptime/imports/{id}/apply",
+    "Title": "Apply an Uptime Kuma import",
+    "Note": "Runs an uptime.import execution that creates or updates items in dependency order through the API as you, and records a result per item: created, updated, skipped, attention (with the reason) or failed. actions maps item keys to create, update or skip (others keep the planned action); history imports the heartbeats read with the import into the checks and statistics of monitors it creates; paused creates monitors paused. Applying again skips what now exists. Current version required.",
+    "Access": "admin",
+    "Input": "UptimeImportApply",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "deleteUptimeKumaImport",
+    "Method": "DELETE",
+    "Path": "/api/uptime/imports/{id}",
+    "Title": "Delete an Uptime Kuma import",
+    "Note": "Removes what was read, with its secrets; imported items stay.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportMonitorsInUptimeKumaSFormat",
+    "Method": "GET",
+    "Path": "/api/uptime/export",
+    "Title": "Export monitors in Uptime Kuma's format",
+    "Note": "An Uptime Kuma 1.x backup (Settings → Backup) of WeManageIt's monitors, Alerters as notifications, tags, proxies and Docker hosts. Secrets (passwords, headers, bodies, tokens, webhook addresses) are left out unless secrets=true. Push tokens are never included. Monitor types Kuma lacks are listed under wemanageit.skipped.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "UptimeKumaBackup",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "findServerSWebInterfaces",
     "Method": "GET",
     "Path": "/api/environments/{id}/web-apps",
