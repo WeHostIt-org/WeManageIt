@@ -47,23 +47,31 @@ func TestStuckHandlerFreesItsSlot(t *testing.T) {
 	if leased != 1 {
 		t.Fatalf("%d leases while the handler still runs", leased)
 	}
-	// The slot is free: with a concurrency of 1, the next execution starts.
+	// Its job is no longer running, but the handler still counts against
+	// the dispatcher's concurrency until it returns, so stuck handlers
+	// (each perhaps holding a connection) never pile up beyond it.
+	if n := m.stuck.Load(); n != 1 {
+		t.Fatalf("%d stuck handlers counted", n)
+	}
 	next := enqueue(t, m, u, "next")
-	if id, _, _, err = m.claim(context.Background(), platform.ID(), 1, []string{""}); err != nil || id != next.ID {
-		t.Fatalf("the next execution was not claimed: %v %s", err, id)
+	if id, _, _, err = m.claim(context.Background(), platform.ID(), 1-int(m.stuck.Load()), []string{""}); err == nil {
+		t.Fatalf("an execution started beside a stuck handler: %s", id)
 	}
 	close(release)
 	<-returned
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		m.DB.QueryRow(context.Background(), `SELECT count(*) FROM job_leases WHERE job_id=$1`, j.ID).Scan(&leased)
-		if leased == 0 {
+		if leased == 0 && m.stuck.Load() == 0 {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("the stuck handler's lease was not released after it returned")
+			t.Fatal("the stuck handler's lease and slot were not released after it returned")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+	if id, _, _, err = m.claim(context.Background(), platform.ID(), 1-int(m.stuck.Load()), []string{""}); err != nil || id != next.ID {
+		t.Fatalf("the next execution was not claimed once the handler returned: %v %s", err, id)
 	}
 }
 

@@ -388,17 +388,16 @@ func (m *Module) Run(ctx context.Context, interval time.Duration) {
 // Tick evaluates every enabled automation once. A session advisory lock keeps
 // several Core processes from evaluating the same automation twice.
 func (m *Module) Tick(ctx context.Context) {
-	conn, err := m.DB.Acquire(ctx)
-	if err != nil {
+	// A tick never runs on forever, and its lock is on a connection of its
+	// own: holding a pooled one while querying through the pool let a few
+	// loops like this one take every connection and wait on each other.
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	conn, err := platform.LockConn(ctx, m.DB, ":wmi.gitops.automation", false)
+	if err != nil || conn == nil {
 		return
 	}
-	defer conn.Release()
-	var locked bool
-	key := `hashtext(current_schema() || ':wmi.gitops.automation')`
-	if conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(`+key+`)`).Scan(&locked) != nil || !locked {
-		return
-	}
-	defer conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(`+key+`)`)
+	defer conn.Close(context.WithoutCancel(ctx))
 	// Automation outlives deleted targets only until the next tick.
 	_, _ = m.DB.Exec(ctx, `DELETE FROM gitops_automations a WHERE (a.target_kind='repository' AND NOT EXISTS(SELECT 1 FROM git_repositories g WHERE g.id=a.target_id)) OR (a.target_kind='sync' AND NOT EXISTS(SELECT 1 FROM gitops_syncs s WHERE s.id=a.target_id))`)
 	list, err := m.all(ctx, `WHERE a.enabled`)

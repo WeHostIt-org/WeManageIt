@@ -1380,6 +1380,20 @@ td.mono {
   justify-content: center;
   gap: 25px;
 }
+.boot-reconnecting {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  max-width: 28rem;
+  padding: 0 1rem;
+  text-align: center;
+}
+.boot-reconnecting p {
+  margin: 0;
+}
+.boot-reconnecting button {
+  margin-top: 0.5rem;
+}
 .mobile-menu,
 .mobile-close {
   display: none !important;

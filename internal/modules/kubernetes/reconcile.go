@@ -3,6 +3,8 @@ package kubernetes
 import (
 	"context"
 	"time"
+
+	"wemanageit/internal/platform"
 )
 
 // The background loop checks Helm releases that follow their source or
@@ -45,16 +47,16 @@ func (m *Module) checkEvery() time.Duration {
 
 // reconcileDue checks what is due, if this Core holds the lock.
 func (m *Module) reconcileDue(ctx context.Context) {
-	conn, err := m.DB.Acquire(ctx)
-	if err != nil {
+	// A pass never runs on forever, and its lock is on a connection of its
+	// own: holding a pooled one while querying through the pool let a few
+	// loops like this one take every connection and wait on each other.
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	conn, err := platform.LockConn(ctx, m.DB, ":wmi.kubernetes.reconcile", false)
+	if err != nil || conn == nil {
 		return
 	}
-	defer conn.Release()
-	var got bool
-	if conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext(current_schema() || ':wmi.kubernetes.reconcile'))`).Scan(&got) != nil || !got {
-		return
-	}
-	defer conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtext(current_schema() || ':wmi.kubernetes.reconcile'))`)
+	defer conn.Close(context.WithoutCancel(ctx))
 	rows, err := m.DB.Query(ctx, `SELECT id::text FROM kube_helm_sources WHERE ((source->>'follow')::boolean OR (source->>'enforce')::boolean)
  AND (last_check IS NULL OR last_check < now() - make_interval(secs => $1)) ORDER BY last_check NULLS FIRST LIMIT 20`, m.checkEvery().Seconds())
 	if err != nil {

@@ -4,11 +4,83 @@ import (
 	"context"
 	"errors"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"log"
 	"net"
 	"net/url"
 	"os"
+	"runtime"
+	"strconv"
 	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 )
+
+// PoolSize is the smallest connection pool Core opens.
+const PoolSize = 20
+
+// LockConn takes a session advisory lock on a connection of its own,
+// outside the pool, for loops that hold a lock for a long time (the jobs
+// dispatcher, the uptime scheduler, reconciles): a pooled connection held
+// that way is one fewer for everything else, and holders that also query
+// through the pool could take every connection and wait on each other
+// forever. It returns nil, nil when another session holds the lock and
+// wait is false. Close the connection to release the lock.
+func LockConn(ctx context.Context, db *pgxpool.Pool, key string, wait bool) (*pgx.Conn, error) {
+	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	conn, err := pgx.ConnectConfig(cctx, db.Config().ConnConfig.Copy())
+	cancel()
+	if err != nil {
+		return nil, err
+	}
+	held := true
+	if wait {
+		_, err = conn.Exec(ctx, `SELECT pg_advisory_lock(hashtext(current_schema() || $1))`, key)
+	} else {
+		err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext(current_schema() || $1))`, key).Scan(&held)
+	}
+	if err != nil || !held {
+		conn.Close(context.Background())
+		return nil, err
+	}
+	return conn, nil
+}
+
+// WatchPool logs, at most once a minute, when every pooled connection has
+// been in use for 15 seconds, with how many requests wait for one, so a
+// starved pool shows in Core's log before Core stops answering.
+func WatchPool(ctx context.Context, db *pgxpool.Pool) {
+	tick := time.NewTicker(5 * time.Second)
+	defer tick.Stop()
+	var since, warned time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		s := db.Stat()
+		if s.AcquiredConns() < s.MaxConns() {
+			since = time.Time{}
+			continue
+		}
+		if since.IsZero() {
+			since = time.Now()
+		}
+		if time.Since(since) >= 15*time.Second && time.Since(warned) >= time.Minute {
+			warned = time.Now()
+			log.Printf("Database pool: all %d connections have been in use for %s; work waiting for one will time out (raise DATABASE_MAX_CONNS or pool_max_conns if the database is only busy)",
+				s.MaxConns(), time.Since(since).Round(time.Second))
+		}
+	}
+}
+
+// PoolBusy says whether every pooled connection is in use, and how many
+// there are, for readiness checks.
+func PoolBusy(db *pgxpool.Pool) (busy bool, in, max int32) {
+	s := db.Stat()
+	return s.AcquiredConns() >= s.MaxConns(), s.AcquiredConns(), s.MaxConns()
+}
 
 // DatabaseURL reads DATABASE_URL, or builds the Docker Compose default from
 // DATABASE_PASSWORD_FILE and DATABASE_HOST. Core and the wmi CLI share it.
@@ -113,7 +185,22 @@ const migrationLock = `hashtext(current_schema() || ':wmi.migrations')`
 // one fails with a duplicate key in pg_type), as when two Core processes
 // start together or test packages share one database.
 func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	db, err := pgxpool.New(ctx, url)
+	config, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	// pgxpool's default, max(4, CPUs), is too small for Core: its
+	// background loops, executions, uptime checks and requests share the
+	// pool, and a few of them waiting on each other used every connection
+	// and stopped Core. pool_max_conns in the URL wins, then
+	// DATABASE_MAX_CONNS.
+	if !strings.Contains(url, "pool_max_conns") {
+		config.MaxConns = int32(min(max(PoolSize, 4*runtime.NumCPU()), 64))
+		if n, err := strconv.Atoi(os.Getenv("DATABASE_MAX_CONNS")); err == nil && n >= 4 && n <= 1000 {
+			config.MaxConns = int32(n)
+		}
+	}
+	db, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}

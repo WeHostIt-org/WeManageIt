@@ -64,8 +64,9 @@ Git, registries, Kubernetes, Proxmox, single sign-on and LDAP refuse plain text 
 | `DATABASE_HOST` | `host:port`, or the directory of PostgreSQL's Unix socket |
 | `DATABASE_SSLMODE` | `disable`, `allow`, `prefer` (the default over TCP: TLS whenever the server offers it), `require`, `verify-ca` or `verify-full` (recommended). `disable` on a socket. |
 | `DATABASE_SSLROOTCERT` | The CA file for `verify-ca` and `verify-full` |
+| `DATABASE_MAX_CONNS` | Core's connection pool size, 4–1000. The default is 20, or 4 per CPU when that is more (up to 64). `pool_max_conns` in `DATABASE_URL` takes precedence. |
 
-`DATABASE_URL` overrides all of these.
+`DATABASE_URL` overrides all of these. Core logs "Database pool: all N connections have been in use…" when its pool stays full, and `/readyz` says so.
 
 ### Upgrading an existing installation
 
