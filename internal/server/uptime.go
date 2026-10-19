@@ -12,6 +12,7 @@ import (
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/stacks"
@@ -154,4 +155,46 @@ func (s uptimeSources) resource(ctx context.Context, r uptime.Resource) probe.Re
 		return probe.Result{Up: running >= desired, Message: fmt.Sprintf("%d of %d tasks running", running, desired)}
 	}
 	return fail("Unknown resource %q", r.Kind)
+}
+
+// dockerSocketPaths reports Status's Docker socket hosts on Settings →
+// Encryption: plain tcp:// to a public address is a plain path, plain TCP
+// on a private network a warning.
+func dockerSocketPaths(m *uptime.Module) func(context.Context) []encryption.Check {
+	return func(ctx context.Context) []encryption.Check {
+		paths, err := m.DockerHostPaths(ctx)
+		if err != nil || len(paths) == 0 {
+			return nil
+		}
+		var plain, private, noCert []string
+		for _, p := range paths {
+			switch {
+			case p.Scheme == "tcp" && p.Public:
+				plain = append(plain, p.Name)
+			case p.Scheme == "tcp":
+				private = append(private, p.Name)
+			case !p.ClientCertificate:
+				noCert = append(noCert, p.Name)
+			}
+		}
+		c := encryption.Check{ID: "docker-sockets", Area: "outbound", Name: "Status to Docker socket proxies", Page: "Docker sockets"}
+		switch {
+		case len(plain) > 0:
+			c.State, c.Items = encryption.Plain, plain
+			c.Detail = encryption.Plural(len(plain), "host is", "hosts are") + " read over plain tcp:// at a public address; container details cross the internet unencrypted."
+			c.Fix = "Put TLS with client certificates in front of the proxy (Traefik or stunnel) and use https://, or reach the host over a private network or VPN."
+		case len(private) > 0:
+			c.State, c.Items = encryption.Warning, private
+			c.Detail = encryption.Plural(len(private), "host is", "hosts are") + " read over plain TCP on a private network."
+			c.Fix = "Put TLS with client certificates in front of the proxy and use https://."
+		case len(noCert) > 0:
+			c.State, c.Items = encryption.Warning, noCert
+			c.Detail = "TLS, but " + encryption.Plural(len(noCert), "host does", "hosts do") + " not ask for a client certificate."
+			c.Fix = "Require client certificates on the TLS terminator and add one to the host."
+		default:
+			c.State = encryption.Encrypted
+			c.Detail = encryption.Plural(len(paths), "host", "hosts") + " over TLS with client certificates."
+		}
+		return []encryption.Check{c}
+	}
 }

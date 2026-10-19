@@ -110,6 +110,9 @@ type Resource struct {
 	// Kind is container, stack, server, kubernetes or swarm.
 	Kind          string `json:"kind"`
 	EnvironmentID string `json:"environmentId,omitempty"`
+	// DockerHostID is a socket-proxy host (Status → Docker sockets) a
+	// container monitor reads instead of an environment.
+	DockerHostID string `json:"dockerHostId,omitempty"`
 	// ID is the stack or Swarm ID.
 	ID string `json:"id,omitempty"`
 	// Name is the container's name, the workload as namespace/kind/name,
@@ -165,7 +168,7 @@ const schema2 = `ALTER TABLE uptime_state ADD COLUMN cert_notified integer NOT N
 ALTER TABLE uptime_settings ADD COLUMN deadman_url text NOT NULL DEFAULT '',ADD COLUMN deadman_seconds integer NOT NULL DEFAULT 60,
  ADD COLUMN deadman_at timestamptz,ADD COLUMN deadman_error text NOT NULL DEFAULT '';`
 
-var migrations = []string{schema, schema2, schema3, schema4, schema5}
+var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket}
 
 // New migrates the module's tables.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -251,6 +254,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/uptime/incidents", m.saveIncident)
 	mux.HandleFunc("PUT /api/uptime/incidents/{id}", m.saveIncident)
 	mux.HandleFunc("DELETE /api/uptime/incidents/{id}", m.removeIncident)
+	m.registerDockerHosts(mux)
 	mux.HandleFunc("GET /api/uptime/settings", m.settings)
 	mux.HandleFunc("PUT /api/uptime/settings", m.saveSettings)
 }

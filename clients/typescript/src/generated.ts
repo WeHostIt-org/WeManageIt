@@ -677,12 +677,15 @@ export type UptimeApplied = { monitors: number; };
 export type UptimeBadge = string;
 export type UptimeBeat = { at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; };
 export type UptimeBulk = { action: string; ids: string[]; };
+export type UptimeDockerCheck = { apiVersion: string; containers: number; ok: boolean; public: boolean; steps: ({ id: string; message: string; name: string; state: string; })[] | null; version: string; };
+export type UptimeDockerContainer = { image: string; name: string; state: string; status: string; };
+export type UptimeDockerHost = { ca?: string; certificate?: string; check?: { apiVersion?: string; containers?: number; ok?: boolean; public?: boolean; steps?: ({ id?: string; message?: string; name?: string; state?: string; })[] | null; version?: string; } | null; checkedAt?: string | null; clear?: string[] | null; createdAt?: string; hasCa?: boolean; hasCertificate?: boolean; hasKey?: boolean; id?: string; key?: string; monitors?: number; name: string; plain?: boolean; public?: boolean; url: string; version?: number; };
 export type UptimeHistory = { avgLatency: number | null; bucketSeconds: number; buckets: ({ at: string; avgLatency: number | null; down: number; maintenance: number; maxLatency: number | null; minLatency: number | null; up: number; })[] | null; range: string; uptime: number | null; };
 export type UptimeIncident = { id: string; monitorIds: string[] | null; pageIds: string[] | null; pinned: boolean; resolvedAt: string | null; startedAt: string; state: string; style: string; title: string; updatedAt: string; updates: ({ at: string; author: string; body: string; id: number; state: string; })[] | null; version: number; };
 export type UptimeIncidentInput = { body?: string; monitorIds?: string[] | null; pageIds?: string[] | null; pinned?: boolean | null; state?: string; style?: string; title: string; version?: number; };
 export type UptimeMetrics = string;
-export type UptimeMonitor = { active: boolean; alerters: string[] | null; certExpiry: boolean; createdAt: string; description: string; domainExpiry: boolean; id: string; intervalSeconds: number; maxRetries: number; name: string; parentId: string | null; proxyId: string | null; pushToken: string; resendEvery: number; resource: { environmentId: string; id: string; kind: string; label: string; name: string; } | null; retryIntervalSeconds: number; secrets: string[] | null; spec: unknown; state: { avgLatency24h: number | null; cert: { chainNotAfter: string; error: string; issuer: string; names: string[] | null; notAfter: string; notBefore: string; subject: string; valid: boolean; } | null; lastChange: string | null; lastCheck: string | null; latencyMs: number | null; message: string; recent: ({ at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; })[] | null; status: string; uptime1y: number | null; uptime24h: number | null; uptime30d: number | null; }; tags: ({ color: string; id: string; name: string; value: string; })[] | null; type: string; updatedAt: string; version: number; weight: number; };
-export type UptimeMonitorInput = { active?: boolean | null; alerters?: string[] | null; certExpiry?: boolean | null; clearSecrets?: string[] | null; description?: string; domainExpiry?: boolean; intervalSeconds?: number; maxRetries?: number; name: string; parentId?: string | null; proxyId?: string | null; resendEvery?: number; resource?: { environmentId?: string; id?: string; kind?: string; label?: string; name?: string; } | null; retryIntervalSeconds?: number; spec?: unknown; tags?: ({ color?: string; id?: string; name?: string; value?: string; })[] | null; type: string; version?: number; weight?: number; };
+export type UptimeMonitor = { active: boolean; alerters: string[] | null; certExpiry: boolean; createdAt: string; description: string; domainExpiry: boolean; id: string; intervalSeconds: number; maxRetries: number; name: string; parentId: string | null; proxyId: string | null; pushToken: string; resendEvery: number; resource: { dockerHostId: string; environmentId: string; id: string; kind: string; label: string; name: string; } | null; retryIntervalSeconds: number; secrets: string[] | null; spec: unknown; state: { avgLatency24h: number | null; cert: { chainNotAfter: string; error: string; issuer: string; names: string[] | null; notAfter: string; notBefore: string; subject: string; valid: boolean; } | null; lastChange: string | null; lastCheck: string | null; latencyMs: number | null; message: string; recent: ({ at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; })[] | null; status: string; uptime1y: number | null; uptime24h: number | null; uptime30d: number | null; }; tags: ({ color: string; id: string; name: string; value: string; })[] | null; type: string; updatedAt: string; version: number; weight: number; };
+export type UptimeMonitorInput = { active?: boolean | null; alerters?: string[] | null; certExpiry?: boolean | null; clearSecrets?: string[] | null; description?: string; domainExpiry?: boolean; intervalSeconds?: number; maxRetries?: number; name: string; parentId?: string | null; proxyId?: string | null; resendEvery?: number; resource?: { dockerHostId?: string; environmentId?: string; id?: string; kind?: string; label?: string; name?: string; } | null; retryIntervalSeconds?: number; spec?: unknown; tags?: ({ color?: string; id?: string; name?: string; value?: string; })[] | null; type: string; version?: number; weight?: number; };
 export type UptimeOverview = { attention: ({ kind: string; message: string; monitorId: string; name: string; since: string | null; status: string; })[] | null; checks: number; counts: Record<string, number> | null; maintenance: ({ active: boolean; cron: string; daysOfMonth: number[] | null; description: string; durationMinutes: number; endTime: string; ends: string | null; from: string | null; id: string; intervalDays: number; monitorIds: string[] | null; on: boolean; startTime: string; starts: string | null; strategy: string; timezone: string; title: string; to: string | null; updatedAt: string; version: number; weekdays: number[] | null; })[] | null; overran: number; scheduler: boolean; uptime24h: number | null; };
 export type UptimeProxy = { applyToAll?: boolean; default?: boolean; hasPassword?: boolean; host: string; id?: string; monitors?: number; name: string; password?: string; port: number; protocol: string; username?: string; version?: number; };
 export type UptimeProxyID = { id: string; };
@@ -3510,6 +3513,42 @@ export interface Operations {
    */
   deleteIncident(id: string): Promise<OK>;
   /**
+   * List Docker socket hosts.
+   * Docker hosts outside WeManageIt, read through a read-only socket proxy, with the last Test connection result. Certificates, keys and CAs are never returned; hasCertificate, hasKey and hasCa say which are stored. plain is true for tcp:// to a public address.
+   * `GET /api/uptime/docker-hosts` · requires administrator.
+   */
+  listDockerSocketHosts(query?: Query): Promise<UptimeDockerHost[]>;
+  /**
+   * Add a Docker socket host.
+   * name; url tcp://host:port or https://host:port (no path); for https, an optional client certificate and key (PEM, together) and CA (PEM), sealed. Core only sends GET to /_ping, /version, /info, /containers/json and /containers/{id}/json on these hosts.
+   * `POST /api/uptime/docker-hosts` · requires administrator.
+   */
+  addDockerSocketHost(body: UptimeDockerHost): Promise<UptimeDockerHost>;
+  /**
+   * Update a Docker socket host.
+   * An empty certificate, key or CA keeps the stored one; clear lists those to remove (certificate, key, ca). Changing the address drops the last test result. Current version required; 409 when it changed.
+   * `PUT /api/uptime/docker-hosts/{id}` · requires administrator.
+   */
+  updateDockerSocketHost(id: string, body: UptimeDockerHost): Promise<UptimeDockerHost>;
+  /**
+   * Delete a Docker socket host.
+   * 409 while container monitors read it.
+   * `DELETE /api/uptime/docker-hosts/{id}` · requires administrator.
+   */
+  deleteDockerSocketHost(id: string): Promise<OK>;
+  /**
+   * Test a Docker socket host.
+   * Checks /_ping and /version (API 1.41–1.47; outside is a warning), lists containers, then confirms the proxy refuses GET /secrets, GET /images/json and POST /containers/wmi-probe-does-not-exist/start (a 404 there means the proxy lets writes through), and flags plain tcp:// to a public address. Each step has a state (good, warning, bad or skipped) and a message; the result is stored on the host.
+   * `POST /api/uptime/docker-hosts/{id}/test` · requires administrator.
+   */
+  testDockerSocketHost(id: string): Promise<UptimeDockerCheck>;
+  /**
+   * List a Docker socket host's containers.
+   * Every container, stopped ones included, for the container monitor picker. 502 when the proxy does not answer.
+   * `GET /api/uptime/docker-hosts/{id}/containers` · requires administrator.
+   */
+  listDockerSocketHostSContainers(id: string, query?: Query): Promise<UptimeDockerContainer[]>;
+  /**
    * Read Status settings.
    * `GET /api/uptime/settings` · requires any role.
    */
@@ -6032,6 +6071,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   actOnUptimeMonitor: ["POST","/api/uptime/monitors/{id}/{action}",["id","action"],true],
   addAlerterToEveryMonitor: ["POST","/api/uptime/alerters/{id}/apply",["id"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
+  addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
   addPluginCatalog: ["POST","/api/marketplace/catalogs",[],true],
@@ -6199,6 +6239,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
+  deleteDockerSocketHost: ["DELETE","/api/uptime/docker-hosts/{id}",["id"],false],
   deleteEdgeJob: ["DELETE","/api/fleets/edge-jobs/{id}",["id"],false],
   deleteEnvironmentGroup: ["DELETE","/api/fleets/groups/{id}",["id"],false],
   deleteEventTrigger: ["DELETE","/api/triggers/{id}",["id"],true],
@@ -6337,6 +6378,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
+  listDockerSocketHostSContainers: ["GET","/api/uptime/docker-hosts/{id}/containers",["id"],false],
+  listDockerSocketHosts: ["GET","/api/uptime/docker-hosts",[],false],
   listDockerSwarms: ["GET","/api/swarms",[],false],
   listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
   listEdgeJobRuns: ["GET","/api/fleets/edge-jobs/{id}/runs",["id"],false],
@@ -6829,6 +6872,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
+  testDockerSocketHost: ["POST","/api/uptime/docker-hosts/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
   testMachineImage: ["POST","/api/backup-snapshots/{id}/machine-test",["id"],true],
@@ -6859,6 +6903,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
   updateDependencySet: ["PUT","/api/action-dependency-sets/{id}",["id"],true],
   updateDependencySettings: ["PUT","/api/action-dependencies/settings",[],true],
+  updateDockerSocketHost: ["PUT","/api/uptime/docker-hosts/{id}",["id"],true],
   updateEdgeJob: ["PUT","/api/fleets/edge-jobs/{id}",["id"],true],
   updateEmbedPolicy: ["PUT","/api/web-views/settings",[],true],
   updateEnvironment: ["PUT","/api/environments/{id}",["id"],true],

@@ -905,7 +905,21 @@ function ResourcePicker({
   value: Resource | null;
   onChange: (r: Resource | null) => void;
 }) {
-  const [scope, setScope] = useState(value?.environmentId ?? value?.id ?? "");
+  // A Docker socket host's scope is "socket:<id>".
+  const [scope, setScope] = useState(
+    value?.dockerHostId
+      ? "socket:" + value.dockerHostId
+      : (value?.environmentId ?? value?.id ?? ""),
+  );
+  const [sockets, setSockets] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    // Administrators only; others simply see their servers.
+    if (type === "docker")
+      api<{ id: string; name: string }[]>("/uptime/docker-hosts")
+        .then(setSockets)
+        .catch(() => setSockets([]));
+  }, [type]);
+  const socketId = scope.startsWith("socket:") ? scope.slice(7) : "";
   const [options, setOptions] = useState<Option[] | null>(null);
   const [error, setError] = useState("");
   const docker = environments.filter((e) => e.kind !== "kubernetes");
@@ -954,7 +968,23 @@ function ResourcePicker({
       return;
     }
     if (!scope) return setOptions([]);
-    if (type === "docker")
+    if (type === "docker" && socketId)
+      api<{ name: string; image: string; state: string; status: string }[]>(
+        `/uptime/docker-hosts/${socketId}/containers`,
+      )
+        .then((list) =>
+          setOptions(
+            list
+              .map((c) => ({
+                value: c.name,
+                label: c.name,
+                detail: `${c.image} · ${c.status || c.state}`,
+              }))
+              .sort((a, b) => a.label.localeCompare(b.label)),
+          ),
+        )
+        .catch(fail);
+    else if (type === "docker")
       api<
         { Names?: string[]; State?: string; Status?: string; Image?: string }[]
       >(`/environments/${scope}/containers`)
@@ -1027,6 +1057,13 @@ function ResourcePicker({
       onChange({ kind: "server", environmentId: v, label: o.label });
     else if (type === "stack")
       onChange({ kind: "stack", id: v, label: o.label });
+    else if (type === "docker" && socketId)
+      onChange({
+        kind: "container",
+        dockerHostId: socketId,
+        name: v,
+        label: `${o.label} on ${sockets.find((s) => s.id === socketId)?.name ?? "Docker host"}`,
+      });
     else if (type === "docker")
       onChange({
         kind: "container",
@@ -1074,11 +1111,32 @@ function ResourcePicker({
             }}
           >
             <option value="">Choose…</option>
-            {scopes.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
+            {type === "docker" && sockets.length > 0 ? (
+              <>
+                {scopes.length > 0 && (
+                  <optgroup label="WeManageIt servers">
+                    {scopes.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Docker socket hosts (read-only)">
+                  {sockets.map((s) => (
+                    <option key={s.id} value={"socket:" + s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </optgroup>
+              </>
+            ) : (
+              scopes.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))
+            )}
           </select>
         </Field>
       )}

@@ -323,6 +323,12 @@ func (m *Module) validate(ctx context.Context, q pgx.Tx, id string, in *MonitorI
 		if err := checkResource(in.Type, in.Resource, ps.Container); err != nil {
 			return nil, nil, err
 		}
+		if hostID := in.Resource.DockerHostID; hostID != "" {
+			var ok bool
+			if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM uptime_docker_hosts WHERE id::text=$1)`, hostID).Scan(&ok); err != nil || !ok {
+				return nil, nil, errors.New("Docker socket host not found")
+			}
+		}
 	default:
 		in.Resource = nil
 	}
@@ -392,6 +398,9 @@ func checkResource(kind string, r *Resource, container string) error {
 	if r.EnvironmentID != "" && !uuidPattern.MatchString(r.EnvironmentID) {
 		return errors.New("Choose a server")
 	}
+	if r.DockerHostID != "" && (kind != "docker" || !uuidPattern.MatchString(r.DockerHostID) || r.EnvironmentID != "") {
+		return errors.New("Choose a server or a Docker socket host, not both")
+	}
 	if r.ID != "" && !uuidPattern.MatchString(r.ID) {
 		return errors.New("Choose a stack or Swarm")
 	}
@@ -400,7 +409,7 @@ func checkResource(kind string, r *Resource, container string) error {
 		if r.Name == "" {
 			r.Name = container
 		}
-		if r.EnvironmentID == "" || r.Name == "" {
+		if (r.EnvironmentID == "" && r.DockerHostID == "") || r.Name == "" {
 			return errors.New("Choose the server and the container")
 		}
 	case TypeStack:
@@ -628,6 +637,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	spec, secrets, err := m.validate(ctx, tx, id, &in, stored)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	// Docker socket hosts are administrators' (resource permissions on a
+	// monitor do not reach them).
+	if in.Resource != nil && in.Resource.DockerHostID != "" && platform.CurrentUser(r).Role != "admin" {
+		platform.Error(w, 403, "Only administrators can use Docker socket hosts")
 		return
 	}
 	sealed, err := m.sealSecrets(secrets)

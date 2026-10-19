@@ -4477,6 +4477,64 @@ impl Client {
         self.call("DELETE", &crate::path("/api/uptime/incidents/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// List Docker socket hosts.
+    ///
+    /// Docker hosts outside WeManageIt, read through a read-only socket proxy, with the last Test connection result. Certificates, keys and CAs are never returned; hasCertificate, hasKey and hasCa say which are stored. plain is true for tcp:// to a public address.
+    ///
+    /// `GET /api/uptime/docker-hosts` · requires administrator.
+    pub async fn list_docker_socket_hosts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/uptime/docker-hosts", query, None).await
+    }
+
+    /// Add a Docker socket host.
+    ///
+    /// name; url tcp://host:port or https://host:port (no path); for https, an optional client certificate and key (PEM, together) and CA (PEM), sealed. Core only sends GET to /_ping, /version, /info, /containers/json and /containers/{id}/json on these hosts.
+    ///
+    /// `POST /api/uptime/docker-hosts` · requires administrator.
+    ///
+    /// Body schema: `UptimeDockerHost` in the OpenAPI contract.
+    pub async fn add_docker_socket_host<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/uptime/docker-hosts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Docker socket host.
+    ///
+    /// An empty certificate, key or CA keeps the stored one; clear lists those to remove (certificate, key, ca). Changing the address drops the last test result. Current version required; 409 when it changed.
+    ///
+    /// `PUT /api/uptime/docker-hosts/{id}` · requires administrator.
+    ///
+    /// Body schema: `UptimeDockerHost` in the OpenAPI contract.
+    pub async fn update_docker_socket_host<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/uptime/docker-hosts/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Docker socket host.
+    ///
+    /// 409 while container monitors read it.
+    ///
+    /// `DELETE /api/uptime/docker-hosts/{id}` · requires administrator.
+    pub async fn delete_docker_socket_host(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/uptime/docker-hosts/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Test a Docker socket host.
+    ///
+    /// Checks /_ping and /version (API 1.41–1.47; outside is a warning), lists containers, then confirms the proxy refuses GET /secrets, GET /images/json and POST /containers/wmi-probe-does-not-exist/start (a 404 there means the proxy lets writes through), and flags plain tcp:// to a public address. Each step has a state (good, warning, bad or skipped) and a message; the result is stored on the host.
+    ///
+    /// `POST /api/uptime/docker-hosts/{id}/test` · requires administrator.
+    pub async fn test_docker_socket_host(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/uptime/docker-hosts/{id}/test", &[("id", id)]), &[], None).await
+    }
+
+    /// List a Docker socket host's containers.
+    ///
+    /// Every container, stopped ones included, for the container monitor picker. 502 when the proxy does not answer.
+    ///
+    /// `GET /api/uptime/docker-hosts/{id}/containers` · requires administrator.
+    pub async fn list_docker_socket_host_s_containers(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/uptime/docker-hosts/{id}/containers", &[("id", id)]), query, None).await
+    }
+
     /// Read Status settings.
     ///
     /// `GET /api/uptime/settings` · requires any role.

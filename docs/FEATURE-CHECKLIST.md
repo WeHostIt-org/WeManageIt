@@ -18,9 +18,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
-| Status | 17 | 5 |
+| Status | 18 | 4 |
 | Platform | 6 | 17 |
-| **Total** | **885** | **141** |
+| **Total** | **886** | **140** |
 
 Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1327,6 +1327,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1253 — Page CSS cleaned by a CSS tokenizer (no imports, scripts or outside URLs; fuzzed), and isolation: server-rendered pages with no script, a strict CSP with style hashes, `sandbox` on Core's host (an opaque origin), checked uploads (SVG without scripts) served with nosniff, and no private API without signing in.
 - [x] WMI-1254 — Unlimited custom domains per status page: Check DNS through the system, Cloudflare and Google resolvers with Cloudflare detection and advice, a routing proof (`/.well-known/wemanageit-status/<token>`, also over plain HTTP) before a name is verified, an optional TXT ownership record, rechecks every 10 minutes (pending) and daily (verified), a status base domain (`<slug>.<base>`), host routing that serves only the page on status names, and certificates through the certificates module (Let's Encrypt on Core's ACME account, Core's local authority, or the reverse proxy), listed under Settings → HTTPS; Traefik and Cloudflare setups documented.
 - [x] WMI-1255 — The status page design editor: templates with `wmi-*` slots (overall, groups, one group or monitor, single values, charts drawn by Core, incidents, maintenance, text, logo, feeds), cleaned by an allowlist sanitizer fuzzed for two minutes, Monaco editing with findings by line and a searchable slot reference with insertable examples, five starter designs (Graphite, Graphite Light, Minimal, Classic, Terminal), autosaved drafts, published versions with restore, a colour theme per design, and a live preview rendered by Core with the page's CSP in a sandboxed frame with no permissions.
+- [x] WMI-1256 — Docker hosts outside WeManageIt through a read-only socket proxy ([STATUS.md](STATUS.md#docker-socket-proxy)): **Status → Docker sockets** (administrators) stores each host's `tcp://` or `https://` address with a sealed, write-only client certificate, key and CA, and every change and test is audited. The Add dialog gives a `tecnativa/docker-socket-proxy` Compose snippet (`PING=1 VERSION=1 INFO=1 CONTAINERS=1 POST=0`, everything else 0, bound to a private address; `linuxserver/socket-proxy` compatible), a Traefik TCP router and a stunnel configuration with client certificates. Core's transport sends only `GET` to `/_ping`, `/version`, `/info`, `/containers/json` and `/containers/{id}/json` (optionally `/v1.xx`), refusing anything else before it leaves Core, with hard timeouts and no redirects. **Test connection** checks ping, version (API 1.41–1.47), the container list, and that the proxy refuses `GET /secrets`, `GET /images/json` and `POST /containers/wmi-probe-does-not-exist/start` (a 404 is red: "This proxy allows writes; set POST=0"), and flags plain `tcp://` to a public address, which also counts as a plain path on Settings → Encryption. Container monitors can pick these hosts beside servers, and **Add environment** has a *Docker host through a read-only socket proxy* entry that leads to Status.
 
 ### Platform
 
@@ -1557,7 +1558,6 @@ Sites keep their own framework, components and styling; nothing is converted to 
 
 [Design](design/status-monitoring.md)
 
-- [ ] WMI-1256 — Docker hosts outside WeManageIt through a read-only socket proxy: setup snippets, a Core-side allowlist, a test that confirms writes are refused, and an entry in Infrastructure.
 - [ ] WMI-1257 — Agent vantage points: agents with `-uptime` run checks from a plan, buffer results while Core is away, run the agent-only types (system service, PM2, Tailscale ping) and verify failures on demand.
 - [ ] WMI-1258 — Consensus rules across Core and agents, Core's network canaries and degraded mode, and watcher agents that notify directly when Core is unreachable.
 - [ ] WMI-1259 — Import from Uptime Kuma (backup JSON, a live Socket.IO connection, the MariaDB backend) with plan, apply and history, and a Kuma-shaped export.

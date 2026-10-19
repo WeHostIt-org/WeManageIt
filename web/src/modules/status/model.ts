@@ -29,6 +29,8 @@ export type Cert = {
 export type Resource = {
   kind: string;
   environmentId?: string;
+  // A Docker socket host (Status → Docker sockets) instead of a server.
+  dockerHostId?: string;
   id?: string;
   name?: string;
   label?: string;
@@ -226,7 +228,7 @@ export const typeGroups: { group: string; types: TypeInfo[] }[] = [
       {
         type: "docker",
         label: "Container",
-        hint: "Running and healthy, on a server you manage",
+        hint: "Running and healthy, on a server you manage or a Docker socket host",
       },
       { type: "stack", label: "Compose stack", hint: "Every service running" },
       {
@@ -1178,4 +1180,70 @@ export function newId(): string {
     Math.floor(Math.random() * 16).toString(16),
   ).join("");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20)}`;
+}
+
+// Docker socket hosts: Docker engines outside WeManageIt, read through a
+// read-only socket proxy.
+export type DockerStepState = "good" | "warning" | "bad" | "skipped";
+export type DockerStep = {
+  id: string;
+  name: string;
+  state: DockerStepState;
+  message: string;
+};
+export type DockerCheck = {
+  ok: boolean;
+  steps: DockerStep[];
+  version?: string;
+  apiVersion?: string;
+  containers: number;
+  public: boolean;
+};
+export type DockerHost = {
+  id: string;
+  name: string;
+  url: string;
+  hasCertificate: boolean;
+  hasKey: boolean;
+  hasCa: boolean;
+  public: boolean;
+  plain: boolean;
+  checkedAt: string | null;
+  check: DockerCheck | null;
+  monitors: number;
+  version: number;
+};
+export type DockerHostInput = {
+  name: string;
+  url: string;
+  certificate: string;
+  key: string;
+  ca: string;
+  clear: ("certificate" | "key" | "ca")[];
+  version: number;
+};
+
+export const stepTone: Record<DockerStepState, Tone> = {
+  good: "good",
+  warning: "warn",
+  bad: "bad",
+  skipped: "neutral",
+};
+
+// checkSummary is a test result in a few words.
+export function checkSummary(c: DockerCheck): { tone: Tone; text: string } {
+  const bad = c.steps.filter((s) => s.state === "bad").length;
+  const warn = c.steps.filter((s) => s.state === "warning").length;
+  if (bad > 0)
+    return {
+      tone: "bad",
+      text: bad === 1 ? "1 problem" : `${bad} problems`,
+    };
+  if (warn > 0)
+    return {
+      tone: "warn",
+      text:
+        warn === 1 ? "Passed with 1 warning" : `Passed with ${warn} warnings`,
+    };
+  return { tone: "good", text: "Read-only, all checks passed" };
 }

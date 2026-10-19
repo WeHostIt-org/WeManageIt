@@ -54,7 +54,7 @@ export function EnvironmentForm({
   onSaved: () => void;
 }) {
   const [type, setType] = useState<
-      "agent" | "docker" | "kubernetes" | "kubeconfig" | "cloud"
+      "agent" | "docker" | "kubernetes" | "kubeconfig" | "cloud" | "socket"
     >(
       existing?.kind === "kubernetes"
         ? "kubernetes"
@@ -203,8 +203,50 @@ export function EnvironmentForm({
         />
         Managed cluster (EKS, AKS, GKE)
       </label>
+      <label>
+        <input
+          type="radio"
+          checked={type === "socket"}
+          onChange={() => setType("socket")}
+        />
+        Docker host through a read-only socket proxy
+      </label>
     </fieldset>
   );
+  if (type === "socket")
+    return (
+      <Modal title="Connect an environment" onClose={onClose}>
+        {choice}
+        <div>
+          <p>
+            A host you cannot install an agent on, such as a NAS or a customer's
+            server, can be watched through a read-only Docker socket proxy.
+            WeManageIt then reads its containers' state for container monitors,
+            and nothing else.
+          </p>
+          <p>
+            These hosts are not environments: they can be watched but not
+            managed, so they do not appear in Infrastructure. You add them under
+            Status.
+          </p>
+          <div className="form-actions">
+            <button type="button" onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                onClose();
+                location.hash = "#" + encodeURIComponent("Docker sockets");
+              }}
+            >
+              Open Status → Docker sockets
+            </button>
+          </div>
+        </div>
+      </Modal>
+    );
   if (type === "agent")
     return (
       <Modal title="Connect an environment" onClose={onClose}>

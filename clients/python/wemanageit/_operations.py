@@ -4297,6 +4297,62 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/uptime/incidents/{id}", {"id": id}), None, None)
 
+    def list_docker_socket_hosts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Docker socket hosts.
+
+        Docker hosts outside WeManageIt, read through a read-only socket proxy, with the last Test connection result. Certificates, keys and CAs are never returned; hasCertificate, hasKey and hasCa say which are stored. plain is true for tcp:// to a public address.
+
+        ``GET /api/uptime/docker-hosts`` · requires administrator.
+        """
+        return self.call("GET", "/api/uptime/docker-hosts", query, None)
+
+    def add_docker_socket_host(self, body: Any) -> Any:
+        """Add a Docker socket host.
+
+        name; url tcp://host:port or https://host:port (no path); for https, an optional client certificate and key (PEM, together) and CA (PEM), sealed. Core only sends GET to /_ping, /version, /info, /containers/json and /containers/{id}/json on these hosts.
+
+        ``POST /api/uptime/docker-hosts`` · requires administrator.
+        Body schema: ``UptimeDockerHost`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/docker-hosts", None, body)
+
+    def update_docker_socket_host(self, id: str, body: Any) -> Any:
+        """Update a Docker socket host.
+
+        An empty certificate, key or CA keeps the stored one; clear lists those to remove (certificate, key, ca). Changing the address drops the last test result. Current version required; 409 when it changed.
+
+        ``PUT /api/uptime/docker-hosts/{id}`` · requires administrator.
+        Body schema: ``UptimeDockerHost`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/docker-hosts/{id}", {"id": id}), None, body)
+
+    def delete_docker_socket_host(self, id: str) -> Any:
+        """Delete a Docker socket host.
+
+        409 while container monitors read it.
+
+        ``DELETE /api/uptime/docker-hosts/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/docker-hosts/{id}", {"id": id}), None, None)
+
+    def test_docker_socket_host(self, id: str) -> Any:
+        """Test a Docker socket host.
+
+        Checks /_ping and /version (API 1.41–1.47; outside is a warning), lists containers, then confirms the proxy refuses GET /secrets, GET /images/json and POST /containers/wmi-probe-does-not-exist/start (a 404 there means the proxy lets writes through), and flags plain tcp:// to a public address. Each step has a state (good, warning, bad or skipped) and a message; the result is stored on the host.
+
+        ``POST /api/uptime/docker-hosts/{id}/test`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/uptime/docker-hosts/{id}/test", {"id": id}), None, None)
+
+    def list_docker_socket_host_s_containers(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Docker socket host's containers.
+
+        Every container, stopped ones included, for the container monitor picker. 502 when the proxy does not answer.
+
+        ``GET /api/uptime/docker-hosts/{id}/containers`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/uptime/docker-hosts/{id}/containers", {"id": id}), query, None)
+
     def read_status_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Status settings.
 

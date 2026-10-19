@@ -4,7 +4,7 @@ The **Status** workspace checks whether your services answer. It covers websites
 
 Status is separate from [Monitoring](MONITORING.md), which measures the CPU, memory and disk of agent servers. Status asks whether a service answers, from the outside.
 
-> **What is built.** This page describes the engine, the workspace and notifications (phases a and b); [status pages](STATUS-PAGES.md) and incidents are phase c. Custom domains, the page editor, the Docker socket proxy, checks run by agents and the Uptime Kuma import are later phases. [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status) lists each one as remaining.
+> **What is built.** This page describes the engine, the workspace and notifications (phases a and b); [status pages](STATUS-PAGES.md) and incidents are phase c. The [Docker socket proxy](#docker-socket-proxy) is phase f. Checks run by agents and the Uptime Kuma import are later phases. [FEATURE-CHECKLIST.md](FEATURE-CHECKLIST.md#status) lists each one as remaining.
 
 ## Pages
 
@@ -14,6 +14,7 @@ Status is separate from [Monitoring](MONITORING.md), which measures the CPU, mem
 | **Monitors** | Every monitor with its state, its last 30 checks, uptime over 24 hours and latest response time. Groups show their members beneath them. Search by name, address or host, and filter by state, type and tag. Select monitors to pause, resume or delete them together |
 | **Monitor page** (`#monitor/<id>`) | State, uptime over 24 hours, 30 days and a year, average response time and certificate. **Overview** holds the last 100 checks, the response-time chart (1 hour to 1 year), the push URL or screenshot where they apply, and details. **Events** lists changes of state. **Settings** is the editor |
 | **Maintenance** | One-off and recurring windows |
+| **Docker sockets** | Administrators only: Docker hosts outside WeManageIt read through a read-only socket proxy, with each host's last test ([below](#docker-socket-proxy)) |
 | **Status settings** | History retention, certificate warning days, how many checks run at once, the Chromium path, tags and proxies |
 
 The beat bar draws each check by shape as well as colour: up is a filled bar, down a crossed bar, pending half filled, maintenance a dashed outline, and a slot with no check yet a dot. Hovering a mark shows its time, result, response time and message.
@@ -112,6 +113,66 @@ Times are in the window's time zone. A span that ends before it starts runs past
 
 Choose **In WeManageIt** types to watch your own infrastructure without typing addresses. Choose the server, then the container, workload or service, or choose the stack or server directly. The lists show only what you may read. The monitor stores IDs, so it follows renames. When the resource is removed, the monitor reports it as gone until you change or delete it.
 
+## Docker socket proxy
+
+For Docker hosts that are not WeManageIt environments, such as a NAS, someone else's server or a customer's host, WeManageIt can watch the containers with read-only access through a Docker socket proxy. Add them under **Status → Docker sockets** (administrators only). **Infrastructure → Add environment → Docker host through a read-only socket proxy** leads there too. These hosts can be watched but not managed, so they never appear in Infrastructure.
+
+For hosts you control, an agent is the better choice: it connects out to Core with mutual TLS, needs no open port, and can manage the host as well ([AGENT-SETUP.md](AGENT-SETUP.md)).
+
+### Setting up the proxy
+
+Run [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) on the host with only what WeManageIt reads turned on. `linuxserver/socket-proxy` takes the same variables and works too. The **Add host** dialog has this snippet with a Copy button:
+
+```yaml
+services:
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy
+    restart: unless-stopped
+    environment:
+      PING: 1
+      VERSION: 1
+      INFO: 1
+      CONTAINERS: 1
+      POST: 0
+      # Everything else 0: AUTH, BUILD, COMMIT, CONFIGS, DISTRIBUTION, EVENTS,
+      # EXEC, IMAGES, NETWORKS, NODES, PLUGINS, SECRETS, SERVICES, SESSION,
+      # SWARM, SYSTEM, TASKS and VOLUMES.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "10.0.0.5:2375:2375"   # a private address of the host, never 0.0.0.0
+```
+
+Bind the port to a private address that Core can reach, such as a LAN, VPN or WireGuard address. To reach the host across the internet, publish the proxy on `127.0.0.1` only. Then put a TLS terminator in front that requires a client certificate, and save the host as `https://` with that certificate, its key and, unless the server certificate is publicly trusted, the CA. The dialog includes a Traefik TCP router (a `HostSNI` rule and TLS options with `clientAuthType: RequireAndVerifyClientCert`) and a stunnel configuration (`verifyPeer = yes`).
+
+The client certificate, key and CA are stored encrypted and never shown again. Leaving a field empty keeps the stored value, and **Remove the stored value** clears it. Every change and every test is recorded in Activity.
+
+### Least privilege on both sides
+
+The proxy refuses everything but reads of containers. Core does not rely on that. Its transport for these hosts sends only `GET` requests to `/_ping`, `/version`, `/info`, `/containers/json` and `/containers/{id or name}/json`, with or without a `/v1.xx` API version prefix. Anything else is refused inside Core before it is sent, whatever the proxy would allow: other methods, other paths, encoded slashes, query strings other than `all=1` on the container list, request bodies and other hosts. Requests have hard time limits, redirects are never followed, and the environment's HTTP proxy settings are ignored.
+
+Container details include environment variables, which often hold secrets. This is why plain `tcp://` to a public address is flagged. It also counts as a plain path on **Settings → Encryption**, and plain TCP on a private network counts as a warning there.
+
+### Test connection
+
+**Test connection** (or **Save and test** in the dialog) runs these steps, each with its state and a message:
+
+| Step | Good | Problem |
+|---|---|---|
+| Reach the proxy | `/_ping` answers | It does not answer, or refuses `/_ping` (set `PING=1`) |
+| Docker version | `/version` reports API 1.41–1.47 | Another API version is a warning: checks may still work |
+| List containers | The container count | Refused (set `CONTAINERS=1`) |
+| Refuses `GET /secrets` | 403 | Any other answer: the proxy passed it (set `SECRETS=0`) |
+| Refuses `GET /images/json` | 403 | Any other answer (set `IMAGES=0`) |
+| Refuses writes | `POST /containers/wmi-probe-does-not-exist/start` gets 403 | 404: "This proxy allows writes; set POST=0" |
+| Encryption | TLS with a client certificate | Plain `tcp://` to a public address is red. Plain TCP on a private address, or TLS without a client certificate, is a warning |
+
+The three refusal probes are the only requests outside the allowlist that Core ever sends to these hosts. They are sent only by the test, through a separate path in the code. The write probe names a container that cannot exist. A proxy that lets the POST through reaches Docker, which answers 404, so nothing starts. The result and its time are stored and shown in the host list.
+
+### Monitors
+
+A **Container** monitor's **Server** list shows Docker socket hosts beside WeManageIt servers. Choose one, then the container. Each check reads `/containers/{name}/json` through the allowlist: the monitor is up while the container runs and, with a health check, is healthy. A host that monitors still use cannot be deleted. Only administrators can point monitors at socket hosts.
+
 ## Who can do what
 
 | | Viewers | Operators | Administrators |
@@ -120,6 +181,7 @@ Choose **In WeManageIt** types to watch your own infrastructure without typing a
 | Check now, pause and resume, set a manual monitor | No | Yes | Yes |
 | Create, change and delete maintenance windows | No | Yes | Yes |
 | Create, change, clone and delete monitors; tags, proxies and settings | No | No | Yes |
+| Docker socket hosts: add, change, test and delete | No | No | Yes |
 
 **Uptime monitors** is also a [resource permission](PERMISSIONS.md) kind: read, execute (check, pause, resume, manual state) and write (change, delete, clone, push token, saved responses). A team can own its monitors without being administrators, and in resource mode people see only the monitors they may read.
 
@@ -134,6 +196,7 @@ See the [OpenAPI contract](openapi.json) under *uptime*:
 - `POST /api/uptime/monitors/{id}/{pause|resume|check|status|clone|push-token}`
 - `GET /api/uptime/monitors/{id}/{beats|stats|events|response|screenshot}`, `DELETE /api/uptime/monitors/{id}/beats`
 - `/api/uptime/tags`, `/api/uptime/proxies`, `/api/uptime/maintenance`, `/api/uptime/settings`
+- `GET`/`POST /api/uptime/docker-hosts`, `PUT`/`DELETE /api/uptime/docker-hosts/{id}`, `POST /api/uptime/docker-hosts/{id}/test`, `GET /api/uptime/docker-hosts/{id}/containers`
 - `GET`/`POST /api/push/{token}` (public)
 
 Monitor settings use Uptime Kuma's field names in `spec` (`url`, `keyword`, `jsonQuery`, `acceptedStatusCodes`, `hostname`, `port`, `dnsResolveType`, `databaseConnectionString`, …).

@@ -608,10 +608,18 @@ func (s *scheduler) runOne(ctx context.Context, id string) error {
 		}
 	default:
 		env := s.m.Env
-		if typ == "docker" && resource != nil && s.m.Container != nil {
-			envID := resource.EnvironmentID
-			env.Docker = func(ctx context.Context, name string) (probe.ContainerState, error) {
-				return s.m.Container(ctx, envID, name)
+		if typ == "docker" && resource != nil {
+			// The engine is a socket-proxy host, read through the
+			// allowlisted client, or a WeManageIt environment.
+			if hostID := resource.DockerHostID; hostID != "" {
+				env.Docker = func(ctx context.Context, name string) (probe.ContainerState, error) {
+					return s.m.dockerHostContainer(ctx, hostID, name)
+				}
+			} else if s.m.Container != nil {
+				envID := resource.EnvironmentID
+				env.Docker = func(ctx context.Context, name string) (probe.ContainerState, error) {
+					return s.m.Container(ctx, envID, name)
+				}
 			}
 			if spec.Container == "" {
 				spec.Container = resource.Name

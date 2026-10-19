@@ -1569,3 +1569,119 @@
 :root[data-motion="reduce"] .st-design-refresh .spin {
   animation: none;
 }
+
+/* Docker sockets */
+.st-sockets th[scope="row"] {
+  min-width: 15rem;
+  white-space: normal;
+}
+.st-socket-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.st-socket-buttons {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.25rem;
+}
+.st-socket-buttons > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.st-plain {
+  color: var(--status-bad);
+  font-weight: 600;
+}
+.st-socket-result {
+  display: grid;
+  gap: 0.125rem;
+}
+.st-socket-steps > td {
+  padding: 0 var(--panel-pad) var(--row-pad);
+  background: var(--panel);
+}
+.st-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  border-top: 1px solid var(--divider);
+}
+.st-step {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--divider);
+  align-items: baseline;
+}
+.st-step:last-child {
+  border-bottom: 0;
+}
+.st-step .status-text {
+  font-weight: 600;
+}
+.st-step > span:last-child {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.st-step.bad > span:last-child {
+  color: var(--foreground);
+}
+.st-step.skipped .status-text {
+  color: var(--secondary);
+}
+.st-socket-form {
+  display: grid;
+  gap: 1rem;
+}
+.st-socket-form .st-details[open] {
+  display: grid;
+  gap: 0.75rem;
+}
+.st-socket-form .st-details[open] summary {
+  margin-bottom: 0;
+}
+.st-nested {
+  margin-top: 0.25rem;
+}
+.st-snippet {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.st-snippet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+  font-family: "Cascadia Code", Consolas, monospace;
+}
+.st-snippet .st-code {
+  margin: 0;
+  max-height: 18rem;
+  overflow: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.st-pem {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+}
+.st-socket-test {
+  display: grid;
+  gap: 0.5rem;
+}
+.st-socket-test .st-subhead {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .st-step {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

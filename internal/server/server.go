@@ -1127,6 +1127,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	builderModule.CoreCA = certificateModule.AgentTrust
 	// Settings → Encryption: how every network path is protected.
 	encryptionModule := &encryption.Module{DB: db, Vault: vault, Certificates: certificateModule, APIBase: func() string { return actionModule.APIBase }, PublicURL: actionModule.PublicURL}
+	encryptionModule.Sources = append(encryptionModule.Sources, dockerSocketPaths(uptimeModule))
 	encryptionModule.Register(private)
 	// Azure Container Instances, reached as a service principal.
 	aciModule, err := aci.New(migrationCtx, db, vault)

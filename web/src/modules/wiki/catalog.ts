@@ -233,6 +233,7 @@ const specs: SectionSpec[] = [
           "Status overview",
           "Monitors",
           "Maintenance",
+          "Docker sockets",
           "Status settings",
         ],
       },
