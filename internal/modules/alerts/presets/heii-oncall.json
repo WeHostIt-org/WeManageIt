@@ -1,0 +1,27 @@
+{
+  "name": "heii-oncall",
+  "label": "Heii On-Call",
+  "group": "incident",
+  "docs": "https://heiioncall.com/docs",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "triggerId",
+      "label": "Trigger ID",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "url": "https://heiioncall.com/triggers/{{pathescape .Fields.triggerId}}/{{if eq .Event \"resolve\"}}resolve{{else}}alert{{end}}",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "Bearer {{.Fields.apiKey}}",
+    "Accept": "application/json"
+  },
+  "body": "{\"msg\": {{json .Text}}, \"title\": {{json .Title}}, \"level\": {{json .Level}}, \"key\": {{json .Key}}, \"time\": {{json .SentAt}}}"
+}

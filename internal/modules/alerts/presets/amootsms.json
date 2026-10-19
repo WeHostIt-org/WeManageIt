@@ -1,0 +1,48 @@
+{
+  "name": "amootsms",
+  "label": "Amoot SMS",
+  "group": "sms",
+  "docs": "https://portal.amootsms.com/webservice2.asmx",
+  "fields": [
+    {
+      "key": "apiToken",
+      "label": "API token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "lineNumber",
+      "label": "Line number",
+      "type": "text",
+      "required": true,
+      "default": "public",
+      "hint": "Your sending line, or public for the shared line"
+    },
+    {
+      "key": "mobiles",
+      "label": "Mobile numbers",
+      "type": "text",
+      "required": true,
+      "placeholder": "09120000000",
+      "hint": "Separated by commas"
+    }
+  ],
+  "url": "https://portal.amootsms.com/rest/SendSimple",
+  "contentType": "application/x-www-form-urlencoded",
+  "headers": {
+    "Authorization": "{{.Fields.apiToken}}"
+  },
+  "form": {
+    "SendDateTime": "{{formatTime \"2006-01-02 15:04:05\" \"+03:30\" .SentAt}}",
+    "SMSMessageText": "{{.Text | truncate 600}}",
+    "LineNumber": "{{.Fields.lineNumber}}",
+    "Mobiles": "{{.Fields.mobiles}}"
+  },
+  "success": {
+    "field": "Status",
+    "equals": [
+      "Success"
+    ],
+    "message": "ErrorMessage"
+  }
+}

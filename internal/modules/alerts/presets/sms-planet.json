@@ -1,0 +1,43 @@
+{
+  "name": "sms-planet",
+  "label": "SMSPLANET",
+  "group": "sms",
+  "docs": "https://smsplanet.pl/doc/slate/index.html",
+  "fields": [
+    {
+      "key": "apiToken",
+      "label": "API token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "from",
+      "label": "Sender",
+      "type": "text",
+      "required": true,
+      "placeholder": "WeManageIt"
+    },
+    {
+      "key": "to",
+      "label": "Phone numbers",
+      "type": "text",
+      "required": true,
+      "placeholder": "48500000000",
+      "hint": "Separated by commas"
+    }
+  ],
+  "url": "https://api2.smsplanet.pl/sms",
+  "contentType": "multipart/form-data",
+  "headers": {
+    "Authorization": "Bearer {{.Fields.apiToken}}"
+  },
+  "form": {
+    "from": "{{.Fields.from}}",
+    "to": "{{.Fields.to}}",
+    "msg": "{{.Text | replace `🔴` `❌` | truncate 900}}"
+  },
+  "success": {
+    "field": "messageId",
+    "message": "errorMsg"
+  }
+}

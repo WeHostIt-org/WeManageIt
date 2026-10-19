@@ -1,0 +1,40 @@
+{
+  "name": "telnyx",
+  "label": "Telnyx SMS",
+  "group": "sms",
+  "docs": "https://developers.telnyx.com/api/messaging/send-message",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "from",
+      "label": "From number",
+      "type": "text",
+      "required": true,
+      "placeholder": "+15550000000"
+    },
+    {
+      "key": "to",
+      "label": "Phone number",
+      "type": "text",
+      "required": true,
+      "placeholder": "+15550000001"
+    },
+    {
+      "key": "profileId",
+      "label": "Messaging profile ID",
+      "type": "text",
+      "hint": "Optional"
+    }
+  ],
+  "url": "https://api.telnyx.com/v2/messages",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "Bearer {{.Fields.apiKey}}"
+  },
+  "body": "{\"from\": {{json .Fields.from}}, \"to\": {{json .Fields.to}}, \"text\": {{json (truncate 1500 .Text)}}{{if .Fields.profileId}}, \"messaging_profile_id\": {{json .Fields.profileId}}{{end}}}"
+}

@@ -18,9 +18,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
-| Status | 10 | 11 |
+| Status | 13 | 9 |
 | Platform | 6 | 17 |
-| **Total** | **878** | **147** |
+| **Total** | **881** | **145** |
 
 Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1320,6 +1320,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1246 — History: every check kept 1–365 days (default 14), minute, hour and day statistics kept 26 hours, 92 days and 5 years, uptime over 24 hours, 30 days and a year, bucketed charts for 1 hour to 1 year, event lists, clearing history, events or statistics, and hourly pruning in batches.
 - [x] WMI-1247 — Maintenance windows with every Uptime Kuma strategy: manual, single, every week on chosen days, every month on chosen days or the last day, every few days, and cron with a duration, in IANA time zones, across midnight and within an optional date range; a group's window covers its members.
 - [x] WMI-1248 — Uptime monitors are a resource-permission kind (read; execute for check, pause, resume and manual state; write for changes, deletion, cloning, push tokens and saved responses), filtered in lists in resource mode. Secret settings are sealed and never returned, kept when left empty and removable; saved responses are sealed; every change is audited.
+- [x] WMI-1249 — Notifications for monitors through Alerters: down opens a critical `uptime_monitor` alert resolved when the monitor is up, reminders while down, Alerters chosen per monitor (delivering whatever their rules select, still applying minimum level and send-resolved), Alerters ticked on new monitors and added to every monitor, rules by type, monitor and monitor tag otherwise; certificate and RDAP domain-registration expiry warnings on the warning days (`uptime_certificate`).
+- [x] WMI-1250 — Uptime Kuma's notification providers: a destination-kind registry with write-only settings and `GET /api/alerters/kinds`; 37 native kinds (Teams, Google Chat, Matrix, Rocket.Chat, Nextcloud Talk, Pumble, Zoho Cliq, Feishu, DingTalk, WeCom, LINE, Threema, Signal, KOOK, Bale, Stackfield, PagerDuty, Opsgenie, Jira Service Management, Splunk On-Call, Squadcast, GoAlert, Grafana OnCall, Alerta, SIGNL4, Keep, ClickUp, Home Assistant, Pushover, Pushbullet, Bark, Gorush, Twilio, SendGrid, Resend, Brevo, Alibaba Cloud SMS, Teltonika), incident tools closed on resolve; a template webhook kind and 60 presets for the other providers; Nostr through Apprise.
+- [x] WMI-1251 — Prometheus metrics for monitors with Uptime Kuma's names (`/api/uptime/metrics`, API keys), and a dead-man's-switch heartbeat requested while Core schedules checks, with its last result shown.
 
 ### Platform
 
@@ -1550,9 +1553,6 @@ Sites keep their own framework, components and styling; nothing is converted to 
 
 [Design](design/status-monitoring.md)
 
-- [ ] WMI-1249 — Notifications for monitors: `uptime_monitor`, `uptime_certificate`, `uptime_path` and `uptime_core` alert types; Alerters chosen per monitor, defaults for new monitors and apply-to-all; reminders while down; certificate and RDAP domain expiry warnings.
-- [ ] WMI-1250 — Uptime Kuma's notification providers: new native Alerter kinds (Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie and the others in the design's Appendix A), a template webhook with provider presets, and documented Apprise routes for the rest.
-- [ ] WMI-1251 — Prometheus metrics for monitors with API keys, and an outbound dead-man's-switch heartbeat for Core.
 - [ ] WMI-1252 — Public status pages: groups of monitors, incidents with update timelines, maintenance, light, dark and automatic themes, logos, footers, analytics IDs, noindex, RSS and Atom, Kuma-compatible status JSON and badges, rendered on the server without user script.
 - [ ] WMI-1253 — Per-page CSS with a sanitizer, and isolation: a separate origin or a `CSP: sandbox` opaque origin, a strict CSP and host routing that exposes only status routes on status hosts.
 - [ ] WMI-1254 — Unlimited custom domains per status page with Check DNS, a routing proof, and certificates from the existing ACME and local-authority code (acme, internal or proxy mode); documented Traefik and Cloudflare setups.
@@ -1561,6 +1561,7 @@ Sites keep their own framework, components and styling; nothing is converted to 
 - [ ] WMI-1257 — Agent vantage points: agents with `-uptime` run checks from a plan, buffer results while Core is away, run the agent-only types (system service, PM2, Tailscale ping) and verify failures on demand.
 - [ ] WMI-1258 — Consensus rules across Core and agents, Core's network canaries and degraded mode, and watcher agents that notify directly when Core is unreachable.
 - [ ] WMI-1259 — Import from Uptime Kuma (backup JSON, a live Socket.IO connection, the MariaDB backend) with plan, apply and history, and a Kuma-shaped export.
+- [ ] WMI-1260 — Web Push notifications to people's own browsers (VAPID), chosen from the notification inbox, like Uptime Kuma's Webpush.
 
 ### Platform
 

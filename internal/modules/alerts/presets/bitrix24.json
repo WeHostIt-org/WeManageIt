@@ -1,0 +1,32 @@
+{
+  "name": "bitrix24",
+  "label": "Bitrix24",
+  "group": "chat",
+  "docs": "https://apidocs.bitrix24.com/api-reference/chats/notifications/im-notify-system-add.html",
+  "fields": [
+    {
+      "key": "webhookUrl",
+      "label": "Inbound webhook URL",
+      "type": "secret",
+      "required": true,
+      "placeholder": "https://example.bitrix24.com/rest/1/abc123",
+      "hint": "An inbound webhook with the im scope, without a method name"
+    },
+    {
+      "key": "userId",
+      "label": "User ID",
+      "type": "text",
+      "required": true,
+      "placeholder": "1",
+      "hint": "The user who receives the notification"
+    }
+  ],
+  "method": "GET",
+  "url": "{{.Fields.webhookUrl | trimSuffix \"/\"}}/im.notify.system.add.json",
+  "query": {
+    "user_id": "{{.Fields.userId}}",
+    "message": "[B]{{.Title}}[/B]",
+    "ATTACH[COLOR]": "{{if eq .Event \"resolve\"}}#67b518{{else}}#b73419{{end}}",
+    "ATTACH[BLOCKS][0][MESSAGE]": "{{.Body}}"
+  }
+}

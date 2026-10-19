@@ -1,0 +1,201 @@
+import { useState } from "react";
+import { Field } from "../../components/ui";
+
+export type KindField = {
+  key: string;
+  label: string;
+  type: "text" | "url" | "secret" | "textarea" | "select" | "number" | "bool";
+  required?: boolean;
+  options?: string[];
+  hint?: string;
+  placeholder?: string;
+  default?: string;
+  multiline?: boolean;
+};
+
+export type Kind = {
+  name: string;
+  label: string;
+  group: string;
+  fields: KindField[];
+  docs?: string;
+  builtin?: boolean;
+  preset?: boolean;
+};
+
+export const kindGroups: [string, string][] = [
+  ["chat", "Chat"],
+  ["incident", "Incident response"],
+  ["push", "Push"],
+  ["sms", "SMS"],
+  ["email", "Email"],
+  ["automation", "Automation"],
+  ["other", "Other"],
+];
+
+// KindSelect picks a destination kind, grouped, with a filter when the
+// list is long. The current kind always stays in the list.
+export function KindSelect({
+  kinds,
+  value,
+  onChange,
+}: {
+  kinds: Kind[];
+  value: string;
+  onChange: (kind: string) => void;
+}) {
+  const [filter, setFilter] = useState("");
+  const q = filter.trim().toLowerCase();
+  const shown = kinds.filter(
+    (k) =>
+      k.name === value ||
+      !q ||
+      k.label.toLowerCase().includes(q) ||
+      k.name.includes(q),
+  );
+  const known = new Set(kindGroups.map(([g]) => g));
+  return (
+    <>
+      {kinds.length > 12 && (
+        <input
+          type="search"
+          aria-label="Filter destinations"
+          placeholder="Filter destinations…"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      )}
+      <select
+        aria-label="Destination"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {kindGroups.map(([group, label]) => {
+          const list = shown.filter(
+            (k) =>
+              k.group === group || (group === "other" && !known.has(k.group)),
+          );
+          return (
+            list.length > 0 && (
+              <optgroup key={group} label={label}>
+                {list.map((k) => (
+                  <option key={k.name} value={k.name}>
+                    {k.label}
+                  </option>
+                ))}
+              </optgroup>
+            )
+          );
+        })}
+      </select>
+    </>
+  );
+}
+
+// KindFields renders a registered kind's settings into destination.fields.
+// Secret settings are write-only: a saved one is listed in configured as
+// fields.<key>, and leaving it empty keeps it.
+export function KindFields({
+  kind,
+  values,
+  configured,
+  onChange,
+}: {
+  kind: Kind;
+  values: Record<string, string>;
+  configured: string[];
+  onChange: (values: Record<string, string>) => void;
+}) {
+  const set = (key: string, v: string) => onChange({ ...values, [key]: v });
+  const wide = (f: KindField) => f.type === "textarea" || !!f.multiline;
+  const render = (f: KindField) => {
+    const stored =
+      f.type === "secret" && configured.includes("fields." + f.key);
+    const hint = stored
+      ? "Stored; leave empty to keep it" + (f.hint ? ". " + f.hint : "")
+      : f.hint || (f.required ? undefined : "Optional");
+    const v = values[f.key] ?? "";
+    let input;
+    switch (f.multiline ? "textarea" : f.type) {
+      case "textarea":
+        input = (
+          <textarea
+            rows={4}
+            value={v}
+            spellCheck={false}
+            placeholder={stored ? "Stored" : f.placeholder}
+            onChange={(e) => set(f.key, e.target.value)}
+          />
+        );
+        break;
+      case "select":
+        input = (
+          <select
+            value={v || f.default || f.options?.[0] || ""}
+            onChange={(e) => set(f.key, e.target.value)}
+          >
+            {(f.options ?? []).map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        );
+        break;
+      case "bool":
+        return (
+          <label className="check" key={f.key}>
+            <input
+              type="checkbox"
+              checked={(v || f.default) === "true"}
+              onChange={(e) => set(f.key, e.target.checked ? "true" : "false")}
+            />
+            {f.label}
+            {f.hint && <small> {f.hint}</small>}
+          </label>
+        );
+      default:
+        input = (
+          <input
+            type={
+              f.type === "secret"
+                ? "password"
+                : f.type === "url"
+                  ? "url"
+                  : f.type === "number"
+                    ? "number"
+                    : "text"
+            }
+            min={f.type === "number" ? 0 : undefined}
+            autoComplete={f.type === "secret" ? "off" : undefined}
+            value={v}
+            placeholder={
+              stored ? "Stored" : f.placeholder || f.default || undefined
+            }
+            required={f.required && !stored && !f.default}
+            onChange={(e) => set(f.key, e.target.value)}
+          />
+        );
+    }
+    return (
+      <Field key={f.key} label={f.label} hint={hint}>
+        {input}
+      </Field>
+    );
+  };
+  return (
+    <>
+      {kind.docs && (
+        <p className="muted">
+          <a href={kind.docs} target="_blank" rel="noreferrer noopener">
+            How to set this up
+          </a>
+        </p>
+      )}
+      <div className="form-grid">
+        {kind.fields.filter((f) => !wide(f)).map(render)}
+      </div>
+      {kind.fields.filter(wide).map(render)}
+    </>
+  );
+}

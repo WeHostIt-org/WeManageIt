@@ -6022,6 +6022,32 @@
     "Status": 200
   },
   {
+    "Name": "addAlerterToEveryMonitor",
+    "Method": "POST",
+    "Path": "/api/uptime/alerters/{id}/apply",
+    "Title": "Add an Alerter to every monitor",
+    "Note": "Uptime Kuma's apply on all existing monitors: the Alerter is added to every monitor that does not have it; monitors returns how many changed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "UptimeApplied",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readUptimeMetricsForPrometheus",
+    "Method": "GET",
+    "Path": "/api/uptime/metrics",
+    "Title": "Read uptime metrics for Prometheus",
+    "Note": "Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url, monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeMetrics",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readStatusSettings",
     "Method": "GET",
     "Path": "/api/uptime/settings",
@@ -11313,6 +11339,18 @@
     "Status": 200
   },
   {
+    "Name": "listAlerterDestinationKinds",
+    "Method": "GET",
+    "Path": "/api/alerters/kinds",
+    "Title": "List Alerter destination kinds",
+    "Note": "Every destination: the eight built-in kinds (builtin, with their own fields) and the registered ones with their settings (key, label, type text, url, secret, textarea, select, number or bool, required, options, hint, placeholder, default), group (chat, incident, push, sms, email, automation, other), a link to the provider's setup page, and whether it is a template webhook preset. Registered kinds keep their settings in destination.fields; secret ones are write-only like other secrets.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AlerterKind[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listAlerters",
     "Method": "GET",
     "Path": "/api/alerters",
@@ -11329,7 +11367,7 @@
     "Method": "POST",
     "Path": "/api/alerters",
     "Title": "Create an Alerter",
-    "Note": "kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, and containers as \u003cenvironment ID\u003e/\u003cname\u003e.",
+    "Note": "kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as \u003cenvironment ID\u003e/\u003cname\u003e, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.",
     "Access": "admin",
     "Input": "AlerterInput",
     "Output": "Alerter",

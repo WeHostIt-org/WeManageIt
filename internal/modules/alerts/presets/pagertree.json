@@ -1,0 +1,33 @@
+{
+  "name": "pagertree",
+  "label": "PagerTree",
+  "group": "incident",
+  "docs": "https://pagertree.com/docs/integration-guides/uptime-kuma",
+  "fields": [
+    {
+      "key": "integrationUrl",
+      "label": "Integration URL",
+      "type": "secret",
+      "required": true,
+      "placeholder": "https://api.pagertree.com/integration/int_…"
+    },
+    {
+      "key": "urgency",
+      "label": "Urgency",
+      "type": "select",
+      "options": [
+        "auto",
+        "silent",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "default": "auto",
+      "hint": "auto follows the alert level"
+    }
+  ],
+  "url": "{{.Fields.integrationUrl}}",
+  "contentType": "application/json",
+  "body": "{\"event_type\": \"{{if eq .Event \"resolve\"}}resolve{{else}}create{{end}}\", \"id\": {{json .Key}}, \"title\": {{json .Title}}, \"description\": {{json .Body}}, \"urgency\": \"{{if ne .Fields.urgency `auto`}}{{.Fields.urgency}}{{else if eq .Level `critical`}}critical{{else if eq .Level `warning`}}high{{else}}low{{end}}\"}"
+}

@@ -41,10 +41,11 @@ export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: st
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
-export type Alerter = { allow: ({ id: string; kind: string; name: string; })[] | null; block: ({ id: string; kind: string; name: string; })[] | null; configured: string[] | null; destination: { chatId: string; from: string; headers: Record<string, string> | null; host: string; password: string; port: number; secret: string; security: string; targets: string; to: string[] | null; token: string; url: string; username: string; }; enabled: boolean; id: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError: string; lastSent: string | null; minLevel: "info" | "warning" | "critical"; name: string; sendResolved: boolean; types: string[] | null; version: number; };
-export type AlerterInput = { allow?: ({ id?: string; kind?: string; name?: string; })[] | null; block?: ({ id?: string; kind?: string; name?: string; })[] | null; configured?: string[] | null; destination: { chatId?: string; from?: string; headers?: Record<string, string> | null; host?: string; password?: string; port?: number; secret?: string; security?: string; targets?: string; to?: string[] | null; token?: string; url?: string; username?: string; }; enabled?: boolean; id?: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook"; lastError?: string; lastSent?: string | null; minLevel?: "info" | "warning" | "critical"; name: string; sendResolved?: boolean; types?: string[] | null; version?: number; };
+export type Alerter = { allow: ({ id: string; kind: string; name: string; })[] | null; block: ({ id: string; kind: string; name: string; })[] | null; configured: string[] | null; destination: { chatId: string; fields: Record<string, string> | null; from: string; headers: Record<string, string> | null; host: string; password: string; port: number; secret: string; security: string; targets: string; to: string[] | null; token: string; url: string; username: string; }; enabled: boolean; id: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook" | "360messenger" | "46elks" | "alerta" | "alertnow" | "aliyun-sms" | "amootsms" | "bale" | "bark" | "bearsms" | "bitrix24" | "brevo" | "callmebot" | "cellsynt" | "clicksendsms" | "clickup" | "dingtalk" | "egosms" | "evolution" | "feishu" | "flashduty" | "flowtriq" | "fluxer" | "freemobile" | "goalert" | "google-sheets" | "googlechat" | "gorush" | "grafanaoncall" | "gtx-messaging" | "halopsa" | "heii-oncall" | "homeassistant" | "indigo" | "jiraservicemanagement" | "keep" | "kook" | "line" | "lunasea" | "matrix" | "max" | "milky" | "nextcloudtalk" | "notifery" | "notifyapp" | "octopush" | "onebot" | "onechat" | "onesender" | "ooredoo" | "openwa" | "opsgenie" | "pagerduty" | "pagertree" | "pinglet" | "plivo" | "promosms" | "pumble" | "pushbullet" | "pushdeer" | "pushover" | "pushplus" | "pushy" | "resend" | "rocketchat" | "sendgrid" | "serverchan" | "serwersms" | "sevenio" | "signal" | "signalgrid" | "signl4" | "sms-gateway" | "sms-planet" | "smsc" | "smseagle" | "smsir" | "smsmanager" | "smspartner" | "splunkoncall" | "spugpush" | "squadcast" | "stackfield" | "teams" | "techulus-push" | "telnyx" | "teltonika" | "template" | "threema" | "turbosmtp" | "twilio" | "vk" | "vkteams" | "waha" | "wecom" | "whapi" | "wpush" | "wxpusher" | "yzj" | "zohocliq"; lastError: string; lastSent: string | null; minLevel: "info" | "warning" | "critical"; name: string; sendResolved: boolean; types: string[] | null; uptimeDefault: boolean; version: number; };
+export type AlerterInput = { allow?: ({ id?: string; kind?: string; name?: string; })[] | null; block?: ({ id?: string; kind?: string; name?: string; })[] | null; configured?: string[] | null; destination: { chatId?: string; fields?: Record<string, string> | null; from?: string; headers?: Record<string, string> | null; host?: string; password?: string; port?: number; secret?: string; security?: string; targets?: string; to?: string[] | null; token?: string; url?: string; username?: string; }; enabled?: boolean; id?: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook" | "360messenger" | "46elks" | "alerta" | "alertnow" | "aliyun-sms" | "amootsms" | "bale" | "bark" | "bearsms" | "bitrix24" | "brevo" | "callmebot" | "cellsynt" | "clicksendsms" | "clickup" | "dingtalk" | "egosms" | "evolution" | "feishu" | "flashduty" | "flowtriq" | "fluxer" | "freemobile" | "goalert" | "google-sheets" | "googlechat" | "gorush" | "grafanaoncall" | "gtx-messaging" | "halopsa" | "heii-oncall" | "homeassistant" | "indigo" | "jiraservicemanagement" | "keep" | "kook" | "line" | "lunasea" | "matrix" | "max" | "milky" | "nextcloudtalk" | "notifery" | "notifyapp" | "octopush" | "onebot" | "onechat" | "onesender" | "ooredoo" | "openwa" | "opsgenie" | "pagerduty" | "pagertree" | "pinglet" | "plivo" | "promosms" | "pumble" | "pushbullet" | "pushdeer" | "pushover" | "pushplus" | "pushy" | "resend" | "rocketchat" | "sendgrid" | "serverchan" | "serwersms" | "sevenio" | "signal" | "signalgrid" | "signl4" | "sms-gateway" | "sms-planet" | "smsc" | "smseagle" | "smsir" | "smsmanager" | "smspartner" | "splunkoncall" | "spugpush" | "squadcast" | "stackfield" | "teams" | "techulus-push" | "telnyx" | "teltonika" | "template" | "threema" | "turbosmtp" | "twilio" | "vk" | "vkteams" | "waha" | "wecom" | "whapi" | "wpush" | "wxpusher" | "yzj" | "zohocliq"; lastError?: string; lastSent?: string | null; minLevel?: "info" | "warning" | "critical"; name: string; sendResolved?: boolean; types?: string[] | null; uptimeDefault?: boolean; version?: number; };
+export type AlerterKind = { builtin: boolean; docs: string; fields: ({ default: string; hint: string; key: string; label: string; multiline: boolean; options: string[] | null; placeholder: string; required: boolean; type: string; })[] | null; group: string; label: string; name: string; preset: boolean; };
 export type App = { access: string; backends: ({ file: string; name: string; runtime: string; schema: Record<string, unknown> | null; })[] | null; builds: ({ backends: string[] | null; createdAt: string; createdBy: string; error: string; finishedAt: string | null; id: string; jobId: string | null; preview: boolean; state: string; version: number; })[] | null; deployed: { backends: string[] | null; createdAt: string; createdBy: string; error: string; finishedAt: string | null; id: string; jobId: string | null; preview: boolean; state: string; version: number; } | null; description: string; files: Record<string, string> | null; folderId: string | null; framework: string; id: string; name: string; path: string; publisher: string; runAs: string; settings: { environmentId: string; guestGroups: string[] | null; guestProviders: string[] | null; timeoutSeconds: number; }; tables: ({ columns: string[] | null; connection: string; dialect: string; name: string; operations: string[] | null; table: string; })[] | null; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
 export type AppBackendTest = { args?: Record<string, unknown> | null; file?: string; script?: string; };
 export type AppBuild = { backends: string[] | null; createdAt: string; createdBy: string; error: string; finishedAt: string | null; id: string; jobId: string | null; preview: boolean; state: string; version: number; };
@@ -652,9 +653,11 @@ export type TokenTestInput = { token: string; };
 export type Trigger = { actionId: string; address: string; argument: string; config: Record<string, unknown> | null; description: string; enabled: boolean; endpoint: string; events: number; flowId: string; folderId: string | null; id: string; kind: string; lastError: string; lastEventAt: string | null; name: string; owner: string; secret: string; status: string; version: number; workspaceId: string; };
 export type TriggerInput = { actionId?: string; argument?: string; config?: Record<string, unknown>; description?: string; enabled?: boolean; flowId?: string; kind: string; name: string; secret?: string; version?: number; workspaceId?: string; };
 export type URL = { url: string; };
+export type UptimeApplied = { monitors: number; };
 export type UptimeBeat = { at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; };
 export type UptimeBulk = { action: string; ids: string[]; };
 export type UptimeHistory = { avgLatency: number | null; bucketSeconds: number; buckets: ({ at: string; avgLatency: number | null; down: number; maintenance: number; maxLatency: number | null; minLatency: number | null; up: number; })[] | null; range: string; uptime: number | null; };
+export type UptimeMetrics = string;
 export type UptimeMonitor = { active: boolean; alerters: string[] | null; certExpiry: boolean; createdAt: string; description: string; domainExpiry: boolean; id: string; intervalSeconds: number; maxRetries: number; name: string; parentId: string | null; proxyId: string | null; pushToken: string; resendEvery: number; resource: { environmentId: string; id: string; kind: string; label: string; name: string; } | null; retryIntervalSeconds: number; secrets: string[] | null; spec: unknown; state: { avgLatency24h: number | null; cert: { chainNotAfter: string; error: string; issuer: string; names: string[] | null; notAfter: string; notBefore: string; subject: string; valid: boolean; } | null; lastChange: string | null; lastCheck: string | null; latencyMs: number | null; message: string; recent: ({ at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; })[] | null; status: string; uptime1y: number | null; uptime24h: number | null; uptime30d: number | null; }; tags: ({ color: string; id: string; name: string; value: string; })[] | null; type: string; updatedAt: string; version: number; weight: number; };
 export type UptimeMonitorInput = { active?: boolean | null; alerters?: string[] | null; certExpiry?: boolean | null; clearSecrets?: string[] | null; description?: string; domainExpiry?: boolean; intervalSeconds?: number; maxRetries?: number; name: string; parentId?: string | null; proxyId?: string | null; resendEvery?: number; resource?: { environmentId?: string; id?: string; kind?: string; label?: string; name?: string; } | null; retryIntervalSeconds?: number; spec?: unknown; tags?: ({ color?: string; id?: string; name?: string; value?: string; })[] | null; type: string; version?: number; weight?: number; };
 export type UptimeOverview = { attention: ({ kind: string; message: string; monitorId: string; name: string; since: string | null; status: string; })[] | null; checks: number; counts: Record<string, number> | null; maintenance: ({ active: boolean; cron: string; daysOfMonth: number[] | null; description: string; durationMinutes: number; endTime: string; ends: string | null; from: string | null; id: string; intervalDays: number; monitorIds: string[] | null; on: boolean; startTime: string; starts: string | null; strategy: string; timezone: string; title: string; to: string | null; updatedAt: string; version: number; weekdays: number[] | null; })[] | null; overran: number; scheduler: boolean; uptime24h: number | null; };
@@ -663,7 +666,7 @@ export type UptimeProxyID = { id: string; };
 export type UptimePushResult = { msg: string; ok: boolean; };
 export type UptimeResponse = { body: string; };
 export type UptimeScreenshot = string;
-export type UptimeSettings = { certDays?: number[] | null; chromium?: string; concurrency?: number; retentionDays?: number; updatedAt?: string; version?: number; };
+export type UptimeSettings = { certDays?: number[] | null; chromium?: string; clearDeadman?: boolean; concurrency?: number; deadmanAt?: string | null; deadmanError?: string; deadmanSeconds?: number; deadmanUrl?: string; hasDeadman?: boolean; retentionDays?: number; updatedAt?: string; version?: number; };
 export type UptimeStatusInput = { message?: string; status?: string; };
 export type UptimeTag = { color?: string; id?: string; monitors?: number; name: string; };
 export type UptimeType = { agentOnly: boolean; type: string; };
@@ -3334,6 +3337,18 @@ export interface Operations {
    */
   deleteMaintenanceWindow(id: string): Promise<OK>;
   /**
+   * Add an Alerter to every monitor.
+   * Uptime Kuma's apply on all existing monitors: the Alerter is added to every monitor that does not have it; monitors returns how many changed.
+   * `POST /api/uptime/alerters/{id}/apply` · requires administrator.
+   */
+  addAlerterToEveryMonitor(id: string): Promise<UptimeApplied>;
+  /**
+   * Read uptime metrics for Prometheus.
+   * Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url, monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.
+   * `GET /api/uptime/metrics` · requires any role.
+   */
+  readUptimeMetricsForPrometheus(query?: Query): Promise<UptimeMetrics>;
+  /**
    * Read Status settings.
    * `GET /api/uptime/settings` · requires any role.
    */
@@ -5713,6 +5728,12 @@ export interface Operations {
    */
   resolveAlert(id: string): Promise<OK>;
   /**
+   * List Alerter destination kinds.
+   * Every destination: the eight built-in kinds (builtin, with their own fields) and the registered ones with their settings (key, label, type text, url, secret, textarea, select, number or bool, required, options, hint, placeholder, default), group (chat, incident, push, sms, email, automation, other), a link to the provider's setup page, and whether it is a template webhook preset. Registered kinds keep their settings in destination.fields; secret ones are write-only like other secrets.
+   * `GET /api/alerters/kinds` · requires administrator.
+   */
+  listAlerterDestinationKinds(query?: Query): Promise<AlerterKind[]>;
+  /**
    * List Alerters.
    * Secret destination fields are never returned; configured lists those that are set.
    * `GET /api/alerters` · requires administrator.
@@ -5720,7 +5741,7 @@ export interface Operations {
   listAlerters(query?: Query): Promise<Alerter[]>;
   /**
    * Create an Alerter.
-   * kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, and containers as <environment ID>/<name>.
+   * kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as <environment ID>/<name>, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.
    * `POST /api/alerters` · requires administrator.
    */
   createAlerter(body: AlerterInput): Promise<Alerter>;
@@ -5848,6 +5869,7 @@ export interface Operations {
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   actOnUptimeMonitor: ["POST","/api/uptime/monitors/{id}/{action}",["id","action"],true],
+  addAlerterToEveryMonitor: ["POST","/api/uptime/alerters/{id}/apply",["id"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
@@ -6115,6 +6137,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listActions: ["GET","/api/actions",[],false],
   listAdmissionPolicies: ["GET","/api/environments/{id}/kubernetes/policies",["id"],false],
   listAlertDeliveries: ["GET","/api/alert-deliveries",[],false],
+  listAlerterDestinationKinds: ["GET","/api/alerters/kinds",[],false],
   listAlerters: ["GET","/api/alerters",[],false],
   listAlerts: ["GET","/api/alerts",[],false],
   listAppSBuilds: ["GET","/api/apps/{id}/builds",["id"],false],
@@ -6442,6 +6465,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
+  readUptimeMetricsForPrometheus: ["GET","/api/uptime/metrics",[],false],
   readUptimeMonitor: ["GET","/api/uptime/monitors/{id}",["id"],false],
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],

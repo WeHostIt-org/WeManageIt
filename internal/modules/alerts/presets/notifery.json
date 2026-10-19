@@ -1,0 +1,26 @@
+{
+  "name": "notifery",
+  "label": "Notifery",
+  "group": "push",
+  "docs": "https://docs.notifery.com/api/event",
+  "fields": [
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "group",
+      "label": "Group",
+      "type": "text",
+      "hint": "Optional"
+    }
+  ],
+  "url": "https://api.notifery.com/event",
+  "contentType": "application/json",
+  "headers": {
+    "x-api-key": "{{.Fields.apiKey}}"
+  },
+  "body": "{\"title\": {{json .Title}}, \"message\": {{json .Body}}, \"code\": {{if eq .Event \"resolve\"}}0{{else}}1{{end}}{{if .Fields.group}}, \"group\": {{json .Fields.group}}{{end}}}"
+}

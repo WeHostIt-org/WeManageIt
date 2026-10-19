@@ -16,6 +16,8 @@
 | Repository maintenance | critical when an integrity check finds a repository damaged; warning when maintenance fails | The check or maintenance finishes | An integrity check passes. Finished checks, measurements and catalog syncs are info events |
 | A plugin's alerts | Types an installed [plugin](PLUGINS.md) declares, such as the [Pangolin plugin](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md#health-events-and-audit)'s **Pangolin sites and targets**, at the level the plugin raises | The plugin raises it, or (plugin API 4) reports an event of a type that declares an alert, such as **Invoice overdue** | The plugin resolves it, or reports the event cleared |
 | Swarm degraded or down | warning when a [Docker Swarm](SWARM.md#health) is degraded (a manager server, node or manager node unreachable, a service below its desired tasks, a paused update); critical when it is down (no manager answers, no leader, quorum lost) | The Swarm check, every minute and whenever its page is opened | The Swarm is healthy again |
+| Uptime monitor | critical | An [uptime monitor](STATUS.md#notifications) goes down (after its retries) | It is up again. Reminders while it stays down are info events |
+| Uptime certificate | warning; critical at the shortest warning day or once expired | A monitored certificate or domain registration crosses its first warning day (later days are reminders) | It is renewed |
 
 Core checks every Docker environment once a minute, four at a time. Containers and stacks alert only on a change from a good state. A container that was already stopped when Core started is not reported; one that stops while Core watches is. Unreachable servers are always reported, but after Core restarts, agents first get a full check-in window to reconnect. Compose containers are covered by their stack, and the stopped backups that container redeploys keep (`wmi-backup-…`) are ignored.
 
@@ -23,7 +25,7 @@ Backup alerts carry **details**: the policy, run and execution, each repository'
 
 Each condition has at most one open alert. When the level rises (warning to critical), Alerters are notified again; when it falls, they are not. Operators and administrators can resolve an alert by hand. If the problem is still there at the next check, a new alert opens. Resolved alerts are kept for 90 days. Swarm alerts arrive with Swarm support.
 
-Uptime monitors in [Status](STATUS.md) record their changes of state as events today; sending them through Alerters, chosen per monitor, comes with the Status notifications phase ([design](design/status-monitoring.md#6-notifications)).
+Uptime monitors choose their Alerters: an alert about a monitor goes to the Alerters ticked on it, whatever their rules select (each still applies its minimum level and send-resolved setting), and to Alerters by their rules only when the monitor ticks none. See [Status](STATUS.md#notifications).
 
 ## Alerters
 
@@ -42,6 +44,24 @@ Administrators add Alerters under **Alerts → Add Alerter**:
 
 A custom webhook receives `POST` JSON with `event` (`open`, `resolve` or `test`), `title`, `body`, `alert` (type, level, environment, resource, message and times) and `sentAt`. The header `X-WMI-Event` is `alert.<event>`. With a signing secret, `X-WMI-Signature` is `sha256=` followed by the hex HMAC-SHA256 of the body. See [Notification recipes](NOTIFICATION-RECIPES.md) for example payloads and recipes for Slack, Discord, n8n and Zapier.
 
+### Destinations
+
+Besides the destinations above, Alerters reach every service Uptime Kuma supports. Pick one under **Add Alerter**; the form shows its settings, hints and a link to the provider's own setup page. Tokens, keys, passwords and webhook addresses that carry a token are stored encrypted and never returned.
+
+| Group | Native destinations |
+|---|---|
+| Chat | Microsoft Teams (Workflows webhooks, Adaptive Cards), Google Chat, Matrix, Rocket.Chat, Nextcloud Talk (bots), Pumble, Zoho Cliq, Feishu / Lark (optionally signed), DingTalk (optionally signed), WeCom, LINE, Threema Gateway, Signal (signal-cli REST API), KOOK, Bale, Stackfield |
+| Incident response | PagerDuty, Opsgenie, Jira Service Management, Splunk On-Call (VictorOps), Squadcast, GoAlert, Grafana OnCall, Alerta, SIGNL4, Keep: each alert keeps one incident, closed when the alert resolves. ClickUp (a task per alert) and Home Assistant (a notify service) |
+| Push | Pushover, Pushbullet, Bark, Gorush |
+| SMS | Twilio, Alibaba Cloud SMS (signed requests), Teltonika routers |
+| Email | SendGrid, Resend, Brevo, besides SMTP |
+
+A **Template webhook** sends any HTTP request: method, address, headers and body are Go templates over the alert (`{{.Title}}`, `{{.Body}}`, `{{.Level}}`, `{{.Event}}`, `{{.Details}}`…, with `json`, `urlquery`, `truncate`, `upper`, `lower` and `default`). **Presets** fill it in for: 360messenger, 46elks, AlertNow, Amoot SMS, BearSMS, Bitrix24, CallMeBot, Cellsynt, ClickSend SMS, EgoSMS, Evolution API, FlashDuty, Flowtriq, Fluxer, Free Mobile, Google Sheets (an Apps Script web app), GTX Messaging, HaloPSA, Heii On-Call, Indigo, LunaSea, Max, Milky, Notifery, NotifyApp, Octopush, OneBot, OneChat, Onesender, Ooredoo, OpenWA, PagerTree, Pinglet, Plivo, PromoSMS, PushDeer, PushPlus, Pushy, ServerChan, SerwerSMS, seven.io, Signalgrid, SMSC, SMSEagle, SMS Gateway for Android, SMS.ir, SMS Manager, SMS Partner, SMSPlanet, Spug Push, Techulus Push, Telnyx, turboSMTP, VK, VK Teams, WAHA, Whapi, Wpush, WxPusher and YZJ. Presets were checked against each provider's published API, not against live accounts (NOTIFY-LIVE).
+
+**Nostr** is reached through Apprise (`nostr://` URLs). **Web Push** to people's own browsers is not built yet.
+
+`GET /api/alerters/kinds` lists every destination with its settings.
+
 Webhook URLs, tokens, passwords, Apprise URLs, signing secrets and headers are encrypted and never returned. Leave them empty when editing to keep the saved values. **Send a test** delivers immediately and shows the destination's error if it fails.
 
 ### Rules
@@ -50,10 +70,11 @@ Each Alerter chooses:
 
 - **Alert types**: all, or a selection.
 - **Minimum level**: info, warning or critical.
-- **Allowlist**: when not empty, only alerts about these environments, stacks or containers are sent. An environment covers everything on it.
+- **Allowlist**: when not empty, only alerts about these environments, stacks, containers, uptime monitors or monitor tags are sent. An environment covers everything on it, and a tag covers every monitor carrying it.
 - **Blocklist**: alerts about these resources are never sent.
 - **Also send when an alert resolves.**
 - **Enabled**: pause an Alerter without deleting it.
+- **Tick on new uptime monitors**: new uptime monitors start with this Alerter chosen. **Add to every monitor** in Status settings chooses it on every existing monitor.
 
 ## Delivery
 

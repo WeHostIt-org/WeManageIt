@@ -1,0 +1,30 @@
+{
+  "name": "pushplus",
+  "label": "PushPlus",
+  "group": "push",
+  "docs": "https://www.pushplus.plus/doc/guide/api.html",
+  "fields": [
+    {
+      "key": "token",
+      "label": "Token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "topic",
+      "label": "Group code",
+      "type": "text",
+      "hint": "Optional, to send to a group"
+    }
+  ],
+  "url": "https://www.pushplus.plus/send",
+  "contentType": "application/json",
+  "body": "{\"token\": {{json .Fields.token}}, \"title\": {{json .Title}}, \"content\": {{json .Body}}, \"template\": \"txt\"{{if .Fields.topic}}, \"topic\": {{json .Fields.topic}}{{end}}}",
+  "success": {
+    "field": "code",
+    "equals": [
+      "200"
+    ],
+    "message": "msg"
+  }
+}

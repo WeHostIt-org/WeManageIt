@@ -1,0 +1,44 @@
+{
+  "name": "onesender",
+  "label": "OneSender (WhatsApp)",
+  "group": "chat",
+  "docs": "https://onesender.net/docs",
+  "fields": [
+    {
+      "key": "url",
+      "label": "API URL",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://example.org/api/v1/messages"
+    },
+    {
+      "key": "token",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "receiverType",
+      "label": "Send to",
+      "type": "select",
+      "options": [
+        "private",
+        "group"
+      ],
+      "default": "private"
+    },
+    {
+      "key": "receiver",
+      "label": "Phone number or group ID",
+      "type": "text",
+      "required": true,
+      "placeholder": "628123456789"
+    }
+  ],
+  "url": "{{.Fields.url}}",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "Bearer {{.Fields.token}}"
+  },
+  "body": "{\"to\": \"{{if eq .Fields.receiverType `group`}}{{.Fields.receiver}}@g.us{{else}}{{.Fields.receiver}}@s.whatsapp.net{{end}}\", \"recipient_type\": \"{{if eq .Fields.receiverType `group`}}group{{else}}individual{{end}}\", \"type\": \"text\", \"text\": {\"body\": {{json .Text}}}}"
+}

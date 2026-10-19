@@ -159,6 +159,12 @@ export type Settings = {
   certDays: number[];
   concurrency: number;
   chromium: string;
+  deadmanUrl?: string;
+  hasDeadman: boolean;
+  clearDeadman?: boolean;
+  deadmanSeconds: number;
+  deadmanAt: string | null;
+  deadmanError: string;
   version: number;
   updatedAt: string;
 };

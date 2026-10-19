@@ -1,0 +1,46 @@
+{
+  "name": "clicksendsms",
+  "label": "ClickSend SMS",
+  "group": "sms",
+  "docs": "https://developers.clicksend.com/docs/messaging/sms/other/send-sms",
+  "fields": [
+    {
+      "key": "username",
+      "label": "User name",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "to",
+      "label": "Phone number",
+      "type": "text",
+      "required": true,
+      "placeholder": "+61411111111"
+    },
+    {
+      "key": "from",
+      "label": "Sender",
+      "type": "text",
+      "hint": "Optional sender name or number"
+    }
+  ],
+  "url": "https://rest.clicksend.com/v3/sms/send",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "{{basic .Fields.username .Fields.apiKey}}"
+  },
+  "body": "{\"messages\": [{\"body\": {{json (.Text | ascii | truncate 1000)}}, \"to\": {{json .Fields.to}}, \"source\": \"wemanageit\"{{if .Fields.from}}, \"from\": {{json .Fields.from}}{{end}}}]}",
+  "success": {
+    "field": "data.messages.0.status",
+    "equals": [
+      "SUCCESS"
+    ],
+    "message": "response_msg"
+  }
+}

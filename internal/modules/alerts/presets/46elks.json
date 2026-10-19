@@ -1,0 +1,45 @@
+{
+  "name": "46elks",
+  "label": "46elks",
+  "group": "sms",
+  "docs": "https://46elks.com/docs/send-sms",
+  "fields": [
+    {
+      "key": "username",
+      "label": "API username",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "API password",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "from",
+      "label": "Sender",
+      "type": "text",
+      "required": true,
+      "placeholder": "WeManageIt",
+      "hint": "Up to 11 letters, or one of your 46elks numbers"
+    },
+    {
+      "key": "to",
+      "label": "Phone number",
+      "type": "text",
+      "required": true,
+      "placeholder": "+46700000000"
+    }
+  ],
+  "url": "https://api.46elks.com/a1/sms",
+  "contentType": "application/x-www-form-urlencoded",
+  "headers": {
+    "Authorization": "{{basic .Fields.username .Fields.password}}"
+  },
+  "form": {
+    "from": "{{.Fields.from}}",
+    "to": "{{.Fields.to}}",
+    "message": "{{.Text | truncate 1500}}"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "alertnow",
+  "label": "AlertNow",
+  "group": "incident",
+  "docs": "https://docs.opsnow.com/alertnow/",
+  "fields": [
+    {
+      "key": "webhookUrl",
+      "label": "Integration webhook URL",
+      "type": "secret",
+      "required": true,
+      "placeholder": "https://alertnowitgr.opsnow.com/integration/…"
+    }
+  ],
+  "url": "{{.Fields.webhookUrl}}",
+  "contentType": "application/json",
+  "body": "{\"summary\": {{json (truncate 1000 .Text)}}, \"status\": \"{{if eq .Event \"resolve\"}}close{{else}}open{{end}}\", \"event_type\": \"{{if eq .Event \"resolve\"}}INFO{{else if eq .Level `critical`}}ERROR{{else if eq .Level `warning`}}WARNING{{else}}INFO{{end}}\", \"event_id\": {{json .Key}}}"
+}

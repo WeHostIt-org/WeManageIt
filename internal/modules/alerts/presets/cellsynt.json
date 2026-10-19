@@ -1,0 +1,67 @@
+{
+  "name": "cellsynt",
+  "label": "Cellsynt",
+  "group": "sms",
+  "docs": "https://www.cellsynt.com/en/sms/api-integration",
+  "fields": [
+    {
+      "key": "username",
+      "label": "User name",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "Password",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "destination",
+      "label": "Phone number",
+      "type": "text",
+      "required": true,
+      "placeholder": "0046700000000",
+      "hint": "International format with 00, separated by commas"
+    },
+    {
+      "key": "originatorType",
+      "label": "Sender type",
+      "type": "select",
+      "options": [
+        "alpha",
+        "numeric"
+      ],
+      "default": "alpha"
+    },
+    {
+      "key": "originator",
+      "label": "Sender",
+      "type": "text",
+      "required": true,
+      "placeholder": "WeManageIt",
+      "hint": "Up to 11 letters, or a phone number"
+    },
+    {
+      "key": "longSms",
+      "label": "Allow long messages",
+      "type": "bool",
+      "default": "true"
+    }
+  ],
+  "url": "https://se-1.cellsynt.net/sms.php",
+  "contentType": "application/x-www-form-urlencoded",
+  "form": {
+    "username": "{{.Fields.username}}",
+    "password": "{{.Fields.password}}",
+    "destination": "{{.Fields.destination}}",
+    "text": "{{if eq .Fields.longSms `true`}}{{.Text | ascii | truncate 900}}{{else}}{{.Text | ascii | truncate 160}}{{end}}",
+    "originatortype": "{{.Fields.originatorType}}",
+    "originator": "{{.Fields.originator}}",
+    "allowconcat": "{{if eq .Fields.longSms `true`}}6{{else}}1{{end}}",
+    "charset": "UTF-8"
+  },
+  "success": {
+    "notContains": "Error:"
+  }
+}

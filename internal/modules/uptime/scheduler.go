@@ -33,6 +33,11 @@ type live struct {
 	active        bool
 	resource      *Resource
 	saveResponse  bool
+	certExpiry    bool
+	domainExpiry  bool
+	// certNotified is the certificate warning day last sent (0 none, -1
+	// expired).
+	certNotified int
 
 	// status is the last beat's status, or -1 before the first.
 	status    int
@@ -119,10 +124,18 @@ type scheduler struct {
 
 	windows   []Window
 	windowsAt time.Time
-	overran   atomic.Int64
-	checks    atomic.Int64
-	lastPrune time.Time
-	inflight  sync.WaitGroup
+	// certDays are the settings' certificate warning days.
+	certDays   []int
+	settingsAt time.Time
+	overran    atomic.Int64
+	// domainBusy and deadmanBusy keep one domain sweep and one dead-man
+	// request running at a time; deadmanNext is the next request.
+	domainBusy  atomic.Bool
+	deadmanBusy atomic.Bool
+	deadmanNext time.Time
+	checks      atomic.Int64
+	lastPrune   time.Time
+	inflight    sync.WaitGroup
 }
 
 type stateRow struct {
@@ -247,7 +260,10 @@ func (s *scheduler) loop(ctx context.Context) error {
 		case <-timer.C:
 		case <-flush.C:
 			s.flush(ctx)
+			s.refreshSettings(ctx)
 			s.housekeeping(ctx)
+			s.deadman(ctx)
+			s.domains(ctx)
 		}
 	}
 }
@@ -302,10 +318,11 @@ func (s *scheduler) read(ctx context.Context, id string) (*live, error) {
 	var proxyID *string
 	var lastCheck, lastPush *time.Time
 	err := s.m.DB.QueryRow(ctx, `SELECT m.name,m.type,m.parent_id::text,m.spec,m.secrets,m.interval_s,m.retry_interval_s,m.max_retries,m.resend_every,
- m.active,m.resource,m.proxy_id::text,COALESCE(s.status,'unknown'),COALESCE(s.retries,0),COALESCE(s.down_count,0),s.last_check,COALESCE(s.last_push,m.created_at)
+ m.active,m.resource,m.proxy_id::text,COALESCE(s.status,'unknown'),COALESCE(s.retries,0),COALESCE(s.down_count,0),s.last_check,COALESCE(s.last_push,m.created_at),
+ m.cert_expiry,m.domain_expiry,COALESCE(s.cert_notified,0)
  FROM uptime_monitors m LEFT JOIN uptime_state s ON s.monitor_id=m.id WHERE m.id::text=$1`, id).
 		Scan(&l.name, &l.typ, &parent, &spec, &sealed, &l.interval, &l.retry, &l.maxRetries, &l.resendEvery, &l.active, &l.resource, &proxyID,
-			&status, &l.retries, &l.downCount, &lastCheck, &lastPush)
+			&status, &l.retries, &l.downCount, &lastCheck, &lastPush, &l.certExpiry, &l.domainExpiry, &l.certNotified)
 	if err != nil {
 		return nil, err
 	}
@@ -763,12 +780,19 @@ func (s *scheduler) apply(ctx context.Context, id string, status int, latency *i
 		s.states[id] = row
 		s.batchMu.Unlock()
 	}
-	if (imp || resend) && s.m.OnChange != nil {
+	if imp || resend {
 		var cert *probe.Cert
 		if r != nil {
 			cert = r.Cert
 		}
-		s.m.OnChange(ctx, Change{MonitorID: id, Name: name, Type: typ, From: prev, To: status, Message: row.message, Latency: latency, At: now, Resend: resend, Cert: cert})
+		c := Change{MonitorID: id, Name: name, Type: typ, From: prev, To: status, Message: row.message, Latency: latency, At: now, Resend: resend, Cert: cert}
+		s.m.notify(ctx, c)
+		if s.m.OnChange != nil {
+			s.m.OnChange(ctx, c)
+		}
+	}
+	if r != nil && r.Cert != nil && status != Maintenance {
+		s.checkCert(ctx, id, r.Cert)
 	}
 	// A child's change may change its group.
 	if imp && parent != "" {
@@ -972,6 +996,24 @@ func (s *scheduler) housekeeping(ctx context.Context) {
 	if err := s.m.prune(ctx, now); err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("uptime: pruning: %v", err)
 	}
+}
+
+// refreshSettings reloads the settings checks depend on, every minute.
+func (s *scheduler) refreshSettings(ctx context.Context) {
+	now := s.m.now()
+	s.mu.Lock()
+	due := now.Sub(s.settingsAt) >= time.Minute || s.settingsAt.After(now)
+	s.mu.Unlock()
+	if !due {
+		return
+	}
+	st, err := s.m.loadSettings(ctx)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	s.certDays, s.settingsAt = st.CertDays, now
+	s.mu.Unlock()
 }
 
 func heapFix(s *scheduler, l *live) {

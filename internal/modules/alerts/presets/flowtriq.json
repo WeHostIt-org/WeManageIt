@@ -1,0 +1,26 @@
+{
+  "name": "flowtriq",
+  "label": "Flowtriq",
+  "group": "other",
+  "docs": "https://flowtriq.com/docs",
+  "fields": [
+    {
+      "key": "webhookUrl",
+      "label": "Webhook URL",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "hint": "Optional; sent as X-API-Key"
+    }
+  ],
+  "url": "{{.Fields.webhookUrl}}",
+  "contentType": "application/json",
+  "headers": {
+    "X-API-Key": "{{.Fields.apiKey}}"
+  },
+  "body": "{\"source\": \"wemanageit\", \"status\": \"{{if eq .Event \"resolve\"}}up{{else if eq .Event `test`}}info{{else}}down{{end}}\", \"monitor\": {{json (default .Title .Resource)}}, \"msg\": {{json .Text}}}"
+}

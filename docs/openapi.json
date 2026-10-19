@@ -2897,7 +2897,11 @@
               "backup_run",
               "backup_maintenance",
               "identity",
-              "swarm_health"
+              "swarm_health",
+              "uptime_monitor",
+              "uptime_certificate",
+              "uptime_path",
+              "uptime_core"
             ],
             "type": "string"
           }
@@ -3066,6 +3070,19 @@
               "chatId": {
                 "type": "string"
               },
+              "fields": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "from": {
                 "type": "string"
               },
@@ -3140,7 +3157,106 @@
               "gotify",
               "apprise",
               "email",
-              "webhook"
+              "webhook",
+              "360messenger",
+              "46elks",
+              "alerta",
+              "alertnow",
+              "aliyun-sms",
+              "amootsms",
+              "bale",
+              "bark",
+              "bearsms",
+              "bitrix24",
+              "brevo",
+              "callmebot",
+              "cellsynt",
+              "clicksendsms",
+              "clickup",
+              "dingtalk",
+              "egosms",
+              "evolution",
+              "feishu",
+              "flashduty",
+              "flowtriq",
+              "fluxer",
+              "freemobile",
+              "goalert",
+              "google-sheets",
+              "googlechat",
+              "gorush",
+              "grafanaoncall",
+              "gtx-messaging",
+              "halopsa",
+              "heii-oncall",
+              "homeassistant",
+              "indigo",
+              "jiraservicemanagement",
+              "keep",
+              "kook",
+              "line",
+              "lunasea",
+              "matrix",
+              "max",
+              "milky",
+              "nextcloudtalk",
+              "notifery",
+              "notifyapp",
+              "octopush",
+              "onebot",
+              "onechat",
+              "onesender",
+              "ooredoo",
+              "openwa",
+              "opsgenie",
+              "pagerduty",
+              "pagertree",
+              "pinglet",
+              "plivo",
+              "promosms",
+              "pumble",
+              "pushbullet",
+              "pushdeer",
+              "pushover",
+              "pushplus",
+              "pushy",
+              "resend",
+              "rocketchat",
+              "sendgrid",
+              "serverchan",
+              "serwersms",
+              "sevenio",
+              "signal",
+              "signalgrid",
+              "signl4",
+              "sms-gateway",
+              "sms-planet",
+              "smsc",
+              "smseagle",
+              "smsir",
+              "smsmanager",
+              "smspartner",
+              "splunkoncall",
+              "spugpush",
+              "squadcast",
+              "stackfield",
+              "teams",
+              "techulus-push",
+              "telnyx",
+              "teltonika",
+              "template",
+              "threema",
+              "turbosmtp",
+              "twilio",
+              "vk",
+              "vkteams",
+              "waha",
+              "wecom",
+              "whapi",
+              "wpush",
+              "wxpusher",
+              "yzj",
+              "zohocliq"
             ],
             "type": "string"
           },
@@ -3184,6 +3300,9 @@
                 "type": "null"
               }
             ]
+          },
+          "uptimeDefault": {
+            "type": "boolean"
           },
           "version": {
             "type": "integer"
@@ -3263,6 +3382,19 @@
               "chatId": {
                 "type": "string"
               },
+              "fields": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "from": {
                 "type": "string"
               },
@@ -3342,7 +3474,106 @@
               "gotify",
               "apprise",
               "email",
-              "webhook"
+              "webhook",
+              "360messenger",
+              "46elks",
+              "alerta",
+              "alertnow",
+              "aliyun-sms",
+              "amootsms",
+              "bale",
+              "bark",
+              "bearsms",
+              "bitrix24",
+              "brevo",
+              "callmebot",
+              "cellsynt",
+              "clicksendsms",
+              "clickup",
+              "dingtalk",
+              "egosms",
+              "evolution",
+              "feishu",
+              "flashduty",
+              "flowtriq",
+              "fluxer",
+              "freemobile",
+              "goalert",
+              "google-sheets",
+              "googlechat",
+              "gorush",
+              "grafanaoncall",
+              "gtx-messaging",
+              "halopsa",
+              "heii-oncall",
+              "homeassistant",
+              "indigo",
+              "jiraservicemanagement",
+              "keep",
+              "kook",
+              "line",
+              "lunasea",
+              "matrix",
+              "max",
+              "milky",
+              "nextcloudtalk",
+              "notifery",
+              "notifyapp",
+              "octopush",
+              "onebot",
+              "onechat",
+              "onesender",
+              "ooredoo",
+              "openwa",
+              "opsgenie",
+              "pagerduty",
+              "pagertree",
+              "pinglet",
+              "plivo",
+              "promosms",
+              "pumble",
+              "pushbullet",
+              "pushdeer",
+              "pushover",
+              "pushplus",
+              "pushy",
+              "resend",
+              "rocketchat",
+              "sendgrid",
+              "serverchan",
+              "serwersms",
+              "sevenio",
+              "signal",
+              "signalgrid",
+              "signl4",
+              "sms-gateway",
+              "sms-planet",
+              "smsc",
+              "smseagle",
+              "smsir",
+              "smsmanager",
+              "smspartner",
+              "splunkoncall",
+              "spugpush",
+              "squadcast",
+              "stackfield",
+              "teams",
+              "techulus-push",
+              "telnyx",
+              "teltonika",
+              "template",
+              "threema",
+              "turbosmtp",
+              "twilio",
+              "vk",
+              "vkteams",
+              "waha",
+              "wecom",
+              "whapi",
+              "wpush",
+              "wxpusher",
+              "yzj",
+              "zohocliq"
             ],
             "type": "string"
           },
@@ -3387,6 +3618,9 @@
               }
             ]
           },
+          "uptimeDefault": {
+            "type": "boolean"
+          },
           "version": {
             "type": "integer"
           }
@@ -3396,6 +3630,83 @@
           "kind",
           "destination"
         ],
+        "type": "object"
+      },
+      "AlerterKind": {
+        "additionalProperties": false,
+        "properties": {
+          "builtin": {
+            "type": "boolean"
+          },
+          "docs": {
+            "type": "string"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "default": {
+                      "type": "string"
+                    },
+                    "hint": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "multiline": {
+                      "type": "boolean"
+                    },
+                    "options": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "placeholder": {
+                      "type": "string"
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "preset": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "App": {
@@ -50538,6 +50849,15 @@
         },
         "type": "object"
       },
+      "UptimeApplied": {
+        "additionalProperties": false,
+        "properties": {
+          "monitors": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "UptimeBeat": {
         "additionalProperties": false,
         "properties": {
@@ -50679,6 +50999,10 @@
           }
         },
         "type": "object"
+      },
+      "UptimeMetrics": {
+        "contentMediaType": "text/plain",
+        "type": "string"
       },
       "UptimeMonitor": {
         "additionalProperties": false,
@@ -51501,8 +51825,34 @@
           "chromium": {
             "type": "string"
           },
+          "clearDeadman": {
+            "type": "boolean"
+          },
           "concurrency": {
             "type": "integer"
+          },
+          "deadmanAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deadmanError": {
+            "type": "string"
+          },
+          "deadmanSeconds": {
+            "type": "integer"
+          },
+          "deadmanUrl": {
+            "type": "string"
+          },
+          "hasDeadman": {
+            "type": "boolean"
           },
           "retentionDays": {
             "type": "integer"
@@ -65405,7 +65755,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, and containers as \u003cenvironment ID\u003e/\u003cname\u003e.",
+        "description": "kind is slack (also Mattermost), discord, telegram, ntfy, gotify, apprise, email or webhook, or a registered kind from /api/alerters/kinds with its settings in destination.fields. Empty types selects every alert type; minLevel is info, warning or critical; allow and block list environments and stacks by ID, containers as \u003cenvironment ID\u003e/\u003cname\u003e, uptime monitors (monitor) and monitor tags (monitor-tag) by ID. uptimeDefault ticks the Alerter on new uptime monitors.",
         "operationId": "post_api_alerters",
         "parameters": [
           {
@@ -65540,6 +65890,131 @@
           }
         ],
         "summary": "Create an Alerter",
+        "tags": [
+          "alerters"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/alerters/kinds": {
+      "get": {
+        "description": "Every destination: the eight built-in kinds (builtin, with their own fields) and the registered ones with their settings (key, label, type text, url, secret, textarea, select, number or bool, required, options, hint, placeholder, default), group (chat, incident, push, sms, email, automation, other), a link to the provider's setup page, and whether it is a template webhook preset. Registered kinds keep their settings in destination.fields; secret ones are write-only like other secrets.",
+        "operationId": "get_api_alerters_kinds",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AlerterKind"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List Alerter destination kinds",
         "tags": [
           "alerters"
         ],
@@ -173547,6 +174022,148 @@
         "x-access": "admin"
       }
     },
+    "/api/uptime/alerters/{id}/apply": {
+      "post": {
+        "description": "Uptime Kuma's apply on all existing monitors: the Alerter is added to every monitor that does not have it; monitors returns how many changed.",
+        "operationId": "post_api_uptime_alerters_id_apply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UptimeApplied"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Add an Alerter to every monitor",
+        "tags": [
+          "uptime"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/uptime/maintenance": {
       "get": {
         "description": "Each window, whether it is on now, and its current or next occurrence.",
@@ -174103,6 +174720,128 @@
           "uptime"
         ],
         "x-access": "operator"
+      }
+    },
+    "/api/uptime/metrics": {
+      "get": {
+        "description": "Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url, monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.",
+        "operationId": "get_api_uptime_metrics",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UptimeMetrics"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read uptime metrics for Prometheus",
+        "tags": [
+          "uptime"
+        ],
+        "x-access": "user"
       }
     },
     "/api/uptime/monitors": {

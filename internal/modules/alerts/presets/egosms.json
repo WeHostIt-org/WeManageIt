@@ -1,0 +1,46 @@
+{
+  "name": "egosms",
+  "label": "EgoSMS",
+  "group": "sms",
+  "docs": "https://www.egosms.co/api/",
+  "fields": [
+    {
+      "key": "username",
+      "label": "User name",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "Password",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "phoneNumber",
+      "label": "Phone number",
+      "type": "text",
+      "required": true,
+      "placeholder": "256700000000"
+    },
+    {
+      "key": "sender",
+      "label": "Sender ID",
+      "type": "text",
+      "default": "EGOSMS"
+    }
+  ],
+  "method": "GET",
+  "url": "https://www.egosms.co/api/v1/plain/",
+  "query": {
+    "number": "{{.Fields.phoneNumber}}",
+    "message": "{{.Text | truncate 900}}",
+    "username": "{{.Fields.username}}",
+    "password": "{{.Fields.password}}",
+    "sender": "{{.Fields.sender}}",
+    "priority": "0"
+  },
+  "success": {
+    "notContains": "Failed"
+  }
+}

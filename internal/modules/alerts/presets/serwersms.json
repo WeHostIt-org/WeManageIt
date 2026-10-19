@@ -1,0 +1,53 @@
+{
+  "name": "serwersms",
+  "label": "SerwerSMS.pl",
+  "group": "sms",
+  "docs": "https://dev.serwersms.pl/",
+  "fields": [
+    {
+      "key": "username",
+      "label": "API user name",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "API password",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "recipientType",
+      "label": "Send to",
+      "type": "select",
+      "options": [
+        "phone",
+        "group"
+      ],
+      "default": "phone"
+    },
+    {
+      "key": "recipient",
+      "label": "Phone number or group ID",
+      "type": "text",
+      "required": true,
+      "placeholder": "+48500000000"
+    },
+    {
+      "key": "sender",
+      "label": "Sender",
+      "type": "text",
+      "hint": "A registered sender name; empty for an ECO message"
+    }
+  ],
+  "url": "https://api2.serwersms.pl/messages/send_sms",
+  "contentType": "application/json",
+  "body": "{\"username\": {{json .Fields.username}}, \"password\": {{json .Fields.password}}, \"text\": {{json (.Text | ascii | truncate 900)}}, {{if eq .Fields.recipientType `group`}}\"group_id\"{{else}}\"phone\"{{end}}: {{json .Fields.recipient}}{{if .Fields.sender}}, \"sender\": {{json .Fields.sender}}{{end}}}",
+  "success": {
+    "field": "success",
+    "equals": [
+      "true"
+    ],
+    "message": "error.message"
+  }
+}

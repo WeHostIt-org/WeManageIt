@@ -57,11 +57,23 @@ const (
 	// SwarmHealth is a Docker Swarm degraded (warning) or down
 	// (critical), open until it is healthy again.
 	SwarmHealth = "swarm_health"
-	Test        = "test"
+	// UptimeMonitor is an uptime monitor down (critical), open until it is
+	// up again; reminders while it stays down are info events.
+	UptimeMonitor = "uptime_monitor"
+	// UptimeCertificate is a monitored certificate or domain registration
+	// close to expiry (warning, critical within the shortest warning
+	// period), open until renewed.
+	UptimeCertificate = "uptime_certificate"
+	// UptimePath is WeManageIt failing to reach a service that agents
+	// confirm is up (warning).
+	UptimePath = "uptime_path"
+	// UptimeCore is WeManageIt's own network degraded or unreachable.
+	UptimeCore = "uptime_core"
+	Test       = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -71,8 +83,9 @@ func KnownType(t string) bool {
 
 var pluginType = regexp.MustCompile(`^plugin:[a-z0-9.-]{3,64}:[A-Za-z][A-Za-z0-9_]{0,63}$`)
 
-// Kinds lists the destinations an Alerter can deliver to.
-var Kinds = []string{"slack", "discord", "telegram", "ntfy", "gotify", "apprise", "email", "webhook"}
+// builtinKinds are the destinations with their own fields and form; other
+// kinds register through RegisterKind (kinds.go).
+var builtinKinds = []string{"slack", "discord", "telegram", "ntfy", "gotify", "apprise", "email", "webhook"}
 
 var levels = map[string]int{"info": 1, "warning": 2, "critical": 3}
 
@@ -93,6 +106,13 @@ type Event struct {
 	// Details are named facts for notifications, such as the policy,
 	// execution, repository and error.
 	Details map[string]string
+	// Route, when set, names the Alerters that deliver this alert instead
+	// of their rules (an uptime monitor's chosen Alerters); each still
+	// applies its minimum level and send-resolved setting.
+	Route []string
+	// Tags are the tag IDs of the monitor an uptime alert is about, for
+	// allowlists and blocklists of monitor tags.
+	Tags []string
 }
 
 // Alert is a stored alert.
@@ -127,7 +147,8 @@ type Delivery struct {
 
 // Ref names a resource in an allowlist or blocklist.
 type Ref struct {
-	// Kind is environment, stack or container.
+	// Kind is environment, stack, container, monitor (an uptime monitor) or
+	// monitor-tag (an uptime tag).
 	Kind string `json:"kind"`
 	// ID is an environment or stack ID, or <environment ID>/<container name>.
 	ID   string `json:"id"`
@@ -152,6 +173,9 @@ type Destination struct {
 	Password string            `json:"password"`
 	From     string            `json:"from"`
 	To       []string          `json:"to"`
+	// Fields hold a registered kind's settings by key; its secret fields
+	// are write-only like the others.
+	Fields map[string]string `json:"fields,omitempty"`
 }
 
 // Alerter is a notification destination with its rules.
@@ -163,14 +187,16 @@ type Alerter struct {
 	Destination Destination `json:"destination"`
 	Configured  []string    `json:"configured"`
 	// Types selects alert types; empty means all.
-	Types        []string   `json:"types"`
-	MinLevel     string     `json:"minLevel"`
-	Allow        []Ref      `json:"allow"`
-	Block        []Ref      `json:"block"`
-	SendResolved bool       `json:"sendResolved"`
-	Version      int        `json:"version"`
-	LastSent     *time.Time `json:"lastSent"`
-	LastError    string     `json:"lastError"`
+	Types        []string `json:"types"`
+	MinLevel     string   `json:"minLevel"`
+	Allow        []Ref    `json:"allow"`
+	Block        []Ref    `json:"block"`
+	SendResolved bool     `json:"sendResolved"`
+	// UptimeDefault ticks this Alerter on new uptime monitors.
+	UptimeDefault bool       `json:"uptimeDefault"`
+	Version       int        `json:"version"`
+	LastSent      *time.Time `json:"lastSent"`
+	LastError     string     `json:"lastError"`
 }
 
 type Module struct {
@@ -265,6 +291,18 @@ INSERT INTO module_migrations VALUES('alerts',5);`); err != nil {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=6)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		// Uptime monitors choose their Alerters; resolutions follow the same
+		// route, and tag lists match the monitor's tags.
+		if _, err = tx.Exec(ctx, `ALTER TABLE alerts ADD COLUMN route uuid[] NOT NULL DEFAULT '{}',ADD COLUMN tags text[] NOT NULL DEFAULT '{}';
+ALTER TABLE alerters ADD COLUMN uptime_default boolean NOT NULL DEFAULT false;
+INSERT INTO module_migrations VALUES('alerts',6);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), seen: map[string]string{}, fails: map[string]int{}, started: time.Now()}, tx.Commit(ctx)
 }
 
@@ -286,6 +324,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/notifications/settings", m.saveInboxSettings)
 	mux.HandleFunc("POST /api/alerts/{id}/resolve", m.resolve)
 	mux.HandleFunc("GET /api/alerters", m.listAlerters)
+	mux.HandleFunc("GET /api/alerters/kinds", m.kinds)
 	mux.HandleFunc("POST /api/alerters", m.save)
 	mux.HandleFunc("PUT /api/alerters/{id}", m.save)
 	mux.HandleFunc("DELETE /api/alerters/{id}", m.remove)
@@ -330,6 +369,9 @@ func (m *Module) signal() {
 
 // matches reports whether an Alerter's rules select an alert.
 func (a Alerter) matches(e Event) bool {
+	if len(e.Route) > 0 {
+		return a.Enabled && slices.Contains(e.Route, a.ID) && levels[e.Level] >= levels[a.MinLevel]
+	}
 	if !a.Enabled || (len(a.Types) > 0 && !slices.Contains(a.Types, e.Type)) || levels[e.Level] < levels[a.MinLevel] {
 		return false
 	}
@@ -337,8 +379,11 @@ func (a Alerter) matches(e Event) bool {
 	if e.EnvironmentID != "" {
 		refs = append(refs, Ref{Kind: "environment", ID: e.EnvironmentID})
 	}
-	if e.ResourceKind == "stack" || e.ResourceKind == "container" {
+	if e.ResourceKind == "stack" || e.ResourceKind == "container" || e.ResourceKind == "monitor" {
 		refs = append(refs, Ref{Kind: e.ResourceKind, ID: e.ResourceID})
+	}
+	for _, t := range e.Tags {
+		refs = append(refs, Ref{Kind: "monitor-tag", ID: t})
 	}
 	listed := func(list []Ref) bool {
 		for _, l := range list {
@@ -385,6 +430,14 @@ func details(e Event) map[string]string {
 	return e.Details
 }
 
+// list is a never-nil slice for array columns.
+func list(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
 func nullable(s string) any {
 	if s == "" {
 		return nil
@@ -411,14 +464,14 @@ func (m *Module) Raise(ctx context.Context, e Event) error {
 	err = tx.QueryRow(ctx, `SELECT id,level FROM alerts WHERE key=$1 AND resolved_at IS NULL`, e.Key).Scan(&id, &current)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at,details) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-			e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, m.now(), details(e)).Scan(&id)
+		err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at,details,route,tags) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::uuid[],$13) RETURNING id`,
+			e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, m.now(), details(e), list(e.Route), list(e.Tags)).Scan(&id)
 		if err == nil {
 			err = m.queue(ctx, tx, id, e, "open")
 		}
 	case err != nil:
 	case current != e.Level:
-		_, err = tx.Exec(ctx, `UPDATE alerts SET level=$2,title=$3,message=$4,details=$5 WHERE id=$1`, id, e.Level, e.Title, e.Message, details(e))
+		_, err = tx.Exec(ctx, `UPDATE alerts SET level=$2,title=$3,message=$4,details=$5,route=$6::uuid[],tags=$7 WHERE id=$1`, id, e.Level, e.Title, e.Message, details(e), list(e.Route), list(e.Tags))
 		if err == nil && levels[e.Level] > levels[current] {
 			err = m.queue(ctx, tx, id, e, "open")
 		}
@@ -445,7 +498,7 @@ func (m *Module) Resolve(ctx context.Context, key, message string) error {
 	var id int64
 	var env *string
 	err = tx.QueryRow(ctx, `UPDATE alerts SET resolved_at=$2,message=CASE WHEN $3<>'' THEN $3 ELSE message END WHERE key=$1 AND resolved_at IS NULL
- RETURNING id,type,level,environment_id::text,resource_kind,resource_id,resource_name,title`, key, m.now(), message).Scan(&id, &e.Type, &e.Level, &env, &e.ResourceKind, &e.ResourceID, &e.ResourceName, &e.Title)
+ RETURNING id,type,level,environment_id::text,resource_kind,resource_id,resource_name,title,route::text[],tags`, key, m.now(), message).Scan(&id, &e.Type, &e.Level, &env, &e.ResourceKind, &e.ResourceID, &e.ResourceName, &e.Title, &e.Route, &e.Tags)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -477,8 +530,8 @@ func (m *Module) Notify(ctx context.Context, e Event) error {
 	defer tx.Rollback(ctx)
 	var id int64
 	at := m.now()
-	if err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at,resolved_at,details) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11) RETURNING id`,
-		e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, at, details(e)).Scan(&id); err != nil {
+	if err = tx.QueryRow(ctx, `INSERT INTO alerts(key,type,level,environment_id,resource_kind,resource_id,resource_name,title,message,started_at,resolved_at,details,route,tags) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12::uuid[],$13) RETURNING id`,
+		e.Key, e.Type, e.Level, nullable(e.EnvironmentID), e.ResourceKind, e.ResourceID, e.ResourceName, e.Title, e.Message, at, details(e), list(e.Route), list(e.Tags)).Scan(&id); err != nil {
 		return err
 	}
 	if err = m.queue(ctx, tx, id, e, "open"); err != nil {
@@ -562,7 +615,7 @@ func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
-const alerterColumns = `a.id,a.name,a.kind,a.enabled,a.destination,a.types,a.min_level,a.allow,a.block,a.send_resolved,a.version,
+const alerterColumns = `a.id,a.name,a.kind,a.enabled,a.destination,a.types,a.min_level,a.allow,a.block,a.send_resolved,a.uptime_default,a.version,
  (SELECT max(sent_at) FROM alert_deliveries d WHERE d.alerter_id=a.id),
  COALESCE((SELECT last_error FROM alert_deliveries d WHERE d.alerter_id=a.id AND d.last_error<>'' ORDER BY d.id DESC LIMIT 1),'')`
 
@@ -580,7 +633,7 @@ func (m *Module) alerters(ctx context.Context, q rowQuerier, includeDisabled boo
 		var a Alerter
 		var sealed string
 		var allow, block []byte
-		err := row.Scan(&a.ID, &a.Name, &a.Kind, &a.Enabled, &sealed, &a.Types, &a.MinLevel, &allow, &block, &a.SendResolved, &a.Version, &a.LastSent, &a.LastError)
+		err := row.Scan(&a.ID, &a.Name, &a.Kind, &a.Enabled, &sealed, &a.Types, &a.MinLevel, &allow, &block, &a.SendResolved, &a.UptimeDefault, &a.Version, &a.LastSent, &a.LastError)
 		if err != nil {
 			return a, err
 		}
@@ -620,10 +673,21 @@ func secrets(kind string) []string {
 	case "email":
 		return []string{"password"}
 	}
-	return nil
+	return kindSecrets(kind)
 }
 
 func field(d *Destination, name string) (get func() bool, clear func(), keep func(old Destination)) {
+	if key, ok := strings.CutPrefix(name, "fields."); ok {
+		return func() bool { return d.Fields[key] != "" }, func() { delete(d.Fields, key) }, func(o Destination) {
+			if o.Fields[key] == "" {
+				return
+			}
+			if d.Fields == nil {
+				d.Fields = map[string]string{}
+			}
+			d.Fields[key] = o.Fields[key]
+		}
+	}
 	switch name {
 	case "url":
 		return func() bool { return d.URL != "" }, func() { d.URL = "" }, func(o Destination) { d.URL = o.URL }
@@ -690,7 +754,7 @@ func validate(a Alerter) error {
 	if strings.TrimSpace(a.Name) == "" || len(a.Name) > 80 {
 		return errors.New("Use a name up to 80 characters")
 	}
-	if !slices.Contains(Kinds, a.Kind) {
+	if !knownKind(a.Kind) {
 		return errors.New("Choose a supported destination")
 	}
 	if levels[a.MinLevel] == 0 {
@@ -705,11 +769,20 @@ func validate(a Alerter) error {
 		return errors.New("Use at most 200 listed resources")
 	}
 	for _, ref := range append(append([]Ref{}, a.Allow...), a.Block...) {
-		if (ref.Kind != "environment" && ref.Kind != "stack" && ref.Kind != "container") || ref.ID == "" || len(ref.ID) > 300 || len(ref.Name) > 300 {
-			return errors.New("List environments, stacks or containers")
+		if !slices.Contains([]string{"environment", "stack", "container", "monitor", "monitor-tag"}, ref.Kind) || ref.ID == "" || len(ref.ID) > 300 || len(ref.Name) > 300 {
+			return errors.New("List environments, stacks, containers, uptime monitors or monitor tags")
 		}
 	}
 	d := a.Destination
+	if k := kindOf(a.Kind); k != nil {
+		if d.Fields == nil {
+			d.Fields = map[string]string{}
+		}
+		return validateFields(k, d.Fields)
+	}
+	if len(d.Fields) > 0 {
+		return errors.New("This destination takes no extra settings")
+	}
 	switch a.Kind {
 	case "slack", "discord", "apprise", "webhook", "ntfy", "gotify":
 		if err := checkURL(d.URL, "The address", true); err != nil {
@@ -806,12 +879,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if id == "" {
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO alerters(id,name,kind,enabled,destination,types,min_level,allow,block,send_resolved) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.Seal(string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO alerters(id,name,kind,enabled,destination,types,min_level,allow,block,send_resolved,uptime_default) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+			id, in.Name, in.Kind, in.Enabled, m.Vault.Seal(string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.UptimeDefault)
 	} else {
 		var tag pgconn.CommandTag
-		tag, err = m.DB.Exec(r.Context(), `UPDATE alerters SET name=$2,kind=$3,enabled=$4,destination=$5,types=$6,min_level=$7,allow=$8,block=$9,send_resolved=$10,version=version+1 WHERE id=$1 AND version=$11`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.Seal(string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version)
+		tag, err = m.DB.Exec(r.Context(), `UPDATE alerters SET name=$2,kind=$3,enabled=$4,destination=$5,types=$6,min_level=$7,allow=$8,block=$9,send_resolved=$10,uptime_default=$12,version=version+1 WHERE id=$1 AND version=$11`,
+			id, in.Name, in.Kind, in.Enabled, m.Vault.Seal(string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version, in.UptimeDefault)
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "This Alerter changed; reload it and try again")
 			return

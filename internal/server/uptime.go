@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/modules/agents"
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/kubernetes"
@@ -28,11 +29,21 @@ type uptimeSources struct {
 	stacks     *stacks.Module
 	kubernetes *kubernetes.Module
 	swarm      *swarm.Module
+	alerts     *alerts.Module
 }
 
 func (s uptimeSources) wire(m *uptime.Module) {
 	m.Container = s.container
 	m.Resource = s.resource
+	event := func(a uptime.Alert) alerts.Event {
+		return alerts.Event{Key: a.Key, Type: a.Type, Level: a.Level, Title: a.Title, Message: a.Message, Details: a.Details,
+			ResourceKind: "monitor", ResourceID: a.MonitorID, ResourceName: a.Monitor, Route: a.Route, Tags: a.Tags}
+	}
+	m.Notifier = uptime.Notifier{
+		Raise:   func(ctx context.Context, a uptime.Alert) error { return s.alerts.Raise(ctx, event(a)) },
+		Resolve: s.alerts.Resolve,
+		Notify:  func(ctx context.Context, a uptime.Alert) error { return s.alerts.Notify(ctx, event(a)) },
+	}
 	m.Env.Chromium = os.Getenv("UPTIME_CHROMIUM")
 	m.Env.Deno = os.Getenv("DENO_BIN")
 	if m.Env.Deno == "" {

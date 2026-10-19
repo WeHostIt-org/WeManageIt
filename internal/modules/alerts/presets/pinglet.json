@@ -1,0 +1,29 @@
+{
+  "name": "pinglet",
+  "label": "Pinglet",
+  "group": "push",
+  "docs": "https://github.com/louislam/uptime-kuma/wiki/Notification-Methods",
+  "fields": [
+    {
+      "key": "publishUrl",
+      "label": "Publish URL",
+      "type": "url",
+      "required": true
+    },
+    {
+      "key": "apiKey",
+      "label": "API key",
+      "type": "secret",
+      "required": true
+    }
+  ],
+  "url": "{{.Fields.publishUrl | trimSuffix \"/\"}}",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "Bearer {{.Fields.apiKey}}"
+  },
+  "query": {
+    "rewrite": "uptimekuma"
+  },
+  "body": "{\"msg\": {{json .Text}}, \"monitor\": {\"name\": {{json (default .Title .Resource)}}}, \"heartbeat\": {\"status\": {{if eq .Event \"resolve\"}}1{{else}}0{{end}}, \"msg\": {{json .Message}}, \"time\": {{json .SentAt}}}}"
+}

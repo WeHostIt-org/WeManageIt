@@ -1,0 +1,33 @@
+{
+  "name": "onechat",
+  "label": "OneChat",
+  "group": "chat",
+  "docs": "https://chat-develop.one.th/docs",
+  "fields": [
+    {
+      "key": "accessToken",
+      "label": "Access token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "botId",
+      "label": "Bot ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "receiverId",
+      "label": "Receiver ID",
+      "type": "text",
+      "required": true,
+      "hint": "A user or group ID"
+    }
+  ],
+  "url": "https://chat-api.one.th/message/api/v1/push_message",
+  "contentType": "application/json",
+  "headers": {
+    "Authorization": "Bearer {{.Fields.accessToken}}"
+  },
+  "body": "{\"to\": {{json .Fields.receiverId}}, \"bot_id\": {{json .Fields.botId}}, \"type\": \"text\", \"message\": {{json .Text}}}"
+}

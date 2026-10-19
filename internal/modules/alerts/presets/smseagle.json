@@ -1,0 +1,69 @@
+{
+  "name": "smseagle",
+  "label": "SMSEagle",
+  "group": "sms",
+  "docs": "https://www.smseagle.eu/docs/apiv2/",
+  "fields": [
+    {
+      "key": "url",
+      "label": "SMSEagle address",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://192.168.1.150"
+    },
+    {
+      "key": "token",
+      "label": "API access token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "to",
+      "label": "Phone numbers",
+      "type": "text",
+      "hint": "Separated by commas"
+    },
+    {
+      "key": "contacts",
+      "label": "Contact IDs",
+      "type": "text",
+      "hint": "Optional, separated by commas"
+    },
+    {
+      "key": "groups",
+      "label": "Group IDs",
+      "type": "text",
+      "hint": "Optional, separated by commas"
+    },
+    {
+      "key": "unicode",
+      "label": "Unicode",
+      "type": "bool",
+      "default": "true"
+    },
+    {
+      "key": "priority",
+      "label": "Priority",
+      "type": "number",
+      "default": "0",
+      "hint": "0 to 9"
+    }
+  ],
+  "url": "{{.Fields.url | trimSuffix \"/\"}}/api/v2/messages/sms",
+  "contentType": "application/json",
+  "headers": {
+    "access-token": "{{.Fields.token}}"
+  },
+  "body": "{\"text\": {{json (truncate 1500 .Text)}}, \"encoding\": \"{{if eq .Fields.unicode `true`}}unicode{{else}}standard{{end}}\", \"priority\": {{.Fields.priority}}{{if .Fields.to}}, \"to\": {{json (split \",\" .Fields.to)}}{{end}}{{if .Fields.contacts}}, \"contacts\": [{{.Fields.contacts}}]{{end}}{{if .Fields.groups}}, \"groups\": [{{.Fields.groups}}]{{end}}}",
+  "patterns": {
+    "contacts": "^[0-9]+(,[0-9]+)*$",
+    "groups": "^[0-9]+(,[0-9]+)*$"
+  },
+  "success": {
+    "field": "0.status",
+    "equals": [
+      "queued"
+    ],
+    "message": "0.message"
+  }
+}

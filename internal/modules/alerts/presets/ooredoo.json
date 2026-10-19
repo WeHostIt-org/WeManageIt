@@ -1,0 +1,59 @@
+{
+  "name": "ooredoo",
+  "label": "Ooredoo Maldives SMS",
+  "group": "sms",
+  "docs": "https://www.ooredoo.mv/",
+  "fields": [
+    {
+      "key": "serverUrl",
+      "label": "API URL",
+      "type": "url",
+      "required": true,
+      "default": "https://o-papi1-lb01.ooredoo.mv/bulk_sms/v2"
+    },
+    {
+      "key": "bearerToken",
+      "label": "Bearer token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "username",
+      "label": "User name",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "accessKey",
+      "label": "Access key",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "to",
+      "label": "Phone numbers",
+      "type": "text",
+      "required": true,
+      "placeholder": "9607000000",
+      "hint": "Separated by spaces, up to 20"
+    }
+  ],
+  "url": "{{.Fields.serverUrl}}",
+  "contentType": "application/x-www-form-urlencoded",
+  "headers": {
+    "Authorization": "Bearer {{.Fields.bearerToken}}"
+  },
+  "form": {
+    "username": "{{.Fields.username}}",
+    "access_key": "{{b64 .Fields.accessKey}}",
+    "message": "{{.Text | truncate 900}}",
+    "batch": "{{.Fields.to}}"
+  },
+  "success": {
+    "field": "response_code",
+    "equals": [
+      "0"
+    ],
+    "message": "response_message"
+  }
+}

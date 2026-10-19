@@ -1,0 +1,31 @@
+{
+  "name": "pushdeer",
+  "label": "PushDeer",
+  "group": "push",
+  "docs": "https://github.com/easychen/pushdeer",
+  "fields": [
+    {
+      "key": "server",
+      "label": "Server",
+      "type": "url",
+      "required": true,
+      "default": "https://api2.pushdeer.com"
+    },
+    {
+      "key": "pushKey",
+      "label": "Push key",
+      "type": "secret",
+      "required": true
+    }
+  ],
+  "url": "{{.Fields.server | trimSuffix \"/\"}}/message/push",
+  "contentType": "application/json",
+  "body": "{\"pushkey\": {{json .Fields.pushKey}}, \"text\": {{json .Title}}, \"desp\": {{json (replace \"\\n\" \"\\n\\n\" .Body)}}, \"type\": \"markdown\"}",
+  "success": {
+    "field": "code",
+    "equals": [
+      "0"
+    ],
+    "message": "error"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "spugpush",
+  "label": "Spug Push",
+  "group": "push",
+  "docs": "https://push.spug.cc/guide/",
+  "fields": [
+    {
+      "key": "templateKey",
+      "label": "Template key",
+      "type": "secret",
+      "required": true
+    }
+  ],
+  "url": "https://push.spug.cc/send/{{pathescape .Fields.templateKey}}",
+  "contentType": "application/json",
+  "body": "{\"title\": {{json .Title}}, \"content\": {{json .Body}}}"
+}

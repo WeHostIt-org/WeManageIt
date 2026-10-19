@@ -1,0 +1,23 @@
+{
+  "name": "fluxer",
+  "label": "Fluxer",
+  "group": "chat",
+  "docs": "https://docs.fluxer.app/",
+  "fields": [
+    {
+      "key": "webhookUrl",
+      "label": "Webhook URL",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "username",
+      "label": "Display name",
+      "type": "text",
+      "default": "WeManageIt"
+    }
+  ],
+  "url": "{{.Fields.webhookUrl}}",
+  "contentType": "application/json",
+  "body": "{\"username\": {{json .Fields.username}}, \"content\": {{json (truncate 2000 .Text)}}}"
+}

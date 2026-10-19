@@ -588,6 +588,13 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	creating := id == ""
 	ctx := r.Context()
+	// A new monitor without a choice of Alerters gets the defaults.
+	if creating && in.Alerters == nil {
+		rows, err := m.DB.Query(ctx, `SELECT id::text FROM alerters WHERE uptime_default AND enabled ORDER BY name`)
+		if err == nil {
+			in.Alerters, _ = pgx.CollectRows(rows, pgx.RowTo[string])
+		}
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the monitor")

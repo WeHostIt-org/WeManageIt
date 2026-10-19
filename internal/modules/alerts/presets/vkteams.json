@@ -1,0 +1,41 @@
+{
+  "name": "vkteams",
+  "label": "VK Teams",
+  "group": "chat",
+  "docs": "https://teams.vk.com/botapi/",
+  "fields": [
+    {
+      "key": "baseUrl",
+      "label": "API URL",
+      "type": "url",
+      "required": true,
+      "default": "https://myteam.mail.ru"
+    },
+    {
+      "key": "botToken",
+      "label": "Bot token",
+      "type": "secret",
+      "required": true
+    },
+    {
+      "key": "chatId",
+      "label": "Chat ID",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "method": "GET",
+  "url": "{{.Fields.baseUrl | trimSuffix \"/\"}}/bot/v1/messages/sendText",
+  "query": {
+    "token": "{{.Fields.botToken}}",
+    "chatId": "{{.Fields.chatId}}",
+    "text": "{{truncate 4000 .Text}}"
+  },
+  "success": {
+    "field": "ok",
+    "equals": [
+      "true"
+    ],
+    "message": "description"
+  }
+}
