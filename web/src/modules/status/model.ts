@@ -165,6 +165,12 @@ export type Settings = {
   deadmanSeconds: number;
   deadmanAt: string | null;
   deadmanError: string;
+  // Custom domains: every published page is also <slug>.<baseDomain>.
+  baseDomain: string;
+  baseTls: DomainTls;
+  // Where status domains should point: addresses or one host; empty uses
+  // WeManageIt's public address.
+  domainTargets: string[];
   version: number;
   updatedAt: string;
 };
@@ -1008,6 +1014,62 @@ export function pageRouteFromLocation(): string | null {
 export const pageHash = (id: string) => "#page/" + encodeURIComponent(id);
 
 export const publicPath = (slug: string) => "/status/" + slug;
+
+// Custom domains: names a status page answers on, besides /status/<slug>.
+export type DomainTls = "acme" | "internal" | "proxy";
+
+export const domainTlsLabel: Record<DomainTls, string> = {
+  acme: "Automatic certificate (Let's Encrypt)",
+  internal: "WeManageIt's own authority",
+  proxy: "My reverse proxy",
+};
+
+export type DomainState = "pending" | "verified" | "failed";
+
+export type DnsAnswer = {
+  a: string[];
+  aaaa: string[];
+  cname: string;
+  error: string;
+};
+
+export type DomainCheck = {
+  targets?: string[];
+  dns: { system: DnsAnswer; cloudflare: DnsAnswer; google: DnsAnswer };
+  pointsAtCore: boolean;
+  proxied: "cloudflare" | "";
+  routing: { ok: boolean; status: number; error: string; via: string };
+  txt: { found: boolean; ok: boolean };
+  advice: string[];
+};
+
+export type CertificateState =
+  "waiting" | "valid" | "failed" | "proxy" | "internal" | "unavailable";
+
+export type DomainCertificate = {
+  mode: DomainTls;
+  state: CertificateState;
+  error: string;
+  notAfter: string | null;
+  issuer: string;
+};
+
+export type Domain = {
+  id: string;
+  hostname: string;
+  // A <slug>.<base domain> name made for the page; not editable.
+  auto: boolean;
+  state: DomainState;
+  tls: DomainTls;
+  token: string;
+  checkedAt: string | null;
+  verifiedAt: string | null;
+  check: DomainCheck | null;
+  certificate: DomainCertificate | null;
+};
+
+export const txtRecordName = (hostname: string) =>
+  "_wemanageit-status." + hostname;
 
 // Incidents: told to a status page's visitors, with a timeline.
 export type IncidentState =

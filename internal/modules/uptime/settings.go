@@ -296,16 +296,29 @@ type Settings struct {
 	DeadmanSeconds int        `json:"deadmanSeconds"`
 	DeadmanAt      *time.Time `json:"deadmanAt"`
 	DeadmanError   string     `json:"deadmanError"`
-	Version        int        `json:"version"`
-	UpdatedAt      time.Time  `json:"updatedAt"`
+	// BaseDomain serves every published page at <slug>.<BaseDomain> as
+	// well; empty serves none. BaseTLS is those names' certificate mode
+	// (acme, internal or proxy).
+	BaseDomain string `json:"baseDomain"`
+	BaseTLS    string `json:"baseTls"`
+	// DomainTargets are the addresses or host names status domains should
+	// point at (up to 10); empty means the public URL's host.
+	DomainTargets []string  `json:"domainTargets"`
+	Version       int       `json:"version"`
+	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
 func (m *Module) loadSettings(ctx context.Context) (Settings, error) {
 	var s Settings
 	var days []int32
-	err := m.DB.QueryRow(ctx, `SELECT retention_days,cert_days,concurrency,chromium,deadman_url<>'',deadman_seconds,deadman_at,deadman_error,version,updated_at FROM uptime_settings WHERE id=1`).
-		Scan(&s.RetentionDays, &days, &s.Concurrency, &s.Chromium, &s.HasDeadman, &s.DeadmanSeconds, &s.DeadmanAt, &s.DeadmanError, &s.Version, &s.UpdatedAt)
+	err := m.DB.QueryRow(ctx, `SELECT retention_days,cert_days,concurrency,chromium,deadman_url<>'',deadman_seconds,deadman_at,deadman_error,
+ base_domain,base_tls,domain_targets,version,updated_at FROM uptime_settings WHERE id=1`).
+		Scan(&s.RetentionDays, &days, &s.Concurrency, &s.Chromium, &s.HasDeadman, &s.DeadmanSeconds, &s.DeadmanAt, &s.DeadmanError,
+			&s.BaseDomain, &s.BaseTLS, &s.DomainTargets, &s.Version, &s.UpdatedAt)
 	s.CertDays = ints(days)
+	if s.DomainTargets == nil {
+		s.DomainTargets = []string{}
+	}
 	return s, err
 }
 
@@ -361,6 +374,10 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Request the dead-man's switch every 30 to 3600 seconds")
 		return
 	}
+	if err := cleanDomainSettings(&in); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	sealed := ""
 	if in.DeadmanURL != "" {
 		if u, err := url.Parse(in.DeadmanURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(in.DeadmanURL) > 2048 {
@@ -377,8 +394,10 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `UPDATE uptime_settings SET retention_days=$1,cert_days=$2,concurrency=$3,chromium=$4,deadman_seconds=$6,
- deadman_url=CASE WHEN $7 THEN '' WHEN $8<>'' THEN $8 ELSE deadman_url END,version=version+1,updated_at=now() WHERE id=1 AND version=$5`,
-		in.RetentionDays, in.CertDays, in.Concurrency, in.Chromium, in.Version, in.DeadmanSeconds, in.ClearDeadman, sealed)
+ deadman_url=CASE WHEN $7 THEN '' WHEN $8<>'' THEN $8 ELSE deadman_url END,base_domain=$9,base_tls=$10,domain_targets=$11,
+ version=version+1,updated_at=now() WHERE id=1 AND version=$5`,
+		in.RetentionDays, in.CertDays, in.Concurrency, in.Chromium, in.Version, in.DeadmanSeconds, in.ClearDeadman, sealed,
+		in.BaseDomain, in.BaseTLS, in.DomainTargets)
 	if err == nil && tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The settings changed since you opened them; reload and try again")
 		return
@@ -395,6 +414,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if in.Chromium != "" {
 		m.Env.Chromium = in.Chromium
 	}
+	m.domainsChanged(ctx)
 	s, _ := m.loadSettings(ctx)
 	platform.JSON(w, 200, s)
 }

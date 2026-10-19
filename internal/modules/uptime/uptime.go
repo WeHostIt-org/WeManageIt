@@ -9,6 +9,7 @@ package uptime
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"time"
 
@@ -47,7 +48,25 @@ type Module struct {
 	// Now replaces time.Now in tests.
 	Now func() time.Time
 
+	// SetTLSNames gives the certificates module every verified status
+	// domain with its certificate mode.
+	SetTLSNames func(names []TLSName)
+	// TLSState reports a status domain's certificate.
+	TLSState func(host string) TLSState
+	// CoreNames are Core's own names, which status pages may not take.
+	CoreNames func() []string
+	// ServesTLS says whether Core terminates TLS; without it every status
+	// domain's certificate is the proxy's.
+	ServesTLS func() bool
+	// ProofDial connects the routing proof (tests point it at a test
+	// server); nil dials the name.
+	ProofDial func(ctx context.Context, network, addr string) (net.Conn, error)
+	// Resolver returns the DNS resolver at addr ("" for the system's) for
+	// domain checks; nil uses real resolvers.
+	Resolver func(addr string) DNSResolver
+
 	sched *scheduler
+	hosts hostState
 }
 
 // Statuses as beats store them (Uptime Kuma's numbering).
@@ -146,7 +165,7 @@ const schema2 = `ALTER TABLE uptime_state ADD COLUMN cert_notified integer NOT N
 ALTER TABLE uptime_settings ADD COLUMN deadman_url text NOT NULL DEFAULT '',ADD COLUMN deadman_seconds integer NOT NULL DEFAULT 60,
  ADD COLUMN deadman_at timestamptz,ADD COLUMN deadman_error text NOT NULL DEFAULT '';`
 
-var migrations = []string{schema, schema2, schema3}
+var migrations = []string{schema, schema2, schema3, schema4}
 
 // New migrates the module's tables.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -222,6 +241,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/uptime/pages/{id}", m.removePage)
 	mux.HandleFunc("POST /api/uptime/pages/{id}/assets", m.uploadAsset)
 	mux.HandleFunc("DELETE /api/uptime/pages/{id}/assets/{asset}", m.removeAsset)
+	mux.HandleFunc("GET /api/uptime/pages/{id}/domains", m.listDomains)
+	mux.HandleFunc("POST /api/uptime/pages/{id}/domains", m.addDomain)
+	mux.HandleFunc("PUT /api/uptime/pages/{id}/domains/{domain}", m.setDomain)
+	mux.HandleFunc("DELETE /api/uptime/pages/{id}/domains/{domain}", m.removeDomain)
+	mux.HandleFunc("POST /api/uptime/pages/{id}/domains/{domain}/check", m.checkDomainNow)
 	mux.HandleFunc("GET /api/uptime/incidents", m.incidents)
 	mux.HandleFunc("POST /api/uptime/incidents", m.saveIncident)
 	mux.HandleFunc("PUT /api/uptime/incidents/{id}", m.saveIncident)
@@ -239,8 +263,10 @@ func (m *Module) RegisterPublic(mux *http.ServeMux) {
 }
 
 // Run schedules checks until ctx ends. Only one Core runs the scheduler at
-// a time: it holds a session advisory lock.
+// a time: it holds a session advisory lock. Every Core keeps its own map
+// of status domains and gives their names to its certificates.
 func (m *Module) Run(ctx context.Context) {
+	go m.hostLoop(ctx)
 	m.sched.run(ctx)
 }
 

@@ -137,6 +137,11 @@ type scheduler struct {
 	checks      atomic.Int64
 	lastPrune   time.Time
 	inflight    sync.WaitGroup
+
+	// statusBusy keeps one status domain sweep running at a time;
+	// statusNext is the next sweep.
+	statusBusy atomic.Bool
+	statusNext time.Time
 }
 
 type stateRow struct {
@@ -264,6 +269,7 @@ func (s *scheduler) loop(ctx context.Context) error {
 			s.housekeeping(ctx)
 			s.deadman(ctx)
 			s.domains(ctx)
+			s.statusDomains(ctx)
 		}
 	}
 }

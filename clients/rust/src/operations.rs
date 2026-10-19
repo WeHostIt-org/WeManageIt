@@ -4319,6 +4319,55 @@ impl Client {
         self.call("DELETE", &crate::path("/api/uptime/pages/{id}/assets/{asset}", &[("id", id), ("asset", asset)]), &[], None).await
     }
 
+    /// List a status page's domains.
+    ///
+    /// The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof succeeds, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.
+    ///
+    /// `GET /api/uptime/pages/{id}/domains` · requires any role.
+    pub async fn list_status_page_s_domains(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/uptime/pages/{id}/domains", &[("id", id)]), query, None).await
+    }
+
+    /// Add a status page domain.
+    ///
+    /// hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name) and tls (acme, default for public names; internal, default otherwise; or proxy). Up to 100 per page. The page is served on the name once GET http://<hostname>/.well-known/wemanageit-status/<token> reaches this Core: run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.
+    ///
+    /// `POST /api/uptime/pages/{id}/domains` · requires administrator.
+    ///
+    /// Body schema: `StatusDomainInput` in the OpenAPI contract.
+    pub async fn add_status_page_domain<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/uptime/pages/{id}/domains", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a status page domain.
+    ///
+    /// tls acme, internal or proxy. Base domain names take their mode from the Status settings. domain is the domain's ID or name.
+    ///
+    /// `PUT /api/uptime/pages/{id}/domains/{domain}` · requires administrator.
+    ///
+    /// Body schema: `StatusDomainTLS` in the OpenAPI contract.
+    pub async fn change_status_page_domain<B: Serialize + ?Sized>(&self, id: &str, domain: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/uptime/pages/{id}/domains/{domain}", &[("id", id), ("domain", domain)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a status page domain.
+    ///
+    /// The name stops serving the page at once and its certificate is no longer requested. Base domain names are removed by clearing the base domain or unpublishing the page.
+    ///
+    /// `DELETE /api/uptime/pages/{id}/domains/{domain}` · requires administrator.
+    pub async fn remove_status_page_domain(&self, id: &str, domain: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/uptime/pages/{id}/domains/{domain}", &[("id", id), ("domain", domain)]), &[], None).await
+    }
+
+    /// Check a status page domain.
+    ///
+    /// Checks DNS, the routing proof and the TXT record now and returns the domain. Only the routing proof verifies a domain.
+    ///
+    /// `POST /api/uptime/pages/{id}/domains/{domain}/check` · requires administrator.
+    pub async fn check_status_page_domain(&self, id: &str, domain: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/uptime/pages/{id}/domains/{domain}/check", &[("id", id), ("domain", domain)]), &[], None).await
+    }
+
     /// List incidents.
     ///
     /// Open incidents first, then those resolved within days (default 90), with their updates newest first; page limits them to one status page.
@@ -4368,7 +4417,7 @@ impl Client {
 
     /// Update Status settings.
     ///
-    /// retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks. Current version required.
+    /// retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks; baseDomain (every published page is also served at <slug>.<baseDomain>, verified like any domain; empty for none) with baseTls (acme, internal or proxy); domainTargets (up to 10 IP addresses or host names status domains should point at; empty uses the public URL's host). Current version required.
     ///
     /// `PUT /api/uptime/settings` · requires administrator.
     ///

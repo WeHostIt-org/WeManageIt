@@ -1237,3 +1237,16 @@ Branch `claude/status-pages` (phase c), on top of phase b. Run natively on Windo
 - **Web:** `tsc -b`, Prettier and the build pass. A seeded page (two groups, a down monitor, an open incident) was checked at `/status/<slug>` and in the page editor and Incidents screens against a local Core (`TLS=off`); the renderer was checked at 320 px and in both themes.
 - **Not verified:** analytics snippets against the real providers; feeds in real readers; badges in a real README. The admin incident list shows update text unrendered.
 
+## Status: custom domains and certificates — 2026-10-18
+
+Branch `claude/status-domains` (phase d), on top of phase c. Run natively on Windows with Go 1.26.9 and PostgreSQL 18.6 from G:.
+
+- **Go:** gofmt and `go vet ./...` are clean. Tests that pass:
+  - `internal/modules/certificates`: `TestNames` covers local-authority certificates for registered names past the on-demand rules, the ACME host policy for registered and removed names, proxy names, and `TLS=off`.
+  - `internal/modules/uptime`: hostname and IDNA checks, Cloudflare ranges, advice, DNS against a stand-in server, the routing proof including a redirect to self-signed HTTPS, and host routing.
+  - `api` and `alerts`.
+  - In `internal/server`: `TestStatusDomains` (API, routing proof, certificate registration, the page on its host, private routes refused there, removal), `TestPlainHTTPStatusProof`, `TestPlainHTTPOnTLSPort`, `TestHTTPSListeners`, `TestHTTPRoutes`, `TestStatusPages`, `TestUptime`, `TestPermissions` and `TestAlertingAPI`.
+- **Live DNS:** Check DNS against the real `status.wehostit.org` reported its Cloudflare-proxied answers from all three resolvers and a failed routing proof (the name does not route to the test Core), with advice.
+- **Web:** `tsc -b` and the build pass. The Domains section was checked in the page editor; that check fixed an overflowing panel and record targets.
+- **Not verified:** a real Let's Encrypt certificate for a status name, through Cloudflare and Traefik on the four example domains (UPTIME-LIVE).
+

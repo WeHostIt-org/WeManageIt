@@ -20,6 +20,7 @@ import {
   Upload,
 } from "lucide-react";
 import RowMenu from "../../components/RowMenu";
+import PageDomains from "./PageDomains";
 import { ErrorBox, Field } from "../../components/ui";
 import { ResourceHeader, bytes } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
@@ -97,6 +98,7 @@ const sections: [string, string][] = [
   ["pg-general", "General"],
   ["pg-monitors", "Monitors"],
   ["pg-appearance", "Appearance"],
+  ["pg-domains", "Domains"],
   ["pg-css", "Custom CSS"],
   ["pg-options", "Options"],
 ];
@@ -358,25 +360,27 @@ export default function PageEditor({
       <div className="sectioned">
         <nav className="section-index" aria-label="Status page sections">
           <ol>
-            {sections.map(([sid, label]) => (
-              <li key={sid}>
-                <a
-                  href={"#" + sid}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    const el = document.getElementById(sid);
-                    el?.scrollIntoView({ block: "start" });
-                    (
-                      el?.querySelector(
-                        "input, select, textarea, button",
-                      ) as HTMLElement | null
-                    )?.focus({ preventScroll: true });
-                  }}
-                >
-                  {label}
-                </a>
-              </li>
-            ))}
+            {sections
+              .filter(([sid]) => !creating || sid !== "pg-domains")
+              .map(([sid, label]) => (
+                <li key={sid}>
+                  <a
+                    href={"#" + sid}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      const el = document.getElementById(sid);
+                      el?.scrollIntoView({ block: "start" });
+                      (
+                        el?.querySelector(
+                          "input, select, textarea, button",
+                        ) as HTMLElement | null
+                      )?.focus({ preventScroll: true });
+                    }}
+                  >
+                    {label}
+                  </a>
+                </li>
+              ))}
           </ol>
         </nav>
         <form
@@ -634,6 +638,11 @@ export default function PageEditor({
                 </>
               )}
             </Section>
+            {!creating && (
+              <Section id="pg-domains" title="Domains">
+                <PageDomains pageId={id} admin={admin} />
+              </Section>
+            )}
             <Section id="pg-css" title="Custom CSS">
               <Field
                 label="CSS"

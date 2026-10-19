@@ -814,3 +814,207 @@
     padding-left: 0.5rem;
   }
 }
+
+/* Custom domains on a status page */
+.st-settings-form {
+  display: grid;
+  gap: var(--gap);
+}
+.st-domains {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+.st-domains > * {
+  min-width: 0;
+}
+.st-domain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--divider);
+}
+.st-domain {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.875rem 0;
+  border-bottom: 1px solid var(--divider);
+}
+.st-domain-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 1rem;
+}
+.st-domain-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+  min-width: 0;
+}
+.st-domain-name a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.st-domain-facts {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+}
+.st-domain-facts .status-text {
+  font-weight: 450;
+}
+.st-domain-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.st-domain-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.st-domain-tls {
+  display: flex;
+}
+.st-domain-tls select {
+  width: auto;
+  max-width: 100%;
+}
+.st-domain-remove {
+  margin-left: auto;
+}
+.st-flip {
+  rotate: 180deg;
+}
+.st-domain-details {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem 0 0 1.5rem;
+}
+.st-domain-details .st-subhead {
+  margin: 0 0 0.375rem;
+  font-size: var(--text-data);
+}
+.st-setup,
+.st-check {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.st-records {
+  border-top: 1px solid var(--divider);
+}
+.st-records code,
+.st-answers {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.st-answers {
+  display: block;
+  white-space: pre-wrap;
+}
+.st-records th[scope="row"] {
+  min-width: 10rem;
+  font-weight: 500;
+}
+.st-check-list,
+.st-advice {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+.st-check-list .status-text {
+  font-weight: 450;
+  overflow-wrap: anywhere;
+}
+.st-txt {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+.st-advice {
+  gap: 0.25rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.st-proxy-help h4 {
+  margin: 0 0 0.25rem;
+  font-size: var(--text-data);
+}
+.st-help-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 0.75rem;
+}
+.st-help-columns ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.25rem;
+  font-size: var(--text-detail);
+}
+.st-help-columns code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+/* Wraps by the panel's width, not the viewport's. */
+.st-domain-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding-top: 0.25rem;
+}
+.st-domain-add > * {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.st-domain-add > button {
+  flex: 0 0 auto;
+  margin-top: 1.75rem;
+}
+.st-domain-add button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .st-domain-add {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  .st-domain-add > * {
+    width: 100%;
+  }
+  .st-domain-add > button {
+    width: auto;
+  }
+  .st-domain-details {
+    padding-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-domain-actions .spin {
+    animation: none;
+  }
+}
+:root[data-motion="reduce"] .st-domain-actions .spin {
+  animation: none;
+}

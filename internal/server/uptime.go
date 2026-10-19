@@ -10,6 +10,7 @@ import (
 
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/kubernetes"
@@ -30,6 +31,7 @@ type uptimeSources struct {
 	kubernetes *kubernetes.Module
 	swarm      *swarm.Module
 	alerts     *alerts.Module
+	certs      *certificates.Module
 }
 
 func (s uptimeSources) wire(m *uptime.Module) {
@@ -43,6 +45,21 @@ func (s uptimeSources) wire(m *uptime.Module) {
 		Raise:   func(ctx context.Context, a uptime.Alert) error { return s.alerts.Raise(ctx, event(a)) },
 		Resolve: s.alerts.Resolve,
 		Notify:  func(ctx context.Context, a uptime.Alert) error { return s.alerts.Notify(ctx, event(a)) },
+	}
+	if s.certs != nil {
+		m.SetTLSNames = func(names []uptime.TLSName) {
+			list := make([]certificates.Name, len(names))
+			for i, n := range names {
+				list[i] = certificates.Name{Host: n.Host, Mode: n.Mode}
+			}
+			s.certs.SetNames("status-pages", list)
+		}
+		m.TLSState = func(host string) uptime.TLSState {
+			st := s.certs.NameState(host)
+			return uptime.TLSState{Mode: st.Mode, State: st.State, Error: st.Error, NotAfter: st.NotAfter, Issuer: st.Issuer}
+		}
+		m.CoreNames = s.certs.CoreNames
+		m.ServesTLS = s.certs.ServesTLS
 	}
 	m.Env.Chromium = os.Getenv("UPTIME_CHROMIUM")
 	m.Env.Deno = os.Getenv("DENO_BIN")

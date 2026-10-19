@@ -22,6 +22,9 @@ func Transport(next http.Handler, hsts func(*http.Request) bool) http.Handler {
 	})
 }
 
+// StatusProofPath is where status domains answer their routing proof.
+const StatusProofPath = "/.well-known/wemanageit-status/"
+
 // Plain says how a plain HTTP request reached Core's HTTPS port.
 type Plain string
 
@@ -40,8 +43,9 @@ const (
 // everything else is redirected to HTTPS at the address the client used
 // (the same host and port, which differ from Core's own behind port
 // mapping), so nothing but the redirect itself travels unencrypted.
-// challenge, when set, answers ACME http-01 challenges first. observe, when
-// set, counts each kind.
+// challenge, when set, answers ACME http-01 challenges first; status
+// domains' routing proofs (StatusProofPath) are served without a redirect
+// too. observe, when set, counts each kind.
 func PlainHTTP(next http.Handler, challenge func(http.Handler) http.Handler, observe func(Plain)) http.Handler {
 	var redirect http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host == "" || strings.ContainsAny(r.Host, "/\\@ ") {
@@ -72,7 +76,10 @@ func PlainHTTP(next http.Handler, challenge func(http.Handler) http.Handler, obs
 		if observe != nil {
 			observe(kind)
 		}
-		if kind == PlainRedirected {
+		// A status domain's routing proof is answered on any host without
+		// redirecting, like ACME's http-01 challenge: it is public and
+		// proves only that the name reaches this Core.
+		if kind == PlainRedirected && !strings.HasPrefix(r.URL.Path, StatusProofPath) {
 			redirect.ServeHTTP(w, r)
 			return
 		}

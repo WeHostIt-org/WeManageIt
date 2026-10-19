@@ -18,9 +18,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Security & access | 94 | 0 |
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
-| Status | 15 | 7 |
+| Status | 16 | 6 |
 | Platform | 6 | 17 |
-| **Total** | **883** | **143** |
+| **Total** | **884** | **142** |
 
 Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1325,6 +1325,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1251 — Prometheus metrics for monitors with Uptime Kuma's names (`/api/uptime/metrics`, API keys), and a dead-man's-switch heartbeat requested while Core schedules checks, with its last result shown.
 - [x] WMI-1252 — Public status pages at `/status/<slug>`: groups of monitors with display names and links, an overall verdict, recent checks drawn by shape, 24-hour and 90-day uptime with a day strip, response time, certificate expiry and tags as chosen, incidents with update timelines and Kuma's styles, maintenance, logos and files, light, dark and automatic Graphite themes, Markdown descriptions and footers, refresh, noindex, embedding and analytics IDs (Google, Umami, Plausible, Matomo); RSS and Atom feeds, Uptime Kuma's status-page and heartbeat JSON, and Kuma-compatible badges; the Status pages and Incidents screens.
 - [x] WMI-1253 — Page CSS cleaned by a CSS tokenizer (no imports, scripts or outside URLs; fuzzed), and isolation: server-rendered pages with no script, a strict CSP with style hashes, `sandbox` on Core's host (an opaque origin), checked uploads (SVG without scripts) served with nosniff, and no private API without signing in.
+- [x] WMI-1254 — Unlimited custom domains per status page: Check DNS through the system, Cloudflare and Google resolvers with Cloudflare detection and advice, a routing proof (`/.well-known/wemanageit-status/<token>`, also over plain HTTP) before a name is verified, an optional TXT ownership record, rechecks every 10 minutes (pending) and daily (verified), a status base domain (`<slug>.<base>`), host routing that serves only the page on status names, and certificates through the certificates module (Let's Encrypt on Core's ACME account, Core's local authority, or the reverse proxy), listed under Settings → HTTPS; Traefik and Cloudflare setups documented.
 
 ### Platform
 
@@ -1555,7 +1556,6 @@ Sites keep their own framework, components and styling; nothing is converted to 
 
 [Design](design/status-monitoring.md)
 
-- [ ] WMI-1254 — Unlimited custom domains per status page with Check DNS, a routing proof, and certificates from the existing ACME and local-authority code (acme, internal or proxy mode); documented Traefik and Cloudflare setups.
 - [ ] WMI-1255 — The status page editor: templates with `wmi-*` slots, sanitized and fuzzed, Monaco editing with a slot reference, starter themes and examples, drafts, versions and restore, and a sandboxed live preview.
 - [ ] WMI-1256 — Docker hosts outside WeManageIt through a read-only socket proxy: setup snippets, a Core-side allowlist, a test that confirms writes are refused, and an entry in Infrastructure.
 - [ ] WMI-1257 — Agent vantage points: agents with `-uptime` run checks from a plan, buffer results while Core is away, run the agent-only types (system service, PM2, Tailscale ping) and verify failures on demand.

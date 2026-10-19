@@ -453,6 +453,7 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.pageChanged(id)
+	m.domainsChanged(ctx)
 	p, err := m.loadPage(ctx, "id=$1", id)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the page")
@@ -474,6 +475,7 @@ func (m *Module) removePage(w http.ResponseWriter, r *http.Request) {
 	_, _ = m.DB.Exec(r.Context(), `UPDATE uptime_incidents SET page_ids=array_remove(page_ids,$1::uuid) WHERE $1::uuid=ANY(page_ids)`, id)
 	platform.Audit(m.DB, r, "uptime.page.delete", "status-page:"+id, "success")
 	m.pageChanged(id)
+	m.domainsChanged(r.Context())
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
