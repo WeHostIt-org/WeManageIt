@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"mime"
 	"net/http"
 	"time"
@@ -42,10 +43,20 @@ func probes(mux *http.ServeMux, db *pgxpool.Pool, queue *jobs.Module, schedule *
 		start := time.Now()
 		err := db.Ping(ctx)
 		cancel()
-		if err != nil {
+		busy, _, size := platform.PoolBusy(db)
+		switch {
+		case err != nil && busy:
+			// PostgreSQL may be fine: Core's own work holds every connection.
+			out.Checks["database"] = Check{Detail: fmt.Sprintf("all %d of Core's database connections are in use, and none came free within 2 seconds", size),
+				Action: "Core's work is waiting on the database or on itself. Restart Core to recover, and keep its log and pg_stat_activity for support; if the database is only busy, raise pool_max_conns in DATABASE_URL"}
+		case err != nil:
 			out.Checks["database"] = Check{Detail: "PostgreSQL did not answer within 2 seconds", Action: "Check DATABASE_URL, that PostgreSQL runs and accepts connections, and the pool's connection limit"}
-		} else {
-			out.Checks["database"] = Check{OK: true, Detail: "answered in " + time.Since(start).Round(time.Millisecond).String()}
+		default:
+			detail := "answered in " + time.Since(start).Round(time.Millisecond).String()
+			if busy {
+				detail += fmt.Sprintf("; all %d connections were in use", size)
+			}
+			out.Checks["database"] = Check{OK: true, Detail: detail}
 		}
 		// The dispatcher looks for work every poll interval.
 		limit := max(3*queue.PollInterval, 15*time.Second)

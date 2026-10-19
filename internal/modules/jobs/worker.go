@@ -37,6 +37,10 @@ type Module struct {
 	// beat is when the dispatcher last looked for work (Unix nanoseconds),
 	// for readiness probes.
 	beat atomic.Int64
+	// stuck counts handlers recorded as failed after StopGrace that have
+	// not returned yet. They still count against the concurrency limit, so
+	// stuck work never piles up beyond it (each may hold a connection).
+	stuck atomic.Int64
 }
 
 // ownSlots are kinds counted apart from the shared concurrency limit, up
@@ -86,22 +90,19 @@ func (m *Module) Permitted(ctx context.Context, id string) (bool, error) {
 // Run owns the worker lifetime. Only one dispatcher per database/schema may run.
 // An advisory session lock protects startup recovery from a second dispatcher.
 func (m *Module) Run(ctx context.Context) error {
-	conn, err := m.DB.Acquire(ctx)
+	// The lock lives on a connection of its own, so it never takes one of
+	// the pool's from the executions it dispatches.
+	conn, err := platform.LockConn(ctx, m.DB, ":wmi.jobs.worker", false)
 	if err != nil {
 		return err
 	}
-	defer conn.Release()
-	var acquired bool
-	if err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext(current_schema() || ':wmi.jobs.worker'))`).Scan(&acquired); err != nil {
-		return err
-	}
-	if !acquired {
+	if conn == nil {
 		return errors.New("Another jobs worker is already running")
 	}
 	defer func() {
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _ = conn.Exec(c, `SELECT pg_advisory_unlock(hashtext(current_schema() || ':wmi.jobs.worker'))`)
+		_ = conn.Close(c)
 	}()
 	if err = m.recover(ctx); err != nil {
 		return err
@@ -140,7 +141,7 @@ func (m *Module) Run(ctx context.Context) error {
 		}
 		if !config.Paused {
 			for i := 0; i < config.Concurrency+4; i++ {
-				id, payload, kind, err := m.claim(runCtx, workerID, config.Concurrency, config.tags())
+				id, payload, kind, err := m.claim(runCtx, workerID, config.Concurrency-int(m.stuck.Load()), config.tags())
 				if errors.Is(err, pgx.ErrNoRows) {
 					break
 				}
@@ -301,9 +302,11 @@ wait:
 				grace.Stop()
 			case <-grace.C:
 				abandoned = true
-				result = fmt.Errorf("The execution did not stop within %s of being stopped or timing out, so it was marked failed to free its execution slot. Its work may still be running in Core; its resources stay locked until it ends.", m.stopGrace())
+				m.stuck.Add(1)
+				result = fmt.Errorf("The execution did not stop within %s of being stopped or timing out, so it was marked failed. Its work may still be running in Core; its resources stay locked, and it keeps its execution slot, until it ends.", m.stopGrace())
 				go func() {
 					<-done
+					m.stuck.Add(-1)
 					c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 					defer cancel()
 					_, _ = m.DB.Exec(c, `DELETE FROM job_leases WHERE job_id=$1`, id)

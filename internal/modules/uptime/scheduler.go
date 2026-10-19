@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
 )
 
@@ -165,20 +166,17 @@ func (s *scheduler) signal() {
 // run holds the scheduler lock and schedules checks until ctx ends.
 func (s *scheduler) run(ctx context.Context) {
 	for ctx.Err() == nil {
-		conn, err := s.m.DB.Acquire(ctx)
-		if err != nil {
-			sleep(ctx, 15*time.Second)
-			continue
-		}
-		var held bool
-		err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext(current_schema() || ':wmi.uptime.scheduler'))`).Scan(&held)
-		if err != nil || !held {
-			conn.Release()
+		// The lock lives on a connection of its own, outside the pool the
+		// checks and their results use.
+		conn, err := platform.LockConn(ctx, s.m.DB, ":wmi.uptime.scheduler", false)
+		if err != nil || conn == nil {
 			sleep(ctx, 15*time.Second)
 			continue
 		}
 		lctx, cancel := context.WithCancel(ctx)
+		watched := make(chan struct{})
 		go func() {
+			defer close(watched)
 			// Lose the lock, lose the scheduler: another Core may take over.
 			t := time.NewTicker(30 * time.Second)
 			defer t.Stop()
@@ -201,8 +199,10 @@ func (s *scheduler) run(ctx context.Context) {
 		cancel()
 		s.inflight.Wait()
 		s.flush(context.Background())
-		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtext(current_schema() || ':wmi.uptime.scheduler'))`)
-		conn.Release()
+		// Closing the connection releases the lock, once the watcher above
+		// has stopped using it.
+		<-watched
+		_ = conn.Close(context.Background())
 		s.running.Store(false)
 		if ctx.Err() == nil {
 			sleep(ctx, 5*time.Second)

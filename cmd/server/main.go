@@ -208,6 +208,8 @@ func main() {
 	versionsDone := make(chan struct{})
 	go func() { defer close(versionsDone); app.Versions.Run(workerCtx) }()
 	go app.Versions.RunUpgrades(workerCtx)
+	// A starved connection pool is logged before Core stops answering.
+	go platform.WatchPool(workerCtx, db)
 	hostsDone := make(chan struct{})
 	go func() { defer close(hostsDone); app.Hosts.Run(workerCtx, time.Minute) }()
 	vulnsDone := make(chan struct{})

@@ -200,6 +200,27 @@ import {
   type Invitation,
   type Workspace,
 } from "./modules/workspaces/shared";
+// bootRead reads a start-up endpoint within 10 seconds, returning its
+// status on failure so a signed-out answer is told apart from an outage.
+async function bootRead<T>(
+  path: string,
+): Promise<{ ok: true; data: T } | { ok: false; status: number }> {
+  const res = await fetch("/api" + path, {
+    credentials: "same-origin",
+    headers: { "X-WMI-Request": "1" },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) return { ok: false, status: res.status };
+  return { ok: true, data: (await res.json()) as T };
+}
+
+const bootReason = (e: unknown) =>
+  e instanceof DOMException && e.name === "TimeoutError"
+    ? "no answer within 10 seconds"
+    : e instanceof TypeError
+      ? "it cannot be reached"
+      : message(e);
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null),
     // Installed plugins add pages to Integrations; pluginRoute is the open one.
@@ -207,6 +228,12 @@ export default function App() {
     [pluginRoute, setPluginRoute] = useState(pluginFromLocation),
     [setup, setSetup] = useState(false),
     [ready, setReady] = useState(false),
+    // reconnecting is set while WeManageIt does not answer at start-up.
+    [reconnecting, setReconnecting] = useState<{
+      attempt: number;
+      wait: number;
+      reason: string;
+    } | null>(null),
     [detail, setDetail] = useState<Detail | null>(detailFromLocation),
     // The Wiki opens over the current page, which stays as it was.
     [wiki, setWiki] = useState<WikiRoute | null>(wikiFromLocation),
@@ -260,6 +287,8 @@ export default function App() {
     // The content file to open, from the onboarding report.
     [contentFile, setContentFile] = useState("");
   const lastPages = useRef<Partial<Record<WorkspaceArea, Page>>>({});
+  // retryNow ends the wait before the next start-up attempt.
+  const retryNow = useRef<() => void>(() => {});
   // Scroll positions of list pages, restored when a resource page closes.
   const scrolls = useRef<Partial<Record<Page, number>>>({});
   const pageRef = useRef(page);
@@ -364,22 +393,40 @@ export default function App() {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+  // initialise reads whether setup is needed and who is signed in. Each
+  // read gives up after 10 seconds; while Core does not answer, or answers
+  // with a server error, it tries again with growing waits and the boot
+  // screen says it is reconnecting, instead of "Opening your workspace…"
+  // forever. Only 401 or 403 from /me means signed out.
   async function initialise() {
     setError("");
-    try {
-      const status = await api<{ setupRequired: boolean }>("/auth/status");
-      setSetup(status.setupRequired);
-      if (!status.setupRequired) {
-        try {
-          setUser(await api<User>("/me"));
-        } catch {
-          setUser(null);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const status = await bootRead<{ setupRequired: boolean }>(
+          "/auth/status",
+        );
+        if (!status.ok) throw new Error(`WeManageIt answered ${status.status}`);
+        setSetup(status.data.setupRequired);
+        if (!status.data.setupRequired) {
+          const me = await bootRead<User>("/me");
+          if (me.ok) setUser(me.data);
+          else if (me.status === 401 || me.status === 403) setUser(null);
+          else throw new Error(`WeManageIt answered ${me.status}`);
         }
+        setReconnecting(null);
+        setReady(true);
+        return;
+      } catch (e) {
+        const wait = Math.min(30, 2 ** Math.min(attempt, 5));
+        setReconnecting({ attempt, wait, reason: bootReason(e) });
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, wait * 1000);
+          retryNow.current = () => {
+            clearTimeout(t);
+            resolve();
+          };
+        });
       }
-      setReady(true);
-    } catch (e) {
-      setError(message(e));
-      setReady(true);
     }
   }
   useEffect(() => {
@@ -870,7 +917,22 @@ export default function App() {
     return (
       <div className="boot">
         <Brand />
-        <p>Opening your workspace…</p>
+        {reconnecting ? (
+          <div className="boot-reconnecting" role="status" aria-live="polite">
+            <p>
+              <strong>Reconnecting…</strong>
+            </p>
+            <p className="muted">
+              WeManageIt is not answering ({reconnecting.reason}). Trying again
+              in {reconnecting.wait} seconds; attempt {reconnecting.attempt}.
+            </p>
+            <button type="button" onClick={() => retryNow.current()}>
+              Try now
+            </button>
+          </div>
+        ) : (
+          <p role="status">Opening your workspace…</p>
+        )}
       </div>
     );
   if (!user)

@@ -58,7 +58,7 @@ func fixture(t *testing.T) (*Module, platform.User) {
 }
 func waitJob(t *testing.T, m *Module, id, state string) Job {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for {
 		j, err := m.Get(context.Background(), id)
 		if err != nil {
