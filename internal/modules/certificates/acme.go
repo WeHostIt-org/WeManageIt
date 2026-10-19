@@ -59,6 +59,9 @@ type ACMEName struct {
 	Error       string     `json:"error,omitempty"`
 	NotAfter    *time.Time `json:"notAfter,omitempty"`
 	NextAttempt *time.Time `json:"nextAttempt,omitempty"`
+	// Source names another module's name (status-pages); Core's own
+	// names have none.
+	Source string `json:"source,omitempty"`
 }
 
 // ACMEInput turns automatic certificates on or off in Settings.
@@ -308,12 +311,21 @@ func (m *Module) ACMEStatus(ctx context.Context) ACMEStatus {
 		s.Source = "settings"
 	}
 	s.Directory = m.acme.directory
-	for _, d := range m.acme.domains {
+	listed := slices.Clone(m.acme.domains)
+	for _, d := range m.acme.extraACME() {
+		if !slices.Contains(listed, d) {
+			listed = append(listed, d)
+		}
+	}
+	for _, d := range listed {
 		n := m.acme.names[d]
 		if n == nil {
 			continue
 		}
 		out := ACMEName{Domain: d, State: n.state, Error: n.err}
+		if !slices.Contains(m.acme.domains, d) {
+			out.Source = "status-pages"
+		}
 		if n.cert != nil && n.cert.Leaf != nil {
 			t := n.cert.Leaf.NotAfter
 			out.NotAfter = &t
