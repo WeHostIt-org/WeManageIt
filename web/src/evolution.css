@@ -391,12 +391,60 @@ td {
 }
 
 /* Tabs */
+.tab-strip {
+  /* The surface the strip sits on, so the chevrons cover tabs cleanly. */
+  --tab-strip-surface: var(--canvas);
+  position: relative;
+  min-width: 0;
+}
+.rpanel .tab-strip,
+.modal .tab-strip {
+  --tab-strip-surface: var(--panel);
+}
 .tab-list {
+  position: relative;
   display: flex;
   gap: 0.25rem 1.25rem;
   overflow-x: auto;
+  overflow-y: hidden;
+  /* Room for the focus ring, which an overflowing row would clip. */
+  padding-inline: 0.25rem;
   border-bottom: 1px solid var(--divider);
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.tab-list::-webkit-scrollbar {
+  display: none;
+}
+.tab-list [role="tab"]:focus-visible {
+  outline-offset: -2px;
+}
+.tab-scroll {
+  position: absolute;
+  top: 0;
+  bottom: 1px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--tab-strip-surface);
+  color: var(--secondary);
+}
+.tab-scroll:hover:not(:disabled) {
+  background: var(--tab-strip-surface);
+  color: var(--cyan);
+}
+.tab-scroll.before {
+  left: 0;
+  border-right: 1px solid var(--divider);
+}
+.tab-scroll.after {
+  right: 0;
+  border-left: 1px solid var(--divider);
 }
 .tab-list [role="tab"] {
   flex: none;
@@ -1021,8 +1069,10 @@ td {
   border-radius: 12px;
   padding: 0 var(--panel-pad) var(--panel-pad);
 }
-.action-main .tab-list {
+.action-main .tab-strip {
   margin: 0 calc(var(--panel-pad) * -1);
+}
+.action-main .tab-list {
   padding: 0 var(--panel-pad);
 }
 .action-inspector {

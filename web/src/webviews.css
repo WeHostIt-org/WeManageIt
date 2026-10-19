@@ -330,7 +330,7 @@ body.wv-busy {
     animation: none;
   }
 }
-:root[data-motion="reduce"] .wv-spinner {
+:root[data-reduce-motion="true"] .wv-spinner {
   animation: none;
 }
 

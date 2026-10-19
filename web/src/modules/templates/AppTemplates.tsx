@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, message, type Environment, type User } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
+import { TabStrip } from "../../components/workspace";
 import type { Group } from "../fleets/shared";
 import Browse, { type Offer } from "./Browse";
 import Deployed from "./Deployed";
@@ -95,6 +96,7 @@ export default function AppTemplates({ environments, user }: { environments: Env
           </button>
         </p>
       )}
+      <TabStrip active={tab}>
       <div className="tab-list" role="tablist" aria-label="App template sections">
         {tabs.map(([t, label, count]) => (
           <button key={t} role="tab" aria-selected={tab === t} aria-controls={"app-panel-" + t} id={"app-tab-" + t} onClick={() => setTab(t)}>
@@ -103,6 +105,7 @@ export default function AppTemplates({ environments, user }: { environments: Env
           </button>
         ))}
       </div>
+      </TabStrip>
       <div role="tabpanel" id={"app-panel-" + tab} aria-labelledby={"app-tab-" + tab}>
         {tab === "browse" && (
           <Browse
