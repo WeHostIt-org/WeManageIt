@@ -189,7 +189,7 @@ const schema2 = `ALTER TABLE uptime_state ADD COLUMN cert_notified integer NOT N
 ALTER TABLE uptime_settings ADD COLUMN deadman_url text NOT NULL DEFAULT '',ADD COLUMN deadman_seconds integer NOT NULL DEFAULT 60,
  ADD COLUMN deadman_at timestamptz,ADD COLUMN deadman_error text NOT NULL DEFAULT '';`
 
-var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket, schemaVantage, schemaImport}
+var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket, schemaVantage, schemaImport, schemaAgentTypes}
 
 // New migrates the module's tables.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {

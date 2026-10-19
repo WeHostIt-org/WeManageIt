@@ -93,6 +93,18 @@ func TestEffectiveVantage(t *testing.T) {
 	if p := effective("m", "http", Vantage{}, agents, 1, QuorumAny, "us"); !slices.Equal(p.agents, []string{"a2"}) || p.quorum != QuorumAny {
 		t.Fatalf("default tag: %+v", p)
 	}
+	// Agents built without a type's driver (probe_lean) never get its
+	// monitors; agents that do not say which types they run get every one.
+	lean := []uptimeAgent{{id: "l1", types: []string{"http", "port"}}, {id: "f1"}}
+	if p := effective("m", "mysql", Vantage{Where: WhereBoth, Any: 5}, lean, 2, QuorumAll, ""); !slices.Equal(p.agents, []string{"f1"}) {
+		t.Fatalf("lean agent got a mysql monitor: %+v", p)
+	}
+	if p := effective("m", "http", Vantage{Where: WhereBoth, Any: 5}, lean, 2, QuorumAll, ""); len(p.agents) != 2 {
+		t.Fatalf("http: %+v", p)
+	}
+	if p := effective("m", "mysql", Vantage{}, lean[:1], 2, QuorumAll, ""); p.where != WhereCore {
+		t.Fatalf("only a lean agent: %+v", p)
+	}
 	// Types only Core can run, and agent-only types.
 	if p := effective("m", "docker", Vantage{Where: WhereAgents}, agents, 2, QuorumAll, ""); p.where != WhereCore {
 		t.Fatalf("docker: %+v", p)

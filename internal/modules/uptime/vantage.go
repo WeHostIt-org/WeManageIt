@@ -26,6 +26,10 @@ import (
 // agents and how they agree. Core sends every uptime agent its plan,
 // receives their results, and decides each check by consensus.
 
+// schemaAgentTypes keeps the monitor types each uptime agent runs: agents
+// built without the heavy drivers leave some out.
+const schemaAgentTypes = `ALTER TABLE uptime_agents ADD COLUMN types text[];`
+
 // schemaVantage adds what agent-verified checks need: each beat's vantage
 // agreement and whether it arrived late, the uptime agents and their plans,
 // the Core-down watchers, the canaries and the vantage defaults.
@@ -524,14 +528,21 @@ func (m *Module) AgentPost(ctx context.Context, agentID, action string, body []b
 	}
 	var known bool
 	var version int
-	err := m.DB.QueryRow(ctx, `INSERT INTO uptime_agents(environment_id,core_address,running_plan,last_results,results,late) VALUES($1,$2,$3,now(),$4,$5)
+	var types []string
+	if len(in.Types) > 0 && len(in.Types) <= 200 {
+		types = in.Types
+	}
+	var changedTypes bool
+	err := m.DB.QueryRow(ctx, `INSERT INTO uptime_agents(environment_id,core_address,running_plan,last_results,results,late,types) VALUES($1,$2,$3,now(),$4,$5,$6)
  ON CONFLICT(environment_id) DO UPDATE SET core_address=CASE WHEN EXCLUDED.core_address<>'' THEN EXCLUDED.core_address ELSE uptime_agents.core_address END,
- running_plan=EXCLUDED.running_plan,last_results=now(),results=uptime_agents.results+EXCLUDED.results,late=uptime_agents.late+EXCLUDED.late
- RETURNING (xmax<>0),plan_version`, agentID, core, in.Plan, len(kept), late).Scan(&known, &version)
+ running_plan=EXCLUDED.running_plan,last_results=now(),results=uptime_agents.results+EXCLUDED.results,late=uptime_agents.late+EXCLUDED.late,
+ types=COALESCE(EXCLUDED.types,uptime_agents.types)
+ RETURNING (xmax<>0),plan_version,$6::text[] IS NOT NULL AND $6::text[] IS DISTINCT FROM (SELECT types FROM uptime_agents WHERE environment_id=$1)`,
+		agentID, core, in.Plan, len(kept), late, types).Scan(&known, &version, &changedTypes)
 	if err != nil {
 		return "Could not record the results", 500
 	}
-	if !known {
+	if !known || changedTypes {
 		m.vantageChanged()
 	}
 	m.vs.mu.Lock()
@@ -626,11 +637,14 @@ type uptimeAgent struct {
 	mode         string
 	lastSeen     time.Time
 	checkinEvery int
+	// types are the monitor types the agent runs; nil for agents that
+	// do not say (every type).
+	types []string
 }
 
 func (m *Module) uptimeAgents(ctx context.Context) ([]uptimeAgent, error) {
 	rows, err := m.DB.Query(ctx, `SELECT u.environment_id::text,e.name,e.tags,a.revoked,u.core_address,u.plan_version,u.plan_digest,u.running_plan,u.last_results,
- u.plan_sent_at,u.plan_error,u.results,u.late,a.mode,a.last_seen,a.checkin_seconds
+ u.plan_sent_at,u.plan_error,u.results,u.late,a.mode,a.last_seen,a.checkin_seconds,u.types
  FROM uptime_agents u JOIN agents a ON a.id=u.environment_id JOIN environments e ON e.id=u.environment_id ORDER BY e.name`)
 	if err != nil {
 		return nil, err
@@ -638,7 +652,7 @@ func (m *Module) uptimeAgents(ctx context.Context) ([]uptimeAgent, error) {
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (uptimeAgent, error) {
 		var a uptimeAgent
 		err := row.Scan(&a.id, &a.name, &a.tags, &a.revoked, &a.core, &a.version, &a.digest, &a.running, &a.lastResults, &a.planSentAt, &a.planError,
-			&a.results, &a.late, &a.mode, &a.lastSeen, &a.checkinEvery)
+			&a.results, &a.late, &a.mode, &a.lastSeen, &a.checkinEvery, &a.types)
 		return a, err
 	})
 }
@@ -659,7 +673,8 @@ func effective(id, typ string, v Vantage, agents []uptimeAgent, defAny int, defQ
 	}
 	live := []uptimeAgent{}
 	for _, a := range agents {
-		if !a.revoked {
+		// An agent built without a type's driver never gets its monitors.
+		if !a.revoked && (a.types == nil || slices.Contains(a.types, typ)) {
 			live = append(live, a)
 		}
 	}

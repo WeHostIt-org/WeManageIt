@@ -255,6 +255,11 @@ func (u *uptimeRunner) install(p *agentprotocol.UptimePlan, store bool) error {
 			return fmt.Errorf("monitor %s: %v", mon.Name, err)
 		}
 		spec.Type = mon.Type
+		if !probe.Known(spec.Type) {
+			// This build leaves the type out (probe_lean): no answer is
+			// better than a false "down".
+			continue
+		}
 		interval := time.Duration(min(max(mon.Interval, 20), 86400)) * time.Second
 		checks[mon.ID] = &uptimeCheck{mon: mon, spec: spec, interval: interval, next: now.Add(spread(mon.ID, interval)), last: -1}
 	}
@@ -358,7 +363,7 @@ func (u *uptimeRunner) flush(ctx context.Context) {
 		if results == nil {
 			results = []agentprotocol.UptimeResult{}
 		}
-		_, err := u.post(ctx, agentprotocol.UptimeResults{Plan: version, Core: u.core, Results: results})
+		_, err := u.post(ctx, agentprotocol.UptimeResults{Plan: version, Core: u.core, Results: results, Types: probe.Types()})
 		if err == nil {
 			u.mu.Lock()
 			u.lastPost = u.now()

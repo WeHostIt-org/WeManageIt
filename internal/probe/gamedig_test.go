@@ -1,3 +1,5 @@
+//go:build !probe_lean
+
 package probe
 
 import (

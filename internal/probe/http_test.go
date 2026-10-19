@@ -699,6 +699,9 @@ func TestHTTPValidate(t *testing.T) {
 		{Spec{Type: "websocket-upgrade", URL: "wss://x"}, ""},
 	}
 	for _, tt := range tests {
+		if !Known(tt.s.Type) {
+			continue // left out of this build (probe_lean)
+		}
 		err := Validate(&tt.s)
 		if (err == nil) != (tt.err == "") || (err != nil && !strings.Contains(err.Error(), tt.err)) {
 			t.Fatalf("%s %q: got %v, want %q", tt.s.Type, tt.s.URL, err, tt.err)
