@@ -1,0 +1,66 @@
+/* Terminal: monospace, green on black. Every colour reaches at least 7:1 on the black canvas. */
+:root,
+:root[data-theme] {
+  color-scheme: dark;
+  --st-canvas: #000000;
+  --st-surface: #000000;
+  --st-surface-raised: #0b140d;
+  --st-edge: #1f7a3a;
+  --st-divider: #134d24;
+  --st-text: #33ff77;
+  --st-text-muted: #9fe3b4;
+  --st-accent: #7dffaa;
+  --st-up: #33ff77;
+  --st-down: #ff7b72;
+  --st-pending: #ffd75f;
+  --st-maintenance: #79c0ff;
+  --st-empty: #2b5c38;
+  --st-mark: #000000;
+  --st-radius: 0;
+  --st-font: var(--st-mono);
+}
+body.st-body {
+  font-size: 0.9375rem;
+}
+.tm-screen {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+}
+.tm-prompt {
+  margin: 0 0 0.5rem;
+  color: var(--st-text-muted);
+}
+.tm-title {
+  margin: 0 0 1.5rem;
+  font-size: 1.375rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.tm-title::before {
+  content: "> ";
+}
+.st-overall,
+.st-group,
+.st-incident,
+.st-window {
+  border: 1px dashed var(--st-edge);
+  border-radius: 0;
+  box-shadow: none;
+}
+.st-group-head {
+  background: var(--st-surface-raised);
+}
+.st-group-name::before {
+  content: "## ";
+}
+.tm-footer {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px dashed var(--st-edge);
+  color: var(--st-text-muted);
+}
+.tm-footer p {
+  margin: 0.25rem 0;
+}

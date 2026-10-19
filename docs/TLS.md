@@ -34,6 +34,8 @@ The certificate is one of:
 - **Custom.** **Upload a certificate** takes a PEM certificate chain and its unencrypted PEM key (RSA of at least 2048 bits, ECDSA or Ed25519). The key must match, the chain must be in order, and the certificate must be valid now. Generating again later returns to the local authority.
 - **Files**, from `TLS_CERT_FILE` and `TLS_KEY_FILE`.
 
+Status pages' [custom domains](STATUS-PAGES.md#custom-domains) use the same machinery once their routing is proved: Let's Encrypt names join Core's ACME account (whether or not Core's own names use it), names on the local authority get its certificates without the on-demand limit, and names behind a proxy get nothing. Settings → HTTPS lists them.
+
 Changes apply to new connections at once, without a restart. Private keys are stored encrypted with Core's master key and are never returned by the API. Uploads, generation and ACME changes are audited; a stale version answers 409.
 
 Agents and install commands trust Core's own authority without copying files: see [Multi-server management](AGENT-SETUP.md).

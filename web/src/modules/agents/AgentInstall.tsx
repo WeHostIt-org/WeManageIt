@@ -67,6 +67,7 @@ export default function AgentInstall({
           hostManagement: f.get("hostManagement") === "on",
           backups: f.get("backups") === "on",
           builds: f.get("builds") === "on",
+          uptime: f.get("uptime") === "on",
           terminal: method === "systemd" && f.get("terminal") === "on",
         }),
       );
@@ -201,6 +202,13 @@ export default function AgentInstall({
           <input type="checkbox" name="builds" />
           <span>
             <strong>Image builds</strong> · build images on this server
+          </span>
+        </label>
+        <label className="check">
+          <input type="checkbox" name="uptime" />
+          <span>
+            <strong>Run uptime checks</strong> · this server checks Status
+            monitors too and confirms outages before anyone is told
           </span>
         </label>
         <label className="check">

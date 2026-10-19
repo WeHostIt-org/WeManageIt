@@ -20,6 +20,7 @@
 #   --machine-backups   machine images of this server (implies --backups)
 #   --builds            image builds
 #   --terminal          host shells (systemd only)
+#   --uptime            uptime checks for Status (a vantage point)
 #   --force             replace an existing installation and identity
 #   --ca-file FILE      Core's certificate authority, when public authorities do
 #                       not trust Core's certificate; used for the downloads and
@@ -29,7 +30,7 @@
 set -eu
 
 core= key= name= method=systemd image= force= ca_file= ca_sha256= copy=
-host_management= backups= builds= terminal= machine_backups=
+host_management= backups= builds= terminal= machine_backups= uptime=
 
 fail() { printf 'wemanageit-agent: %s\n' "$*" >&2; exit 1; }
 say() { printf '==> %s\n' "$*"; }
@@ -128,6 +129,7 @@ UNIT
 	[ -z "$machine_backups" ] || flags="$flags -machine-backups"
 	[ -z "$builds" ] || flags="$flags -builds"
 	[ -z "$terminal" ] || flags="$flags -terminal"
+	[ -z "$uptime" ] || flags="$flags -uptime"
 	if [ -n "$ca_file" ]; then
 		install -m 0644 "$ca_file" /etc/wemanageit/core-ca.pem
 		flags="$flags -ca /etc/wemanageit/core-ca.pem"
@@ -240,6 +242,7 @@ install_docker() {
 		[ -z "$host_management" ] || echo "      - -host-root=/host"
 		[ -z "$backups" ] || echo "      - -backups"
 		[ -z "$builds" ] || echo "      - -builds"
+		[ -z "$uptime" ] || echo "      - -uptime"
 		[ -z "$ca_file" ] || echo "      - -ca=/etc/wemanageit/core-ca.pem"
 		echo "    volumes:"
 		echo "      - /var/run/docker.sock:/var/run/docker.sock"
@@ -284,6 +287,7 @@ main() {
 		--machine-backups) machine_backups=1 backups=1; shift ;;
 		--builds) builds=1; shift ;;
 		--terminal) terminal=1; shift ;;
+		--uptime) uptime=1; shift ;;
 		--force) force=1; shift ;;
 		--ca-file) ca_file=${2:-}; shift 2 ;;
 		--ca-sha256) ca_sha256=${2:-}; shift 2 ;;

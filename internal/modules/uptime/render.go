@@ -77,6 +77,10 @@ type statusView struct {
 	// hashes the policy lists.
 	Styles    template.HTML
 	Analytics template.HTML
+	// Body is the page's own template with its slots expanded, when
+	// Custom; otherwise the built-in layout is used.
+	Body   template.HTML
+	Custom bool
 }
 
 type verdict struct {
@@ -110,9 +114,14 @@ type monitorView struct {
 	DaysSpan   int
 	Uptime24   string
 	Uptime90   string
-	Response   string
-	Cert       string
-	CertState  string
+	// UptimeRange (24h, 7d, 30d, 90d or 1y), its words and value are the
+	// uptime the monitor line shows.
+	UptimeRange string
+	UptimeLabel string
+	Uptime      string
+	Response    string
+	Cert        string
+	CertState   string
 }
 
 type tagView struct{ Name, Value, Color string }
@@ -165,13 +174,16 @@ func num(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, '
 
 // beatMarks draws the latest beats, oldest first, padded with empty slots
 // on the left.
-func beatMarks(beats []Beat) []markView {
-	if len(beats) > beatSlots {
-		beats = beats[len(beats)-beatSlots:]
+func beatMarks(beats []Beat) []markView { return beatMarksN(beats, beatSlots) }
+
+// beatMarksN draws the latest n beats.
+func beatMarksN(beats []Beat, n int) []markView {
+	if len(beats) > n {
+		beats = beats[len(beats)-n:]
 	}
-	out := make([]markView, 0, beatSlots)
-	empty := beatSlots - len(beats)
-	for i := 0; i < beatSlots; i++ {
+	out := make([]markView, 0, n)
+	empty := n - len(beats)
+	for i := 0; i < n; i++ {
 		x := float64(i) * (beatW + beatGap)
 		mk := markView{X: num(x), W: num(beatW), Mid: num(x + beatW/2), Inset: num(x + 0.5), InW: num(beatW - 1), State: "empty"}
 		if i >= empty {
@@ -191,9 +203,11 @@ func beatMarks(beats []Beat) []markView {
 	return out
 }
 
-func beatsLabel(name string, beats []Beat) string {
-	if len(beats) > beatSlots {
-		beats = beats[len(beats)-beatSlots:]
+func beatsLabel(name string, beats []Beat) string { return beatsLabelN(name, beats, beatSlots) }
+
+func beatsLabelN(name string, beats []Beat, n int) string {
+	if len(beats) > n {
+		beats = beats[len(beats)-n:]
 	}
 	if len(beats) == 0 {
 		return name + ": no checks yet"
@@ -219,14 +233,19 @@ type dayStat struct {
 
 // dayMarks draws the last daySlots days, today last.
 func dayMarks(days []dayStat, today time.Time) ([]markView, string) {
+	return dayMarksN(days, today, daySlots)
+}
+
+// dayMarksN draws the last n days.
+func dayMarksN(days []dayStat, today time.Time, n int) ([]markView, string) {
 	byDay := map[string]dayStat{}
 	for _, d := range days {
 		byDay[d.Day.UTC().Format("2006-01-02")] = d
 	}
-	out := make([]markView, 0, daySlots)
+	out := make([]markView, 0, n)
 	var up, down int64
-	for i := 0; i < daySlots; i++ {
-		day := today.AddDate(0, 0, i-daySlots+1)
+	for i := 0; i < n; i++ {
+		day := today.AddDate(0, 0, i-n+1)
 		x := float64(i) * (dayW + dayGap)
 		mk := markView{X: num(x), W: num(dayW), Mid: num(x + dayW/2), Inset: num(x + 0.5), InW: num(dayW - 1), State: "empty"}
 		d, ok := byDay[day.Format("2006-01-02")]
@@ -302,15 +321,57 @@ type pageData struct {
 	incidents []Incident
 	windows   []WindowStatus
 	now       time.Time
+	// layout is the page's sanitized template, parsed, when it has one;
+	// findings are what sanitizing it and expanding its slots changed.
+	// renderPage expands layout in place, so a pageData renders once.
+	layout   *layoutNode
+	slotPos  []position
+	findings []Finding
+	// charts holds response times for <wmi-chart>, by monitor and range.
+	charts map[string][]chartPoint
+	// preview is an editor's rendering: problems are findings, not logs.
+	preview bool
+	// inline replaces the page's file URLs with data: URLs in a preview,
+	// which an opaque frame shows even before the page is published.
+	inline *strings.Replacer
 }
 
-// loadPageData reads a published page and everything on it.
+// loadPageData reads a published page and everything on it, for the JSON
+// routes; loadStatusPage reads it for its HTML.
 func (m *Module) loadPageData(ctx context.Context, slug string, beats int) (*pageData, error) {
 	p, err := m.loadPage(ctx, "slug=$1 AND published", slug)
 	if err != nil {
 		return nil, err
 	}
+	return m.pageDataFor(ctx, p, beats, false)
+}
+
+// loadStatusPage reads a published page for its HTML, with what its
+// template needs.
+func (m *Module) loadStatusPage(ctx context.Context, slug string) (*pageData, error) {
+	p, err := m.loadPage(ctx, "slug=$1 AND published", slug)
+	if err != nil {
+		return nil, err
+	}
+	return m.pageDataFor(ctx, p, beatSlots, true)
+}
+
+// pageDataFor reads everything on page p. With layout, the page's template
+// is sanitized and parsed, and what its slots need is loaded too.
+func (m *Module) pageDataFor(ctx context.Context, p Page, beats int, layout bool) (*pageData, error) {
+	var err error
 	d := &pageData{page: p, monitors: map[string]Monitor{}, days: map[string][]dayStat{}, now: m.now()}
+	span := daySlots
+	var needs slotNeeds
+	if layout && strings.TrimSpace(p.Template) != "" {
+		if err := d.parseLayout(); err != nil {
+			log.Printf("uptime: status page %s: its template is left out: %v", p.Slug, err)
+		} else {
+			needs = findNeeds(d.layout)
+			beats = max(beats, needs.beats)
+			span = max(span, needs.days)
+		}
+	}
 	ids := pageMonitorIDs(p)
 	if len(ids) > 0 {
 		list, err := m.load(ctx, `WHERE m.id::text=ANY($1)`, ids)
@@ -324,7 +385,7 @@ func (m *Module) loadPageData(ctx context.Context, slug string, beats int) (*pag
 			d.monitors[mon.ID] = mon
 		}
 		rows, err := m.DB.Query(ctx, `SELECT monitor_id::text,bucket,up,down,maintenance FROM uptime_stats WHERE period='d' AND monitor_id::text=ANY($1) AND bucket>$2 ORDER BY bucket`,
-			ids, d.now.AddDate(0, 0, -daySlots-1))
+			ids, d.now.AddDate(0, 0, -span-1))
 		if err != nil {
 			return nil, err
 		}
@@ -340,6 +401,11 @@ func (m *Module) loadPageData(ctx context.Context, slug string, beats int) (*pag
 		rows.Close()
 		if err := rows.Err(); err != nil {
 			return nil, err
+		}
+		if len(needs.charts) > 0 {
+			if err := m.loadCharts(ctx, d, needs.charts); err != nil {
+				return nil, err
+			}
 		}
 	}
 	days := p.Options.IncidentDays
@@ -403,6 +469,167 @@ func overallVerdict(states []string) verdict {
 	return v
 }
 
+// viewOpts are what a monitor line shows: how many recent checks, how many
+// days in the daily strip (0 for none) and which uptime range.
+type viewOpts struct {
+	Bars, Days int
+	Uptime     string
+}
+
+var defaultViewOpts = viewOpts{Bars: beatSlots, Days: daySlots, Uptime: "24h"}
+
+// Uptime ranges in days, and their words.
+var (
+	rangeDays  = map[string]int{"24h": 1, "7d": 7, "30d": 30, "90d": 90, "1y": 365}
+	rangeWords = map[string]string{"24h": "24 h", "7d": "7 days", "30d": "30 days", "90d": "90 days", "1y": "1 year"}
+)
+
+// monitorNames are the names the page shows its monitors by.
+func monitorNames(d *pageData) map[string]string {
+	names := map[string]string{}
+	for _, g := range d.page.Groups {
+		for _, pm := range g.Monitors {
+			if mon, ok := d.monitors[pm.MonitorID]; ok {
+				if _, seen := names[mon.ID]; !seen {
+					names[mon.ID] = shownName(pm, mon)
+				}
+			}
+		}
+	}
+	return names
+}
+
+func shownName(pm PageMonitor, mon Monitor) string {
+	if pm.DisplayName != "" {
+		return pm.DisplayName
+	}
+	return mon.Name
+}
+
+func today(d *pageData) time.Time {
+	u := d.now.UTC()
+	return time.Date(u.Year(), u.Month(), u.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// uptimeOver is a monitor's uptime over the last n days, today included.
+func uptimeOver(days []dayStat, today time.Time, n int) string {
+	from := today.AddDate(0, 0, -n+1)
+	var up, down int64
+	for _, d := range days {
+		if !d.Day.UTC().Before(from) && !d.Day.UTC().After(today) {
+			up, down = up+d.Up, down+d.Down
+		}
+	}
+	if up+down == 0 {
+		return "no data"
+	}
+	return percent(float64(up) / float64(up+down))
+}
+
+// buildGroups builds every group of the page and the states of their
+// monitors.
+func buildGroups(d *pageData, o viewOpts) ([]groupView, []string) {
+	var groups []groupView
+	var states []string
+	for _, g := range d.page.Groups {
+		gv := buildGroup(d, g, o)
+		for _, mv := range gv.Monitors {
+			states = append(states, mv.State)
+		}
+		groups = append(groups, gv)
+	}
+	return groups, states
+}
+
+func buildGroup(d *pageData, g PageGroup, o viewOpts) groupView {
+	gv := groupView{Name: g.Name}
+	gstates := []string{}
+	for _, pm := range g.Monitors {
+		mon, ok := d.monitors[pm.MonitorID]
+		if !ok {
+			continue
+		}
+		mv := buildMonitor(d, pm, mon, o)
+		gv.Monitors = append(gv.Monitors, mv)
+		gstates = append(gstates, mv.State)
+	}
+	gverdict := overallVerdict(gstates)
+	gv.State = gverdict.State
+	switch gverdict.State {
+	case "operational":
+		gv.Summary = "Operational"
+	case "empty":
+		gv.Summary = ""
+	default:
+		gv.Summary = gverdict.Words
+	}
+	return gv
+}
+
+// buildMonitor is one monitor's line.
+func buildMonitor(d *pageData, pm PageMonitor, mon Monitor, o viewOpts) monitorView {
+	p := d.page
+	name := shownName(pm, mon)
+	mv := monitorView{ID: mon.ID, Name: name, State: mon.State.Status, DaysSpan: o.Days, BeatsLabel: beatsLabelN(name, mon.State.Recent, max(o.Bars, 1)),
+		BeatsWidth: num(float64(o.Bars)*(beatW+beatGap) - beatGap), DaysWidth: num(float64(o.Days)*(dayW+dayGap) - dayGap)}
+	if _, known := stateWords[mv.State]; !known {
+		mv.State = "unknown"
+	}
+	mv.Words = stateWords[mv.State]
+	if pm.ShowURL {
+		mv.URL = monitorURL(mon.Spec)
+	}
+	if p.Options.ShowTags {
+		for _, t := range mon.Tags {
+			tv := tagView{Name: t.Name, Value: t.Value}
+			if tagColor.MatchString(t.Color) {
+				tv.Color = t.Color
+			}
+			mv.Tags = append(mv.Tags, tv)
+		}
+	}
+	day := today(d)
+	if o.Bars > 0 {
+		mv.Beats = beatMarksN(mon.State.Recent, o.Bars)
+	}
+	if o.Days > 0 {
+		mv.Days, mv.Uptime90 = dayMarksN(d.days[mon.ID], day, o.Days)
+		mv.DaysLabel = fmt.Sprintf("%s: daily uptime over %d days, %s", name, o.Days, strings.ToLower(mv.Uptime90))
+	}
+	mv.Uptime24 = "no data"
+	if mon.State.Uptime24h != nil {
+		mv.Uptime24 = percent(*mon.State.Uptime24h)
+	}
+	mv.UptimeRange, mv.UptimeLabel, mv.Uptime = o.Uptime, rangeWords[o.Uptime], mv.Uptime24
+	if o.Uptime != "24h" {
+		mv.Uptime = uptimeOver(d.days[mon.ID], day, rangeDays[o.Uptime])
+	}
+	if mon.State.AvgLatency24h != nil {
+		mv.Response = fmt.Sprintf("%.0f ms average", *mon.State.AvgLatency24h)
+	} else if mon.State.LatencyMs != nil {
+		mv.Response = fmt.Sprintf("%d ms", *mon.State.LatencyMs)
+	}
+	if p.Options.ShowCertExpiry && mon.State.Cert != nil && !mon.State.Cert.NotAfter.IsZero() {
+		left := certDays(mon.State.Cert.NotAfter, d.now)
+		mv.Cert, mv.CertState = fmt.Sprintf("%d days left", left), "ok"
+		switch {
+		case left < 0:
+			mv.Cert, mv.CertState = "expired", "bad"
+		case left < 7:
+			mv.CertState = "bad"
+		case left < 14:
+			mv.CertState = "warn"
+		}
+		if left == 1 {
+			mv.Cert = "1 day left"
+		}
+		if !mon.State.Cert.Valid && left >= 0 {
+			mv.Cert, mv.CertState = mv.Cert+", not trusted", "bad"
+		}
+	}
+	return mv
+}
+
 // buildView turns page data into what the template shows.
 func buildView(d *pageData) *statusView {
 	p := d.page
@@ -415,86 +642,9 @@ func buildView(d *pageData) *statusView {
 	if p.Logo != nil {
 		v.LogoURL = "/status/" + p.Slug + "/assets/" + *p.Logo
 	}
-	today := time.Date(d.now.UTC().Year(), d.now.UTC().Month(), d.now.UTC().Day(), 0, 0, 0, 0, time.UTC)
-	names := map[string]string{}
 	var states []string
-	for _, g := range p.Groups {
-		gv := groupView{Name: g.Name}
-		gstates := []string{}
-		for _, pm := range g.Monitors {
-			mon, ok := d.monitors[pm.MonitorID]
-			if !ok {
-				continue
-			}
-			name := pm.DisplayName
-			if name == "" {
-				name = mon.Name
-			}
-			names[mon.ID] = name
-			mv := monitorView{ID: mon.ID, Name: name, State: mon.State.Status, DaysSpan: daySlots, BeatsLabel: beatsLabel(name, mon.State.Recent),
-				BeatsWidth: num(beatSlots*(beatW+beatGap) - beatGap), DaysWidth: num(daySlots*(dayW+dayGap) - dayGap)}
-			if _, known := stateWords[mv.State]; !known {
-				mv.State = "unknown"
-			}
-			mv.Words = stateWords[mv.State]
-			if pm.ShowURL {
-				mv.URL = monitorURL(mon.Spec)
-			}
-			if p.Options.ShowTags {
-				for _, t := range mon.Tags {
-					tv := tagView{Name: t.Name, Value: t.Value}
-					if tagColor.MatchString(t.Color) {
-						tv.Color = t.Color
-					}
-					mv.Tags = append(mv.Tags, tv)
-				}
-			}
-			mv.Beats = beatMarks(mon.State.Recent)
-			mv.Days, mv.Uptime90 = dayMarks(d.days[mon.ID], today)
-			mv.DaysLabel = fmt.Sprintf("%s: daily uptime over %d days, %s", name, daySlots, strings.ToLower(mv.Uptime90))
-			mv.Uptime24 = "no data"
-			if mon.State.Uptime24h != nil {
-				mv.Uptime24 = percent(*mon.State.Uptime24h)
-			}
-			if mon.State.AvgLatency24h != nil {
-				mv.Response = fmt.Sprintf("%.0f ms average", *mon.State.AvgLatency24h)
-			} else if mon.State.LatencyMs != nil {
-				mv.Response = fmt.Sprintf("%d ms", *mon.State.LatencyMs)
-			}
-			if p.Options.ShowCertExpiry && mon.State.Cert != nil && !mon.State.Cert.NotAfter.IsZero() {
-				left := certDays(mon.State.Cert.NotAfter, d.now)
-				mv.Cert, mv.CertState = fmt.Sprintf("%d days left", left), "ok"
-				switch {
-				case left < 0:
-					mv.Cert, mv.CertState = "expired", "bad"
-				case left < 7:
-					mv.CertState = "bad"
-				case left < 14:
-					mv.CertState = "warn"
-				}
-				if left == 1 {
-					mv.Cert = "1 day left"
-				}
-				if !mon.State.Cert.Valid && left >= 0 {
-					mv.Cert, mv.CertState = mv.Cert+", not trusted", "bad"
-				}
-			}
-			gv.Monitors = append(gv.Monitors, mv)
-			gstates = append(gstates, mv.State)
-			states = append(states, mv.State)
-		}
-		gverdict := overallVerdict(gstates)
-		gv.State = gverdict.State
-		switch gverdict.State {
-		case "operational":
-			gv.Summary = "Operational"
-		case "empty":
-			gv.Summary = ""
-		default:
-			gv.Summary = gverdict.Words
-		}
-		v.Groups = append(v.Groups, gv)
-	}
+	v.Groups, states = buildGroups(d, defaultViewOpts)
+	names := monitorNames(d)
 	v.Overall = overallVerdict(states)
 	for _, in := range d.incidents {
 		iv := incidentView{ID: in.ID, Title: in.Title, Style: in.Style, State: in.State, StateWords: incidentWords[in.State], Started: in.StartedAt,
@@ -616,10 +766,16 @@ func (m *Module) renderPage(d *pageData) (*rendered, error) {
 	styles := []string{hashOf(baseCSS)}
 	tags := "<style>" + baseCSS + "</style>"
 	if p.CSS != "" {
-		css, err := sanitizeCSS(p.CSS, cssOptions{external: p.Options.ExternalImages, slug: p.Slug})
-		if err != nil {
-			log.Printf("uptime: status page %s: its CSS is left out: %v", p.Slug, err)
+		css, problems := cssFindings(p.CSS, cssOptions{external: p.Options.ExternalImages, slug: p.Slug})
+		if len(problems) > 0 {
+			d.findings = append(d.findings, problems...)
+			if !d.preview {
+				log.Printf("uptime: status page %s: its CSS is left out: %s", p.Slug, problems[0].Message)
+			}
 		} else if strings.TrimSpace(css) != "" {
+			if d.inline != nil {
+				css = d.inline.Replace(css)
+			}
 			tags += "\n<style>" + css + "</style>"
 			styles = append(styles, hashOf(css))
 		}
@@ -627,11 +783,44 @@ func (m *Module) renderPage(d *pageData) (*rendered, error) {
 	v.Styles = template.HTML(tags)
 	snippet, origins, scripts := analyticsSnippet(p.Options.Analytics)
 	v.Analytics = template.HTML(snippet)
+	if d.layout == nil && strings.TrimSpace(p.Template) != "" {
+		if err := d.parseLayout(); err != nil && !d.preview {
+			log.Printf("uptime: status page %s: its template is left out: %v", p.Slug, err)
+		}
+	}
+	if d.layout != nil {
+		body, err := expandSlots(d, v)
+		if err != nil {
+			return nil, err
+		}
+		v.Body, v.Custom = template.HTML(body), true
+	}
 	var buf bytes.Buffer
 	if err := pageTemplate.ExecuteTemplate(&buf, "document", v); err != nil {
 		return nil, err
 	}
-	return &rendered{pageID: p.ID, body: buf.Bytes(), header: statusHeaders(p.Options, styles, origins, scripts), at: d.now}, nil
+	header := statusHeaders(p.Options, styles, origins, scripts)
+	body := buf.Bytes()
+	if d.inline != nil {
+		body = previewDocument(d.inline.Replace(string(body)), header["Content-Security-Policy"])
+	}
+	return &rendered{pageID: p.ID, body: body, header: header, at: d.now}, nil
+}
+
+// previewDocument puts the page's policy into a preview, which the editor
+// shows as a srcdoc frame without the page's headers. A <meta> policy adds
+// to the app's, so the preview is held to the page's rules too. The
+// directives a <meta> cannot carry (frame-ancestors, sandbox) are left
+// out: the editor's frame is sandboxed with no permissions at all.
+func previewDocument(body, csp string) []byte {
+	var kept []string
+	for _, d := range strings.Split(csp, ";") {
+		if d = strings.TrimSpace(d); d != "" && !strings.HasPrefix(d, "frame-ancestors") && !strings.HasPrefix(d, "sandbox") {
+			kept = append(kept, d)
+		}
+	}
+	meta := "<head>\n<meta http-equiv=\"Content-Security-Policy\" content=\"" + template.HTMLEscapeString(strings.Join(kept, "; ")) + "\">"
+	return []byte(strings.Replace(body, "<head>", meta, 1))
 }
 
 // statusHeaders are the headers of a status page on Core's own host.

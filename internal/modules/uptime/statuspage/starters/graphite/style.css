@@ -1,0 +1,19 @@
+/* Graphite: the product's dark theme, whatever the visitor's system prefers. */
+:root,
+:root[data-theme] {
+  color-scheme: dark;
+  --st-canvas: #0f1215;
+  --st-surface: #171b1f;
+  --st-surface-raised: #20262c;
+  --st-edge: #30373f;
+  --st-divider: #262d34;
+  --st-text: #f3f5f7;
+  --st-text-muted: #c3ccd5;
+  --st-accent: #00cbea;
+  --st-up: #79dfa0;
+  --st-down: #ff9b98;
+  --st-pending: #ffd17d;
+  --st-maintenance: #8cc8ff;
+  --st-empty: #4a535c;
+  --st-mark: #0f1215;
+}

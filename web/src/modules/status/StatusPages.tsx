@@ -1,25 +1,34 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, Plus } from "lucide-react";
 import { Empty, ErrorBox } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
+import DesignEditor from "./DesignEditor";
 import PageEditor from "./PageEditor";
 import {
   pageHash,
   pageRouteFromLocation,
+  pageViewFromLocation,
   publicPath,
   type Monitor,
+  type PageView,
   type StatusPage,
 } from "./model";
 
 const listHash = "#" + encodeURIComponent("Status pages");
 
-// usePageRoute follows #page/<id> links; the list stays mounted underneath
-// so Back returns to it as it was.
+// usePageRoute follows #page/<id> and #page/<id>/design links; the list
+// stays mounted underneath, and the page editor under its design editor,
+// so Back returns to each as it was.
 export function usePageRoute() {
   const [route, setRoute] = useState(pageRouteFromLocation);
+  const [view, setView] = useState(pageViewFromLocation);
+  const scroll = useRef(0);
   useEffect(() => {
-    const follow = () => setRoute(pageRouteFromLocation());
+    const follow = () => {
+      setRoute(pageRouteFromLocation());
+      setView(pageViewFromLocation());
+    };
     addEventListener("popstate", follow);
     addEventListener("hashchange", follow);
     return () => {
@@ -27,14 +36,32 @@ export function usePageRoute() {
       removeEventListener("hashchange", follow);
     };
   }, []);
-  const open = useCallback((id: string | null, replace = false) => {
-    const hash = id ? pageHash(id) : listHash;
-    if (location.hash !== hash)
-      history[replace ? "replaceState" : "pushState"](null, "", hash);
-    setRoute(pageRouteFromLocation());
-    if (id) window.scrollTo(0, 0);
-  }, []);
-  return [route, open] as const;
+  const open = useCallback(
+    (id: string | null, replace = false, next: PageView = "edit") => {
+      const hash = id ? pageHash(id, next) : listHash;
+      if (location.hash !== hash)
+        history[replace ? "replaceState" : "pushState"](null, "", hash);
+      setRoute(pageRouteFromLocation());
+      setView(pageViewFromLocation());
+      if (id) window.scrollTo(0, 0);
+    },
+    [],
+  );
+  // Coming back from the design editor restores the page editor's scroll.
+  useEffect(() => {
+    if (view === "design") return;
+    const y = scroll.current;
+    scroll.current = 0;
+    if (y) requestAnimationFrame(() => window.scrollTo(0, y));
+  }, [view]);
+  const openDesign = useCallback(
+    (id: string) => {
+      scroll.current = window.scrollY;
+      open(id, false, "design");
+    },
+    [open],
+  );
+  return [route, open, view, openDesign] as const;
 }
 
 // fetchPages reads every status page with its groups; the list endpoint
@@ -62,7 +89,8 @@ export default function StatusPages({ role }: { role: Role }) {
   const [unread, setUnread] = useState<Set<string>>(new Set());
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [error, setError] = useState("");
-  const [route, open] = usePageRoute();
+  const [route, open, view, openDesign] = usePageRoute();
+  const designing = !!route && route !== "new" && view === "design";
   const admin = allows(role, "admin");
 
   const load = useCallback(() => {
@@ -95,6 +123,17 @@ export default function StatusPages({ role }: { role: Role }) {
           onOpen={(id) => open(id, true)}
           onClose={() => open(null)}
           onChanged={load}
+          onDesign={() => openDesign(route)}
+          hidden={designing}
+        />
+      )}
+      {designing && (
+        <DesignEditor
+          key={route + "/design"}
+          id={route}
+          role={role}
+          onList={() => open(null)}
+          onBack={() => open(route)}
         />
       )}
       <div className="workspace-page st-page" hidden={!!route}>

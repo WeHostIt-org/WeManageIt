@@ -59,6 +59,9 @@ type Page struct {
 	Published   bool        `json:"published"`
 	Options     PageOptions `json:"options"`
 	CSS         string      `json:"css"`
+	// Template is the published template (design §5.2); empty uses the
+	// built-in layout. The design API reads and changes it.
+	Template string `json:"-"`
 	// MonitorCount counts the monitors shown, in lists.
 	MonitorCount int         `json:"monitorCount"`
 	Groups       []PageGroup `json:"groups"`
@@ -251,12 +254,12 @@ func (in *PageInput) validate() error {
 	return nil
 }
 
-const pageColumns = `id::text,name,slug,title,description,footer,logo::text,theme,published,options,css,version,updated_at`
+const pageColumns = `id::text,name,slug,title,description,footer,logo::text,theme,published,options,css,template,version,updated_at`
 
 func scanPage(row pgx.Row) (Page, error) {
 	var p Page
 	var opts []byte
-	err := row.Scan(&p.ID, &p.Name, &p.Slug, &p.Title, &p.Description, &p.Footer, &p.Logo, &p.Theme, &p.Published, &opts, &p.CSS, &p.Version, &p.UpdatedAt)
+	err := row.Scan(&p.ID, &p.Name, &p.Slug, &p.Title, &p.Description, &p.Footer, &p.Logo, &p.Theme, &p.Published, &opts, &p.CSS, &p.Template, &p.Version, &p.UpdatedAt)
 	if err == nil {
 		_ = json.Unmarshal(opts, &p.Options)
 	}
@@ -453,6 +456,7 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.pageChanged(id)
+	m.domainsChanged(ctx)
 	p, err := m.loadPage(ctx, "id=$1", id)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the page")
@@ -474,6 +478,7 @@ func (m *Module) removePage(w http.ResponseWriter, r *http.Request) {
 	_, _ = m.DB.Exec(r.Context(), `UPDATE uptime_incidents SET page_ids=array_remove(page_ids,$1::uuid) WHERE $1::uuid=ANY(page_ids)`, id)
 	platform.Audit(m.DB, r, "uptime.page.delete", "status-page:"+id, "success")
 	m.pageChanged(id)
+	m.domainsChanged(r.Context())
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 

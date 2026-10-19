@@ -569,7 +569,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
-	uptimeSources{db: db, env: env, agents: agentModule, containers: containerModule, stacks: stackModule, kubernetes: kubernetesModule, swarm: swarmModule, alerts: alertModule}.wire(uptimeModule)
+	// Uptime Kuma imports run as executions that call the API in process.
+	uptimeModule.Jobs = queue
+	uptimeModule.API = private
 	uptimeModule.Register(private)
 	uptimeModule.RegisterPublic(public)
 	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
@@ -1120,6 +1122,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	certificateModule.Register(private)
 	certificateModule.PublicURL = actionModule.PublicURL
+	uptimeSources{db: db, env: env, agents: agentModule, containers: containerModule, stacks: stackModule, kubernetes: kubernetesModule, swarm: swarmModule, alerts: alertModule, certs: certificateModule}.wire(uptimeModule)
 	// Agents trust Core's authority from enrolment, and connect with mutual
 	// TLS when they reach Core directly.
 	certificateModule.ClientCAs = agentModule.ClientCAs
@@ -1127,6 +1130,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	builderModule.CoreCA = certificateModule.AgentTrust
 	// Settings → Encryption: how every network path is protected.
 	encryptionModule := &encryption.Module{DB: db, Vault: vault, Certificates: certificateModule, APIBase: func() string { return actionModule.APIBase }, PublicURL: actionModule.PublicURL}
+	encryptionModule.Sources = append(encryptionModule.Sources, dockerSocketPaths(uptimeModule))
 	encryptionModule.Register(private)
 	// Azure Container Instances, reached as a service principal.
 	aciModule, err := aci.New(migrationCtx, db, vault)
@@ -1176,7 +1180,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	return &App{Handler: auditModule.Outer(Security(public)), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	// Status domains reach only their status pages (see uptime.StatusHosts).
+	return &App{Handler: uptimeModule.StatusHosts(auditModule.Outer(Security(public))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

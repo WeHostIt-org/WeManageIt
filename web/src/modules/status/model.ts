@@ -29,6 +29,8 @@ export type Cert = {
 export type Resource = {
   kind: string;
   environmentId?: string;
+  // A Docker socket host (Status → Docker sockets) instead of a server.
+  dockerHostId?: string;
   id?: string;
   name?: string;
   label?: string;
@@ -61,6 +63,7 @@ export type Monitor = {
   alerters: string[];
   certExpiry: boolean;
   domainExpiry: boolean;
+  vantage: Vantage;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -165,8 +168,145 @@ export type Settings = {
   deadmanSeconds: number;
   deadmanAt: string | null;
   deadmanError: string;
+  // Custom domains: every published page is also <slug>.<baseDomain>.
+  baseDomain: string;
+  baseTls: DomainTls;
+  // Where status domains should point: addresses or one host; empty uses
+  // WeManageIt's public address.
+  domainTargets: string[];
+  // What Core checks to tell its own network trouble from services'.
+  canaries: string[];
   version: number;
   updatedAt: string;
+};
+
+// Vantage points: where a monitor is checked from. Empty where is the
+// default (core+agents once an uptime agent exists, core before).
+export type Where = "" | "core" | "agents" | "core+agents";
+export type Quorum = "" | "all" | "majority" | "any";
+export type Vantage = {
+  where: Where;
+  agents: string[];
+  any: number;
+  tag: string;
+  quorum: Quorum;
+};
+
+export const quorumLabel: Record<Exclude<Quorum, "">, string> = {
+  all: "All: down only when every vantage point fails",
+  majority: "Majority: down when more than half fail",
+  any: "Any: down when one fails",
+};
+
+// Types agents cannot run: Core's own resources, push, groups, containers
+// through Core's environments, real browsers and GameDig.
+export const coreOnlyTypes = [
+  "push",
+  "group",
+  "manual",
+  "stack",
+  "server",
+  "kubernetes",
+  "swarm",
+  "docker",
+  "real-browser",
+  "gamedig",
+];
+// Types only agents can run.
+export const agentOnlyTypes = ["system-service", "pm2", "tailscale-ping"];
+
+export type Canary = {
+  target: string;
+  up: boolean;
+  skipped: boolean;
+  message: string;
+  latencyMs: number;
+  at: string;
+};
+
+export type VantageAgent = {
+  id: string;
+  name: string;
+  tags: string[];
+  state: "fresh" | "stale" | "offline" | "revoked";
+  online: boolean;
+  mode: string;
+  lastSeen: string;
+  lastResults: string | null;
+  plan: number;
+  runningPlan: number;
+  planSentAt: string | null;
+  planError: string;
+  results: number;
+  late: number;
+  coreAddress: string;
+  monitors: number;
+  names: string[];
+  watcher: number;
+};
+
+export type Watcher = {
+  agentId: string;
+  name?: string;
+  priority: number;
+  alerters: string[];
+};
+
+export type VantagePoints = {
+  core: {
+    degraded: boolean;
+    since: string | null;
+    cleanSince: string | null;
+    canaries: Canary[];
+    checks: number;
+    failing: number;
+  };
+  scheduler: boolean;
+  agents: VantageAgent[];
+  watchers: Watcher[];
+  defaults: { any: number; quorum: Exclude<Quorum, "">; tag: string };
+};
+
+export type VerifiedPoint = {
+  id: string;
+  name: string;
+  up: boolean;
+  message: string;
+  at: string;
+};
+
+export type MonitorVantage = {
+  vantage: Vantage;
+  where: Exclude<Where, "">;
+  quorum: Exclude<Quorum, "">;
+  points: {
+    id: string;
+    name: string;
+    assigned: boolean;
+    online: boolean;
+    fresh: boolean;
+    at: string | null;
+    status: number | null;
+    latencyMs: number | null;
+    message: string;
+    late: boolean;
+  }[];
+  decision: {
+    quorum: string;
+    result: string;
+    degraded?: boolean;
+    core?: VerifiedPoint;
+    agents: VerifiedPoint[];
+    note: string;
+  } | null;
+  decisionAt: string | null;
+  degraded: boolean;
+};
+
+export const whereLabel: Record<Exclude<Where, "">, string> = {
+  core: "WeManageIt only",
+  agents: "Agents only",
+  "core+agents": "WeManageIt and agents",
 };
 
 export const statusTone: Record<MonitorStatus, Tone> = {
@@ -220,7 +360,7 @@ export const typeGroups: { group: string; types: TypeInfo[] }[] = [
       {
         type: "docker",
         label: "Container",
-        hint: "Running and healthy, on a server you manage",
+        hint: "Running and healthy, on a server you manage or a Docker socket host",
       },
       { type: "stack", label: "Compose stack", hint: "Every service running" },
       {
@@ -995,7 +1135,8 @@ export type StatusPage = {
 
 export type PageInput = Omit<StatusPage, "id" | "assets" | "updatedAt">;
 
-// Status pages are #page/<id>; a new one is #page/new.
+// Status pages are #page/<id>; a new one is #page/new. A page's design
+// editor is #page/<id>/design.
 export function pageRouteFromLocation(): string | null {
   if (!location.hash.startsWith("#page/")) return null;
   try {
@@ -1005,9 +1146,75 @@ export function pageRouteFromLocation(): string | null {
   }
 }
 
-export const pageHash = (id: string) => "#page/" + encodeURIComponent(id);
+export type PageView = "edit" | "design";
+
+export function pageViewFromLocation(): PageView {
+  const id = pageRouteFromLocation();
+  return id && id !== "new" && location.hash.slice(6).split("/")[1] === "design"
+    ? "design"
+    : "edit";
+}
+
+export const pageHash = (id: string, view: PageView = "edit") =>
+  "#page/" + encodeURIComponent(id) + (view === "design" ? "/design" : "");
 
 export const publicPath = (slug: string) => "/status/" + slug;
+
+// Custom domains: names a status page answers on, besides /status/<slug>.
+export type DomainTls = "acme" | "internal" | "proxy";
+
+export const domainTlsLabel: Record<DomainTls, string> = {
+  acme: "Automatic certificate (Let's Encrypt)",
+  internal: "WeManageIt's own authority",
+  proxy: "My reverse proxy",
+};
+
+export type DomainState = "pending" | "verified" | "failed";
+
+export type DnsAnswer = {
+  a: string[];
+  aaaa: string[];
+  cname: string;
+  error: string;
+};
+
+export type DomainCheck = {
+  targets?: string[];
+  dns: { system: DnsAnswer; cloudflare: DnsAnswer; google: DnsAnswer };
+  pointsAtCore: boolean;
+  proxied: "cloudflare" | "";
+  routing: { ok: boolean; status: number; error: string; via: string };
+  txt: { found: boolean; ok: boolean };
+  advice: string[];
+};
+
+export type CertificateState =
+  "waiting" | "valid" | "failed" | "proxy" | "internal" | "unavailable";
+
+export type DomainCertificate = {
+  mode: DomainTls;
+  state: CertificateState;
+  error: string;
+  notAfter: string | null;
+  issuer: string;
+};
+
+export type Domain = {
+  id: string;
+  hostname: string;
+  // A <slug>.<base domain> name made for the page; not editable.
+  auto: boolean;
+  state: DomainState;
+  tls: DomainTls;
+  token: string;
+  checkedAt: string | null;
+  verifiedAt: string | null;
+  check: DomainCheck | null;
+  certificate: DomainCertificate | null;
+};
+
+export const txtRecordName = (hostname: string) =>
+  "_wemanageit-status." + hostname;
 
 // Incidents: told to a status page's visitors, with a timeline.
 export type IncidentState =
@@ -1106,3 +1313,129 @@ export function newId(): string {
   ).join("");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20)}`;
 }
+
+// Docker socket hosts: Docker engines outside WeManageIt, read through a
+// read-only socket proxy.
+export type DockerStepState = "good" | "warning" | "bad" | "skipped";
+export type DockerStep = {
+  id: string;
+  name: string;
+  state: DockerStepState;
+  message: string;
+};
+export type DockerCheck = {
+  ok: boolean;
+  steps: DockerStep[];
+  version?: string;
+  apiVersion?: string;
+  containers: number;
+  public: boolean;
+};
+export type DockerHost = {
+  id: string;
+  name: string;
+  url: string;
+  hasCertificate: boolean;
+  hasKey: boolean;
+  hasCa: boolean;
+  public: boolean;
+  plain: boolean;
+  checkedAt: string | null;
+  check: DockerCheck | null;
+  monitors: number;
+  version: number;
+};
+export type DockerHostInput = {
+  name: string;
+  url: string;
+  certificate: string;
+  key: string;
+  ca: string;
+  clear: ("certificate" | "key" | "ca")[];
+  version: number;
+};
+
+export const stepTone: Record<DockerStepState, Tone> = {
+  good: "good",
+  warning: "warn",
+  bad: "bad",
+  skipped: "neutral",
+};
+
+// checkSummary is a test result in a few words.
+export function checkSummary(c: DockerCheck): { tone: Tone; text: string } {
+  const bad = c.steps.filter((s) => s.state === "bad").length;
+  const warn = c.steps.filter((s) => s.state === "warning").length;
+  if (bad > 0)
+    return {
+      tone: "bad",
+      text: bad === 1 ? "1 problem" : `${bad} problems`,
+    };
+  if (warn > 0)
+    return {
+      tone: "warn",
+      text:
+        warn === 1 ? "Passed with 1 warning" : `Passed with ${warn} warnings`,
+    };
+  return { tone: "good", text: "Read-only, all checks passed" };
+}
+// Uptime Kuma import (GET /api/uptime/imports/{id}).
+export type ImportAction = "create" | "update" | "skip";
+export type ImportItem = {
+  key: string;
+  kind:
+    | "tag"
+    | "proxy"
+    | "notification"
+    | "monitor"
+    | "maintenance"
+    | "page"
+    | "incident"
+    | "domain";
+  name: string;
+  detail: string;
+  status: "new" | "exists" | "attention";
+  action: ImportAction;
+  actions: ImportAction[];
+  reasons: string[];
+  notes: string[];
+  existingId?: string;
+  result?: {
+    status: "created" | "updated" | "skipped" | "attention" | "failed";
+    message: string;
+    id?: string;
+  };
+};
+export type UptimeImport = {
+  id: string;
+  source: "backup" | "live" | "mariadb";
+  address: string;
+  kumaVersion: string;
+  createdAt: string;
+  createdBy: string;
+  version: number;
+  jobId: string;
+  appliedAt: string | null;
+  items: ImportItem[];
+  dockerHosts: {
+    id: string;
+    name: string;
+    daemon: string;
+    environmentId: string;
+    monitors: number;
+  }[];
+  targets: { id: string; name: string; kind: string }[];
+  appriseUrl: string;
+  historyDays: number;
+  historyBeats: number;
+  notes: string[];
+};
+export type UptimeImportSummary = {
+  id: string;
+  source: UptimeImport["source"];
+  address: string;
+  createdAt: string;
+  createdBy: string;
+  appliedAt: string | null;
+  applied: number;
+};

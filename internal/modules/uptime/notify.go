@@ -35,6 +35,10 @@ type Alert struct {
 const (
 	AlertMonitor     = "uptime_monitor"
 	AlertCertificate = "uptime_certificate"
+	// AlertPath warns that Core cannot reach a service agents confirm is
+	// up; AlertCore that Core's own network is degraded.
+	AlertPath = "uptime_path"
+	AlertCore = "uptime_core"
 )
 
 // Notifier delivers alerts; the server wires it to the alerts module.

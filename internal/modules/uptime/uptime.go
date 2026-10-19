@@ -9,11 +9,14 @@ package uptime
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
 )
@@ -47,7 +50,44 @@ type Module struct {
 	// Now replaces time.Now in tests.
 	Now func() time.Time
 
-	sched *scheduler
+	// SetTLSNames gives the certificates module every verified status
+	// domain with its certificate mode.
+	SetTLSNames func(names []TLSName)
+	// TLSState reports a status domain's certificate.
+	TLSState func(host string) TLSState
+	// CoreNames are Core's own names, which status pages may not take.
+	CoreNames func() []string
+	// ServesTLS says whether Core terminates TLS; without it every status
+	// domain's certificate is the proxy's.
+	ServesTLS func() bool
+	// ProofDial connects the routing proof (tests point it at a test
+	// server); nil dials the name.
+	ProofDial func(ctx context.Context, network, addr string) (net.Conn, error)
+	// Resolver returns the DNS resolver at addr ("" for the system's) for
+	// domain checks; nil uses real resolvers.
+	Resolver func(addr string) DNSResolver
+
+	// Agents reaches uptime agents: their liveness, and the plan and
+	// probe tasks. WatcherAlerters returns the Alerters (kinds agents may
+	// send through) for watchers' plans.
+	Agents          AgentLink
+	WatcherAlerters func(ctx context.Context, ids []string) ([]agentprotocol.UptimeAlerter, error)
+	// WatcherKinds are the Alerter kinds watchers may send through.
+	WatcherKinds []string
+	// CheckCanary replaces the canary checks (tests).
+	CheckCanary func(ctx context.Context, target string) Canary
+
+	// Jobs runs uptime.import executions; API is Core's API router, which
+	// imports call in process as the importing administrator.
+	Jobs *jobs.Module
+	API  http.Handler
+	// KumaClient reads Uptime Kuma (tests replace it).
+	KumaClient *http.Client
+
+	sched  *scheduler
+	hosts  hostState
+	vs     *vantageState
+	health *health
 }
 
 // Statuses as beats store them (Uptime Kuma's numbering).
@@ -91,6 +131,9 @@ type Resource struct {
 	// Kind is container, stack, server, kubernetes or swarm.
 	Kind          string `json:"kind"`
 	EnvironmentID string `json:"environmentId,omitempty"`
+	// DockerHostID is a socket-proxy host (Status → Docker sockets) a
+	// container monitor reads instead of an environment.
+	DockerHostID string `json:"dockerHostId,omitempty"`
 	// ID is the stack or Swarm ID.
 	ID string `json:"id,omitempty"`
 	// Name is the container's name, the workload as namespace/kind/name,
@@ -146,7 +189,7 @@ const schema2 = `ALTER TABLE uptime_state ADD COLUMN cert_notified integer NOT N
 ALTER TABLE uptime_settings ADD COLUMN deadman_url text NOT NULL DEFAULT '',ADD COLUMN deadman_seconds integer NOT NULL DEFAULT 60,
  ADD COLUMN deadman_at timestamptz,ADD COLUMN deadman_error text NOT NULL DEFAULT '';`
 
-var migrations = []string{schema, schema2, schema3}
+var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket, schemaVantage, schemaImport}
 
 // New migrates the module's tables.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -172,7 +215,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			}
 		}
 	}
-	m := &Module{DB: db, Vault: vault, SanitizeCSS: SanitizeCSS}
+	m := &Module{DB: db, Vault: vault, SanitizeCSS: SanitizeCSS, vs: newVantageState(), health: &health{}}
 	m.sched = newScheduler(m)
 	return m, tx.Commit(ctx)
 }
@@ -222,12 +265,25 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/uptime/pages/{id}", m.removePage)
 	mux.HandleFunc("POST /api/uptime/pages/{id}/assets", m.uploadAsset)
 	mux.HandleFunc("DELETE /api/uptime/pages/{id}/assets/{asset}", m.removeAsset)
+	mux.HandleFunc("GET /api/uptime/pages/{id}/domains", m.listDomains)
+	mux.HandleFunc("POST /api/uptime/pages/{id}/domains", m.addDomain)
+	mux.HandleFunc("PUT /api/uptime/pages/{id}/domains/{domain}", m.setDomain)
+	mux.HandleFunc("DELETE /api/uptime/pages/{id}/domains/{domain}", m.removeDomain)
+	mux.HandleFunc("POST /api/uptime/pages/{id}/domains/{domain}/check", m.checkDomainNow)
+	m.registerDesign(mux)
 	mux.HandleFunc("GET /api/uptime/incidents", m.incidents)
 	mux.HandleFunc("POST /api/uptime/incidents", m.saveIncident)
 	mux.HandleFunc("PUT /api/uptime/incidents/{id}", m.saveIncident)
 	mux.HandleFunc("DELETE /api/uptime/incidents/{id}", m.removeIncident)
+	m.registerDockerHosts(mux)
 	mux.HandleFunc("GET /api/uptime/settings", m.settings)
 	mux.HandleFunc("PUT /api/uptime/settings", m.saveSettings)
+	mux.HandleFunc("GET /api/uptime/vantage", m.vantagePoints)
+	mux.HandleFunc("PUT /api/uptime/vantage", m.saveVantageDefaults)
+	mux.HandleFunc("GET /api/uptime/watchers", m.watchers)
+	mux.HandleFunc("PUT /api/uptime/watchers", m.saveWatchers)
+	mux.HandleFunc("GET /api/uptime/monitors/{id}/vantage", m.monitorVantage)
+	m.registerImport(mux)
 }
 
 // RegisterPublic adds the routes services and visitors call without
@@ -239,8 +295,10 @@ func (m *Module) RegisterPublic(mux *http.ServeMux) {
 }
 
 // Run schedules checks until ctx ends. Only one Core runs the scheduler at
-// a time: it holds a session advisory lock.
+// a time: it holds a session advisory lock. Every Core keeps its own map
+// of status domains and gives their names to its certificates.
 func (m *Module) Run(ctx context.Context) {
+	go m.hostLoop(ctx)
 	m.sched.run(ctx)
 }
 

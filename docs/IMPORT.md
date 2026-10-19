@@ -1,6 +1,8 @@
-# Importing from Komodo or Portainer
+# Importing from Komodo, Portainer or Uptime Kuma
 
 **Administration → Import** brings an existing Komodo or Portainer installation into WeManageIt. It reads the source once, shows a plan of everything it found, and creates only the items you select. Existing WeManageIt resources are never changed.
+
+Uptime Kuma is imported under **Status → Uptime import**: see [Uptime Kuma](#uptime-kuma).
 
 ## 1. Read the source
 
@@ -91,3 +93,92 @@ A fake Komodo API checks the key and secret headers, API errors and redirects (t
 The server test scans a fake Komodo against a TLS Docker fixture: automatic and changed mappings, statuses, default selection, version conflicts and permissions. It then applies every kind and checks what was created in PostgreSQL and on the engine, including resolved references, the schedule, disabled users, the expected failure of a container whose build never ran, kept results and re-planning, and that tokens never leave the encrypted inventory. TOML uploads and a Portainer scan are covered too.
 
 Browser checks read a fake Komodo with a wrong and then a right secret, map and unmap the server, select items, apply them, and review the results and the import list. Live imports from real Komodo and Portainer installations are tracked by IMPORT-LIVE.
+
+## Uptime Kuma
+
+**Status → Uptime import** (administrators) brings Uptime Kuma's monitors, notifications, tags, proxies, maintenance windows and status pages into the [Status](STATUS.md) workspace. Like the imports above, it reads Kuma once, shows a plan, and changes nothing until you apply it. **Integrations → Import** links to it.
+
+### Sources
+
+| Source | What you need | What it reads |
+|---|---|---|
+| **Backup file** | Kuma 1.x's **Settings → Backup → Export** JSON | Monitors and notifications, with their secrets. Tags come from the monitors. Kuma's backup has no proxies, maintenance, status pages or history; a `proxyList` is read when the file has one (WeManageIt's export writes it). |
+| **Live connection** | Kuma's address, an account's user name and password, and the 2FA code if Kuma asks for one | Everything: monitors, notifications, proxies, Docker hosts, remote browsers, tags, maintenance windows with their monitors and pages, and status pages with groups, custom CSS, footer, pinned incident and domains. Optionally heartbeat history over 1–365 days. Works with Kuma 1.x and 2.x. |
+| **MariaDB** | Kuma 2.x's MariaDB host, port, database, and a user (read access is enough) | The same as the live connection, straight from Kuma's tables, in a read-only transaction. |
+
+Kuma 2.x on its default **SQLite** database is read through the live connection. WeManageIt does not open `kuma.db` itself, and the page says so.
+
+The live connection is the one Kuma's own web page uses. Core opens a WebSocket to `/socket.io/` (Engine.IO 4), signs in with the `login` event, and collects the lists Kuma sends after sign-in: `monitorList`, `notificationList`, `proxyList`, `dockerHostList`, `apiKeyList`, `maintenanceList`, `statusPageList` and, on 2.x, `remoteBrowserList`; tags through `getTags`, maintenance links through `getMonitorMaintenance` and `getMaintenanceStatusPage`, page settings through `getStatusPage`, and `getMonitorBeats` (monitor ID and hours) for history. Status page groups come from the page's public JSON. Every step has a time limit, so a wrong address fails within seconds.
+
+The user name, password, 2FA code and database password are used for that read only and never stored. What Kuma returns, including its secrets, is saved encrypted with the import until you delete the import. The address is reached by Core, not your browser. When a read fails, the page says why: a wrong user name or password, a 2FA code that is needed or was not accepted, an address that does not answer like Kuma, or a database that cannot be reached.
+
+### What maps, and what needs attention
+
+Each item has a status:
+
+- **New**: it will be created.
+- **Already here**: a WeManageIt item has the same name, so it is skipped. Choose **Update** to replace its settings with Kuma's.
+- **Needs attention**: it cannot be created as it is; the reason is shown.
+
+Notes under an item say what changes on the way.
+
+| Kuma | WeManageIt | Notes |
+|---|---|---|
+| Monitors of every type | Monitors of the same type, with every setting | Interval, retries, resend, timeout, upside down, accepted status codes, method, body and encoding, headers, redirects, TLS, IP family, cache busting, authentication (basic, NTLM, mTLS, OAuth 2 client credentials), keyword, JSON query, DNS record type, resolver and conditions, gRPC, database connection strings and queries, RADIUS, MQTT, Kafka with SASL, SNMP, RabbitMQ, SMTP, game servers, remote browsers, groups, tags with values, proxy, notifications and certificate expiry. Intervals under 20 seconds become 20, and timeouts over 80% of the interval are lowered. Secrets are sealed like any monitor's. |
+| JSON query (`jsonPath`, `jsonPathOperator`) | JSONata query and operator | Kuma 1.x and 2.x both evaluate `jsonPath` with JSONata, so the expression is kept as it is. 1.x has no operator and compares for equality (`==`). |
+| Push monitors | Push monitors with **Kuma's token** | Push clients keep working after changing only the host. |
+| Docker hosts | Docker environments | Matched by name, or chosen under **Map before applying**. Container monitors of an unmapped host need attention. |
+| Notifications | Alerters | Native kinds where they exist (Slack, Discord, Telegram, ntfy, Gotify, email, webhooks, Teams, Google Chat, Matrix, PagerDuty, Opsgenie, Pushover, Signal and the rest of [Appendix A](design/status-monitoring.md#appendix-a-notification-providers)), template presets for SMS and regional gateways, and Mattermost through its Slack-compatible webhook. Imported Alerters receive uptime alerts only and send recoveries. Kuma's **Default enabled** becomes **Tick on new uptime monitors**. |
+| Apprise notifications | Apprise Alerters | Kuma ran Apprise itself; WeManageIt sends to an Apprise API server. Enter its address under **Map before applying**, and Kuma's Apprise URLs become its targets. |
+| Tags, proxies | Tags, proxies | A proxy is named by its address. |
+| Maintenance | Maintenance windows | Every strategy, time zone and schedule. A window on status pages covers those pages' monitors. Kuma's "same as server" time zone becomes UTC, with a note. |
+| Status pages | Status pages | Slug, title, description, footer, theme, published, show tags, powered by, certificate expiry, refresh interval, the Google Analytics ID, groups with their monitors and clickable addresses, and custom CSS. The CSS is sanitized; CSS that is refused is left out with a note. Upload the logo again. |
+| Pinned incident | An incident on its page | Opened as *investigating* and pinned. |
+| Domains | Status page domains | Added as **pending**; each serves its page once its DNS is checked ([STATUS-PAGES.md](STATUS-PAGES.md)). |
+
+These need attention:
+
+- monitor types WeManageIt lacks, and Kafka with AWS IAM;
+- notification providers with no destination here: add them as Apprise or template webhook Alerters by hand;
+- notifications whose required settings are missing;
+- status pages whose address is reserved.
+
+Kuma's API keys are not imported; create [API keys](API-INTEGRATION.md) instead. Kuma's users and 2FA are replaced by WeManageIt accounts, MFA and roles.
+
+### History
+
+With **Also read heartbeat history**, a live or MariaDB read collects each monitor's beats over 1–365 days. **Import history**, when you apply, writes them to the monitors the import creates. Beats within Status's retention period become checks you can see, and all of them go into the minute, hour and day statistics, so uptime over 30 days and a year starts with Kuma's numbers. Imported beats are marked as coming from Kuma. Monitors that already existed keep their own history.
+
+### Apply
+
+**Apply N changes** runs an `uptime.import` execution with a line per item: created, updated, skipped, needs attention (with the reason) or failed. Items are made in dependency order: tags, proxies, Alerters, groups, monitors, maintenance, status pages, incidents, domains. Each goes through WeManageIt's API as you, so it is validated, encrypted and audited like a change made in the app. **Create monitors paused** avoids two sets of notifications while Kuma still runs.
+
+An import can be applied again: what now exists is skipped, so nothing is created twice. Deleting an import removes what was read and its secrets; imported items stay.
+
+### Export
+
+**Export for Kuma** (and `GET /api/uptime/export`) writes a Kuma 1.x backup of WeManageIt's monitors, Alerters as notifications, tags, proxies and Docker hosts. Kuma imports it under **Settings → Backup**, and this page reads it back.
+
+Secrets are **left out** unless you tick **Include secrets** (`?secrets=true`). Only administrators can export, and each export is recorded in Activity with whether secrets were included. Secrets are monitor passwords, headers, bodies and connection strings, Alerter tokens and webhook addresses, and proxy passwords. Push tokens are never included, because WeManageIt stores only their fingerprint; replace them in Kuma. Monitor types Kuma lacks (stacks, servers, Kubernetes, Swarm, Oracle, system services, PM2) and Alerter kinds with no Kuma provider are left out and listed under `wemanageit.skipped`.
+
+### Uptime Kuma API
+
+| Method | Path | |
+|---|---|---|
+| GET, POST | `/api/uptime/imports` | List imports; read Kuma: `{source: backup, file}`, `{source: live, address, username, password, token, historyDays}` or `{source: mariadb, host, port, database, username, password, tls, historyDays}` |
+| GET, DELETE | `/api/uptime/imports/{id}` | The plan; delete what was read |
+| PUT | `/api/uptime/imports/{id}/mapping` | `{dockerHosts: {kumaId: environmentId}, appriseUrl, version}` |
+| POST | `/api/uptime/imports/{id}/apply` | `{actions: {key: action}, history, paused, version}`, where an action is create, update or skip → 202 Job |
+| GET | `/api/uptime/export` | Kuma 1.x backup JSON; `?secrets=true` includes secrets |
+
+All routes are for administrators.
+
+### Uptime Kuma verification
+
+Go tests map realistic fixtures written from Kuma's shapes. One is a 1.x backup with 27 monitors of 20 types and 20 notifications of 18 providers. The other is a 2.x live session with conditions, SNMP, RabbitMQ, SMTP, remote browsers, maintenance, a status page and history. The tests check every mapped field. They check that every provider maps to a registered Alerter kind and its fields, and that Alerters export and read back as the same kind.
+
+The Socket.IO client is tested against an in-process Kuma: the Engine.IO handshake and pings, sign-in, a required and a wrong 2FA code, a wrong password, every list, tags, maintenance links, status pages and beats, and an unreachable, wrong or silent address. MariaDB is tested for its connection failures only.
+
+The server test reads the backup, maps its Docker host and the Apprise address, and applies it. It checks monitors with their group, proxy, Alerters, tags and sealed secrets, a container monitor on the mapped environment, a push with Kuma's token, the results, a re-run that skips everything, and an update. It then reads the fake Kuma 2.x with 2FA and history and applies it paused with history. It checks beats and statistics, the status page with groups and CSS, the pending domain, the incident and the maintenance windows. Finally the export, without and with secrets, is read back as a plan in which everything already exists. Imports are for administrators only.
+
+A live import from a real Kuma 1.x and 2.x (on SQLite and on MariaDB) is tracked by IMPORT-LIVE.

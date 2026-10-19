@@ -3,12 +3,20 @@ import RowMenu from "../../components/RowMenu";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
-import type { Proxy, Settings, Tag } from "./model";
+import {
+  domainTlsLabel,
+  type DomainTls,
+  type Proxy,
+  type Settings,
+  type Tag,
+} from "./model";
 
 export default function StatusSettings({ role }: { role: Role }) {
   const admin = allows(role, "admin");
   const [s, setS] = useState<Settings | null>(null);
   const [days, setDays] = useState("");
+  const [targets, setTargets] = useState("");
+  const [canaries, setCanaries] = useState("");
   const [tags, setTags] = useState<Tag[]>([]);
   const [proxies, setProxies] = useState<Proxy[]>([]);
   const [tag, setTag] = useState<Partial<Tag> | null>(null);
@@ -25,6 +33,8 @@ export default function StatusSettings({ role }: { role: Role }) {
       .then((x) => {
         setS(x);
         setDays(x.certDays.join(", "));
+        setTargets((x.domainTargets ?? []).join(", "));
+        setCanaries((x.canaries ?? []).join(", "));
       })
       .catch((e) => setError(message(e)));
     api<Tag[]>("/uptime/tags")
@@ -63,9 +73,15 @@ export default function StatusSettings({ role }: { role: Role }) {
           .split(/[\s,]+/)
           .filter(Boolean)
           .map(Number),
+        baseDomain: (s?.baseDomain ?? "").trim().toLowerCase(),
+        baseTls: s?.baseTls || "acme",
+        domainTargets: targets.split(/[\s,]+/).filter(Boolean),
+        canaries: canaries.split(/[\s,]+/).filter(Boolean),
       });
       setS(next);
       setDays(next.certDays.join(", "));
+      setTargets((next.domainTargets ?? []).join(", "));
+      setCanaries((next.canaries ?? []).join(", "));
       setSaved(true);
     } catch (err) {
       setError(message(err));
@@ -116,8 +132,8 @@ export default function StatusSettings({ role }: { role: Role }) {
         meta={<Ago at={s.updatedAt} prefix="Changed " />}
       />
       <ErrorBox error={error} />
-      <Panel title="Checks and history">
-        <form className="st-settings" onSubmit={save}>
+      <form className="st-settings st-settings-form" onSubmit={save}>
+        <Panel title="Checks and history">
           <fieldset disabled={!admin} className="st-fieldset">
             <div className="form-grid">
               <Field
@@ -166,6 +182,30 @@ export default function StatusSettings({ role }: { role: Role }) {
                   value={s.chromium}
                   placeholder="/usr/bin/chromium"
                   onChange={(e) => set({ chromium: e.target.value })}
+                />
+              </Field>
+            </div>
+            <h3 className="st-subhead">WeManageIt's own network</h3>
+            <p className="st-quiet">
+              WeManageIt checks these canaries every 30 seconds. When most of
+              them fail, its network counts as degraded: downs resting only on
+              its own checks are held back and one alert says so. See Vantage
+              points.
+            </p>
+            <div className="form-grid">
+              <Field
+                label="Canaries"
+                hint="Comma separated: gateway (the default gateway, by ping), public (WeManageIt's public URL), host:port over TCP, or an http(s) address. Up to 10."
+              >
+                <input
+                  value={canaries}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  placeholder="gateway, 1.1.1.1:53, 9.9.9.9:53, public"
+                  onChange={(e) => {
+                    setSaved(false);
+                    setCanaries(e.target.value);
+                  }}
                 />
               </Field>
             </div>
@@ -228,6 +268,65 @@ export default function StatusSettings({ role }: { role: Role }) {
               </>
             )}
           </fieldset>
+        </Panel>
+        <Panel title="Custom domains">
+          <fieldset disabled={!admin} className="st-fieldset">
+            <p className="st-quiet">
+              A status page can also answer on names of your own; add them in
+              the page's Domains section. A base domain gives every published
+              page a name of its own without adding one.
+            </p>
+            <div className="form-grid">
+              <Field
+                label="Status base domain"
+                hint={`Each published page is also served at <slug>.${
+                  s.baseDomain?.trim() || "<base domain>"
+                }; point a wildcard DNS record *.${
+                  s.baseDomain?.trim() || "<base>"
+                } at WeManageIt.`}
+              >
+                <input
+                  value={s.baseDomain ?? ""}
+                  maxLength={253}
+                  placeholder="status.example.org"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  onChange={(e) => set({ baseDomain: e.target.value })}
+                />
+              </Field>
+              <Field label="Certificates for base-domain names">
+                <select
+                  value={s.baseTls || "acme"}
+                  onChange={(e) =>
+                    set({ baseTls: e.target.value as DomainTls })
+                  }
+                >
+                  {(
+                    Object.entries(domainTlsLabel) as [DomainTls, string][]
+                  ).map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                label="Domains should point at"
+                hint="Comma-separated addresses, or one host for a CNAME. Empty uses WeManageIt's public address."
+              >
+                <input
+                  value={targets}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  placeholder="203.0.113.10, 2001:db8::10"
+                  onChange={(e) => {
+                    setSaved(false);
+                    setTargets(e.target.value);
+                  }}
+                />
+              </Field>
+            </div>
+          </fieldset>
           {admin && (
             <div className="form-actions">
               <span className="st-quiet" role="status">
@@ -238,8 +337,8 @@ export default function StatusSettings({ role }: { role: Role }) {
               </button>
             </div>
           )}
-        </form>
-      </Panel>
+        </Panel>
+      </form>
       <Panel
         title="Notifications"
         flush

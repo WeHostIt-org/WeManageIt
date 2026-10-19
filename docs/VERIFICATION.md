@@ -1237,3 +1237,62 @@ Branch `claude/status-pages` (phase c), on top of phase b. Run natively on Windo
 - **Web:** `tsc -b`, Prettier and the build pass. A seeded page (two groups, a down monitor, an open incident) was checked at `/status/<slug>` and in the page editor and Incidents screens against a local Core (`TLS=off`); the renderer was checked at 320 px and in both themes.
 - **Not verified:** analytics snippets against the real providers; feeds in real readers; badges in a real README. The admin incident list shows update text unrendered.
 
+## Status: custom domains and certificates — 2026-10-18
+
+Branch `claude/status-domains` (phase d), on top of phase c. Run natively on Windows with Go 1.26.9 and PostgreSQL 18.6 from G:.
+
+- **Go:** gofmt and `go vet ./...` are clean. Tests that pass:
+  - `internal/modules/certificates`: `TestNames` covers local-authority certificates for registered names past the on-demand rules, the ACME host policy for registered and removed names, proxy names, and `TLS=off`.
+  - `internal/modules/uptime`: hostname and IDNA checks, Cloudflare ranges, advice, DNS against a stand-in server, the routing proof including a redirect to self-signed HTTPS, and host routing.
+  - `api` and `alerts`.
+  - In `internal/server`: `TestStatusDomains` (API, routing proof, certificate registration, the page on its host, private routes refused there, removal), `TestPlainHTTPStatusProof`, `TestPlainHTTPOnTLSPort`, `TestHTTPSListeners`, `TestHTTPRoutes`, `TestStatusPages`, `TestUptime`, `TestPermissions` and `TestAlertingAPI`.
+- **Live DNS:** Check DNS against the real `status.wehostit.org` reported its Cloudflare-proxied answers from all three resolvers and a failed routing proof (the name does not route to the test Core), with advice.
+- **Web:** `tsc -b` and the build pass. The Domains section was checked in the page editor; that check fixed an overflowing panel and record targets.
+- **Not verified:** a real Let's Encrypt certificate for a status name, through Cloudflare and Traefik on the four example domains (UPTIME-LIVE).
+
+## Status: design editor and templates — 2026-10-18
+
+Branch `claude/status-editor` (phase e), on top of phase d. Run natively on Windows with Go 1.26.9 and PostgreSQL 18.6 from G:, Node.js 24 and the desktop app's browser.
+
+- **Go:** gofmt and `go vet` are clean. Tests that pass:
+  - `internal/modules/uptime`: `TestSanitizeTemplate` and `TestSanitizeTemplateFindings` (allowlist, URLs, SVG, findings by line), `TestSlots`, `TestSlotFindings`, `TestTemplateCannotScript`, `TestStarters` (every starter renders clean), `TestDesignReference` and `TestDrawChart`.
+  - `FuzzSanitizeTemplate` for two minutes (about 890,000 inputs): the output never holds script, event handlers, unlisted URLs or elements outside the allowlist, and is stable when cleaned again.
+  - `api`, `auth`, `certificates` and `alerts`.
+  - In `internal/server`: `TestStatusDesign` (permissions, drafts, previews that save nothing, files inlined and the page's CSP in the preview, the theme, publishing to the public page, stale-draft conflicts, versions and restore, the preview rate limit), with `TestStatusPages`, `TestStatusDomains`, `TestUptime`, `TestPermissions` and `TestPlainHTTPStatusProof`.
+- **Web:** `tsc -b` and the build pass. Against a local Core (`TLS=off`) with a seeded page: Start from (Classic), autosave across a reload, a hostile line (`<script>`, `onclick`, an external image) reported by line and absent from the frame, the frame's empty sandbox and `<meta>` policy, Dark theme and phone width, Publish, History and the Reference. The public page then had the template, the dark theme, no script, and the preview's style hashes.
+- **Fixed by that check:** the editor and Core disagreed on what a design's theme is (a colour theme against a starter's ID), so every preview failed. A design's theme is now the page's colour theme, which publishing sets.
+
+
+## Status: Docker socket proxy — 2026-10-19
+
+Branch `claude/status-socket-proxy` (phase f), on the Status engine. Run natively on Windows with Go 1.26.9 and PostgreSQL 18.6 from G:, Node.js 24 and the desktop app's browser.
+
+- **Go:** gofmt and `go vet ./...` are clean. Tests that pass:
+  - `internal/modules/uptime`: `TestDockerAllowlist` (allowed paths with and without `/v1.xx` arrive at a recording server; 25 refused requests, including other methods, paths, encoded slashes, `..`, query strings, bodies and another host, never reach it), `TestDockerNoRedirects`, `TestDockerInspect`, `TestDockerHostTest` (a proxy that refuses with 403, one that passes the POST and answers 404, one that passes every read, and one that is down), `TestDockerURL` and `TestPrivateHost`; the rest of the package.
+  - `api` (OpenAPI and clients regenerated), `auth` and `encryption`.
+  - In `internal/server`: `TestStatusDockerHosts` (administrators only; validation; write-only certificate, key and CA, kept on save and cleared on request; Test connection over TLS with a client certificate and against a proxy passing writes; the picker's container list; container monitors up and down through the fake with only allowlisted requests sent; delete refused while monitors use the host; the plain row on Settings → Encryption; the audit trail without certificates). The whole `internal/server` package passes.
+- **Web:** Prettier, `tsc -b` and the build pass. Checked in the browser against a local Core (`TLS=off`) and two fake proxies (one read-only, one passing writes): the Docker sockets list with stored results and step details, Add host with the snippets, the TLS fields and Save and test, the container picker listing a socket host's containers, a monitor created from it going up, Add environment's socket-proxy entry opening Docker sockets, and the Encryption report's row. The phone width scrolls the table, as the other Status tables do. That check fixed the row's action layout and an empty server group in the picker.
+- **Not run here:** `internal/modules/{agents,git,jobs,procedures,stacks}` and `internal/probe` have failures on this Windows machine (timing, `connectex` wording and process cancellation) in tests this phase does not touch.
+- **Not verified:** a real `tecnativa/docker-socket-proxy` or `linuxserver/socket-proxy`, real Traefik or stunnel with client certificates, and Docker API versions other than the fakes' (UPTIME-LIVE). No Playwright test was added for the screen.
+## Status: agent-verified checks — 2026-10-19
+
+Branch `claude/status-vantage` (phase g). Run natively on Windows with Go 1.26.9 and PostgreSQL 18.6 from G:, Node.js 24 and the desktop app's browser.
+
+- **Go:** gofmt and `go vet ./...` are clean. Tests that pass:
+  - `internal/agent`: `TestUptimePlanSealedAndPersisted` (sealed file, mode 0600 off Windows, reload after restart, refusing another agent's plan, a wrong digest and an older version, sealing again after a key change), `TestUptimeSchedule` (intervals, spread, skipped turns while running, schedules kept across plans, a real probe), `TestUptimeRingAndLateUpload` (2,500 buffered results uploaded late in chunks of 1,000 after the fresh ones, heartbeats, the ring's bounds), `TestWatcherStagger` (3 minutes, the 2-minute stagger, the other watchers' address, 6-hour resend, one recovery message, all with a fake clock); and the package's existing tests.
+  - `internal/modules/uptime`: `TestConsensus` (every row of the design's table for each quorum, and agents-only monitors), `TestEffectiveVantage` (defaults, chosen agents, tags, spreading, types only Core or only agents run, validation), `TestDegradedMode` (canaries, the 30 % / 5 rule within a minute, two clean minutes, with a fake clock).
+  - `agents`, `alerts` and `api` (catalog contract).
+  - In `internal/server`: `TestStatusVantage` with a real agent started with `-uptime` against Core over TLS: registration, plan delivery, results, an on-demand probe when Core's path fails (up, with an `uptime_path` warning), a down verified by both points, an agents-only monitor, late results, watchers, defaults, canaries and the install option. Also `TestUptime`, `TestUptimeNotifications`, `TestStatusPages`, `TestStatusDomains`, `TestStatusDesign` and `TestCheckouts`.
+- **Web:** `tsc -b`, Prettier and the build pass. Against a local Core (`TLS=off`) with two agents seeded in the database: the Vantage points page (agents fresh and stale, canaries, defaults, the watchers editor saving a watcher with an ntfy Alerter), the monitor editor's Vantage points section (saving chosen servers) and the monitor page's Checks tab. That check fixed a stray separator in the agent list and spacing in the editor.
+- **Not verified:** `internal/probe` has Windows-only failures unrelated to this phase (connection-refused wording, a Tailscale timeout and GameDig's timeout text). Left to CI on Linux: the gateway canary (`/proc/net/route` and ICMP ping), system service and PM2 checks on a real host, the plan file's mode. Not live: a real Core outage watched by two agents with real deliveries (UPTIME-LIVE).
+## Status: Uptime Kuma import and export — 2026-10-19
+
+Branch `claude/status-kuma-import` (phase h, WMI-1259). Run natively on Windows with Go 1.26.9 and PostgreSQL 18.6 from G:, Node.js 24 and the desktop app's browser. The migration is `schemaImport`; it runs as version 6 here because phases f and g are not in this branch.
+
+- **Go:** gofmt and `go vet ./...` are clean. Tests that pass:
+  - `internal/kuma`: the 1.x backup fixture (27 monitors, 20 notifications, a proxy), key reading across camelCase and snake_case, and the Socket.IO client against the in-process Kuma (`kumafake`): handshake and pings, the lists, tags, maintenance links, status pages, 7 days of beats, a wrong password, a required and a wrong 2FA code, closed, wrong and silent addresses. MariaDB: missing settings, a closed port and a server that hangs up.
+  - `internal/modules/uptime`: `TestKumaMonitors1x`, `TestKumaMonitors2x`, `TestJSONPathToJSONata`, `TestKumaProvidersMatchKinds` (every provider maps to a registered Alerter kind and field), `TestKumaNotifications` (including the export round trip) and `TestKumaWindowsAndPages`, with the module's other tests.
+  - `api` (catalog, OpenAPI and clients regenerated), `auth` and `alerts`.
+  - In `internal/server`: `TestStatusKumaImport` (admin only, the backup plan and statuses, Docker host and Apprise mapping, apply with a result per item, group, proxy, Alerters, tags and sealed secrets, a push with Kuma's token, a re-run that skips everything, an update, a live 2.x read with 2FA and history applied paused, beats and statistics, the page with groups and CSS, the pending domain, the incident, maintenance, and the export without and with secrets read back as a plan where everything exists), with `TestUptime`, `TestStatusPages`, `TestStatusDomains`, `TestStatusDesign`, `TestImportFromKomodo`, `TestHTTPRoutes` and `TestAlertingAPI`.
+- **Web:** `tsc -b`, Prettier and the build pass. Against a local Core (`TLS=off`) and the fake Kuma 2.x: a wrong password (Kuma's refusal shown), a read with history, the plan with its Docker host, statuses, notes and attention reasons, applying paused with history (the execution lines), and the plan read again with every item already here. The Export dialog opened; the download itself was not clicked. That check fixed stretched source radios, the action selects' width and the Docker host note.
+- **Not verified:** a real Uptime Kuma 1.x or 2.x (live, SQLite through the live connection, or MariaDB), real Kuma payloads beyond fixtures written from its known shapes (the Kuma source available here held only provider files), the MariaDB path against a real server, Kuma importing WeManageIt's export, and the screen at phone width (IMPORT-LIVE).

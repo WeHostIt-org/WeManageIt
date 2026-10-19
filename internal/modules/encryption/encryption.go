@@ -63,6 +63,9 @@ type Module struct {
 	// workers use.
 	APIBase   func() string
 	PublicURL func(context.Context) string
+	// Sources add paths other modules own, such as Status's Docker socket
+	// hosts.
+	Sources []func(context.Context) []Check
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -89,8 +92,16 @@ func (m *Module) Report(ctx context.Context) Report {
 	m.database(ctx, add)
 	m.callbacks(ctx, add)
 	m.outbound(ctx, add)
+	for _, source := range m.Sources {
+		for _, c := range source(ctx) {
+			add(c)
+		}
+	}
 	return out
 }
+
+// Plural formats a count with its noun, for sources' details.
+func Plural(n int, one, many string) string { return plural(n, one, many) }
 
 // Unencrypted counts paths that send data in the clear, for the attention
 // queue.

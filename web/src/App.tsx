@@ -24,6 +24,8 @@ import {
   FolderTree,
   Trash2,
   SlidersHorizontal,
+  Cable,
+  RadioTower,
   Server,
   Box,
   Layers3,
@@ -156,6 +158,9 @@ import StatusPages from "./modules/status/StatusPages";
 import Incidents from "./modules/status/Incidents";
 import UptimeMaintenance from "./modules/status/Maintenance";
 import StatusSettings from "./modules/status/StatusSettings";
+import DockerSockets from "./modules/status/DockerSockets";
+import VantagePoints from "./modules/status/Vantage";
+import KumaImport from "./modules/status/KumaImport";
 import WebApps from "./modules/webviews/WebApps";
 import EmbedPolicy from "./modules/webviews/EmbedPolicy";
 import WebViewsBoundary from "./modules/webviews/Boundary";
@@ -1045,7 +1050,10 @@ export default function App() {
     ["Status pages", MonitorSmartphone],
     ["Incidents", Megaphone],
     ["Maintenance", CalendarClock],
+    ...(admin ? [["Docker sockets", Cable] as [Page, typeof Server]] : []),
+    ["Vantage points", RadioTower],
     ["Status settings", SlidersHorizontal],
+    ...(admin ? [["Uptime import", ImportIcon] as [Page, typeof Server]] : []),
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -1594,7 +1602,10 @@ export default function App() {
             {page === "Status pages" && <StatusPages role={user.role} />}
             {page === "Incidents" && <Incidents role={user.role} />}
             {page === "Maintenance" && <UptimeMaintenance role={user.role} />}
+            {page === "Vantage points" && <VantagePoints role={user.role} />}
             {page === "Status settings" && <StatusSettings role={user.role} />}
+            {page === "Docker sockets" && <DockerSockets role={user.role} />}
+            {page === "Uptime import" && admin && <KumaImport />}
             {page === "Web apps" && (
               <WebViewsBoundary label="Web apps">
                 <WebApps

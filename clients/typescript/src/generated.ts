@@ -38,7 +38,7 @@ export type AdminSession = { address: string; amr: string[]; assurance: string; 
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentInstall = { command: string; core: string; expiresAt: string; ipxe: string; keyId: string; name: string; pinnedAuthority: boolean; };
-export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; tags?: string[]; terminal?: boolean; };
+export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; tags?: string[]; terminal?: boolean; uptime?: boolean; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
 export type AgentWake = { next: string; ok: boolean; };
@@ -595,6 +595,16 @@ export type StackSource = { files: string[] | null; hostFiles: string[] | null; 
 export type StackValue = { name: string; secret: boolean; value: string; version: number; };
 export type StackValueInput = { secret?: boolean; value?: string; version: number; };
 export type Stats = { at: string; blockRead: number; blockWrite: number; cpu: number; memoryLimit: number; memoryPercent: number; memoryUsed: number; networkRx: number; networkTx: number; networks: ({ name: string; rxBytes: number; rxDropped: number; rxErrors: number; rxPackets: number; txBytes: number; txDropped: number; txErrors: number; txPackets: number; })[] | null; pids: number; };
+export type StatusDesign = { draft: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; } | null; published: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; } | null; reference: { classes: ({ description: string; selector: string; })[] | null; slots: ({ attributes: ({ description: string; name: string; values: string; })[] | null; description: string; example: string; name: string; })[] | null; variables: ({ description: string; name: string; })[] | null; }; starters: ({ css: string; description: string; id: string; name: string; template: string; theme: string; })[] | null; };
+export type StatusDesignDraft = { draft: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; }; findings: ({ column: number; kind: string; line: number; message: string; })[] | null; };
+export type StatusDesignInput = { css?: string; template?: string; theme?: string; };
+export type StatusDesignPreview = { findings: ({ column: number; kind: string; line: number; message: string; })[] | null; html: string; };
+export type StatusDesignPublishInput = { expectedDraftUpdatedAt: string; };
+export type StatusDesignPublished = { published: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; }; };
+export type StatusDesignVersion = { author: string; createdAt: string; theme: string; version: number; };
+export type StatusDomain = { auto: boolean; certificate: { error: string; issuer: string; mode: string; notAfter: string | null; state: string; } | null; check: { advice: string[] | null; dns: { cloudflare: { a: string[] | null; aaaa: string[] | null; cname: string; error: string; }; google: { a: string[] | null; aaaa: string[] | null; cname: string; error: string; }; system: { a: string[] | null; aaaa: string[] | null; cname: string; error: string; }; }; pointsAtCore: boolean; proxied: string; routing: { error: string; ok: boolean; status: number; via: string; }; targets: string[] | null; txt: { found: boolean; ok: boolean; }; }; checkedAt: string | null; hostname: string; id: string; state: string; tls: string; token: string; verifiedAt: string | null; };
+export type StatusDomainInput = { hostname: string; tls?: string; };
+export type StatusDomainTLS = { tls: string; };
 export type StatusPage = { assets: ({ contentType: string; id: string; name: string; size: number; })[] | null; css: string; description: string; footer: string; groups: ({ id: string; monitors: ({ displayName: string; monitorId: string; showUrl: boolean; })[] | null; name: string; })[] | null; id: string; logo: string | null; monitorCount: number; name: string; options: { analytics: { id: string; provider: string; url: string; } | null; embed: boolean; externalImages: boolean; incidentDays: number; noindex: boolean; refreshSeconds: number; showCertExpiry: boolean; showPoweredBy: boolean; showTags: boolean; }; published: boolean; slug: string; theme: string; title: string; updatedAt: string; version: number; };
 export type StatusPageAsset = { contentType: string; id: string; name: string; size: number; };
 export type StatusPageAssetInput = { data: string; name?: string; };
@@ -638,9 +648,9 @@ export type SwarmVolumeInput = { availability?: string; driver: string; group?: 
 export type SwarmVolumes = { cluster: ({ availability: string; capacityBytes: number; createdAt: string; driver: string; group: string; id: string; labels: Record<string, string> | null; limitBytes: number; name: string; published: ({ node: string; state: string; })[] | null; requiredBytes: number; scope: string; services: string[] | null; sharing: string; version: number; })[] | null; local: ({ name: string; services: string[] | null; })[] | null; supported: boolean; };
 export type SyncResult = { changed: boolean; changes: ({ after: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; before: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; diff: string; error: string; kind: string; name: string; notes: string[] | null; op: string; })[] | null; commit: string; };
 export type TLSACME = { acceptTerms?: boolean; domains?: string[] | null; email?: string; enabled: boolean; version: number; };
-export type TLSACMEStatus = { available: boolean; directory: string; domains: string[] | null; email: string; enabled: boolean; names: ({ domain: string; error: string; nextAttempt: string | null; notAfter: string | null; state: string; })[] | null; source: string; suggested: string; updatedAt: string | null; updatedBy: string; version: number; };
+export type TLSACMEStatus = { available: boolean; directory: string; domains: string[] | null; email: string; enabled: boolean; names: ({ domain: string; error: string; nextAttempt: string | null; notAfter: string | null; source: string; state: string; })[] | null; source: string; suggested: string; updatedAt: string | null; updatedBy: string; version: number; };
 export type TLSGenerate = { days?: number; hostnames: string[] | null; version: number; };
-export type TLSStatus = { acme: { available: boolean; directory: string; domains: string[] | null; email: string; enabled: boolean; names: ({ domain: string; error: string; nextAttempt: string | null; notAfter: string | null; state: string; })[] | null; source: string; suggested: string; updatedAt: string | null; updatedBy: string; version: number; }; authority: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; certFile: string; certificate: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; enabled: boolean; error: string; hostnames: string[] | null; hsts: string; keyFile: string; plainHttp: Record<string, { count: number; last: string | null; }> | null; serving: boolean; source: string; trusted: boolean; updatedAt: string | null; updatedBy: string; version: number; warnings: string[] | null; };
+export type TLSStatus = { acme: { available: boolean; directory: string; domains: string[] | null; email: string; enabled: boolean; names: ({ domain: string; error: string; nextAttempt: string | null; notAfter: string | null; source: string; state: string; })[] | null; source: string; suggested: string; updatedAt: string | null; updatedBy: string; version: number; }; authority: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; certFile: string; certificate: { chain: number; dnsNames: string[] | null; fingerprint: string; ipAddresses: string[] | null; issuer: string; notAfter: string; notBefore: string; selfSigned: boolean; subject: string; } | null; enabled: boolean; error: string; hostnames: string[] | null; hsts: string; keyFile: string; plainHttp: Record<string, { count: number; last: string | null; }> | null; serving: boolean; source: string; trusted: boolean; updatedAt: string | null; updatedBy: string; version: number; warnings: string[] | null; };
 export type TLSUpload = { certificate: string; key: string; version: number; };
 export type TOTPEnrollment = { challenge: string; secret: string; uri: string; };
 export type TOTPFinish = { challenge: string; code: string; };
@@ -667,22 +677,37 @@ export type UptimeApplied = { monitors: number; };
 export type UptimeBadge = string;
 export type UptimeBeat = { at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; };
 export type UptimeBulk = { action: string; ids: string[]; };
+export type UptimeDockerCheck = { apiVersion: string; containers: number; ok: boolean; public: boolean; steps: ({ id: string; message: string; name: string; state: string; })[] | null; version: string; };
+export type UptimeDockerContainer = { image: string; name: string; state: string; status: string; };
+export type UptimeDockerHost = { ca?: string; certificate?: string; check?: { apiVersion?: string; containers?: number; ok?: boolean; public?: boolean; steps?: ({ id?: string; message?: string; name?: string; state?: string; })[] | null; version?: string; } | null; checkedAt?: string | null; clear?: string[] | null; createdAt?: string; hasCa?: boolean; hasCertificate?: boolean; hasKey?: boolean; id?: string; key?: string; monitors?: number; name: string; plain?: boolean; public?: boolean; url: string; version?: number; };
 export type UptimeHistory = { avgLatency: number | null; bucketSeconds: number; buckets: ({ at: string; avgLatency: number | null; down: number; maintenance: number; maxLatency: number | null; minLatency: number | null; up: number; })[] | null; range: string; uptime: number | null; };
+export type UptimeImport = { address: string; appliedAt: string | null; appriseUrl: string; createdAt: string; createdBy: string; dockerHosts: ({ daemon: string; environmentId: string; id: string; monitors: number; name: string; })[] | null; historyBeats: number; historyDays: number; id: string; items: ({ action: string; actions: string[] | null; detail: string; existingId: string; key: string; kind: string; name: string; notes: string[] | null; reasons: string[] | null; result: { id: string; message: string; status: string; } | null; status: string; })[] | null; jobId: string; kumaVersion: string; notes: string[] | null; source: string; targets: ({ id: string; kind: string; name: string; })[] | null; version: number; };
+export type UptimeImportApply = { actions?: Record<string, string> | null; history?: boolean; paused?: boolean; version?: number; };
+export type UptimeImportMapping = { appriseUrl?: string; dockerHosts?: Record<string, string> | null; version?: number; };
+export type UptimeImportSummary = { address: string; applied: number; appliedAt: string | null; createdAt: string; createdBy: string; id: string; source: string; };
 export type UptimeIncident = { id: string; monitorIds: string[] | null; pageIds: string[] | null; pinned: boolean; resolvedAt: string | null; startedAt: string; state: string; style: string; title: string; updatedAt: string; updates: ({ at: string; author: string; body: string; id: number; state: string; })[] | null; version: number; };
 export type UptimeIncidentInput = { body?: string; monitorIds?: string[] | null; pageIds?: string[] | null; pinned?: boolean | null; state?: string; style?: string; title: string; version?: number; };
+export type UptimeKumaBackup = { dockerHostList: (Record<string, unknown>)[]; monitorList: (Record<string, unknown>)[]; notificationList: (Record<string, unknown>)[]; proxyList: (Record<string, unknown>)[]; version: string; };
+export type UptimeKumaSource = { address?: string; database?: string; file?: string; historyDays?: number; host?: string; password?: string; port?: number; source: string; tls?: boolean; token?: string; username?: string; };
 export type UptimeMetrics = string;
-export type UptimeMonitor = { active: boolean; alerters: string[] | null; certExpiry: boolean; createdAt: string; description: string; domainExpiry: boolean; id: string; intervalSeconds: number; maxRetries: number; name: string; parentId: string | null; proxyId: string | null; pushToken: string; resendEvery: number; resource: { environmentId: string; id: string; kind: string; label: string; name: string; } | null; retryIntervalSeconds: number; secrets: string[] | null; spec: unknown; state: { avgLatency24h: number | null; cert: { chainNotAfter: string; error: string; issuer: string; names: string[] | null; notAfter: string; notBefore: string; subject: string; valid: boolean; } | null; lastChange: string | null; lastCheck: string | null; latencyMs: number | null; message: string; recent: ({ at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; })[] | null; status: string; uptime1y: number | null; uptime24h: number | null; uptime30d: number | null; }; tags: ({ color: string; id: string; name: string; value: string; })[] | null; type: string; updatedAt: string; version: number; weight: number; };
-export type UptimeMonitorInput = { active?: boolean | null; alerters?: string[] | null; certExpiry?: boolean | null; clearSecrets?: string[] | null; description?: string; domainExpiry?: boolean; intervalSeconds?: number; maxRetries?: number; name: string; parentId?: string | null; proxyId?: string | null; resendEvery?: number; resource?: { environmentId?: string; id?: string; kind?: string; label?: string; name?: string; } | null; retryIntervalSeconds?: number; spec?: unknown; tags?: ({ color?: string; id?: string; name?: string; value?: string; })[] | null; type: string; version?: number; weight?: number; };
+export type UptimeMonitor = { active: boolean; alerters: string[] | null; certExpiry: boolean; createdAt: string; description: string; domainExpiry: boolean; id: string; intervalSeconds: number; maxRetries: number; name: string; parentId: string | null; proxyId: string | null; pushToken: string; resendEvery: number; resource: { dockerHostId: string; environmentId: string; id: string; kind: string; label: string; name: string; } | null; retryIntervalSeconds: number; secrets: string[] | null; spec: unknown; state: { avgLatency24h: number | null; cert: { chainNotAfter: string; error: string; issuer: string; names: string[] | null; notAfter: string; notBefore: string; subject: string; valid: boolean; } | null; lastChange: string | null; lastCheck: string | null; latencyMs: number | null; message: string; recent: ({ at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; })[] | null; status: string; uptime1y: number | null; uptime24h: number | null; uptime30d: number | null; }; tags: ({ color: string; id: string; name: string; value: string; })[] | null; type: string; updatedAt: string; vantage: { agents: string[] | null; any: number; quorum: string; tag: string; where: string; }; version: number; weight: number; };
+export type UptimeMonitorInput = { active?: boolean | null; alerters?: string[] | null; certExpiry?: boolean | null; clearSecrets?: string[] | null; description?: string; domainExpiry?: boolean; intervalSeconds?: number; maxRetries?: number; name: string; parentId?: string | null; proxyId?: string | null; resendEvery?: number; resource?: { dockerHostId?: string; environmentId?: string; id?: string; kind?: string; label?: string; name?: string; } | null; retryIntervalSeconds?: number; spec?: unknown; tags?: ({ color?: string; id?: string; name?: string; value?: string; })[] | null; type: string; vantage?: { agents?: string[] | null; any?: number; quorum?: string; tag?: string; where?: string; } | null; version?: number; weight?: number; };
+export type UptimeMonitorVantage = { decision: { agents: ({ at: string; id: string; message: string; name: string; up: boolean; })[] | null; core: { at: string; id: string; message: string; name: string; up: boolean; } | null; degraded: boolean; note: string; quorum: string; result: string; } | null; decisionAt: string | null; degraded: boolean; points: ({ assigned: boolean; at: string | null; fresh: boolean; id: string; late: boolean; latencyMs: number | null; message: string; name: string; online: boolean; status: number | null; })[] | null; quorum: string; vantage: { agents: string[] | null; any: number; quorum: string; tag: string; where: string; }; where: string; };
 export type UptimeOverview = { attention: ({ kind: string; message: string; monitorId: string; name: string; since: string | null; status: string; })[] | null; checks: number; counts: Record<string, number> | null; maintenance: ({ active: boolean; cron: string; daysOfMonth: number[] | null; description: string; durationMinutes: number; endTime: string; ends: string | null; from: string | null; id: string; intervalDays: number; monitorIds: string[] | null; on: boolean; startTime: string; starts: string | null; strategy: string; timezone: string; title: string; to: string | null; updatedAt: string; version: number; weekdays: number[] | null; })[] | null; overran: number; scheduler: boolean; uptime24h: number | null; };
 export type UptimeProxy = { applyToAll?: boolean; default?: boolean; hasPassword?: boolean; host: string; id?: string; monitors?: number; name: string; password?: string; port: number; protocol: string; username?: string; version?: number; };
 export type UptimeProxyID = { id: string; };
 export type UptimePushResult = { msg: string; ok: boolean; };
 export type UptimeResponse = { body: string; };
 export type UptimeScreenshot = string;
-export type UptimeSettings = { certDays?: number[] | null; chromium?: string; clearDeadman?: boolean; concurrency?: number; deadmanAt?: string | null; deadmanError?: string; deadmanSeconds?: number; deadmanUrl?: string; hasDeadman?: boolean; retentionDays?: number; updatedAt?: string; version?: number; };
+export type UptimeSettings = { baseDomain?: string; baseTls?: string; canaries?: string[] | null; certDays?: number[] | null; chromium?: string; clearDeadman?: boolean; concurrency?: number; deadmanAt?: string | null; deadmanError?: string; deadmanSeconds?: number; deadmanUrl?: string; domainTargets?: string[] | null; hasDeadman?: boolean; retentionDays?: number; updatedAt?: string; version?: number; };
 export type UptimeStatusInput = { message?: string; status?: string; };
 export type UptimeTag = { color?: string; id?: string; monitors?: number; name: string; };
 export type UptimeType = { agentOnly: boolean; type: string; };
+export type UptimeVantageDefaults = { any?: number; quorum?: string; tag?: string; };
+export type UptimeVantagePoints = { agents: ({ coreAddress: string; id: string; lastResults: string | null; lastSeen: string; late: number; mode: string; monitors: number; name: string; names: string[] | null; online: boolean; plan: number; planError: string; planSentAt: string | null; results: number; runningPlan: number; state: string; tags: string[] | null; watcher: number; })[] | null; core: { canaries: ({ at: string; latencyMs: number; message: string; skipped: boolean; target: string; up: boolean; })[] | null; checks: number; cleanSince: string | null; degraded: boolean; failing: number; since: string | null; }; defaults: { any: number; quorum: string; tag: string; }; scheduler: boolean; watchers: ({ agentId: string; alerters: string[] | null; name: string; priority: number; })[] | null; };
+export type UptimeWatcherList = ({ agentId: string; alerters: string[] | null; name: string; priority: number; })[];
+export type UptimeWatchers = { kinds: string[]; watchers: UptimeWatcherList; };
+export type UptimeWatchersInput = { watchers: UptimeWatcherList; };
 export type UptimeWindow = { active?: boolean; cron?: string; daysOfMonth?: number[] | null; description?: string; durationMinutes?: number; endTime?: string; ends?: string | null; id?: string; intervalDays?: number; monitorIds?: string[] | null; startTime?: string; starts?: string | null; strategy: string; timezone?: string; title: string; updatedAt?: string; version?: number; weekdays?: number[] | null; };
 export type UptimeWindowStatus = { active: boolean; cron: string; daysOfMonth: number[] | null; description: string; durationMinutes: number; endTime: string; ends: string | null; from: string | null; id: string; intervalDays: number; monitorIds: string[] | null; on: boolean; startTime: string; starts: string | null; strategy: string; timezone: string; title: string; to: string | null; updatedAt: string; version: number; weekdays: number[] | null; };
 export type User = { id: string; role: "viewer" | "operator" | "admin"; username: string; };
@@ -2713,7 +2738,7 @@ export interface Operations {
   revokeOnboardingKey(id: string): Promise<OK>;
   /**
    * Create an agent install command.
-   * Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
+   * Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
    * `POST /api/agents/install` · requires administrator.
    */
   createAgentInstallCommand(body: AgentInstallInput): Promise<AgentInstall>;
@@ -3274,6 +3299,12 @@ export interface Operations {
    */
   readLastSavedResponse(id: string, query?: Query): Promise<UptimeResponse>;
   /**
+   * Read a monitor's vantage points.
+   * How the monitor is checked now (where: core, agents or core+agents; quorum), each vantage point's latest result (Core, and every agent that checked it in the last 7 days) with whether it is assigned, online and fresh (within 2 × interval + 30 s), and the latest decision: the agreement recorded with the last beat vantage points decided.
+   * `GET /api/uptime/monitors/{id}/vantage` · requires any role.
+   */
+  readMonitorSVantagePoints(id: string, query?: Query): Promise<UptimeMonitorVantage>;
+  /**
    * Read the last screenshot.
    * The real-browser monitor's last JPEG screenshot.
    * `GET /api/uptime/monitors/{id}/screenshot` · requires any role.
@@ -3404,6 +3435,78 @@ export interface Operations {
    */
   deleteStatusPageFile(id: string, asset: string): Promise<OK>;
   /**
+   * List a status page's domains.
+   * The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof succeeds, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.
+   * `GET /api/uptime/pages/{id}/domains` · requires any role.
+   */
+  listStatusPageSDomains(id: string, query?: Query): Promise<StatusDomain[]>;
+  /**
+   * Add a status page domain.
+   * hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name) and tls (acme, default for public names; internal, default otherwise; or proxy). Up to 100 per page. The page is served on the name once GET http://<hostname>/.well-known/wemanageit-status/<token> reaches this Core: run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.
+   * `POST /api/uptime/pages/{id}/domains` · requires administrator.
+   */
+  addStatusPageDomain(id: string, body: StatusDomainInput): Promise<StatusDomain>;
+  /**
+   * Change a status page domain.
+   * tls acme, internal or proxy. Base domain names take their mode from the Status settings. domain is the domain's ID or name.
+   * `PUT /api/uptime/pages/{id}/domains/{domain}` · requires administrator.
+   */
+  changeStatusPageDomain(id: string, domain: string, body: StatusDomainTLS): Promise<StatusDomain>;
+  /**
+   * Remove a status page domain.
+   * The name stops serving the page at once and its certificate is no longer requested. Base domain names are removed by clearing the base domain or unpublishing the page.
+   * `DELETE /api/uptime/pages/{id}/domains/{domain}` · requires administrator.
+   */
+  removeStatusPageDomain(id: string, domain: string): Promise<OK>;
+  /**
+   * Check a status page domain.
+   * Checks DNS, the routing proof and the TXT record now and returns the domain. Only the routing proof verifies a domain.
+   * `POST /api/uptime/pages/{id}/domains/{domain}/check` · requires administrator.
+   */
+  checkStatusPageDomain(id: string, domain: string): Promise<StatusDomain>;
+  /**
+   * Read a status page's design.
+   * published (the live template and CSS with its version, starter theme, author and time; null when the page uses the built-in layout and has no CSS), draft (or null), the starter designs (id, name, description, template, css) and the editor's reference: every slot with its attributes and allowed values, the class names Core's markup carries and the CSS custom properties the base theme reads. Needs write on the page.
+   * `GET /api/uptime/pages/{id}/design` · requires administrator.
+   */
+  readStatusPageSDesign(id: string, query?: Query): Promise<StatusDesign>;
+  /**
+   * Save a status page's design draft.
+   * template (HTML with wmi-* slots, up to 128 KiB), css (up to 256 KiB) and theme (the starter it began from, or empty; a label only). The template is sanitized on save; the CSS is kept as written until it is clean. Answers the draft and findings ({kind removed-element, removed-attribute, removed-url, css, slot or limit, message, line, column}). 400 with error and findings only when the template cannot be read at all (too large, not UTF-8). Not live until published.
+   * `PUT /api/uptime/pages/{id}/design/draft` · requires administrator.
+   */
+  saveStatusPageSDesignDraft(id: string, body: StatusDesignInput): Promise<StatusDesignDraft>;
+  /**
+   * Discard a status page's design draft.
+   * The published design stays.
+   * `DELETE /api/uptime/pages/{id}/design/draft` · requires administrator.
+   */
+  discardStatusPageSDesignDraft(id: string): Promise<OK>;
+  /**
+   * Publish a status page's design draft.
+   * expectedDraftUpdatedAt is the draft's updatedAt the editor saw; 409 when the draft changed or is gone. The draft becomes a new version and the page's live template and CSS; the draft is cleared and the public page shows it at once. 400 with error and findings when the CSS is not clean. An empty template publishes the built-in layout.
+   * `POST /api/uptime/pages/{id}/design/publish` · requires administrator.
+   */
+  publishStatusPageSDesignDraft(id: string, body: StatusDesignPublishInput): Promise<StatusDesignPublished>;
+  /**
+   * List a status page's design versions.
+   * Published versions, newest first, up to 100: version, author, createdAt and theme.
+   * `GET /api/uptime/pages/{id}/design/versions` · requires administrator.
+   */
+  listStatusPageSDesignVersions(id: string, query?: Query): Promise<StatusDesignVersion[]>;
+  /**
+   * Restore a status page design version.
+   * Loads the version into the draft (replacing any draft) with its findings; it is not live until published.
+   * `POST /api/uptime/pages/{id}/design/versions/{version}/restore` · requires administrator.
+   */
+  restoreStatusPageDesignVersion(id: string, version: string): Promise<StatusDesignDraft>;
+  /**
+   * Preview a status page design.
+   * html is the full page document as the public page would render it with this template and CSS and the page's live data (files as /status/<slug>/assets/<id>), for an <iframe sandbox srcdoc>; findings as for a draft. Saves nothing. Up to 20 previews per user in 10 seconds (429 beyond).
+   * `POST /api/uptime/pages/{id}/design/preview` · requires administrator.
+   */
+  previewStatusPageDesign(id: string, body: StatusDesignInput): Promise<StatusDesignPreview>;
+  /**
    * List incidents.
    * Open incidents first, then those resolved within days (default 90), with their updates newest first; page limits them to one status page.
    * `GET /api/uptime/incidents` · requires any role.
@@ -3428,16 +3531,118 @@ export interface Operations {
    */
   deleteIncident(id: string): Promise<OK>;
   /**
+   * List Docker socket hosts.
+   * Docker hosts outside WeManageIt, read through a read-only socket proxy, with the last Test connection result. Certificates, keys and CAs are never returned; hasCertificate, hasKey and hasCa say which are stored. plain is true for tcp:// to a public address.
+   * `GET /api/uptime/docker-hosts` · requires administrator.
+   */
+  listDockerSocketHosts(query?: Query): Promise<UptimeDockerHost[]>;
+  /**
+   * Add a Docker socket host.
+   * name; url tcp://host:port or https://host:port (no path); for https, an optional client certificate and key (PEM, together) and CA (PEM), sealed. Core only sends GET to /_ping, /version, /info, /containers/json and /containers/{id}/json on these hosts.
+   * `POST /api/uptime/docker-hosts` · requires administrator.
+   */
+  addDockerSocketHost(body: UptimeDockerHost): Promise<UptimeDockerHost>;
+  /**
+   * Update a Docker socket host.
+   * An empty certificate, key or CA keeps the stored one; clear lists those to remove (certificate, key, ca). Changing the address drops the last test result. Current version required; 409 when it changed.
+   * `PUT /api/uptime/docker-hosts/{id}` · requires administrator.
+   */
+  updateDockerSocketHost(id: string, body: UptimeDockerHost): Promise<UptimeDockerHost>;
+  /**
+   * Delete a Docker socket host.
+   * 409 while container monitors read it.
+   * `DELETE /api/uptime/docker-hosts/{id}` · requires administrator.
+   */
+  deleteDockerSocketHost(id: string): Promise<OK>;
+  /**
+   * Test a Docker socket host.
+   * Checks /_ping and /version (API 1.41–1.47; outside is a warning), lists containers, then confirms the proxy refuses GET /secrets, GET /images/json and POST /containers/wmi-probe-does-not-exist/start (a 404 there means the proxy lets writes through), and flags plain tcp:// to a public address. Each step has a state (good, warning, bad or skipped) and a message; the result is stored on the host.
+   * `POST /api/uptime/docker-hosts/{id}/test` · requires administrator.
+   */
+  testDockerSocketHost(id: string): Promise<UptimeDockerCheck>;
+  /**
+   * List a Docker socket host's containers.
+   * Every container, stopped ones included, for the container monitor picker. 502 when the proxy does not answer.
+   * `GET /api/uptime/docker-hosts/{id}/containers` · requires administrator.
+   */
+  listDockerSocketHostSContainers(id: string, query?: Query): Promise<UptimeDockerContainer[]>;
+  /**
    * Read Status settings.
    * `GET /api/uptime/settings` · requires any role.
    */
   readStatusSettings(query?: Query): Promise<UptimeSettings>;
   /**
+   * Read the vantage points.
+   * Core's network (canaries, Core's checks failing while agents report up in the last minute, degraded mode), every agent that runs uptime checks (-uptime) with its state (fresh, stale, offline or revoked), plan versions, results and the monitors it checks, the watchers, and the defaults for monitors left at the default vantage.
+   * `GET /api/uptime/vantage` · requires any role.
+   */
+  readVantagePoints(query?: Query): Promise<UptimeVantagePoints>;
+  /**
+   * Update the vantage defaults.
+   * Monitors left at the default vantage are checked by any `any` (1–10) of the uptime agents, with tag when set, agreeing by quorum (all, majority or any). Agents' plans are rebuilt. Audited.
+   * `PUT /api/uptime/vantage` · requires administrator.
+   */
+  updateVantageDefaults(body: UptimeVantageDefaults): Promise<UptimeVantageDefaults>;
+  /**
+   * List the Core-down watchers.
+   * Watchers in priority order with the Alerters they may send through, and the Alerter kinds watchers may use.
+   * `GET /api/uptime/watchers` · requires any role.
+   */
+  listCoreDownWatchers(query?: Query): Promise<UptimeWatchers>;
+  /**
+   * Replace the Core-down watchers.
+   * Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Audited.
+   * `PUT /api/uptime/watchers` · requires administrator.
+   */
+  replaceCoreDownWatchers(body: UptimeWatchersInput): Promise<UptimeWatchers>;
+  /**
    * Update Status settings.
-   * retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks. Current version required.
+   * canaries (up to 10: gateway, public, host:port over TCP or an http(s) URL; omitted keeps them) are what Core checks every 30 seconds to tell its own network trouble from services'. retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks; baseDomain (every published page is also served at <slug>.<baseDomain>, verified like any domain; empty for none) with baseTls (acme, internal or proxy); domainTargets (up to 10 IP addresses or host names status domains should point at; empty uses the public URL's host). Current version required.
    * `PUT /api/uptime/settings` · requires administrator.
    */
   updateStatusSettings(body: UptimeSettings): Promise<UptimeSettings>;
+  /**
+   * List Uptime Kuma imports.
+   * The last 100 reads of Uptime Kuma, newest first; applied counts items created or updated.
+   * `GET /api/uptime/imports` · requires administrator.
+   */
+  listUptimeKumaImports(query?: Query): Promise<UptimeImportSummary[]>;
+  /**
+   * Read Uptime Kuma.
+   * Reads Kuma once and saves what it found, sealed, with a plan. source backup: file, a Kuma 1.x backup's JSON (or WeManageIt's export). source live: address, username, password and token (the 2FA code) of Kuma 1.x or 2.x, over Socket.IO; Kuma 2.x's SQLite database is read this way. source mariadb: host, port, username, password, database and tls of Kuma 2.x's MariaDB, read-only. historyDays (1–365, live and mariadb) also reads heartbeats. Credentials are not stored. 400 says why Kuma could not be read (wrong password, a 2FA code is needed or was refused, unreachable).
+   * `POST /api/uptime/imports` · requires administrator.
+   */
+  readUptimeKuma(body: UptimeKumaSource): Promise<UptimeImport>;
+  /**
+   * Read an Uptime Kuma import plan.
+   * Every item (tags, proxies, notifications, monitors, maintenance, status pages, incidents, domains) with its status (new, exists by name, attention with reasons), planned action (create, update or skip), the allowed actions, notes and the last result; Kuma's Docker hosts with their environments. Secrets are never returned.
+   * `GET /api/uptime/imports/{id}` · requires administrator.
+   */
+  readUptimeKumaImportPlan(id: string, query?: Query): Promise<UptimeImport>;
+  /**
+   * Map an Uptime Kuma import.
+   * dockerHosts maps Kuma Docker host IDs to Docker environment IDs (empty leaves one unmapped; by default names are matched); appriseUrl is the Apprise API address for Kuma's Apprise notifications. Current version required.
+   * `PUT /api/uptime/imports/{id}/mapping` · requires administrator.
+   */
+  mapUptimeKumaImport(id: string, body: UptimeImportMapping): Promise<UptimeImport>;
+  /**
+   * Apply an Uptime Kuma import.
+   * Runs an uptime.import execution that creates or updates items in dependency order through the API as you, and records a result per item: created, updated, skipped, attention (with the reason) or failed. actions maps item keys to create, update or skip (others keep the planned action); history imports the heartbeats read with the import into the checks and statistics of monitors it creates; paused creates monitors paused. Applying again skips what now exists. Current version required.
+   * `POST /api/uptime/imports/{id}/apply` · requires administrator.
+   */
+  applyUptimeKumaImport(id: string, body: UptimeImportApply): Promise<Job>;
+  /**
+   * Delete an Uptime Kuma import.
+   * Removes what was read, with its secrets; imported items stay.
+   * `DELETE /api/uptime/imports/{id}` · requires administrator.
+   */
+  deleteUptimeKumaImport(id: string): Promise<OK>;
+  /**
+   * Export monitors in Uptime Kuma's format.
+   * An Uptime Kuma 1.x backup (Settings → Backup) of WeManageIt's monitors, Alerters as notifications, tags, proxies and Docker hosts. Secrets (passwords, headers, bodies, tokens, webhook addresses) are left out unless secrets=true. Push tokens are never included. Monitor types Kuma lacks are listed under wemanageit.skipped.
+   * `GET /api/uptime/export` · requires administrator.
+   */
+  exportMonitorsInUptimeKumaSFormat(query?: Query): Promise<UptimeKumaBackup>;
   /**
    * Find a server's web interfaces.
    * Containers with a web interface: published TCP ports (at the server's address: the saved one, the endpoint's host, or WeManageIt's own host for a local socket; ports bound to loopback are left out, as are well-known database, mail and broker ports, and other ports are marked likely false), Traefik router Host rules, Caddy and Homepage labels, a wemanageit.web.url label and plugins' public Pangolin routes. Each link says whether the embed policy allows it. Published web ports are listed in unaddressed while the address is unknown. Kubernetes clusters are not searched. Needs read access to the server.
@@ -5950,6 +6155,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   actOnUptimeMonitor: ["POST","/api/uptime/monitors/{id}/{action}",["id","action"],true],
   addAlerterToEveryMonitor: ["POST","/api/uptime/alerters/{id}/apply",["id"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
+  addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
   addPluginCatalog: ["POST","/api/marketplace/catalogs",[],true],
@@ -5957,11 +6163,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
+  addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyKubernetesManifests: ["POST","/api/environments/{id}/kubernetes/apply",["id"],true],
   applyKubernetesRoleBindings: ["POST","/api/environments/{id}/kubernetes/access/sync",["id"],false],
   applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
+  applyUptimeKumaImport: ["POST","/api/uptime/imports/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
   approveApplicationDeployment: ["POST","/api/templates/deployments/{id}/approve",["id"],false],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
@@ -5998,6 +6206,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
   changeSeveralMonitors: ["POST","/api/uptime/monitors/bulk",[],true],
+  changeStatusPageDomain: ["PUT","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],true],
   changeSwarmConfigSLabels: ["PUT","/api/swarms/{id}/configs/{object}",["id","object"],true],
   changeSwarmNode: ["PUT","/api/swarms/{id}/nodes/{node}",["id","node"],true],
   changeSwarmSecretSLabels: ["PUT","/api/swarms/{id}/secrets/{object}",["id","object"],true],
@@ -6017,6 +6226,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkPageForEmbedding: ["POST","/api/web-views/probe",[],true],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
+  checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
   clearMonitorSHistory: ["DELETE","/api/uptime/monitors/{id}/beats",["id"],false],
@@ -6114,6 +6324,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
+  deleteDockerSocketHost: ["DELETE","/api/uptime/docker-hosts/{id}",["id"],false],
   deleteEdgeJob: ["DELETE","/api/fleets/edge-jobs/{id}",["id"],false],
   deleteEnvironmentGroup: ["DELETE","/api/fleets/groups/{id}",["id"],false],
   deleteEventTrigger: ["DELETE","/api/triggers/{id}",["id"],true],
@@ -6145,6 +6356,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteStatusPageFile: ["DELETE","/api/uptime/pages/{id}/assets/{asset}",["id","asset"],false],
   deleteTalosCluster: ["DELETE","/api/kubernetes/omni/clusters/{cluster}",["cluster"],false],
   deleteThroughKubernetesAPIProxy: ["DELETE","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  deleteUptimeKumaImport: ["DELETE","/api/uptime/imports/{id}",["id"],false],
   deleteUptimeMonitor: ["DELETE","/api/uptime/monitors/{id}",["id"],false],
   deleteUptimeProxy: ["DELETE","/api/uptime/proxies/{id}",["id"],false],
   deleteUptimeTag: ["DELETE","/api/uptime/tags/{id}",["id"],false],
@@ -6161,6 +6373,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
   detachVolumeClaimFromWorkload: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}",["id","ns","kind","name","claim"],false],
   discardDraft: ["DELETE","/api/actions/{id}/draft",["id"],false],
+  discardStatusPageSDesignDraft: ["DELETE","/api/uptime/pages/{id}/design/draft",["id"],false],
   discardWebsiteDraft: ["DELETE","/api/websites/sites/{id}/draft",["id"],false],
   discardWebsiteFileChange: ["DELETE","/api/websites/sites/{id}/code/file",["id"],false],
   disconnectDockerSwarm: ["DELETE","/api/swarms/{id}",["id"],false],
@@ -6183,6 +6396,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportActivityHistory: ["GET","/api/audit/export",[],false],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
+  exportMonitorsInUptimeKumaSFormat: ["GET","/api/uptime/export",[],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
@@ -6245,12 +6459,15 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listContainerSOrMachineSRecoveryPoints: ["GET","/api/backup-recovery/timeline",[],false],
   listContainerSProcesses: ["GET","/api/environments/{id}/containers/{container}/processes",["id","container"],false],
   listContentExtractionProposals: ["GET","/api/websites/sites/{id}/extractions",["id"],false],
+  listCoreDownWatchers: ["GET","/api/uptime/watchers",[],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
+  listDockerSocketHostSContainers: ["GET","/api/uptime/docker-hosts/{id}/containers",["id"],false],
+  listDockerSocketHosts: ["GET","/api/uptime/docker-hosts",[],false],
   listDockerSwarms: ["GET","/api/swarms",[],false],
   listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
   listEdgeJobRuns: ["GET","/api/fleets/edge-jobs/{id}/runs",["id"],false],
@@ -6343,6 +6560,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSharedConfigurationValues: ["GET","/api/shared-values",[],false],
   listSharedStackValues: ["GET","/api/stack-values",[],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
+  listStatusPageSDesignVersions: ["GET","/api/uptime/pages/{id}/design/versions",["id"],false],
+  listStatusPageSDomains: ["GET","/api/uptime/pages/{id}/domains",["id"],false],
   listStatusPages: ["GET","/api/uptime/pages",[],false],
   listStorageClasses: ["GET","/api/environments/{id}/kubernetes/storageclasses",["id"],false],
   listSwarmConfigs: ["GET","/api/swarms/{id}/configs",["id"],false],
@@ -6356,6 +6575,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
+  listUptimeKumaImports: ["GET","/api/uptime/imports",[],false],
   listUptimeMonitors: ["GET","/api/uptime/monitors",[],false],
   listUptimeProxies: ["GET","/api/uptime/proxies",[],false],
   listUptimeTags: ["GET","/api/uptime/tags",[],false],
@@ -6377,6 +6597,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mCPServerStream: ["GET","/api/mcp",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
   mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
+  mapUptimeKumaImport: ["PUT","/api/uptime/imports/{id}/mapping",["id"],true],
   markAllYourNotificationsRead: ["POST","/api/notifications/read",[],false],
   markFailedRunResolved: ["POST","/api/jobs/{id}/resolve",["id"],true],
   markNotificationRead: ["POST","/api/notifications/{id}/read",["id"],false],
@@ -6410,10 +6631,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewRenamingGeneratedAccountNames: ["GET","/api/authentication/providers/{id}/renames",["id"],false],
   previewRenderedTemplate: ["POST","/api/templates/{id}/preview",["id"],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
+  previewStatusPageDesign: ["POST","/api/uptime/pages/{id}/design/preview",["id"],true],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
   proposeContentFilesWithAI: ["POST","/api/websites/sites/{id}/extractions",["id"],false],
   provisionTalosClusterWithOmni: ["POST","/api/kubernetes/omni/clusters",[],true],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
+  publishStatusPageSDesignDraft: ["POST","/api/uptime/pages/{id}/design/publish",["id"],true],
   publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   putThroughKubernetesAPIProxy: ["PUT","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
@@ -6512,6 +6735,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMailServer: ["GET","/api/authentication/mail",[],false],
   readMarketplace: ["GET","/api/marketplace",[],false],
   readMonitorSHistory: ["GET","/api/uptime/monitors/{id}/stats",["id"],false],
+  readMonitorSVantagePoints: ["GET","/api/uptime/monitors/{id}/vantage",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
@@ -6540,6 +6764,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
   readStatusOverview: ["GET","/api/uptime/overview",[],false],
   readStatusPage: ["GET","/api/uptime/pages/{id}",["id"],false],
+  readStatusPageSDesign: ["GET","/api/uptime/pages/{id}/design",["id"],false],
   readStatusSettings: ["GET","/api/uptime/settings",[],false],
   readSupportedLanguageMatrix: ["GET","/api/actions/languages",[],false],
   readSwarmConfig: ["GET","/api/swarms/{id}/configs/{object}",["id","object"],false],
@@ -6552,8 +6777,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
+  readUptimeKuma: ["POST","/api/uptime/imports",[],true],
+  readUptimeKumaImportPlan: ["GET","/api/uptime/imports/{id}",["id"],false],
   readUptimeMetricsForPrometheus: ["GET","/api/uptime/metrics",[],false],
   readUptimeMonitor: ["GET","/api/uptime/monitors/{id}",["id"],false],
+  readVantagePoints: ["GET","/api/uptime/vantage",[],false],
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
   readWebViewBoard: ["GET","/api/web-views/boards/{id}",["id"],false],
@@ -6608,6 +6836,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
+  removeStatusPageDomain: ["DELETE","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],false],
   removeSwarmConfig: ["DELETE","/api/swarms/{id}/configs/{object}",["id","object"],false],
   removeSwarmNetwork: ["DELETE","/api/swarms/{id}/networks/{network}",["id","network"],false],
   removeSwarmNode: ["DELETE","/api/swarms/{id}/nodes/{node}",["id","node"],false],
@@ -6619,6 +6848,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
   reorderYourWebViewBoards: ["PUT","/api/web-views/board-order",[],true],
+  replaceCoreDownWatchers: ["PUT","/api/uptime/watchers",[],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
@@ -6635,6 +6865,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreFromBackupRepository: ["POST","/api/backup-repositories/{id}/restore",["id"],true],
   restoreProxmoxBackup: ["POST","/api/proxmox/{id}/backups/restore",["id"],true],
   restoreSnapshotSet: ["POST","/api/kubernetes-protection/{plan}/restore",["plan"],true],
+  restoreStatusPageDesignVersion: ["POST","/api/uptime/pages/{id}/design/versions/{version}/restore",["id","version"],false],
   retryAlertDelivery: ["POST","/api/alert-deliveries/{id}/retry",["id"],false],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
@@ -6689,6 +6920,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],
+  saveStatusPageSDesignDraft: ["PUT","/api/uptime/pages/{id}/design/draft",["id"],true],
   saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
   saveVulnerabilityPolicy: ["PUT","/api/vulnerabilities/policy",[],true],
   saveVulnerabilitySettings: ["PUT","/api/vulnerabilities/settings",[],true],
@@ -6735,6 +6967,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
+  testDockerSocketHost: ["POST","/api/uptime/docker-hosts/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
   testMachineImage: ["POST","/api/backup-snapshots/{id}/machine-test",["id"],true],
@@ -6765,6 +6998,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
   updateDependencySet: ["PUT","/api/action-dependency-sets/{id}",["id"],true],
   updateDependencySettings: ["PUT","/api/action-dependencies/settings",[],true],
+  updateDockerSocketHost: ["PUT","/api/uptime/docker-hosts/{id}",["id"],true],
   updateEdgeJob: ["PUT","/api/fleets/edge-jobs/{id}",["id"],true],
   updateEmbedPolicy: ["PUT","/api/web-views/settings",[],true],
   updateEnvironment: ["PUT","/api/environments/{id}",["id"],true],
@@ -6796,6 +7030,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateUptimeMonitor: ["PUT","/api/uptime/monitors/{id}",["id"],true],
   updateUptimeProxy: ["PUT","/api/uptime/proxies/{id}",["id"],true],
   updateUptimeTag: ["PUT","/api/uptime/tags/{id}",["id"],true],
+  updateVantageDefaults: ["PUT","/api/uptime/vantage",[],true],
   updateWebViewBoard: ["PUT","/api/web-views/boards/{id}",["id"],true],
   updateWebsite: ["PUT","/api/websites/sites/{id}",["id"],true],
   updateWebsitesSettings: ["PUT","/api/websites/settings",[],true],

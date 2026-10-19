@@ -3063,7 +3063,7 @@ class Operations:
     def create_agent_install_command(self, body: Any) -> Any:
         """Create an agent install command.
 
-        Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
+        Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). terminal needs systemd. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
 
         ``POST /api/agents/install`` · requires administrator.
         Body schema: ``AgentInstallInput`` in the OpenAPI contract.
@@ -3943,6 +3943,15 @@ class Operations:
         """
         return self.call("GET", self._path("/api/uptime/monitors/{id}/response", {"id": id}), query, None)
 
+    def read_monitor_s_vantage_points(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a monitor's vantage points.
+
+        How the monitor is checked now (where: core, agents or core+agents; quorum), each vantage point's latest result (Core, and every agent that checked it in the last 7 days) with whether it is assigned, online and fresh (within 2 × interval + 30 s), and the latest decision: the agreement recorded with the last beat vantage points decided.
+
+        ``GET /api/uptime/monitors/{id}/vantage`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/vantage", {"id": id}), query, None)
+
     def read_last_screenshot(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the last screenshot.
 
@@ -4146,6 +4155,119 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/uptime/pages/{id}/assets/{asset}", {"id": id, "asset": asset}), None, None)
 
+    def list_status_page_s_domains(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a status page's domains.
+
+        The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof succeeds, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.
+
+        ``GET /api/uptime/pages/{id}/domains`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/pages/{id}/domains", {"id": id}), query, None)
+
+    def add_status_page_domain(self, id: str, body: Any) -> Any:
+        """Add a status page domain.
+
+        hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name) and tls (acme, default for public names; internal, default otherwise; or proxy). Up to 100 per page. The page is served on the name once GET http://<hostname>/.well-known/wemanageit-status/<token> reaches this Core: run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.
+
+        ``POST /api/uptime/pages/{id}/domains`` · requires administrator.
+        Body schema: ``StatusDomainInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/uptime/pages/{id}/domains", {"id": id}), None, body)
+
+    def change_status_page_domain(self, id: str, domain: str, body: Any) -> Any:
+        """Change a status page domain.
+
+        tls acme, internal or proxy. Base domain names take their mode from the Status settings. domain is the domain's ID or name.
+
+        ``PUT /api/uptime/pages/{id}/domains/{domain}`` · requires administrator.
+        Body schema: ``StatusDomainTLS`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/pages/{id}/domains/{domain}", {"id": id, "domain": domain}), None, body)
+
+    def remove_status_page_domain(self, id: str, domain: str) -> Any:
+        """Remove a status page domain.
+
+        The name stops serving the page at once and its certificate is no longer requested. Base domain names are removed by clearing the base domain or unpublishing the page.
+
+        ``DELETE /api/uptime/pages/{id}/domains/{domain}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/pages/{id}/domains/{domain}", {"id": id, "domain": domain}), None, None)
+
+    def check_status_page_domain(self, id: str, domain: str) -> Any:
+        """Check a status page domain.
+
+        Checks DNS, the routing proof and the TXT record now and returns the domain. Only the routing proof verifies a domain.
+
+        ``POST /api/uptime/pages/{id}/domains/{domain}/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/uptime/pages/{id}/domains/{domain}/check", {"id": id, "domain": domain}), None, None)
+
+    def read_status_page_s_design(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a status page's design.
+
+        published (the live template and CSS with its version, starter theme, author and time; null when the page uses the built-in layout and has no CSS), draft (or null), the starter designs (id, name, description, template, css) and the editor's reference: every slot with its attributes and allowed values, the class names Core's markup carries and the CSS custom properties the base theme reads. Needs write on the page.
+
+        ``GET /api/uptime/pages/{id}/design`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/uptime/pages/{id}/design", {"id": id}), query, None)
+
+    def save_status_page_s_design_draft(self, id: str, body: Any) -> Any:
+        """Save a status page's design draft.
+
+        template (HTML with wmi-* slots, up to 128 KiB), css (up to 256 KiB) and theme (the starter it began from, or empty; a label only). The template is sanitized on save; the CSS is kept as written until it is clean. Answers the draft and findings ({kind removed-element, removed-attribute, removed-url, css, slot or limit, message, line, column}). 400 with error and findings only when the template cannot be read at all (too large, not UTF-8). Not live until published.
+
+        ``PUT /api/uptime/pages/{id}/design/draft`` · requires administrator.
+        Body schema: ``StatusDesignInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/pages/{id}/design/draft", {"id": id}), None, body)
+
+    def discard_status_page_s_design_draft(self, id: str) -> Any:
+        """Discard a status page's design draft.
+
+        The published design stays.
+
+        ``DELETE /api/uptime/pages/{id}/design/draft`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/pages/{id}/design/draft", {"id": id}), None, None)
+
+    def publish_status_page_s_design_draft(self, id: str, body: Any) -> Any:
+        """Publish a status page's design draft.
+
+        expectedDraftUpdatedAt is the draft's updatedAt the editor saw; 409 when the draft changed or is gone. The draft becomes a new version and the page's live template and CSS; the draft is cleared and the public page shows it at once. 400 with error and findings when the CSS is not clean. An empty template publishes the built-in layout.
+
+        ``POST /api/uptime/pages/{id}/design/publish`` · requires administrator.
+        Body schema: ``StatusDesignPublishInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/uptime/pages/{id}/design/publish", {"id": id}), None, body)
+
+    def list_status_page_s_design_versions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a status page's design versions.
+
+        Published versions, newest first, up to 100: version, author, createdAt and theme.
+
+        ``GET /api/uptime/pages/{id}/design/versions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/uptime/pages/{id}/design/versions", {"id": id}), query, None)
+
+    def restore_status_page_design_version(self, id: str, version: str) -> Any:
+        """Restore a status page design version.
+
+        Loads the version into the draft (replacing any draft) with its findings; it is not live until published.
+
+        ``POST /api/uptime/pages/{id}/design/versions/{version}/restore`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/uptime/pages/{id}/design/versions/{version}/restore", {"id": id, "version": version}), None, None)
+
+    def preview_status_page_design(self, id: str, body: Any) -> Any:
+        """Preview a status page design.
+
+        html is the full page document as the public page would render it with this template and CSS and the page's live data (files as /status/<slug>/assets/<id>), for an <iframe sandbox srcdoc>; findings as for a draft. Saves nothing. Up to 20 previews per user in 10 seconds (429 beyond).
+
+        ``POST /api/uptime/pages/{id}/design/preview`` · requires administrator.
+        Body schema: ``StatusDesignInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/uptime/pages/{id}/design/preview", {"id": id}), None, body)
+
     def list_incidents(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List incidents.
 
@@ -4184,6 +4306,62 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/uptime/incidents/{id}", {"id": id}), None, None)
 
+    def list_docker_socket_hosts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Docker socket hosts.
+
+        Docker hosts outside WeManageIt, read through a read-only socket proxy, with the last Test connection result. Certificates, keys and CAs are never returned; hasCertificate, hasKey and hasCa say which are stored. plain is true for tcp:// to a public address.
+
+        ``GET /api/uptime/docker-hosts`` · requires administrator.
+        """
+        return self.call("GET", "/api/uptime/docker-hosts", query, None)
+
+    def add_docker_socket_host(self, body: Any) -> Any:
+        """Add a Docker socket host.
+
+        name; url tcp://host:port or https://host:port (no path); for https, an optional client certificate and key (PEM, together) and CA (PEM), sealed. Core only sends GET to /_ping, /version, /info, /containers/json and /containers/{id}/json on these hosts.
+
+        ``POST /api/uptime/docker-hosts`` · requires administrator.
+        Body schema: ``UptimeDockerHost`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/docker-hosts", None, body)
+
+    def update_docker_socket_host(self, id: str, body: Any) -> Any:
+        """Update a Docker socket host.
+
+        An empty certificate, key or CA keeps the stored one; clear lists those to remove (certificate, key, ca). Changing the address drops the last test result. Current version required; 409 when it changed.
+
+        ``PUT /api/uptime/docker-hosts/{id}`` · requires administrator.
+        Body schema: ``UptimeDockerHost`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/docker-hosts/{id}", {"id": id}), None, body)
+
+    def delete_docker_socket_host(self, id: str) -> Any:
+        """Delete a Docker socket host.
+
+        409 while container monitors read it.
+
+        ``DELETE /api/uptime/docker-hosts/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/docker-hosts/{id}", {"id": id}), None, None)
+
+    def test_docker_socket_host(self, id: str) -> Any:
+        """Test a Docker socket host.
+
+        Checks /_ping and /version (API 1.41–1.47; outside is a warning), lists containers, then confirms the proxy refuses GET /secrets, GET /images/json and POST /containers/wmi-probe-does-not-exist/start (a 404 there means the proxy lets writes through), and flags plain tcp:// to a public address. Each step has a state (good, warning, bad or skipped) and a message; the result is stored on the host.
+
+        ``POST /api/uptime/docker-hosts/{id}/test`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/uptime/docker-hosts/{id}/test", {"id": id}), None, None)
+
+    def list_docker_socket_host_s_containers(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Docker socket host's containers.
+
+        Every container, stopped ones included, for the container monitor picker. 502 when the proxy does not answer.
+
+        ``GET /api/uptime/docker-hosts/{id}/containers`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/uptime/docker-hosts/{id}/containers", {"id": id}), query, None)
+
     def read_status_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Status settings.
 
@@ -4191,15 +4369,120 @@ class Operations:
         """
         return self.call("GET", "/api/uptime/settings", query, None)
 
+    def read_vantage_points(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the vantage points.
+
+        Core's network (canaries, Core's checks failing while agents report up in the last minute, degraded mode), every agent that runs uptime checks (-uptime) with its state (fresh, stale, offline or revoked), plan versions, results and the monitors it checks, the watchers, and the defaults for monitors left at the default vantage.
+
+        ``GET /api/uptime/vantage`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/vantage", query, None)
+
+    def update_vantage_defaults(self, body: Any) -> Any:
+        """Update the vantage defaults.
+
+        Monitors left at the default vantage are checked by any `any` (1–10) of the uptime agents, with tag when set, agreeing by quorum (all, majority or any). Agents' plans are rebuilt. Audited.
+
+        ``PUT /api/uptime/vantage`` · requires administrator.
+        Body schema: ``UptimeVantageDefaults`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/uptime/vantage", None, body)
+
+    def list_core_down_watchers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the Core-down watchers.
+
+        Watchers in priority order with the Alerters they may send through, and the Alerter kinds watchers may use.
+
+        ``GET /api/uptime/watchers`` · requires any role.
+        """
+        return self.call("GET", "/api/uptime/watchers", query, None)
+
+    def replace_core_down_watchers(self, body: Any) -> Any:
+        """Replace the Core-down watchers.
+
+        Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Audited.
+
+        ``PUT /api/uptime/watchers`` · requires administrator.
+        Body schema: ``UptimeWatchersInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/uptime/watchers", None, body)
+
     def update_status_settings(self, body: Any) -> Any:
         """Update Status settings.
 
-        retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks. Current version required.
+        canaries (up to 10: gateway, public, host:port over TCP or an http(s) URL; omitted keeps them) are what Core checks every 30 seconds to tell its own network trouble from services'. retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks; baseDomain (every published page is also served at <slug>.<baseDomain>, verified like any domain; empty for none) with baseTls (acme, internal or proxy); domainTargets (up to 10 IP addresses or host names status domains should point at; empty uses the public URL's host). Current version required.
 
         ``PUT /api/uptime/settings`` · requires administrator.
         Body schema: ``UptimeSettings`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/uptime/settings", None, body)
+
+    def list_uptime_kuma_imports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Uptime Kuma imports.
+
+        The last 100 reads of Uptime Kuma, newest first; applied counts items created or updated.
+
+        ``GET /api/uptime/imports`` · requires administrator.
+        """
+        return self.call("GET", "/api/uptime/imports", query, None)
+
+    def read_uptime_kuma(self, body: Any) -> Any:
+        """Read Uptime Kuma.
+
+        Reads Kuma once and saves what it found, sealed, with a plan. source backup: file, a Kuma 1.x backup's JSON (or WeManageIt's export). source live: address, username, password and token (the 2FA code) of Kuma 1.x or 2.x, over Socket.IO; Kuma 2.x's SQLite database is read this way. source mariadb: host, port, username, password, database and tls of Kuma 2.x's MariaDB, read-only. historyDays (1–365, live and mariadb) also reads heartbeats. Credentials are not stored. 400 says why Kuma could not be read (wrong password, a 2FA code is needed or was refused, unreachable).
+
+        ``POST /api/uptime/imports`` · requires administrator.
+        Body schema: ``UptimeKumaSource`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/imports", None, body)
+
+    def read_uptime_kuma_import_plan(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an Uptime Kuma import plan.
+
+        Every item (tags, proxies, notifications, monitors, maintenance, status pages, incidents, domains) with its status (new, exists by name, attention with reasons), planned action (create, update or skip), the allowed actions, notes and the last result; Kuma's Docker hosts with their environments. Secrets are never returned.
+
+        ``GET /api/uptime/imports/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/uptime/imports/{id}", {"id": id}), query, None)
+
+    def map_uptime_kuma_import(self, id: str, body: Any) -> Any:
+        """Map an Uptime Kuma import.
+
+        dockerHosts maps Kuma Docker host IDs to Docker environment IDs (empty leaves one unmapped; by default names are matched); appriseUrl is the Apprise API address for Kuma's Apprise notifications. Current version required.
+
+        ``PUT /api/uptime/imports/{id}/mapping`` · requires administrator.
+        Body schema: ``UptimeImportMapping`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/imports/{id}/mapping", {"id": id}), None, body)
+
+    def apply_uptime_kuma_import(self, id: str, body: Any) -> Any:
+        """Apply an Uptime Kuma import.
+
+        Runs an uptime.import execution that creates or updates items in dependency order through the API as you, and records a result per item: created, updated, skipped, attention (with the reason) or failed. actions maps item keys to create, update or skip (others keep the planned action); history imports the heartbeats read with the import into the checks and statistics of monitors it creates; paused creates monitors paused. Applying again skips what now exists. Current version required.
+
+        ``POST /api/uptime/imports/{id}/apply`` · requires administrator.
+        Body schema: ``UptimeImportApply`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/uptime/imports/{id}/apply", {"id": id}), None, body)
+
+    def delete_uptime_kuma_import(self, id: str) -> Any:
+        """Delete an Uptime Kuma import.
+
+        Removes what was read, with its secrets; imported items stay.
+
+        ``DELETE /api/uptime/imports/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/imports/{id}", {"id": id}), None, None)
+
+    def export_monitors_in_uptime_kuma_s_format(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export monitors in Uptime Kuma's format.
+
+        An Uptime Kuma 1.x backup (Settings → Backup) of WeManageIt's monitors, Alerters as notifications, tags, proxies and Docker hosts. Secrets (passwords, headers, bodies, tokens, webhook addresses) are left out unless secrets=true. Push tokens are never included. Monitor types Kuma lacks are listed under wemanageit.skipped.
+
+        ``GET /api/uptime/export`` · requires administrator.
+        """
+        return self.call("GET", "/api/uptime/export", query, None)
 
     def find_server_s_web_interfaces(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Find a server's web interfaces.

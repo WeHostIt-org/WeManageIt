@@ -13,6 +13,9 @@ WeManageIt reaches environments in several ways. Source product names identify r
 | **Managed cluster** | EKS, AKS or GKE, signed in to with the provider's credentials | **Connect environment → Managed cluster** |
 | **Talos from Sidero Omni** | Talos clusters WeManageIt provisions through Omni | **Environments → Talos clusters from Sidero Omni** |
 | **Kubernetes agent** | A cluster Core cannot reach directly | `deploy/kubernetes-agent.yaml` |
+| **Read-only socket proxy** (not an environment) | Watching containers on a Docker host you cannot install an agent on, such as a NAS or a customer's server | **Connect environment → Docker host through a read-only socket proxy** opens **Status → Docker sockets**; see [STATUS.md](STATUS.md#docker-socket-proxy) |
+
+Hosts behind a read-only socket proxy can be watched but not managed, so they are not environments and appear in no Infrastructure page: only Status container monitors read them.
 
 Docker pages (Containers, Images, Compose stacks, Hosts, Terminals and Registries pulls) only list Docker environments. Clusters appear under **Environments** and the **Kubernetes** page.
 

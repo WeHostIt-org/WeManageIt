@@ -35,6 +35,11 @@
    .st-chip[data-state]
    .st-prose                          Markdown (description, footer, updates)
    .st-footer .st-footer-text .st-feeds .st-powered
+   Parts only templates place (design §5.2):
+   .st-monitors-single              one monitor (<wmi-monitor>)
+   .st-chart[data-monitor][data-range] .st-chart-svg .st-chart-axis
+     .st-chart-area .st-chart-line .st-chart-caption .st-chart-name
+     .st-chart-summary                 a response chart (<wmi-chart>)
 
    Custom properties (set them on :root or html[data-theme=…]):
      --st-canvas --st-surface --st-surface-raised --st-edge --st-divider
@@ -651,6 +656,55 @@ time {
   margin: 0;
   padding: 1rem 1.25rem;
   color: var(--st-text-muted);
+}
+
+/* Parts only templates place (<wmi-monitor>, <wmi-chart>) */
+.st-monitors-single {
+  background: var(--st-surface);
+  border: 1px solid var(--st-edge);
+  border-radius: var(--st-radius, 0.75rem);
+}
+.st-chart {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  background: var(--st-surface);
+  border: 1px solid var(--st-edge);
+  border-radius: var(--st-radius, 0.75rem);
+}
+.st-chart-svg {
+  display: block;
+  width: 100%;
+  height: 7.5rem;
+  overflow: visible;
+}
+.st-chart-axis {
+  stroke: var(--st-divider);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.st-chart-area {
+  fill: var(--st-accent);
+  opacity: 0.14;
+}
+.st-chart-line {
+  fill: none;
+  stroke: var(--st-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.st-chart-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-top: 0.5rem;
+  color: var(--st-text-muted);
+  font-size: 0.875rem;
+}
+.st-chart-name {
+  color: var(--st-text);
+  font-weight: 600;
 }
 
 /* Footer */

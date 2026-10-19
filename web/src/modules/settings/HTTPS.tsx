@@ -39,6 +39,8 @@ type ACMEName = {
   error?: string;
   notAfter?: string;
   nextAttempt?: string;
+  // source names another module's name, such as a status page domain.
+  source?: string;
 };
 type ACME = {
   available: boolean;
@@ -270,6 +272,9 @@ export function HTTPS() {
               {s.acme.names.map((n) => (
                 <li key={n.domain}>
                   <strong>{n.domain}</strong>
+                  {n.source === "status-pages" && (
+                    <span className="kind-tag">Status page</span>
+                  )}
                   {n.state === "valid" ? (
                     <Status tone="good">
                       Issued, expires{" "}

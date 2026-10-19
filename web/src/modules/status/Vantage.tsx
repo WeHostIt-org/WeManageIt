@@ -1,0 +1,591 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import {
+  Ago,
+  MetricStrip,
+  Panel,
+  ResourceHeader,
+  Status,
+  type Tone,
+} from "../../components/workspace";
+import { allows, api, message, type Role } from "../../lib/api";
+import {
+  quorumLabel,
+  type Quorum,
+  type VantageAgent,
+  type VantagePoints,
+  type Watcher,
+} from "./model";
+
+type AlerterRow = { id: string; name: string; kind: string; enabled: boolean };
+
+const agentState: Record<VantageAgent["state"], [Tone, string]> = {
+  fresh: ["good", "Fresh"],
+  stale: ["warn", "Stale"],
+  offline: ["bad", "Offline"],
+  revoked: ["neutral", "Revoked"],
+};
+
+// VantagePoints shows who checks monitors: Core with its canaries and
+// network state, the agents running uptime checks, and the watchers that
+// tell people when Core cannot be reached.
+export default function Vantage({ role }: { role: Role }) {
+  const admin = allows(role, "admin");
+  const [v, setV] = useState<VantagePoints | null>(null);
+  const [alerters, setAlerters] = useState<AlerterRow[]>([]);
+  const [kinds, setKinds] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState(false);
+  const load = () => {
+    api<VantagePoints>("/uptime/vantage")
+      .then((x) => {
+        setV(x);
+        setError("");
+      })
+      .catch((e) => setError(message(e)));
+  };
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 15000);
+    if (admin) {
+      api<AlerterRow[]>("/alerters")
+        .then(setAlerters)
+        .catch(() => {});
+      api<{ kinds: string[] }>("/uptime/watchers")
+        .then((x) => setKinds(x.kinds))
+        .catch(() => {});
+    }
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!v)
+    return (
+      <div className="workspace-page st-page">
+        <ResourceHeader title="Vantage points" meta="Loading…" />
+        <ErrorBox error={error} />
+      </div>
+    );
+  const fresh = v.agents.filter((a) => a.state === "fresh").length;
+  const counted = v.core.canaries.filter((c) => !c.skipped);
+  const canariesUp = counted.filter((c) => c.up).length;
+  const alerterName = (id: string) =>
+    alerters.find((a) => a.id === id)?.name ?? "An Alerter";
+  return (
+    <div className="workspace-page st-page">
+      <ResourceHeader
+        title="Vantage points"
+        meta="WeManageIt and the agents that check monitors"
+      />
+      <ErrorBox error={error} />
+      <p className="st-verdict">
+        {v.core.degraded ? (
+          <Status tone="bad">
+            WeManageIt's network is degraded
+            {v.core.since && <Ago at={v.core.since} prefix=" since " />}
+          </Status>
+        ) : (
+          <Status tone="good">WeManageIt's network is healthy</Status>
+        )}
+      </p>
+      {v.core.degraded && (
+        <p className="st-note" role="note">
+          <span>
+            Downs resting only on WeManageIt's own checks are held back;
+            monitors agents confirm down still go down. It ends after two clean
+            minutes
+            {v.core.cleanSince ? (
+              <>
+                {" "}
+                (clean <Ago at={v.core.cleanSince} prefix="since " />)
+              </>
+            ) : (
+              ""
+            )}
+            .
+          </span>
+        </p>
+      )}
+      <MetricStrip
+        label="Vantage points"
+        items={[
+          {
+            label: "Uptime agents",
+            value: v.agents.length,
+            detail: `${fresh} fresh`,
+          },
+          {
+            label: "Canaries up",
+            value: counted.length ? `${canariesUp} of ${counted.length}` : "—",
+            detail: "checked every 30 seconds",
+          },
+          {
+            label: "Core's checks",
+            value: v.core.checks,
+            detail: `in the last minute; ${v.core.failing} failed while agents saw up`,
+          },
+          {
+            label: "Watchers",
+            value: v.watchers.length,
+            detail: "tell people when WeManageIt is unreachable",
+          },
+        ]}
+      />
+      <Panel
+        title="Agents"
+        flush
+        meta={v.agents.length ? String(v.agents.length) : undefined}
+      >
+        {v.agents.length === 0 ? (
+          <Empty title="No agent runs uptime checks yet">
+            Start an agent with <code>-uptime</code>, or tick{" "}
+            <strong>Run uptime checks</strong> in its install command
+            (Infrastructure → Add environment). Monitors then check from
+            WeManageIt and the agents, and an outage is confirmed before anyone
+            is told.
+          </Empty>
+        ) : (
+          <div className="table-scroll">
+            <table className="st-table">
+              <thead>
+                <tr>
+                  <th scope="col">Server</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Last results</th>
+                  <th scope="col">Checks</th>
+                  <th scope="col">Plan</th>
+                  <th scope="col" className="num">
+                    Late results
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {v.agents.map((a) => {
+                  const [tone, word] = agentState[a.state];
+                  return (
+                    <tr key={a.id}>
+                      <th scope="row">
+                        {a.name}
+                        <span className="st-target">
+                          {[
+                            a.mode === "async"
+                              ? "checks in on an interval"
+                              : "",
+                            a.watcher ? `watcher ${a.watcher}` : "",
+                            a.tags.join(", "),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </th>
+                      <td>
+                        <Status tone={tone}>{word}</Status>
+                      </td>
+                      <td>
+                        {a.lastResults ? (
+                          <Ago at={a.lastResults} />
+                        ) : (
+                          "None yet"
+                        )}
+                      </td>
+                      <td>
+                        {a.monitors} {a.monitors === 1 ? "monitor" : "monitors"}
+                        {a.names.length > 0 && (
+                          <span className="st-target st-vantage-names">
+                            {a.names.join(", ")}
+                            {a.monitors > a.names.length ? ", …" : ""}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {a.plan === 0 ? (
+                          "Not built yet"
+                        ) : a.runningPlan === a.plan ? (
+                          <>Version {a.plan}</>
+                        ) : (
+                          <Status tone="warn">
+                            Runs {a.runningPlan || "none"}; sending {a.plan}
+                          </Status>
+                        )}
+                        {a.planError && (
+                          <span className="st-target">{a.planError}</span>
+                        )}
+                      </td>
+                      <td className="num">{a.late.toLocaleString()}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="st-quiet st-pad">
+          Fresh agents posted results in the last 90 seconds. A stale agent is
+          connected but sends none; an offline one does not reach WeManageIt.
+          Neither counts toward agreement, and their buffered results arrive,
+          marked late, once they reconnect.
+        </p>
+      </Panel>
+      <div className="workspace-columns st-even">
+        <Panel
+          title="WeManageIt's canaries"
+          flush
+          meta="Set in Status settings"
+        >
+          {v.core.canaries.length === 0 ? (
+            <p className="st-quiet st-pad">
+              {v.scheduler
+                ? "Checking the canaries…"
+                : "Canaries are checked where the scheduler runs."}
+            </p>
+          ) : (
+            <ul className="st-list st-canaries">
+              {v.core.canaries.map((c) => (
+                <li key={c.target}>
+                  <span>
+                    <strong>{c.target}</strong>
+                    <small>{c.message}</small>
+                  </span>
+                  {c.skipped ? (
+                    <Status tone="neutral">Not counted</Status>
+                  ) : c.up ? (
+                    <Status tone="good">Answers</Status>
+                  ) : (
+                    <Status tone="bad">Fails</Status>
+                  )}
+                  <small>{c.skipped ? "" : `${c.latencyMs} ms`}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="st-quiet st-pad">
+            When most canaries fail, or 30 % of WeManageIt's checks (5 at least)
+            fail within a minute while agents see those services up, its network
+            counts as degraded and one alert says so.
+          </p>
+        </Panel>
+        <Panel
+          title="Watchers"
+          flush
+          action={
+            admin && (
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                disabled={v.agents.length === 0}
+              >
+                Edit watchers
+              </button>
+            )
+          }
+        >
+          {v.watchers.length === 0 ? (
+            <p className="st-quiet st-pad">
+              No watchers. When WeManageIt itself is down, only the dead-man's
+              switch in Status settings tells anyone.
+            </p>
+          ) : (
+            <ol className="st-list st-watchers">
+              {v.watchers.map((w) => (
+                <li key={w.agentId}>
+                  <span>
+                    <strong>
+                      {w.priority}. {w.name}
+                    </strong>
+                    <small>
+                      {admin
+                        ? w.alerters.map(alerterName).join(", ")
+                        : `${w.alerters.length} Alerters`}
+                    </small>
+                  </span>
+                  <small>
+                    {w.priority === 1
+                      ? "after 3 minutes"
+                      : `after ${3 + (w.priority - 1) * 2} minutes`}
+                  </small>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="st-quiet st-pad">
+            A watcher that cannot reach WeManageIt for 3 minutes tells its
+            Alerters directly; watcher 2 and 3 wait 2 minutes more each and stay
+            quiet when WeManageIt answers the other watchers. Watchers keep
+            sealed copies of those Alerters' addresses and tokens.
+          </p>
+        </Panel>
+      </div>
+      <Defaults v={v} admin={admin} onSaved={load} />
+      {editing && (
+        <WatchersEditor
+          agents={v.agents.filter((a) => a.state !== "revoked")}
+          watchers={v.watchers}
+          alerters={alerters.filter((a) => kinds.includes(a.kind))}
+          kinds={kinds}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            load();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Defaults({
+  v,
+  admin,
+  onSaved,
+}: {
+  v: VantagePoints;
+  admin: boolean;
+  onSaved: () => void;
+}) {
+  const [any, setAny] = useState(v.defaults.any);
+  const [quorum, setQuorum] = useState<Exclude<Quorum, "">>(v.defaults.quorum);
+  const [tag, setTag] = useState(v.defaults.tag);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    try {
+      await api("/uptime/vantage", "PUT", { any, quorum, tag: tag.trim() });
+      setSaved(true);
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  return (
+    <Panel title="Defaults" meta="For monitors left at the default">
+      <form onSubmit={save}>
+        <ErrorBox error={error} />
+        <fieldset disabled={!admin} className="st-fieldset">
+          <p className="st-quiet">
+            Once an agent runs uptime checks, monitors left at the default are
+            checked from WeManageIt and some of the agents. Each monitor keeps
+            the same agents while they last, and monitors are spread over them.
+          </p>
+          <div className="form-grid">
+            <Field label="Agents per monitor" hint="1–10.">
+              <input
+                type="number"
+                min={1}
+                max={10}
+                value={any}
+                onChange={(e) => {
+                  setSaved(false);
+                  setAny(Number(e.target.value));
+                }}
+              />
+            </Field>
+            <Field label="Only agents tagged" hint="Empty uses every agent.">
+              <input
+                value={tag}
+                maxLength={40}
+                placeholder="europe"
+                onChange={(e) => {
+                  setSaved(false);
+                  setTag(e.target.value);
+                }}
+              />
+            </Field>
+            <Field label="Agreement">
+              <select
+                value={quorum}
+                onChange={(e) => {
+                  setSaved(false);
+                  setQuorum(e.target.value as Exclude<Quorum, "">);
+                }}
+              >
+                {Object.entries(quorumLabel).map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        </fieldset>
+        {admin && (
+          <div className="form-actions">
+            <span className="st-quiet" role="status">
+              {saved ? "Saved" : ""}
+            </span>
+            <button type="submit" className="primary">
+              Save defaults
+            </button>
+          </div>
+        )}
+      </form>
+    </Panel>
+  );
+}
+
+function WatchersEditor({
+  agents,
+  watchers,
+  alerters,
+  kinds,
+  onClose,
+  onSaved,
+}: {
+  agents: VantageAgent[];
+  watchers: Watcher[];
+  alerters: AlerterRow[];
+  kinds: string[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [list, setList] = useState<Watcher[]>(watchers);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const update = (i: number, patch: Partial<Watcher>) =>
+    setList((l) => l.map((w, j) => (j === i ? { ...w, ...patch } : w)));
+  const move = (i: number, by: number) =>
+    setList((l) => {
+      const next = [...l];
+      [next[i], next[i + by]] = [next[i + by], next[i]];
+      return next;
+    });
+  const unused = agents.filter((a) => !list.some((w) => w.agentId === a.id));
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api("/uptime/watchers", "PUT", {
+        watchers: list.map((w) => ({
+          agentId: w.agentId,
+          alerters: w.alerters,
+        })),
+      });
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title="Watchers" onClose={onClose}>
+      <form onSubmit={save}>
+        <ErrorBox error={error} />
+        <p className="st-quiet">
+          Up to three agents, first to last. Each tells the Alerters you tick
+          when it cannot reach WeManageIt. Only Alerters that are one HTTPS
+          request qualify ({kinds.join(", ")}); their addresses and tokens are
+          copied, sealed, to the watcher. Revoking the agent removes them.
+        </p>
+        <ol className="st-watch-edit">
+          {list.map((w, i) => (
+            <li key={w.agentId}>
+              <div className="st-watch-head">
+                <strong>
+                  {i + 1}.{" "}
+                  {agents.find((a) => a.id === w.agentId)?.name ?? w.name}
+                </strong>
+                <span>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Move up"
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    <ArrowUp size={16} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Move down"
+                    disabled={i === list.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ArrowDown size={16} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Remove watcher"
+                    onClick={() => setList((l) => l.filter((_, j) => j !== i))}
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </span>
+              </div>
+              {alerters.length === 0 ? (
+                <p className="st-quiet">
+                  No Alerter of these kinds yet. Add one under Overview →
+                  Alerts.
+                </p>
+              ) : (
+                <fieldset className="st-tag-pick">
+                  <legend className="sr-only">
+                    Alerters for watcher {i + 1}
+                  </legend>
+                  {alerters.map((a) => (
+                    <label key={a.id} className="check st-alerter">
+                      <input
+                        type="checkbox"
+                        checked={w.alerters.includes(a.id)}
+                        onChange={(e) =>
+                          update(i, {
+                            alerters: e.target.checked
+                              ? [...w.alerters, a.id]
+                              : w.alerters.filter((x) => x !== a.id),
+                          })
+                        }
+                      />
+                      <span>
+                        {a.name}
+                        <small>
+                          {a.kind}
+                          {a.enabled ? "" : " · paused"}
+                        </small>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+            </li>
+          ))}
+        </ol>
+        {list.length < 3 && unused.length > 0 && (
+          <Field label="Add a watcher">
+            <select
+              value=""
+              onChange={(e) =>
+                e.target.value &&
+                setList((l) => [
+                  ...l,
+                  {
+                    agentId: e.target.value,
+                    priority: l.length + 1,
+                    alerters: [],
+                  },
+                ])
+              }
+            >
+              <option value="">Choose an uptime agent…</option>
+              {unused.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? "Saving…" : "Save watchers"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

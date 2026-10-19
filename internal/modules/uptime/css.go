@@ -508,8 +508,38 @@ func clip(s string) string {
 }
 
 func sanitizeCSS(css string, o cssOptions) (string, error) {
+	out, problems, err := sanitizeCSSProblems(css, o)
+	if err != nil {
+		return "", err
+	}
+	if len(problems) > 0 {
+		list := make([]string, 0, min(len(problems), 10))
+		for _, p := range problems[:min(len(problems), 10)] {
+			list = append(list, fmt.Sprintf("line %d: %s", p.Line, p.Message))
+		}
+		return "", errors.New(strings.Join(list, "; "))
+	}
+	return out, nil
+}
+
+// cssFindings checks a stylesheet for the editor: the rebuilt CSS when it
+// is clean, and each refusal as a Finding.
+func cssFindings(css string, o cssOptions) (string, []Finding) {
+	out, problems, err := sanitizeCSSProblems(css, o)
+	if err != nil {
+		return "", []Finding{{Kind: "limit", Message: "The CSS: " + err.Error()}}
+	}
+	for i, p := range problems {
+		problems[i].Message = fmt.Sprintf("CSS line %d: %s", p.Line, p.Message)
+	}
+	return out, problems
+}
+
+// sanitizeCSSProblems rebuilds a stylesheet and lists what it refuses (as
+// css findings with their line); the error is a limit.
+func sanitizeCSSProblems(css string, o cssOptions) (string, []Finding, error) {
 	if len(css) > MaxCSS {
-		return "", fmt.Errorf("the CSS is %d KiB; the limit is 256 KiB", len(css)>>10)
+		return "", nil, fmt.Errorf("the CSS is %d KiB; the limit is 256 KiB", len(css)>>10)
 	}
 	t := newCSSTokenizer(css)
 	var toks []cssToken
@@ -521,10 +551,10 @@ func sanitizeCSS(css string, o cssOptions) (string, error) {
 		toks = append(toks, tok)
 	}
 	var b strings.Builder
-	var problems []string
+	var problems []Finding
 	refuse := func(line int, format string, args ...any) {
-		if len(problems) < 10 {
-			problems = append(problems, fmt.Sprintf("line %d: ", line)+fmt.Sprintf(format, args...))
+		if len(problems) < 100 {
+			problems = append(problems, Finding{Kind: "css", Message: fmt.Sprintf(format, args...), Line: line})
 		}
 	}
 	// blocks holds each open block's at-rule (or "" for a style rule);
@@ -676,7 +706,7 @@ func sanitizeCSS(css string, o cssOptions) (string, error) {
 		}
 	}
 	if len(problems) > 0 {
-		return "", errors.New(strings.Join(problems, "; "))
+		return "", problems, nil
 	}
 	// Close what the author left open, so the page's rules end here.
 	for range funcs {
@@ -687,7 +717,7 @@ func sanitizeCSS(css string, o cssOptions) (string, error) {
 	}
 	out := b.String()
 	if len(out) > 2*MaxCSS {
-		return "", errors.New("the CSS grows past 512 KiB when rebuilt; simplify it")
+		return "", nil, errors.New("the CSS grows past 512 KiB when rebuilt; simplify it")
 	}
-	return out, nil
+	return out, nil, nil
 }

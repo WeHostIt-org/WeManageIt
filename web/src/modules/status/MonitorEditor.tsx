@@ -14,7 +14,11 @@ import {
   type Resource,
   type Tag,
   type Tagged,
+  type Vantage,
+  type VantageAgent,
+  type VantagePoints,
 } from "./model";
+import VantageFields, { defaultVantage } from "./VantageFields";
 
 type AlerterRow = {
   id: string;
@@ -69,6 +73,10 @@ export default function MonitorEditor({
     monitor?.domainExpiry ?? false,
   );
   const [clear, setClear] = useState<string[]>([]);
+  const [vantage, setVantage] = useState<Vantage>(
+    monitor?.vantage ?? defaultVantage,
+  );
+  const [uptimeAgents, setUptimeAgents] = useState<VantageAgent[] | null>(null);
   const [proxies, setProxies] = useState<Proxy[]>([]);
   const [alerterList, setAlerterList] = useState<AlerterRow[] | null>(null);
   const [alerters, setAlerters] = useState<string[] | null>(
@@ -90,6 +98,9 @@ export default function MonitorEditor({
           );
       })
       .catch(() => setAlerterList([]));
+    api<VantagePoints>("/uptime/vantage")
+      .then((v) => setUptimeAgents(v.agents))
+      .catch(() => setUptimeAgents([]));
     api<Proxy[]>("/uptime/proxies")
       .then((p) => {
         setProxies(p);
@@ -111,6 +122,7 @@ export default function MonitorEditor({
       ? ([["mon-settings", "Settings"]] as [string, string][])
       : []),
     ["mon-timing", "Timing"],
+    ["mon-vantage", "Vantage points"],
     ...(web ? ([["mon-http", "Request"]] as [string, string][]) : []),
     ["mon-notify", "Notifications"],
     ["mon-organize", "Organize"],
@@ -138,6 +150,7 @@ export default function MonitorEditor({
         alerters: alerters ?? monitor?.alerters ?? [],
         certExpiry,
         domainExpiry,
+        vantage: { ...vantage, tag: vantage.tag.trim() },
         active: monitor?.active ?? true,
         clearSecrets: clear,
         version: monitor?.version ?? 0,
@@ -358,6 +371,17 @@ export default function MonitorEditor({
               Upside down: up when the check fails
             </label>
           </Section>
+          <VantageFields
+            type={type}
+            value={vantage}
+            agents={uptimeAgents}
+            onChange={setVantage}
+            section={(children) => (
+              <Section id="mon-vantage" title="Vantage points">
+                {children}
+              </Section>
+            )}
+          />
           {web && (
             <Section id="mon-http" title="Request">
               <div className="form-grid">
@@ -905,7 +929,21 @@ function ResourcePicker({
   value: Resource | null;
   onChange: (r: Resource | null) => void;
 }) {
-  const [scope, setScope] = useState(value?.environmentId ?? value?.id ?? "");
+  // A Docker socket host's scope is "socket:<id>".
+  const [scope, setScope] = useState(
+    value?.dockerHostId
+      ? "socket:" + value.dockerHostId
+      : (value?.environmentId ?? value?.id ?? ""),
+  );
+  const [sockets, setSockets] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    // Administrators only; others simply see their servers.
+    if (type === "docker")
+      api<{ id: string; name: string }[]>("/uptime/docker-hosts")
+        .then(setSockets)
+        .catch(() => setSockets([]));
+  }, [type]);
+  const socketId = scope.startsWith("socket:") ? scope.slice(7) : "";
   const [options, setOptions] = useState<Option[] | null>(null);
   const [error, setError] = useState("");
   const docker = environments.filter((e) => e.kind !== "kubernetes");
@@ -954,7 +992,23 @@ function ResourcePicker({
       return;
     }
     if (!scope) return setOptions([]);
-    if (type === "docker")
+    if (type === "docker" && socketId)
+      api<{ name: string; image: string; state: string; status: string }[]>(
+        `/uptime/docker-hosts/${socketId}/containers`,
+      )
+        .then((list) =>
+          setOptions(
+            list
+              .map((c) => ({
+                value: c.name,
+                label: c.name,
+                detail: `${c.image} · ${c.status || c.state}`,
+              }))
+              .sort((a, b) => a.label.localeCompare(b.label)),
+          ),
+        )
+        .catch(fail);
+    else if (type === "docker")
       api<
         { Names?: string[]; State?: string; Status?: string; Image?: string }[]
       >(`/environments/${scope}/containers`)
@@ -1027,6 +1081,13 @@ function ResourcePicker({
       onChange({ kind: "server", environmentId: v, label: o.label });
     else if (type === "stack")
       onChange({ kind: "stack", id: v, label: o.label });
+    else if (type === "docker" && socketId)
+      onChange({
+        kind: "container",
+        dockerHostId: socketId,
+        name: v,
+        label: `${o.label} on ${sockets.find((s) => s.id === socketId)?.name ?? "Docker host"}`,
+      });
     else if (type === "docker")
       onChange({
         kind: "container",
@@ -1074,11 +1135,32 @@ function ResourcePicker({
             }}
           >
             <option value="">Choose…</option>
-            {scopes.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
+            {type === "docker" && sockets.length > 0 ? (
+              <>
+                {scopes.length > 0 && (
+                  <optgroup label="WeManageIt servers">
+                    {scopes.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Docker socket hosts (read-only)">
+                  {sockets.map((s) => (
+                    <option key={s.id} value={"socket:" + s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </optgroup>
+              </>
+            ) : (
+              scopes.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))
+            )}
           </select>
         </Field>
       )}

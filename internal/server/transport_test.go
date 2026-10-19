@@ -109,3 +109,19 @@ func TestPlainHTTPOnTLSPort(t *testing.T) {
 		t.Errorf("odd host: %d %q", w.Code, w.Header().Get("Location"))
 	}
 }
+
+// A status domain's routing proof is answered over plain HTTP on any host,
+// like ACME's challenge; everything else on that host is still redirected.
+func TestPlainHTTPStatusProof(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
+	h := PlainHTTP(ok, nil, nil)
+	for path, want := range map[string]int{StatusProofPath + "abc": 204, "/": 301, "/.well-known/wemanageit-statusx": 301, "/api/auth/status": 301} {
+		r := httptest.NewRequest("GET", "http://status.example.org"+path, nil)
+		r.RemoteAddr = "198.51.100.7:4000"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Errorf("%s: %d, want %d", path, w.Code, want)
+		}
+	}
+}

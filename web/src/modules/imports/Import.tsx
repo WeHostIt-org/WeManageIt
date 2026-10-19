@@ -225,6 +225,14 @@ export default function Import({
       )}
       {!plan ? (
         <>
+          <p className="muted small">
+            Moving from Uptime Kuma? Its monitors, notifications, maintenance
+            and status pages are imported under{" "}
+            <a href={"#" + encodeURIComponent("Uptime import")}>
+              Status → Uptime import
+            </a>
+            .
+          </p>
           <section className="panel">
             <h3>Read a source</h3>
             <form onSubmit={scan}>

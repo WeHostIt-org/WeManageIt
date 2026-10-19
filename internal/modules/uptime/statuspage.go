@@ -136,7 +136,7 @@ func (m *Module) statusPage(w http.ResponseWriter, r *http.Request) {
 	key := "page:" + slug
 	out := m.cached(key)
 	if out == nil {
-		d, err := m.loadPageData(r.Context(), slug, beatSlots)
+		d, err := m.loadStatusPage(r.Context(), slug)
 		if err != nil {
 			if !errors.Is(err, pgx.ErrNoRows) {
 				log.Printf("uptime: status page %s: %v", slug, err)

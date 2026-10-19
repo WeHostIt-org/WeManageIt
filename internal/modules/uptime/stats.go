@@ -60,7 +60,7 @@ func (m *Module) addRecent(ctx context.Context, list []Monitor, n int) {
 		list[i].State.Recent = []Beat{}
 	}
 	rows, err := m.DB.Query(ctx, `SELECT x.id::text,b.at,b.status,b.latency_ms,b.message,b.vantage,b.important FROM unnest($1::uuid[]) x(id)
- CROSS JOIN LATERAL (SELECT at,status,latency_ms,message,vantage,important FROM uptime_beats WHERE monitor_id=x.id ORDER BY at DESC LIMIT $2) b`, ids, n)
+ CROSS JOIN LATERAL (SELECT at,status,latency_ms,message,vantage,important FROM uptime_beats WHERE monitor_id=x.id AND vantage IN ('core','agents') ORDER BY at DESC LIMIT $2) b`, ids, n)
 	if err != nil {
 		return
 	}
@@ -183,7 +183,7 @@ func (m *Module) beats(w http.ResponseWriter, r *http.Request) {
 	if hours <= 0 || hours > 24 {
 		hours = 1
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT at,status,latency_ms,message,vantage,important FROM uptime_beats WHERE monitor_id=$1 AND at>$2 ORDER BY at DESC LIMIT 5000`,
+	rows, err := m.DB.Query(r.Context(), `SELECT at,status,latency_ms,message,vantage,important FROM uptime_beats WHERE monitor_id=$1 AND at>$2 AND vantage IN ('core','agents') ORDER BY at DESC LIMIT 5000`,
 		id, m.now().Add(-time.Duration(hours)*time.Hour))
 	if err != nil {
 		platform.Error(w, 500, "Could not load beats")
@@ -218,7 +218,7 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 		}
 		before = t
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT at,status,latency_ms,message,vantage,important FROM uptime_beats WHERE monitor_id=$1 AND important AND at<$2 ORDER BY at DESC LIMIT 100`, id, before)
+	rows, err := m.DB.Query(r.Context(), `SELECT at,status,latency_ms,message,vantage,important FROM uptime_beats WHERE monitor_id=$1 AND important AND at<$2 AND vantage IN ('core','agents') ORDER BY at DESC LIMIT 100`, id, before)
 	if err != nil {
 		platform.Error(w, 500, "Could not load events")
 		return
