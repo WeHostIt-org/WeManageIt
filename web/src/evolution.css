@@ -742,6 +742,20 @@ td {
 .chart-legend line {
   stroke-width: 2;
 }
+.chart-tick {
+  stroke: var(--divider);
+  stroke-width: 1;
+}
+/* Markers for few or lone samples: solid cyan, or hollow magenta for the
+   second series, so colour is never the only difference. */
+.chart-dot.series-0 {
+  fill: var(--cyan);
+}
+.chart-dot.series-1 {
+  fill: var(--panel);
+  stroke: var(--pink);
+  stroke-width: 2;
+}
 /* Bars: the first series solid cyan, the second hatched magenta. */
 .chart-bar.series-0 {
   fill: var(--cyan);

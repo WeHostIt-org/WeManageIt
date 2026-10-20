@@ -330,6 +330,8 @@ export default function ContainerWorkspace({
                 {samples.length > 1 ? (
                   <LineChart
                     label={`${name} CPU and memory since ${new Date(opened.current).toLocaleTimeString()}`}
+                    from={opened.current}
+                    to={Date.now()}
                     series={[
                       {
                         label: "CPU",

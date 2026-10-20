@@ -321,6 +321,8 @@ export default function ServerWorkspace({
                 {monitored?.supported && series ? (
                   <LineChart
                     label={`${environment.name} CPU and memory, last hour`}
+                    from={Date.now() - 3600_000}
+                    to={Date.now()}
                     series={[
                       {
                         label: "CPU",
