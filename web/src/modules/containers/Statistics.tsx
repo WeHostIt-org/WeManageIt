@@ -167,6 +167,8 @@ export function ContainerStatistics({
           {flows.length > 1 ? (
             <LineChart
               label={`${name} network traffic since ${new Date(opened.current).toLocaleTimeString()}`}
+              from={opened.current}
+              to={Date.now()}
               unit=" KiB/s"
               max={Math.ceil(peak * 1.2)}
               series={[

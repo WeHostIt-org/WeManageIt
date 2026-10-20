@@ -164,6 +164,7 @@
 <line class="st-chart-axis" x1="0" y1="{{.Height}}" x2="{{.Width}}" y2="{{.Height}}"/>
 {{if .Area}}<path class="st-chart-area" d="{{.Area}}"/>
 {{end}}{{if .Line}}<path class="st-chart-line" d="{{.Line}}"/>
+{{end}}{{range .Dots}}<line class="st-chart-dot" x1="{{.X}}" y1="{{.Y}}" x2="{{.X}}" y2="{{.Y}}"/>
 {{end}}</svg>
 <figcaption class="st-chart-caption"><span class="st-chart-name">{{.Name}}</span> <span class="st-chart-summary">{{.Summary}}</span></figcaption>
 </figure>

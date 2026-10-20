@@ -38,7 +38,7 @@
    Parts only templates place (design §5.2):
    .st-monitors-single              one monitor (<wmi-monitor>)
    .st-chart[data-monitor][data-range] .st-chart-svg .st-chart-axis
-     .st-chart-area .st-chart-line .st-chart-caption .st-chart-name
+     .st-chart-area .st-chart-line .st-chart-dot .st-chart-caption .st-chart-name
      .st-chart-summary                 a response chart (<wmi-chart>)
 
    Custom properties (set them on :root or html[data-theme=…]):
@@ -691,6 +691,14 @@ time {
   stroke: var(--st-accent);
   stroke-width: 2;
   stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+/* A lone sample: a zero-length line with round caps stays a round dot
+   however the chart is stretched. */
+.st-chart-dot {
+  stroke: var(--st-accent);
+  stroke-width: 7;
+  stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
 .st-chart-caption {

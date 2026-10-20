@@ -47,6 +47,14 @@ const rangeWords: Record<string, string> = {
   "30d": "30 days",
   "1y": "1 year",
 };
+const rangeMs: Record<string, number> = {
+  "1h": 3600_000,
+  "6h": 6 * 3600_000,
+  "24h": 24 * 3600_000,
+  "7d": 7 * 86400_000,
+  "30d": 30 * 86400_000,
+  "1y": 365 * 86400_000,
+};
 
 function certificate(m: Monitor) {
   const c = m.state.cert;
@@ -422,20 +430,22 @@ export default function MonitorPage({
                   </div>
                 }
               >
-                {history &&
-                history.buckets.some((b) => b.avgLatency !== null) ? (
+                {history ? (
+                  // The axis is the whole range, so a new monitor's first
+                  // checks sit at the right edge.
                   <LineChart
                     series={chartSeries}
                     unit=" ms"
                     max={0}
                     label={`Response time over ${rangeWords[range]}`}
+                    from={Math.min(
+                      Date.now() - (rangeMs[range] ?? 86400_000),
+                      ...history.buckets.map((b) => new Date(b.at).getTime()),
+                    )}
+                    to={Date.now()}
                   />
                 ) : (
-                  <p className="chart-empty">
-                    {history
-                      ? "No response times in this range yet."
-                      : "Loading…"}
-                  </p>
+                  <p className="chart-empty">Loading…</p>
                 )}
               </Panel>
               {m.type === "push" && (

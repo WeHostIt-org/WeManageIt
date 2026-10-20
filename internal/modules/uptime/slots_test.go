@@ -325,6 +325,11 @@ func TestDrawChart(t *testing.T) {
 	if v.Line != "" || !strings.Contains(v.Summary, "No response times in the last 7 days") {
 		t.Errorf("empty chart %+v", v)
 	}
+	// A lone sample between gaps is drawn as a dot, not an invisible line.
+	v = drawChart("m", "API", "24h", []chartPoint{{}, {Avg: 10, OK: true}, {}, {Avg: 20, OK: true}, {Avg: 30, OK: true}})
+	if len(v.Dots) != 1 || v.Dots[0].X != "150" {
+		t.Fatalf("dots %+v", v.Dots)
+	}
 	v = drawChart("m", "API", "24h", []chartPoint{{Avg: 10, OK: true}, {Avg: 30, OK: true}})
 	if !strings.HasPrefix(v.Line, "M0 ") || !strings.Contains(v.Line, "L600 ") || !strings.Contains(v.Summary, "Average 20 ms, highest 30 ms over 24 hours") || !strings.HasSuffix(v.Area, "Z") {
 		t.Errorf("chart %+v", v)

@@ -1,11 +1,12 @@
+import { useEffect, useState } from "react";
+
 // LineChart draws time series with labelled axes and units. The second
 // series is dashed so colour is never the only difference; a text summary
 // and an optional data table give the same information without the chart.
 export type Point = { at: string | number | Date; value: number | null };
 export type Series = { label: string; points: Point[] };
 
-const W = 640,
-  H = 220,
+const H = 220,
   left = 40,
   right = 12,
   top = 12,
@@ -23,20 +24,132 @@ function stats(points: Point[]) {
   };
 }
 
-// Ranges over a day and a half show dates rather than times; dates
-// without a time of day are shown as they are, in UTC.
-const timeLabel = (span: number, utc: boolean) => (at: Point["at"]) =>
-  span > 36 * 3600_000
-    ? new Date(at).toLocaleDateString([], {
-        month: "short",
-        day: "numeric",
-        timeZone: utc ? "UTC" : undefined,
-      })
-    : new Date(at).toLocaleTimeString([], {
+const MIN = 60_000,
+  HOUR = 60 * MIN,
+  DAY = 24 * HOUR;
+// Round steps for a time axis; the last two step by calendar months.
+const STEPS = [
+  MIN,
+  2 * MIN,
+  5 * MIN,
+  10 * MIN,
+  15 * MIN,
+  30 * MIN,
+  HOUR,
+  2 * HOUR,
+  3 * HOUR,
+  6 * HOUR,
+  12 * HOUR,
+  DAY,
+  2 * DAY,
+  7 * DAY,
+  14 * DAY,
+  30 * DAY,
+  91 * DAY,
+];
+
+// Labels for a step: times of day under a day, dates up to months, and
+// months (with the year in January) beyond. Dates without a time of day
+// are shown in UTC when utc is set.
+export function timeFormat(step: number, utc = false) {
+  const zone = utc ? "UTC" : undefined;
+  if (step < DAY)
+    return (t: number) =>
+      new Date(t).toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
-        timeZone: utc ? "UTC" : undefined,
+        timeZone: zone,
       });
+  if (step < 30 * DAY)
+    return (t: number) =>
+      new Date(t).toLocaleDateString([], {
+        month: "short",
+        day: "numeric",
+        timeZone: zone,
+      });
+  return (t: number) => {
+    const d = new Date(t);
+    const january = utc ? d.getUTCMonth() === 0 : d.getMonth() === 0;
+    return d.toLocaleDateString([], {
+      month: "short",
+      year: january ? "numeric" : undefined,
+      timeZone: zone,
+    });
+  };
+}
+
+// The next round step boundary at or after t, in local time (or UTC).
+function alignUp(
+  t: number,
+  step: number,
+  utc: boolean,
+): { first: number; next: (v: number) => number } {
+  const d = new Date(t);
+  const get = (k: "FullYear" | "Month" | "Date") =>
+    utc ? d[`getUTC${k}`]() : d[`get${k}`]();
+  const make = (y: number, m: number, day: number) =>
+    utc ? Date.UTC(y, m, day) : new Date(y, m, day).getTime();
+  if (step >= 30 * DAY) {
+    const months = step >= 91 * DAY ? 3 : 1;
+    const y = get("FullYear"),
+      m = get("Month");
+    let first = make(y, m - (m % months), 1);
+    while (first < t) {
+      const f = new Date(first);
+      first = utc
+        ? Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + months, 1)
+        : new Date(f.getFullYear(), f.getMonth() + months, 1).getTime();
+    }
+    return { first, next: (v: number) => alignUp(v + DAY, step, utc).first };
+  }
+  if (step >= DAY) {
+    let first = make(get("FullYear"), get("Month"), get("Date"));
+    while (first < t) first += DAY;
+    // Whole days from local midnight; weeks start on Mondays.
+    const days = step / DAY;
+    const dayIndex = (v: number) =>
+      days === 7
+        ? (new Date(v)[utc ? "getUTCDay" : "getDay"]() + 6) % 7
+        : Math.round(v / DAY) % days;
+    while (dayIndex(first) !== 0) first += DAY;
+    return { first, next: (v: number) => v + step };
+  }
+  // Under a day: offsets from local midnight.
+  const midnight = make(get("FullYear"), get("Month"), get("Date"));
+  const first = midnight + Math.ceil((t - midnight) / step) * step;
+  return { first, next: (v: number) => v + step };
+}
+
+// timeTicks picks round tick times between t0 and t1 that leave each label
+// room: at most width / labelWidth of them.
+export function timeTicks(
+  t0: number,
+  t1: number,
+  width: number,
+  utc = false,
+): { ticks: number[]; format: (t: number) => string } {
+  const span = Math.max(t1 - t0, MIN);
+  const ticksFor = (step: number) => {
+    const { first, next } = alignUp(t0, step, utc);
+    const out: number[] = [];
+    for (let t = first; t <= t1 && out.length < 400; t = next(t)) out.push(t);
+    return out;
+  };
+  // The smallest step whose widest label leaves every label room.
+  for (const step of STEPS) {
+    if (span / step > 400) continue;
+    const format = timeFormat(step, utc),
+      ticks = ticksFor(step),
+      widest = Math.max(0, ...ticks.map((t) => labelWidth(format(t))));
+    if (ticks.length * widest <= width || step === STEPS[STEPS.length - 1])
+      return { ticks, format };
+  }
+  const step = STEPS[STEPS.length - 1];
+  return { ticks: ticksFor(step), format: timeFormat(step, utc) };
+}
+
+// labelWidth estimates an 11px tabular label's width, with a gap.
+const labelWidth = (text: string) => text.length * 6.6 + 14;
 
 // niceTicks spans low to high in four or five round steps (1, 2, 2.5 or 5
 // times a power of ten); whole-number data, such as counts, steps by whole
@@ -68,6 +181,8 @@ export default function LineChart({
   max = 100,
   label,
   utc = false,
+  from,
+  to,
 }: {
   series: Series[];
   unit?: string;
@@ -76,41 +191,91 @@ export default function LineChart({
   label: string;
   // utc labels dates in UTC, for data with dates but no times of day.
   utc?: boolean;
+  // from and to are the window the chart shows (a chosen range, such as
+  // the last 24 hours), so a new series sits at the right edge rather than
+  // stretching over the axis. Without them the axis spans the data.
+  from?: Point["at"];
+  to?: Point["at"];
 }) {
+  // The drawing is as wide as it is shown, so labels keep their size and
+  // fewer of them fit on a narrow screen.
+  const [box, setBox] = useState<HTMLElement | null>(null);
+  const [W, setW] = useState(640);
+  useEffect(() => {
+    const el = box;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => {
+      const w = Math.round(e.contentRect.width);
+      if (w > 0) setW(Math.max(240, w));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [box]);
+  const time = (at: Point["at"]) => new Date(at).getTime();
   const all = series.flatMap((s) => s.points);
-  const times = all.map((p) => new Date(p.at).getTime());
-  const t0 = Math.min(...times),
-    t1 = Math.max(...times),
-    time = timeLabel(t1 - t0, utc);
-  const peak = Math.max(
-    max,
-    ...all.map((p) => p.value ?? 0).filter(Number.isFinite),
-  );
-  const whole = all.every((p) => p.value === null || Number.isInteger(p.value));
+  const times = all.map((p) => time(p.at)).filter(Number.isFinite);
+  const t1 = to !== undefined ? time(to) : Math.max(...times),
+    t0 = from !== undefined ? time(from) : Math.min(...times);
+  const inWindow = (p: Point) => {
+    const t = time(p.at);
+    return t >= t0 && t <= t1;
+  };
+  const shown = series.map((s) => ({
+    ...s,
+    points: s.points.filter(inWindow),
+  }));
+  const values = shown
+    .flatMap((s) => s.points)
+    .filter((p) => p.value !== null && Number.isFinite(p.value));
+  if (!values.length || !Number.isFinite(t0) || !Number.isFinite(t1))
+    return <p className="chart-empty">Not enough data yet.</p>;
+  const plot = W - left - right;
+  // One instant (a single sample, without a window) gets a minute either
+  // side, so it is drawn in the middle rather than at an edge.
+  const a = t1 > t0 ? t0 : t0 - MIN,
+    b = t1 > t0 ? t1 : t1 + MIN;
+  const { ticks: rawTicks, format } = timeTicks(a, b, plot, utc);
+  const span = b - a;
+  const pointLabel = timeFormat(span > 36 * HOUR ? DAY : MIN, utc);
+  const peak = Math.max(max, ...values.map((p) => p.value!));
+  const whole = values.every((p) => Number.isInteger(p.value));
   const fitted = max === 0 ? niceTicks(0, peak, whole) : null,
     top100 = fitted ? fitted[fitted.length - 1] : peak || 1;
-  const x = (at: Point["at"]) =>
-    left +
-    ((new Date(at).getTime() - t0) / Math.max(1, t1 - t0)) * (W - left - right);
+  const x = (at: Point["at"]) => left + ((time(at) - a) / span) * plot;
   const y = (v: number) => top + (1 - v / top100) * (H - top - bottom);
-  const summaries = series.map((s) => {
+  // Labels that repeat or would touch are left out, and so are labels that
+  // only fit by sliding off their tick at an edge, while two or more stay;
+  // otherwise edge labels are kept inside the plot.
+  const place = (clamp: boolean) => {
+    const out: { t: number; text: string; at: number }[] = [];
+    for (const t of rawTicks) {
+      const text = format(t),
+        w = labelWidth(text),
+        at = Math.min(Math.max(x(t), left + w / 2), W - right - w / 2);
+      if (!clamp && Math.abs(at - x(t)) > 1) continue;
+      const prev = out[out.length - 1];
+      if (prev && (prev.text === text || at - prev.at < w)) continue;
+      out.push({ t, text, at });
+    }
+    return out;
+  };
+  const centred = place(false);
+  const xTicks = centred.length >= 2 ? centred : place(true);
+  const summaries = shown.map((s) => {
     const st = stats(s.points);
     return st
       ? `${s.label}: current ${st.current.toFixed(1)}${unit}, average ${st.average.toFixed(1)}${unit}, peak ${st.peak.toFixed(1)}${unit}`
       : `${s.label}: no samples`;
   });
-  if (!all.length || !Number.isFinite(t0))
-    return <p className="chart-empty">No samples in this range yet.</p>;
-  const ticks = fitted ?? [0, 0.25, 0.5, 0.75, 1].map((f) => f * top100);
-  const xTicks = [t0, t0 + (t1 - t0) / 2, t1];
+  const yTicks = fitted ?? [0, 0.25, 0.5, 0.75, 1].map((f) => f * top100);
   return (
-    <figure className="line-chart">
+    <figure className="line-chart" ref={setBox}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label={`${label}. ${summaries.join(". ")}.`}
       >
-        {ticks.map((v) => (
+        {yTicks.map((v) => (
           <g key={v}>
             <line
               className="chart-grid"
@@ -129,18 +294,21 @@ export default function LineChart({
             </text>
           </g>
         ))}
-        {xTicks.map((t, i) => (
-          <text
-            key={i}
-            className="chart-axis"
-            x={x(t)}
-            y={H - 8}
-            textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"}
-          >
-            {time(t)}
-          </text>
+        {xTicks.map((t) => (
+          <g key={t.t}>
+            <line
+              className="chart-tick"
+              x1={x(t.t)}
+              x2={x(t.t)}
+              y1={H - bottom}
+              y2={H - bottom + 4}
+            />
+            <text className="chart-axis" x={t.at} y={H - 8} textAnchor="middle">
+              {t.text}
+            </text>
+          </g>
         ))}
-        {series.map((s, i) => {
+        {shown.map((s, i) => {
           // Gaps in the data stay gaps; they are never drawn as zero.
           const runs: Point[][] = [[]];
           for (const p of s.points) {
@@ -148,20 +316,40 @@ export default function LineChart({
               if (runs[runs.length - 1].length) runs.push([]);
             } else runs[runs.length - 1].push(p);
           }
-          return runs
-            .filter((r) => r.length)
-            .map((r, j) => (
-              <polyline
-                key={`${i}-${j}`}
-                className={"chart-line series-" + i}
-                points={r.map((p) => `${x(p.at)},${y(p.value!)}`).join(" ")}
-              />
-            ));
+          const kept = runs.filter((r) => r.length);
+          // Few points, or points on their own, get a marker: a line
+          // through one or two samples is too short to see.
+          const few = kept.reduce((n, r) => n + r.length, 0) <= 30;
+          return (
+            <g key={i}>
+              {kept.map((r, j) =>
+                r.length > 1 ? (
+                  <polyline
+                    key={j}
+                    className={"chart-line series-" + i}
+                    points={r.map((p) => `${x(p.at)},${y(p.value!)}`).join(" ")}
+                  />
+                ) : null,
+              )}
+              {kept
+                .filter((r) => few || r.length === 1)
+                .flat()
+                .map((p, j) => (
+                  <circle
+                    key={"d" + j}
+                    className={"chart-dot series-" + i}
+                    cx={x(p.at)}
+                    cy={y(p.value!)}
+                    r={3.5}
+                  />
+                ))}
+            </g>
+          );
         })}
       </svg>
       <figcaption>
         <ul className="chart-legend">
-          {series.map((s, i) => {
+          {shown.map((s, i) => {
             const st = stats(s.points);
             return (
               <li key={s.label} className={"series-" + i}>
@@ -191,10 +379,10 @@ export default function LineChart({
                 </tr>
               </thead>
               <tbody>
-                {series[0]?.points.map((p, i) => (
+                {shown[0]?.points.map((p, i) => (
                   <tr key={i}>
-                    <th scope="row">{time(p.at)}</th>
-                    {series.map((s) => (
+                    <th scope="row">{pointLabel(time(p.at))}</th>
+                    {shown.map((s) => (
                       <td key={s.label}>
                         {s.points[i]?.value === null ||
                         s.points[i] === undefined

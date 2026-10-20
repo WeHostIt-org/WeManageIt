@@ -90,6 +90,7 @@ var classTable = []ClassReference{
 	{".st-chart-axis", "The chart's base line."},
 	{".st-chart-area", "The area under the chart's line."},
 	{".st-chart-line", "The chart's line."},
+	{".st-chart-dot", "A lone sample, drawn as a dot (a line with round caps: style its stroke)."},
 	{".st-chart-caption", "The chart's caption."},
 	{".st-chart-name", "The monitor's name in the caption."},
 	{".st-chart-summary", "Average and highest response time in the caption."},

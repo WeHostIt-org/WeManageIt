@@ -306,8 +306,14 @@ type chartView struct {
 	ID, Name, Range string
 	Width, Height   int
 	Line, Area      string
-	Label, Summary  string
+	// Dots mark samples with no neighbour to draw a line to, such as a
+	// new monitor's first hour.
+	Dots           []chartDot
+	Label, Summary string
 }
+
+// chartDot is one lone sample.
+type chartDot struct{ X, Y string }
 
 const (
 	chartW = 600
@@ -338,8 +344,15 @@ func drawChart(id, name, rng string, points []chartPoint) chartView {
 	}
 	var line, area strings.Builder
 	open := false
-	runStart := 0.0
-	lastX := 0.0
+	runStart, lastX := 0.0, 0.0
+	runLen := 0
+	var lastY float64
+	endRun := func() {
+		if runLen == 1 {
+			v.Dots = append(v.Dots, chartDot{num(lastX), num(lastY)})
+		}
+		runLen = 0
+	}
 	closeArea := func() {
 		if open {
 			fmt.Fprintf(&area, "L%s %dL%s %dZ", num(lastX), chartH, num(runStart), chartH)
@@ -349,6 +362,7 @@ func drawChart(id, name, rng string, points []chartPoint) chartView {
 		x := float64(i) * step
 		if !p.OK {
 			closeArea()
+			endRun()
 			open = false
 			continue
 		}
@@ -361,9 +375,11 @@ func drawChart(id, name, rng string, points []chartPoint) chartView {
 			fmt.Fprintf(&line, "L%s %s", num(x), num(y))
 			fmt.Fprintf(&area, "L%s %s", num(x), num(y))
 		}
-		lastX = x
+		lastX, lastY = x, y
+		runLen++
 	}
 	closeArea()
+	endRun()
 	v.Line, v.Area = line.String(), area.String()
 	v.Summary = fmt.Sprintf("Average %.0f ms, highest %.0f ms over %s", sum/float64(count), top, words)
 	v.Label = name + ": response time over " + words + ", average " + fmt.Sprintf("%.0f ms, highest %.0f ms", sum/float64(count), top)

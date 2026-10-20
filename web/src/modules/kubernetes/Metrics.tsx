@@ -85,6 +85,13 @@ function Charts({
     );
   if (!s.data) return <p className="panel-note">Reading {label}…</p>;
   const d = s.data;
+  // Every chart spans the chosen range, ending now.
+  const span = {
+    to: Date.now(),
+    from:
+      Date.now() -
+      ({ "1h": 1, "6h": 6, "24h": 24, "7d": 168 }[range] ?? 1) * 3600_000,
+  };
   const asPct = (points: MetricSeries["cpu"], max: number) =>
     points.map((p) => ({
       at: p.at,
@@ -106,6 +113,7 @@ function Charts({
       ))}
       {series.length > 0 ? (
         <LineChart
+          {...span}
           series={series}
           unit="%"
           max={100}
@@ -114,12 +122,14 @@ function Charts({
       ) : (
         <div className="workspace-columns">
           <LineChart
+            {...span}
             series={[{ label: "CPU", points: d.cpu }]}
             unit=" cores"
             max={Math.max(0.1, ...d.cpu.map((p) => p.value ?? 0))}
             label={`${label}: CPU in cores`}
           />
           <LineChart
+            {...span}
             series={[
               {
                 label: "Memory",
