@@ -234,7 +234,7 @@ func (m *Module) view(s stored) Settings {
 }
 
 // save replaces the settings when their version is still expected.
-func (m *Module) save(ctx context.Context, s stored, expected int) (bool, error) {
+func (m *Module) save(ctx context.Context, s *stored, expected int) (bool, error) {
 	s.Version = expected + 1
 	raw, _ := json.Marshal(s)
 	tag, err := m.DB.Exec(ctx, `UPDATE settings SET value=$1 WHERE key='metrics' AND (value->>'version')::int=$2`, raw, expected)
@@ -309,7 +309,7 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Enabled, s.Loopback, s.Networks = in.Enabled, in.Loopback, networks
-	ok, err := m.save(r.Context(), s, in.Version)
+	ok, err := m.save(r.Context(), &s, in.Version)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the metrics settings")
 		return
@@ -349,7 +349,7 @@ func (m *Module) issueToken(w http.ResponseWriter, r *http.Request) {
 	token, hash := newToken()
 	now := time.Now().UTC()
 	s.TokenHash, s.IssuedAt = hash, &now
-	if ok, err := m.save(r.Context(), s, s.Version); err != nil || !ok {
+	if ok, err := m.save(r.Context(), &s, s.Version); err != nil || !ok {
 		platform.Error(w, 409, "The settings changed; try again")
 		return
 	}
@@ -372,7 +372,7 @@ func (m *Module) revokeToken(w http.ResponseWriter, r *http.Request) {
 	if !s.Loopback {
 		s.Enabled = false
 	}
-	if ok, err := m.save(r.Context(), s, s.Version); err != nil || !ok {
+	if ok, err := m.save(r.Context(), &s, s.Version); err != nil || !ok {
 		platform.Error(w, 409, "The settings changed; try again")
 		return
 	}

@@ -39,7 +39,7 @@ func (m *Module) pool(context.Context) []metrics.Sample {
 func (m *Module) executions(ctx context.Context) []metrics.Sample {
 	ctx, cancel := context.WithTimeout(ctx, collectTimeout)
 	defer cancel()
-	rows, err := m.DB.Query(ctx, `SELECT state,tag,remote,count(*),COALESCE(EXTRACT(EPOCH FROM now()-min(COALESCE(run_after,created_at))) FILTER (WHERE state='pending' AND (run_after IS NULL OR run_after<=now())),0)
+	rows, err := m.DB.Query(ctx, `SELECT state,tag,remote,count(*),COALESCE(EXTRACT(EPOCH FROM now()-min(COALESCE(run_after,created_at)) FILTER (WHERE state='pending' AND (run_after IS NULL OR run_after<=now()))),0)::float8
  FROM jobs WHERE state IN ('pending','running') GROUP BY state,tag,remote`)
 	if err != nil {
 		return nil

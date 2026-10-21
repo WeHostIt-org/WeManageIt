@@ -165,7 +165,6 @@ export function Metrics() {
             value={networks}
             spellCheck={false}
             onChange={(e) => setNetworks(e.target.value)}
-            placeholder="10.0.0.0/8"
           />
         </Field>
         <div className="button-row">

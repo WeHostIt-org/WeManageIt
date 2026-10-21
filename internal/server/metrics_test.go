@@ -78,11 +78,11 @@ func TestPrometheusMetrics(t *testing.T) {
 
 	// What Core records as it works.
 	env, agent := platform.ID(), platform.ID()
-	if _, err := db.Exec(f.ctx, `INSERT INTO environments(id,name,endpoint) VALUES($1,'edge-1','agent://'||$1)`, env); err != nil {
+	if _, err := db.Exec(f.ctx, `INSERT INTO environments(id,name,endpoint) VALUES($1,'edge-1',$2)`, env, "agent://"+env); err != nil {
 		t.Fatal(err)
 	}
 	db.Exec(f.ctx, `INSERT INTO agents(id,last_seen) VALUES($1,now())`, env)
-	db.Exec(f.ctx, `INSERT INTO environments(id,name,endpoint) VALUES($1,'edge-2','agent://'||$1)`, agent)
+	db.Exec(f.ctx, `INSERT INTO environments(id,name,endpoint) VALUES($1,'edge-2',$2)`, agent, "agent://"+agent)
 	db.Exec(f.ctx, `INSERT INTO agents(id,last_seen) VALUES($1,now()-interval '1 hour')`, agent)
 	if _, err := db.Exec(f.ctx, `INSERT INTO worker_groups(name,tags,concurrency) VALUES('gpu','{gpu}',3)`); err != nil {
 		t.Fatal(err)
