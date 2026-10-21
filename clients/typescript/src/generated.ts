@@ -309,8 +309,9 @@ export type InvitationStart = { providerId?: string; };
 export type ItemDiff = { diff: string; from: Record<string, unknown>; to: Record<string, unknown>; };
 export type ItemVersion = { author: string; createdAt: string; hash: string; id: string; item: { folder: string; kind: string; name: string; spec: Record<string, unknown> | null; } | null; itemId: string; kind: string; message: string; name: string; number: number; secret: boolean; value: string | null; workspaceId: string | null; };
 export type JWTIssuer = { algorithms?: string[] | null; audience?: string; createdBy?: string; enabled?: boolean; exchangeMinutes?: number; id?: string; issuer?: string; jwksUrl?: string; keys?: string; kind?: string; lastError?: string; lastUsed?: string | null; maxMinutes?: number; name?: string; rules?: ({ allowPullRequests?: boolean; conditions?: ({ claim?: string; op?: string; values?: string[] | null; })[] | null; environments?: string[] | null; refs?: string[] | null; repository?: string; requireProtectedRef?: boolean; role?: string; serviceAccount?: string; serviceAccountId?: string; subject?: string; })[] | null; version?: number; };
-export type Job = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; peakMemory: number | null; priority: number; progress: { data: Record<string, unknown> | null; events: number; message: string; percent: number | null; } | null; remote: boolean; resolution: string; resolvedAt: string | null; resolvedBy: string; resource: string; runAfter: string | null; scrubbed: boolean; sequence: number; stageIndex: number | null; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; tag: string; };
-export type JobDetails = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; inputs: unknown; interrupted: boolean; kind: string; label: string; output: string; parentId: string; peakMemory: number | null; priority: number; progress: { data: Record<string, unknown> | null; events: number; message: string; percent: number | null; } | null; remote: boolean; resolution: string; resolvedAt: string | null; resolvedBy: string; resource: string; result: unknown; runAfter: string | null; scrubbed: boolean; sequence: number; stageIndex: number | null; startedAt: string | null; state: string; tag: string; };
+export type Job = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; peakMemory: number | null; priority: number; progress: { data: Record<string, unknown> | null; events: number; message: string; percent: number | null; } | null; remote: boolean; resolution: string; resolvedAt: string | null; resolvedBy: string; resource: string; runAfter: string | null; scrubbed: boolean; sequence: number; stageIndex: number | null; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; tag: string; waiting: { code: string; link: string; linkLabel: string; reason: string; } | null; };
+export type JobDetails = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; inputs: unknown; interrupted: boolean; kind: string; label: string; output: string; parentId: string; peakMemory: number | null; priority: number; progress: { data: Record<string, unknown> | null; events: number; message: string; percent: number | null; } | null; remote: boolean; resolution: string; resolvedAt: string | null; resolvedBy: string; resource: string; result: unknown; runAfter: string | null; scrubbed: boolean; sequence: number; stageIndex: number | null; startedAt: string | null; state: string; tag: string; waiting: { code: string; link: string; linkLabel: string; reason: string; } | null; };
+export type JobDispatcher = { action: string; error: string; heartbeat: string | null; holder: string; leader: boolean; ok: boolean; problem: string; repaired: number; restarts: number; running: number; since: string; state: string; stuck: ({ holding: boolean; id: string; label: string; since: string; })[] | null; };
 export type JobPage = { items: Job[]; nextCursor: number; searched: number; };
 export type JobResolve = { note?: string; resolved?: boolean; };
 export type JobSettings = { concurrency?: number; coreTags?: string[] | null; paused?: boolean; problemRetentionDays?: number | null; retentionDays?: number; timeoutMinutes?: number; };
@@ -4899,6 +4900,12 @@ export interface Operations {
    */
   readUpgrade(id: string, query?: Query): Promise<VersionUpgrade>;
   /**
+   * Read the jobs dispatcher's status.
+   * Whether this Core leads the dispatcher and is starting executions: state (starting, running, standby, failing or stopped), the session holding its lock in standby, restarts, running executions, stopped handlers that have not returned, and running executions found with nothing running them; ok, problem and action say what is wrong and what to do.
+   * `GET /api/jobs/health` · requires administrator.
+   */
+  readJobsDispatcherSStatus(query?: Query): Promise<JobDispatcher>;
+  /**
    * Read execution settings.
    * `GET /api/jobs/settings` · requires administrator.
    */
@@ -6720,6 +6727,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readIngressForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],false],
   readInstalledPlugin: ["GET","/api/plugins/{id}",["id"],false],
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
+  readJobsDispatcherSStatus: ["GET","/api/jobs/health",[],false],
   readKubernetesAccess: ["GET","/api/environments/{id}/kubernetes/access",["id"],false],
   readKubernetesApplication: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
   readKubernetesCPUAndMemoryHistory: ["GET","/api/environments/{id}/kubernetes/metrics",["id"],false],

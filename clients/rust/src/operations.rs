@@ -6763,6 +6763,15 @@ impl Client {
         self.call("GET", &crate::path("/api/versions/upgrades/{id}", &[("id", id)]), query, None).await
     }
 
+    /// Read the jobs dispatcher's status.
+    ///
+    /// Whether this Core leads the dispatcher and is starting executions: state (starting, running, standby, failing or stopped), the session holding its lock in standby, restarts, running executions, stopped handlers that have not returned, and running executions found with nothing running them; ok, problem and action say what is wrong and what to do.
+    ///
+    /// `GET /api/jobs/health` · requires administrator.
+    pub async fn read_jobs_dispatcher_s_status(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/jobs/health", query, None).await
+    }
+
     /// Read execution settings.
     ///
     /// `GET /api/jobs/settings` · requires administrator.

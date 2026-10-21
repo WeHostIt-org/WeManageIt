@@ -9441,6 +9441,18 @@
     "Status": 200
   },
   {
+    "Name": "readJobsDispatcherSStatus",
+    "Method": "GET",
+    "Path": "/api/jobs/health",
+    "Title": "Read the jobs dispatcher's status",
+    "Note": "Whether this Core leads the dispatcher and is starting executions: state (starting, running, standby, failing or stopped), the session holding its lock in standby, restarts, running executions, stopped handlers that have not returned, and running executions found with nothing running them; ok, problem and action say what is wrong and what to do.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "JobDispatcher",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readExecutionSettings",
     "Method": "GET",
     "Path": "/api/jobs/settings",
