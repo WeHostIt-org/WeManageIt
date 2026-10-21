@@ -18,6 +18,7 @@ import (
 	"wemanageit/internal/platform"
 	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/server"
+	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
 )
 
@@ -32,6 +33,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == selfupgrade.Command {
 		os.Exit(selfupgrade.Main(os.Args[2:]))
 	}
+	// Outbound HTTP through Go's default transport is traced while
+	// OpenTelemetry export is on (Settings → OpenTelemetry).
+	tracing.Install()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	databaseURL, err := platform.DatabaseURL()
 	if err != nil {
@@ -138,6 +142,11 @@ func main() {
 	log.SetOutput(io.MultiWriter(os.Stderr, app.ServiceLogs.Writer("core")))
 	logsDone := make(chan struct{})
 	go func() { defer close(logsDone); app.ServiceLogs.Run(workerCtx) }()
+	// Traces and logs go out in batches; settings changed on another Core
+	// apply within 30 seconds.
+	exportDone, otelDone := make(chan struct{}), make(chan struct{})
+	go func() { defer close(exportDone); app.OpenTelemetry.Tracer.Run(workerCtx) }()
+	go func() { defer close(otelDone); app.OpenTelemetry.Run(workerCtx) }()
 	supervisionDone := make(chan struct{})
 	go func() { defer close(supervisionDone); app.Workers.Run(workerCtx) }()
 	retentionDone := make(chan struct{})
@@ -282,6 +291,8 @@ func main() {
 	<-triggersDone
 	<-deliveryDone
 	<-logsDone
+	<-otelDone
+	<-exportDone
 	<-resumesDone
 	<-monitoringDone
 	<-uptimeDone

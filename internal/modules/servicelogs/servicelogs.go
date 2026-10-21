@@ -35,7 +35,10 @@ type Line struct {
 
 type Module struct {
 	DB *pgxpool.Pool
-	mu sync.Mutex
+	// Export, when set, also receives every line, as it is added (for
+	// OpenTelemetry log export).
+	Export func(Line)
+	mu     sync.Mutex
 	// pending lines wait for the next batch insert.
 	pending []Line
 }
@@ -92,6 +95,9 @@ func (m *Module) Add(lines ...Line) {
 		}
 		if l.Level == "" {
 			l.Level = Level(l.Message)
+		}
+		if m.Export != nil {
+			m.Export(l)
 		}
 		// A runaway source cannot fill memory between batches.
 		if len(m.pending) < 20000 {

@@ -6417,6 +6417,34 @@ class Operations:
         """
         return self.call("POST", "/api/telemetry/send", None, None)
 
+    def read_open_telemetry_export_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read OpenTelemetry export settings.
+
+        Whether traces and service logs go to an OpenTelemetry collector (off by default), its OTLP/HTTP endpoint, the names of the headers sent to it (values are never shown), the service name, the sample ratio, and this Core's exported and dropped spans and log records with the last export and error.
+
+        ``GET /api/opentelemetry`` · requires administrator.
+        """
+        return self.call("GET", "/api/opentelemetry", query, None)
+
+    def change_open_telemetry_export(self, body: Any) -> Any:
+        """Change OpenTelemetry export.
+
+        endpoint is the collector's OTLP/HTTP base address (traces to /v1/traces, logs to /v1/logs, JSON encoding). headers (up to 20) are sealed; an empty value keeps the stored one, and leaving a header out removes it. sampleRatio 0–1 applies to traces Core starts; traces with a sampled traceparent follow their caller. Current version required (409). Audited.
+
+        ``PUT /api/opentelemetry`` · requires administrator.
+        Body schema: ``OpenTelemetryInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/opentelemetry", None, body)
+
+    def send_test_trace_and_log(self) -> Any:
+        """Send a test trace and log.
+
+        Sends a span and a log record now, whatever the sample ratio; 502 with the collector's answer when it refuses, 409 while export is off.
+
+        ``POST /api/opentelemetry/test`` · requires administrator.
+        """
+        return self.call("POST", "/api/opentelemetry/test", None, None)
+
     def read_versions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read versions.
 

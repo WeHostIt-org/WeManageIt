@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"wemanageit/internal/tracing"
 )
 
 // Account kinds: a saved token (the default), a GitHub App installation
@@ -40,13 +41,13 @@ var tokenCache = struct {
 
 // apiClient calls a provider's API, trusting the account's CA.
 func apiClient(c Credential) *http.Client {
-	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr := tracing.CloneDefault()
 	if c.CA != "" {
 		pool := x509.NewCertPool()
 		pool.AppendCertsFromPEM([]byte(c.CA))
 		tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
-	return &http.Client{Transport: tr, Timeout: 30 * time.Second}
+	return &http.Client{Transport: tracing.Wrap(tr), Timeout: 30 * time.Second}
 }
 
 func apiCall(ctx context.Context, c Credential, method, address string, header map[string]string, body, out any) error {

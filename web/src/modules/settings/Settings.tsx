@@ -12,6 +12,7 @@ import { SectionTitle, Field, ErrorBox, Badge } from "../../components/ui";
 import { MailServer } from "./MailServer";
 import { Versions } from "./Versions";
 import { Telemetry } from "./Telemetry";
+import { OpenTelemetry } from "./OpenTelemetry";
 import { ResetMFA } from "./ResetMFA";
 import { HTTPS } from "./HTTPS";
 import { Encryption } from "./Encryption";
@@ -315,6 +316,7 @@ export default function Settings({
         {admin && <HTTPS />}
         {admin && <MailServer />}
         {admin && <Versions />}
+        {admin && <OpenTelemetry />}
         {admin && <Telemetry />}
         <section className="panel">
           <h3>

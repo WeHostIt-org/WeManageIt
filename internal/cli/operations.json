@@ -9367,6 +9367,42 @@
     "Status": 200
   },
   {
+    "Name": "readOpenTelemetryExportSettings",
+    "Method": "GET",
+    "Path": "/api/opentelemetry",
+    "Title": "Read OpenTelemetry export settings",
+    "Note": "Whether traces and service logs go to an OpenTelemetry collector (off by default), its OTLP/HTTP endpoint, the names of the headers sent to it (values are never shown), the service name, the sample ratio, and this Core's exported and dropped spans and log records with the last export and error.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OpenTelemetry",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeOpenTelemetryExport",
+    "Method": "PUT",
+    "Path": "/api/opentelemetry",
+    "Title": "Change OpenTelemetry export",
+    "Note": "endpoint is the collector's OTLP/HTTP base address (traces to /v1/traces, logs to /v1/logs, JSON encoding). headers (up to 20) are sealed; an empty value keeps the stored one, and leaving a header out removes it. sampleRatio 0–1 applies to traces Core starts; traces with a sampled traceparent follow their caller. Current version required (409). Audited.",
+    "Access": "admin",
+    "Input": "OpenTelemetryInput",
+    "Output": "OpenTelemetry",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sendTestTraceAndLog",
+    "Method": "POST",
+    "Path": "/api/opentelemetry/test",
+    "Title": "Send a test trace and log",
+    "Note": "Sends a span and a log record now, whatever the sample ratio; 502 with the collector's answer when it refuses, 409 while export is off.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OpenTelemetry",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readVersions",
     "Method": "GET",
     "Path": "/api/versions",

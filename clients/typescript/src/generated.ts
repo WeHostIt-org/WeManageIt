@@ -449,6 +449,8 @@ export type OffboardInput = { jobs?: string; providerId?: string; reason?: strin
 export type OffboardResult = { id: string; impacts: Record<string, unknown>; };
 export type OpenAPI = Record<string, unknown>;
 export type OpenFlow = { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; };
+export type OpenTelemetry = { enabled: boolean; endpoint: string; headers: ({ hasValue: boolean; name: string; })[] | null; logs: boolean; sampleRatio: number; serviceName: string; stats: { droppedLogs: number; droppedSpans: number; lastError: string; lastExport: string | null; logs: number; spans: number; }; traces: boolean; version: number; };
+export type OpenTelemetryInput = { enabled?: boolean; endpoint?: string; headers?: ({ name?: string; value?: string; })[] | null; logs?: boolean; sampleRatio?: number; serviceName?: string; traces?: boolean; version?: number; };
 export type OwnerInput = { ownerId?: string; };
 export type PCIDevice = { address: string; class: string; className: string; deviceId: string; deviceName: string; driver: string; vendorId: string; vendorName: string; };
 export type PEMFile = string;
@@ -4863,6 +4865,24 @@ export interface Operations {
    */
   sendTelemetryReportNow(): Promise<Telemetry>;
   /**
+   * Read OpenTelemetry export settings.
+   * Whether traces and service logs go to an OpenTelemetry collector (off by default), its OTLP/HTTP endpoint, the names of the headers sent to it (values are never shown), the service name, the sample ratio, and this Core's exported and dropped spans and log records with the last export and error.
+   * `GET /api/opentelemetry` · requires administrator.
+   */
+  readOpenTelemetryExportSettings(query?: Query): Promise<OpenTelemetry>;
+  /**
+   * Change OpenTelemetry export.
+   * endpoint is the collector's OTLP/HTTP base address (traces to /v1/traces, logs to /v1/logs, JSON encoding). headers (up to 20) are sealed; an empty value keeps the stored one, and leaving a header out removes it. sampleRatio 0–1 applies to traces Core starts; traces with a sampled traceparent follow their caller. Current version required (409). Audited.
+   * `PUT /api/opentelemetry` · requires administrator.
+   */
+  changeOpenTelemetryExport(body: OpenTelemetryInput): Promise<OpenTelemetry>;
+  /**
+   * Send a test trace and log.
+   * Sends a span and a log record now, whatever the sample ratio; 502 with the collector's answer when it refuses, 409 while export is off.
+   * `POST /api/opentelemetry/test` · requires administrator.
+   */
+  sendTestTraceAndLog(): Promise<OpenTelemetry>;
+  /**
    * Read versions.
    * Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).
    * `GET /api/versions` · requires administrator.
@@ -6202,6 +6222,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeKubernetesApplication: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],true],
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
+  changeOpenTelemetryExport: ["PUT","/api/opentelemetry",[],true],
   changePluginConnection: ["PUT","/api/plugins/{id}/connections/{conn}",["id","conn"],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
@@ -6738,6 +6759,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMonitorSVantagePoints: ["GET","/api/uptime/monitors/{id}/vantage",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
+  readOpenTelemetryExportSettings: ["GET","/api/opentelemetry",[],false],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
   readPodContainerSLogs: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",["id","ns","pod"],false],
   readPodSecurityLevels: ["GET","/api/environments/{id}/kubernetes/podsecurity",["id"],false],
@@ -6940,6 +6962,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendTestMessage: ["POST","/api/authentication/mail/test",[],true],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   sendTestPing: ["POST","/api/backup-policies/{id}/healthcheck/test",["id"],false],
+  sendTestTraceAndLog: ["POST","/api/opentelemetry/test",[],false],
   setAutomaticCertificates: ["PUT","/api/tls/acme",[],true],
   setBackupRepositorySCheckSchedule: ["PUT","/api/backup-repositories/{id}/verify-schedule",["id"],true],
   setBandwidthLimit: ["PUT","/api/backup-limits",[],true],

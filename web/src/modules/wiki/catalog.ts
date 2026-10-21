@@ -70,6 +70,7 @@ const specs: SectionSpec[] = [
       { file: "ALERTS.md", label: "Alerts", pages: ["Alerts"] },
       { file: "NOTIFICATION-RECIPES.md", label: "Notification recipes" },
       { file: "AUDIT.md", label: "Audit trail", pages: ["Activity"] },
+      { file: "TRACING.md", label: "Tracing and OpenTelemetry" },
       {
         file: "LOGS.md",
         label: "Logs and inspection",

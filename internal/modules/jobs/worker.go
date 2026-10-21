@@ -27,6 +27,9 @@ type Module struct {
 	// Finished, when set, is called after an execution ends with its kind
 	// and final state (succeeded, failed or cancelled).
 	Finished func(kind, state string)
+	// Trace, when set, starts a span for an execution Core runs; the
+	// function it returns ends the span with the final state.
+	Trace func(ctx context.Context, kind, id string) (context.Context, func(state string))
 	// Delegated confirms, when an execution starts, that its actor still
 	// holds the permission or right that let them queue it.
 	Delegated func(ctx context.Context, actorID, grant string) bool
@@ -244,6 +247,12 @@ func (m *Module) claim(ctx context.Context, owner string, limit int, tags []stri
 func (m *Module) execute(parent context.Context, owner, id, kind, encrypted string, timeout time.Duration) {
 	ctx, cancel := context.WithTimeout(WithCurrent(parent, id), timeout)
 	defer cancel()
+	final := "failed"
+	if m.Trace != nil {
+		var end func(string)
+		ctx, end = m.Trace(ctx, kind, id)
+		defer func() { end(final) }()
+	}
 	var output Output
 	fmt.Fprintln(&output, "Execution started. You may leave this page.")
 	done := make(chan error, 1)
@@ -348,6 +357,7 @@ wait:
 		state = "cancelled"
 		fmt.Fprintln(&output, "Cancellation requested. External engine changes are not rolled back; verify the resource before retrying.")
 	}
+	final = state
 	fmt.Fprintln(&output, "\nExecution "+state+".")
 	text := output.String()
 	if _, err = tx.Exec(finishCtx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now(),progress=COALESCE($5::jsonb,progress) WHERE id=$4`, state, m.Vault.Seal(text), interrupted, id, progressJSON(text)); err != nil {

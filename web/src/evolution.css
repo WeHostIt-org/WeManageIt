@@ -2214,3 +2214,32 @@ input[type="file"]::file-selector-button:hover {
 .link-conflict p {
   margin: 0;
 }
+
+/* Settings → OpenTelemetry */
+.otel-panel .facts {
+  margin-block: 1rem;
+}
+.otel-panel form {
+  border-top: 1px solid var(--divider);
+  padding-top: 0.75rem;
+}
+.otel-headers {
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.otel-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.otel-header input:first-child {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+}
+.otel-headers .text-button svg {
+  vertical-align: -0.2rem;
+}
