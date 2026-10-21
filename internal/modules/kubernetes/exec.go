@@ -229,8 +229,12 @@ func (m *Module) exec(w http.ResponseWriter, r *http.Request) {
 	m.execAudit(r, e.ID, "success", details)
 	started := time.Now()
 	// The console ends when the person loses the access that opened it:
-	// re-checked as it was at connection, with the role they had then.
+	// re-checked as it was at connection, from their own role (the check
+	// runs without the request's delegation).
 	u := platform.CurrentUser(r)
+	if d, ok := platform.DelegationFrom(r.Context()); ok {
+		u.Role = d.Role
+	}
 	forget := m.live().Add(platform.LiveSocket{Kind: "kubernetes-exec", UserID: u.ID, Grant: platform.LiveGrant(r),
 		Check: func(ctx context.Context) error {
 			if !m.containerTerminals(ctx) {
