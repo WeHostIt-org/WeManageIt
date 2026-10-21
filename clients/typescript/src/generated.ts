@@ -424,6 +424,10 @@ export type Marketplace = { catalogs: ({ error: string; fetchedAt: string | null
 export type Me = { displayName: string; id: string; role: string; username: string; };
 export type Message = { message?: string; };
 export type MetricHistory = { bucketSeconds: number; range: "1h" | "6h" | "24h" | "7d" | "30d"; series: ({ environmentId: string; points: ({ at: string; cpu: number; disk: number | null; memory: number; })[] | null; })[] | null; };
+export type MetricsSettings = { enabled: boolean; hasToken: boolean; issuedAt: string | null; lastScrape: string | null; lastScrapeFrom: string; loopback: boolean; networks: string[] | null; version: number; };
+export type MetricsSettingsInput = { enabled?: boolean; loopback?: boolean; networks?: string[] | null; version?: number; };
+export type MetricsText = string;
+export type MetricsToken = { settings: { enabled: boolean; hasToken: boolean; issuedAt: string | null; lastScrape: string | null; lastScrapeFrom: string; loopback: boolean; networks: string[] | null; version: number; }; token: string; };
 export type MonitoredServer = { alerts: ({ environment: string; environmentId: string; id: number; level: string; resolvedAt: string | null; resource: string; startedAt: string; threshold: number; value: number; })[] | null; environmentId: string; lastAttempt: string | null; lastError: string; latest: { at: string; cpu: number; diskTotal: number; diskUsed: number; disks: ({ device: string; fsType: string; mount: string; total: number; used: number; })[] | null; memoryTotal: number; memoryUsed: number; } | null; name: string; supported: boolean; tags: string[] | null; thresholds: { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; }; };
 export type MonitoringAlert = { environment: string; environmentId: string; id: number; level: "warning" | "critical"; resolvedAt: string | null; resource: "cpu" | "memory" | "disk"; startedAt: string; threshold: number; value: number; };
 export type MonitoringSettings = { intervalSeconds: number; retentionDays: number; };
@@ -4863,6 +4867,36 @@ export interface Operations {
    */
   sendTelemetryReportNow(): Promise<Telemetry>;
   /**
+   * Read Prometheus metrics settings.
+   * Whether GET /metrics answers (off by default), whether a scrape token was issued and when, whether scrapes from this machine need no token, the networks scrapes may come from, and this Core's last scrape.
+   * `GET /api/metrics/settings` · requires administrator.
+   */
+  readPrometheusMetricsSettings(query?: Query): Promise<MetricsSettings>;
+  /**
+   * Change Prometheus metrics settings.
+   * Turning metrics on needs a scrape token or loopback scrapes. networks are CIDR ranges or addresses (at most 32); when set, scrapes from elsewhere are refused even with the token. Current version required (409 otherwise). Audited.
+   * `PUT /api/metrics/settings` · requires administrator.
+   */
+  changePrometheusMetricsSettings(body: MetricsSettingsInput): Promise<MetricsSettings>;
+  /**
+   * Issue a scrape token.
+   * Returns a new wmm_ token once, replacing any earlier one; scrapers send it as Authorization: Bearer. Only its SHA-256 digest is stored. Audited.
+   * `POST /api/metrics/token` · requires administrator.
+   */
+  issueScrapeToken(): Promise<MetricsToken>;
+  /**
+   * Revoke the scrape token.
+   * Scrapes with the token stop; metrics turn off unless scrapes from this machine are allowed. Audited.
+   * `DELETE /api/metrics/token` · requires administrator.
+   */
+  revokeScrapeToken(): Promise<MetricsSettings>;
+  /**
+   * Preview the metrics.
+   * Exactly what GET /metrics returns now, in the Prometheus text format.
+   * `GET /api/metrics/preview` · requires administrator.
+   */
+  previewMetrics(query?: Query): Promise<MetricsText>;
+  /**
    * Read versions.
    * Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).
    * `GET /api/versions` · requires administrator.
@@ -6203,6 +6237,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changePluginConnection: ["PUT","/api/plugins/{id}/connections/{conn}",["id","conn"],true],
+  changePrometheusMetricsSettings: ["PUT","/api/metrics/settings",[],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
   changeSeveralMonitors: ["POST","/api/uptime/monitors/bulk",[],true],
@@ -6426,6 +6461,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   installOrUpgradeGatekeeper: ["POST","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
+  issueScrapeToken: ["POST","/api/metrics/token",[],false],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
@@ -6624,6 +6660,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewGroupMembers: ["POST","/api/fleets/preview",[],true],
   previewHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview",["id","ns"],true],
   previewKubernetesRoleBindings: ["GET","/api/environments/{id}/kubernetes/access/bindings",["id"],false],
+  previewMetrics: ["GET","/api/metrics/preview",[],false],
   previewMovingPeopleToAnotherProvider: ["POST","/api/authentication/providers/{id}/migrations/preview",["id"],true],
   previewOffboarding: ["POST","/api/authentication/offboarding/preview",[],true],
   previewPolicySRetention: ["POST","/api/backup-policies/{id}/retention-preview",["id"],true],
@@ -6742,6 +6779,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPodContainerSLogs: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",["id","ns","pod"],false],
   readPodSecurityLevels: ["GET","/api/environments/{id}/kubernetes/podsecurity",["id"],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
+  readPrometheusMetricsSettings: ["GET","/api/metrics/settings",[],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
@@ -6877,6 +6915,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokeRepositoryKey: ["POST","/api/backup-repositories/{id}/keys/{key}/remove",["id","key"],true],
   revokeRunSPublicLinks: ["DELETE","/api/jobs/{id}/links",["id"],false],
+  revokeScrapeToken: ["DELETE","/api/metrics/token",[],false],
   revokeServerIdentity: ["POST","/api/agents/{id}/revoke",["id"],false],
   revokeWebhookToken: ["DELETE","/api/webhook-tokens/{id}",["id"],false],
   revokeWorkspaceInvitation: ["DELETE","/api/workspaces/{id}/invitations/{invitation}",["id","invitation"],false],

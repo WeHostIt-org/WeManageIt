@@ -6417,6 +6417,52 @@ class Operations:
         """
         return self.call("POST", "/api/telemetry/send", None, None)
 
+    def read_prometheus_metrics_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Prometheus metrics settings.
+
+        Whether GET /metrics answers (off by default), whether a scrape token was issued and when, whether scrapes from this machine need no token, the networks scrapes may come from, and this Core's last scrape.
+
+        ``GET /api/metrics/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/metrics/settings", query, None)
+
+    def change_prometheus_metrics_settings(self, body: Any) -> Any:
+        """Change Prometheus metrics settings.
+
+        Turning metrics on needs a scrape token or loopback scrapes. networks are CIDR ranges or addresses (at most 32); when set, scrapes from elsewhere are refused even with the token. Current version required (409 otherwise). Audited.
+
+        ``PUT /api/metrics/settings`` · requires administrator.
+        Body schema: ``MetricsSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/metrics/settings", None, body)
+
+    def issue_scrape_token(self) -> Any:
+        """Issue a scrape token.
+
+        Returns a new wmm_ token once, replacing any earlier one; scrapers send it as Authorization: Bearer. Only its SHA-256 digest is stored. Audited.
+
+        ``POST /api/metrics/token`` · requires administrator.
+        """
+        return self.call("POST", "/api/metrics/token", None, None)
+
+    def revoke_scrape_token(self) -> Any:
+        """Revoke the scrape token.
+
+        Scrapes with the token stop; metrics turn off unless scrapes from this machine are allowed. Audited.
+
+        ``DELETE /api/metrics/token`` · requires administrator.
+        """
+        return self.call("DELETE", "/api/metrics/token", None, None)
+
+    def preview_metrics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview the metrics.
+
+        Exactly what GET /metrics returns now, in the Prometheus text format.
+
+        ``GET /api/metrics/preview`` · requires administrator.
+        """
+        return self.call("GET", "/api/metrics/preview", query, None)
+
     def read_versions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read versions.
 

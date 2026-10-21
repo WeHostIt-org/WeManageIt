@@ -75,6 +75,7 @@ const specs: SectionSpec[] = [
         label: "Logs and inspection",
         pages: ["Service logs"],
       },
+      { file: "METRICS.md", label: "Prometheus metrics" },
     ],
   },
   {

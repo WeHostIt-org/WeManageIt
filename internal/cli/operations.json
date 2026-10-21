@@ -9367,6 +9367,66 @@
     "Status": 200
   },
   {
+    "Name": "readPrometheusMetricsSettings",
+    "Method": "GET",
+    "Path": "/api/metrics/settings",
+    "Title": "Read Prometheus metrics settings",
+    "Note": "Whether GET /metrics answers (off by default), whether a scrape token was issued and when, whether scrapes from this machine need no token, the networks scrapes may come from, and this Core's last scrape.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MetricsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changePrometheusMetricsSettings",
+    "Method": "PUT",
+    "Path": "/api/metrics/settings",
+    "Title": "Change Prometheus metrics settings",
+    "Note": "Turning metrics on needs a scrape token or loopback scrapes. networks are CIDR ranges or addresses (at most 32); when set, scrapes from elsewhere are refused even with the token. Current version required (409 otherwise). Audited.",
+    "Access": "admin",
+    "Input": "MetricsSettingsInput",
+    "Output": "MetricsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "issueScrapeToken",
+    "Method": "POST",
+    "Path": "/api/metrics/token",
+    "Title": "Issue a scrape token",
+    "Note": "Returns a new wmm_ token once, replacing any earlier one; scrapers send it as Authorization: Bearer. Only its SHA-256 digest is stored. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MetricsToken",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "revokeScrapeToken",
+    "Method": "DELETE",
+    "Path": "/api/metrics/token",
+    "Title": "Revoke the scrape token",
+    "Note": "Scrapes with the token stop; metrics turn off unless scrapes from this machine are allowed. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MetricsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "previewMetrics",
+    "Method": "GET",
+    "Path": "/api/metrics/preview",
+    "Title": "Preview the metrics",
+    "Note": "Exactly what GET /metrics returns now, in the Prometheus text format.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MetricsText",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readVersions",
     "Method": "GET",
     "Path": "/api/versions",

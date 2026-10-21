@@ -42,6 +42,7 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/mcp"
+	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/plugins"
@@ -126,6 +127,8 @@ type App struct {
 	Builders *builders.Module
 	// Certificates holds the certificate Core serves over HTTPS.
 	Certificates *certificates.Module
+	// Metrics serves Prometheus metrics and records Core's own.
+	Metrics *metricsmodule.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -137,6 +140,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	public := http.NewServeMux()
 	private := http.NewServeMux()
+	metricsModule, err := metricsmodule.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	metricsModule.Register(private, public)
+	queue.Observe = metricsModule.Execution
 	a, err := auth.New(migrationCtx, db, vault, setupToken, secure)
 	if err != nil {
 		return nil, err
@@ -673,6 +682,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	policyModule.Agent = agentModule.Backup
+	policyModule.RunEnded = metricsModule.BackupRun
 	policyModule.Online = agentModule.Online
 	policyModule.RecentSignIn = a.Recent
 	policyModule.Notify = func(ctx context.Context, n backuppolicies.Notice) {
@@ -1181,7 +1191,17 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		files.ServeHTTP(w, r)
 	})
 	// Status domains reach only their status pages (see uptime.StatusHosts).
-	return &App{Handler: uptimeModule.StatusHosts(auditModule.Outer(Security(public))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	// Requests are counted by the route that answers them.
+	route := func(r *http.Request) string {
+		mux := public
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			mux = private
+		}
+		_, pattern := mux.Handler(r)
+		return pattern
+	}
+	handler := metricsModule.Instrument(uptimeModule.StatusHosts(auditModule.Outer(Security(public))), route)
+	return &App{Handler: handler, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

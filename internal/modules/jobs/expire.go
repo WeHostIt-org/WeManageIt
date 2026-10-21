@@ -51,10 +51,8 @@ func (m *Module) ExpirePending(ctx context.Context, kind string, after time.Dura
 			return failed, err
 		}
 	}
-	if m.Finished != nil {
-		for range failed {
-			go m.Finished(kind, "failed")
-		}
+	for range failed {
+		m.ended(kind, "failed", -1, false)
 	}
 	return failed, nil
 }

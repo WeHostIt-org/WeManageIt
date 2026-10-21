@@ -36,6 +36,7 @@ import (
 	"wemanageit/internal/modules/imports"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
+	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/plugins"
@@ -1004,6 +1005,11 @@ var catalog = []route{
 	{"PUT", "/api/telemetry", "Turn telemetry on or off", "TelemetryInput", "Telemetry", "admin", 200, "collector must be https. Turning it on makes a random installation ID; turning it off forgets it. Current version required."},
 	{"GET", "/api/telemetry/preview", "Preview the telemetry report", "", "TelemetryReport", "admin", 200, "Exactly what would be sent: the installation ID, version, OS, architecture, database major version, bucketed counts, agent platforms and features in use."},
 	{"POST", "/api/telemetry/send", "Send a telemetry report now", "", "Telemetry", "admin", 200, "Does nothing while telemetry is off; 502 with why when the collector refuses it."},
+	{"GET", "/api/metrics/settings", "Read Prometheus metrics settings", "", "MetricsSettings", "admin", 200, "Whether GET /metrics answers (off by default), whether a scrape token was issued and when, whether scrapes from this machine need no token, the networks scrapes may come from, and this Core's last scrape."},
+	{"PUT", "/api/metrics/settings", "Change Prometheus metrics settings", "MetricsSettingsInput", "MetricsSettings", "admin", 200, "Turning metrics on needs a scrape token or loopback scrapes. networks are CIDR ranges or addresses (at most 32); when set, scrapes from elsewhere are refused even with the token. Current version required (409 otherwise). Audited."},
+	{"POST", "/api/metrics/token", "Issue a scrape token", "", "MetricsToken", "admin", 200, "Returns a new wmm_ token once, replacing any earlier one; scrapers send it as Authorization: Bearer. Only its SHA-256 digest is stored. Audited."},
+	{"DELETE", "/api/metrics/token", "Revoke the scrape token", "", "MetricsSettings", "admin", 200, "Scrapes with the token stop; metrics turn off unless scrapes from this machine are allowed. Audited."},
+	{"GET", "/api/metrics/preview", "Preview the metrics", "", "MetricsText", "admin", 200, "Exactly what GET /metrics returns now, in the Prometheus text format."},
 	{"GET", "/api/versions", "Read versions", "", "Versions", "admin", 200, "Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown)."},
 	{"PUT", "/api/versions/settings", "Save the release feed", "VersionSettings", "Versions", "admin", 200, "feed is an https latest-release API in GitLab's or GitHub's format; autoCheck checks it daily. Current version required."},
 	{"POST", "/api/versions/check", "Check for a new release", "", "Versions", "admin", 200, "Asks the release feed once, sending nothing about this installation; 502 with why when it fails."},
@@ -1483,7 +1489,8 @@ func schemas() schema {
 		"SwarmConfig": typed(swarm.Object{}), "SwarmSecret": typed(swarm.Object{}), "SwarmConfigInput": required(typed(swarm.ObjectInput{}), "name"), "SwarmSecretInput": required(typed(swarm.ObjectInput{}), "name"), "SwarmLabels": typed(swarm.LabelInput{}), "SwarmRotate": required(typed(swarm.RotateInput{}), "data"), "SwarmRotation": typed(swarm.Rotation{}),
 		"SwarmNetwork": typed(swarm.Network{}), "SwarmNetworkInput": required(typed(swarm.NetworkInput{}), "name"), "SwarmVolumes": typed(swarm.Volumes{}), "SwarmVolumeInput": required(typed(swarm.VolumeInput{}), "name", "driver"), "SwarmVolumeAvailability": required(typed(swarm.VolumeAvailability{}), "availability"),
 		"ImageBuild": typed(builds.Build{}), "ImageBuildInput": required(fields("name environmentId builderId source repositoryId branch commit context dockerfile dockerfileContent builder args:object secrets:object labels:object flags:strings preBuild image tags:strings push:bool version:int"), "name", "source", "image"),
-		"UptimeApplied": fields("monitors:int"), "UptimeMetrics": schema{"type": "string", "contentMediaType": "text/plain"}, "AlerterKind": typed(alerts.Kind{}),
+		"UptimeApplied": fields("monitors:int"), "UptimeMetrics": schema{"type": "string", "contentMediaType": "text/plain"},
+		"MetricsSettings": typed(metricsmodule.Settings{}), "MetricsSettingsInput": typed(metricsmodule.SettingsInput{}), "MetricsToken": typed(metricsmodule.Token{}), "MetricsText": schema{"type": "string", "contentMediaType": "text/plain"}, "AlerterKind": typed(alerts.Kind{}),
 		"StatusPage": typed(uptime.Page{}), "StatusPageInput": required(typed(uptime.PageInput{}), "title", "slug"), "StatusPageAsset": typed(uptime.Asset{}), "StatusDomain": typed(uptime.Domain{}), "StatusDomainInput": required(fields("hostname tls"), "hostname"), "StatusDomainTLS": required(fields("tls"), "tls"), "StatusPageAssetInput": required(fields("name data"), "data"),
 		"StatusDesign": typed(uptime.PageDesign{}), "StatusDesignInput": typed(uptime.DesignInput{}), "StatusDesignDraft": typed(uptime.DesignDraft{}), "StatusDesignPublishInput": required(typed(uptime.DesignPublishInput{}), "expectedDraftUpdatedAt"), "StatusDesignPublished": typed(uptime.DesignPublished{}), "StatusDesignVersion": typed(uptime.DesignVersion{}), "StatusDesignPreview": typed(uptime.DesignPreview{}),
 		"UptimeIncident": typed(uptime.Incident{}), "UptimeIncidentInput": required(typed(uptime.IncidentInput{}), "title"),

@@ -6701,6 +6701,53 @@ impl Client {
         self.call("POST", "/api/telemetry/send", &[], None).await
     }
 
+    /// Read Prometheus metrics settings.
+    ///
+    /// Whether GET /metrics answers (off by default), whether a scrape token was issued and when, whether scrapes from this machine need no token, the networks scrapes may come from, and this Core's last scrape.
+    ///
+    /// `GET /api/metrics/settings` · requires administrator.
+    pub async fn read_prometheus_metrics_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/metrics/settings", query, None).await
+    }
+
+    /// Change Prometheus metrics settings.
+    ///
+    /// Turning metrics on needs a scrape token or loopback scrapes. networks are CIDR ranges or addresses (at most 32); when set, scrapes from elsewhere are refused even with the token. Current version required (409 otherwise). Audited.
+    ///
+    /// `PUT /api/metrics/settings` · requires administrator.
+    ///
+    /// Body schema: `MetricsSettingsInput` in the OpenAPI contract.
+    pub async fn change_prometheus_metrics_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/metrics/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Issue a scrape token.
+    ///
+    /// Returns a new wmm_ token once, replacing any earlier one; scrapers send it as Authorization: Bearer. Only its SHA-256 digest is stored. Audited.
+    ///
+    /// `POST /api/metrics/token` · requires administrator.
+    pub async fn issue_scrape_token(&self) -> Result<Value> {
+        self.call("POST", "/api/metrics/token", &[], None).await
+    }
+
+    /// Revoke the scrape token.
+    ///
+    /// Scrapes with the token stop; metrics turn off unless scrapes from this machine are allowed. Audited.
+    ///
+    /// `DELETE /api/metrics/token` · requires administrator.
+    pub async fn revoke_scrape_token(&self) -> Result<Value> {
+        self.call("DELETE", "/api/metrics/token", &[], None).await
+    }
+
+    /// Preview the metrics.
+    ///
+    /// Exactly what GET /metrics returns now, in the Prometheus text format.
+    ///
+    /// `GET /api/metrics/preview` · requires administrator.
+    pub async fn preview_metrics(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/metrics/preview", query, None).await
+    }
+
     /// Read versions.
     ///
     /// Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).

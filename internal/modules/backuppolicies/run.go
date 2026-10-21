@@ -488,6 +488,9 @@ func (m *Module) runOnce(ctx context.Context, p Policy, spec agentprotocol.Backu
 		runID, status, message, resultJSON, volumes, addedJSON, removedJSON); err != nil {
 		return outcome, err
 	}
+	if m.RunEnded != nil {
+		m.RunEnded(status)
+	}
 	// The catalog follows what the run and its retention changed.
 	if result != nil {
 		ours := []string{}

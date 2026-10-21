@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -106,8 +107,9 @@ func (m *Module) FinishRemote(ctx context.Context, id, worker, state, output str
 	defer tx.Rollback(ctx)
 	var requested bool
 	var actor, kind string
-	if err = tx.QueryRow(ctx, `SELECT cancel_requested,actor,kind FROM jobs WHERE id::text=$1 AND state='running' AND remote AND worker_id::text=$2 FOR UPDATE`, id, worker).
-		Scan(&requested, &actor, &kind); err != nil {
+	var started *time.Time
+	if err = tx.QueryRow(ctx, `SELECT cancel_requested,actor,kind,started_at FROM jobs WHERE id::text=$1 AND state='running' AND remote AND worker_id::text=$2 FOR UPDATE`, id, worker).
+		Scan(&requested, &actor, &kind, &started); err != nil {
 		return errors.New("This execution is not running on this worker")
 	}
 	if requested {
@@ -128,9 +130,11 @@ func (m *Module) FinishRemote(ctx context.Context, id, worker, state, output str
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
-	if m.Finished != nil {
-		go m.Finished(kind, state)
+	took := time.Duration(-1)
+	if started != nil {
+		took = time.Since(*started)
 	}
+	m.ended(kind, state, took, true)
 	return nil
 }
 

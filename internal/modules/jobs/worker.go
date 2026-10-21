@@ -27,6 +27,10 @@ type Module struct {
 	// Finished, when set, is called after an execution ends with its kind
 	// and final state (succeeded, failed or cancelled).
 	Finished func(kind, state string)
+	// Observe, when set, is called after an execution ends with its kind,
+	// final state, how long it ran (negative when it never started) and
+	// whether a worker ran it, for metrics.
+	Observe func(kind, state string, took time.Duration, remote bool)
 	// Delegated confirms, when an execution starts, that its actor still
 	// holds the permission or right that let them queue it.
 	Delegated func(ctx context.Context, actorID, grant string) bool
@@ -242,6 +246,7 @@ func (m *Module) claim(ctx context.Context, owner string, limit int, tags []stri
 	return
 }
 func (m *Module) execute(parent context.Context, owner, id, kind, encrypted string, timeout time.Duration) {
+	began := time.Now()
 	ctx, cancel := context.WithTimeout(WithCurrent(parent, id), timeout)
 	defer cancel()
 	var output Output
@@ -365,7 +370,15 @@ wait:
 		log.Printf("Execution %s final state could not be committed", id)
 		return
 	}
+	m.ended(kind, state, time.Since(began), false)
+}
+
+// ended tells Finished and Observe that an execution ended.
+func (m *Module) ended(kind, state string, took time.Duration, remote bool) {
 	if m.Finished != nil {
 		go m.Finished(kind, state)
+	}
+	if m.Observe != nil {
+		m.Observe(kind, state, took, remote)
 	}
 }
