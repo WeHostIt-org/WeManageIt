@@ -208,6 +208,9 @@ func TestWebsites(t *testing.T) {
 			}
 			return "", "", nil
 		},
+		// The stand-in site is on loopback, which the default guarded check
+		// refuses; the test trusts its own client.
+		HTTP: siteCheck.Client(),
 		RedeployService: func(ctx context.Context, env, project, service, name, image string, out io.Writer) (string, error) {
 			deployMu.Lock()
 			defer deployMu.Unlock()

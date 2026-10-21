@@ -2,8 +2,10 @@ package websites
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -86,13 +88,14 @@ func (m *Module) checkSite(ctx context.Context, s Site, out io.Writer) error {
 		fmt.Fprintln(out, "The site has no domain or check address, so it was not checked over HTTP.")
 		return nil
 	}
-	client := m.Deployer.HTTP
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
-	}
 	fmt.Fprintf(out, "Checking %s.\n", target)
 	deadline := time.Now().Add(healthWait)
 	for {
+		// Each attempt gets its own guarded client (tests set their own).
+		client, guard := m.Deployer.HTTP, (*siteGuard)(nil)
+		if client == nil {
+			client, guard = guardedSiteClient()
+		}
 		req, err := http.NewRequestWithContext(ctx, "GET", target, nil)
 		if err != nil {
 			return fmt.Errorf("%s is not a valid address", target)
@@ -100,6 +103,7 @@ func (m *Module) checkSite(ctx context.Context, s Site, out io.Writer) error {
 		req.Header.Set("User-Agent", "WeManageIt site check")
 		res, err := client.Do(req)
 		if err == nil {
+			// Only the status is used; the body is never kept or shown.
 			_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
 			res.Body.Close()
 			if res.StatusCode < 400 {
@@ -108,7 +112,11 @@ func (m *Module) checkSite(ctx context.Context, s Site, out io.Writer) error {
 			}
 			err = fmt.Errorf("%s answered %d", target, res.StatusCode)
 		} else {
-			err = fmt.Errorf("%s did not answer (%v)", target, err)
+			err = fmt.Errorf("%s did not answer (%s)", target, siteCheckError(err, guard))
+		}
+		if guard != nil && guard.lastErr != nil {
+			// A refused address does not change by waiting.
+			return err
 		}
 		if !time.Now().Before(deadline) {
 			return err
@@ -118,6 +126,27 @@ func (m *Module) checkSite(ctx context.Context, s Site, out io.Writer) error {
 			return err
 		case <-time.After(min(2*time.Second, time.Until(deadline))):
 		}
+	}
+}
+
+// siteCheckError says why a site check failed without the addresses it
+// resolved to or other network details, since site members read release
+// logs.
+func siteCheckError(err error, guard *siteGuard) string {
+	var ne net.Error
+	switch {
+	case guard != nil && guard.lastErr != nil:
+		return guard.lastErr.Error()
+	case errors.As(err, &ne) && ne.Timeout():
+		return "it timed out"
+	case strings.Contains(err.Error(), "redirect"):
+		return "too many redirects, or a redirect away from http"
+	case strings.Contains(err.Error(), "certificate") || strings.Contains(err.Error(), "tls:"):
+		return "its HTTPS certificate was not accepted"
+	case strings.Contains(err.Error(), "no such host"):
+		return "its name does not resolve"
+	default:
+		return "the connection failed"
 	}
 }
 
