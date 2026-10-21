@@ -4525,6 +4525,20 @@
     "Status": 200
   },
   {
+    "Name": "approveServerWaitingForApproval",
+    "Method": "POST",
+    "Path": "/api/agents/{id}/approve",
+    "Title": "Approve a server waiting for approval",
+    "Note": "A server enrolled with a key that does not approve servers at once gets no tags and only read requests until approved; approval applies its key's tags. fingerprint is what the server printed at enrolment (at least its first 8 hex digits): required for recovery servers, checked whenever given, 400 when it does not match. 409 for a revoked server. Audited.",
+    "Access": "admin",
+    "Input": "AgentApprove",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "wakeAsynchronousServer",
     "Method": "POST",
     "Path": "/api/agents/{id}/wake",
@@ -6054,7 +6068,7 @@
     "Method": "GET",
     "Path": "/api/uptime/metrics",
     "Title": "Read uptime metrics for Prometheus",
-    "Note": "Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url, monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.",
+    "Note": "Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url (without credentials, query string or fragment), monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.",
     "Access": "user",
     "Input": "",
     "Output": "UptimeMetrics",
@@ -6078,7 +6092,7 @@
     "Method": "POST",
     "Path": "/api/uptime/pages",
     "Title": "Create a status page",
-    "Note": "title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/\u003cslug\u003e: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, analytics {provider google, umami, plausible or matomo, id, url}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).",
+    "Note": "title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/\u003cslug\u003e: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).",
     "Access": "admin",
     "Input": "StatusPageInput",
     "Output": "StatusPage",
@@ -6161,7 +6175,7 @@
     "Method": "GET",
     "Path": "/api/uptime/pages/{id}/domains",
     "Title": "List a status page's domains",
-    "Note": "The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof succeeds, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.",
+    "Note": "The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof and the DNS or TXT ownership proof succeed, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.",
     "Access": "user",
     "Input": "",
     "Output": "StatusDomain[]",
@@ -6175,7 +6189,7 @@
     "Method": "POST",
     "Path": "/api/uptime/pages/{id}/domains",
     "Title": "Add a status page domain",
-    "Note": "hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name) and tls (acme, default for public names; internal, default otherwise; or proxy). Up to 100 per page. The page is served on the name once GET http://\u003chostname\u003e/.well-known/wemanageit-status/\u003ctoken\u003e reaches this Core: run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.",
+    "Note": "hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name), tls (acme, default for public names; internal, default otherwise; or proxy) and sameSite (true to allow a name under Core's own registrable domain, otherwise refused). Up to 100 per page. The page is served on the name once GET http://\u003chostname\u003e/.well-known/wemanageit-status/\u003ctoken\u003e reaches this Core and the name is shown to be yours (DNS pointing at the domain targets, or a TXT record _wemanageit-status.\u003chostname\u003e holding the token): run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.",
     "Access": "admin",
     "Input": "StatusDomainInput",
     "Output": "StatusDomain",
@@ -6513,11 +6527,39 @@
     "Method": "PUT",
     "Path": "/api/uptime/watchers",
     "Title": "Replace the Core-down watchers",
-    "Note": "Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Audited.",
+    "Note": "Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Only trusted uptime vantage points can be watchers. Audited.",
     "Access": "admin",
     "Input": "UptimeWatchersInput",
     "Output": "UptimeWatchers",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "approveOrTrustUptimeVantagePoint",
+    "Method": "PUT",
+    "Path": "/api/uptime/vantage/agents/{id}",
+    "Title": "Approve or trust an uptime vantage point",
+    "Note": "Agents become vantage points only when approved here (or by their install key): enabled gives the server a check plan and counts its results; trusted also sends it monitors' credentials and lets it be a watcher. Disabling drops its trust and its watcher role. Agents' plans are rebuilt. Audited.",
+    "Access": "admin",
+    "Input": "UptimeVantageAgentSettings",
+    "Output": "UptimeVantageAgentSettings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "dismissUptimeVantageRequest",
+    "Method": "DELETE",
+    "Path": "/api/uptime/vantage/requests/{id}",
+    "Title": "Dismiss an uptime vantage request",
+    "Note": "Forgets that a server's agent posted uptime results without approval; it is listed again if it posts again. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {
@@ -9178,6 +9220,34 @@
     "Status": 200
   },
   {
+    "Name": "listWorkspaceSSharedValues",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/shared-values",
+    "Title": "List a workspace's shared values",
+    "Note": "Members. The shared variables and secrets the workspace's developers may bind in Actions, Flow steps and app tables; never their values.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceSharedValues",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWorkspaceSSharedValues",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/shared-values",
+    "Title": "Choose a workspace's shared values",
+    "Note": "Administrators acting with their own role. Replaces the list; version is the workspace's (409 when it changed).",
+    "Access": "admin",
+    "Input": "WorkspaceSharedValuesInput",
+    "Output": "WorkspaceSharedValues",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "moveItemToAnotherWorkspace",
     "Method": "POST",
     "Path": "/api/workspaces/{id}/items/{kind}/{item}/move",
@@ -9741,6 +9811,20 @@
     "Status": 200
   },
   {
+    "Name": "rotateEventTriggerSToken",
+    "Method": "POST",
+    "Path": "/api/triggers/{id}/token",
+    "Title": "Rotate an event trigger's token",
+    "Note": "Event Grid and SMTP email triggers only. Returns the trigger with its new endpoint or address; the old token stops working at once.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Trigger",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "deleteEventTrigger",
     "Method": "DELETE",
     "Path": "/api/triggers/{id}",
@@ -9901,6 +9985,20 @@
     "Access": "admin",
     "Input": "",
     "Output": "SyncResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateWorkspaceGitWebhookSecret",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/git/secret",
+    "Title": "Rotate the workspace Git webhook secret",
+    "Note": "Returns {secret, path, webhook} once; the old secret stops working at once. 404 until delivery settings are saved.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WorkspaceGitSecret",
     "Params": [
       "id"
     ],
@@ -10235,6 +10333,18 @@
     "Access": "user",
     "Input": "",
     "Output": "PEMFile",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "rotateLocalCertificateAuthority",
+    "Method": "POST",
+    "Path": "/api/tls/authority/rotate",
+    "Title": "Rotate the local certificate authority",
+    "Note": "stage creates a new authority, name-constrained to Core's names, registered internal names and private names, and trusts it next to the current one (the authority download and agents carry both; agents pick it up within a day). activate issues the served certificate from it and drops the old authority. cancel discards a staged authority. 409 when the version is stale or Core reads certificate files; 400 for an unknown action, staging twice or activating with nothing staged. Audited.",
+    "Access": "admin",
+    "Input": "TLSRotate",
+    "Output": "TLSStatus",
     "Params": [],
     "Status": 200
   },
@@ -10816,7 +10926,7 @@
     "Method": "GET",
     "Path": "/api/backup-snapshots/{id}/browse",
     "Title": "Browse a backup snapshot",
-    "Note": "Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through environmentId's agent, or by default the server that made it while online, else another online agent server (origin false). Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.",
+    "Note": "Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through the server that made it while online, or environmentId's agent; another server (origin false) also needs confirmServer set to its name, since it receives the repository's credentials. Never chosen automatically. Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.",
     "Access": "admin",
     "Input": "",
     "Output": "BackupListing",
@@ -10830,7 +10940,7 @@
     "Method": "POST",
     "Path": "/api/backup-snapshots/{id}/download",
     "Title": "Issue a backup download ticket",
-    "Note": "Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through environmentId's agent or the one browsing would choose. url works once, for the same user, until expiresAt (one minute).",
+    "Note": "Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through the server browsing would use (environmentId, plus confirmServer for a server that did not make the snapshot); the audit entry records whether the stream completed. url works once, for the same user, until expiresAt (one minute).",
     "Access": "admin",
     "Input": "BackupDownloadInput",
     "Output": "BackupDownloadTicket",
@@ -11014,7 +11124,7 @@
     "Method": "POST",
     "Path": "/api/backup-restores/plan",
     "Title": "Plan a backup restore",
-    "Note": "Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server (environmentId, or as browsing chooses). Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.",
+    "Note": "Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server browsing would use (environmentId, plus confirmServer for another server). A plan onto another server has confirm set to that server's name. Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.",
     "Access": "admin",
     "Input": "BackupRestorePlanInput",
     "Output": "BackupRestorePlan",
@@ -11582,10 +11692,24 @@
     "Method": "PUT",
     "Path": "/api/vulnerabilities/plans/{id}/review",
     "Title": "Review a remediation plan",
-    "Note": "Marks a draft (or rejected) plan reviewed, with an optional note. 409 when the policy approves plans in Approvals (patching.approval.mode approvals).",
+    "Note": "Marks a draft (or rejected) plan reviewed, with an optional note. 409 when the policy approves plans in Approvals (patching.approval.mode approvals), and with patching.approval.noSelfApproval when the reviewer set the plan's override or Procedure substitutions.",
     "Access": "admin",
     "Input": "PlanReview",
     "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setRemediationPlanSSubstitutionsAndOverride",
+    "Method": "PUT",
+    "Path": "/api/vulnerabilities/plans/{id}/amendment",
+    "Title": "Set a remediation plan's substitutions and override",
+    "Note": "procedures maps the plan's step numbers (from 0) to Procedures run instead; override is the reason it may run outside the required maintenance windows. Both are approved with the plan: the plan returns to draft (an open approval no longer counts) and is reviewed or approved again, by another administrator with noSelfApproval. Not for stale or automatic plans.",
+    "Access": "admin",
+    "Input": "PlanAmendment",
+    "Output": "RemediationPlan",
     "Params": [
       "id"
     ],
@@ -11650,7 +11774,7 @@
     "Method": "POST",
     "Path": "/api/vulnerabilities/plans/{id}/runs",
     "Title": "Run a remediation plan",
-    "Note": "Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless override gives a reason) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.",
+    "Note": "Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless the plan has an approved override; a request override or procedures other than the plan's is 409) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.",
     "Access": "admin",
     "Input": "RunRequest",
     "Output": "Job",
