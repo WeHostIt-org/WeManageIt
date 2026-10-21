@@ -745,6 +745,20 @@ Phases c to l only need a and b, so after b several can run in parallel sessions
 
 ## 15. Review points
 
+**Decisions (approved 2026-10-20).**
+
+1. Dashboard is a new first area. Overview stays the start page until each user switches.
+2. Accents and background images are allowed, inside dashboards only.
+3. The custom grid engine is approved.
+4. Plugin data reaches non-admins only when an admin publishes it to groups.
+5. Bundle dashboard-icons (Apache-2.0) and simple-icons (CC0), with their licence notices.
+6. External fetches (weather, feeds, ICS, data sources) are **off by default**. An admin enables them per instance with an allowlist. Fetching is SSRF-safe: resolve, then connect to the checked address; block private, loopback, link-local and metadata addresses; refuse redirects to them. It reuses the Web views probe guard.
+7. Display tokens are left out.
+8. Container history stays in memory for one hour.
+9. Phase b builds on the security workstream for resource-mode filtering (sec-11) rather than duplicating it. It uses that workstream's filtering helpers once they have merged, and until then does not change the behaviour of `/api/summary`, `/api/monitoring`, `/api/alerts` or `/api/uptime/overview`.
+
+The questions as they were put for review:
+
 1. **Area and start page.** A tenth area named Dashboard, placed first; Overview stays and becomes a template too. New installs keep Overview as the start page until a user or admin chooses Dashboard. The alternative is to make Dashboard the start page for everyone straight away.
 2. **Accent and backgrounds bend Graphite slightly.** Graphite fixes cyan and forbids decoration. This design allows a fixed set of contrast-checked accents inside dashboards only and background images under an 85 % scrim, and keeps every other rule (no glow, glass, gradient, coloured rails or colour-only state). No free colour picker and no custom CSS.
 3. **A custom grid engine rather than react-grid-layout.** About the same algorithm, no dependency, and keyboard and touch built to Graphite's rules. Boards moves to it later, separately.
