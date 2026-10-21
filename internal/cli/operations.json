@@ -9609,6 +9609,42 @@
     "Status": 200
   },
   {
+    "Name": "readServiceLogArchive",
+    "Method": "GET",
+    "Path": "/api/service-logs/archive",
+    "Title": "Read the service log archive",
+    "Note": "Where service logs are archived (S3-compatible storage), whether a secret key is stored (never shown), the end of the last archived hour, the last run, objects written and the last error.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ServiceLogArchive",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeServiceLogArchive",
+    "Method": "PUT",
+    "Path": "/api/service-logs/archive",
+    "Title": "Change the service log archive",
+    "Note": "Turning it on writes and deletes a probe object first; 400 with the storage's answer when it refuses. An empty secretKey keeps the stored one (sealed); clearSecret removes it. Archiving starts from the oldest line kept. Current version required (409). Audited.",
+    "Access": "admin",
+    "Input": "ServiceLogArchiveInput",
+    "Output": "ServiceLogArchive",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "archiveServiceLogsNow",
+    "Method": "POST",
+    "Path": "/api/service-logs/archive/run",
+    "Title": "Archive service logs now",
+    "Note": "Writes every complete hour not archived yet (up to 48) as \u003cprefix\u003e/service-logs/YYYY/MM/DD/HH.jsonl.gz (UTC, gzip-compressed JSON lines of at, source, level and message). Core also does this every ten minutes. 502 when the storage refuses.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ServiceLogArchive",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listWorkerGroups",
     "Method": "GET",
     "Path": "/api/worker-groups",

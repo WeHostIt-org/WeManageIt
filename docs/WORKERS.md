@@ -39,3 +39,18 @@ The **SSH** runtime runs a shell script on another host over SSH, from Core. Its
 ## Service logs
 
 Core's own log and each worker's log go to **Overview → Service logs**: searchable by source, level, text and time, kept 7 days by default (1–365).
+
+### Archive to S3
+
+**Service logs → Archive to S3** keeps service logs beyond their retention in S3-compatible storage (Amazon S3, MinIO, Cloudflare R2, Backblaze B2, Wasabi and others):
+
+- Each complete hour becomes one object, `<prefix>/service-logs/YYYY/MM/DD/HH.jsonl.gz` (UTC). It is gzip-compressed JSON lines with `at`, `source`, `level` and `message`, oldest first. An hour without lines is written too, so gaps in the archive mean gaps in archiving, not quiet hours.
+- Core archives every ten minutes. **Archive now** does it at once. A run writes at most 48 hours, so a long storage outage catches up over several runs. An hour is written only once it is over. Writing it again replaces the object with the same lines.
+- **Test and turn on** first writes and deletes a probe object (`<prefix>/service-logs/.wemanageit-check`). Storage that refuses is reported, and archiving stays off. Archiving starts from the oldest line still kept.
+- While archiving is on, **retention never deletes lines that are not archived yet**. When the storage fails, lines stay in the database until it recovers. The panel shows the error, the hour archived through, the last run and the objects written.
+- The secret key is stored encrypted and never shown. Leave it empty to keep it. Changes are recorded in Activity (`service_logs.archive`).
+- With several Cores on one database, one archives at a time: an advisory lock on a connection of its own, not one of the pool's.
+
+Give the key only `s3:PutObject` and `s3:DeleteObject` on the prefix. The delete is used only for the probe. A bucket lifecycle rule decides how long archives are kept.
+
+The API is `GET`/`PUT /api/service-logs/archive` and `POST /api/service-logs/archive/run` (administrators).

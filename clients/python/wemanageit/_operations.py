@@ -6593,6 +6593,34 @@ class Operations:
         """
         return self.call("PUT", "/api/service-logs/settings", None, body)
 
+    def read_service_log_archive(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the service log archive.
+
+        Where service logs are archived (S3-compatible storage), whether a secret key is stored (never shown), the end of the last archived hour, the last run, objects written and the last error.
+
+        ``GET /api/service-logs/archive`` · requires administrator.
+        """
+        return self.call("GET", "/api/service-logs/archive", query, None)
+
+    def change_service_log_archive(self, body: Any) -> Any:
+        """Change the service log archive.
+
+        Turning it on writes and deletes a probe object first; 400 with the storage's answer when it refuses. An empty secretKey keeps the stored one (sealed); clearSecret removes it. Archiving starts from the oldest line kept. Current version required (409). Audited.
+
+        ``PUT /api/service-logs/archive`` · requires administrator.
+        Body schema: ``ServiceLogArchiveInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/service-logs/archive", None, body)
+
+    def archive_service_logs_now(self) -> Any:
+        """Archive service logs now.
+
+        Writes every complete hour not archived yet (up to 48) as <prefix>/service-logs/YYYY/MM/DD/HH.jsonl.gz (UTC, gzip-compressed JSON lines of at, source, level and message). Core also does this every ten minutes. 502 when the storage refuses.
+
+        ``POST /api/service-logs/archive/run`` · requires administrator.
+        """
+        return self.call("POST", "/api/service-logs/archive/run", None, None)
+
     def list_worker_groups(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List worker groups.
 

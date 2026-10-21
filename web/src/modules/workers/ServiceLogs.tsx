@@ -8,6 +8,7 @@ import {
   Field,
   SectionTitle,
 } from "../../components/ui";
+import { LogArchive } from "./LogArchive";
 
 type Line = {
   id: number;
@@ -233,6 +234,7 @@ export default function ServiceLogs() {
         <button className="primary">Save</button>
         {saved && <span className="success">{saved}</span>}
       </form>
+      <LogArchive />
     </>
   );
 }

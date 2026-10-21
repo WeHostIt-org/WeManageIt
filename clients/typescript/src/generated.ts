@@ -580,6 +580,8 @@ export type ServiceAccount = { createdAt: string; expiresAt: string | null; id: 
 export type ServiceAccountInput = { expiresAt?: string | null; name?: string; ownerId: string; purpose: string; role: string; status?: string; };
 export type ServiceKey = { createdAt: string; createdBy: string; expiresAt: string; id: string; lastUsed: string | null; name: string; role: string; rotatedFrom: string | null; source: string; };
 export type ServiceKeyInput = { days: number; name: string; role?: string; };
+export type ServiceLogArchive = { accessKey: string; bucket: string; enabled: boolean; endpoint: string; error: string; hasSecret: boolean; lastRun: string | null; objects: number; pathStyle: boolean; prefix: string; region: string; through: string | null; version: number; };
+export type ServiceLogArchiveInput = { accessKey?: string; bucket?: string; clearSecret?: boolean; enabled?: boolean; endpoint?: string; pathStyle?: boolean; prefix?: string; region?: string; secretKey?: string; version?: number; };
 export type ServiceLogLine = { at: string; id: number; level: string; message: string; source: string; };
 export type ServiceLogSettings = { retentionDays?: number; };
 export type Session = { address: string; amr: string[] | null; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; };
@@ -4974,6 +4976,24 @@ export interface Operations {
    */
   saveServiceLogSettings(body: ServiceLogSettings): Promise<ServiceLogSettings>;
   /**
+   * Read the service log archive.
+   * Where service logs are archived (S3-compatible storage), whether a secret key is stored (never shown), the end of the last archived hour, the last run, objects written and the last error.
+   * `GET /api/service-logs/archive` · requires administrator.
+   */
+  readServiceLogArchive(query?: Query): Promise<ServiceLogArchive>;
+  /**
+   * Change the service log archive.
+   * Turning it on writes and deletes a probe object first; 400 with the storage's answer when it refuses. An empty secretKey keeps the stored one (sealed); clearSecret removes it. Archiving starts from the oldest line kept. Current version required (409). Audited.
+   * `PUT /api/service-logs/archive` · requires administrator.
+   */
+  changeServiceLogArchive(body: ServiceLogArchiveInput): Promise<ServiceLogArchive>;
+  /**
+   * Archive service logs now.
+   * Writes every complete hour not archived yet (up to 48) as <prefix>/service-logs/YYYY/MM/DD/HH.jsonl.gz (UTC, gzip-compressed JSON lines of at, source, level and message). Core also does this every ten minutes. 502 when the storage refuses.
+   * `POST /api/service-logs/archive/run` · requires administrator.
+   */
+  archiveServiceLogsNow(): Promise<ServiceLogArchive>;
+  /**
    * List worker groups.
    * With their workers, and the pending and running work for their tags.
    * `GET /api/worker-groups` · requires administrator.
@@ -6174,6 +6194,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approveApplicationDeployment: ["POST","/api/templates/deployments/{id}/approve",["id"],false],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
   approveOrRejectGuestUpdatePlan: ["POST","/api/proxmox-update-plans/{id}/decision",["id"],true],
+  archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   askForPodConsole: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",["id","ns","pod"],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
@@ -6205,6 +6226,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changePluginConnection: ["PUT","/api/plugins/{id}/connections/{conn}",["id","conn"],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
+  changeServiceLogArchive: ["PUT","/api/service-logs/archive",[],true],
   changeSeveralMonitors: ["POST","/api/uptime/monitors/bulk",[],true],
   changeStatusPageDomain: ["PUT","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],true],
   changeSwarmConfigSLabels: ["PUT","/api/swarms/{id}/configs/{object}",["id","object"],true],
@@ -6758,6 +6780,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
   readServiceForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],false],
+  readServiceLogArchive: ["GET","/api/service-logs/archive",[],false],
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
   readServiceLogs: ["GET","/api/service-logs",[],false],
   readSideroOmniConnection: ["GET","/api/kubernetes/omni",[],false],

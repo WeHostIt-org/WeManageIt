@@ -1023,6 +1023,9 @@ var catalog = []route{
 	{"GET", "/api/service-logs/sources", "List service log sources", "", "Names", "admin", 200, "core and one per worker."},
 	{"GET", "/api/service-logs/settings", "Read service log settings", "", "ServiceLogSettings", "admin", 200, ""},
 	{"PUT", "/api/service-logs/settings", "Save service log settings", "ServiceLogSettings", "ServiceLogSettings", "admin", 200, "retentionDays 1–365."},
+	{"GET", "/api/service-logs/archive", "Read the service log archive", "", "ServiceLogArchive", "admin", 200, "Where service logs are archived (S3-compatible storage), whether a secret key is stored (never shown), the end of the last archived hour, the last run, objects written and the last error."},
+	{"PUT", "/api/service-logs/archive", "Change the service log archive", "ServiceLogArchiveInput", "ServiceLogArchive", "admin", 200, "Turning it on writes and deletes a probe object first; 400 with the storage's answer when it refuses. An empty secretKey keeps the stored one (sealed); clearSecret removes it. Archiving starts from the oldest line kept. Current version required (409). Audited."},
+	{"POST", "/api/service-logs/archive/run", "Archive service logs now", "", "ServiceLogArchive", "admin", 200, "Writes every complete hour not archived yet (up to 48) as <prefix>/service-logs/YYYY/MM/DD/HH.jsonl.gz (UTC, gzip-compressed JSON lines of at, source, level and message). Core also does this every ten minutes. 502 when the storage refuses."},
 	{"GET", "/api/worker-groups", "List worker groups", "", "WorkerGroup[]", "admin", 200, "With their workers, and the pending and running work for their tags."},
 	{"POST", "/api/worker-groups", "Create a worker group", "WorkerGroup", "WorkerGroup", "admin", 200, "Tags route Actions and Flow steps to its workers; dedicated limits it to one Action."},
 	{"PUT", "/api/worker-groups/{name}", "Update a worker group", "WorkerGroup", "WorkerGroup", "admin", 200, "Current version required."},
@@ -1542,7 +1545,7 @@ func schemas() schema {
 	for k, v := range map[string]schema{
 		"JobDetails": typed(jobs.Details{}), "JobResolve": typed(jobs.ResolveInput{}), "RunLink": typed(delivery.Link{}), "RunLinkInput": fields("hours:int"), "Revoked": fields("revoked:int"),
 		"FlowRestart": required(typed(flows.RestartInput{}), "from"), "ServiceLogLine": typed(servicelogs.Line{}), "Names": array(schema{"type": "string"}),
-		"ServiceLogSettings": typed(servicelogs.Settings{}), "WorkerGroup": typed(workers.Group{}), "WorkerToken": fields("token"), "WorkerEvent": typed(workers.Event{}),
+		"ServiceLogSettings": typed(servicelogs.Settings{}), "ServiceLogArchive": typed(servicelogs.Archive{}), "ServiceLogArchiveInput": typed(servicelogs.ArchiveInput{}), "WorkerGroup": typed(workers.Group{}), "WorkerToken": fields("token"), "WorkerEvent": typed(workers.Event{}),
 		"Trigger": typed(triggers.Trigger{}), "TriggerInput": required(fields("workspaceId name description kind config:object secret actionId flowId argument enabled:bool version:int"), "name", "kind"),
 		"ItemVersion": typed(delivery.Version{}), "ItemDiff": fields("diff from:object to:object"), "Message": fields("message"),
 		"DeliveryRules": typed(delivery.Rules{}), "DefinitionBundle": typed(definitions.Bundle{}), "DefinitionImport": typed(delivery.ImportInput{}),

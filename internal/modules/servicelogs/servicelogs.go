@@ -35,7 +35,13 @@ type Line struct {
 
 type Module struct {
 	DB *pgxpool.Pool
-	mu sync.Mutex
+	// Vault seals the archive's secret key.
+	Vault *platform.Vault
+	// HTTP reaches the archive's storage; Now is the archive's clock.
+	// Tests replace them.
+	HTTP *http.Client
+	Now  func() time.Time
+	mu   sync.Mutex
 	// pending lines wait for the next batch insert.
 	pending []Line
 }
@@ -57,6 +63,9 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 		if _, err = tx.Exec(ctx, schema); err != nil {
 			return nil, err
 		}
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO settings(key,value) VALUES('service_log_archive','{"enabled":false,"region":"us-east-1","version":1}') ON CONFLICT DO NOTHING`); err != nil {
+		return nil, err
 	}
 	return &Module{DB: db}, tx.Commit(ctx)
 }
@@ -130,13 +139,30 @@ func (w *writer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Run writes queued lines every second and prunes old ones hourly, until
-// ctx ends.
+// Run writes queued lines every second, archives complete hours every ten
+// minutes when archiving is on, and prunes old lines hourly, until ctx
+// ends.
 func (m *Module) Run(ctx context.Context) {
 	flush := time.NewTicker(time.Second)
 	prune := time.NewTicker(time.Hour)
 	defer flush.Stop()
 	defer prune.Stop()
+	// Archiving can take minutes; it runs beside the flushes.
+	archived := make(chan struct{})
+	defer func() { <-archived }()
+	go func() {
+		defer close(archived)
+		t := time.NewTicker(10 * time.Minute)
+		defer t.Stop()
+		for {
+			_, _ = m.ArchiveNow(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
 	m.prune(ctx)
 	for {
 		select {
@@ -183,18 +209,28 @@ func (m *Module) settings(ctx context.Context) Settings {
 	return s
 }
 
+// prune removes lines past their retention, but while archiving is on,
+// never lines that are not archived yet.
 func (m *Module) prune(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
 	s := m.settings(ctx)
 	if s.RetentionDays > 0 {
-		_, _ = m.DB.Exec(ctx, `DELETE FROM service_logs WHERE at<now()-make_interval(days=>$1)`, s.RetentionDays)
+		_, _ = m.DB.Exec(ctx, `DELETE FROM service_logs WHERE at<now()-make_interval(days=>$1) AND ($2::timestamptz IS NULL OR at<$2)`, s.RetentionDays, m.archivedThrough(ctx))
 	}
 }
+
+// Prune removes lines past their retention now, for tests.
+func (m *Module) Prune(ctx context.Context) { m.prune(ctx) }
 
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/service-logs", m.list)
 	mux.HandleFunc("GET /api/service-logs/sources", m.sources)
 	mux.HandleFunc("GET /api/service-logs/settings", m.settingsHTTP)
 	mux.HandleFunc("PUT /api/service-logs/settings", m.settingsHTTP)
+	mux.HandleFunc("GET /api/service-logs/archive", m.getArchive)
+	mux.HandleFunc("PUT /api/service-logs/archive", m.putArchive)
+	mux.HandleFunc("POST /api/service-logs/archive/run", m.runArchive)
 }
 
 // list returns service log lines, newest first: source, level (error,

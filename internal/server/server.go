@@ -894,6 +894,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
+	serviceLogs.Vault = vault
 	serviceLogs.Register(private)
 	workerModule, err := workers.New(migrationCtx, db, vault, queue, actionModule, serviceLogs)
 	if err != nil {

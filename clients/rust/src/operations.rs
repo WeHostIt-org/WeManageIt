@@ -6885,6 +6885,35 @@ impl Client {
         self.call("PUT", "/api/service-logs/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the service log archive.
+    ///
+    /// Where service logs are archived (S3-compatible storage), whether a secret key is stored (never shown), the end of the last archived hour, the last run, objects written and the last error.
+    ///
+    /// `GET /api/service-logs/archive` · requires administrator.
+    pub async fn read_service_log_archive(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/service-logs/archive", query, None).await
+    }
+
+    /// Change the service log archive.
+    ///
+    /// Turning it on writes and deletes a probe object first; 400 with the storage's answer when it refuses. An empty secretKey keeps the stored one (sealed); clearSecret removes it. Archiving starts from the oldest line kept. Current version required (409). Audited.
+    ///
+    /// `PUT /api/service-logs/archive` · requires administrator.
+    ///
+    /// Body schema: `ServiceLogArchiveInput` in the OpenAPI contract.
+    pub async fn change_service_log_archive<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/service-logs/archive", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive service logs now.
+    ///
+    /// Writes every complete hour not archived yet (up to 48) as <prefix>/service-logs/YYYY/MM/DD/HH.jsonl.gz (UTC, gzip-compressed JSON lines of at, source, level and message). Core also does this every ten minutes. 502 when the storage refuses.
+    ///
+    /// `POST /api/service-logs/archive/run` · requires administrator.
+    pub async fn archive_service_logs_now(&self) -> Result<Value> {
+        self.call("POST", "/api/service-logs/archive/run", &[], None).await
+    }
+
     /// List worker groups.
     ///
     /// With their workers, and the pending and running work for their tags.
