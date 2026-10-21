@@ -46,6 +46,9 @@ type Module struct {
 	// Trash snapshots a resource into its workspace's trash before it is
 	// deleted; nil deletes outright.
 	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
+	// BackendClient reaches external secret backends; nil uses a client
+	// with a 20-second timeout.
+	BackendClient *http.Client
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -63,6 +66,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !exists {
 		if _, err = tx.Exec(ctx, schema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='connresources' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaBackends); err != nil {
 			return nil, err
 		}
 	}
@@ -85,6 +96,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/connection-resources/{id}", m.remove)
 	mux.HandleFunc("POST /api/connection-resources/{id}/test", m.test)
 	mux.HandleFunc("GET /api/workspaces/{id}/encryption-key", m.keyStatus)
+	mux.HandleFunc("GET /api/secret-backends", m.listBackends)
+	mux.HandleFunc("POST /api/secret-backends", m.saveBackend)
+	mux.HandleFunc("PUT /api/secret-backends/{id}", m.saveBackend)
+	mux.HandleFunc("DELETE /api/secret-backends/{id}", m.removeBackend)
+	mux.HandleFunc("POST /api/secret-backends/{id}/test", m.testBackend)
 	mux.HandleFunc("POST /api/workspaces/{id}/encryption-key", m.rotate)
 }
 

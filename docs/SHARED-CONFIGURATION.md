@@ -8,6 +8,8 @@ Names are case-sensitive, 1–128 characters, and match `[A-Za-z_][A-Za-z0-9_]*`
 
 `GET /api/shared-values`, `PUT /api/shared-values/{name}` and `DELETE /api/shared-values/{name}` require administrator access. PUT accepts `{"value":"…","secret":true,"version":0}` for creation; updates and deletion require the current version. Omit `value` to retain an existing value; an explicit empty string saves an empty value. The `/api/stack-values` routes remain compatible aliases, including for the existing `wmi` CLI. OpenAPI and generated TypeScript/Rust clients include the new routes.
 
+**Secret backends** on the same page connect HashiCorp Vault, Azure Key Vault and AWS Secrets Manager, which [connection resources](AUTOMATION-RESOURCES.md#external-secret-backends) read with `$secret:<backend>/<key>`.
+
 ## Containers and deployment configurations
 
 In **Create container** or **Edit & redeploy**, enter **Shared value bindings**, one `ENV_KEY=SHARED_NAME` per line:

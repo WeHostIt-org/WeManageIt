@@ -44,7 +44,7 @@ Administrators configure backends under **Shared configuration → Secret backen
 | Azure Key Vault | Vault URL, tenant ID | Client ID with client secret (Entra ID client credentials) |
 | AWS Secrets Manager | Region, optional endpoint | Access key and secret key, signed with Signature Version 4 |
 
-Backend credentials are sealed. Reads fail closed: when a backend is unreachable the run fails with the backend's name, never with an empty value. **Test connection** reads a named key without returning its value. Values fetched from a backend are cached for at most 60 seconds per run, never persisted.
+Backend credentials are sealed. Each backend lists the workspaces whose resources may refer to it. Reads fail closed: when a backend is unreachable the run fails with the backend's name, never with an empty value. **Test read** reads a named key without returning its value. Values are fetched for each run that uses them and never persisted.
 
 ### Cloud database identity
 

@@ -51,7 +51,26 @@ A text field can hold a reference instead of a value:
 | `$res:name` | Another resource of the workspace, as an object |
 | `$var:NAME` | A [Shared configuration](SHARED-CONFIGURATION.md) value. Administrators refer to any; workspace members only to the values an administrator allowed for the workspace under **Workspace settings → Shared values**, as for Action bindings. |
 
+| `$secret:backend/key` | A secret in an [external secret backend](#external-secret-backends). Workspace members refer only to backends that serve their workspace. |
+
 References are followed when a run uses the resource, at most five deep, and a resource that refers back to itself is refused. A `$var:` reference is checked against the workspace's allowed values again at each run, unless the run's user is an administrator, so taking a value off the list stops resources from reaching it.
+
+## External secret backends
+
+Secrets can stay in the secret manager you already run. Administrators add backends under **Integrations → Shared configuration → Secret backends**:
+
+| Backend | Settings | Credentials (sealed on Core) | Key in `$secret:<backend>/<key>` |
+|---|---|---|---|
+| HashiCorp Vault (KV version 2) | Address, mount (`secret` by default), optional namespace, optional AppRole role ID | A token, or the AppRole secret ID | A path, optionally `#field` (default `value`): `apps/db#password` |
+| Azure Key Vault | Vault URL, tenant ID, client ID, optional authority host for sovereign clouds | The client secret (Entra ID client credentials) | A secret name: `db-password` |
+| AWS Secrets Manager | Region, access key ID, optional endpoint (LocalStack, VPC endpoints) | The secret access key (requests are signed with Signature Version 4) | A name or ARN, optionally `#field` of its JSON: `prod/db#password` |
+
+- Each backend lists the **workspaces** whose resources may refer to it. Resources of administrators may refer to any backend. The list is checked when a resource is saved and again at each run.
+- A value is fetched from the backend for each run that uses the resource. It is never stored, and it is hidden in the run's output.
+- Reads **fail closed**. When the backend is unreachable or refuses, the run fails with the backend's name and reason, never with an empty value.
+- **Test read** reads one key and says whether that worked and how long it took, never with the value. It is recorded in Activity as `secret.backend.test`.
+- Credentials are never returned. Leaving them empty when editing keeps them.
+- Backends are read-only sources: WeManageIt never writes secrets into them.
 
 ## Who can do what
 
@@ -122,12 +141,14 @@ Values shorter than four characters are not hidden. Encoded or transformed value
 | `POST /api/connection-resources/{id}/test` | Tests the connection. |
 | `GET /api/connection-resources/value?name=` | Resolves a resource for a running Action (run token only). |
 | `GET/POST /api/workspaces/{id}/encryption-key` | The workspace key's status, and rotating or importing it. |
+| `GET/POST /api/secret-backends`, `PUT/DELETE /api/secret-backends/{id}`, `POST /api/secret-backends/{id}/test` | External secret backends, for administrators acting as themselves. |
 
 Resources also appear in the workspace catalog as kind `resource`.
 
 ## Not included yet
 
-- External secret backends (HashiCorp Vault, Azure Key Vault, AWS Secrets Manager) and cloud database identities (AWS IAM, Entra ID). See the [design note](design/automation/resources-and-secrets.md).
+- Writing secrets into an external backend, Vault's JWT authentication and Azure workload identity federation.
+- Cloud database identities (AWS IAM, Entra ID). See the [design note](design/automation/resources-and-secrets.md).
 - OAuth resource types that refresh their own tokens.
 - Importing types from Windmill Hub.
 
@@ -144,5 +165,6 @@ Resources also appear in the workspace catalog as kind `resource`.
   - audit records without secrets
 - `internal/server` `TestWorkspaceKeyRotation` covers the key's status for members, rotation by workspace admins only, a stale rotation refused, importing a key, the key never stored in plain text, and resources (one restored from the trash) opening in runs after rotation and import.
 - `web/tests/connections.mjs` also rotates the key from Workspace settings.
+- `internal/server` `TestSecretBackends` covers a Vault backend (a fake server): administrators only, credentials never returned, the workspace list checked when saving a resource, test reads, a run receiving the value hidden in its output, and a run failing closed once the backend is down. `internal/modules/connresources` tests cover Vault tokens, AppRole, namespaces and fields, Entra ID and Key Vault, and signed Secrets Manager reads with JSON fields, against fake servers. `web/tests/connections.mjs` adds a backend and test-reads it.
 - `internal/modules/connresources` tests cover connection strings, the built-in types and references.
 - `internal/modules/jobs` tests cover masking.

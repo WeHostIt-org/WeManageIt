@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strconv"
@@ -15,6 +16,96 @@ import (
 	"testing"
 	"time"
 )
+
+// TestSecretBackends covers an external secret backend (a fake Vault):
+// administrators only, credentials never returned, which workspaces may
+// refer to it, a test read, a run receiving the value hidden in its
+// output, and a run failing closed when the backend is down.
+func TestSecretBackends(t *testing.T) {
+	raw, deno := os.Getenv("TEST_DATABASE_URL"), os.Getenv("DENO_BIN")
+	if raw == "" || deno == "" {
+		t.Skip("TEST_DATABASE_URL and DENO_BIN required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	const value = "vault-pw-123456"
+	vault := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Vault-Token") != "root-token" || r.URL.Path != "/v1/kv/data/apps/db" {
+			w.WriteHeader(403)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"data": map[string]any{"value": value}}})
+	}))
+	defer vault.Close()
+	core := newInstance(t, ctx, raw, deno, "backends", 44)
+	call := core.call
+	jar, _ := cookiejar.New(nil)
+	root := &http.Client{Jar: jar}
+	call(root, "POST", "/api/auth/setup", map[string]string{"username": "root", "password": "root-password", "setupToken": "setup"}, 200)
+	call(root, "POST", "/api/users", map[string]string{"username": "dana", "password": "dana-password", "role": "viewer"}, 201)
+	dana := core.login(t, "dana")
+	ws := idOf(call(root, "POST", "/api/workspaces", map[string]any{"name": "Vaulted"}, 200))
+	call(root, "POST", "/api/workspaces/"+ws+"/invitations", map[string]string{"username": "dana", "role": "developer"}, 200)
+	var invites []struct{ ID string }
+	json.Unmarshal(call(dana, "GET", "/api/invitations", nil, 200), &invites)
+	call(dana, "POST", "/api/invitations/"+invites[0].ID+"/accept", nil, 200)
+
+	backend := map[string]any{"name": "vault", "kind": "vault", "config": map[string]any{"address": vault.URL, "mount": "kv"}, "secret": "root-token"}
+	call(dana, "POST", "/api/secret-backends", backend, 403)
+	created := call(root, "POST", "/api/secret-backends", backend, 200)
+	backendID := idOf(created)
+	listed := call(root, "GET", "/api/secret-backends", nil, 200)
+	if strings.Contains(string(created)+string(listed), "root-token") || !strings.Contains(string(listed), `"hasSecret":true`) {
+		t.Fatalf("credentials returned: %s", listed)
+	}
+	call(dana, "GET", "/api/secret-backends", nil, 403)
+	var tested struct {
+		OK      bool
+		Message string
+	}
+	json.Unmarshal(call(root, "POST", "/api/secret-backends/"+backendID+"/test", map[string]string{"key": "apps/db"}, 200), &tested)
+	if !tested.OK || strings.Contains(tested.Message, value) {
+		t.Fatalf("test %+v", tested)
+	}
+	json.Unmarshal(call(root, "POST", "/api/secret-backends/"+backendID+"/test", map[string]string{"key": "apps/other"}, 200), &tested)
+	if tested.OK {
+		t.Fatal("a refused read passed")
+	}
+
+	// Members refer to a backend only once it serves their workspace.
+	resource := map[string]any{"workspaceId": ws, "name": "db-api", "type": "http",
+		"value": map[string]any{"baseUrl": "https://db.example", "authorization": "$secret:vault/apps/db"}}
+	call(dana, "POST", "/api/connection-resources", resource, 400)
+	call(root, "PUT", "/api/secret-backends/"+backendID, map[string]any{"name": "vault", "kind": "vault", "config": map[string]any{"address": vault.URL, "mount": "kv"},
+		"workspaces": []string{ws}, "version": 1}, 200)
+	call(dana, "POST", "/api/connection-resources", resource, 200)
+
+	script := "export async function main(api: Record<string, string>) {\n  console.log(\"got \" + api.authorization);\n  return api.authorization === " + strconv.Quote(value) + ";\n}\n"
+	actionID := idOf(call(root, "POST", "/api/actions", map[string]any{"workspaceId": ws, "name": "read", "script": script}, 200))
+	run := func() (string, string) {
+		var job struct{ ID string }
+		json.Unmarshal(call(root, "POST", "/api/actions/"+actionID+"/run", map[string]any{"version": 1, "arguments": map[string]any{"api": "$res:db-api"}}, 202), &job)
+		for {
+			var j struct{ State, Output string }
+			json.Unmarshal(call(root, "GET", "/api/jobs/"+job.ID, nil, 200), &j)
+			if j.State == "pending" || j.State == "running" {
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
+			var result struct{ Result json.RawMessage }
+			json.Unmarshal(call(root, "GET", "/api/actions/"+actionID+"/runs/"+job.ID+"/result", nil, 200), &result)
+			return j.State + "\n" + j.Output, string(result.Result)
+		}
+	}
+	output, result := run()
+	if !strings.HasPrefix(output, "succeeded") || result != "true" || strings.Contains(output, value) || !strings.Contains(output, "got [REDACTED]") {
+		t.Fatalf("run %s %s", output, result)
+	}
+	vault.Close()
+	if output, _ = run(); !strings.HasPrefix(output, "failed") || !strings.Contains(output, "Secret backend vault") {
+		t.Fatalf("not failed closed: %s", output)
+	}
+}
 
 // TestWorkspaceKeyRotation covers the workspace key: its status, who may
 // rotate and import it, a stale rotation refused, and resources (also in

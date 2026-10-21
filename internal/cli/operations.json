@@ -7290,6 +7290,72 @@
     "Status": 200
   },
   {
+    "Name": "listSecretBackends",
+    "Method": "GET",
+    "Path": "/api/secret-backends",
+    "Title": "List secret backends",
+    "Note": "Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretBackend[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createSecretBackend",
+    "Method": "POST",
+    "Path": "/api/secret-backends",
+    "Title": "Create a secret backend",
+    "Note": "Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:\u003cname\u003e/\u003ckey\u003e).",
+    "Access": "admin",
+    "Input": "SecretBackendInput",
+    "Output": "SecretBackend",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateSecretBackend",
+    "Method": "PUT",
+    "Path": "/api/secret-backends/{id}",
+    "Title": "Update a secret backend",
+    "Note": "Administrators acting as themselves. An empty secret keeps the stored credentials. Current version required.",
+    "Access": "admin",
+    "Input": "SecretBackendInput",
+    "Output": "SecretBackend",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSecretBackend",
+    "Method": "DELETE",
+    "Path": "/api/secret-backends/{id}",
+    "Title": "Delete a secret backend",
+    "Note": "Administrators acting as themselves. Resources that refer to it fail at their next run.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testSecretBackend",
+    "Method": "POST",
+    "Path": "/api/secret-backends/{id}/test",
+    "Title": "Test a secret backend",
+    "Note": "Administrators acting as themselves. Reads one key and says whether that worked, never with the value.",
+    "Access": "admin",
+    "Input": "SecretBackendTest",
+    "Output": "ConnectionResourceTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readWorkspaceKeySStatus",
     "Method": "GET",
     "Path": "/api/workspaces/{id}/encryption-key",

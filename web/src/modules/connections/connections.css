@@ -158,3 +158,36 @@
   font-size: var(--text-detail);
   overflow-wrap: anywhere;
 }
+
+/* Secret backends (Shared configuration) */
+.cn-backends th[scope="row"] {
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  background: none;
+}
+.cn-backends th[scope="row"] small {
+  display: block;
+  font-weight: 400;
+}
+.cn-backends code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.cn-backend-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-weight: 400;
+}
+.cn-backend-test input {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.cn-backends-panel {
+  margin-top: var(--gap);
+}

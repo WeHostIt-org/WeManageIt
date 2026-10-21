@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 324 | 0 |
-| Automation | 225 | 108 |
+| Automation | 228 | 105 |
 | Git, GitOps and integrations | 113 | 0 |
 | Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
@@ -20,7 +20,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Platform | 6 | 17 |
-| **Total** | **895** | **131** |
+| **Total** | **898** | **128** |
 
 Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -771,6 +771,9 @@ Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0919 — Resolve resources from scripts: `wmi.getResource` in Deno, the run-token API for other runtimes, and the generated client libraries; refused outside running Actions.
 - [x] WMI-0920 — Hide resolved secret values (resource secrets, secret Shared configuration, secret inputs, environment bindings, SQL connections and SSH hosts) in persisted run output, on Core and on workers.
 - [x] WMI-0921 — A per-workspace encryption key for resource secrets: status by fingerprint, rotation by workspace admins that re-encrypts every sealed value (resources and trash) in one transaction, and key import for administrators.
+- [x] WMI-0922 — HashiCorp Vault (KV version 2) as an external secret backend, with a token or AppRole, namespaces and fields, read by resources as `$secret:<backend>/<key>` for each run and failing closed.
+- [x] WMI-0923 — Azure Key Vault as an external secret backend, with Entra ID client credentials and sovereign-cloud authority hosts.
+- [x] WMI-0924 — AWS Secrets Manager as an external secret backend, signed with Signature Version 4, with JSON fields and custom endpoints.
 
 #### Automation workspaces
 
@@ -1525,9 +1528,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 #### Connection resources and secrets
 
-- [ ] WMI-0922 — Use HashiCorp Vault as an external secret backend.
-- [ ] WMI-0923 — Use Azure Key Vault as an external secret backend.
-- [ ] WMI-0924 — Use AWS Secrets Manager as an external secret backend.
 - [ ] WMI-0925 — Authenticate to RDS/Aurora using AWS IAM.
 - [ ] WMI-0926 — Authenticate to Azure PostgreSQL/MS SQL using Entra ID.
 

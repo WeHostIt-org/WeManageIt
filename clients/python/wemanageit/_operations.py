@@ -4961,6 +4961,54 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/connection-resources/{id}", {"id": id}), None, None)
 
+    def list_secret_backends(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List secret backends.
+
+        Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).
+
+        ``GET /api/secret-backends`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-backends", query, None)
+
+    def create_secret_backend(self, body: Any) -> Any:
+        """Create a secret backend.
+
+        Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>).
+
+        ``POST /api/secret-backends`` · requires administrator.
+        Body schema: ``SecretBackendInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secret-backends", None, body)
+
+    def update_secret_backend(self, id: str, body: Any) -> Any:
+        """Update a secret backend.
+
+        Administrators acting as themselves. An empty secret keeps the stored credentials. Current version required.
+
+        ``PUT /api/secret-backends/{id}`` · requires administrator.
+        Body schema: ``SecretBackendInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/secret-backends/{id}", {"id": id}), None, body)
+
+    def delete_secret_backend(self, id: str) -> Any:
+        """Delete a secret backend.
+
+        Administrators acting as themselves. Resources that refer to it fail at their next run.
+
+        ``DELETE /api/secret-backends/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/secret-backends/{id}", {"id": id}), None, None)
+
+    def test_secret_backend(self, id: str, body: Any) -> Any:
+        """Test a secret backend.
+
+        Administrators acting as themselves. Reads one key and says whether that worked, never with the value.
+
+        ``POST /api/secret-backends/{id}/test`` · requires administrator.
+        Body schema: ``SecretBackendTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secret-backends/{id}/test", {"id": id}), None, body)
+
     def read_workspace_key_s_status(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the workspace key's status.
 

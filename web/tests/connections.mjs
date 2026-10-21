@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import http from "node:http";
 import path from "node:path";
 
 // Connection resources against the real server: creating a resource from a
@@ -178,6 +179,40 @@ try {
     before,
   );
   await shot(page, "connections-key");
+
+  // An external secret backend: a fake Vault answering one key.
+  const fakeVault = http.createServer((req, res) => {
+    const ok =
+      req.headers["x-vault-token"] === "vault-browser-token" &&
+      req.url === "/v1/secret/data/apps/db";
+    res.writeHead(ok ? 200 : 403, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(ok ? { data: { data: { value: "pw" } } } : {}));
+  });
+  await new Promise((r) => fakeVault.listen(0, "127.0.0.1", r));
+  await page.goto(base + "/#Shared%20configuration");
+  const backends = page.getByRole("region", { name: "Secret backends" });
+  await expect(backends.getByText("No secret backends")).toBeVisible();
+  await backends.getByRole("button", { name: "Add backend" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Name", { exact: true }).fill("vault");
+  await form
+    .getByLabel("Address")
+    .fill(`http://127.0.0.1:${fakeVault.address().port}`);
+  await form.getByLabel("Vault token").fill("vault-browser-token");
+  await form.getByLabel("Default").check();
+  await form.getByRole("button", { name: "Add backend" }).click();
+  const backendTable = page.getByRole("table", { name: "Secret backends" });
+  await expect(backendTable).toContainText("HashiCorp Vault");
+  await expect(backendTable).toContainText("Default");
+  assert.ok(
+    !(await page.content()).includes("vault-browser-token"),
+    "backend credentials reached the page",
+  );
+  await backendTable.getByLabel("Key to read from vault").fill("apps/db");
+  await backendTable.getByRole("button", { name: "Test read" }).click();
+  await expect(backendTable).toContainText("Read the secret");
+  await shot(page, "connections-backends");
+  fakeVault.close();
 
   // A viewer reads without editing, and never sees the secret.
   const viewer = await open();

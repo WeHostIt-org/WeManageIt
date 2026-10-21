@@ -178,6 +178,7 @@ import Actions from "./modules/actions/Actions";
 import DependencySettings from "./modules/actions/DependencySettings";
 import Flows from "./modules/flows/Flows";
 import Connections from "./modules/connections/Connections";
+import SecretBackends from "./modules/connections/SecretBackends";
 import { setPickerWorkspace } from "./modules/actions/SchemaForm";
 import Schedules from "./modules/schedules/Schedules";
 import Approvals from "./modules/approvals/Approvals";
@@ -1653,6 +1654,7 @@ export default function App() {
                   description="Manage variables and secrets used by containers, Compose stacks, and builds."
                 />
                 <SharedValues />
+                <SecretBackends />
               </>
             )}
             {page === "Image updates" && <ImageUpdates admin={admin} />}

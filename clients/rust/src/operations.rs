@@ -5174,6 +5174,57 @@ impl Client {
         self.call("DELETE", &crate::path("/api/connection-resources/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// List secret backends.
+    ///
+    /// Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).
+    ///
+    /// `GET /api/secret-backends` · requires administrator.
+    pub async fn list_secret_backends(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-backends", query, None).await
+    }
+
+    /// Create a secret backend.
+    ///
+    /// Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>).
+    ///
+    /// `POST /api/secret-backends` · requires administrator.
+    ///
+    /// Body schema: `SecretBackendInput` in the OpenAPI contract.
+    pub async fn create_secret_backend<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secret-backends", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a secret backend.
+    ///
+    /// Administrators acting as themselves. An empty secret keeps the stored credentials. Current version required.
+    ///
+    /// `PUT /api/secret-backends/{id}` · requires administrator.
+    ///
+    /// Body schema: `SecretBackendInput` in the OpenAPI contract.
+    pub async fn update_secret_backend<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/secret-backends/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a secret backend.
+    ///
+    /// Administrators acting as themselves. Resources that refer to it fail at their next run.
+    ///
+    /// `DELETE /api/secret-backends/{id}` · requires administrator.
+    pub async fn delete_secret_backend(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/secret-backends/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Test a secret backend.
+    ///
+    /// Administrators acting as themselves. Reads one key and says whether that worked, never with the value.
+    ///
+    /// `POST /api/secret-backends/{id}/test` · requires administrator.
+    ///
+    /// Body schema: `SecretBackendTest` in the OpenAPI contract.
+    pub async fn test_secret_backend<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secret-backends/{id}/test", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the workspace key's status.
     ///
     /// Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key.

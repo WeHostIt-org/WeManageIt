@@ -580,6 +580,9 @@ export type ScimToken = { token: string; };
 export type ScriptIsolation = { allowRun?: boolean; default?: { cpus?: number; hosts?: string[] | null; memoryMb?: number; mode?: string; network?: string; pids?: number; readOnlyRoot?: boolean; readPaths?: string[] | null; runtime?: string; user?: string; writePaths?: string[] | null; }; process?: string; required?: boolean; };
 export type SearchResults = { results: ({ context: string; detail: string; environmentId: string; id: string; kind: string; name: string; stackId: string; })[] | null; truncated: boolean; unreachable: string[] | null; };
 export type Secret = { path: string; secret: string; };
+export type SecretBackend = { config: { accessKeyId: string; address: string; authorityHost: string; clientId: string; endpoint: string; mount: string; namespace: string; region: string; roleId: string; tenantId: string; vaultUrl: string; }; hasSecret: boolean; id: string; kind: string; name: string; updatedAt: string; updatedBy: string; version: number; workspaces: string[] | null; };
+export type SecretBackendInput = { config?: { accessKeyId?: string; address?: string; authorityHost?: string; clientId?: string; endpoint?: string; mount?: string; namespace?: string; region?: string; roleId?: string; tenantId?: string; vaultUrl?: string; }; kind: string; name: string; secret?: string; version?: number; workspaces?: string[] | null; };
+export type SecretBackendTest = { key: string; };
 export type SecretStage = { bindPassword?: string; ca?: string; clientSecret?: string; };
 export type SecurityInfo = { identities: ({ id: string; kind: string; name: string; })[]; localPassword: boolean; passkey: boolean; passkeys: ({ id: string; name: string; })[]; providers: ({ id: string; kind: string; name: string; })[]; recoveryRemaining: number; totp: boolean; };
 export type SecurityPolicy = { historyDays?: number; idleMinutes?: number; maxElevationMinutes?: number; mfaRoles?: string[] | null; passwordless?: boolean; phishingResistantRoles?: string[] | null; sessionHours?: number; stepUpOperations?: string[] | null; twoPersonAdmin?: boolean; };
@@ -3959,6 +3962,36 @@ export interface Operations {
    */
   deleteConnectionResource(id: string): Promise<OK>;
   /**
+   * List secret backends.
+   * Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).
+   * `GET /api/secret-backends` · requires administrator.
+   */
+  listSecretBackends(query?: Query): Promise<SecretBackend[]>;
+  /**
+   * Create a secret backend.
+   * Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>).
+   * `POST /api/secret-backends` · requires administrator.
+   */
+  createSecretBackend(body: SecretBackendInput): Promise<SecretBackend>;
+  /**
+   * Update a secret backend.
+   * Administrators acting as themselves. An empty secret keeps the stored credentials. Current version required.
+   * `PUT /api/secret-backends/{id}` · requires administrator.
+   */
+  updateSecretBackend(id: string, body: SecretBackendInput): Promise<SecretBackend>;
+  /**
+   * Delete a secret backend.
+   * Administrators acting as themselves. Resources that refer to it fail at their next run.
+   * `DELETE /api/secret-backends/{id}` · requires administrator.
+   */
+  deleteSecretBackend(id: string): Promise<OK>;
+  /**
+   * Test a secret backend.
+   * Administrators acting as themselves. Reads one key and says whether that worked, never with the value.
+   * `POST /api/secret-backends/{id}/test` · requires administrator.
+   */
+  testSecretBackend(id: string, body: SecretBackendTest): Promise<ConnectionResourceTest>;
+  /**
    * Read the workspace key's status.
    * Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key.
    * `GET /api/workspaces/{id}/encryption-key` · requires any role.
@@ -6443,6 +6476,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createResourceType: ["POST","/api/resource-types",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
   createSecret: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets",["id","ns"],true],
+  createSecretBackend: ["POST","/api/secret-backends",[],true],
   createService: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/services",["id","ns"],true],
   createStatusPage: ["POST","/api/uptime/pages",[],true],
   createSwarmConfig: ["POST","/api/swarms/{id}/configs",["id"],true],
@@ -6505,6 +6539,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteResourceType: ["DELETE","/api/resource-types/{id}",["id"],false],
   deleteSBOM: ["DELETE","/api/vulnerabilities/artifacts/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
+  deleteSecretBackend: ["DELETE","/api/secret-backends/{id}",["id"],false],
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   deleteStatusPage: ["DELETE","/api/uptime/pages/{id}",["id"],false],
@@ -6711,6 +6746,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
   listSchedules: ["GET","/api/schedules",[],false],
+  listSecretBackends: ["GET","/api/secret-backends",[],false],
   listSecurityPolicyChanges: ["GET","/api/authentication/policy/history",[],false],
   listSentReports: ["GET","/api/vulnerabilities/reports",[],false],
   listServerSDisksForBareMetalRestore: ["GET","/api/backup-recovery/disks",[],false],
@@ -7144,6 +7180,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   testRestoringContainer: ["POST","/api/backup-snapshots/{id}/container-test",["id"],true],
+  testSecretBackend: ["POST","/api/secret-backends/{id}/test",["id"],true],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
@@ -7194,6 +7231,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateResourceType: ["PUT","/api/resource-types/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
+  updateSecretBackend: ["PUT","/api/secret-backends/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
   updateStatusPage: ["PUT","/api/uptime/pages/{id}",["id"],true],
   updateStatusSettings: ["PUT","/api/uptime/settings",[],true],

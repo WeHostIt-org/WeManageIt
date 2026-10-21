@@ -215,6 +215,7 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 	mayUse := func(name string) bool {
 		return u.Role == "admin" || len(workspaces.MayUseSharedValues(ctx, m.DB, in.WorkspaceID, []string{name})) == 0
 	}
+	mayRead := func(backend string) bool { return m.backendAllowed(ctx, u, in.WorkspaceID, backend) }
 	// What the schema checks: given values, and stored secrets as kept.
 	check := map[string]any{}
 	for k, v := range in.Value {
@@ -222,7 +223,7 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 			if t.Schema.Properties[k].Type != "string" {
 				return nil, "", fmt.Errorf("%s: references fill text fields only", k)
 			}
-			if err := checkReference(s, mayUse); err != nil {
+			if err := checkReference(s, mayUse, mayRead); err != nil {
 				return nil, "", fmt.Errorf("%s: %w", k, err)
 			}
 			check[k] = placeholder(t.Schema.Properties[k])
@@ -272,14 +273,24 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 }
 
 func isReference(s string) bool {
-	return strings.HasPrefix(s, varPrefix) || strings.HasPrefix(s, resPrefix)
+	return strings.HasPrefix(s, varPrefix) || strings.HasPrefix(s, resPrefix) || strings.HasPrefix(s, secretPrefix)
 }
 
 // checkReference checks a reference's form, and that the caller may bind
 // the Shared configuration value it names: administrators bind any, and
 // workspace members only those an administrator allowed for the workspace
 // (workspaces.MayUseSharedValues), as for Action bindings.
-func checkReference(s string, mayUse func(name string) bool) error {
+func checkReference(s string, mayUse func(name string) bool, mayRead func(backend string) bool) error {
+	if strings.HasPrefix(s, secretPrefix) {
+		backend, _, ok := splitSecret(s)
+		if !ok {
+			return errors.New("name a backend and a key: $secret:backend/key")
+		}
+		if !mayRead(backend) {
+			return errors.New("secret backend " + backend + " does not exist or does not serve this workspace")
+		}
+		return nil
+	}
 	if name, ok := strings.CutPrefix(s, varPrefix); ok {
 		if !sharedName.MatchString(name) {
 			return errors.New("name a Shared configuration value: $var:NAME")
@@ -529,6 +540,15 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 	if name, ok := strings.CutPrefix(ref, resPrefix); ok {
 		v, _, err := m.resolve(ctx, workspace, u, job, name, seen)
 		return v, false, err
+	}
+	if backend, key, ok := splitSecret(ref); ok {
+		// Checked for each run too: the backend may since have stopped
+		// serving the workspace.
+		if !m.backendAllowed(ctx, u, workspace, backend) {
+			return nil, false, fmt.Errorf("Secret backend %s does not serve this workspace", backend)
+		}
+		v, err := m.fetch(ctx, backend, key)
+		return v, true, err
 	}
 	name := strings.TrimPrefix(ref, varPrefix)
 	// Checked again for each run: an administrator may since have taken the
