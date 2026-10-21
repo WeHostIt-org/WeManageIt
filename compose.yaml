@@ -47,6 +47,16 @@ services:
         condition: service_healthy
     security_opt:
       - no-new-privileges:true
+      # Process sandboxes (bubblewrap) for Actions, app builds and plugins
+      # need user namespaces, which Docker's default seccomp and AppArmor
+      # profiles and its masked /proc block. To use them, uncomment these
+      # three lines; this loosens the container's own confinement, so read
+      # docs/security/04-release-integrity.md first. Without them, Settings
+      # → Actions shows why process sandboxes are unavailable, and plugins
+      # and builds run without one.
+      # - seccomp=unconfined
+      # - apparmor=unconfined
+      # - systempaths=unconfined
     # Core itself has no capabilities. These only let the image's start
     # script hand /data to wmi, join the socket's group and switch to wmi.
     # (Instead of DOCKER_GID, `group_add: ["<gid>"]` with `user: "10001"`

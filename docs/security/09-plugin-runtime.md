@@ -53,13 +53,13 @@ There is no plugin enable/disable switch yet. A connection that isn't set up (re
 Core probes once whether bubblewrap can run Deno.
 
 - **With bubblewrap:** handlers run under the existing `internal/sandbox` process profile, plus `--unshare-user --uid 65534 --gid 65534`, with `--unshare-net` when the handler reaches no host. The bundle and Deno's directory are bound read-only, and the call directory and Deno cache read-write.
-- **Without bubblewrap, when Core runs as root** (the default image): handlers run as `nobody` (`SysProcAttr.Credential`) under `prlimit --nproc=1024` when prlimit exists. Bundles, the Deno cache and call directories then live under `/tmp/wemanageit-plugin-sandbox` (root-owned, mode 0711):
+- **Without bubblewrap, when Core runs as root** (`WMI_RUN_AS_ROOT=true`; the default image now runs Core as the unprivileged `wmi` user, so there handlers run as `wmi` with only Deno's permissions unless bubblewrap works): handlers run as `nobody` (`SysProcAttr.Credential`) under `prlimit --nproc=1024` when prlimit exists. Bundles, the Deno cache and call directories then live under `/tmp/wemanageit-plugin-sandbox` (root-owned, mode 0711):
   - bundles are group-readable by nobody;
   - the cache and the call directory are nobody's.
 - **Always:** `--v8-flags=--max-old-space-size=<MemoryMB>` (512 by default, `Module.MemoryMB`).
 - **Not done here:**
   - cgroup limits: Core usually has no delegated cgroup, so use the container's or the pod's limits;
-  - bubblewrap in the image: it is not installed, and adding it is workstream 4's Dockerfile.
+  - letting bubblewrap run in the container: the image ships it, but Docker's default confinement blocks the user namespaces it needs. See "Process sandboxes in the container" in [04-release-integrity.md](04-release-integrity.md).
 
 ## Identity and namespace
 

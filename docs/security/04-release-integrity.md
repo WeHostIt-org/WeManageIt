@@ -146,6 +146,48 @@ publishing an image or a release.
     - no privilege escalation, a read-only root filesystem with `/tmp` as an `emptyDir`
       (`HOME=/tmp` for restic's cache), and the `RuntimeDefault` seccomp profile.
 
+### Process sandboxes in the container
+
+The Core image ships bubblewrap (`bubblewrap~0.12.0`, Alpine 3.24's package, not setuid).
+Three things use it:
+- process-sandboxed Actions;
+- isolated app builds;
+- plugin handlers, which also switch to uid 65534 inside the sandbox.
+
+Core runs as uid 10001, so bubblewrap must create an **unprivileged user namespace**, and
+then mount `/proc`, `/dev` and `/tmp` inside it. A default Docker container stops this in
+three places:
+
+| Blocker | What it does | Compose (`security_opt`) | Kubernetes |
+|---|---|---|---|
+| Docker's default seccomp profile | allows `unshare` and `clone` with namespace flags only with CAP_SYS_ADMIN | `seccomp=unconfined`, or a profile that allows `unshare`, `clone`, `setns`, `mount`, `umount2` and `pivot_root` | `seccompProfile: {type: Unconfined}`, or a `Localhost` profile |
+| The `docker-default` AppArmor profile | denies `mount` | `apparmor=unconfined` | `appArmorProfile: {type: Unconfined}` |
+| Masked `/proc` paths | the kernel then refuses a new procfs mount | `systempaths=unconfined` | `procMount: Unmasked`, which needs `hostUsers: false` (user-namespaced pods) |
+
+The host must also allow unprivileged user namespaces:
+- `kernel.unprivileged_userns_clone=1` on older Debian kernels;
+- `user.max_user_namespaces` > 0;
+- on Ubuntu 23.10 and later, AppArmor's `kernel.apparmor_restrict_unprivileged_userns` lets
+  only profiled programs create them. Under `apparmor=unconfined` the container's processes
+  are unconfined and blocked, so either set it to 0 on the host, or load a profile for
+  `/usr/bin/bwrap` that has the `userns` permission.
+
+`compose.yaml` keeps all three loosened options **commented out**. Each one widens what
+an escape from Core's own process could do, and the default trade-off is a confined
+container. To use process sandboxes, uncomment them. The Helm chart sets none of these; set
+them in your own values or patch, where the cluster supports it.
+
+**When bubblewrap cannot run,** Core checks once, at the first use, by running bubblewrap
+with the namespaces a sandbox uses. Then:
+- the script isolation settings (`GET /api/actions/isolation`, shown with the Action
+  sandbox fields) report *"Process sandboxes need user namespaces, which bubblewrap cannot
+  create here (…)"*, with bubblewrap's own error;
+- Actions that require a process sandbox fail with that message;
+- app builds log *"Building without a process sandbox: …"* and go on;
+- plugin handlers run without the OS sandbox, as `wmi` with Deno's permissions only.
+
+Container sandboxes on a Docker server don't need any of this.
+
 ### Agent packages
 
 `scripts/package-agents.sh` now keeps the expected SHA-256 of each restic 0.18.0 and
