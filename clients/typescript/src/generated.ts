@@ -300,6 +300,9 @@ export type ImportSource = { address?: string; files?: ({ content?: string; name
 export type ImportSummary = { address: string; appliedAt: string | null; createdAt: string; createdBy: string; id: string; items: number; source: "komodo" | "portainer"; };
 export type Inbox = { items: ({ alertId: number; createdAt: string; environment: string; event: string; id: number; level: string; message: string; readAt: string | null; title: string; type: string; })[] | null; unread: number; };
 export type InboxSettings = { minLevel: string; types?: string[] | null; };
+export type InstanceWorkspaces = { defaults: { color: string; members: ({ role: string; userId: string; username: string; })[] | null; trashDays: number; version: number; }; superAdmin: boolean; workspaces: ({ admins: number; color: string; default: boolean; id: string; items: number; members: number; name: string; trashDays: number; version: number; })[] | null; };
+export type InstanceWorkspacesChange = { addMembers?: ({ role?: string; userId?: string; username?: string; })[] | null; color?: string | null; ids?: string[] | null; removeMembers?: string[] | null; trashDays?: number | null; };
+export type InstanceWorkspacesChanged = { changed: number; instance: { defaults: { color: string; members: ({ role: string; userId: string; username: string; })[] | null; trashDays: number; version: number; }; superAdmin: boolean; workspaces: ({ admins: number; color: string; default: boolean; id: string; items: number; members: number; name: string; trashDays: number; version: number; })[] | null; }; };
 export type IntelFile = string;
 export type IntelLoaded = { loaded: string; };
 export type Invitation = { acceptedAt: string | null; acceptedBy: string; accountDays: number; createdAt: string; createdBy: string; email: string; expiresAt: string; id: string; note: string; provider: string; providerId: string; revokedAt: string | null; role: string; state: string; workspaces: ({ id: string; role: string; })[] | null; };
@@ -773,6 +776,7 @@ export type WorkerToken = { token: string; };
 export type WorkflowRun = { actionId: string; actor: string; createdAt: string; error: string; finishedAt: string | null; id: string; name: string; replayJob: string | null; replays: number; result: unknown; state: string; tasks: ({ approvalId: string; error: string; finishedAt: string | null; jobId: string | null; kind: string; name: string; replay: number; result: unknown; seq: number; startedAt: string; state: string; wakeAt: string | null; })[] | null; test: boolean; updatedAt: string; version: number; };
 export type WorkflowUpdate = { dueAt?: string | null; note?: string; ownerId?: string | null; resetDue?: boolean; state?: string; };
 export type Workspace = { color: string; createdAt: string; createdBy: string; default: boolean; description: string; id: string; items: number; members: number; name: string; role: string; trashDays: number; version: number; };
+export type WorkspaceDefaults = { color?: string; members?: ({ role?: string; userId?: string; username?: string; })[] | null; trashDays?: number; version?: number; };
 export type WorkspaceFolder = { canManage: boolean; createdAt: string; createdBy: string; description: string; id: string; items: number; name: string; owners: ({ id: string; username: string; })[] | null; restricted: boolean; version: number; workspaceId: string; };
 export type WorkspaceFolderAssignment = { folderId?: string | null; };
 export type WorkspaceFolderInput = { description?: string; name: string; owners?: string[] | null; restricted?: boolean; version?: number; };
@@ -4642,6 +4646,24 @@ export interface Operations {
    */
   listWorkspaces(query?: Query): Promise<Workspace[]>;
   /**
+   * Read every workspace's settings.
+   * Every workspace with its colour, trash retention, items, members and workspace admins; the defaults new workspaces start with; and whether the caller is a super administrator, who alone changes them.
+   * `GET /api/instance/workspaces` · requires administrator.
+   */
+  readEveryWorkspaceSSettings(query?: Query): Promise<InstanceWorkspaces>;
+  /**
+   * Change settings across workspaces.
+   * Super administrators. In every workspace listed (ids, 1–500), in one transaction: set color and trashDays (1–365) when given, add or re-role addMembers (people who are not administrators), and remove removeMembers (who also leave its groups and stop owning its folders). One audit record per workspace (instance.workspaces.change).
+   * `PUT /api/instance/workspaces` · requires administrator.
+   */
+  changeSettingsAcrossWorkspaces(body: InstanceWorkspacesChange): Promise<InstanceWorkspacesChanged>;
+  /**
+   * Change the defaults of new workspaces.
+   * Super administrators. The colour, trash retention and members (with their roles) a new workspace starts with, when its creator leaves them out. Current version required (0 before any were set; 409 otherwise). Audited.
+   * `PUT /api/instance/workspace-defaults` · requires administrator.
+   */
+  changeDefaultsOfNewWorkspaces(body: WorkspaceDefaults): Promise<InstanceWorkspaces>;
+  /**
    * Create a workspace.
    * Names are unique, 1–80 characters, without a slash. color is one of cyan, magenta, green, amber, blue, violet, red or gray. trashDays 1–365 (default 30).
    * `POST /api/workspaces` · requires administrator.
@@ -6194,6 +6216,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
   changeClusterVolumeSAvailability: ["PUT","/api/swarms/{id}/volumes/{volume}",["id","volume"],true],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
+  changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
   changeHelmRepository: ["PUT","/api/kubernetes/helm/repositories/{repo}",["repo"],true],
@@ -6205,6 +6228,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changePluginConnection: ["PUT","/api/plugins/{id}/connections/{conn}",["id","conn"],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
+  changeSettingsAcrossWorkspaces: ["PUT","/api/instance/workspaces",[],true],
   changeSeveralMonitors: ["POST","/api/uptime/monitors/bulk",[],true],
   changeStatusPageDomain: ["PUT","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],true],
   changeSwarmConfigSLabels: ["PUT","/api/swarms/{id}/configs/{object}",["id","object"],true],
@@ -6699,6 +6723,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readEncryptionStatus: ["GET","/api/security/encryption",[],false],
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
   readEventTrigger: ["GET","/api/triggers/{id}",["id"],false],
+  readEveryWorkspaceSSettings: ["GET","/api/instance/workspaces",[],false],
   readExecutionAndOutput: ["GET","/api/jobs/{id}",["id"],false],
   readExecutionDetails: ["GET","/api/jobs/{id}/details",["id"],false],
   readExecutionSettings: ["GET","/api/jobs/settings",[],false],

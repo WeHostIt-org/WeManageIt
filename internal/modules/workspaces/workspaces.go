@@ -119,14 +119,35 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	// What the request leaves out comes from the instance's defaults
+	// (Settings → Workspaces across the instance), with its default
+	// members.
+	ctx := r.Context()
+	d := m.defaults(ctx, m.DB)
+	if in.Color == "" {
+		in.Color = d.Color
+	}
+	if in.TrashDays == 0 {
+		in.TrashDays = d.TrashDays
+	}
 	if err := in.validate(); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	id := platform.ID()
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO workspaces(id,name,description,color,trash_days,created_by) VALUES($1,$2,$3,$4,$5,$6)`,
-		id, in.Name, in.Description, in.Color, in.TrashDays, platform.CurrentUser(r).Username); err != nil {
+	id, by := platform.ID(), platform.CurrentUser(r).Username
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 503, "Workspace storage unavailable")
+		return
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `INSERT INTO workspaces(id,name,description,color,trash_days,created_by) VALUES($1,$2,$3,$4,$5,$6)`,
+		id, in.Name, in.Description, in.Color, in.TrashDays, by); err != nil {
 		platform.Error(w, 409, "A workspace with this name already exists")
+		return
+	}
+	if err = m.applyDefaults(ctx, tx, id, by, d); err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not create the workspace")
 		return
 	}
 	platform.Audit(m.DB, r, "workspace.create", id, "success")

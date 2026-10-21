@@ -6344,6 +6344,37 @@ impl Client {
         self.call("GET", "/api/workspaces", query, None).await
     }
 
+    /// Read every workspace's settings.
+    ///
+    /// Every workspace with its colour, trash retention, items, members and workspace admins; the defaults new workspaces start with; and whether the caller is a super administrator, who alone changes them.
+    ///
+    /// `GET /api/instance/workspaces` · requires administrator.
+    pub async fn read_every_workspace_s_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/instance/workspaces", query, None).await
+    }
+
+    /// Change settings across workspaces.
+    ///
+    /// Super administrators. In every workspace listed (ids, 1–500), in one transaction: set color and trashDays (1–365) when given, add or re-role addMembers (people who are not administrators), and remove removeMembers (who also leave its groups and stop owning its folders). One audit record per workspace (instance.workspaces.change).
+    ///
+    /// `PUT /api/instance/workspaces` · requires administrator.
+    ///
+    /// Body schema: `InstanceWorkspacesChange` in the OpenAPI contract.
+    pub async fn change_settings_across_workspaces<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/instance/workspaces", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change the defaults of new workspaces.
+    ///
+    /// Super administrators. The colour, trash retention and members (with their roles) a new workspace starts with, when its creator leaves them out. Current version required (0 before any were set; 409 otherwise). Audited.
+    ///
+    /// `PUT /api/instance/workspace-defaults` · requires administrator.
+    ///
+    /// Body schema: `WorkspaceDefaults` in the OpenAPI contract.
+    pub async fn change_defaults_of_new_workspaces<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/instance/workspace-defaults", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Create a workspace.
     ///
     /// Names are unique, 1–80 characters, without a slash. color is one of cyan, magenta, green, amber, blue, violet, red or gray. trashDays 1–365 (default 30).

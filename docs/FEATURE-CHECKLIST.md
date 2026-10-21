@@ -19,8 +19,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
-| Platform | 6 | 17 |
-| **Total** | **889** | **137** |
+| Platform | 7 | 16 |
+| **Total** | **890** | **136** |
 
 Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1355,6 +1355,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0662 — Self-signed certificates from a persistent local certificate authority, generated on first start for configured hostnames, regenerated on demand (DNS names, wildcards, IP addresses; 1–825 days) and renewed 30 days before expiry; the authority downloads for trusting on devices.
 - [x] WMI-0665 — Per-environment security restrictions on Docker environments, refusing bind mounts, privileged containers, host namespaces, host devices, added capabilities/security options/sysctls, and terminals for everyone. Enforced on container create and replace, in Core's Docker client for every created container, on Compose deployments (all files, with variables) and on terminals; audited.
 
+#### Instance administration
+
+[Automation workspaces: across the instance](WORKSPACES.md#across-the-instance)
+
+- [x] WMI-1036 — Add instance-superadmin configuration across workspaces: every workspace's settings in one table, changes to many workspaces at once (trash retention, colour, members added, re-roled or removed) by super administrators, and defaults new workspaces start with (colour, retention, members).
+
 ## Remaining
 
 ### Automation
@@ -1573,7 +1579,6 @@ Sites keep their own framework, components and styling; nothing is converted to 
 - [ ] WMI-1031 — Deploy on AWS container infrastructure such as Fargate.
 - [ ] WMI-1034 — Scale server replicas independently of workers.
 - [ ] WMI-1035 — Configure high availability with PostgreSQL replication and failover.
-- [ ] WMI-1036 — Add instance-superadmin configuration across workspaces; single-workspace settings already exist.
 - [ ] WMI-1037 — Declare instance and worker configuration as YAML.
 - [ ] WMI-1038 — Apply infrastructure configuration through the CLI.
 - [ ] WMI-1039 — Manage declarative configuration with a Kubernetes operator.

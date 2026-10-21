@@ -119,6 +119,15 @@ Core relays the edits (Yjs updates) over a WebSocket and keeps them in memory wh
 
 Each workspace has a name (1–80 characters, no slash), a description, a colour, and how long deleted items are kept. Workspace admins change them; administrators create and delete workspaces. A workspace can only be deleted when it is empty, and its folders, members, invitations and trash go with it.
 
+## Across the instance
+
+**Settings → Workspaces across the instance** lists every workspace with its colour, trash retention, items, members and workspace admins. Administrators can read it. **Super administrators** (see [Permissions](PERMISSIONS.md)) can also change it:
+
+- **Change many workspaces at once.** Select workspaces, then set the trash retention or colour. You can also add a person (or change their role) in every selected workspace, or remove them. A person removed this way also leaves the workspace's groups and stops owning its folders, as when they leave. Administrators have every workspace already and cannot be added. The change happens in one transaction, with one Activity record per workspace (`instance.workspaces.change`).
+- **New workspaces start with**: a colour, a trash retention and members with their roles. They apply when a workspace is created without its own colour or retention. Default members who are no longer active, or have since become administrators, are skipped. Recorded as `instance.workspace_defaults`.
+
+Each workspace still has its own **Workspace settings** for everything else. The API is `GET`/`PUT /api/instance/workspaces` and `PUT /api/instance/workspace-defaults`.
+
 ## API
 
 See [API.md](API.md#automation-workspaces).
@@ -132,6 +141,7 @@ See [API.md](API.md#automation-workspaces).
 
 ## Verification
 
+- `internal/server` `TestInstanceWorkspaces` covers settings across workspaces: changing many workspaces at once (retention, colour, members added, re-roled and removed, with their groups), validation, defaults for new workspaces and explicit values winning, read-only access for other administrators, 403 for viewers, and audit records.
 - `internal/server` `TestAutomationWorkspaces` covers:
   - the default workspace and per-workspace names
   - invitations: expiry, declining, accepting, and administrators already having access

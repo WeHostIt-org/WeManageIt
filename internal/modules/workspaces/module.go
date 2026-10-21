@@ -198,6 +198,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/workspaces/{id}/trash/{entry}/restore", m.restore)
 	mux.HandleFunc("DELETE /api/workspaces/{id}/trash/{entry}", m.purge)
 	mux.HandleFunc("GET /api/actions/{id}/collaborate", m.collaborate)
+	m.registerInstance(mux)
 	mux.HandleFunc("GET /api/workspaces/{id}/permissions", m.permissions)
 	mux.HandleFunc("POST /api/workspaces/{id}/permissions", m.grant)
 	mux.HandleFunc("DELETE /api/workspaces/{id}/permissions/{permission}", m.revokePermission)

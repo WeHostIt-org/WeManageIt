@@ -2214,3 +2214,39 @@ input[type="file"]::file-selector-button:hover {
 .link-conflict p {
   margin: 0;
 }
+
+/* Settings → Workspaces across the instance: a table across the whole grid */
+.settings-grid > .instance-workspaces {
+  grid-column: 1 / -1;
+}
+.instance-workspaces table th small,
+.instance-workspaces table td small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+.instance-workspaces td.num {
+  font-variant-numeric: tabular-nums;
+}
+.instance-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  margin-block: 0.75rem;
+}
+.instance-bulk .field {
+  min-width: 12rem;
+  margin: 0;
+}
+.instance-defaults {
+  border-top: 1px solid var(--divider);
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+}
+.instance-defaults .plain-list li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+}

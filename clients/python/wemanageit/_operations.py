@@ -6073,6 +6073,35 @@ class Operations:
         """
         return self.call("GET", "/api/workspaces", query, None)
 
+    def read_every_workspace_s_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read every workspace's settings.
+
+        Every workspace with its colour, trash retention, items, members and workspace admins; the defaults new workspaces start with; and whether the caller is a super administrator, who alone changes them.
+
+        ``GET /api/instance/workspaces`` · requires administrator.
+        """
+        return self.call("GET", "/api/instance/workspaces", query, None)
+
+    def change_settings_across_workspaces(self, body: Any) -> Any:
+        """Change settings across workspaces.
+
+        Super administrators. In every workspace listed (ids, 1–500), in one transaction: set color and trashDays (1–365) when given, add or re-role addMembers (people who are not administrators), and remove removeMembers (who also leave its groups and stop owning its folders). One audit record per workspace (instance.workspaces.change).
+
+        ``PUT /api/instance/workspaces`` · requires administrator.
+        Body schema: ``InstanceWorkspacesChange`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/instance/workspaces", None, body)
+
+    def change_defaults_of_new_workspaces(self, body: Any) -> Any:
+        """Change the defaults of new workspaces.
+
+        Super administrators. The colour, trash retention and members (with their roles) a new workspace starts with, when its creator leaves them out. Current version required (0 before any were set; 409 otherwise). Audited.
+
+        ``PUT /api/instance/workspace-defaults`` · requires administrator.
+        Body schema: ``WorkspaceDefaults`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/instance/workspace-defaults", None, body)
+
     def create_workspace(self, body: Any) -> Any:
         """Create a workspace.
 
