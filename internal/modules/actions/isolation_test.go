@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -37,6 +38,21 @@ func TestChooseIsolation(t *testing.T) {
 	}
 	if p, err := chooseIsolation(Isolation{Default: container}, Settings{}, python, true); err != nil || p.Mode != "container" {
 		t.Fatalf("delegated, default: %+v %v", p, err)
+	}
+	// Run access: administrators' unsandboxed runs keep it by default,
+	// including settings saved before allowRun existed; delegated and
+	// sandboxed runs never have it.
+	old := Isolation{AllowRun: true}
+	if err := json.Unmarshal([]byte(`{"required":false,"default":{}}`), &old); err != nil || !old.AllowRun {
+		t.Fatalf("settings without allowRun: %+v %v", old, err)
+	}
+	off := Isolation{AllowRun: true}
+	if err := json.Unmarshal([]byte(`{"allowRun":false}`), &off); err != nil || off.AllowRun {
+		t.Fatalf("allowRun off: %+v %v", off, err)
+	}
+	if !runAccess(old, sandbox.Profile{}, false) || runAccess(off, sandbox.Profile{}, false) ||
+		runAccess(old, sandbox.Profile{}, true) || runAccess(old, process, false) {
+		t.Fatal("run access")
 	}
 	// Required still applies to administrators.
 	if _, err := chooseIsolation(Isolation{Required: true}, Settings{}, deno, false); err == nil || errors.Is(err, errDelegatedIsolation) {

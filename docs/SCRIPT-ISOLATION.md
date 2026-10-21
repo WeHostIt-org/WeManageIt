@@ -13,7 +13,7 @@ A sandbox limits what an Action's script can reach. Choose one per Action (**Set
 | Limits | Memory: Deno's heap (`--max-old-space-size`), or the address space of other programs with `prlimit` | Memory, CPUs and processes through Docker |
 | Environment | Only `PATH`, the locale and the run's own variables | The run's own variables |
 
-No Deno run gets `--allow-run`, sandboxed or not: it cannot start subprocesses. `allowRun: true` in `PUT /api/actions/isolation` gives it back to unsandboxed runs by instance administrators only. Extra **readable** and **writable** paths are absolute host paths; `/`, `/proc`, `/sys`, `/dev`, `/boot`, `/root`, `/etc/shadow` and the Docker socket are refused.
+Only unsandboxed Deno runs by instance administrators get `--allow-run`; every sandboxed run, and every delegated run (always sandboxed), cannot start subprocesses. `allowRun: false` in `PUT /api/actions/isolation` takes it from administrators' unsandboxed runs too. Extra **readable** and **writable** paths are absolute host paths; `/`, `/proc`, `/sys`, `/dev`, `/boot`, `/root`, `/etc/shadow` and the Docker socket are refused.
 
 Process sandboxes need Linux with `bwrap` installed (`apt install bubblewrap`, `apk add bubblewrap`). Core's image and workers without it refuse sandboxed runs with that reason rather than running them unsandboxed; **Instance defaults** shows whether Core can run them. Unprivileged user namespaces must be allowed on the host (or `bwrap` installed setuid). Container sandboxes need a Docker server, and run from Core: an Action with a worker tag takes a process sandbox. A network allowlist works only for Deno; other runtimes take full or no network.
 
@@ -23,7 +23,7 @@ Process sandboxes need Linux with `bwrap` installed (`apt install bubblewrap`, `
 
 - the **default sandbox** for Actions that choose none: a container default suits container runtimes, while Deno Actions without a Docker server then fail with a request to choose one;
 - **Require a sandbox for every run**: an Action without its own sandbox and without a default does not run, with the reason in its execution;
-- `allowRun` (API only): unsandboxed Deno runs by instance administrators may start subprocesses (off by default).
+- `allowRun` (API only): unsandboxed Deno runs by instance administrators may start subprocesses. On by default, including on installs upgraded from before it existed; a request that leaves it out keeps the current value.
 
 **Delegated runs are always sandboxed.** A run whose actor is not an instance administrator (a workspace developer or operator, or anyone acting through rights or permissions) needs the Action's own sandbox or the default, whether or not the requirement is on, including on instances that never configured isolation. Without one the run fails with: *Script isolation is required for runs by people who are not instance administrators*. To let such runs work, an administrator sets a default sandbox here (a container sandbox for container runtimes, a process sandbox for Deno where Core has bubblewrap) or gives the Action its own.
 
