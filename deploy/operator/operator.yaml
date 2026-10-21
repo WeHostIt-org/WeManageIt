@@ -1,0 +1,68 @@
+# The operator: wmi operator, from the server image, with a service account
+# that may read WeManageIt resources and the API key Secrets they name, and
+# write their status. It watches its own namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: wemanageit-operator
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: wemanageit-operator
+rules:
+  - apiGroups: [wemanageit.io]
+    resources: [wemanageits]
+    verbs: [get, list, watch]
+  - apiGroups: [wemanageit.io]
+    resources: [wemanageits/status]
+    verbs: [get, patch, update]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: wemanageit-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: wemanageit-operator
+subjects:
+  - kind: ServiceAccount
+    name: wemanageit-operator
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wemanageit-operator
+  labels:
+    app.kubernetes.io/name: wemanageit-operator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wemanageit-operator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wemanageit-operator
+    spec:
+      serviceAccountName: wemanageit-operator
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: operator
+          image: registry.wehostit.org/wehostit_staff/wemanageit/server:1
+          command: ["/usr/local/bin/wmi", "operator"]
+          args: ["--interval", "30s", "--resync", "10m"]
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}

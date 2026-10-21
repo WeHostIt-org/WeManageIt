@@ -1,0 +1,87 @@
+# The WeManageIt custom resource: a Core, the Secret with an administrator
+# API key for it, and its instance configuration (see docs/OPERATOR.md and
+# docs/CONFIGURATION.md). Apply with: kubectl apply -f deploy/operator/
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: wemanageits.wemanageit.io
+spec:
+  group: wemanageit.io
+  scope: Namespaced
+  names:
+    kind: WeManageIt
+    listKind: WeManageItList
+    plural: wemanageits
+    singular: wemanageit
+    shortNames: [wmi]
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Core
+          type: string
+          jsonPath: .spec.core.url
+        - name: Applied
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Applied")].status
+        - name: Message
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Applied")].message
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [core, config]
+              properties:
+                core:
+                  type: object
+                  required: [url, apiKeySecretRef]
+                  properties:
+                    url:
+                      type: string
+                      description: Core's address, such as https://wemanageit.wemanageit.svc:8080.
+                    apiKeySecretRef:
+                      type: object
+                      required: [name, key]
+                      description: The Secret, in this namespace, holding an administrator API key (wmk_…).
+                      properties:
+                        name: {type: string}
+                        key: {type: string}
+                    caSecretRef:
+                      type: object
+                      required: [name, key]
+                      description: Optional. The Secret with Core's certificate authority, when Core serves its own certificate.
+                      properties:
+                        name: {type: string}
+                        key: {type: string}
+                prune:
+                  type: boolean
+                  description: Delete worker groups the configuration does not list.
+                config:
+                  type: object
+                  description: The spec of an instance configuration document (general, executions, serviceLogs, monitoring, workerGroups); sections left out are not managed.
+                  x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              properties:
+                observedGeneration: {type: integer}
+                lastApplied: {type: string}
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type: {type: string}
+                      status: {type: string}
+                      reason: {type: string}
+                      message: {type: string}
+                      lastTransitionTime: {type: string}
