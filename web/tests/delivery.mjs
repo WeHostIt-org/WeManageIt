@@ -137,19 +137,22 @@ try {
     arguments: {},
   });
   await nav("Executions");
-  await page.getByLabel("Search output").fill("hello to Grid");
-  await page.getByRole("button", { name: "Apply" }).click();
+  const filter = page.getByLabel("Filter executions");
+  await filter.fill("hello to Grid");
+  await filter.press("Enter");
   const row = page.locator("tr", { hasText: "Action: greet" });
   await expect(row).toHaveCount(1, { timeout: 30000 });
-  await expect(row).toContainText("succeeded", { timeout: 30000 });
-  await row.getByRole("button", { name: "View execution" }).click();
-  const job = page.locator("dialog", { hasText: "Execution progress" });
+  await expect(row).toContainText("Succeeded", { timeout: 30000 });
+  await row.getByRole("button", { name: "Action: greet" }).click();
+  const job = page.locator('[aria-label="Run"]');
+  await job.getByRole("tab", { name: "Inputs & result" }).click();
   await expect(job.getByLabel("Inputs")).toContainText('"name": "Grid"');
   await expect(job.getByLabel("Result")).toContainText("Hello Grid");
+  await job.getByRole("tab", { name: "Details" }).click();
   await expect(job).toContainText("Peak memory");
   await job.getByRole("button", { name: "Share a public link" }).click();
   const link = await job.getByLabel("Public link").inputValue();
-  await job.getByRole("button", { name: "Close dialog" }).click();
+  await job.getByRole("button", { name: "Close run" }).click();
   const viewer = await browser.newPage();
   await viewer.goto(link);
   await expect(
@@ -157,18 +160,17 @@ try {
   ).toBeVisible();
   await expect(viewer.getByLabel("Result")).toContainText("Hello Grid");
   await viewer.close();
-  await page.getByRole("button", { name: "Clear" }).click();
-  await page.getByLabel("Execution state").selectOption("failed");
+  await page.getByRole("button", { name: "Clear filters" }).first().click();
+  await page.getByRole("button", { name: "Failed", exact: true }).click();
   const failed = page.locator("tr", { hasText: "Action: fail" });
   await expect(failed).toBeVisible({ timeout: 30000 });
-  await failed.getByRole("button", { name: "View execution" }).click();
-  await page.getByLabel("Resolution note").fill("Known issue, fixed upstream");
-  await page.getByRole("button", { name: "Mark resolved" }).click();
-  await expect(
-    page.locator("dialog", { hasText: "Execution progress" }),
-  ).toContainText("Resolved by delivery-admin");
-  await page.getByRole("button", { name: "Close dialog" }).click();
-  await page.getByLabel("Resolution").selectOption("false");
+  await failed.getByRole("button", { name: "Action: fail" }).click();
+  await job.getByRole("tab", { name: "Details" }).click();
+  await job.getByLabel("Resolution note").fill("Known issue, fixed upstream");
+  await job.getByRole("button", { name: "Mark resolved" }).click();
+  await expect(job).toContainText("Resolved by delivery-admin");
+  await job.getByRole("button", { name: "Close run" }).click();
+  await page.getByRole("button", { name: "Unresolved", exact: true }).click();
   await expect(page.locator("tr", { hasText: "Action: fail" })).toHaveCount(0);
   await shot("executions");
 

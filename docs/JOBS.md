@@ -14,7 +14,7 @@ On startup, previously running jobs are marked failed/interrupted, keeping saved
 
 ## Execution controls
 
-Administrators manage these in **Executions → Execution settings**:
+Administrators manage these under **Executions → Queue settings** (a side sheet); **Pause queue** and **Resume queue** sit in the page header:
 
 - Concurrent workers: 1–32, default 2. Procedure runs, Flow runs and plugin installs have their own slots (up to four of each), so they never wait behind other work. A plugin install that cannot start within 10 minutes (for example while executions are paused) fails, saying why.
 - Timeout: 1–1440 minutes, default 30; captured when each job starts.
@@ -24,11 +24,38 @@ Administrators manage these in **Executions → Execution settings**:
 
 Waiting work is claimed by **priority** (−100 to 100, set on Actions and Flow steps), then in order. A **debounced** Action's run waits its debounce time, and a newer run of the same Action replaces a waiting one. See [Workers](WORKERS.md#queue-controls).
 
-Queue settings persist in PostgreSQL. Output retains its most recent 64 KiB and shows a truncation notice. The UI polls the open execution every 1.5 seconds and history every 2 seconds.
+Queue settings persist in PostgreSQL. Output retains its most recent 64 KiB and shows a truncation notice. The UI polls the open execution every 1.5 seconds, history every 2 seconds (10 seconds while searching output) and the queue summary every 3 seconds.
+
+## The Executions page
+
+**Automation → Executions** shows every background run, live.
+
+- **Header:** the queue's state in words (running, paused, or dispatcher stopped), **Pause queue** or **Resume queue**, and **Queue settings**. A banner explains a problem when there is one: the dispatcher is not running, the queue is paused with work waiting, or a run that did not stop after its timeout still holds a slot.
+- **Summary strip:** running runs and shared slot use (busy of total), waiting runs and how long the oldest has waited, failures in the last 24 hours with a link to every unresolved failure, the success rate (succeeded over succeeded and failed; cancellations aside) and the 95th percentile duration over the last 24 hours. A value Core could not read shows "Unknown".
+- **Filters:** one search line of tokens, such as `state:failed kind:action.run person:kyle after:24h deploy`. Keys are `state` (one or several, comma-separated; `waiting` means pending), `kind`, `person`, `tag`, `resource`, `resolved` (yes or no), `after` and `before` (a date, a local time, `today`, `yesterday`, or an age such as `30m`, `24h` or `7d`). Words without a key search the runs' output. The line suggests keys and values (kinds, people and tags seen in the last 30 days), and **Enter** applies it. Quick filters (Active, Waiting, Failed, Unresolved, Mine, Today) switch their part of the line on and off; **All filters** edits the same line as a form; **Views** saves named lines in this browser. A date that cannot be read is named rather than ignored.
+- **The address keeps the view:** `#Executions?q=<line>&run=<id>`. A filtered list or an open run can be bookmarked or shared, survives a reload, and Back closes a run you opened.
+- **Runs:** grouped by day, newest first, 50 at a time with **Load older runs**. Each row shows the run and its kind, tag, priority and number; its state in words with progress while it runs; why it waits while it waits; who started it, when, and how long it ran. Active runs can be cancelled from the row. Rows can be selected (or all shown) to cancel or mark resolved together. Keyboard: arrow keys or `j` and `k` move between runs, `x` selects, `/` jumps to the search line, Escape closes the open run.
+- **The run:** opens beside the list on wide screens (over it below 1280 pixels): its state, why it waits, progress, and **Cancel execution** or **Open the Action** (or Flows, Procedures). Tabs hold the **Output** (line numbers, find with match count, wrap, copy and download; it follows new output and pauses while you scroll up, offering **Resume live**), **Inputs & result**, a Procedure's **Stages** (each opens in place, with Back), and **Details**: a timeline of queued, started and finished with the wait and run times, facts (peak memory, where it ran, worker tag, priority, resource, ID), resolution and public links.
+- Live updates can be paused from the Runs panel. The page is usable down to phone widths, in light, dark and high-contrast themes.
+
+### Why a run waits
+
+A waiting run says why it has not started (`waiting` on `GET /api/jobs/{id}`, and in `GET /api/jobs/summary` for the first 25 runs in line): a `code`, the `reason` in words, and a `link` to the page that resolves it when there is one. The checks follow the dispatcher's own, in this order:
+
+| Code | Meaning |
+| --- | --- |
+| `scheduled` | A debounced run, waiting until its time unless a newer run replaces it. |
+| `parent` | A stage whose Procedure or Flow is not running; the run offers its parent. |
+| `worker` | An Action run with a worker tag Core does not run; it names the worker groups with that tag and how many of their workers are connected, and links to Worker groups. |
+| `paused` | The queue is paused; the run offers **Resume queue**. |
+| `slots` | Every slot it could use is taken, and by which runs. |
+| `dispatcher` | Core's dispatcher is not dispatching (starting, standby, failing, or silent too long), with what to do. |
+| `next` | Nothing holds it back; it is next, or behind earlier and higher-priority runs. |
+The summary also returns running and pending counts, the oldest waiting time, shared slot use (including handlers that did not stop and still hold a slot), the last 24 hours' outcomes, success rate and 95th percentile duration, unresolved failures, the dispatcher's status (the same as `GET /api/jobs/health`), and the kinds, people and tags of the last 30 days for filter suggestions.
 
 ## Run history
 
-History uses stable sequence-based pagination, 50 entries at a time, and filters by state, kind, resource (such as `action:<id>`), worker tag, person, resolution and a time range (`from` and `to`, RFC 3339). `q` searches the text of runs' output: Core decrypts and searches the newest 2000 matching runs and says how many it searched.
+History uses stable sequence-based pagination, 50 entries at a time, and filters by state (one or several, comma-separated), kind, resource (such as `action:<id>`), worker tag, person, resolution and a time range (`from` and `to`, RFC 3339). `q` searches the text of runs' output: Core decrypts and searches the newest 2000 matching runs and says how many it searched.
 
 Each execution shows its duration and **peak memory** (the process's maximum resident set on Core and on workers, for Actions in Deno and native runtimes; container runtimes report none). **Execution details** (`/api/jobs/{id}/details`) show an Action run's inputs, with secret inputs as `[secret]`, and its structured result.
 
@@ -67,7 +94,7 @@ History is pruned only with *Keep run history* set. Procedures, Flows and outbou
 
 ## Verification
 
-Real PostgreSQL tests cover competing submissions, restart recovery, permission revocation, worker limits, pause/resume, single-dispatcher ownership, pending/running cancellation, deadlines/shutdown, encrypted progress, transactional audit, pagination, and browser-request independence. A subprocess fixture exercises Compose arguments, temporary-file cleanup, and cancellation. An HTTPS Docker fixture exercises incremental pull output and cancellation. Browser tests cover queue controls, reload persistence, cancellation, and access restrictions.
+Real PostgreSQL tests cover competing submissions, restart recovery, permission revocation, worker limits, pause/resume, single-dispatcher ownership, pending/running cancellation, deadlines/shutdown, encrypted progress, transactional audit, pagination, and browser-request independence. A subprocess fixture exercises Compose arguments, temporary-file cleanup, and cancellation. An HTTPS Docker fixture exercises incremental pull output and cancellation. Browser tests cover queue controls, reload persistence, cancellation, and access restrictions; `web/tests/executions.mjs` covers the Executions page (summary and pause, waiting reasons, deep links and Back, live output with find and wrap, filter tokens, suggestions, quick filters and saved views, bulk resolution, row cancellation, keyboard movement, queue settings, and the phone layout in both themes). `TestSummaryAndStates` covers the summary's counts and waiting reasons and the multi-state history filter against PostgreSQL.
 
 Actual Docker deployment/image builds and live Compose changes still need a running Docker engine. These tests do not claim live-engine verification.
 

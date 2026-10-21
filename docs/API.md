@@ -63,7 +63,8 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | PUT /stacks/{id} | Admin | Change definition; name/environment are immutable |
 | DELETE /stacks/{id} | Admin | Forget definition, preserving workloads |
 | POST /stacks/{id}/{action} | Admin | Queue validate, deploy, start, stop, down; 202 Job + Location |
-| GET /jobs | Admin | History, optional state and before cursor; 50 items + nextCursor |
+| GET /jobs | Admin | History, optional state (one or several, comma-separated) and before cursor; 50 items + nextCursor |
+| GET /jobs/summary | Admin | Queue at a glance: running, waiting, slots, the last 24 hours, dispatcher heartbeat and why each waiting run waits ([JOBS.md](JOBS.md#why-a-run-waits)) |
 | GET /jobs/{id} | Admin | Status, timestamps, actor, interrupted/cancel flags, decrypted bounded output |
 | POST /jobs/{id}/cancel | Admin | Cancel pending work or request cancellation of running work; 409 if terminal |
 | GET, PUT /jobs/settings | Admin | concurrency (1–4), timeoutMinutes (1–120), paused |
