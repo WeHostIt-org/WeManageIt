@@ -1,0 +1,154 @@
+/* Connections (Automation): resources and types in a flush table, with the
+   selected one in an inspector beside it. Prefix cn-. */
+.cn-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+  container-type: inline-size;
+}
+.cn-layout.with-inspector {
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+}
+.cn-layout.with-inspector.wide {
+  grid-template-columns: minmax(0, 1fr) minmax(24rem, 34rem);
+}
+@media (max-width: 1100px) {
+  .cn-layout.with-inspector,
+  .cn-layout.with-inspector.wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cn-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.75rem var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
+.cn-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.cn-search svg {
+  color: var(--secondary);
+  flex: none;
+}
+.cn-search input {
+  flex: 1;
+  min-width: 0;
+}
+.cn-filters > select {
+  flex: 0 1 14rem;
+  width: auto;
+  min-width: 10rem;
+}
+.cn-none {
+  margin: 0;
+  padding: 1.25rem var(--panel-pad);
+}
+.cn-layout .table-wrap.flush {
+  border: 0;
+  border-radius: 0 0 12px 12px;
+  overflow-x: auto;
+}
+.cn-layout table th[scope="row"] {
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  background: none;
+}
+.cn-layout table th[scope="row"] small {
+  display: block;
+  margin-top: 0.125rem;
+  font-weight: 400;
+}
+.cn-layout tbody tr.selected {
+  background: var(--selected);
+}
+.cn-stored {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.cn-inspector {
+  position: sticky;
+  top: 1rem;
+}
+@media (max-width: 1100px) {
+  .cn-inspector {
+    position: static;
+  }
+}
+.cn-inspector .facts {
+  margin-bottom: var(--gap);
+}
+.cn-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 0 var(--gap);
+  margin-bottom: var(--gap);
+  border-bottom: 1px solid var(--divider);
+}
+.cn-test .status-text {
+  overflow-wrap: anywhere;
+}
+.cn-form {
+  display: grid;
+  gap: 0.25rem;
+}
+.cn-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0 0.75rem;
+}
+.cn-typed {
+  margin: 0.5rem 0;
+  padding: 0.875rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--divider);
+}
+.cn-typed legend {
+  padding: 0 0.5rem 0 0;
+  font-weight: 650;
+}
+.cn-secret .field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.cn-secret .check {
+  margin-top: 0.375rem;
+}
+.cn-values dd code,
+.cn-form code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.cn-schema {
+  margin: 0.5rem 0;
+  padding: 0.75rem;
+  max-height: 24rem;
+  overflow: auto;
+  background: var(--canvas);
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  white-space: pre-wrap;
+}
+.cn-form .form-actions {
+  flex-wrap: wrap;
+}
+.cn-form .form-actions .danger {
+  margin-right: auto;
+}

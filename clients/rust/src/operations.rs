@@ -5076,6 +5076,113 @@ impl Client {
         self.call("POST", "/api/apps", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List resource types.
+    ///
+    /// Workspace members. The built-in types and the workspace's own (workspaceId; the default workspace when absent). Fields with the password format are secret.
+    ///
+    /// `GET /api/resource-types` · requires any role.
+    pub async fn list_resource_types(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/resource-types", query, None).await
+    }
+
+    /// Create a resource type.
+    ///
+    /// Workspace developers and admins. The schema is a JSON Schema object, the subset Action inputs use.
+    ///
+    /// `POST /api/resource-types` · requires any role.
+    ///
+    /// Body schema: `ResourceTypeInput` in the OpenAPI contract.
+    pub async fn create_resource_type<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/resource-types", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a resource type.
+    ///
+    /// Workspace developers and admins. Current version required.
+    ///
+    /// `PUT /api/resource-types/{id}` · requires any role.
+    ///
+    /// Body schema: `ResourceTypeInput` in the OpenAPI contract.
+    pub async fn update_resource_type<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/resource-types/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a resource type.
+    ///
+    /// Workspace developers and admins; only types no resource uses.
+    ///
+    /// `DELETE /api/resource-types/{id}` · requires any role.
+    pub async fn delete_resource_type(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/resource-types/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List connection resources.
+    ///
+    /// The resources of a workspace (workspaceId) the caller may read, optionally of one type. Secret fields are named in secrets; their values are never returned.
+    ///
+    /// `GET /api/connection-resources` · requires any role.
+    pub async fn list_connection_resources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/connection-resources", query, None).await
+    }
+
+    /// Create a connection resource.
+    ///
+    /// Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.
+    ///
+    /// `POST /api/connection-resources` · requires any role.
+    ///
+    /// Body schema: `ConnectionResourceInput` in the OpenAPI contract.
+    pub async fn create_connection_resource<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/connection-resources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Resolve a connection resource.
+    ///
+    /// For running Actions, with their run token only (wmi.getResource): the resource's fields with secrets decrypted and references followed, as the run's user, who needs use access. The values are hidden in the run's output.
+    ///
+    /// `GET /api/connection-resources/value` · requires any role.
+    pub async fn resolve_connection_resource(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/connection-resources/value", query, None).await
+    }
+
+    /// Read a connection resource.
+    ///
+    /// Members who may read it. Secret values are never returned.
+    ///
+    /// `GET /api/connection-resources/{id}` · requires any role.
+    pub async fn read_connection_resource(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/connection-resources/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a connection resource.
+    ///
+    /// Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required.
+    ///
+    /// `PUT /api/connection-resources/{id}` · requires any role.
+    ///
+    /// Body schema: `ConnectionResourceInput` in the OpenAPI contract.
+    pub async fn update_connection_resource<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/connection-resources/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a connection resource.
+    ///
+    /// Members who may edit it. Moves it to the workspace's trash.
+    ///
+    /// `DELETE /api/connection-resources/{id}` · requires any role.
+    pub async fn delete_connection_resource(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/connection-resources/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Test a connection resource.
+    ///
+    /// Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values.
+    ///
+    /// `POST /api/connection-resources/{id}/test` · requires any role.
+    pub async fn test_connection_resource(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/connection-resources/{id}/test", &[("id", id)]), &[], None).await
+    }
+
     /// Read app settings.
     ///
     /// `GET /api/apps/settings` · requires administrator.

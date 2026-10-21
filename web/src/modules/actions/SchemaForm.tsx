@@ -68,8 +68,17 @@ export function missing(
   return out;
 }
 
-// Options for pickers: Shared configuration names or resources by kind.
+// Options for pickers: Shared configuration names, resources by kind, or
+// connection resources of a type (connection:<type>) in the selected
+// automation workspace.
 const cache = new Map<string, Promise<{ id: string; name: string }[]>>();
+let pickerWorkspace = "";
+export function setPickerWorkspace(id: string) {
+  if (id === pickerWorkspace) return;
+  pickerWorkspace = id;
+  for (const k of [...cache.keys()])
+    if (k.startsWith("connection:")) cache.delete(k);
+}
 function options(kind: string) {
   if (!cache.has(kind))
     cache.set(
@@ -78,9 +87,14 @@ function options(kind: string) {
         ? api<{ name: string }[]>("/stack-values").then((l) =>
             l.map((v) => ({ id: v.name, name: v.name })),
           )
-        : api<ResourcePage>(`/resources?kind=${kind}&limit=500`).then((p) =>
-            p.items.map((r) => ({ id: r.id, name: r.name })),
-          ),
+        : kind.startsWith("connection:")
+          ? api<{ name: string }[]>(
+              `/connection-resources?type=${encodeURIComponent(kind.slice(11))}` +
+                (pickerWorkspace ? "&workspaceId=" + pickerWorkspace : ""),
+            ).then((l) => l.map((r) => ({ id: r.name, name: r.name })))
+          : api<ResourcePage>(`/resources?kind=${kind}&limit=500`).then((p) =>
+              p.items.map((r) => ({ id: r.id, name: r.name })),
+            ),
     );
   return cache.get(kind)!;
 }
@@ -108,7 +122,11 @@ function Picker({
       onChange={(e) => onChange(e.target.value)}
     >
       <option value="">
-        {kind === "secret" ? "Choose a shared secret" : "Choose a " + kind}
+        {kind === "secret"
+          ? "Choose a shared secret"
+          : kind.startsWith("connection:")
+            ? "Choose a " + kind.slice(11) + " resource"
+            : "Choose a " + kind}
       </option>
       {(list ?? []).map((o) => (
         <option key={o.id} value={o.id}>
@@ -119,7 +137,7 @@ function Picker({
   );
 }
 
-function Input({
+export function Input({
   name,
   schema,
   value,

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sandbox"
 	"wemanageit/internal/sharedvalues"
@@ -188,22 +190,74 @@ func (m *Module) inputs(ctx context.Context, p payload) (map[string]any, error) 
 			bindings["V_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))] = ref
 		}
 	}
-	if len(bindings) == 0 {
-		return out, nil
+	if len(bindings) > 0 {
+		if err := m.secretInputsAllowed(ctx, p, bindings); err != nil {
+			return nil, err
+		}
+		values, err := m.shared(ctx, p.Job, bindings)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range p.Schema.Secrets() {
+			if v, ok := values["V_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))]; ok {
+				out[name] = v
+			}
+		}
 	}
-	if err := m.secretInputsAllowed(ctx, p, bindings); err != nil {
-		return nil, err
+	return m.resources(ctx, p, out)
+}
+
+// resources resolves the connection resources an Action's arguments name
+// ($res:name strings, and inputs that pick a resource), as the run's user,
+// for this run only; the stored run keeps the references.
+func (m *Module) resources(ctx context.Context, p payload, args map[string]any) (map[string]any, error) {
+	if m.Resources == nil {
+		return args, nil
 	}
+	var picked []string
+	if p.Schema != nil {
+		picked = p.Schema.ResourcePickers()
+	}
+	return m.Resources(ctx, m.WorkspaceOf(ctx, p.ActionID), p.UserID, p.Job, args, picked)
+}
+
+// WorkspaceOf is the workspace of an Action, or of the Flow or app an
+// inline script belongs to; the default workspace otherwise.
+func (m *Module) WorkspaceOf(ctx context.Context, owner string) string {
+	var workspace string
+	if m.DB.QueryRow(ctx, `SELECT workspace_id::text FROM actions WHERE id::text=$1
+ UNION ALL SELECT workspace_id::text FROM flows WHERE id::text=$1
+ UNION ALL SELECT workspace_id::text FROM apps WHERE id::text=$1 LIMIT 1`, owner).Scan(&workspace) != nil {
+		return workspaces.DefaultID
+	}
+	return workspace
+}
+
+// shared resolves Shared configuration bindings for a run and hides their
+// values in its output.
+func (m *Module) shared(ctx context.Context, job string, bindings map[string]string) (map[string]string, error) {
 	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, bindings)
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range p.Schema.Secrets() {
-		if v, ok := values["V_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))]; ok {
-			out[name] = v
+	if m.Jobs != nil {
+		for _, v := range values {
+			m.Jobs.Mask(ctx, job, SecretParts(v)...)
 		}
 	}
-	return out, nil
+	return values, nil
+}
+
+// SecretParts are the pieces of a secret worth hiding on their own: the
+// value, and the password of a connection URL.
+func SecretParts(v string) []string {
+	out := []string{v}
+	if u, err := url.Parse(strings.TrimSpace(v)); err == nil && u.User != nil {
+		if pw, ok := u.User.Password(); ok {
+			out = append(out, pw, url.QueryEscape(pw))
+		}
+	}
+	return out
 }
 
 // saveResult stores what a run returned, when it is JSON of a usable size.
@@ -289,7 +343,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			return err
 		}
 		defer done()
-		env, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, p.Settings.Env)
+		env, err := m.shared(ctx, p.Job, p.Settings.Env)
 		if err != nil {
 			return err
 		}

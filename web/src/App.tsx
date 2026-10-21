@@ -42,6 +42,7 @@ import {
   Zap,
   PackageOpen,
   Waypoints,
+  Plug,
   Store,
   Puzzle,
   UserCog,
@@ -176,6 +177,8 @@ import Procedures from "./modules/procedures/Procedures";
 import Actions from "./modules/actions/Actions";
 import DependencySettings from "./modules/actions/DependencySettings";
 import Flows from "./modules/flows/Flows";
+import Connections from "./modules/connections/Connections";
+import { setPickerWorkspace } from "./modules/actions/SchemaForm";
 import Schedules from "./modules/schedules/Schedules";
 import Approvals from "./modules/approvals/Approvals";
 import Apps from "./modules/apps/Apps";
@@ -1061,6 +1064,7 @@ export default function App() {
     ...(admin || automation.length > 0
       ? ([
           ["Approvals", BadgeCheck],
+          ["Connections", Plug],
           ["Folders", FolderTree],
           ["Trash", Trash2],
           ["Workspace settings", SlidersHorizontal],
@@ -1068,6 +1072,8 @@ export default function App() {
       : []),
   ];
   const workspace = automation.find((w) => w.id === workspaceId) ?? null;
+  // Resource pickers in run forms list the selected workspace's resources.
+  setPickerWorkspace(workspaceId);
   const allNav: typeof nav = [
     ...nav,
     ...(admin
@@ -1366,6 +1372,9 @@ export default function App() {
                   go(editors[item.kind]);
                 }}
               />
+            )}
+            {page === "Connections" && workspace && (
+              <Connections workspace={workspace} />
             )}
             {page === "Folders" && workspace && (
               <WorkspaceFolders

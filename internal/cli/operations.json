@@ -7160,6 +7160,150 @@
     "Status": 200
   },
   {
+    "Name": "listResourceTypes",
+    "Method": "GET",
+    "Path": "/api/resource-types",
+    "Title": "List resource types",
+    "Note": "Workspace members. The built-in types and the workspace's own (workspaceId; the default workspace when absent). Fields with the password format are secret.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ResourceType[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createResourceType",
+    "Method": "POST",
+    "Path": "/api/resource-types",
+    "Title": "Create a resource type",
+    "Note": "Workspace developers and admins. The schema is a JSON Schema object, the subset Action inputs use.",
+    "Access": "user",
+    "Input": "ResourceTypeInput",
+    "Output": "ResourceType",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateResourceType",
+    "Method": "PUT",
+    "Path": "/api/resource-types/{id}",
+    "Title": "Update a resource type",
+    "Note": "Workspace developers and admins. Current version required.",
+    "Access": "user",
+    "Input": "ResourceTypeInput",
+    "Output": "ResourceType",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteResourceType",
+    "Method": "DELETE",
+    "Path": "/api/resource-types/{id}",
+    "Title": "Delete a resource type",
+    "Note": "Workspace developers and admins; only types no resource uses.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listConnectionResources",
+    "Method": "GET",
+    "Path": "/api/connection-resources",
+    "Title": "List connection resources",
+    "Note": "The resources of a workspace (workspaceId) the caller may read, optionally of one type. Secret fields are named in secrets; their values are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createConnectionResource",
+    "Method": "POST",
+    "Path": "/api/connection-resources",
+    "Title": "Create a connection resource",
+    "Note": "Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.",
+    "Access": "user",
+    "Input": "ConnectionResourceInput",
+    "Output": "ConnectionResource",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "resolveConnectionResource",
+    "Method": "GET",
+    "Path": "/api/connection-resources/value",
+    "Title": "Resolve a connection resource",
+    "Note": "For running Actions, with their run token only (wmi.getResource): the resource's fields with secrets decrypted and references followed, as the run's user, who needs use access. The values are hidden in the run's output.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResourceValue",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readConnectionResource",
+    "Method": "GET",
+    "Path": "/api/connection-resources/{id}",
+    "Title": "Read a connection resource",
+    "Note": "Members who may read it. Secret values are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateConnectionResource",
+    "Method": "PUT",
+    "Path": "/api/connection-resources/{id}",
+    "Title": "Update a connection resource",
+    "Note": "Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required.",
+    "Access": "user",
+    "Input": "ConnectionResourceInput",
+    "Output": "ConnectionResource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteConnectionResource",
+    "Method": "DELETE",
+    "Path": "/api/connection-resources/{id}",
+    "Title": "Delete a connection resource",
+    "Note": "Members who may edit it. Moves it to the workspace's trash.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testConnectionResource",
+    "Method": "POST",
+    "Path": "/api/connection-resources/{id}/test",
+    "Title": "Test a connection resource",
+    "Note": "Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResourceTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readAppSettings",
     "Method": "GET",
     "Path": "/api/apps/settings",

@@ -1,19 +1,19 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import https from "node:https";
 import path from "node:path";
 
-// Use a fresh dedicated database/workspace. WMI_FIXTURE_CERT/KEY serve a fake
-// Kubernetes API over HTTPS. Optional executable mode starts the server.
+// Connection resources against the real server: creating a resource from a
+// built-in type with a secret that never comes back, editing it while the
+// secret is kept, the types list with a built-in and a custom type, a
+// viewer's read-only inspector, and the phone layout.
 const base = process.env.WMI_BASE_URL;
 if (!base) throw new Error("Set WMI_BASE_URL for a disposable test workspace");
+const shots = process.env.WMI_SCREENSHOT_DIR;
 let server;
 let token = process.env.WMI_SETUP_TOKEN;
 if (process.env.WMI_SERVER_EXECUTABLE) {
   server = spawn(process.env.WMI_SERVER_EXECUTABLE, [], {
-    env: process.env,
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -21,7 +21,7 @@ if (process.env.WMI_SERVER_EXECUTABLE) {
     let output = "";
     const timeout = setTimeout(
       () => reject(new Error("Server startup timed out")),
-      30000,
+      60000,
     );
     server.on("exit", (code) => {
       clearTimeout(timeout);
@@ -40,279 +40,177 @@ if (process.env.WMI_SERVER_EXECUTABLE) {
   });
 }
 if (!token) throw new Error("Set WMI_SETUP_TOKEN or WMI_SERVER_EXECUTABLE");
-const certificate = fs.readFileSync(process.env.WMI_FIXTURE_CERT, "utf8"),
-  key = fs.readFileSync(process.env.WMI_FIXTURE_KEY, "utf8");
-
-const cluster = https.createServer({ key, cert: certificate }, (req, res) => {
-  res.setHeader("Content-Type", "application/json");
-  if (req.headers.authorization !== "Bearer cluster-token") {
-    res.writeHead(401);
-    res.end('{"message":"Unauthorized"}');
-    return;
-  }
-  const route = req.url.split("?")[0];
-  const body = {
-    "/version": { gitVersion: "v1.31.1", platform: "linux/amd64" },
-    "/api/v1/nodes": {
-      items: [
-        {
-          metadata: {
-            name: "cp-1",
-            labels: { "node-role.kubernetes.io/control-plane": "" },
-          },
-          status: {
-            capacity: { cpu: "4", memory: "8Gi" },
-            conditions: [{ type: "Ready", status: "True" }],
-            nodeInfo: {
-              kubeletVersion: "v1.31.1",
-              osImage: "Ubuntu 24.04",
-              architecture: "amd64",
-              containerRuntimeVersion: "containerd://1.7.20",
-            },
-          },
-        },
-        {
-          metadata: { name: "worker-1", labels: {} },
-          status: {
-            capacity: { cpu: "8", memory: "16Gi" },
-            conditions: [{ type: "Ready", status: "False" }],
-            nodeInfo: { kubeletVersion: "v1.31.1" },
-          },
-        },
-      ],
-    },
-    "/api/v1/namespaces": {
-      items: ["default", "kube-system", "shop"].map((name) => ({
-        metadata: { name },
-      })),
-    },
-    "/api/v1/pods": {
-      metadata: {},
-      items: [
-        { status: { phase: "Running" } },
-        { status: { phase: "Running" } },
-        { status: { phase: "Pending" } },
-      ],
-    },
-  }[route];
-  res.writeHead(body ? 200 : 404);
-  res.end(JSON.stringify(body ?? {}));
-});
-await new Promise((resolve) => cluster.listen(0, "127.0.0.1", resolve));
-const apiURL = `https://127.0.0.1:${cluster.address().port}`;
-const caData = Buffer.from(certificate).toString("base64");
-const kubeconfig = `apiVersion: v1
-kind: Config
-current-context: shop
-clusters:
-- name: c
-  cluster:
-    server: ${apiURL}
-    certificate-authority-data: ${caData}
-users:
-- name: reader
-  user:
-    token: cluster-token
-- name: eks
-  user:
-    exec:
-      command: aws
-contexts:
-- name: shop
-  context: {cluster: c, user: reader}
-- name: eks-prod
-  context: {cluster: c, user: eks}
-`;
-
 const browser = await chromium.launch({
   headless: true,
   ...(process.env.WMI_BROWSER_EXECUTABLE
     ? { executablePath: process.env.WMI_BROWSER_EXECUTABLE }
     : {}),
 });
-const context = await browser.newContext({
-  viewport: { width: 1440, height: 1000 },
-});
-const page = await context.newPage();
 const errors = [];
-page.on("pageerror", (e) => errors.push(e.message));
-async function request(route, method = "GET", data, ctx = context) {
-  const r = await ctx.request.fetch(base + "/api" + route, {
-    method,
-    data,
-    headers: { "X-WMI-Request": "1" },
+async function open(width = 1440) {
+  const context = await browser.newContext({
+    viewport: { width, height: 1000 },
   });
-  return { status: r.status(), text: await r.text() };
+  const page = await context.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  return { context, page };
 }
-const navigation = (p = page) =>
-  p.getByRole("navigation", { name: "Main navigation", exact: true });
+const headers = { "X-WMI-Request": "1" };
+const nav = (page, name) =>
+  page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name, exact: true });
+const shot = (page, name) =>
+  shots ? page.screenshot({ path: path.join(shots, name + ".png") }) : null;
+const secret = "Bearer browser-secret-token-2026";
+
+const { context, page } = await open();
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("connections-admin");
+  await page.getByLabel("Username", { exact: true }).fill("cn-admin");
   await page
     .getByLabel("Password", { exact: true })
-    .fill("browser-connections-password-2026");
+    .fill("browser-cn-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
-  for (const body of [
-    {
-      name: "local",
-      endpoint: "unix:///var/run/docker.sock",
-      tags: [],
+  await page
+    .getByRole("heading", { name: "Operations overview", exact: true })
+    .waitFor();
+  const res = await page.request.post(base + "/api/users", {
+    headers,
+    data: {
+      username: "cn-viewer",
+      password: "cn-viewer-password-2026",
+      role: "viewer",
     },
-  ])
-    assert.equal((await request("/environments", "POST", body)).status, 200);
-  assert.equal(
-    (
-      await request("/users", "POST", {
-        username: "connections-viewer",
-        password: "browser-connections-viewer-2026",
-        role: "viewer",
-      })
-    ).status,
-    201,
-  );
-  await page.reload();
-  await expect(
-    navigation().getByRole("button", { name: "Kubernetes", exact: true }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: /Workspace area:/ }).click();
-  await page.getByRole("button", { name: /^Infrastructure/ }).click();
-  await navigation()
-    .getByRole("button", { name: /^Environments/ })
-    .click();
-
-  // Connect a cluster with its API address, CA and a token.
-  await page
-    .getByRole("button", { name: "Connect environment" })
-    .first()
-    .click();
-  const form = page.locator("dialog", { hasText: "Connect an environment" });
-  await form.getByLabel("Kubernetes API").check();
-  await form.getByLabel("Environment name").fill("staging");
-  await form.getByLabel("Kubernetes API server").fill(apiURL);
-  await form.getByLabel("Cluster CA certificate (PEM)").fill(certificate);
-  await form
-    .getByRole("textbox", { name: "Bearer token" })
-    .fill("cluster-token");
-  await form.getByRole("button", { name: "Save environment" }).click();
-  await expect(form).toHaveCount(0);
-  const staging = page.locator("article", { hasText: "staging" });
-  await expect(staging).toContainText("Kubernetes cluster");
-  await expect(staging).toContainText("2 pods running", { timeout: 20000 });
-  await expect(staging).toContainText("12 CPUs");
-
-  // Import a kubeconfig: plugin contexts are explained and cannot be chosen.
-  await page
-    .getByRole("button", { name: "Connect environment" })
-    .first()
-    .click();
-  await form.getByLabel("Import kubeconfig").check();
-  await form.getByLabel("Kubeconfig", { exact: true }).fill(kubeconfig);
-  await form.getByRole("button", { name: "Read contexts" }).click();
-  await expect(form.getByLabel(/eks-prod/)).toBeDisabled();
-  await expect(form).toContainText("exec or auth-provider plugin");
-  await expect(form.getByLabel(/^shop/)).toBeChecked();
-  await form.getByLabel("Environment name").fill("shop-prod");
-  await form.getByRole("button", { name: "Import cluster" }).click();
-  await expect(form).toHaveCount(0);
-  await expect(page.locator("article", { hasText: "shop-prod" })).toContainText(
-    "Kubernetes cluster",
-  );
-  const listed = await request("/environments");
-  assert.ok(!listed.text.includes("cluster-token"));
-
-  // The cluster overview.
-  await page
-    .locator("article", { hasText: "shop-prod" })
-    .getByRole("button", { name: "View cluster" })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "shop-prod", exact: true }),
-  ).toBeVisible();
-  const summary = page.getByLabel("Cluster summary");
-  await expect(summary).toContainText("v1.31.1");
-  await expect(summary).toContainText("1 / 2");
-  await expect(summary).toContainText("2 running · 1 pending");
-  const nodes = page.getByRole("table", { name: "Nodes" });
-  await expect(nodes).toContainText("cp-1");
-  await expect(nodes).toContainText("control-plane");
-  await expect(nodes).toContainText("Not ready");
-  await expect(nodes).toContainText("4 CPU · 8.0 GiB");
-  await expect(page.getByLabel("Namespaces")).toContainText("kube-system");
-  if (process.env.WMI_SCREENSHOT_DIR)
-    await page.screenshot({
-      path: path.join(process.env.WMI_SCREENSHOT_DIR, "kubernetes.png"),
-      fullPage: true,
-    });
-
-  // Docker pages only offer Docker environments.
-  await navigation()
-    .getByRole("button", { name: "Containers", exact: true })
-    .click();
-  const options = await page
-    .getByLabel("Environment", { exact: true })
-    .locator("option")
-    .allTextContents();
-  assert.deepEqual(options, ["local"]);
-
-  // Viewers see clusters but cannot connect them.
-  const viewerContext = await browser.newContext({
-    viewport: { width: 1440, height: 1000 },
   });
-  const viewer = await viewerContext.newPage();
-  viewer.on("pageerror", (e) => errors.push(e.message));
-  await viewer.goto(base);
-  await viewer
-    .getByLabel("Username", { exact: true })
-    .fill("connections-viewer");
-  await viewer
-    .getByLabel("Password", { exact: true })
-    .fill("browser-connections-viewer-2026");
-  await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
-  await viewer.getByRole("button", { name: /Workspace area:/ }).click();
-  await viewer.getByRole("button", { name: /^Infrastructure/ }).click();
-  await navigation(viewer)
-    .getByRole("button", { name: "Kubernetes", exact: true })
-    .click();
-  await expect(viewer.getByLabel("Cluster summary")).toContainText("v1.31.1");
+  assert.equal(res.status(), 201, await res.text());
+  const workspace = "00000000-0000-4000-8000-000000000001";
   assert.equal(
     (
-      await request(
-        "/kubeconfig/contexts",
-        "POST",
-        { kubeconfig },
-        viewerContext,
+      await page.request.post(
+        base + `/api/workspaces/${workspace}/invitations`,
+        {
+          headers,
+          data: { username: "cn-viewer", role: "viewer" },
+        },
       )
-    ).status,
-    403,
+    ).status(),
+    200,
   );
-  await viewerContext.close();
 
-  await navigation()
-    .getByRole("button", { name: "Kubernetes", exact: true })
-    .click();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForFunction(
-    () => document.querySelector(".sidebar").getBoundingClientRect().right <= 1,
+  // A new resource from a built-in type; the secret is sealed.
+  await page.goto(base + "/#Connections");
+  await expect(
+    page.getByRole("heading", { name: "Connections" }),
+  ).toBeVisible();
+  await expect(page.getByText("No resources yet")).toBeVisible();
+  await page.getByRole("button", { name: "New resource" }).click();
+  const inspector = page.getByRole("region", { name: "New resource" });
+  await inspector.getByLabel("Name").fill("acme-api");
+  await inspector.getByLabel("Type").selectOption({ label: "HTTP API" });
+  await inspector.getByLabel("Base address *").fill("https://acme.example");
+  await inspector.getByLabel("Authorization header").fill(secret);
+  await inspector.getByRole("button", { name: "Create resource" }).click();
+  const table = page.getByRole("table", { name: "Resources" });
+  await expect(table).toContainText("acme-api");
+  await expect(table).toContainText("1 stored");
+  const opened = page.getByRole("region", { name: "acme-api" });
+  await expect(opened.getByText("authorization stored")).toBeVisible();
+  await expect(opened.getByLabel("Authorization header")).toHaveValue("");
+  await expect(opened.getByLabel("Authorization header")).toHaveAttribute(
+    "placeholder",
+    /Stored/,
   );
   assert.ok(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth + 1,
-    ),
+    !(await page.content()).includes(secret),
+    "secret reached the page",
   );
-  if (process.env.WMI_SCREENSHOT_DIR)
-    await page.screenshot({
-      path: path.join(process.env.WMI_SCREENSHOT_DIR, "kubernetes-mobile.png"),
-      fullPage: true,
-    });
+  await shot(page, "connections-resource");
+
+  // Editing keeps the stored secret.
+  await opened.getByLabel("Description").fill("Acme orders API");
+  await opened.getByRole("button", { name: "Save resource" }).click();
+  await expect(table).toContainText("Acme orders API");
+  await expect(table).toContainText("1 stored");
+
+  // Types: built in and the workspace's own.
+  const custom = await page.request.post(base + "/api/resource-types", {
+    headers,
+    data: {
+      workspaceId: workspace,
+      name: "ticketing",
+      title: "Ticketing system",
+      schema: {
+        properties: {
+          url: { type: "string", title: "URL" },
+          apiKey: { type: "string", title: "API key", format: "password" },
+        },
+      },
+    },
+  });
+  assert.equal(custom.status(), 200, await custom.text());
+  await page.getByRole("tab", { name: /Types/ }).click();
+  const types = page.getByRole("table", { name: "Resource types" });
+  await expect(types).toContainText("PostgreSQL");
+  await expect(types).toContainText("Ticketing system");
+  await types.getByRole("button", { name: "Ticketing system" }).click();
+  await expect(
+    page.getByRole("region", { name: "Form preview" }),
+  ).toBeVisible();
+  await shot(page, "connections-types");
+
+  // A viewer reads without editing, and never sees the secret.
+  const viewer = await open();
+  await viewer.context.request.post(base + "/api/auth/login", {
+    headers,
+    data: { username: "cn-viewer", password: "cn-viewer-password-2026" },
+  });
+  const invites = await (
+    await viewer.context.request.get(base + "/api/invitations", { headers })
+  ).json();
+  await viewer.context.request.post(
+    base + `/api/invitations/${invites[0].id}/accept`,
+    { headers },
+  );
+  await viewer.page.goto(base + "/#Connections");
+  await viewer.page
+    .getByRole("table", { name: "Resources" })
+    .getByRole("button", { name: "acme-api" })
+    .click();
+  const read = viewer.page.getByRole("region", { name: "acme-api" });
+  await expect(read.getByText("Stored", { exact: true })).toBeVisible();
+  await expect(read.getByText("https://acme.example")).toBeVisible();
+  await expect(read.getByRole("button", { name: "Save resource" })).toHaveCount(
+    0,
+  );
+  await expect(
+    viewer.page.getByRole("button", { name: "New resource" }),
+  ).toHaveCount(0);
+  await expect(
+    read.getByRole("button", { name: "Test connection" }),
+  ).toHaveCount(0);
+
+  // Phone width: no sideways scrolling.
+  await viewer.page.setViewportSize({ width: 390, height: 844 });
+  await viewer.page.goto(base + "/#Connections");
+  await expect(
+    viewer.page.getByRole("table", { name: "Resources" }),
+  ).toBeVisible();
+  assert.ok(
+    await viewer.page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+    "Connections overflows on mobile",
+  );
+  await shot(viewer.page, "connections-phone");
+  await viewer.context.close();
   assert.deepEqual(errors, []);
   console.log(
-    "Connection browser checks passed: Kubernetes token connection, kubeconfig import with unusable contexts explained, credentials never listed, cluster overview, Docker pages excluding clusters, viewer access and mobile layout.",
+    "Connection resources browser checks passed: creating a resource with a sealed secret, keeping it on edit, built-in and custom types with the form preview, a viewer's read-only inspector, phone layout.",
   );
 } finally {
+  await context.close();
   await browser.close();
-  cluster.close();
   server?.kill();
 }

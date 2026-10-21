@@ -29,6 +29,7 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/checkouts"
+	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
@@ -1008,6 +1009,15 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	actionModule.Deleted = workspaceModule.Deleted
 	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash, flowModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash, workspaces.Trash
 	appModule.Trash = workspaces.Trash
+	// Connection resources are workspace items; Actions, Flow steps and
+	// app backends resolve them as the run's user.
+	connModule, err := connresources.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	connModule.Trash = workspaces.Trash
+	connModule.Register(private)
+	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
 	// Approvals pause durable workflows and Flows; their groups are
 	// workspace groups.
 	approvalModule, err := approvals.New(migrationCtx, db, vault)

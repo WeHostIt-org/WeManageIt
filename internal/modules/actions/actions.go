@@ -61,6 +61,16 @@ type Module struct {
 	// Permits checks a grant such as server:<id>:execute for someone
 	// editing through a workspace role; nil refuses them Docker servers.
 	Permits func(ctx context.Context, userID, grant string) bool
+	// Resources resolves connection resource references in a run's
+	// arguments as the run's user (picked are the inputs that choose a
+	// resource by name), and Connection opens a resource as a SQL
+	// connection string for a dialect. Both hide secret values in the run's
+	// output. nil when connection resources are unavailable.
+	Resources  func(ctx context.Context, workspaceID, userID, jobID string, args map[string]any, picked []string) (map[string]any, error)
+	Connection func(ctx context.Context, workspaceID, userID, jobID, name, dialect string) (string, error)
+	// ResourceExists checks a connection resource reference when an Action
+	// is saved.
+	ResourceExists func(ctx context.Context, workspaceID, name string) bool
 
 	versionOnce sync.Once
 	version     string
@@ -131,6 +141,8 @@ type Input struct {
 	// Lock is a lock generated during local development (wmi actions
 	// metadata). It is kept when it matches the Action's dependencies.
 	Lock *Lock `json:"lock,omitempty"`
+	// workspace is where the Action is or will be, for checking references.
+	workspace string
 }
 type RunInput struct {
 	Version   int            `json:"version"`

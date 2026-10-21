@@ -1,0 +1,136 @@
+# Connection resources
+
+A **connection resource** is a named, typed connection of an [automation workspace](WORKSPACES.md): a database, a bucket, an API or any system your Actions, Flows and apps talk to. Scripts name the resource instead of carrying its address and credentials, so a credential lives in one place and changes in one place.
+
+Open **Resources** in the Automation sidebar, under **Data & connections**.
+
+## Resource types
+
+A resource's **type** says which fields it has, as a JSON Schema object (the same subset as [Action inputs](ACTIONS.md#inputs-and-main-functions)). Fields with the `password` format are **secret**.
+
+Built-in types:
+
+| Type | Fields |
+|---|---|
+| `postgresql` | host, port, user, password, dbname, sslmode |
+| `mysql` | host, port, user, password, database, tls |
+| `mssql` | host, port, user, password, database, encrypt |
+| `s3` | bucket, region, endpoint, accessKeyId, secretAccessKey, pathStyle (Amazon S3, Cloudflare R2, MinIO) |
+| `azure_blob` | accountName, accountKey, container, endpoint |
+| `gcs` | bucket, serviceAccountKey |
+| `aws` | region, accessKeyId, secretAccessKey, sessionToken |
+| `http` | baseUrl, authorization |
+| `smtp` | host, port, user, password, from, tls |
+| `redis` | host, port, user, password, database, tls |
+| `mongodb` | connectionString, database |
+
+Workspace developers and admins add their own types under **Resources → Types**, with a schema editor beside a preview of the form it produces. A type that resources still use cannot be deleted.
+
+## Secrets
+
+- Secret fields are encrypted with the workspace's own key, which is itself encrypted with Core's master key.
+- They are never sent back to the browser: the editor shows **Stored**, and leaving the field empty keeps the value. **Clear** empties it.
+- Audit records name the fields that changed, never their values.
+- Deleted resources go to the workspace's trash with their secrets still encrypted.
+
+## References
+
+A text field can hold a reference instead of a value:
+
+| Reference | Is |
+|---|---|
+| `$res:name` | Another resource of the workspace, as an object |
+| `$var:NAME` | A [Shared configuration](SHARED-CONFIGURATION.md) value. Administrators refer to any; workspace members only to the values an administrator allowed for the workspace under **Workspace settings → Shared values**, as for Action bindings. |
+
+References are followed when a run uses the resource, at most five deep, and a resource that refers back to itself is refused. A `$var:` reference is checked against the workspace's allowed values again at each run, unless the run's user is an administrator, so taking a value off the list stops resources from reaching it.
+
+## Who can do what
+
+Resources take their access from [workspace roles](WORKSPACES.md#who-can-do-what), folders and item permissions, like other items:
+
+| | Viewers | Operators | Developers and workspace admins |
+|---|---|---|---|
+| See the resource and its non-secret fields | Yes | Yes | Yes |
+| Use it in runs, and **Test connection** | No | Yes | Yes |
+| Create, edit and delete it | No | No | Yes |
+
+Sharing a folder or the resource with **run** gives use, and **write** gives edit. People outside the workspace get 404.
+
+## Using resources
+
+**As inputs.** An argument `"$res:warehouse"` reaches the script as the resolved object:
+
+```ts
+export async function main(db: { host: string; user: string; password: string; dbname: string }) {
+  console.log("Connecting to", db.host);
+}
+```
+
+An input whose schema has `"x-wmi-resource": "connection:postgresql"` shows a resource picker in run forms and receives the resource the same way; the run's stored arguments keep the name.
+
+**From the client.** In TypeScript Actions on Deno:
+
+```ts
+const api = await wmi.getResource<{ baseUrl: string; authorization: string }>("acme");
+const res = await fetch(api.baseUrl + "/orders", { headers: { Authorization: api.authorization } });
+```
+
+Other runtimes call the API with the run's token:
+
+```sh
+curl -fsS -H "Authorization: Bearer $WMI_TOKEN" "$WMI_API_URL/api/connection-resources/value?name=acme"
+```
+
+The generated [client libraries](CLIENTS.md) have the same operation (`getConnectionResourceValue`). Resolution answers only to running Actions: browser sessions and API keys are refused, so a resource's secrets reach only the runs that use it.
+
+**SQL Actions.** **Connection** accepts `$res:name` for a `postgresql`, `mysql` or `mssql` resource, as well as a Shared configuration secret. The resource must match the Action's database.
+
+**Flows and apps.** Flow script and Action steps pass `$res:` strings through their inputs like any argument. App backends are Actions, so they resolve resources the same way.
+
+Every resolution runs as the run's user, who needs use access to each resource involved. A run started by an operator uses the resources the operator may use.
+
+## Hidden in run output
+
+Every value a run resolves is hidden in its output, as `[REDACTED]`, whether the run is on Core or on a worker:
+
+- a resource's secret fields
+- secret Shared configuration values reached through `$var:`
+- Shared configuration bindings: Action inputs that pick a secret, environment bindings, SQL connections and SSH hosts
+- a SQL connection string built from a resource
+
+Values shorter than four characters are not hidden. Encoded or transformed values (base64, a substring, a hash) cannot be recognized, so do not print them. The values are held, encrypted, only while the run lasts.
+
+## Testing a connection
+
+**Test connection** connects to `postgresql`, `mysql` and `mssql` databases (a query or a ping), checks an `s3` bucket, and sends a request to an `http` API. It answers whether it worked and how long it took, never with the resource's values, and is recorded in Activity as `resource.test`.
+
+## API
+
+| Route | Does |
+|---|---|
+| `GET/POST /api/resource-types`, `PUT/DELETE /api/resource-types/{id}` | Types: built-in and the workspace's own (`workspaceId`). |
+| `GET/POST /api/connection-resources`, `GET/PUT/DELETE /api/connection-resources/{id}` | Resources, versioned; `GET` filters by `workspaceId` and `type`. Secret values are never returned. |
+| `POST /api/connection-resources/{id}/test` | Tests the connection. |
+| `GET /api/connection-resources/value?name=` | Resolves a resource for a running Action (run token only). |
+
+Resources also appear in the workspace catalog as kind `resource`.
+
+## Not included yet
+
+- Per-workspace key rotation, external secret backends (HashiCorp Vault, Azure Key Vault, AWS Secrets Manager) and cloud database identities (AWS IAM, Entra ID). See the [design note](design/automation/resources-and-secrets.md).
+- OAuth resource types that refresh their own tokens.
+- Importing types from Windmill Hub.
+
+## Verification
+
+- `internal/server` `TestConnectionResources` covers:
+  - built-in and custom types, and type deletion while in use
+  - sealed storage, secrets never returned, kept on update and cleared on request
+  - viewer, operator, developer and outsider access
+  - `$var:` references limited to the workspace's allowed shared values for members, and `$res:` references
+  - a Deno Action receiving a resource as an input and through `wmi.getResource`, with the token hidden in its output
+  - a SQL Action connecting through a resource, a dialect mismatch, and an unknown resource refused on save
+  - connection tests, the catalog, the trash and restoring
+  - audit records without secrets
+- `internal/modules/connresources` tests cover connection strings, the built-in types and references.
+- `internal/modules/jobs` tests cover masking.

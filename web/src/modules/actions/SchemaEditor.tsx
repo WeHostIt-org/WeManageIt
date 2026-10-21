@@ -26,6 +26,12 @@ const pickers: [string, string][] = [
   ["action", "Action"],
   ["schedule", "Schedule"],
   ["registry", "Registry"],
+  ["connection:postgresql", "PostgreSQL resource (its fields are passed)"],
+  ["connection:mysql", "MySQL resource"],
+  ["connection:mssql", "SQL Server resource"],
+  ["connection:s3", "S3 bucket resource"],
+  ["connection:http", "HTTP API resource"],
+  ["connection:aws", "AWS credentials resource"],
 ];
 
 function parseDefault(text: string, type?: string): unknown {
@@ -51,8 +57,9 @@ export default function SchemaEditor({
   schema: InputSchema | null;
   inferred: { supported: boolean; main: boolean };
   onChange: (s: InputSchema) => void;
-  // context is "flow" for a Flow's inputs, which steps read as flow_input.
-  context?: "action" | "flow";
+  // context is "flow" for a Flow's inputs, which steps read as flow_input,
+  // and "resource" for a resource type's fields.
+  context?: "action" | "flow" | "resource";
 }) {
   const s: InputSchema = schema ?? { type: "object", properties: {} };
   const [raw, setRaw] = useState(false),
@@ -80,11 +87,13 @@ export default function SchemaEditor({
             the editor's own inference answers. */}
         {context === "flow"
           ? "Add the flow's inputs here."
-          : inferred.main || s["x-wmi-main"]
-            ? "Inputs are read from the script's parameters as you type; customize them here."
-            : inferred.supported
-              ? "Add a main function (or parameter block) to read inputs from the script, or add inputs here. Runs get them in WMI_ARGS."
-              : "Add inputs here; runs get them in WMI_ARGS and /work/args.json."}
+          : context === "resource"
+            ? "Add the fields a resource of this type holds. Hidden fields are secret: sealed on Core and never shown again."
+            : inferred.main || s["x-wmi-main"]
+              ? "Inputs are read from the script's parameters as you type; customize them here."
+              : inferred.supported
+                ? "Add a main function (or parameter block) to read inputs from the script, or add inputs here. Runs get them in WMI_ARGS."
+                : "Add inputs here; runs get them in WMI_ARGS and /work/args.json."}
       </p>
       <div className="segmented" role="group" aria-label="Inputs editor">
         <button

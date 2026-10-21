@@ -76,7 +76,7 @@ func (m *Module) ClaimRemote(ctx context.Context, worker string, tags []string, 
 // OutputRemote records a running remote execution's output; cancel
 // reports that someone asked to stop it.
 func (m *Module) OutputRemote(ctx context.Context, id, worker, output string) (cancel bool, err error) {
-	output = tail(output)
+	output = tail(m.MaskText(ctx, id, output))
 	err = m.DB.QueryRow(ctx, `UPDATE jobs SET output=$1,progress=COALESCE($4::jsonb,progress) WHERE id::text=$2 AND state='running' AND remote AND worker_id::text=$3 RETURNING cancel_requested`,
 		m.Vault.Seal(output), id, worker, progressJSON(output)).Scan(&cancel)
 	if err != nil {
@@ -114,7 +114,8 @@ func (m *Module) FinishRemote(ctx context.Context, id, worker, state, output str
 		state = "cancelled"
 		output += "\nCancellation requested. External changes are not rolled back; verify before retrying."
 	}
-	output = tail(strings.TrimRight(output, "\n") + "\n\nExecution " + state + ".")
+	output = tail(m.MaskText(ctx, id, strings.TrimRight(output, "\n")+"\n\nExecution "+state+"."))
+	defer m.forget(ctx, id)
 	if _, err = tx.Exec(ctx, `UPDATE jobs SET state=$2,output=$3,finished_at=now(),progress=COALESCE($4::jsonb,progress),peak_memory=COALESCE($5,peak_memory) WHERE id::text=$1`,
 		id, state, m.Vault.Seal(output), progressJSON(output), peak); err != nil {
 		return err

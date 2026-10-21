@@ -24,6 +24,7 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/checkouts"
+	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
@@ -841,6 +842,17 @@ var catalog = []route{
 	{"POST", "/api/actions/{id}/call", "Run an Action and wait for its result", "ActionCall", "ActionCallResult", "admin", 200, "Runs the deployed version and waits up to timeoutSeconds (default 60, at most 300). 200 with the result and output when it finished; 202 with the job while it still runs. For a durable workflow it waits for the whole run and returns workflowRunId."},
 	{"GET", "/api/apps", "List apps", "", "App[]", "admin", 200, "Full-code apps, without their files; workspace filters."},
 	{"POST", "/api/apps", "Create an app", "AppInput", "App", "admin", 200, "framework react, svelte or vanilla; path is where it is served (/apps/<path>), unique. Without files, it starts from the framework's template."},
+	{"GET", "/api/resource-types", "List resource types", "", "ResourceType[]", "user", 200, "Workspace members. The built-in types and the workspace's own (workspaceId; the default workspace when absent). Fields with the password format are secret."},
+	{"POST", "/api/resource-types", "Create a resource type", "ResourceTypeInput", "ResourceType", "user", 200, "Workspace developers and admins. The schema is a JSON Schema object, the subset Action inputs use."},
+	{"PUT", "/api/resource-types/{id}", "Update a resource type", "ResourceTypeInput", "ResourceType", "user", 200, "Workspace developers and admins. Current version required."},
+	{"DELETE", "/api/resource-types/{id}", "Delete a resource type", "", "OK", "user", 200, "Workspace developers and admins; only types no resource uses."},
+	{"GET", "/api/connection-resources", "List connection resources", "", "ConnectionResource[]", "user", 200, "The resources of a workspace (workspaceId) the caller may read, optionally of one type. Secret fields are named in secrets; their values are never returned."},
+	{"POST", "/api/connection-resources", "Create a connection resource", "ConnectionResourceInput", "ConnectionResource", "user", 200, "Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only."},
+	{"GET", "/api/connection-resources/value", "Resolve a connection resource", "", "ConnectionResourceValue", "user", 200, "For running Actions, with their run token only (wmi.getResource): the resource's fields with secrets decrypted and references followed, as the run's user, who needs use access. The values are hidden in the run's output."},
+	{"GET", "/api/connection-resources/{id}", "Read a connection resource", "", "ConnectionResource", "user", 200, "Members who may read it. Secret values are never returned."},
+	{"PUT", "/api/connection-resources/{id}", "Update a connection resource", "ConnectionResourceInput", "ConnectionResource", "user", 200, "Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required."},
+	{"DELETE", "/api/connection-resources/{id}", "Delete a connection resource", "", "OK", "user", 200, "Members who may edit it. Moves it to the workspace's trash."},
+	{"POST", "/api/connection-resources/{id}/test", "Test a connection resource", "", "ConnectionResourceTest", "user", 200, "Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values."},
 	{"GET", "/api/apps/settings", "Read app settings", "", "AppSettings", "admin", 200, ""},
 	{"PUT", "/api/apps/settings", "Save app settings", "AppSettings", "AppSettings", "admin", 200, "anonymous lets apps with access anonymous be used without signing in."},
 	{"GET", "/api/apps/templates", "Read app templates", "", "AppTemplates", "admin", 200, "The starting files of each framework."},
@@ -1325,6 +1337,16 @@ func Specification() schema {
 				params = append(params, schema{"name": "format", "in": "query", "schema": schema{"type": "string", "enum": []string{"jsonl", "csv"}, "default": "jsonl"}})
 			}
 		}
+		if r.path == "/api/resource-types" && r.method == "GET" {
+			params = append(params, schema{"name": "workspaceId", "in": "query", "schema": schema{"type": "string", "format": "uuid"}})
+		}
+		if r.path == "/api/connection-resources" && r.method == "GET" {
+			params = append(params, schema{"name": "workspaceId", "in": "query", "schema": schema{"type": "string", "format": "uuid"}}, schema{"name": "type", "in": "query", "schema": schema{"type": "string", "maxLength": 64}})
+		}
+		if r.path == "/api/connection-resources/value" {
+			params = append(params, schema{"name": "name", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 80}},
+				schema{"name": "workspaceId", "in": "query", "description": "The run's workspace when absent.", "schema": schema{"type": "string", "format": "uuid"}})
+		}
 		if r.path == "/api/search" {
 			params = append(params, schema{"name": "q", "in": "query", "required": true, "schema": schema{"type": "string", "minLength": 2, "maxLength": 100}})
 		}
@@ -1519,7 +1541,11 @@ func schemas() schema {
 		"WebsitePublishInput": required(fields("version:int message"), "version", "message"), "WebsitePublished": fields("release"), "WebsiteRelease": typed(websites.Release{}), "WebsiteMember": required(typed(websites.Member{}), "userId", "role"), "WebsiteMembersInput": required(schema{"type": "object", "properties": schema{"members": array(ref("WebsiteMember"))}, "additionalProperties": false}, "members"),
 		"Checkout": typed(checkouts.Checkout{}), "CheckoutInput": required(fields("name repositoryId environmentId builderId onClone onPull command env:object version:int"), "name", "repositoryId"), "Builder": typed(builders.Builder{}), "BuilderInput": required(typed(builders.Builder{}), "name", "kind"), "BuilderCheck": fields("ok:bool message"), "CheckoutRun": fields("command"),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId flowId actionId kind expression timezone runAt missedPolicy enabled:bool args:object primary:bool checkActionId errorHandlerId recoveryHandlerId version:int"), "name", "missedPolicy"),
-		"App": typed(apps.App{}), "AppInput": required(typed(apps.Input{}), "name", "path"), "AppSettings": typed(apps.AppSettings{}),
+		"ResourceType": typed(connresources.Type{}), "ResourceTypeInput": required(typed(connresources.TypeInput{}), "name", "schema"),
+		"ConnectionResource": typed(connresources.Resource{}), "ConnectionResourceInput": required(typed(connresources.Input{}), "name", "type"),
+		"ConnectionResourceTest":  typed(connresources.TestResult{}),
+		"ConnectionResourceValue": fields("name type value:object"),
+		"App":                     typed(apps.App{}), "AppInput": required(typed(apps.Input{}), "name", "path"), "AppSettings": typed(apps.AppSettings{}),
 		"AppTemplates":  schema{"type": "object", "additionalProperties": schema{"type": "object", "additionalProperties": schema{"type": "string"}}},
 		"AppTypesInput": typed(apps.TypesInput{}), "AppTypes": typed(apps.Types{}), "AppBuild": typed(apps.Build{}),
 		"AppPreview":     schema{"type": "object", "properties": schema{"files": schema{"type": "object", "additionalProperties": schema{"type": "string"}}}, "additionalProperties": false},

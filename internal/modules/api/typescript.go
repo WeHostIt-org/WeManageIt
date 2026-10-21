@@ -279,6 +279,8 @@ interface Wmi {
 		"  run(command: string, args?: string[], options?: RunOptions): Promise<RunResult>;\n" +
 		comment("Wait for a queued execution to finish and return its final state.", "Waiting needs a second execution worker: with concurrency 1 the queued job cannot start while this Action runs.") +
 		"  waitForJob(id: string, options?: { timeoutSeconds?: number }): Promise<Job>;\n" +
+		comment("Read a connection resource of this run's workspace by name, with its secrets.", "The run's user needs use access to it. Its secret values are hidden in this run's output.") +
+		"  getResource<T = Record<string, unknown>>(name: string): Promise<T>;\n" +
 		"}\n\n/** Authenticated WeManageIt API client for this run. */\ndeclare const wmi: Wmi;\n" +
 		"/** Arguments for this run: the Action's defaults merged with values supplied when it was started. */\ndeclare const args: Record<string, unknown>;\n")
 
@@ -359,7 +361,11 @@ async function waitForJob(id, options = {}) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
-const wmi = { request, run, waitForJob };
+async function getResource(name) {
+  const resolved = await request("GET", "/api/connection-resources/value?name=" + encodeURIComponent(name));
+  return resolved.value;
+}
+const wmi = { request, run, waitForJob, getResource };
 for (const [name, [method, path, params, hasBody]] of Object.entries(routes)) {
   wmi[name] = (...values) => {
     let target = path;

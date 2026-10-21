@@ -4867,6 +4867,109 @@ class Operations:
         """
         return self.call("POST", "/api/apps", None, body)
 
+    def list_resource_types(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List resource types.
+
+        Workspace members. The built-in types and the workspace's own (workspaceId; the default workspace when absent). Fields with the password format are secret.
+
+        ``GET /api/resource-types`` · requires any role.
+        """
+        return self.call("GET", "/api/resource-types", query, None)
+
+    def create_resource_type(self, body: Any) -> Any:
+        """Create a resource type.
+
+        Workspace developers and admins. The schema is a JSON Schema object, the subset Action inputs use.
+
+        ``POST /api/resource-types`` · requires any role.
+        Body schema: ``ResourceTypeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/resource-types", None, body)
+
+    def update_resource_type(self, id: str, body: Any) -> Any:
+        """Update a resource type.
+
+        Workspace developers and admins. Current version required.
+
+        ``PUT /api/resource-types/{id}`` · requires any role.
+        Body schema: ``ResourceTypeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/resource-types/{id}", {"id": id}), None, body)
+
+    def delete_resource_type(self, id: str) -> Any:
+        """Delete a resource type.
+
+        Workspace developers and admins; only types no resource uses.
+
+        ``DELETE /api/resource-types/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/resource-types/{id}", {"id": id}), None, None)
+
+    def list_connection_resources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List connection resources.
+
+        The resources of a workspace (workspaceId) the caller may read, optionally of one type. Secret fields are named in secrets; their values are never returned.
+
+        ``GET /api/connection-resources`` · requires any role.
+        """
+        return self.call("GET", "/api/connection-resources", query, None)
+
+    def create_connection_resource(self, body: Any) -> Any:
+        """Create a connection resource.
+
+        Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.
+
+        ``POST /api/connection-resources`` · requires any role.
+        Body schema: ``ConnectionResourceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/connection-resources", None, body)
+
+    def resolve_connection_resource(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Resolve a connection resource.
+
+        For running Actions, with their run token only (wmi.getResource): the resource's fields with secrets decrypted and references followed, as the run's user, who needs use access. The values are hidden in the run's output.
+
+        ``GET /api/connection-resources/value`` · requires any role.
+        """
+        return self.call("GET", "/api/connection-resources/value", query, None)
+
+    def read_connection_resource(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a connection resource.
+
+        Members who may read it. Secret values are never returned.
+
+        ``GET /api/connection-resources/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/connection-resources/{id}", {"id": id}), query, None)
+
+    def update_connection_resource(self, id: str, body: Any) -> Any:
+        """Update a connection resource.
+
+        Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required.
+
+        ``PUT /api/connection-resources/{id}`` · requires any role.
+        Body schema: ``ConnectionResourceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/connection-resources/{id}", {"id": id}), None, body)
+
+    def delete_connection_resource(self, id: str) -> Any:
+        """Delete a connection resource.
+
+        Members who may edit it. Moves it to the workspace's trash.
+
+        ``DELETE /api/connection-resources/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/connection-resources/{id}", {"id": id}), None, None)
+
+    def test_connection_resource(self, id: str) -> Any:
+        """Test a connection resource.
+
+        Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values.
+
+        ``POST /api/connection-resources/{id}/test`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/connection-resources/{id}/test", {"id": id}), None, None)
+
     def read_app_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read app settings.
 

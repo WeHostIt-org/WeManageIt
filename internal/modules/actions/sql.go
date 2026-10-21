@@ -25,7 +25,6 @@ import (
 	_ "github.com/microsoft/go-mssqldb"
 	_ "github.com/sijms/go-ora/v2"
 	"golang.org/x/oauth2/google"
-	"wemanageit/internal/sharedvalues"
 )
 
 const maxRows = 1000
@@ -122,6 +121,23 @@ func params(arguments map[string]any) ([]any, error) {
 	return list, nil
 }
 
+// connection is a SQL Action's connection: a Shared configuration value,
+// or a connection resource ($res:name) of the Action's workspace, used as
+// the run's user.
+func (m *Module) connection(ctx context.Context, p payload) (string, error) {
+	if name, ok := strings.CutPrefix(p.Settings.Connection, ResourcePrefix); ok {
+		if m.Connection == nil {
+			return "", errors.New("Connection resources are not available")
+		}
+		return m.Connection(ctx, m.WorkspaceOf(ctx, p.ActionID), p.UserID, p.Job, name, p.Settings.Dialect)
+	}
+	values, err := m.shared(ctx, p.Job, map[string]string{"CONNECTION": p.Settings.Connection})
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(values["CONNECTION"]), nil
+}
+
 // runSQL runs the script against the database in the connection's shared
 // secret, on Core. The last result with columns becomes the run's result,
 // as a table.
@@ -129,11 +145,10 @@ func (m *Module) runSQL(ctx context.Context, p payload, out io.Writer) ([]byte, 
 	if p.Settings.Connection == "" {
 		return nil, errors.New("Choose the shared secret with the database connection")
 	}
-	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, map[string]string{"CONNECTION": p.Settings.Connection})
+	connection, err := m.connection(ctx, p)
 	if err != nil {
 		return nil, err
 	}
-	connection := strings.TrimSpace(values["CONNECTION"])
 	var args []any
 	if p.Schema != nil && p.Schema.Main {
 		// Inputs declared in -- $1 name comments bind in that order.

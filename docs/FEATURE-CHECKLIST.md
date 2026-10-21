@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 324 | 0 |
-| Automation | 219 | 114 |
+| Automation | 224 | 109 |
 | Git, GitOps and integrations | 113 | 0 |
 | Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
@@ -20,7 +20,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Platform | 6 | 17 |
-| **Total** | **889** | **137** |
+| **Total** | **894** | **132** |
 
 Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -760,6 +760,16 @@ Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0808 — Publish applications with anonymous access when enabled.
 - [x] WMI-0809 — Isolate browser-side app code from the viewer's session.
 - [x] WMI-0810 — Style applications with custom CSS and frontend libraries.
+
+#### Connection resources and secrets
+
+[Connection resources](AUTOMATION-RESOURCES.md)
+
+- [x] WMI-0912 — Typed connection resources in automation workspaces (PostgreSQL, MySQL, SQL Server, S3, Azure Blob, Google Cloud Storage, AWS, HTTP, SMTP, Redis, MongoDB), with secret fields sealed by a per-workspace key and never returned, workspace roles, folders, item permissions, the catalog and the trash.
+- [x] WMI-0913 — Custom resource types described with JSON Schema (the Action inputs subset; password-format fields are secret), with a field editor and form preview.
+- [x] WMI-0914 — Reuse a resource's credentials across Actions, Flow steps and app backends by name (`$res:name` arguments and resource pickers), and as a SQL Action's connection, resolved as the run's user; resources refer to other resources and to the Shared configuration values allowed for the workspace.
+- [x] WMI-0919 — Resolve resources from scripts: `wmi.getResource` in Deno, the run-token API for other runtimes, and the generated client libraries; refused outside running Actions.
+- [x] WMI-0920 — Hide resolved secret values (resource secrets, secret Shared configuration, secret inputs, environment bindings, SQL connections and SSH hosts) in persisted run output, on Core and on workers.
 
 #### Automation workspaces
 
@@ -1514,11 +1524,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 #### Connection resources and secrets
 
-- [ ] WMI-0912 — Define reusable typed connection resources.
-- [ ] WMI-0913 — Describe custom resource types with JSON Schema.
-- [ ] WMI-0914 — Reuse integration credentials across scripts, flows and apps.
-- [ ] WMI-0919 — Resolve resources and secrets through client libraries.
-- [ ] WMI-0920 — Mask supported secret values in persisted job logs.
 - [ ] WMI-0921 — Configure and rotate workspace encryption keys.
 - [ ] WMI-0922 — Use HashiCorp Vault as an external secret backend.
 - [ ] WMI-0923 — Use Azure Key Vault as an external secret backend.

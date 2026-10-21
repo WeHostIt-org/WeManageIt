@@ -24,7 +24,7 @@ const DefaultID = "00000000-0000-4000-8000-000000000001"
 
 // Kinds are the item kinds a workspace holds, in display order. New kinds
 // (scripts, flows, apps) join here; tags and search follow automatically.
-var Kinds = []string{"action", "flow", "app", "procedure", "schedule"}
+var Kinds = []string{"action", "flow", "app", "procedure", "schedule", "resource"}
 
 type kindInfo struct {
 	table string
@@ -38,6 +38,8 @@ var kinds = map[string]kindInfo{
 	"app":       {"apps", "app:"},
 	"procedure": {"procedures", "procedure:"},
 	"schedule":  {"schedules", ""},
+	// Connection resources (package connresources) are used, not run.
+	"resource": {"connection_resources", ""},
 }
 
 const schema = `

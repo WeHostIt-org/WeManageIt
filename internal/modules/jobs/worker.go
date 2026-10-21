@@ -41,6 +41,8 @@ type Module struct {
 	// not returned yet. They still count against the concurrency limit, so
 	// stuck work never piles up beyond it (each may hold a connection).
 	stuck atomic.Int64
+	// masks are the values hidden in each running execution's output.
+	masks masks
 }
 
 // ownSlots are kinds counted apart from the shared concurrency limit, up
@@ -284,7 +286,7 @@ wait:
 		case <-ticker.C:
 			checkCtx, checkCancel := context.WithTimeout(context.Background(), 3*time.Second)
 			var requested bool
-			text := output.String()
+			text := m.MaskText(checkCtx, id, output.String())
 			err := m.DB.QueryRow(checkCtx, `UPDATE jobs SET output=$1,progress=COALESCE($4::jsonb,progress) WHERE id=$2 AND state='running' AND worker_id=$3 RETURNING cancel_requested`,
 				m.Vault.Seal(text), id, owner, progressJSON(text)).Scan(&requested)
 			checkCancel()
@@ -349,7 +351,8 @@ wait:
 		fmt.Fprintln(&output, "Cancellation requested. External engine changes are not rolled back; verify the resource before retrying.")
 	}
 	fmt.Fprintln(&output, "\nExecution "+state+".")
-	text := output.String()
+	text := m.MaskText(finishCtx, id, output.String())
+	defer m.forget(finishCtx, id)
 	if _, err = tx.Exec(finishCtx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now(),progress=COALESCE($5::jsonb,progress) WHERE id=$4`, state, m.Vault.Seal(text), interrupted, id, progressJSON(text)); err != nil {
 		return
 	}

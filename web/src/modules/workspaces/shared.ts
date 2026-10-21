@@ -73,7 +73,8 @@ export type Folder = {
   createdBy: string;
   canManage: boolean;
 };
-export type ItemKind = "action" | "flow" | "app" | "procedure" | "schedule";
+export type ItemKind =
+  "action" | "flow" | "app" | "procedure" | "schedule" | "resource";
 export type RunSummary = {
   id: string;
   state: "pending" | "running" | "succeeded" | "failed" | "cancelled";
@@ -148,17 +149,19 @@ export const kinds: Record<ItemKind, string> = {
   app: "App",
   procedure: "Procedure",
   schedule: "Schedule",
+  resource: "Resource",
 };
 // The page where administrators edit each kind.
 export const editors: Record<
   ItemKind,
-  "Actions" | "Flows" | "Apps" | "Procedures" | "Schedules"
+  "Actions" | "Flows" | "Apps" | "Procedures" | "Schedules" | "Connections"
 > = {
   action: "Actions",
   flow: "Flows",
   app: "Apps",
   procedure: "Procedures",
   schedule: "Schedules",
+  resource: "Connections",
 };
 export const colors = [
   "",

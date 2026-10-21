@@ -189,9 +189,19 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 		if !slices.Contains(Dialects, s.Dialect) {
 			return errors.New("Choose the SQL database: " + strings.Join(Dialects, ", "))
 		}
+		if name, ok := strings.CutPrefix(s.Connection, ResourcePrefix); ok {
+			workspace := in.workspace
+			if workspace == "" {
+				workspace = workspaces.DefaultID
+			}
+			if m.ResourceExists == nil || !m.ResourceExists(ctx, workspace, name) {
+				return errors.New("There is no connection resource named " + name + " in this workspace")
+			}
+			return nil
+		}
 		var exists bool
 		if err := sharedvalues.Validate(map[string]string{"CONNECTION": s.Connection}); err != nil || m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stack_values WHERE name=$1)`, s.Connection).Scan(&exists) != nil || !exists {
-			return errors.New("Choose an existing shared secret with the connection")
+			return errors.New("Choose an existing shared secret or connection resource ($res:name) with the connection")
 		}
 		return nil
 	}
@@ -255,6 +265,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	arguments, err := validate(&in)
 	if err == nil && len(in.Message) > 500 {
 		err = errors.New("Keep the deploy message to 500 characters")
+	}
+	in.workspace = in.WorkspaceID
+	if id := r.PathValue("id"); id != "" {
+		in.workspace = m.WorkspaceOf(r.Context(), id)
 	}
 	if err == nil {
 		err = m.validateRuntime(r.Context(), &in)

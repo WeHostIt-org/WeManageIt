@@ -159,6 +159,10 @@ export type Code = { code: string; };
 export type CodebaseArchive = string;
 export type ComposeProject = { containers: number; name: string; services: number; };
 export type ComposeService = { containers: ({ Id: string; Image: string; Labels: Record<string, string> | null; Names: string[] | null; State: string; Status: string; })[] | null; ignored: boolean; name: string; state: string; };
+export type ConnectionResource = { access: string; description: string; folder: string; folderId: string | null; id: string; name: string; secrets: string[] | null; type: string; updatedAt: string; updatedBy: string; value: Record<string, unknown> | null; version: number; workspaceId: string; };
+export type ConnectionResourceInput = { clear?: string[] | null; description?: string; folderId?: string | null; name: string; type: string; value?: Record<string, unknown> | null; version?: number; workspaceId?: string; };
+export type ConnectionResourceTest = { message: string; milliseconds: number; ok: boolean; };
+export type ConnectionResourceValue = { name: string; type: string; value: Record<string, unknown>; };
 export type ContainerDefinition = { input: ContainerInput; revision: string; };
 export type ContainerInput = { args?: string[] | null; bindings?: Record<string, string> | null; build?: string; command?: string[] | null; env?: string[] | null; image?: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name?: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; start?: boolean; };
 export type ContainerPage = { items: Record<string, unknown>; limit: number; offset: number; states: Record<string, unknown>; total: number; };
@@ -545,6 +549,8 @@ export type ResourcePage = { items: ({ context: string; description: string; id:
 export type ResourcePlan = { commit: string; digest: string; files: string[] | null; sources: ({ commit: string; repository: string; })[] | null; steps: ({ action: string; adopt: boolean; after: string[] | null; current: string; deploy: boolean; desired: string; diff: string; environment: string; kind: string; name: string; notes: string[] | null; })[] | null; summary: Record<string, number> | null; };
 export type ResourceSync = { appliedAt: string; appliedCommit: string; appliedDigest: string; id: string; name: string; path: string; planCommit: string; planDigest: string; plannedAt: string; prune: boolean; repositoryId: string; summary: Record<string, number> | null; version: number; };
 export type ResourceSyncInput = { name: string; path?: string; prune?: boolean; repositoryId: string; version?: number; };
+export type ResourceType = { builtin: boolean; description: string; id: string; name: string; schema: Record<string, unknown> | null; testable: boolean; title: string; updatedAt: string | null; updatedBy: string; version: number; workspaceId: string; };
+export type ResourceTypeInput = { description?: string; name: string; schema: Record<string, unknown> | null; title?: string; version?: number; workspaceId?: string; };
 export type ReviewClosed = { next: string; suspended: string[]; };
 export type ReviewDecision = { decision: string; note?: string; };
 export type ReviewInput = { dueDays: number; name: string; providerId?: string; repeatDays?: number; role?: string; workspace?: string; };
@@ -3890,6 +3896,72 @@ export interface Operations {
    */
   createApp(body: AppInput): Promise<App>;
   /**
+   * List resource types.
+   * Workspace members. The built-in types and the workspace's own (workspaceId; the default workspace when absent). Fields with the password format are secret.
+   * `GET /api/resource-types` · requires any role.
+   */
+  listResourceTypes(query?: Query): Promise<ResourceType[]>;
+  /**
+   * Create a resource type.
+   * Workspace developers and admins. The schema is a JSON Schema object, the subset Action inputs use.
+   * `POST /api/resource-types` · requires any role.
+   */
+  createResourceType(body: ResourceTypeInput): Promise<ResourceType>;
+  /**
+   * Update a resource type.
+   * Workspace developers and admins. Current version required.
+   * `PUT /api/resource-types/{id}` · requires any role.
+   */
+  updateResourceType(id: string, body: ResourceTypeInput): Promise<ResourceType>;
+  /**
+   * Delete a resource type.
+   * Workspace developers and admins; only types no resource uses.
+   * `DELETE /api/resource-types/{id}` · requires any role.
+   */
+  deleteResourceType(id: string): Promise<OK>;
+  /**
+   * List connection resources.
+   * The resources of a workspace (workspaceId) the caller may read, optionally of one type. Secret fields are named in secrets; their values are never returned.
+   * `GET /api/connection-resources` · requires any role.
+   */
+  listConnectionResources(query?: Query): Promise<ConnectionResource[]>;
+  /**
+   * Create a connection resource.
+   * Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.
+   * `POST /api/connection-resources` · requires any role.
+   */
+  createConnectionResource(body: ConnectionResourceInput): Promise<ConnectionResource>;
+  /**
+   * Resolve a connection resource.
+   * For running Actions, with their run token only (wmi.getResource): the resource's fields with secrets decrypted and references followed, as the run's user, who needs use access. The values are hidden in the run's output.
+   * `GET /api/connection-resources/value` · requires any role.
+   */
+  resolveConnectionResource(query?: Query): Promise<ConnectionResourceValue>;
+  /**
+   * Read a connection resource.
+   * Members who may read it. Secret values are never returned.
+   * `GET /api/connection-resources/{id}` · requires any role.
+   */
+  readConnectionResource(id: string, query?: Query): Promise<ConnectionResource>;
+  /**
+   * Update a connection resource.
+   * Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required.
+   * `PUT /api/connection-resources/{id}` · requires any role.
+   */
+  updateConnectionResource(id: string, body: ConnectionResourceInput): Promise<ConnectionResource>;
+  /**
+   * Delete a connection resource.
+   * Members who may edit it. Moves it to the workspace's trash.
+   * `DELETE /api/connection-resources/{id}` · requires any role.
+   */
+  deleteConnectionResource(id: string): Promise<OK>;
+  /**
+   * Test a connection resource.
+   * Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values.
+   * `POST /api/connection-resources/{id}/test` · requires any role.
+   */
+  testConnectionResource(id: string): Promise<ConnectionResourceTest>;
+  /**
    * Read app settings.
    * `GET /api/apps/settings` · requires administrator.
    */
@@ -6322,6 +6394,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createCheckout: ["POST","/api/checkouts",[],true],
   createClusterVolume: ["POST","/api/swarms/{id}/volumes",["id"],true],
   createConfigMap: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps",["id","ns"],true],
+  createConnectionResource: ["POST","/api/connection-resources",[],true],
   createContainerGroup: ["POST","/api/aci/connections/{id}/groups",["id"],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
@@ -6352,6 +6425,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createOverlayNetwork: ["POST","/api/swarms/{id}/networks",["id"],true],
   createProcedure: ["POST","/api/procedures",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
+  createResourceType: ["POST","/api/resource-types",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
   createSecret: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets",["id","ns"],true],
   createService: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/services",["id","ns"],true],
@@ -6384,6 +6458,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteBuilder: ["DELETE","/api/builders/{id}",["id"],false],
   deleteCatalog: ["DELETE","/api/templates/catalogs/{id}",["id"],false],
   deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
+  deleteConnectionResource: ["DELETE","/api/connection-resources/{id}",["id"],false],
   deleteContainerGroup: ["DELETE","/api/aci/connections/{id}/groups/{rg}/{name}",["id","rg","name"],false],
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
@@ -6412,6 +6487,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
+  deleteResourceType: ["DELETE","/api/resource-types/{id}",["id"],false],
   deleteSBOM: ["DELETE","/api/vulnerabilities/artifacts/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
@@ -6519,6 +6595,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCatalogs: ["GET","/api/templates/catalogs",[],false],
   listChartVersions: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}",["repo","chart"],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
+  listConnectionResources: ["GET","/api/connection-resources",[],false],
   listContainerGroups: ["GET","/api/aci/connections/{id}/groups",["id"],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
   listContainerSOrMachineSRecoveryPoints: ["GET","/api/backup-recovery/timeline",[],false],
@@ -6612,6 +6689,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRemoteInstances: ["GET","/api/remote-instances",[],false],
   listRepositoryTags: ["GET","/api/registries/{id}/tags",["id"],false],
   listResourceSyncs: ["GET","/api/gitops/syncs",[],false],
+  listResourceTypes: ["GET","/api/resource-types",[],false],
   listResources: ["GET","/api/resources",[],false],
   listRoleMappingHistory: ["GET","/api/authentication/mappings/versions",[],false],
   listRoleMappings: ["GET","/api/authentication/mappings",[],false],
@@ -6745,6 +6823,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readCodebase: ["GET","/api/action-codebases/{hash}",["hash"],false],
   readComposeServiceLogs: ["GET","/api/stacks/{id}/logs",["id"],false],
   readConfigMap: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],false],
+  readConnectionResource: ["GET","/api/connection-resources/{id}",["id"],false],
   readContainerGroup: ["GET","/api/aci/connections/{id}/groups/{rg}/{name}",["id","rg","name"],false],
   readContainerGroupSLogs: ["GET","/api/aci/connections/{id}/groups/{rg}/{name}/containers/{container}/logs",["id","rg","name","container"],false],
   readContainerOrMachineRestorePlan: ["GET","/api/backup-recovery/plans/{id}",["id"],false],
@@ -6924,6 +7003,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   resetPersonSSecondFactors: ["POST","/api/users/{id}/mfa/reset",["id"],true],
   resizeVolumeClaim: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size",["id","ns","name"],true],
   resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
+  resolveConnectionResource: ["GET","/api/connection-resources/value",[],false],
   restartFlowRunFromStep: ["POST","/api/flow-runs/{job}/restart",["job"],true],
   restartOrScaleWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}",["id","ns","kind","name","action"],true],
   restartSwarmService: ["POST","/api/swarms/{id}/services/{service}/restart",["id","service"],false],
@@ -7036,6 +7116,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
+  testConnectionResource: ["POST","/api/connection-resources/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
   testDockerSocketHost: ["POST","/api/uptime/docker-hosts/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
@@ -7065,6 +7146,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateCatalog: ["PUT","/api/templates/catalogs/{id}",["id"],true],
   updateCheckout: ["PUT","/api/checkouts/{id}",["id"],true],
   updateComposeStack: ["PUT","/api/stacks/{id}",["id"],true],
+  updateConnectionResource: ["PUT","/api/connection-resources/{id}",["id"],true],
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
   updateDependencySet: ["PUT","/api/action-dependency-sets/{id}",["id"],true],
   updateDependencySettings: ["PUT","/api/action-dependencies/settings",[],true],
@@ -7093,6 +7175,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
+  updateResourceType: ["PUT","/api/resource-types/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
   updateStatusPage: ["PUT","/api/uptime/pages/{id}",["id"],true],

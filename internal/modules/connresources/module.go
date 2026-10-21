@@ -1,0 +1,159 @@
+// Package connresources stores connection resources: named, typed
+// connections (databases, buckets, APIs) of an automation workspace that
+// Actions, Flows and apps use without copying credentials. A resource's
+// secret fields are sealed with its workspace's key, never returned to the
+// browser, and hidden in the output of the runs that use them.
+//
+// Workspace roles apply as for other items: viewers read a resource's
+// non-secret fields, operators and developers use it in runs, and
+// developers and workspace admins edit it. See docs/AUTOMATION-RESOURCES.md.
+package connresources
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"sync"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/platform"
+)
+
+const schema = `
+CREATE TABLE resource_types(id uuid PRIMARY KEY,workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,name text NOT NULL,
+ title text NOT NULL DEFAULT '',description text NOT NULL DEFAULT '',schema jsonb NOT NULL,version integer NOT NULL DEFAULT 1,
+ updated_at timestamptz NOT NULL DEFAULT now(),updated_by text NOT NULL DEFAULT '',UNIQUE(workspace_id,name));
+CREATE TABLE connection_resources(id uuid PRIMARY KEY,workspace_id uuid NOT NULL REFERENCES workspaces(id),
+ folder_id uuid REFERENCES workspace_folders(id) ON DELETE SET NULL,name text NOT NULL,description text NOT NULL DEFAULT '',type text NOT NULL,
+ value jsonb NOT NULL DEFAULT '{}',version integer NOT NULL DEFAULT 1,updated_at timestamptz NOT NULL DEFAULT now(),updated_by text NOT NULL DEFAULT '');
+CREATE UNIQUE INDEX connection_resources_name ON connection_resources(workspace_id,name);
+CREATE INDEX connection_resources_folder ON connection_resources(folder_id) WHERE folder_id IS NOT NULL;
+CREATE TABLE workspace_keys(workspace_id uuid PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,key text NOT NULL,fingerprint text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),rotated_at timestamptz,rotated_by text NOT NULL DEFAULT '');
+INSERT INTO module_migrations VALUES('connresources',1);`
+
+// Module serves connection resources and resource types. It starts after
+// the workspaces module, whose tables it refers to.
+type Module struct {
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	Jobs  *jobs.Module
+	// Trash snapshots a resource into its workspace's trash before it is
+	// deleted; nil deletes outright.
+	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
+
+	mu   sync.Mutex
+	keys map[string]*platform.Vault
+}
+
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.connresources.schema'))`); err != nil {
+		return nil, err
+	}
+	var exists bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='connresources' AND version=1)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &Module{DB: db, Vault: vault, Jobs: queue, keys: map[string]*platform.Vault{}}, nil
+}
+
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/resource-types", m.listTypes)
+	mux.HandleFunc("POST /api/resource-types", m.saveType)
+	mux.HandleFunc("PUT /api/resource-types/{id}", m.saveType)
+	mux.HandleFunc("DELETE /api/resource-types/{id}", m.removeType)
+	mux.HandleFunc("GET /api/connection-resources", m.list)
+	mux.HandleFunc("POST /api/connection-resources", m.save)
+	mux.HandleFunc("GET /api/connection-resources/value", m.value)
+	mux.HandleFunc("GET /api/connection-resources/{id}", m.get)
+	mux.HandleFunc("PUT /api/connection-resources/{id}", m.save)
+	mux.HandleFunc("DELETE /api/connection-resources/{id}", m.remove)
+	mux.HandleFunc("POST /api/connection-resources/{id}/test", m.test)
+}
+
+// member resolves the caller's role in a workspace and writes 404 for
+// workspaces they cannot see, so names never leak.
+func (m *Module) member(w http.ResponseWriter, r *http.Request, workspace string) (string, bool) {
+	if !workspaces.Exists(r.Context(), m.DB, workspace) {
+		platform.Error(w, 404, "Workspace not found")
+		return "", false
+	}
+	role := workspaces.Role(r.Context(), m.DB, workspace, workspaces.Caller(r.Context()))
+	if role == "" {
+		platform.Error(w, 404, "Workspace not found")
+		return "", false
+	}
+	return role, true
+}
+
+// key is a workspace's data key, created on first use and sealed with
+// Core's master key.
+func (m *Module) key(ctx context.Context, workspace string) (*platform.Vault, error) {
+	m.mu.Lock()
+	v := m.keys[workspace]
+	m.mu.Unlock()
+	if v != nil {
+		return v, nil
+	}
+	var sealed string
+	err := m.DB.QueryRow(ctx, `SELECT key FROM workspace_keys WHERE workspace_id::text=$1`, workspace).Scan(&sealed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		raw := make([]byte, 32)
+		if _, err = rand.Read(raw); err != nil {
+			return nil, err
+		}
+		if _, err = m.DB.Exec(ctx, `INSERT INTO workspace_keys(workspace_id,key,fingerprint) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
+			workspace, m.Vault.Seal(hex.EncodeToString(raw)), fingerprint(raw)); err != nil {
+			return nil, err
+		}
+		err = m.DB.QueryRow(ctx, `SELECT key FROM workspace_keys WHERE workspace_id::text=$1`, workspace).Scan(&sealed)
+	}
+	if err != nil {
+		return nil, errors.New("Could not load the workspace key")
+	}
+	v, err = m.open(sealed)
+	if err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	m.keys[workspace] = v
+	m.mu.Unlock()
+	return v, nil
+}
+
+// open unseals a stored workspace key.
+func (m *Module) open(sealed string) (*platform.Vault, error) {
+	text, err := m.Vault.Open(sealed)
+	if err != nil {
+		return nil, errors.New("Could not decrypt the workspace key")
+	}
+	raw, err := hex.DecodeString(text)
+	if err != nil || len(raw) != 32 {
+		return nil, errors.New("The workspace key is damaged")
+	}
+	return platform.NewVault(raw)
+}
+
+func fingerprint(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return "SHA256:" + hex.EncodeToString(sum[:8])
+}
