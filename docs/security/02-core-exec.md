@@ -18,10 +18,13 @@ Now:
   **Require a sandbox for every run** is on. This holds for existing installs
   without any migration: the rule is in code, and an unreadable actor counts as
   delegated. SQL and SSH runs are unchanged (their work happens elsewhere).
-- No Deno run gets `--allow-run` by default, sandboxed or not. Unsandboxed runs
-  read and write only their temporary directory, so they cannot read `/proc` or
-  host files. `allowRun: true` in `PUT /api/actions/isolation` gives
-  subprocesses back to unsandboxed runs by instance administrators only.
+- Only unsandboxed runs by instance administrators get `--allow-run`, as
+  before, so existing administrators' Actions that use `Deno.Command` (git,
+  for example) keep working after the upgrade. Sandboxed runs, and so every
+  delegated run, never get it. `allowRun: false` in
+  `PUT /api/actions/isolation` takes it from administrators' unsandboxed runs
+  too. It is on when never set, including for settings saved before it existed,
+  and a request without it keeps the current value.
 - The refusal says how to fix it: give the Action a sandbox, or set a default
   under Actions → Isolation.
 
@@ -76,7 +79,7 @@ empty apart from `PATH`, its private `HOME`, kubeconfig and cache.
 
 ## API changes
 
-- `GET`/`PUT /api/actions/isolation`: new optional boolean `allowRun`.
+- `GET`/`PUT /api/actions/isolation`: new boolean `allowRun` (default true; leaving it out of a PUT keeps the current value).
 - `POST /api/apps/{id}/deploy` and `/preview`: 403 for delegated requests when
   the app has npm packages.
 - App source validation (`POST`/`PUT /api/apps…`, preview): 400 for the

@@ -183,11 +183,10 @@ func (p Profile) Describe() string {
 // DenoFlags are Deno's permission flags for a run in dir: the environment
 // variables the wrapper reads, the network the profile allows (plus the
 // WeManageIt API host, so the client keeps working, unless the network is
-// off), and the working directory with the profile's paths. No run may
-// start subprocesses, sandboxed or not: --allow-run would escape Deno's
-// permissions (a subprocess reads /proc and the host's files). An
-// administrator can let unsandboxed runs by administrators have it back
-// (RunFlag).
+// off), and the working directory with the profile's paths. The flags
+// never let a run start subprocesses: --allow-run escapes Deno's
+// permissions (a subprocess reads /proc and the host's files). Callers add
+// RunFlag for unsandboxed runs by instance administrators only.
 func DenoFlags(p Profile, dir, apiHost string, env string) []string {
 	flags := []string{"--allow-env=" + env}
 	if !p.Active() {
@@ -215,7 +214,7 @@ func DenoFlags(p Profile, dir, apiHost string, env string) []string {
 }
 
 // RunFlag lets a Deno run start subprocesses. Only unsandboxed runs by an
-// instance administrator get it, and only when the instance allows it.
+// instance administrator get it, unless the instance turns it off.
 const RunFlag = "--allow-run"
 
 // systemPaths are bound read-only into process sandboxes: programs,

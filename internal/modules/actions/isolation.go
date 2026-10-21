@@ -20,8 +20,10 @@ type Isolation struct {
 	Required bool            `json:"required"`
 	Default  sandbox.Profile `json:"default"`
 	// AllowRun lets unsandboxed Deno runs by instance administrators start
-	// subprocesses (--allow-run). Off by default.
-	AllowRun bool `json:"allowRun,omitempty"`
+	// subprocesses (--allow-run), as they always could. On unless an
+	// administrator turns it off; delegated runs never get it, since they
+	// are never unsandboxed.
+	AllowRun bool `json:"allowRun"`
 	// Process reports whether Core can run process sandboxes, and why not
 	// (read only).
 	Process string `json:"process,omitempty"`
@@ -41,7 +43,9 @@ func (m *Module) registerIsolation(mux *http.ServeMux) {
 
 func (m *Module) isolationSettings(ctx context.Context) (Isolation, error) {
 	var raw []byte
-	var out Isolation
+	// Settings never saved, or saved before allowRun existed, keep
+	// subprocesses for administrators' unsandboxed runs.
+	out := Isolation{AllowRun: true}
 	err := m.DB.QueryRow(ctx, `SELECT value FROM settings WHERE key='scriptIsolation'`).Scan(&raw)
 	if err != nil {
 		return out, nil // never configured: no sandbox, not required
@@ -73,7 +77,13 @@ func (m *Module) saveIsolation(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	var in Isolation
+	// A request without allowRun keeps the current setting.
+	current, err := m.isolationSettings(r.Context())
+	if err != nil {
+		platform.Error(w, 500, err.Error())
+		return
+	}
+	in := Isolation{AllowRun: current.AllowRun}
 	if !platform.Decode(w, r, &in) {
 		return
 	}
@@ -123,7 +133,14 @@ func (m *Module) isolation(ctx context.Context, s Settings, rt Runtime, job stri
 	}
 	delegated := m.delegated(ctx, job)
 	p, err := chooseIsolation(cfg, s, rt, delegated)
-	return p, err == nil && !p.Active() && !delegated && cfg.AllowRun, err
+	return p, err == nil && runAccess(cfg, p, delegated), err
+}
+
+// runAccess reports whether a run may start subprocesses: only an
+// administrator's unsandboxed run, while the instance allows it. A sandbox
+// never has run access, and delegated runs are always sandboxed.
+func runAccess(cfg Isolation, p sandbox.Profile, delegated bool) bool {
+	return !p.Active() && !delegated && cfg.AllowRun
 }
 
 // delegated reports whether a run's actor is not an instance
