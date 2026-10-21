@@ -217,6 +217,27 @@ export async function deploy(args, ctx) {
 	return b
 }
 
+// installOfficial installs a bundle as the official catalog would, for
+// plugins in the official namespace.
+func installOfficial(t *testing.T, m *Module, b *pluginkit.Bundle) Installed {
+	t.Helper()
+	ctx := context.Background()
+	packed, err := b.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, _ := json.Marshal(b.Manifest)
+	if _, err := m.DB.Exec(ctx, `INSERT INTO plugins(id,version,tier,source,source_name,manifest,digest,bundle,sha256,installed_by) VALUES($1,$2,'official',$3,'WeManageIt',$4,$5,$6,$7,'admin')`,
+		b.Manifest.ID, b.Manifest.Version, OfficialID, manifest, b.Manifest.Digest(), packed, pluginkit.SHA256(packed)); err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := m.Plugin(ctx, b.Manifest.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 // TestHookHardening runs hooks end to end: the key is checked before
 // Deno starts, unknown connections are refused, the run acts for nobody,
 // and errors stay generic.
@@ -342,6 +363,8 @@ func TestPluginIdentity(t *testing.T) {
 
 	// Another source is another plugin: replacing it needs confirming, and
 	// wipes what the old one kept.
+	// The queued install is not run here; let the next one queue.
+	db.Exec(ctx, `DELETE FROM jobs`)
 	db.Exec(ctx, `UPDATE plugins SET source='00000000-0000-4000-8000-0000000000aa',source_name='Example catalog' WHERE id=$1`, p.ID)
 	in.Grants = nil
 	w = serve(t, m.install, "POST", "/", in, nil)
