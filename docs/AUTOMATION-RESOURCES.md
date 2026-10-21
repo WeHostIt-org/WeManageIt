@@ -126,7 +126,7 @@ Database resources sign in with a password by default. Their **Authentication** 
 - A new token is made for each connection, and it is hidden in the run's output like the connection string.
 - Both identities need TLS. PostgreSQL connections use at least `require`, and MySQL connections turn TLS on and send the token as a cleartext password over it, as RDS and Azure expect.
 - The database user must be set up for the identity: `rds_iam` for RDS, or the Entra principal for Azure.
-- SQL Actions and **Test connection** use these identities. They are tested against fake services, not yet against real AWS and Azure (live check `CONN-LIVE`).
+- SQL Actions and **Test connection** use these identities. They are tested against fake services, not yet against real AWS and Azure (live check `CONNRES-LIVE`).
 
 **Flows and apps.** Flow script and Action steps pass `$res:` strings through their inputs like any argument. App backends are Actions, so they resolve resources the same way.
 

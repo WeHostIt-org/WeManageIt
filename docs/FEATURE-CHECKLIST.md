@@ -763,7 +763,7 @@ Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Connection resources and secrets
 
-[Connection resources](AUTOMATION-RESOURCES.md) · Live check: `CONN-LIVE`
+[Connection resources](AUTOMATION-RESOURCES.md) · Live check: `CONNRES-LIVE`
 
 - [x] WMI-0912 — Typed connection resources in automation workspaces (PostgreSQL, MySQL, SQL Server, S3, Azure Blob, Google Cloud Storage, AWS, HTTP, SMTP, Redis, MongoDB), with secret fields sealed by a per-workspace key and never returned, workspace roles, folders, item permissions, the catalog and the trash.
 - [x] WMI-0913 — Custom resource types described with JSON Schema (the Action inputs subset; password-format fields are secret), with a field editor and form preview.
@@ -1606,7 +1606,6 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] BACKUP-LIVE — Back up and restore a production-sized database with the Docker image (scheduled Procedure, retention, download, `docker compose run` restore and `copy` to a new PostgreSQL server), and restore on a second installation with its master.key.
 - [ ] BACKUP-POLICY-LIVE — Run backup policies on real agent-managed servers (binary and container installs with host mounts) to local, S3-compatible (AWS, MinIO, B2, R2), SFTP, REST-server and rclone repositories, with large volumes, real database dumps (PostgreSQL, MySQL), hooks that quiesce applications, partial repository failures and restores with the standalone restic CLI.
 - [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.
-- [ ] CONN-LIVE — Use connection resources against real services: PostgreSQL and MySQL on RDS/Aurora with AWS IAM tokens, Azure Database for PostgreSQL/MySQL and Azure SQL with Entra ID apps, HashiCorp Vault (token and AppRole, Enterprise namespaces), Azure Key Vault and AWS Secrets Manager, and SQL Actions and app backends on workers resolving them.
 - [ ] BUILD-LIVE — Run builds on real Docker engines and agent servers with Buildx multi-platform builds, BuildKit secrets and pushes to Docker Hub, GHCR and private registries, and webhook bursts from real providers.
 - [ ] BUILDER-LIVE — Launch real EC2 build instances (on-demand and Spot, including interruptions and on-demand fallback) from Amazon Linux, Ubuntu and Debian AMIs with private agent images, run builds and checkouts on them and confirm termination; run server pools of real build servers under concurrent load.
 - [ ] CD-LIVE — Verify live Docker create/edit/redeploy, storage persistence, backup behavior, cancellation and recovery during deployment testing.
@@ -1614,6 +1613,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
 - [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
 - [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, kubeconfig files from managed providers, managed clusters connected with EKS, AKS and GKE credentials, and Talos clusters provisioned through a real Sidero Omni.
+- [ ] CONNRES-LIVE — Use connection resources against real services: PostgreSQL and MySQL on RDS/Aurora with AWS IAM tokens, Azure Database for PostgreSQL/MySQL and Azure SQL with Entra ID apps, HashiCorp Vault (token and AppRole, Enterprise namespaces), Azure Key Vault and AWS Secrets Manager, and SQL Actions and app backends on workers resolving them.
 - [ ] CONTAINER-RESTORE-LIVE — Capture real containers (PostgreSQL with exec dumps, paused and stopped services, Compose projects, locally built images) and restore them alongside, in place and on another server, plus container restore tests, on real Docker engines.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
