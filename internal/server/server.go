@@ -1158,12 +1158,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	versionModule.Jobs, versionModule.Environments, versionModule.RegistryAuth = queue, env, registryModule.EngineAuth
 	versionModule.Register(private)
+	// The health check needs no sign-in, so it says only whether Core is
+	// up: the version (which tells what to attack) is for signed-in users.
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
-			platform.Error(w, 503, "Database unavailable")
+			platform.JSON(w, 503, map[string]string{"status": "unavailable"})
 			return
 		}
-		platform.JSON(w, 200, map[string]string{"status": "ok", "version": version.Version})
+		platform.JSON(w, 200, map[string]string{"status": "ok"})
 	})
 	files := http.FileServer(http.Dir(webDir))
 	public.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -1190,6 +1192,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	// Status domains reach only their status pages (see uptime.StatusHosts).
 	return &App{Handler: uptimeModule.StatusHosts(auditModule.Outer(Security(public))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
+
+// permissionsPolicy turns off the powerful browser features WeManageIt
+// does not use.
+const permissionsPolicy = "accelerometer=(), ambient-light-sensor=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), " +
+	"magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()"
+
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -1200,6 +1208,15 @@ func Security(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Frame-Options", frames)
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		// No feature a page could use to reach the person's devices; web
+		// views' frames inherit it. Passkeys (publickey-credentials) stay.
+		w.Header().Set("Permissions-Policy", permissionsPolicy)
+		// The app shell keeps windows it opens, and windows that open it,
+		// from holding a reference to it. Apps' pages are framed and opened
+		// by WeManageIt itself and keep the default.
+		if !strings.HasPrefix(r.URL.Path, "/apps/") && !strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		}
 		// Web views frame other sites' pages, in sandboxed iframes; their
 		// icons are stored as data: URIs, so images stay same-origin.
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https: http:; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")

@@ -285,6 +285,27 @@ func domainToken() string {
 	return string(b)
 }
 
+// coreSite says whether host shares a registrable domain with one of
+// Core's names (status.example.org beside wmi.example.org): such a page is
+// same-site with Core, and its scripts could send requests that carry
+// Core's SameSite cookies.
+func (m *Module) coreSite(host string) bool {
+	if m.CoreNames == nil {
+		return false
+	}
+	site, err := publicsuffix.EffectiveTLDPlusOne(host)
+	if err != nil {
+		return false
+	}
+	for _, n := range m.CoreNames() {
+		n = strings.ToLower(strings.TrimSuffix(n, "."))
+		if s, err := publicsuffix.EffectiveTLDPlusOne(n); err == nil && s == site {
+			return true
+		}
+	}
+	return false
+}
+
 // coreName says whether host is one of Core's own names.
 func (m *Module) coreName(host string) bool {
 	if m.CoreNames == nil {
@@ -374,6 +395,8 @@ func (m *Module) addDomain(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Hostname string `json:"hostname"`
 		TLS      string `json:"tls"`
+		// SameSite allows a name under Core's own domain.
+		SameSite bool `json:"sameSite"`
 	}
 	if !platform.Decode(w, r, &in) {
 		return
@@ -392,6 +415,10 @@ func (m *Module) addDomain(w http.ResponseWriter, r *http.Request) {
 	}
 	if m.coreName(host) {
 		platform.Error(w, 400, host+" is one of WeManageIt's own names; give the status page a name of its own")
+		return
+	}
+	if !in.SameSite && m.coreSite(host) {
+		platform.Error(w, 400, host+" is under WeManageIt's own domain, so the page would be same-site with WeManageIt; use a separate domain, or confirm a name under WeManageIt's domain")
 		return
 	}
 	ctx := r.Context()
@@ -735,13 +762,7 @@ func (m *Module) checkDomain(ctx context.Context, d domainRow) (domainRow, error
 			}
 		}
 	}
-	state := "pending"
-	switch {
-	case c.Routing.OK:
-		state = "verified"
-	case d.verifiedAt != nil || d.state != "pending":
-		state = "failed"
-	}
+	state := domainState(c, d)
 	var cert *TLSState
 	if state == "verified" && m.TLSState != nil {
 		st := m.TLSState(d.host)
@@ -759,6 +780,20 @@ func (m *Module) checkDomain(ctx context.Context, d domainRow) (domainRow, error
 	d.check = c
 	m.refreshHosts(ctx)
 	return d, nil
+}
+
+// domainState is a domain's state after check c. Answering the token
+// proves only that requests reach this Core, which a catch-all proxy or a
+// shared host does for any name. The name must also be the owner's: a TXT
+// record holding the token, or DNS pointing at the configured targets.
+func domainState(c DomainCheck, d domainRow) string {
+	switch {
+	case c.Routing.OK && (c.TXT.OK || c.PointsAtCore):
+		return "verified"
+	case d.verifiedAt != nil || d.state != "pending":
+		return "failed"
+	}
+	return "pending"
 }
 
 // domainAdvice says in plain words what to do next.
@@ -817,6 +852,13 @@ func domainAdvice(host string, c DomainCheck, t targets, servesTLS bool, mode st
 			out = append(out, fmt.Sprintf("To stage the name before moving traffic, you can create a TXT record _wemanageit-status.%s holding the token.", host))
 		}
 		return out
+	}
+	if !c.TXT.OK && !c.PointsAtCore {
+		line := fmt.Sprintf("Requests reach this WeManageIt, but nothing shows the name is yours: create a TXT record _wemanageit-status.%s holding the token", host)
+		if len(t.list()) > 0 {
+			line += ", or point the name's DNS at " + strings.Join(t.list(), ", ")
+		}
+		return append(out, line+".")
 	}
 	switch {
 	case !servesTLS || mode == "proxy":

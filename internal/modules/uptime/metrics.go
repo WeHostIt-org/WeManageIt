@@ -40,7 +40,7 @@ func (m *Module) metrics(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		labels := fmt.Sprintf(`monitor_id="%s",monitor_name="%s",monitor_type="%s",monitor_url="%s",monitor_hostname="%s",monitor_port="%s"`,
-			label(id), label(name), label(typ), label(url), label(host), label(port))
+			label(id), label(name), label(typ), label(redactURL(url)), label(host), label(port))
 		// Kuma's values: 0 down, 1 up, 2 pending, 3 maintenance.
 		if n := statusNumber(st); n >= 0 {
 			fmt.Fprintf(&status, "monitor_status{%s} %d\n", labels, n)

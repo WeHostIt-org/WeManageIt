@@ -374,6 +374,12 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Give the browser's absolute path")
 		return
 	}
+	// The setting starts a program as Core: only a known browser, or the
+	// one the environment names (UPTIME_CHROMIUM).
+	if !probe.ChromiumAllowed(in.Chromium) {
+		platform.Error(w, 400, "Use a standard Chromium or Chrome path such as /usr/bin/chromium, or set UPTIME_CHROMIUM in Core's environment")
+		return
+	}
 	if in.DeadmanSeconds == 0 {
 		in.DeadmanSeconds = 60
 	}

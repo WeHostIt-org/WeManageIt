@@ -275,6 +275,7 @@ func TestRenderPage(t *testing.T) {
 
 func TestRenderAnalytics(t *testing.T) {
 	m := &Module{}
+	sri := "sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8wC"
 	cases := []struct {
 		a            Analytics
 		script       string
@@ -282,9 +283,11 @@ func TestRenderAnalytics(t *testing.T) {
 		inlineScript bool
 	}{
 		{Analytics{Provider: "google", ID: "G-ABC123"}, `src="https://www.googletagmanager.com/gtag/js?id=G-ABC123"`, "https://www.googletagmanager.com", true},
-		{Analytics{Provider: "umami", ID: "94db1cb1-74f4-4a40-ad6c-962362670409", URL: "https://umami.example.com"}, `src="https://umami.example.com/script.js"`, "https://umami.example.com", false},
+		{Analytics{Provider: "umami", ID: "94db1cb1-74f4-4a40-ad6c-962362670409", URL: "https://umami.example.com", Integrity: sri},
+			`src="https://umami.example.com/script.js" data-website-id="94db1cb1-74f4-4a40-ad6c-962362670409" integrity="` + sri + `" crossorigin="anonymous"`, "https://umami.example.com", false},
+		{Analytics{Provider: "umami", ID: "94db1cb1-74f4-4a40-ad6c-962362670409", URL: "https://cloud.umami.is"}, `src="https://cloud.umami.is/script.js"`, "https://cloud.umami.is", false},
 		{Analytics{Provider: "plausible", ID: "status.example.com"}, `src="https://plausible.io/js/script.js"`, "https://plausible.io", false},
-		{Analytics{Provider: "matomo", ID: "7", URL: "https://matomo.example.com/"}, `"https://matomo.example.com/"`, "https://matomo.example.com", true},
+		{Analytics{Provider: "matomo", ID: "7", URL: "https://matomo.example.com/", Integrity: sri}, `g.integrity="` + sri + `"`, "https://matomo.example.com", true},
 	}
 	for _, c := range cases {
 		d := pageFixture()
@@ -300,7 +303,7 @@ func TestRenderAnalytics(t *testing.T) {
 			t.Errorf("%s: no snippet %q", c.a.Provider, c.script)
 		}
 		if !strings.Contains(csp, "script-src ") || !strings.Contains(csp, c.origin) || !strings.Contains(csp, "connect-src "+c.origin) && c.a.Provider != "google" ||
-			!strings.Contains(csp, "allow-scripts") || !strings.Contains(csp, "frame-ancestors *") {
+			!strings.Contains(csp, "allow-scripts") || !strings.Contains(csp, "frame-ancestors *") || strings.Contains(csp, "allow-popups-to-escape-sandbox") {
 			t.Errorf("%s: policy %s", c.a.Provider, csp)
 		}
 		if _, framed := out.header["X-Frame-Options"]; framed {
@@ -323,6 +326,96 @@ func TestRenderAnalytics(t *testing.T) {
 	out, _ := m.renderPage(d)
 	if strings.Contains(out.header["Content-Security-Policy"], "allow-scripts") {
 		t.Error("allow-scripts without analytics or refresh")
+	}
+	// A self-hosted script without its integrity hash (saved before it was
+	// required) is not loaded.
+	for _, a := range []Analytics{{Provider: "umami", ID: "x", URL: "https://umami.example.com"}, {Provider: "matomo", ID: "7", URL: "https://evil.matomo.cloud.example"},
+		{Provider: "plausible", ID: "x", URL: "https://plausible.example.com", Integrity: "sha384-short"}} {
+		d := pageFixture()
+		d.page.Options.Analytics = &a
+		d.page.Options.RefreshSeconds = 0
+		out, _ := m.renderPage(d)
+		if strings.Contains(string(out.body), "<script") || strings.Contains(out.header["Content-Security-Policy"], "allow-scripts") {
+			t.Errorf("%+v: an unchecked self-hosted script runs", a)
+		}
+	}
+	// Saving asks for the hash; the providers' own hosts need none.
+	for _, c := range []struct {
+		a  Analytics
+		ok bool
+	}{
+		{Analytics{Provider: "umami", ID: "x", URL: "https://umami.example.com"}, false},
+		{Analytics{Provider: "umami", ID: "x", URL: "https://umami.example.com", Integrity: sri}, true},
+		{Analytics{Provider: "umami", ID: "x", URL: "https://cloud.umami.is"}, true},
+		{Analytics{Provider: "matomo", ID: "7", URL: "https://acme.matomo.cloud"}, true},
+		{Analytics{Provider: "plausible", ID: "x"}, true},
+		{Analytics{Provider: "plausible", ID: "x", URL: "https://plausible.example.com"}, false},
+		{Analytics{Provider: "google", ID: "G-1"}, true},
+	} {
+		o := PageOptions{Analytics: &c.a}
+		if err := o.clean(); (err == nil) != c.ok {
+			t.Errorf("%+v: clean() = %v", c.a, err)
+		}
+	}
+}
+
+// TestPublicMessages shows generic words for failures, never the probe's
+// text, unless the page shows check details; up beats carry no message.
+func TestPublicMessages(t *testing.T) {
+	m := &Module{}
+	raw := "dial tcp 10.20.30.40:5432: connect: connection refused (verified by 2 of 3 vantage points: agent-db-1, agent-db-2)"
+	d := pageFixture()
+	mon := d.monitors["m1"]
+	mon.State.Recent = []Beat{{At: d.now, Status: Up, Message: "200 OK from 10.20.30.40"}, {At: d.now, Status: Down, Message: raw},
+		{At: d.now, Status: Down, Message: "HTTP 503 Service Unavailable"}, {At: d.now, Status: Down, Message: "pq: password authentication failed for user \"svc_admin\""}}
+	d.monitors["m1"] = mon
+	out, err := m.renderPage(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(out.body)
+	for _, bad := range []string{"10.20.30.40", "agent-db", "svc_admin", "200 OK from"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("the page shows %q", bad)
+		}
+	}
+	for _, want := range []string{"connection refused", "unexpected status 503", "check failed"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	b, _ := json.Marshal(kumaBeats(d))
+	if s := string(b); strings.Contains(s, "10.20.30.40") || strings.Contains(s, "svc_admin") || !strings.Contains(s, `"msg":"connection refused"`) ||
+		!strings.Contains(s, `"msg":""`) {
+		t.Errorf("heartbeats %s", s)
+	}
+	// Check details on: the messages themselves, still none for up.
+	d.page.Options.ShowDetails = true
+	b, _ = json.Marshal(kumaBeats(d))
+	if s := string(b); !strings.Contains(s, "svc_admin") || strings.Contains(s, "200 OK from") {
+		t.Errorf("heartbeats with details %s", s)
+	}
+	// A group lists only the members on the same page.
+	g := Monitor{ID: "g", Name: "All", Type: "group", State: State{Status: "down",
+		Recent: []Beat{{At: d.now, Status: Down, Message: "Down: <script>alert(1)</script>, secret-billing-db"}}}}
+	words := beatWords(d, g)
+	if got := words(g.State.Recent[0]); got != "Down: <script>alert(1)</script>" {
+		t.Errorf("group message %q", got)
+	}
+	if got := words(Beat{Status: Down, Message: "Down: secret-billing-db"}); got != "Down" {
+		t.Errorf("group message %q", got)
+	}
+	for msg, want := range map[string]string{
+		"timed out after 48s: connection reset": "timed out", "certificate error: x509: certificate signed by unknown authority": "certificate error",
+		"host db.internal.example not found": "name not found", "keyword \"ok\" not found": "unexpected content",
+		"redirect from a public address to a private one blocked": "check failed", "something odd": "check failed",
+	} {
+		if got := genericMessage(msg, Down); got != want {
+			t.Errorf("genericMessage(%q) = %q, want %q", msg, got, want)
+		}
+	}
+	if genericMessage("x", Pending) != "check failing" || genericMessage("x", Maintenance) != "under maintenance" {
+		t.Error("pending or maintenance words")
 	}
 }
 
@@ -424,5 +517,12 @@ func TestSafeLink(t *testing.T) {
 	}
 	if monitorURL(json.RawMessage(`{"url":"javascript:alert(1)"}`)) != "" || monitorURL(json.RawMessage(`{"hostname":"x"}`)) != "" {
 		t.Error("monitorURL")
+	}
+	// No credentials, query string or fragment, which often carry tokens.
+	if got := monitorURL(json.RawMessage(`{"url":"https://u:p@api.example.com/health?token=s3cret#frag"}`)); got != "https://api.example.com/health" {
+		t.Errorf("monitorURL = %q", got)
+	}
+	if got := redactURL("https://u:p@api.example.com/x?key=1#y"); got != "https://api.example.com/x" {
+		t.Errorf("redactURL = %q", got)
 	}
 }

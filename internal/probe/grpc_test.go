@@ -186,7 +186,7 @@ func TestGRPC(t *testing.T) {
 		{name: "unary original field names", g: GRPC{ServiceName: "echo.Echo", Method: "Say", Metadata: token, Body: `{"big_number":-7}`},
 			up: true, response: `{"bigNumber":"-7"}`},
 		{name: "unary keyword missing", g: GRPC{ServiceName: "echo.Echo", Method: "Say", Metadata: token, Body: `{"message":"hello"}`},
-			keyword: "bye", msg: `keyword "bye" not found in {"message":"hello"}`},
+			keyword: "bye", msg: `keyword "bye" not found`},
 		{name: "unary keyword inverted", g: GRPC{ServiceName: "echo.Echo", Method: "Say", Metadata: token, Body: `{"message":"hello"}`},
 			keyword: "bye", invert: true, up: true, msg: `keyword "bye" not found`},
 		{name: "metadata missing", g: GRPC{ServiceName: "echo.Echo", Method: "Say", Body: `{}`}, msg: "gRPC status UNAUTHENTICATED: missing token"},

@@ -179,23 +179,15 @@ func checkKeyword(ctx context.Context, s *Spec, env *Env) Result {
 	case found:
 		r = fail("keyword %q found", s.Keyword)
 	default:
-		r = fail("keyword %q not found in %q", s.Keyword, httpExcerpt(f.body, 50))
+		// The response is not quoted: messages can be shown on status
+		// pages. Saving error responses keeps it for the monitor's owners.
+		r = fail("keyword %q not found", s.Keyword)
 	}
 	if !r.Up && s.RetryOnlyOnStatusCodeFailure {
 		r.NoRetry = true
 	}
 	r.Cert = f.r.Cert
 	return f.finish(s, r)
-}
-
-// httpExcerpt is the start of body with whitespace runs collapsed, at most n
-// runes and "..." when cut.
-func httpExcerpt(body []byte, n int) string {
-	t := []rune(strings.Join(strings.Fields(string(body)), " "))
-	if len(t) <= n {
-		return string(t)
-	}
-	return string(t[:n]) + "..."
 }
 
 // httpFetched is one request's outcome.
@@ -323,14 +315,22 @@ func httpStatusText(resp *http.Response) string {
 // httpClient is a client for the spec's request: its TLS settings, IP
 // family, proxy and redirect limit. The TLS config is returned for
 // certificate checks. Redirects past the limit return the redirect itself.
+//
+// Every connection is checked where it is dialed, against the address it
+// resolved to: cloud metadata endpoints are refused unless the monitor
+// allows them, and once a request starting at a public address follows a
+// redirect, it may not reach a private one. Through a proxy, which resolves
+// names itself, redirects to literal addresses are checked the same way.
 func httpClient(s *Spec, env *Env, http2 bool) (*http.Client, *tls.Config, error) {
 	cfg, err := s.tlsConfig(env, "")
 	if err != nil {
 		return nil, nil, err
 	}
+	g := &dialGuard{allowMetadata: s.AllowMetadata}
+	proxied := s.Proxy != nil
 	tr := &http.Transport{
 		Proxy:               httpProxyFunc(s),
-		DialContext:         httpDialer(s, env),
+		DialContext:         httpDialer(s, env, g),
 		TLSClientConfig:     cfg,
 		ForceAttemptHTTP2:   http2,
 		MaxIdleConnsPerHost: 1,
@@ -342,6 +342,14 @@ func httpClient(s *Spec, env *Env, http2 bool) (*http.Client, *tls.Config, error
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) > limit {
 				return http.ErrUseLastResponse
+			}
+			if proxied && len(via) == 1 {
+				// The first hop's address, so a public start is known.
+				_ = g.checkHost(via[0].URL.Hostname())
+			}
+			g.redirect()
+			if proxied {
+				return g.checkHost(req.URL.Hostname())
 			}
 			return nil
 		},
