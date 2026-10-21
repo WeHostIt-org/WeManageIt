@@ -19,7 +19,7 @@ Self-hosted OIDC supports a custom CA certificate. TLS verification remains enab
 
 OAuth state is bound to the initiating browser, expires after five minutes and is consumed once. OIDC checks signature, issuer, audience, expiration and nonce. PKCE binds authorization codes to the initiating request. Provider access tokens are not retained.
 
-Behind a reverse proxy such as [Pangolin](PANGOLIN.md#running-wemanageit-behind-pangolin), the callback is always built from the configured public origin, never from `Host` or `X-Forwarded-Host`, so set the public origin to the address people use. WeManageIt never treats proxy identity headers (`Remote-User`, `Remote-Role`, `X-Forwarded-User` and the like) as authentication. A shared identity provider can sign people in to both Pangolin and WeManageIt, but WeManageIt still checks its own roles.
+Behind a reverse proxy such as [Pangolin](PANGOLIN.md#running-wemanageit-behind-pangolin), the callback is always built from the configured public origin, never from `Host` or `X-Forwarded-Host`, so set the public origin to the address people use. WeManageIt never treats proxy identity headers (`Remote-User`, `Remote-Role`, `X-Forwarded-User` and the like) as authentication. A shared identity provider can sign people in to both Pangolin and WeManageIt, but WeManageIt still checks its own roles. List the proxy under **Trusted proxies** in sign-in settings (or set `TRUSTED_PROXIES`, such as `private,cloudflare`) so sign-in limits and the audit trail see each client, not the proxy; see [Security 5](security/05-auth-limits.md).
 
 To connect another login method to an existing account, sign in and use **Linked login methods**. Matching email addresses or usernames never merge accounts automatically.
 

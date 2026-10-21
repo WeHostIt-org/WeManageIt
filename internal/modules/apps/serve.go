@@ -36,8 +36,7 @@ func (m *Module) optional(h http.HandlerFunc) http.HandlerFunc {
 				}
 			}
 		}
-		_, err := r.Cookie("wmi_session")
-		if (err == nil || r.Header.Get("Authorization") != "") && m.Protect != nil {
+		if (platform.HasSessionCookie(r) || r.Header.Get("Authorization") != "") && m.Protect != nil {
 			m.Protect(h).ServeHTTP(w, r)
 			return
 		}

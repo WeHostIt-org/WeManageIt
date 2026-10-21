@@ -234,8 +234,7 @@ func (m *Module) resolveDirectory(ctx context.Context, tx pgx.Tx, p Provider, e 
 	return id, err
 }
 func (m *Module) directoryLogin(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limited(ip) {
+	if m.limited(m.limitKey(r)) {
 		platform.Error(w, 429, "Too many attempts; try later")
 		return
 	}
