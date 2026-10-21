@@ -399,23 +399,8 @@ export default function Executions({
       if (id) toggle(id);
     }
   }
+  // "/" stays the app's global search; the filter line has no shortcut.
   const search = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const key = (e: globalThis.KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (
-        e.key === "/" &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !t.closest("input, textarea, select, [contenteditable], dialog")
-      ) {
-        e.preventDefault();
-        search.current?.focus();
-      }
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, []);
 
   const paused = summary?.paused ?? config?.paused ?? false;
   const dispatcherDown = summary ? !summary.dispatcher.ok : false;
@@ -842,7 +827,7 @@ export default function Executions({
                 <span className="ex-keys">
                   {" "}
                   · <kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>x</kbd> select ·{" "}
-                  <kbd>/</kbd> search
+                  <kbd>Esc</kbd> closes a run
                 </span>
               </span>
               {next > 0 && (

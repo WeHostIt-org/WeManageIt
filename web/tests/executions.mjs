@@ -141,7 +141,8 @@ try {
   await expect(inspector).toContainText("Action: greet");
 
   // --- Resuming starts it; the output is live, searchable and wraps ---
-  await page.getByRole("button", { name: "Resume queue", exact: true }).click();
+  // The run offers to resume the queue it waits on.
+  await inspector.getByRole("button", { name: "Resume queue" }).click();
   await expect(inspector.getByText("Succeeded", { exact: true })).toBeVisible({
     timeout: 60000,
   });
@@ -155,8 +156,12 @@ try {
   await wrap.click();
   await expect(wrap).toHaveAttribute("aria-pressed", "false");
   await inspector.getByRole("tab", { name: "Inputs & result" }).click();
-  await expect(inspector.getByLabel("Inputs")).toContainText('"name": "Grid"');
-  await expect(inspector.getByLabel("Result")).toContainText("Hello Grid");
+  await expect(inspector.getByLabel("Inputs", { exact: true })).toContainText(
+    '"name": "Grid"',
+  );
+  await expect(inspector.getByLabel("Result", { exact: true })).toContainText(
+    "Hello Grid",
+  );
   await inspector.getByRole("tab", { name: "Details" }).click();
   await expect(inspector.getByLabel("Timeline")).toContainText("waited");
   await expect(
@@ -167,7 +172,10 @@ try {
   await expect(inspector).toHaveCount(0);
   // Focus returns to the run's row.
   await expect(
-    row("Action: greet").getByRole("button", { name: "Action: greet", exact: true }),
+    row("Action: greet").getByRole("button", {
+      name: "Action: greet",
+      exact: true,
+    }),
   ).toBeFocused();
 
   // --- Quick filters and tokens live in the address ---
@@ -202,7 +210,7 @@ try {
   await expect(filter).toHaveValue("kind:action.run ");
   await filter.pressSequentially("boom");
   await filter.press("Enter");
-  assert.equal(await hash(), "#Executions?q=kind:action.run boom");
+  assert.equal(await hash(), "#Executions?q=kind:action.run+boom");
   await expect(row("Action: fail")).toBeVisible();
   await expect(row("Action: greet")).toHaveCount(0);
   await expect(
@@ -273,9 +281,6 @@ try {
   await page.keyboard.press("x");
   await expect(page.getByText("1 selected")).toBeVisible();
   await page.getByRole("button", { name: "Clear selection" }).click();
-  await page.locator("body").click({ position: { x: 5, y: 5 } });
-  await page.keyboard.press("/");
-  await expect(filter).toBeFocused();
 
   // --- Queue settings in a sheet ---
   await page.getByRole("button", { name: "Queue settings" }).click();

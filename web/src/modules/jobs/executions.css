@@ -12,9 +12,25 @@
   grid-template-columns: minmax(0, 1fr) minmax(28rem, 40%);
 }
 .ex-main {
+  container: ex-main / inline-size;
   display: grid;
   gap: var(--gap);
   min-width: 0;
+}
+/* Beside a run, the strip has less room: two even columns, ruled like
+   the phone layout, instead of an uneven wrap. */
+@container ex-main (max-width: 60rem) {
+  .ex-main > .metric-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 1rem;
+  }
+  .ex-main > .metric-strip > div {
+    padding: 0 0.75rem;
+  }
+  .ex-main > .metric-strip > div:nth-child(odd) {
+    border-left: 0;
+    padding-left: 0;
+  }
 }
 .ex-quiet {
   margin: 0;
@@ -512,12 +528,15 @@
   .ex-table tbody:last-of-type tr:last-child {
     border-bottom: 0;
   }
-  .ex-table tbody tr > *,
-  .ex-table tbody tr:last-child > * {
+  .ex-list .ex-table tbody tr > *,
+  .ex-list .ex-table tbody tr:last-child > * {
     display: block;
     padding: 0;
     border: 0;
     background: none;
+  }
+  .ex-list .ex-table tbody td.ex-who {
+    display: none;
   }
   .ex-table tbody tr:not(.ex-day):hover,
   .ex-table tbody tr.picked {
@@ -534,7 +553,7 @@
   .ex-table tr.ex-day {
     padding: 0.875rem 1rem 0.375rem;
   }
-  .ex-table tr.ex-day > th {
+  .ex-list .ex-table tr.ex-day > th {
     padding: 0;
   }
   .ex-table td.ex-pick {

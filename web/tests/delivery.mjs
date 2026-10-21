@@ -146,8 +146,12 @@ try {
   await row.getByRole("button", { name: "Action: greet", exact: true }).click();
   const job = page.locator('[aria-label="Run"]');
   await job.getByRole("tab", { name: "Inputs & result" }).click();
-  await expect(job.getByLabel("Inputs")).toContainText('"name": "Grid"');
-  await expect(job.getByLabel("Result")).toContainText("Hello Grid");
+  await expect(job.getByLabel("Inputs", { exact: true })).toContainText(
+    '"name": "Grid"',
+  );
+  await expect(job.getByLabel("Result", { exact: true })).toContainText(
+    "Hello Grid",
+  );
   await job.getByRole("tab", { name: "Details" }).click();
   await expect(job).toContainText("Peak memory");
   await job.getByRole("button", { name: "Share a public link" }).click();
@@ -164,7 +168,9 @@ try {
   await page.getByRole("button", { name: "Failed", exact: true }).click();
   const failed = page.locator("tr", { hasText: "Action: fail" });
   await expect(failed).toBeVisible({ timeout: 30000 });
-  await failed.getByRole("button", { name: "Action: fail", exact: true }).click();
+  await failed
+    .getByRole("button", { name: "Action: fail", exact: true })
+    .click();
   await job.getByRole("tab", { name: "Details" }).click();
   await job.getByLabel("Resolution note").fill("Known issue, fixed upstream");
   await job.getByRole("button", { name: "Mark resolved" }).click();
