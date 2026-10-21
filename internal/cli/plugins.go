@@ -398,11 +398,14 @@ func (c *CLI) pluginInstall(ctx context.Context, target string, yes, detach bool
 			}
 		}
 	}
+	fmt.Fprintf(c.Stdout, "May: %s\n", strings.Join(m.Grants(), ", "))
 	if !yes {
 		return usageError("review the above and run again with --yes to install")
 	}
+	// --yes consents to everything reviewed above, including what an
+	// update adds.
 	var j job
-	if err := c.api(ctx, "POST", "/api/plugins/install", map[string]string{"source": o.Source, "id": m.ID, "version": m.Version, "digest": o.Digest}, &j); err != nil {
+	if err := c.api(ctx, "POST", "/api/plugins/install", map[string]any{"source": o.Source, "id": m.ID, "version": m.Version, "digest": o.Digest, "grants": m.Grants()}, &j); err != nil {
 		return err
 	}
 	return c.queued(ctx, j, detach)
