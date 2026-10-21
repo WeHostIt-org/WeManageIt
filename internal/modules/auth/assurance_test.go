@@ -132,6 +132,27 @@ func TestStepUpProofs(t *testing.T) {
 	f.send(t, "POST", "/api/admin-probe", nil, renewed(done, fresh), map[string]string{"X-WMI-Step-Up": decode[map[string]string](t, done)["proof"]}, 200)
 }
 
+// One step-up covers every recent sign-in check in its request (an import
+// of several accounts asked again for each one), and still works once.
+func TestStepUpProofCoversRequest(t *testing.T) {
+	f := fixture(t)
+	_, other := f.addUser(t, "second", "admin")
+	f.stale(t, other)
+	f.stale(t, f.admin)
+	op := "POST /api/recent-probe"
+	f.call(t, "POST", "/api/recent-probe", nil, f.admin, 403)
+	begin := decode[map[string]any](t, f.call(t, "POST", "/api/me/step-up", StepUpInput{Operation: op}, f.admin, 200))
+	done := f.call(t, "POST", "/api/me/step-up/finish", map[string]string{"challenge": begin["challenge"].(string), "password": testPassword}, f.admin, 200)
+	proof, session := decode[map[string]string](t, done)["proof"], renewed(done, f.admin)
+	f.send(t, "POST", "/api/recent-probe", nil, session, map[string]string{"X-WMI-Step-Up": proof}, 200)
+	// Not on a second request.
+	f.send(t, "POST", "/api/recent-probe", nil, session, map[string]string{"X-WMI-Step-Up": proof}, 403)
+	// Nor from another session.
+	begin = decode[map[string]any](t, f.call(t, "POST", "/api/me/step-up", StepUpInput{Operation: op}, session, 200))
+	done = f.call(t, "POST", "/api/me/step-up/finish", map[string]string{"challenge": begin["challenge"].(string), "password": testPassword}, session, 200)
+	f.send(t, "POST", "/api/recent-probe", nil, other, map[string]string{"X-WMI-Step-Up": decode[map[string]string](t, done)["proof"]}, 403)
+}
+
 // Roles can require a second factor; such sessions are held to
 // self-service until they step up with one.
 func TestAssurancePolicyAndSessions(t *testing.T) {

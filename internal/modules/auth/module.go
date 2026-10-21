@@ -87,7 +87,13 @@ func (m *Module) recent(w http.ResponseWriter, r *http.Request) bool {
 		platform.Error(w, 403, "Sign in again to change account security")
 		return false
 	}
-	if r.Context().Value(stepUpOK{}) == true || m.stepUpProof(r) {
+	if r.Context().Value(stepUpOK{}) == true {
+		return true
+	}
+	// A proof is single-use: remember it for the rest of this request, so
+	// a handler that checks more than once doesn't ask again.
+	if m.stepUpProof(r) {
+		*r = *r.WithContext(context.WithValue(r.Context(), stepUpOK{}, true))
 		return true
 	}
 	var valid bool

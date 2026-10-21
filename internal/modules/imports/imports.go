@@ -15,6 +15,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -410,10 +411,10 @@ func (m *Module) apply(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Select the items to import")
 		return
 	}
-	for _, key := range in.Items {
-		if strings.HasPrefix(key, "user:") && m.Recent != nil && !m.Recent(w, r) {
-			return
-		}
+	// Importing accounts needs a recent sign-in, checked once: a step-up
+	// proof is single-use.
+	if m.Recent != nil && slices.ContainsFunc(in.Items, func(key string) bool { return strings.HasPrefix(key, "user:") }) && !m.Recent(w, r) {
+		return
 	}
 	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "import.apply", "import:"+id, "Import from "+s.summary.Source+" ("+s.summary.Address+")", run{ImportID: id, Items: in.Items, Deploy: in.Deploy})
 	if err == nil {
