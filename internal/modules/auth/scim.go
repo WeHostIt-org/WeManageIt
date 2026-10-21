@@ -560,6 +560,9 @@ func (in *scimUserInput) validate() error {
 	case len(in.email()) > 254:
 		return errors.New("The email address is too long")
 	}
+	if _, err := validEmail(in.email()); err != nil {
+		return errors.New("emails[].value must be a plain address, such as you@example.com")
+	}
 	if in.DisplayName == "" {
 		in.DisplayName = strings.TrimSpace(in.Name.Formatted)
 	}
@@ -586,12 +589,10 @@ func (m *Module) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	// The same externalId, or a username taken by any account, conflicts:
-	// SCIM never adopts an account it did not create.
-	var exists bool
-	_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE lower(username)=lower($1)) OR ($2<>'' AND EXISTS(SELECT 1 FROM auth_scim_users WHERE connector_id=$3 AND external_id=$2))`, in.UserName, in.ExternalID, c.ID).Scan(&exists)
-	if exists {
-		scimError(w, 409, "uniqueness", "A user with that userName or externalId already exists")
+	// The same externalId, or a username or email taken by any account,
+	// conflicts: SCIM never adopts an account it did not create.
+	if taken, err := scimConflict(ctx, tx, c, "", in); err != nil || taken {
+		scimConflictError(w, err)
 		return
 	}
 	id := platform.ID()
@@ -621,19 +622,15 @@ func (m *Module) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 // offboards; reactivation lifts a SCIM suspension but never an
 // offboarding.
 func (m *Module) applyUser(ctx context.Context, tx pgx.Tx, c Connector, old scimUser, in scimUserInput) (int, string, error) {
-	if in.UserName != old.UserName {
-		var taken bool
-		_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE lower(username)=lower($1) AND id::text<>$2)`, in.UserName, old.ID).Scan(&taken)
-		if taken {
-			return 409, "uniqueness", errors.New("That userName is taken")
-		}
+	// The externalId is what sign-ins link by, so once set it is fixed.
+	if err := externalIDChange(old.ExternalID, in.ExternalID); err != nil {
+		return 400, "mutability", err
 	}
-	if in.ExternalID != old.ExternalID && in.ExternalID != "" {
-		var taken bool
-		_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM auth_scim_users WHERE connector_id=$1 AND external_id=$2 AND user_id::text<>$3)`, c.ID, in.ExternalID, old.ID).Scan(&taken)
-		if taken {
-			return 409, "uniqueness", errors.New("That externalId belongs to another user")
-		}
+	// Conflicts are checked before anything changes, with one answer.
+	if taken, err := scimConflict(ctx, tx, c, old.ID, in); err != nil {
+		return 500, "", err
+	} else if taken {
+		return 409, "uniqueness", errSCIMConflict
 	}
 	active := old.Active
 	if in.Active != nil {
@@ -646,6 +643,11 @@ func (m *Module) applyUser(ctx context.Context, tx pgx.Tx, c Connector, old scim
 	}
 	if _, err := tx.Exec(ctx, `UPDATE users SET username=$2,display_name=$3,email=$4 WHERE id::text=$1`, old.ID, in.UserName, in.DisplayName, in.email()); err != nil {
 		return 500, "", err
+	}
+	if emailChanged(old.Email, in.email()) {
+		if err := voidForEmailChange(ctx, tx, old.ID); err != nil {
+			return 500, "", err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE auth_scim_users SET external_id=$3,given_name=$4,family_name=$5,active=$6,version=version+1,updated_at=now() WHERE connector_id=$1 AND user_id::text=$2`,
 		c.ID, old.ID, in.ExternalID, in.Name.GivenName, in.Name.FamilyName, active); err != nil {
@@ -705,6 +707,10 @@ func (m *Module) scimReplaceUser(w http.ResponseWriter, r *http.Request) {
 	m.scimWriteUser(w, r, func(old scimUser, in *scimUserInput) (int, string, error) {
 		if !readSCIM(w, r, in) {
 			return -1, "", nil
+		}
+		// A PUT that leaves externalId out keeps it; changing it is refused.
+		if strings.TrimSpace(in.ExternalID) == "" {
+			in.ExternalID = old.ExternalID
 		}
 		return 0, "", nil
 	})
@@ -791,6 +797,9 @@ func (m *Module) scimWriteUser(w http.ResponseWriter, r *http.Request, read func
 	if err = tx.Commit(ctx); err != nil {
 		scimError(w, 500, "", "Could not update the user")
 		return
+	}
+	if emailChanged(old.Email, in.email()) {
+		m.tellEmailChanged(ctx, c, old, in.email())
 	}
 	u, _ := m.loadScimUser(ctx, m.DB, c, old.ID)
 	scimJSON(w, 200, m.scimUserJSON(ctx, r, c, u))
@@ -1380,9 +1389,28 @@ func (m *Module) scimDeleteGroup(w http.ResponseWriter, r *http.Request) {
 // scimMatch finds the account a connector provisioned for a provider
 // sign-in whose identity claim carries its SCIM externalId.
 func (m *Module) scimMatch(ctx context.Context, tx pgx.Tx, providerID string, claims map[string]any) string {
-	rows, err := tx.Query(ctx, `SELECT id::text,identity_claim FROM auth_scim_connectors WHERE provider_id::text=$1 AND enabled AND identity_claim<>''`, providerID)
+	for _, c := range scimCandidates(ctx, tx, providerID, claims) {
+		// An account that holds more than viewer is never adopted by a
+		// claim alone: an administrator links it.
+		if !scimLinkable(c.role) {
+			m.notifyUser(context.WithoutCancel(ctx), c.user, "warning", "SCIM account {user} needs an administrator to link it",
+				"A sign-in through the provider names this SCIM-provisioned account, which has the "+c.role+" role. It was not linked automatically; an administrator can link it from the account's sign-in methods.")
+			continue
+		}
+		return c.user
+	}
+	return ""
+}
+
+type scimCandidate struct{ user, role string }
+
+// scimCandidates lists the accounts the provider's connectors provisioned
+// whose externalId the sign-in's identity claim carries, and that have no
+// identity from this provider yet.
+func scimCandidates(ctx context.Context, q querier, providerID string, claims map[string]any) []scimCandidate {
+	rows, err := q.Query(ctx, `SELECT id::text,identity_claim FROM auth_scim_connectors WHERE provider_id::text=$1 AND enabled AND identity_claim<>''`, providerID)
 	if err != nil {
-		return ""
+		return nil
 	}
 	type conn struct{ id, claim string }
 	list := []conn{}
@@ -1393,17 +1421,130 @@ func (m *Module) scimMatch(ctx context.Context, tx pgx.Tx, providerID string, cl
 		}
 	}
 	rows.Close()
+	out := []scimCandidate{}
 	for _, c := range list {
 		value, ok := scalar(claimValue(claims, c.claim))
 		if !ok || value == "" {
 			continue
 		}
-		var user string
-		// Only an account without an identity from this provider yet.
-		if tx.QueryRow(ctx, `SELECT s.user_id::text FROM auth_scim_users s JOIN users u ON u.id=s.user_id WHERE s.connector_id::text=$1 AND s.external_id=$2
- AND NOT EXISTS(SELECT 1 FROM auth_identities i WHERE i.user_id=s.user_id AND i.provider_id::text=$3)`, c.id, value, providerID).Scan(&user) == nil {
-			return user
+		var found scimCandidate
+		if q.QueryRow(ctx, `SELECT s.user_id::text,u.role FROM auth_scim_users s JOIN users u ON u.id=s.user_id WHERE s.connector_id::text=$1 AND s.external_id=$2
+ AND NOT EXISTS(SELECT 1 FROM auth_identities i WHERE i.user_id=s.user_id AND i.provider_id::text=$3)`, c.id, value, providerID).Scan(&found.user, &found.role) == nil {
+			out = append(out, found)
 		}
 	}
-	return ""
+	return out
 }
+
+// scimLinkable says whether a SCIM-provisioned account with role may be
+// linked at first sign-in without an administrator: only viewers.
+func scimLinkable(role string) bool {
+	return role == "viewer"
+}
+
+// ScimLinkRefusal is what a sign-in answers when scimNeedsApproval holds.
+const ScimLinkRefusal = "This account holds more than viewer access; an administrator must link it to this provider"
+
+// scimNeedsApproval reports whether a provider sign-in's identity claim
+// names a SCIM-provisioned account that scimMatch refuses to adopt. Sign-in
+// should then refuse with ScimLinkRefusal rather than provision another
+// account.
+func scimNeedsApproval(ctx context.Context, q querier, providerID string, claims map[string]any) bool {
+	for _, c := range scimCandidates(ctx, q, providerID, claims) {
+		if !scimLinkable(c.role) {
+			return true
+		}
+	}
+	return false
+}
+
+// errSCIMConflict is the one answer for any userName, externalId or email
+// conflict, so a connector cannot learn which accounts or addresses exist.
+var errSCIMConflict = errors.New("A user with that userName, externalId or email already exists")
+
+func scimConflictError(w http.ResponseWriter, err error) {
+	if err != nil {
+		scimError(w, 503, "", "Storage unavailable")
+		return
+	}
+	scimError(w, 409, "uniqueness", errSCIMConflict.Error())
+}
+
+// scimConflict reports whether another account than self holds the
+// userName or email, or another of the connector's users the externalId.
+// It runs before anything is written.
+func scimConflict(ctx context.Context, q querier, c Connector, self string, in scimUserInput) (bool, error) {
+	var taken bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE lower(username)=lower($1) AND id::text<>$4)
+ OR ($2<>'' AND EXISTS(SELECT 1 FROM auth_scim_users WHERE connector_id=$3 AND external_id=$2 AND user_id::text<>$4))`, in.UserName, in.ExternalID, c.ID, self).Scan(&taken); err != nil || taken {
+		return taken, err
+	}
+	email := in.email()
+	if email == "" {
+		return false, nil
+	}
+	free, err := freeEmail(ctx, q, email, self)
+	return err == nil && free == "", err
+}
+
+// externalIDChange refuses changing an externalId once it is set.
+func externalIDChange(old, next string) error {
+	if old != "" && strings.TrimSpace(next) != old {
+		return errors.New("externalId cannot change once set")
+	}
+	return nil
+}
+
+func emailChanged(old, next string) bool {
+	return !strings.EqualFold(strings.TrimSpace(old), strings.TrimSpace(next))
+}
+
+// voidForEmailChange ends what the old address could still be used for:
+// sessions, sign-in challenges in flight and reset links sent to it.
+func voidForEmailChange(ctx context.Context, tx pgx.Tx, id string) error {
+	for _, q := range []string{
+		`UPDATE users SET auth_epoch=auth_epoch+1 WHERE id::text=$1`,
+		`DELETE FROM sessions WHERE user_id::text=$1`,
+		`DELETE FROM auth_challenges WHERE user_id::text=$1`,
+		`UPDATE auth_password_resets SET used_at=now() WHERE user_id::text=$1 AND used_at IS NULL`,
+	} {
+		if _, err := tx.Exec(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// tellEmailChanged tells the old address that a connector changed the
+// account's email, or raises an identity alert when mail is not set up.
+func (m *Module) tellEmailChanged(ctx context.Context, c Connector, old scimUser, next string) {
+	ctx = context.WithoutCancel(ctx)
+	message := "The email address of the WeManageIt account " + old.UserName + " was changed by the SCIM connector " + c.Name + "."
+	if next == "" {
+		message += " The account no longer has an email address."
+	} else {
+		message += " It is now " + next + "."
+	}
+	message += " Every session of the account was signed out and earlier password reset links stopped working. If you did not expect this, tell your administrator."
+	if old.Email != "" {
+		if s, err := m.mailServer(ctx); err == nil && s.Configured && m.SendMail != nil && m.send(ctx, s, old.Email, "Your WeManageIt email address changed", message) == nil {
+			return
+		}
+	}
+	m.notifyUser(ctx, old.ID, "info", "Email of {user} changed by SCIM", message)
+}
+
+// scimManaged reports whether a SCIM connector manages the account. Such
+// an account signs in through its provider only: password resets and
+// local passwords are refused. It fails closed.
+func scimManaged(ctx context.Context, q querier, userID string) bool {
+	var managed bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM auth_scim_users WHERE user_id::text=$1)`, userID).Scan(&managed); err != nil {
+		return true
+	}
+	return managed
+}
+
+// ErrSCIMManaged is the answer when a local password is refused for a
+// SCIM-managed account.
+var ErrSCIMManaged = errors.New("A SCIM connector manages this account; it signs in through its identity provider")

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/backupenv"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
 )
@@ -23,7 +24,9 @@ import (
 // policy's server.
 var schemes = []string{"s3:", "sftp:", "rest:", "rclone:", "b2:", "azure:", "gs:", "swift:"}
 
-// reservedRepositoryEnv are set by the agent for each run.
+// reservedRepositoryEnv are set by the agent for each run. Which other
+// variables a repository may set is backupenv's allow-list for its backend
+// (checkRepositoryEnv).
 var reservedRepositoryEnv = []string{"RESTIC_REPOSITORY", "RESTIC_REPOSITORY_FILE", "RESTIC_PASSWORD", "RESTIC_PASSWORD_FILE", "RESTIC_PASSWORD_COMMAND", "RESTIC_CACHE_DIR", "RESTIC_PROGRESS_FPS", "RESTIC_CACERT", "PATH"}
 
 func validURL(u string) bool {
@@ -47,6 +50,15 @@ func checkEnv(env map[string]string, allowed func(string) bool) error {
 		}
 	}
 	return nil
+}
+
+// checkRepositoryEnv checks the variables a repository hands restic, as
+// the agent receives them: only those its backend reads (backupenv's
+// allow-list), and no rclone options that run programs or touch files on
+// the server. Shared values count as set.
+func checkRepositoryEnv(d destination, env, shared map[string]string) error {
+	final, _ := d.prepare(withShared(env, shared))
+	return backupenv.Check(d.url, final)
 }
 
 // mergeEnv applies write-only rules: an empty value keeps the saved one.
@@ -222,6 +234,10 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		env := mergeEnv(nil, in.Env)
+		if err := checkRepositoryEnv(dest, env, in.SharedEnv); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
 		if missing := dest.missing(withShared(env, in.SharedEnv)); len(missing) > 0 {
 			platform.Error(w, 400, "Enter the credentials: "+strings.Join(missing, ", "))
 			return
@@ -253,6 +269,10 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 			password = m.Vault.Seal(in.Password)
 		}
 		merged := mergeEnv(saved, in.Env)
+		if err := checkRepositoryEnv(dest, merged, in.SharedEnv); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
 		if in.PasswordSecret != "" {
 			// The shared secret replaces a saved password.
 			password = ""
@@ -364,6 +384,9 @@ func (m *Module) draftDestination(ctx context.Context, id string, in RepositoryI
 		return agentprotocol.BackupDestination{}, err
 	}
 	env, files := dest.prepare(values)
+	if err := backupenv.Check(dest.url, env); err != nil {
+		return agentprotocol.BackupDestination{}, err
+	}
 	return agentprotocol.BackupDestination{ID: id, Name: in.Name, Repository: dest.url, Password: password, Env: env, Files: files}, nil
 }
 

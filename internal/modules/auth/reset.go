@@ -220,6 +220,9 @@ func resetAccount(ctx context.Context, q querier, account string) (id, username,
 		return "", "", "", pgx.ErrNoRows
 	}
 	err = q.QueryRow(ctx, `SELECT u.id::text,u.username,u.email FROM users u WHERE u.id::text=$1`+local, target).Scan(&id, &username, &email)
+	if err == nil && scimManaged(ctx, q, id) {
+		return "", "", "", pgx.ErrNoRows
+	}
 	return
 }
 
@@ -303,6 +306,9 @@ func (m *Module) confirmReset(w http.ResponseWriter, r *http.Request) {
 	var id string
 	err = tx.QueryRow(ctx, `UPDATE auth_password_resets p SET used_at=now() FROM users u WHERE p.digest=$1 AND p.used_at IS NULL AND p.expires_at>now()
  AND u.id=p.user_id AND u.status='active' AND u.password_hash<>'' RETURNING u.id::text`, digest(in.Token)).Scan(&id)
+	if err == nil && scimManaged(ctx, tx, id) {
+		err = pgx.ErrNoRows
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Audit(m.DB, r, "auth.reset.confirm", "", "failed")
 		platform.Error(w, 400, "This reset link is invalid, used or expired. Ask for a new one.")

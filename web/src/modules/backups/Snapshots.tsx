@@ -671,13 +671,24 @@ function BrowseDialog({
 }) {
   const [dir, setDir] = useState("/"),
     [server, setServer] = useState(""),
+    [crossOk, setCrossOk] = useState(false),
     [listing, setListing] = useState<Listing | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  // Another server than the one that made the snapshot receives the
+  // repository's credentials: Core needs that confirmed with its name.
+  const serverName = servers.find((s) => s.id === server)?.name ?? "",
+    cross = !!server && serverName !== snapshot.host,
+    confirmServer = cross && crossOk ? serverName : "";
   useEffect(() => {
+    if (cross && !crossOk) {
+      setListing(null);
+      return;
+    }
     setBusy(true);
     const q = new URLSearchParams({ path: dir });
     if (server) q.set("environmentId", server);
+    if (confirmServer) q.set("confirmServer", confirmServer);
     void api<Listing>(`/backup-snapshots/${snapshot.id}/browse?${q}`)
       .then((l) => {
         setListing(l);
@@ -685,7 +696,7 @@ function BrowseDialog({
       })
       .catch((e) => setError(message(e)))
       .finally(() => setBusy(false));
-  }, [dir, server, snapshot.id]);
+  }, [dir, server, cross, crossOk, confirmServer, snapshot.id]);
   const parts = dir.split("/").filter(Boolean);
   // download asks for a single-use ticket, then follows it: Core streams
   // the file, or the directory as ZIP, from the snapshot.
@@ -694,7 +705,7 @@ function BrowseDialog({
       const t = await api<{ url: string; filename: string }>(
         `/backup-snapshots/${snapshot.id}/download`,
         "POST",
-        { path, archive, environmentId: server },
+        { path, archive, environmentId: server, confirmServer },
       );
       const a = document.createElement("a");
       a.href = t.url;
@@ -714,8 +725,14 @@ function BrowseDialog({
     >
       <div className="inline-form">
         <Field label="Read through">
-          <select value={server} onChange={(e) => setServer(e.target.value)}>
-            <option value="">Automatic</option>
+          <select
+            value={server}
+            onChange={(e) => {
+              setServer(e.target.value);
+              setCrossOk(false);
+            }}
+          >
+            <option value="">{snapshot.host} (made this snapshot)</option>
             {servers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -723,6 +740,17 @@ function BrowseDialog({
             ))}
           </select>
         </Field>
+        {cross && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={crossOk}
+              onChange={(e) => setCrossOk(e.target.checked)}
+            />
+            Let {serverName} read this repository: it receives the
+            repository&apos;s credentials
+          </label>
+        )}
       </div>
       {listing && (
         <p className="muted" role="note">
@@ -908,10 +936,15 @@ function ReviewedRestore({
     [target, setTarget] = useState(""),
     [overwrite, setOverwrite] = useState("if-changed"),
     [server, setServer] = useState(""),
+    [crossOk, setCrossOk] = useState(false),
     [plan, setPlan] = useState<RestorePlan | null>(null),
     [confirm, setConfirm] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  // Another server than the one that made the snapshot receives the
+  // repository's credentials: Core needs that confirmed with its name.
+  const serverName = servers.find((s) => s.id === server)?.name ?? "",
+    cross = !!server && serverName !== snapshot.host;
   async function review(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -929,6 +962,7 @@ function ReviewedRestore({
           target,
           overwrite,
           environmentId: server,
+          confirmServer: cross && crossOk ? serverName : "",
         }),
       );
       setError("");
@@ -1081,7 +1115,15 @@ function ReviewedRestore({
         {plan.confirm && (
           <Field
             label={
-              "Type " + plan.confirm + " to restore over the original location"
+              plan.origin
+                ? "Type " +
+                  plan.confirm +
+                  " to restore over the original location"
+                : "Type " +
+                  plan.confirm +
+                  " to restore onto " +
+                  plan.server +
+                  ", which did not make this snapshot"
             }
           >
             <input
@@ -1217,10 +1259,16 @@ function ReviewedRestore({
         </fieldset>
         <Field
           label="Restore through"
-          hint="Automatic: the server that made the snapshot when it is online, else another one that can reach the repository."
+          hint="By default the server that made the snapshot, which must be online. Another server receives the repository's credentials."
         >
-          <select value={server} onChange={(e) => setServer(e.target.value)}>
-            <option value="">Automatic</option>
+          <select
+            value={server}
+            onChange={(e) => {
+              setServer(e.target.value);
+              setCrossOk(false);
+            }}
+          >
+            <option value="">{snapshot.host} (made this snapshot)</option>
             {servers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -1228,6 +1276,17 @@ function ReviewedRestore({
             ))}
           </select>
         </Field>
+        {cross && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={crossOk}
+              onChange={(e) => setCrossOk(e.target.checked)}
+            />
+            Let {serverName} read this repository: it receives the
+            repository&apos;s credentials
+          </label>
+        )}
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel

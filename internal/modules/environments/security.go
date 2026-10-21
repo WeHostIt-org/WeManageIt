@@ -67,6 +67,10 @@ const (
 	whatNamespaces = "host namespaces"
 	whatDevices    = "host devices"
 	whatCaps       = "added capabilities, security options or sysctls"
+	// With bind mounts denied, Compose may not read host files by other
+	// means either.
+	whatHostFiles = "host files (env_file, file secrets and configs, include, extends)"
+	whatBuild     = "local build contexts"
 )
 
 // CheckContainer checks a Docker container create body.
@@ -212,9 +216,16 @@ func (s Security) CheckCompose(env string, files []string, values map[string]str
 	for _, file := range files {
 		var doc struct {
 			Services map[string]map[string]any `yaml:"services"`
+			Secrets  map[string]any            `yaml:"secrets"`
+			Configs  map[string]any            `yaml:"configs"`
+			Volumes  map[string]any            `yaml:"volumes"`
+			Include  any                       `yaml:"include"`
 		}
 		if err := yaml.Unmarshal([]byte(file), &doc); err != nil {
 			return fmt.Errorf("Compose file could not be read to check restrictions: %w", err)
+		}
+		if s.DenyBindMounts {
+			composeHostFiles(doc.Secrets, doc.Configs, doc.Volumes, doc.Include, values, found)
 		}
 		for _, svc := range doc.Services {
 			svc = expand(svc, values).(map[string]any)
@@ -257,10 +268,107 @@ func (s Security) CheckCompose(env string, files []string, values map[string]str
 						}
 					}
 				}
+				serviceHostFiles(svc, found)
 			}
 		}
 	}
 	return s.refuse(env, found)
+}
+
+// serviceHostFiles finds a service reading files from the file system
+// Compose runs on other than through volumes: env_file, extends from another
+// file, or a local build context. Remote build contexts (Git and HTTP URLs)
+// are allowed.
+func serviceHostFiles(svc map[string]any, found map[string]bool) {
+	if paths(svc["env_file"], "path") != nil {
+		found[whatHostFiles] = true
+	}
+	if e, _ := svc["extends"].(map[string]any); e != nil && nonEmpty(e["file"]) {
+		found[whatHostFiles] = true
+	}
+	switch b := svc["build"].(type) {
+	case string:
+		if localContext(b) {
+			found[whatBuild] = true
+		}
+	case map[string]any:
+		// A build without a context builds the Compose file's directory.
+		c, _ := b["context"].(string)
+		if c == "" || localContext(c) {
+			found[whatBuild] = true
+		}
+	}
+}
+
+// composeHostFiles finds a Compose file's top level reading host files:
+// secrets or configs from a file, included files, or named volumes whose
+// driver options bind a host path.
+func composeHostFiles(secrets, configs, volumes map[string]any, include any, values map[string]string, found map[string]bool) {
+	for _, group := range []map[string]any{secrets, configs} {
+		for _, v := range group {
+			if m, _ := expand(v, values).(map[string]any); m != nil && m["file"] != nil {
+				found[whatHostFiles] = true
+			}
+		}
+	}
+	if include != nil && paths(expand(include, values), "path") != nil {
+		found[whatHostFiles] = true
+	}
+	for _, v := range volumes {
+		m, _ := expand(v, values).(map[string]any)
+		opts, _ := m["driver_opts"].(map[string]any)
+		if opts == nil {
+			continue
+		}
+		o, _ := opts["o"].(string)
+		for _, part := range strings.Split(o, ",") {
+			if p := strings.TrimSpace(part); p == "bind" || p == "rbind" {
+				found[whatBind] = true
+			}
+		}
+		if t, _ := opts["type"].(string); strings.TrimSpace(t) == "none" && nonEmpty(opts["device"]) {
+			found[whatBind] = true
+		}
+	}
+}
+
+// paths returns the paths of a string, a list of strings or a list of
+// {key: path} entries; nil when there are none.
+func paths(v any, key string) []string {
+	var out []string
+	switch t := v.(type) {
+	case string:
+		if t != "" {
+			out = append(out, t)
+		}
+	case []any:
+		for _, x := range t {
+			out = append(out, paths(x, key)...)
+		}
+	case map[string]any:
+		switch p := t[key].(type) {
+		case string:
+			if p != "" {
+				out = append(out, p)
+			}
+		case []any:
+			out = append(out, paths(p, key)...)
+		}
+	}
+	return out
+}
+
+// localContext reports whether a build context is on the local file
+// system rather than a Git repository or a URL.
+func localContext(c string) bool {
+	c = strings.TrimSpace(c)
+	lower := strings.ToLower(c)
+	for _, remote := range []string{"http://", "https://", "git://", "ssh://", "git@", "github.com/"} {
+		if strings.HasPrefix(lower, remote) {
+			return false
+		}
+	}
+	return true
 }
 
 // CheckService checks a Docker Swarm service spec, as sent to create or

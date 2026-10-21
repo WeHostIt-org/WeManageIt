@@ -785,6 +785,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if before != nil {
+		if kept := keptAcrossHosts(before.Spec, &in, stored); len(kept) > 0 {
+			platform.Error(w, 400, "The monitor now checks another host, so its saved secrets are not sent there: re-enter or clear "+strings.Join(kept, ", "))
+			return
+		}
+	}
 	// Docker socket hosts are administrators' (resource permissions on a
 	// monitor do not reach them).
 	if in.Resource != nil && in.Resource.DockerHostID != "" && platform.CurrentUser(r).Role != "admin" {

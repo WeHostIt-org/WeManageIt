@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -84,9 +85,18 @@ type JWTRule struct {
 	// repository (owner/name) or project path; Refs are full refs such as
 	// refs/heads/main or refs/tags/v* (* matches within a segment);
 	// Environments are deployment environment names.
-	Repository   string   `json:"repository"`
-	Refs         []string `json:"refs"`
-	Environments []string `json:"environments"`
+	Repository string `json:"repository"`
+	// Immutable IDs, which survive renames and cannot be taken over by a
+	// new repository or namespace of the same name. When set, the token's
+	// claim must equal them: repository_id and repository_owner_id
+	// (GitHub), project_id and namespace_id (GitLab). With an ID set the
+	// repository name may be left empty.
+	RepositoryID      string   `json:"repositoryId,omitempty"`
+	RepositoryOwnerID string   `json:"repositoryOwnerId,omitempty"`
+	ProjectID         string   `json:"projectId,omitempty"`
+	NamespaceID       string   `json:"namespaceId,omitempty"`
+	Refs              []string `json:"refs"`
+	Environments      []string `json:"environments"`
 	// AllowPullRequests admits pull-request and merge-request pipelines,
 	// which may run code from forks; off by default.
 	AllowPullRequests bool `json:"allowPullRequests"`
@@ -156,6 +166,9 @@ func (in *JWTIssuer) validate() error {
 	for i := range in.Rules {
 		rule := &in.Rules[i]
 		rule.Subject, rule.Repository = strings.TrimSpace(rule.Subject), strings.TrimSpace(rule.Repository)
+		if err := rule.validateIDs(in.Kind); err != nil {
+			return fmt.Errorf("Rule %d: %w", i+1, err)
+		}
 		if rule.Conditions == nil {
 			rule.Conditions = []Condition{}
 		}
@@ -172,8 +185,10 @@ func (in *JWTIssuer) validate() error {
 			return fmt.Errorf("Rule %d: the role cap is viewer, operator or admin", i+1)
 		case in.Kind == "generic" && rule.Subject == "" && len(rule.Conditions) == 0:
 			return fmt.Errorf("Rule %d: name the subject or add a claim condition", i+1)
-		case in.Kind != "generic" && rule.Repository == "":
-			return fmt.Errorf("Rule %d: name the repository", i+1)
+		case in.Kind == "github" && rule.Repository == "" && rule.RepositoryID == "":
+			return fmt.Errorf("Rule %d: name the repository or give its ID", i+1)
+		case in.Kind == "gitlab" && rule.Repository == "" && rule.ProjectID == "":
+			return fmt.Errorf("Rule %d: name the project or give its ID", i+1)
 		case in.Kind == "generic" && (rule.Repository != "" || len(rule.Refs) > 0 || len(rule.Environments) > 0):
 			return fmt.Errorf("Rule %d: repository, refs and environments apply to GitHub and GitLab issuers", i+1)
 		case len(rule.Conditions) > 5:
@@ -184,6 +199,28 @@ func (in *JWTIssuer) validate() error {
 				return fmt.Errorf("Rule %d, condition %d: name a claim and use equals, contains or present", i+1, j+1)
 			}
 		}
+	}
+	return nil
+}
+
+// validateIDs checks a rule's immutable IDs: decimal numbers, and only
+// the ones the issuer's kind carries.
+func (rule *JWTRule) validateIDs(kind string) error {
+	ids := []*string{&rule.RepositoryID, &rule.RepositoryOwnerID, &rule.ProjectID, &rule.NamespaceID}
+	for _, id := range ids {
+		*id = strings.TrimSpace(*id)
+		if *id == "" {
+			continue
+		}
+		if len(*id) > 20 || strings.Trim(*id, "0123456789") != "" {
+			return errors.New("IDs are numbers")
+		}
+	}
+	switch {
+	case kind != "github" && (rule.RepositoryID != "" || rule.RepositoryOwnerID != ""):
+		return errors.New("repository and owner IDs apply to GitHub issuers")
+	case kind != "gitlab" && (rule.ProjectID != "" || rule.NamespaceID != ""):
+		return errors.New("project and namespace IDs apply to GitLab issuers")
 	}
 	return nil
 }
@@ -508,6 +545,8 @@ type cachedKeys struct {
 	set     jose.JSONWebKeySet
 	fetched time.Time
 	tried   time.Time
+	// err is the last failed fetch's, answered until the next try.
+	err error
 }
 
 func (m *Module) forgetKeys(issuer string) {
@@ -532,14 +571,28 @@ func (m *Module) keysFor(ctx context.Context, i JWTIssuer, kid string) (jose.JSO
 	c, ok := m.jwks.sets[i.ID]
 	m.jwks.mu.Unlock()
 	stale := !ok || time.Since(c.fetched) > time.Hour || (kid != "" && len(c.set.Key(kid)) == 0)
-	if !stale || (ok && time.Since(c.tried) < time.Minute && len(c.set.Keys) > 0) {
+	if !stale {
 		return c.set, nil
 	}
-	set, err := m.fetchKeys(ctx, i)
+	// The once-a-minute backoff holds whether or not keys are cached, so
+	// a failing issuer or unknown key IDs never fetch for every token.
+	if ok && time.Since(c.tried) < time.Minute {
+		if len(c.set.Keys) > 0 {
+			return c.set, nil
+		}
+		return c.set, c.err
+	}
+	// Concurrent misses for one issuer share a single fetch.
+	v, err := keyFlights.do(i.ID, func() (any, error) {
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		return m.fetchKeys(fctx, i)
+	})
+	set, _ := v.(jose.JSONWebKeySet)
 	m.jwks.mu.Lock()
 	defer m.jwks.mu.Unlock()
 	if err != nil {
-		c.tried = time.Now()
+		c.tried, c.err = time.Now(), err
 		m.jwks.sets[i.ID] = c
 		if len(c.set.Keys) > 0 {
 			return c.set, nil
@@ -604,7 +657,18 @@ var errJWT = errors.New("The token is not trusted")
 
 // verifyJWT checks a token against every enabled issuer that names its
 // iss, and maps it to a service account.
+// Concurrent checks of one token share a single verification.
 func (m *Module) verifyJWT(ctx context.Context, token string) (Verified, error) {
+	v, err := jwtFlights.do(digest(token), func() (any, error) {
+		vctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		return m.verifyJWTOnce(vctx, token)
+	})
+	out, _ := v.(Verified)
+	return out, err
+}
+
+func (m *Module) verifyJWTOnce(ctx context.Context, token string) (Verified, error) {
 	var unverified struct {
 		Issuer string `json:"iss"`
 	}
@@ -630,11 +694,16 @@ func (m *Module) verifyJWT(ctx context.Context, token string) (Verified, error) 
 	for _, i := range list {
 		v, err := m.verifyWith(ctx, i, token)
 		if err == nil {
+			issuerErrors.clear(i.ID)
 			_, _ = m.DB.Exec(ctx, `UPDATE auth_jwt_issuers SET last_used=now(),last_error='' WHERE id=$1 AND (last_used IS NULL OR last_used<now()-interval '1 minute' OR last_error<>'')`, i.ID)
 			return v, nil
 		}
 		last = err
-		_, _ = m.DB.Exec(ctx, `UPDATE auth_jwt_issuers SET last_error=$2 WHERE id=$1`, i.ID, keepWords(err.Error(), 300))
+		// Written when it changes and at most once a minute, so untrusted
+		// tokens cannot turn into a stream of writes.
+		if msg := keepWords(err.Error(), 300); issuerErrors.shouldWrite(i.ID, msg) {
+			_, _ = m.DB.Exec(ctx, `UPDATE auth_jwt_issuers SET last_error=$2 WHERE id=$1 AND last_error<>$2`, i.ID, msg)
+		}
 	}
 	return Verified{}, last
 }
@@ -738,8 +807,15 @@ func matchRule(kind string, rule JWTRule, subject string, claims map[string]any)
 	str := func(name string) string { s, _ := claims[name].(string); return s }
 	switch kind {
 	case "github":
-		if str("repository") != rule.Repository {
+		switch {
+		case rule.Repository == "" && rule.RepositoryID == "":
 			return "repository"
+		case rule.Repository != "" && str("repository") != rule.Repository:
+			return "repository"
+		case !idMatches(rule.RepositoryID, claims["repository_id"]):
+			return "repository_id"
+		case !idMatches(rule.RepositoryOwnerID, claims["repository_owner_id"]):
+			return "repository_owner_id"
 		}
 		if !rule.AllowPullRequests && (str("event_name") == "pull_request" || str("event_name") == "pull_request_target") {
 			return "pull requests are not admitted"
@@ -748,8 +824,15 @@ func matchRule(kind string, rule JWTRule, subject string, claims map[string]any)
 			return "ref"
 		}
 	case "gitlab":
-		if str("project_path") != rule.Repository {
+		switch {
+		case rule.Repository == "" && rule.ProjectID == "":
 			return "repository"
+		case rule.Repository != "" && str("project_path") != rule.Repository:
+			return "repository"
+		case !idMatches(rule.ProjectID, claims["project_id"]):
+			return "project_id"
+		case !idMatches(rule.NamespaceID, claims["namespace_id"]):
+			return "namespace_id"
 		}
 		if !rule.AllowPullRequests && str("pipeline_source") == "merge_request_event" {
 			return "merge requests are not admitted"
@@ -772,6 +855,23 @@ func matchRule(kind string, rule JWTRule, subject string, claims map[string]any)
 		return "environment"
 	}
 	return ""
+}
+
+// idMatches says whether a numeric ID claim (a string, or a JSON number)
+// equals want; an empty want admits any.
+func idMatches(want string, claim any) bool {
+	if want == "" {
+		return true
+	}
+	switch v := claim.(type) {
+	case string:
+		return v == want
+	case float64:
+		return v >= 0 && v == float64(int64(v)) && strconv.FormatInt(int64(v), 10) == want
+	case json.Number:
+		return v.String() == want
+	}
+	return false
 }
 
 // refMatches matches a full ref against patterns where * stays within a
@@ -883,9 +983,18 @@ func (m *Module) exchange(w http.ResponseWriter, r *http.Request) {
 }
 
 // protectJWT authenticates a request bearing a trusted JWT.
+// Each address may present a bounded number of tokens a minute, and is
+// refused for the rest of the minute after repeated untrusted ones.
 func (m *Module) protectJWT(next http.Handler, w http.ResponseWriter, r *http.Request, token string) {
+	ip := clientAddress(r)
+	if jwtFailures.blocked(ip) || !jwtRequests.allow(ip) {
+		w.Header().Set("Retry-After", "60")
+		platform.Error(w, 429, "Too many token requests. Try again in a minute.")
+		return
+	}
 	v, err := m.verifyJWT(r.Context(), token)
 	if err != nil {
+		jwtFailures.allow(ip)
 		platform.Error(w, 401, "The token is not trusted")
 		return
 	}

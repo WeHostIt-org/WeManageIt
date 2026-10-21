@@ -60,7 +60,12 @@ type GitSync struct {
 	Status          string     `json:"status"`
 	Error           string     `json:"error"`
 	SyncedAt        *time.Time `json:"syncedAt"`
-	// Webhook is the URL the repository calls on push, with the secret.
+	// Webhook is the URL the repository calls on push, with the secret as
+	// ?secret= for providers that cannot send a header. Prefer sending the
+	// secret in a header instead: Authorization: Bearer, X-WMI-Token or
+	// X-Gitlab-Token, or sign the body (X-Hub-Signature-256,
+	// X-Gitea-Signature, X-Forgejo-Signature). POST
+	// /api/workspaces/{id}/git/secret rotates it.
 	Webhook string `json:"webhook,omitempty"`
 	secret  string
 	owner   string
@@ -93,7 +98,9 @@ func (m *Module) rules(ctx context.Context, ws string) (Rules, error) {
 
 func (m *Module) shownRules(ctx context.Context, r Rules) Rules {
 	if r.Git.secret != "" && m.Base != nil {
-		r.Git.Webhook = strings.TrimRight(m.Base(ctx), "/") + "/hooks/workspace-git/" + r.WorkspaceID + "?secret=" + r.Git.secret
+		if secret, err := m.gitSecret(ctx, r.WorkspaceID, r.Git.secret); err == nil {
+			r.Git.Webhook = m.webhookURL(ctx, r.WorkspaceID, secret)
+		}
 	}
 	return r
 }
@@ -158,9 +165,11 @@ func (m *Module) saveRules(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Only the workspace's bypass users and groups change its protection")
 		return
 	}
-	secret := current.Git.secret
-	if secret == "" {
-		secret = token()
+	// The webhook secret is stored sealed (a legacy clear one is sealed now).
+	secret, err := m.sealedGitSecret(current.Git.secret)
+	if err != nil {
+		platform.Error(w, 500, err.Error())
+		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `INSERT INTO delivery_settings(workspace_id,promotes_to,protected,require_approvals,require_ci,restrict_forks,
  restrict_public_apps,restrict_public_links,bypass_users,bypass_groups,git_repository_id,git_path,git_push,git_pull,git_prune,git_interval,git_secret,owner_id,path_prefix)

@@ -26,36 +26,51 @@ type Listing struct {
 }
 
 // browseServer picks the server to read a snapshot through: the one asked
-// for, else the one that made it while it is online, else another online
-// server with the agent.
+// for, else the one that made it while it is online. The server receives
+// the repository's credentials, so another server is never chosen by
+// itself: it must be asked for (and, where confirmServer is used,
+// confirmed).
 func (m *Module) browseServer(ctx context.Context, asked, host string) (string, string, error) {
 	if asked != "" {
 		name, err := m.agentServer(ctx, asked)
 		return asked, name, err
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM environments WHERE endpoint LIKE 'agent://%' AND kind='docker' ORDER BY name=$1 DESC,name`, host)
+	rows, err := m.DB.Query(ctx, `SELECT id::text FROM environments WHERE endpoint LIKE 'agent://%' AND kind='docker' AND name=$1 ORDER BY id`, host)
 	if err != nil {
 		return "", "", err
 	}
-	type server struct{ id, name string }
-	servers := []server{}
+	ids := []string{}
 	for rows.Next() {
-		var s server
-		if rows.Scan(&s.id, &s.name) == nil {
-			servers = append(servers, s)
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
 		}
 	}
 	rows.Close()
-	for _, s := range servers {
-		if m.Online != nil && m.Online(ctx, s.id) {
-			return s.id, s.name, nil
+	for _, id := range ids {
+		if m.Online != nil && m.Online(ctx, id) {
+			return id, host, nil
 		}
 	}
-	return "", "", errors.New("No server with the agent is online to read the repository from")
+	if len(ids) == 0 {
+		return "", "", errors.New(host + " made this snapshot and is not a server with the agent. Choose the server to read the repository through; it receives the repository's credentials")
+	}
+	return "", "", errors.New(host + " made this snapshot and is offline. Choose another server to read the repository through; it receives the repository's credentials")
+}
+
+// confirmServer lets a server other than the one that made a snapshot read
+// its repository only when confirm is that server's name: it receives the
+// repository's credentials.
+func confirmServer(server, host, confirm string) error {
+	if server == host || confirm == server {
+		return nil
+	}
+	return errors.New(host + " made this snapshot, not " + server + ". Reading it through " + server + " gives that server the repository's credentials; confirm with confirmServer " + server)
 }
 
 // browseSnapshot lists a directory (path, default /) of a catalog snapshot
-// through an agent (environmentId, or chosen as browseServer does).
+// through an agent (environmentId, or chosen as browseServer does; another
+// server than the one that made it needs confirmServer, its name).
 func (m *Module) browseSnapshot(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
@@ -86,6 +101,10 @@ func (m *Module) browseSnapshot(w http.ResponseWriter, r *http.Request) {
 			code = 400
 		}
 		platform.Error(w, code, err.Error())
+		return
+	}
+	if err := confirmServer(server, host, r.URL.Query().Get("confirmServer")); err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
 	dest, _, err := m.destination(r.Context(), *repository)

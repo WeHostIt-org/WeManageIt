@@ -107,12 +107,14 @@ func TestBackupRepositorySecrets(t *testing.T) {
 		{"name": "x", "kind": "local", "config": map[string]any{"path": path}, "passwordSecret": "MISSING"},
 		{"name": "x", "kind": "local", "config": map[string]any{"path": path}, "passwordSecret": "BACKUP_PASSWORD", "sharedEnv": map[string]string{"X": "HELPER_VALUE"}, "env": map[string]string{"X": "inline"}},
 		{"name": "x", "kind": "local", "config": map[string]any{"path": path}, "passwordSecret": "BACKUP_PASSWORD", "sharedEnv": map[string]string{"RESTIC_PASSWORD": "HELPER_VALUE"}},
+		// Variables the local backend does not use are refused (an allow-list per backend).
+		{"name": "x", "kind": "local", "config": map[string]any{"path": path}, "passwordSecret": "BACKUP_PASSWORD", "sharedEnv": map[string]string{"HELPER_VALUE": "HELPER_VALUE"}},
 		{"name": "x", "kind": "local", "config": map[string]any{"path": path}},
 	} {
 		f.call("POST", "/api/backup-repositories", bad, 400)
 	}
 	repo := idFrom(f.call("POST", "/api/backup-repositories", map[string]any{"name": "shared", "kind": "local", "config": map[string]any{"path": path},
-		"passwordSecret": "BACKUP_PASSWORD", "sharedEnv": map[string]string{"HELPER_VALUE": "HELPER_VALUE"}}, 200))
+		"passwordSecret": "BACKUP_PASSWORD", "sharedEnv": map[string]string{"NO_PROXY": "HELPER_VALUE"}}, 200))
 	// S3 keys can come from shared values too.
 	f.call("POST", "/api/backup-repositories", map[string]any{"name": "s3-shared", "kind": "s3", "config": map[string]any{"provider": "aws", "bucket": "company-backups"},
 		"passwordSecret": "BACKUP_PASSWORD", "sharedEnv": map[string]string{"AWS_ACCESS_KEY_ID": "HELPER_VALUE", "AWS_SECRET_ACCESS_KEY": "HELPER_VALUE"}}, 200)

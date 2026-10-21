@@ -755,6 +755,9 @@ func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context
 				return
 			}
 			id, err = matched, nil
+		} else if scimNeedsApproval(ctx, tx, p.ID, claims) {
+			fail(ScimLinkRefusal, "scim-approval")
+			return
 		}
 	}
 	created := ""
