@@ -13,8 +13,10 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"wemanageit/internal/pluginkit"
 )
@@ -89,9 +91,9 @@ func (c *CLI) plugins(ctx context.Context, args []string) error {
 		return nil
 	case "index":
 		if len(rest) != 1 || flags["key"] == "" {
-			return usageError("plugin index <dir of .wmip files> --key FILE [--name NAME]")
+			return usageError("plugin index <dir of .wmip files> --key FILE [--name NAME] [--channel NAME] [--days N]")
 		}
-		return c.pluginIndex(rest[0], flags["key"], flags["name"])
+		return c.pluginIndex(rest[0], flags["key"], flags["name"], flags["channel"], flags["days"])
 	case "list":
 		var list []struct {
 			ID, Version, Tier, SourceName string
@@ -209,10 +211,22 @@ func egress(m *pluginkit.Manifest) []string {
 	return out
 }
 
-func (c *CLI) pluginIndex(dir, keyFile, name string) error {
+// pluginIndex signs an index of a directory's bundles. Its serial is the
+// time, so each one is newer than the last, and it expires after days
+// (30 by default): publish again before then.
+func (c *CLI) pluginIndex(dir, keyFile, name, channel, days string) error {
 	key, err := os.ReadFile(keyFile)
 	if err != nil {
 		return err
+	}
+	if channel == "" {
+		channel = "stable"
+	}
+	valid := 30
+	if days != "" {
+		if valid, err = strconv.Atoi(days); err != nil || valid < 1 {
+			return usageError("--days is a number of days, at least 1")
+		}
 	}
 	files, err := filepath.Glob(filepath.Join(dir, "*.wmip"))
 	if err != nil {
@@ -222,7 +236,8 @@ func (c *CLI) pluginIndex(dir, keyFile, name string) error {
 	if name == "" {
 		name = filepath.Base(dir)
 	}
-	x := pluginkit.Index{Name: name, Plugins: []pluginkit.Entry{}}
+	issued := time.Now().UTC()
+	x := pluginkit.Index{Name: name, Channel: channel, Serial: issued.Unix(), Expires: issued.AddDate(0, 0, valid).Truncate(time.Second), Plugins: []pluginkit.Entry{}}
 	for _, f := range files {
 		packed, err := os.ReadFile(f)
 		if err != nil {

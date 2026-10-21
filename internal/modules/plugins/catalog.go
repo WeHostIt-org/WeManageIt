@@ -27,11 +27,25 @@ const (
 	OfficialID         = "00000000-0000-4000-8000-000000000001"
 	OfficialName       = "WeManageIt"
 	DefaultOfficialURL = "https://git.wehostit.org/api/v4/projects/wehostit_public%2Fwemanageit-plugins/packages/generic/catalog/v2/index.json"
-	// DefaultOfficialKey is the official catalog's public key; the private
-	// key signs it in wemanageit-plugins CI. WMI_OFFICIAL_CATALOG_KEY
-	// overrides it.
+	// DefaultOfficialKey lists the official catalog's public keys; the
+	// private key signs it in wemanageit-plugins CI. To rotate, a release
+	// adds the next key here, CI then signs with it, and a later release
+	// drops the old key and lists it in RevokedKeys. WMI_OFFICIAL_CATALOG_KEY
+	// replaces the list (keys separated by commas).
 	DefaultOfficialKey = "ed25519:8anMiKOI6s+RlqRWDL89ZpilqjvYxOaHH7k5jiTXHVI="
+	// OfficialChannel is the channel DefaultOfficialURL serves; an index
+	// read from it that names another channel is refused.
+	OfficialChannel = "v2"
 )
+
+// RevokedKeys are catalog keys never trusted again, whichever catalog or
+// WMI_OFFICIAL_CATALOG_KEY lists them: retired or leaked publisher keys.
+var RevokedKeys = []string{}
+
+// legacyUntil ends the transition for indexes without a channel, serial
+// and expiry: until then they are accepted with a warning, after it they
+// are refused. A catalog that has published a serial never goes back.
+var legacyUntil = time.Date(2027, 4, 1, 0, 0, 0, 0, time.UTC)
 
 // Token types say how a catalog's read token is sent: GitLab deploy
 // tokens, GitLab personal, project or group access tokens, or a bearer
@@ -56,8 +70,14 @@ type Catalog struct {
 	FetchedAt  *time.Time `json:"fetchedAt"`
 	Error      string     `json:"error"`
 	Plugins    int        `json:"plugins"`
-	index      *pluginkit.Index
-	token      string
+	// Channel and Serial are the newest index this installation accepted
+	// from the catalog: an older serial or another channel is refused.
+	// Expires is when the index it holds stops being offered.
+	Channel string     `json:"channel"`
+	Serial  int64      `json:"serial"`
+	Expires *time.Time `json:"expires"`
+	index   *pluginkit.Index
+	token   string
 }
 
 // CatalogInput adds a catalog: its index address, the publisher's public
@@ -103,10 +123,14 @@ type Market struct {
 }
 
 // ensureOfficial keeps the official catalog's row in step with this
-// build's address and key, dropping an index verified with other ones.
+// build's address and keys, dropping an index verified with other ones.
+// The serial it reached is kept across a key rotation, but not when the
+// address changes.
 func (m *Module) ensureOfficial(ctx context.Context) error {
 	_, err := m.DB.Exec(ctx, `INSERT INTO plugin_catalogs(id,name,url,public_key,tier,official) VALUES($1,$2,$3,$4,'official',true)
 	 ON CONFLICT(id) DO UPDATE SET url=EXCLUDED.url,public_key=EXCLUDED.public_key,
+	  serial=CASE WHEN plugin_catalogs.url=EXCLUDED.url THEN plugin_catalogs.serial ELSE 0 END,
+	  channel=CASE WHEN plugin_catalogs.url=EXCLUDED.url THEN plugin_catalogs.channel ELSE '' END,
 	  index_json=CASE WHEN plugin_catalogs.url=EXCLUDED.url AND plugin_catalogs.public_key=EXCLUDED.public_key THEN plugin_catalogs.index_json END,
 	  fetched_at=CASE WHEN plugin_catalogs.url=EXCLUDED.url AND plugin_catalogs.public_key=EXCLUDED.public_key THEN plugin_catalogs.fetched_at END,
 	  last_error=CASE WHEN plugin_catalogs.url=EXCLUDED.url AND plugin_catalogs.public_key=EXCLUDED.public_key THEN plugin_catalogs.last_error ELSE '' END`,
@@ -118,7 +142,7 @@ func (m *Module) catalogs(ctx context.Context) ([]Catalog, error) {
 	if err := m.ensureOfficial(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,url,public_key,tier,official,token,token_type,index_json,fetched_at,last_error FROM plugin_catalogs ORDER BY official DESC,created_at,name`)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,url,public_key,tier,official,token,token_type,index_json,fetched_at,last_error,serial,channel FROM plugin_catalogs ORDER BY official DESC,created_at,name`)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +152,7 @@ func (m *Module) catalogs(ctx context.Context) ([]Catalog, error) {
 		var c Catalog
 		var index []byte
 		var sealed string
-		if err := rows.Scan(&c.ID, &c.Name, &c.URL, &c.PublicKey, &c.Tier, &c.Official, &sealed, &c.TokenType, &index, &c.FetchedAt, &c.Error); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.URL, &c.PublicKey, &c.Tier, &c.Official, &sealed, &c.TokenType, &index, &c.FetchedAt, &c.Error, &c.Serial, &c.Channel); err != nil {
 			return nil, err
 		}
 		if sealed != "" {
@@ -143,6 +167,9 @@ func (m *Module) catalogs(ctx context.Context) ([]Catalog, error) {
 				c.index = nil
 			} else {
 				c.Plugins = len(c.index.Plugins)
+				if !c.index.Expires.IsZero() {
+					c.Expires = &c.index.Expires
+				}
 			}
 		}
 		out = append(out, c)
@@ -184,6 +211,15 @@ func (m *Module) Offers(ctx context.Context) ([]Offer, []Catalog, []string, erro
 		for _, s := range c.index.Skipped {
 			notes = append(notes, fmt.Sprintf("%s offers %s; update WeManageIt to install it.", c.Name, s))
 		}
+		// An expired index still reserves its plugins' IDs, but offers
+		// nothing: it may be an old copy kept from its publisher's fixes.
+		expired := !c.index.Legacy() && !now().Before(c.index.Expires)
+		switch {
+		case expired:
+			notes = append(notes, fmt.Sprintf("%s's index expired on %s, so its plugins are not offered. Refresh it under Catalogs; if that fails, its publisher must publish it again.", c.Name, c.index.Expires.UTC().Format(time.DateOnly)))
+		case c.index.Legacy():
+			notes = append(notes, fmt.Sprintf("%s's index has no serial or expiry, so WeManageIt cannot tell whether it is current. Ask its publisher to publish it again; from %s such indexes are refused.", c.Name, legacyUntil.Format(time.DateOnly)))
+		}
 		newest := map[string]*pluginkit.Entry{}
 		for i := range c.index.Plugins {
 			e := &c.index.Plugins[i]
@@ -197,6 +233,9 @@ func (m *Module) Offers(ctx context.Context) ([]Offer, []Catalog, []string, erro
 				continue
 			}
 			owner[id] = c.ID
+			if expired {
+				continue
+			}
 			out = append(out, Offer{Manifest: e.Manifest, Digest: e.Manifest.Digest(), Tier: c.Tier, Source: c.ID, SourceName: c.Name, Size: e.Size, Operations: m.describe(e.Manifest.Operations()), entry: e, catalogURL: c.URL})
 		}
 	}
@@ -278,6 +317,24 @@ type access struct {
 	url, token, tokenType string
 }
 
+// redirect follows a catalog's redirects only to addresses checkURL
+// allows, and drops the read token when one leaves the host it was sent
+// to: Go keeps custom headers such as Deploy-Token on every hop.
+func redirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("too many redirects")
+	}
+	if _, err := checkURL(req.URL.String()); err != nil {
+		return fmt.Errorf("refused a redirect to %s, which is not https", req.URL.Redacted())
+	}
+	if !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
+		for _, h := range tokenHeaders {
+			req.Header.Del(h)
+		}
+	}
+	return nil
+}
+
 // fetch reads up to limit bytes from an address.
 func (m *Module) fetch(ctx context.Context, raw string, limit int64, a access) ([]byte, error) {
 	u, err := checkURL(raw)
@@ -299,8 +356,14 @@ func (m *Module) fetch(ctx context.Context, raw string, limit int64, a access) (
 		}
 		req.Header.Set(header, value)
 	}
-	resp, err := m.HTTP.Do(req)
+	client := *m.HTTP
+	client.CheckRedirect = redirect
+	resp, err := client.Do(req)
 	if err != nil {
+		var refused *url.Error
+		if errors.As(err, &refused) && strings.Contains(refused.Err.Error(), "refused a redirect") {
+			return nil, fmt.Errorf("%s %s", u.Host, refused.Err.Error())
+		}
 		return nil, fmt.Errorf("Could not reach %s", u.Host)
 	}
 	defer resp.Body.Close()
@@ -328,6 +391,10 @@ func (m *Module) fetch(ctx context.Context, raw string, limit int64, a access) (
 func (m *Module) load(ctx context.Context, a access, key string) (*pluginkit.Index, error) {
 	if key == "" {
 		return nil, errors.New("No public key is configured for this catalog")
+	}
+	key, err := trustedKeys(key)
+	if err != nil {
+		return nil, err
 	}
 	index, err := m.fetch(ctx, a.url, 4<<20, a)
 	if err != nil {
@@ -368,16 +435,105 @@ func signatureURL(raw string) string {
 	return u.String()
 }
 
+// trustedKeys drops revoked keys from a catalog's key list.
+func trustedKeys(list string) (string, error) {
+	keys := []string{}
+	for _, k := range pluginkit.SplitKeys(list) {
+		if !revoked(k) {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return "", errors.New("Every public key of this catalog has been revoked")
+	}
+	return strings.Join(keys, ","), nil
+}
+
+func revoked(key string) bool {
+	for _, r := range RevokedKeys {
+		if strings.TrimSpace(r) == strings.TrimSpace(key) {
+			return true
+		}
+	}
+	return false
+}
+
+// now is the clock indexes are checked against; tests move it.
+var now = time.Now
+
+// fresh refuses an index older than the serial a catalog already reached,
+// from another channel than the one expected or pinned, or expired.
+// Indexes without serials are accepted until legacyUntil, unless the
+// catalog already published a serial.
+func fresh(x *pluginkit.Index, c Catalog, expect string) error {
+	t := now()
+	if x.Legacy() {
+		switch {
+		case c.Serial > 0:
+			return fmt.Errorf("The catalog index has no serial, but this catalog already published serial %d; it may have been rolled back", c.Serial)
+		case !t.Before(legacyUntil):
+			return fmt.Errorf("The catalog index has no channel, serial or expiry, which WeManageIt refuses since %s; its publisher must publish it again", legacyUntil.Format(time.DateOnly))
+		}
+		return nil
+	}
+	if expect == "" {
+		expect = c.Channel
+	}
+	switch {
+	case expect != "" && x.Channel != expect:
+		return fmt.Errorf("The catalog index is for the %q channel, not %q", x.Channel, expect)
+	case x.Serial < c.Serial:
+		return fmt.Errorf("The catalog index has serial %d, older than serial %d already read; it may have been rolled back", x.Serial, c.Serial)
+	case !t.Before(x.Expires):
+		return fmt.Errorf("The catalog index expired on %s; its publisher must publish it again", x.Expires.UTC().Format(time.DateOnly))
+	}
+	return nil
+}
+
+// downgrade refuses installing an older version over a newer one, which a
+// rolled-back catalog or a stale upload could offer, unless the
+// administrator asked for it.
+func (m *Module) downgrade(ctx context.Context, id, version string, allow bool) error {
+	var installed string
+	_ = m.DB.QueryRow(ctx, `SELECT version FROM plugins WHERE id=$1`, id).Scan(&installed)
+	if installed != "" && !allow && pluginkit.CompareVersions(version, installed) < 0 {
+		return fmt.Errorf("%s %s is installed, so installing %s would downgrade it; set allowDowngrade to do that on purpose", id, installed, version)
+	}
+	return nil
+}
+
+// channel is the channel a catalog's index must name before one is pinned:
+// the official one's, when it is read from its usual address.
+func (m *Module) channel(c Catalog) string {
+	if c.Official && c.URL == DefaultOfficialURL {
+		return OfficialChannel
+	}
+	return ""
+}
+
 // refresh fetches a catalog again. A failure keeps the last index it
 // verified and records the error.
 func (m *Module) refresh(ctx context.Context, c Catalog) error {
 	x, err := m.load(ctx, access{c.URL, c.token, c.TokenType}, c.PublicKey)
-	if err != nil {
-		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE plugin_catalogs SET last_error=$2 WHERE id::text=$1`, c.ID, err.Error())
-		return err
+	if err == nil {
+		err = fresh(x, c, m.channel(c))
 	}
-	index, _ := json.Marshal(x)
-	_, err = m.DB.Exec(ctx, `UPDATE plugin_catalogs SET index_json=$2,fetched_at=now(),last_error='' WHERE id::text=$1`, c.ID, index)
+	if err == nil {
+		index, _ := json.Marshal(x)
+		// The serial is checked again here, so two refreshes cannot race
+		// an older index in.
+		tag, e := m.DB.Exec(ctx, `UPDATE plugin_catalogs SET index_json=$2,fetched_at=now(),last_error='',serial=GREATEST(serial,$3),channel=CASE WHEN $4='' THEN channel ELSE $4 END
+		 WHERE id::text=$1 AND serial<=$3 AND (channel='' OR $4='' OR channel=$4)`, c.ID, index, x.Serial, x.Channel)
+		switch {
+		case e != nil:
+			return e
+		case tag.RowsAffected() == 0:
+			err = errors.New("A newer catalog index was read meanwhile; refresh again")
+		default:
+			return nil
+		}
+	}
+	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE plugin_catalogs SET last_error=$2 WHERE id::text=$1`, c.ID, err.Error())
 	return err
 }
 
@@ -416,11 +572,14 @@ func (m *Module) addCatalog(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	if _, err := pluginkit.ParsePublicKey(in.PublicKey); err != nil {
+	if _, err := pluginkit.ParsePublicKeys(in.PublicKey); err != nil {
 		platform.Error(w, 400, "The public key "+err.Error())
 		return
 	}
 	x, err := m.load(r.Context(), access{in.URL, in.Token, in.TokenType}, in.PublicKey)
+	if err == nil {
+		err = fresh(x, Catalog{}, "")
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -431,7 +590,7 @@ func (m *Module) addCatalog(w http.ResponseWriter, r *http.Request) {
 		sealed = m.Vault.Seal(in.Token)
 	}
 	id := platform.ID()
-	_, err = m.DB.Exec(r.Context(), `INSERT INTO plugin_catalogs(id,name,url,public_key,tier,token,token_type,index_json,fetched_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now())`, id, in.Name, in.URL, in.PublicKey, in.Tier, sealed, in.TokenType, index)
+	_, err = m.DB.Exec(r.Context(), `INSERT INTO plugin_catalogs(id,name,url,public_key,tier,token,token_type,index_json,fetched_at,serial,channel) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),$9,$10)`, id, in.Name, in.URL, in.PublicKey, in.Tier, sealed, in.TokenType, index, x.Serial, x.Channel)
 	if err != nil {
 		platform.Error(w, 409, "A catalog with this name or address already exists")
 		return

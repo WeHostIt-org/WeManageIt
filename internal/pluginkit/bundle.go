@@ -18,6 +18,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Limits on a bundle: its packed size, file count and each file's size.
@@ -198,8 +199,16 @@ func Loopback(raw string) bool {
 // Index is a catalog: plugins a publisher offers, each with its manifest,
 // so they can be reviewed before anything is downloaded.
 type Index struct {
-	Name    string  `json:"name"`
-	Plugins []Entry `json:"plugins"`
+	Name string `json:"name"`
+	// Channel names the channel the index was published for, Serial grows
+	// with every publication and Expires is when the index stops being
+	// trusted, so a catalog cannot be rolled back, frozen or swapped for
+	// another channel's. Indexes from before they existed have none of
+	// them (Legacy).
+	Channel string    `json:"channel,omitempty"`
+	Serial  int64     `json:"serial,omitempty"`
+	Expires time.Time `json:"expires,omitzero"`
+	Plugins []Entry   `json:"plugins"`
 	// Skipped names the entries Verify left out because they need a newer
 	// plugin API (id@version, needs api N).
 	Skipped []string `json:"skipped,omitempty"`
@@ -240,6 +249,30 @@ func ParsePublicKey(s string) (ed25519.PublicKey, error) {
 	return ed25519.PublicKey(b), err
 }
 
+// SplitKeys splits a list of public keys separated by commas or white
+// space. A catalog trusts several keys while its publisher rotates from one
+// to the next.
+func SplitKeys(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\r' || r == '\t' })
+}
+
+// ParsePublicKeys checks a list of public keys (SplitKeys); it needs at
+// least one.
+func ParsePublicKeys(s string) ([]ed25519.PublicKey, error) {
+	out := []ed25519.PublicKey{}
+	for _, k := range SplitKeys(s) {
+		key, err := ParsePublicKey(k)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, key)
+	}
+	if len(out) == 0 {
+		return nil, errors.New("keys look like ed25519: followed by base64")
+	}
+	return out, nil
+}
+
 // Sign signs an index's exact bytes with a private key from GenerateKey.
 // The signature is base64, saved next to the index as index.json.sig.
 func Sign(index []byte, private string) (string, error) {
@@ -250,20 +283,25 @@ func Sign(index []byte, private string) (string, error) {
 	return base64.StdEncoding.EncodeToString(ed25519.Sign(ed25519.NewKeyFromSeed(seed), index)), nil
 }
 
-// Verify checks an index's signature and parses it. Every entry's
+// Verify checks an index's signature and parses it. public may list
+// several keys (SplitKeys) and signature may hold several signatures, one
+// per line, so a publisher can sign with an old and a new key while it
+// rotates; one signature from one of the keys is enough. Every entry's
 // manifest must be valid and name its bundle and digest.
 func Verify(index []byte, signature, public string) (*Index, error) {
-	key, err := ParsePublicKey(public)
+	keys, err := ParsePublicKeys(public)
 	if err != nil {
 		return nil, err
 	}
-	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(signature))
-	if err != nil || !ed25519.Verify(key, index, sig) {
+	if !verifyAny(index, signature, keys) {
 		return nil, errors.New("the catalog's signature does not match its public key")
 	}
 	var x Index
 	if err = json.Unmarshal(index, &x); err != nil {
 		return nil, errors.New("the catalog index is not valid JSON")
+	}
+	if !x.Legacy() && (x.Channel == "" || x.Serial <= 0 || x.Expires.IsZero()) {
+		return nil, errors.New("the catalog index must name its channel, serial and expiry together")
 	}
 	seen := map[string]bool{}
 	// Entries written for a newer plugin API are left out rather than
@@ -290,4 +328,25 @@ func Verify(index []byte, signature, public string) (*Index, error) {
 		}
 	}
 	return &x, nil
+}
+
+func verifyAny(index []byte, signature string, keys []ed25519.PublicKey) bool {
+	for _, line := range strings.Split(signature, "\n") {
+		sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(line))
+		if err != nil || len(sig) != ed25519.SignatureSize {
+			continue
+		}
+		for _, key := range keys {
+			if ed25519.Verify(key, index, sig) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Legacy reports an index from before channels, serials and expiry, which
+// Core accepts with a warning for a transition period.
+func (x *Index) Legacy() bool {
+	return x.Channel == "" && x.Serial == 0 && x.Expires.IsZero()
 }
