@@ -211,8 +211,8 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 	if in.Method == "recovery" {
 		purpose = "recovery"
 	}
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,purpose,restore_job) VALUES($1,$2,$3,$4,$5,1,$6,$7,'docker',$8,$9)`,
-		id, keyName, digest(token), in.Tags, expires, in.AutoApprove, in.Name, purpose, in.RestoreJob); err != nil {
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,purpose,restore_job,uptime) VALUES($1,$2,$3,$4,$5,1,$6,$7,'docker',$8,$9,$10)`,
+		id, keyName, digest(token), in.Tags, expires, in.AutoApprove, in.Name, purpose, in.RestoreJob, in.Uptime && in.Method != "recovery"); err != nil {
 		platform.Error(w, 500, "Could not save key")
 		return
 	}

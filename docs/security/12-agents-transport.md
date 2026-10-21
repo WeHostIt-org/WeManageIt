@@ -82,7 +82,8 @@ This workstream fixes the agent and transport findings of the 2026-10-20 audit (
   - `POST /api/agents/{id}/approve` applies the tags. Its `Fingerprint` field is required for recovery servers.
   - Keys created before this release keep approving at once. New keys take `AutoApprove` (default false). Install commands take `AutoApprove`, which is always false for recovery.
 - **One server per key:** keys can name the one server (`ServerName`, with a use limit of 1) and kind (`ServerKind`) they enrol. Install commands set them from the form. A mismatch gets 403.
-- **Rate limit:** enrolment is limited to 20 attempts a minute per client address. The limiter forgets the least recently seen address beyond 10,000, so it never refuses everyone. It uses `platform.ClientAddress`, so it gains trusted-proxy handling with workstream 5.
+- **Uptime capability:** keys and install commands carry `uptime`. A server enrolled with such a key is made a vantage point by `Module.EnableVantage(ctx, tx, environmentID)` inside the enrolment's transaction. The server wires this to workstream 7's uptime hook; it is nil (skipped) until then. A server waiting for approval still gets no uptime plan.
+- **Rate limit:** enrolment is limited to 20 attempts a minute per client address (`platform.ClientIP`, which honours trusted proxies). The limiter forgets the least recently seen address beyond 10,000, so it never refuses everyone.
 
 ## Socket proxy
 
@@ -105,9 +106,9 @@ This workstream fixes the agent and transport findings of the 2026-10-20 audit (
 - **`GET /api/agents`:** items add `approved`, `pendingTags`, `fingerprint`, `recovery`, `requireMtls` and `mtlsSeen`.
 - **`PUT /api/agents/{id}`:** adds `requireMtls` (optional boolean).
 - **`POST /api/agents/{id}/approve`:** new, admin only. Body `{ "fingerprint": string }`.
-- **`GET /api/agent-keys`:** items add `autoApprove`, `serverName`, `serverKind` and `purpose`.
-- **`POST /api/agent-keys`:** adds `autoApprove`, `serverName` and `serverKind`.
-- **`POST /api/agents/install`:** adds `squashfs`, `restoreJob` and `autoApprove`. Kernel and initrd must be https. The `command` passes the key in `WMI_ONBOARDING_KEY`.
+- **`GET /api/agent-keys`:** items add `autoApprove`, `serverName`, `serverKind`, `purpose` and `uptime`.
+- **`POST /api/agent-keys`:** adds `autoApprove`, `serverName`, `serverKind` and `uptime`.
+- **`POST /api/agents/install`:** adds `squashfs`, `restoreJob` and `autoApprove`; the existing `uptime` is now also stored on the key. Kernel and initrd must be https. The `command` passes the key in `WMI_ONBOARDING_KEY`.
 - **`GET /api/tls`:** adds `nextAuthority`, `nextAuthorityAt` and `authorityConstrained`.
 - **`POST /api/tls/authority/rotate`:** new, admin only. Body `{ "action": "stage"|"activate"|"cancel", "version": int }`.
 - **Agent protocol:**

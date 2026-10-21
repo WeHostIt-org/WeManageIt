@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
 	"net/http"
@@ -390,6 +391,29 @@ func TestSignedTasksAndTrust(t *testing.T) {
 	again, err := New(context.Background(), m.DB, vault)
 	if err != nil || again.TaskKey() != m.TaskKey() {
 		t.Fatalf("task key changed on restart: %v", err)
+	}
+}
+
+// TestUptimeKeyEnablesVantage: only keys with the uptime capability call
+// the vantage hook, once per enrolment, inside the enrolment.
+func TestUptimeKeyEnablesVantage(t *testing.T) {
+	m, mux := fixture(t)
+	var enabled []string
+	m.EnableVantage = func(_ context.Context, _ pgx.Tx, id string) error {
+		enabled = append(enabled, id)
+		return nil
+	}
+	_, plain := key(t, mux, 0)
+	enroll(t, mux, plain, "no-uptime")
+	raw := request(t, mux, "POST", "/api/agent-keys", map[string]any{"name": "probes", "days": 1, "maxUses": 1, "uptime": true}, "admin", 201)
+	var out map[string]string
+	json.Unmarshal(raw, &out)
+	identity, _ := enroll(t, mux, out["key"], "probe-1")
+	if len(enabled) != 1 || enabled[0] != identity.ID {
+		t.Fatalf("vantage hook calls %v", enabled)
+	}
+	if listed := request(t, mux, "GET", "/api/agent-keys", nil, "admin", 200); !bytes.Contains(listed, []byte(`"uptime":true`)) {
+		t.Fatalf("keys %s", listed)
 	}
 }
 

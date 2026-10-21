@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
@@ -54,6 +55,10 @@ type Module struct {
 	AgentDir string
 	// Uptime answers uptime agents' posts; nil refuses them.
 	Uptime UptimeHandler
+	// EnableVantage makes a server enrolled with an uptime key a vantage
+	// point, inside the enrolment's transaction (the uptime module's
+	// EnableVantage, wired by the server). Nil skips it.
+	EnableVantage func(ctx context.Context, tx pgx.Tx, environmentID string) error
 }
 
 const schema = `
@@ -102,6 +107,8 @@ ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS server_name text NOT NULL DEFAUL
 ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS server_kind text NOT NULL DEFAULT '';
 ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT '';
 ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS restore_job text NOT NULL DEFAULT '';
+-- Servers the key enrols become uptime vantage points (EnableVantage).
+ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS uptime boolean NOT NULL DEFAULT false;
 `
 
 // Purposes and the row the agent authority's secrets are sealed for.
@@ -418,7 +425,7 @@ func (m *Module) keys(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id,name,tags,expires_at,max_uses,uses,revoked,auto_approve,server_name,server_kind,purpose FROM agent_keys ORDER BY name`)
+	rows, err := m.DB.Query(r.Context(), `SELECT id,name,tags,expires_at,max_uses,uses,revoked,auto_approve,server_name,server_kind,purpose,uptime FROM agent_keys ORDER BY name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load keys")
 		return
@@ -430,13 +437,13 @@ func (m *Module) keys(w http.ResponseWriter, r *http.Request) {
 		var tags []string
 		var expiry time.Time
 		var max, uses int
-		var revoked, autoApprove bool
-		if rows.Scan(&id, &name, &tags, &expiry, &max, &uses, &revoked, &autoApprove, &serverName, &serverKind, &purpose) != nil {
+		var revoked, autoApprove, uptime bool
+		if rows.Scan(&id, &name, &tags, &expiry, &max, &uses, &revoked, &autoApprove, &serverName, &serverKind, &purpose, &uptime) != nil {
 			platform.Error(w, 500, "Could not read keys")
 			return
 		}
 		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "expiresAt": expiry, "maxUses": max, "uses": uses, "revoked": revoked,
-			"autoApprove": autoApprove, "serverName": serverName, "serverKind": serverKind, "purpose": purpose})
+			"autoApprove": autoApprove, "serverName": serverName, "serverKind": serverKind, "purpose": purpose, "uptime": uptime})
 	}
 	if rows.Err() != nil {
 		platform.Error(w, 500, "Could not load keys")
@@ -458,6 +465,8 @@ func (m *Module) createKey(w http.ResponseWriter, r *http.Request) {
 		// ServerName and ServerKind, when set, are the only server name and
 		// kind (docker or kubernetes) the key enrols.
 		ServerName, ServerKind string
+		// Uptime makes servers the key enrols uptime vantage points.
+		Uptime bool
 	}
 	if !platform.Decode(w, r, &in) {
 		return
@@ -485,8 +494,8 @@ func (m *Module) createKey(w http.ResponseWriter, r *http.Request) {
 	}
 	token := base64.RawURLEncoding.EncodeToString(key)
 	id := platform.ID()
-	_, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-		id, in.Name, digest(token), in.Tags, time.Now().Add(time.Duration(in.Days)*24*time.Hour), in.MaxUses, in.AutoApprove, in.ServerName, in.ServerKind)
+	_, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,uptime) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		id, in.Name, digest(token), in.Tags, time.Now().Add(time.Duration(in.Days)*24*time.Hour), in.MaxUses, in.AutoApprove, in.ServerName, in.ServerKind, in.Uptime)
 	if err != nil {
 		platform.Error(w, 500, "Could not save key")
 		return
@@ -545,7 +554,7 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Enrollment requires a key and server name")
 		return
 	}
-	if m.enrollments != nil && !m.enrollments.allow(platform.ClientAddress(r), time.Now()) {
+	if m.enrollments != nil && !m.enrollments.allow(platform.ClientIP(r), time.Now()) {
 		w.Header().Set("Retry-After", "60")
 		platform.Error(w, 429, "Too many enrolment attempts from this address; try again in a minute")
 		return
@@ -560,9 +569,9 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 	// the rollback) before Core signs anything.
 	var keyID, serverName, serverKind, purpose, restoreJob string
 	var tags []string
-	var autoApprove bool
+	var autoApprove, uptime bool
 	err = tx.QueryRow(r.Context(), `UPDATE agent_keys SET uses=uses+1 WHERE digest=$1 AND NOT revoked AND expires_at>now() AND (max_uses=0 OR uses<max_uses)
- RETURNING id,tags,auto_approve,server_name,server_kind,purpose,restore_job`, digest(in.Key)).Scan(&keyID, &tags, &autoApprove, &serverName, &serverKind, &purpose, &restoreJob)
+ RETURNING id,tags,auto_approve,server_name,server_kind,purpose,restore_job,uptime`, digest(in.Key)).Scan(&keyID, &tags, &autoApprove, &serverName, &serverKind, &purpose, &restoreJob, &uptime)
 	if err != nil {
 		platform.Error(w, 401, "Enrollment key is invalid, expired, revoked or exhausted")
 		return
@@ -604,6 +613,14 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 	if _, err = tx.Exec(r.Context(), `INSERT INTO agents(id,approved,pending_tags,fingerprint,purpose,restore_job) VALUES($1,$2,$3,$4,$5,$6)`, id, approved, pendingTags, fp, purpose, restoreJob); err != nil {
 		platform.Error(w, 500, "Could not enroll server")
 		return
+	}
+	// A key with the uptime capability makes the server a vantage point;
+	// a server waiting for approval still gets no uptime plan (see start).
+	if uptime && m.EnableVantage != nil {
+		if err = m.EnableVantage(r.Context(), tx, id); err != nil {
+			platform.Error(w, 500, "Could not enroll server")
+			return
+		}
 	}
 	if _, err = tx.Exec(r.Context(), `INSERT INTO agent_certificates VALUES($1,$2,$3)`, serial, id, expiry); err != nil {
 		platform.Error(w, 500, "Could not save certificate")

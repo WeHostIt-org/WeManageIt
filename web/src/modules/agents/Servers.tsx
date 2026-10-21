@@ -51,6 +51,7 @@ type Key = {
   revoked: boolean;
   autoApprove: boolean;
   serverName: string;
+  uptime: boolean;
 };
 const tags = (value: FormDataEntryValue | null) =>
   String(value || "")
@@ -117,6 +118,7 @@ export default function Servers({
         maxUses: Number(f.get("maxUses")),
         serverName: String(f.get("serverName") || "").trim(),
         autoApprove: f.get("autoApprove") === "on",
+        uptime: f.get("uptime") === "on",
       });
       setSecret(result.key);
       setCreate(false);
@@ -431,6 +433,7 @@ export default function Servers({
                     {k.autoApprove
                       ? "Servers get work at once."
                       : "Servers wait for approval."}
+                    {k.uptime ? " Uptime vantage points." : ""}
                   </p>
                   <div className="tags">
                     {k.tags.map((t, i) => (
@@ -505,6 +508,11 @@ export default function Servers({
             <label className="checkbox">
               <input type="checkbox" name="autoApprove" />
               Give new servers work and tags at once, without approval
+            </label>
+            <label className="checkbox">
+              <input type="checkbox" name="uptime" />
+              Make new servers uptime vantage points (they also need the agent
+              started with -uptime)
             </label>
             <div className="form-actions">
               <button
