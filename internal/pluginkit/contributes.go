@@ -30,13 +30,30 @@ func (s Schedule) Interval() time.Duration {
 	return d
 }
 
-// Hook is public ingress: POST /hooks/plugins/<plugin>/<hook>/<connection>
-// calls Handler with the request's body and headers. The handler decides
-// whether the caller is allowed.
+// Hook is public ingress: POST /hooks/plugins/<plugin>/<hook>/<connection>/
+// <key> calls Handler with the request's body and headers. Core checks the
+// connection's hook key first; the handler may check the caller further.
+// A hook run acts for nobody: it gets no WeManageIt credentials and none of
+// the host functions in HookHost unless the hook asks for them below, which
+// the install review shows.
 type Hook struct {
 	ID      string `json:"id"`
 	Handler string `json:"handler"`
+	// Authorization passes the request's Authorization header to the
+	// handler, for a service that signs in with its own token.
+	Authorization bool `json:"authorization,omitempty"`
+	// Host names the HookHost groups the hook may use; each needs the
+	// matching entry in the manifest's host, except secrets.
+	Host []string `json:"host,omitempty"`
+	// ActAs "installer" runs the hook as the administrator who installed
+	// the plugin, while they still are one, so ctx.wmi and relayed hosts
+	// work.
+	ActAs string `json:"actAs,omitempty"`
 }
+
+// HookHost are the host function groups a hook must ask for, with the
+// manifest host entry each needs ("" for none).
+var HookHost = map[string]string{"secrets": "", "identity": "identity.read", "containers": "containers", "backups": "backups.restore"}
 
 // Contributes are the places outside its page a plugin adds to.
 type Contributes struct {
@@ -162,6 +179,39 @@ func (m *Manifest) HostAllowed(name string) bool {
 	return contains(m.Host, name)
 }
 
+// Grants lists what the plugin may do, one key each, sorted: operations
+// (operation:<name>), host functions (host:<name>), egress
+// (egress:<entry>), and hooks with what each asks for (hook:<id>,
+// hook:<id>:authorization, hook:<id>:host:<group>, hook:<id>:actAs:<who>).
+// An update that adds a key needs the administrator's consent; the web
+// client lists them the same way (Marketplace.tsx).
+func (m *Manifest) Grants() []string {
+	out := []string{}
+	for _, o := range m.Operations() {
+		out = append(out, "operation:"+o)
+	}
+	for _, h := range m.Host {
+		out = append(out, "host:"+h)
+	}
+	for _, e := range m.Egress {
+		out = append(out, "egress:"+e)
+	}
+	for _, h := range m.Hooks {
+		out = append(out, "hook:"+h.ID)
+		if h.Authorization {
+			out = append(out, "hook:"+h.ID+":authorization")
+		}
+		for _, g := range h.Host {
+			out = append(out, "hook:"+h.ID+":host:"+g)
+		}
+		if h.ActAs != "" {
+			out = append(out, "hook:"+h.ID+":actAs:"+h.ActAs)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // extensionProblems checks what API 3 adds.
 func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, name, mode string), fields func(where string, list []Field) map[string]Field, bad func(string, ...any)) {
 	extended := m.Connection.Multiple || len(m.Host) > 0 || len(m.Schedules) > 0 || m.Startup != "" || m.Install != "" || len(m.Hooks) > 0 || m.Contributes != nil
@@ -215,6 +265,22 @@ func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, 
 		}
 		hooks[h.ID] = true
 		handler(w, h.Handler, "")
+		groups := map[string]bool{}
+		for _, g := range h.Host {
+			need, ok := HookHost[g]
+			switch {
+			case !ok || groups[g]:
+				bad("%s: host lists each of %s once", w, strings.Join(sortedKeys(HookHost), ", "))
+			case g == "identity" && !m.HostAllowed("identity.read") && !m.HostAllowed("identity.roles"):
+				bad("%s: host %q needs identity.read or identity.roles in the manifest's host", w, g)
+			case g != "identity" && need != "" && !m.HostAllowed(need):
+				bad("%s: host %q needs %q in the manifest's host", w, g, need)
+			}
+			groups[g] = true
+		}
+		if h.ActAs != "" && h.ActAs != "installer" {
+			bad("%s: actAs is \"installer\" or left out", w)
+		}
 	}
 	c := m.Contributes
 	if c == nil {

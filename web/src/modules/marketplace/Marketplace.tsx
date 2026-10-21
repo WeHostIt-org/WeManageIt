@@ -1170,6 +1170,23 @@ function AddsPanel({ manifest: m }: { manifest: Manifest }) {
   );
 }
 
+// grants lists what a plugin may do, one key each, as Core does
+// (pluginkit.Manifest.Grants): an update that adds one is installed only
+// with the administrator's consent, which installing sends.
+function grants(m: Manifest) {
+  const out: string[] = [];
+  for (const o of m.permissions?.operations ?? []) out.push(`operation:${o}`);
+  for (const h of m.host ?? []) out.push(`host:${h}`);
+  for (const e of m.egress ?? []) out.push(`egress:${e}`);
+  for (const h of m.hooks ?? []) {
+    out.push(`hook:${h.id}`);
+    if (h.authorization) out.push(`hook:${h.id}:authorization`);
+    for (const g of h.host ?? []) out.push(`hook:${h.id}:host:${g}`);
+    if (h.actAs) out.push(`hook:${h.id}:actAs:${h.actAs}`);
+  }
+  return out.sort();
+}
+
 // changes lists what an update adds to what an administrator already
 // allowed: WeManageIt operations, hosts, actions and setup fields.
 function changes(
@@ -1205,6 +1222,12 @@ function changes(
   const hooks = new Set((prev.hooks ?? []).map((h) => h.id));
   for (const h of next.hooks ?? [])
     if (!hooks.has(h.id)) out.push(`Accepts requests from outside (${h.id})`);
+  const hookGrants = new Set(grants(prev).filter((g) => g.startsWith("hook:")));
+  for (const g of grants(next))
+    if (g.startsWith("hook:") && g.split(":").length > 2 && !hookGrants.has(g))
+      out.push(
+        `Hook ${g.split(":")[1]} may now ${g.split(":").slice(2).join(" ")}`,
+      );
   const schedules = new Set((prev.schedules ?? []).map((s) => s.handler));
   for (const s of next.schedules ?? [])
     if (!schedules.has(s.handler))
@@ -1235,6 +1258,16 @@ function Review({
   const delta = installed
     ? changes(m, installed.manifest, offer.operations)
     : [];
+  // A plugin's source is part of its identity: one from another source
+  // replaces it, wiping its connections and stored data.
+  const crossSource =
+      !!installed &&
+      installed.source !== offer.source &&
+      !(
+        installed.source.startsWith("upload:") &&
+        offer.source.startsWith("upload:")
+      ),
+    [replace, setReplace] = useState(false);
   const unavailable = (offer.operations ?? []).filter(
     (o) => o.access === "unavailable",
   );
@@ -1282,6 +1315,8 @@ function Review({
           id: m.id,
           version: m.version,
           digest: offer.digest,
+          grants: grants(m),
+          replaceSource: crossSource && replace,
         }),
       );
     } catch (e) {
@@ -1394,6 +1429,18 @@ function Review({
               digest you reviewed, then added. It is recorded in Activity.
             </p>
           )}
+          {crossSource && !job && (
+            <label className="review-warning">
+              <input
+                type="checkbox"
+                checked={replace}
+                onChange={(e) => setReplace(e.target.checked)}
+              />{" "}
+              {m.name} is installed from {installed?.sourceName}. Replace it
+              with this one from {offer.sourceName}, wiping its connections and
+              stored data.
+            </label>
+          )}
           <ErrorBox error={error} />
           <div className="review-actions">
             <button type="button" onClick={onClose}>
@@ -1411,7 +1458,11 @@ function Review({
               <button
                 type="button"
                 className="primary"
-                disabled={(busy && !failed) || unavailable.length > 0}
+                disabled={
+                  (busy && !failed) ||
+                  unavailable.length > 0 ||
+                  (crossSource && !replace)
+                }
                 onClick={install}
               >
                 {installed ? `Update to ${m.version}` : `Install ${m.name}`}

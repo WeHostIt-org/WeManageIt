@@ -23,7 +23,7 @@ const edgeManifest = `{"id":"dev.example.edge","name":"Edge","version":"1.0.0","
  "schedules":[{"handler":"sync","every":"1m"}],
  "startup":"recover",
  "install":"setup",
- "hooks":[{"id":"events","handler":"ingest"}],
+ "hooks":[{"id":"events","handler":"ingest","authorization":true}],
  "handlers":{
   "ping":{"file":"main.ts","export":"ping","mode":"read"},
   "store":{"file":"main.ts","export":"store","mode":"write"},
@@ -313,21 +313,32 @@ func TestHostFunctions(t *testing.T) {
 		t.Fatalf("schedule claims: %d", claimed)
 	}
 
-	// Hooks: public, authenticated by the plugin, per connection.
-	hook := func(token string, conn string) (int, string) {
+	// Hooks: public, authenticated by the connection's hook key and then by
+	// the plugin, per connection.
+	key, err := m.hookKey(ctx, p.ID, conns["us"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	hook := func(token, conn, key string) (int, string) {
 		w := serve(t, func(w http.ResponseWriter, r *http.Request) {
 			r.Header.Set("Authorization", "Bearer "+token)
 			m.hook(w, r)
-		}, "POST", "/", []byte(`{"event":"access"}`), map[string]string{"plugin": p.ID, "hook": "events", "conn": conn})
+		}, "POST", "/", []byte(`{"event":"access"}`), map[string]string{"plugin": p.ID, "hook": "events", "conn": conn, "key": key})
 		return w.Code, w.Body.String()
 	}
-	if code, body := hook("hook-token", conns["us"]); code != 202 || !strings.Contains(body, `"url":"https://manage.example.com/hooks/plugins/dev.example.edge/events/`+conns["us"]+`"`) {
+	if code, body := hook("hook-token", conns["us"], key); code != 202 || !strings.Contains(body, `"url":"https://manage.example.com/hooks/plugins/dev.example.edge/events/`+conns["us"]+`/`+key+`"`) {
 		t.Fatalf("hook: %d %s", code, body)
 	}
-	if code, _ := hook("wrong", conns["us"]); code != 401 {
+	if code, _ := hook("wrong", conns["us"], key); code != 401 {
 		t.Fatalf("hook with a wrong token: %d", code)
 	}
-	if code, _ := hook("hook-token", "default"); code != 404 {
+	if code, _ := hook("hook-token", conns["us"], strings.Repeat("0", len(key))); code != 404 {
+		t.Fatalf("hook with a wrong key: %d", code)
+	}
+	if code, _ := hook("hook-token", conns["eu"], key); code != 404 {
+		t.Fatalf("one connection's key must not open another's hook: %d", code)
+	}
+	if code, _ := hook("hook-token", "default", key); code != 404 {
 		t.Fatalf("a plugin with named connections has no default hook: %d", code)
 	}
 

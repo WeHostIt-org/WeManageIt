@@ -10,12 +10,15 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
 )
@@ -50,6 +53,16 @@ type invocation struct {
 	// ForCore marks a run Core makes for a contribution, such as a sync
 	// plan: reads get as long as writes, since they may import first.
 	ForCore bool
+	// Mode is the handler's mode, set by Run: read handlers that someone
+	// calls cannot change anything through host functions.
+	Mode string
+	// Hook is the hook a public request runs: it acts for nobody, and its
+	// host functions are limited to what the hook asks for.
+	Hook *pluginkit.Hook
+	// Environments are the servers containers.* may change, set by Run:
+	// those the connection names, those an administrator chose for this
+	// call, and those one chose for the connection before.
+	Environments []string
 }
 
 type invocationKey struct{}
@@ -130,9 +143,55 @@ func (c hostCall) str(i int) string {
 	return s
 }
 
+// mutating are the host functions that change something: they need an
+// administrator when someone calls, and never run for a read handler that
+// someone calls. changesCore are those that change WeManageIt or its
+// servers rather than the plugin's own data: never from a read handler.
+var (
+	mutating = map[string]bool{"store.put": true, "store.delete": true, "secrets.put": true, "secrets.delete": true, "identity.grant": true, "identity.revoke": true,
+		"containers.deploy": true, "containers.remove": true, "backups.plan": true, "backups.restore": true, "legacy.connection": true}
+	changesCore = map[string]bool{"identity.grant": true, "identity.revoke": true, "containers.deploy": true, "containers.remove": true,
+		"backups.plan": true, "backups.restore": true, "legacy.connection": true}
+)
+
+// hookGroup is the pluginkit.HookHost group a hook must ask for to call
+// fn, or "".
+func hookGroup(fn string) string {
+	group, _, _ := strings.Cut(fn, ".")
+	if _, ok := pluginkit.HookHost[group]; ok {
+		return group
+	}
+	return ""
+}
+
+// allowed says whether this run may call fn at all, before the manifest's
+// own host list is checked.
+func (inv invocation) allowed(fn string) error {
+	if inv.Hook != nil {
+		if g := hookGroup(fn); g != "" && !slices.Contains(inv.Hook.Host, g) {
+			return fmt.Errorf("%s is not available to hook %q: it acts for nobody, and its manifest does not ask for %s", fn, inv.Hook.ID, g)
+		}
+	}
+	if !mutating[fn] {
+		return nil
+	}
+	if inv.Mode == "read" && (changesCore[fn] || inv.Caller != nil) {
+		return fmt.Errorf("%s changes things, which a read handler may not do; use a write or job handler", fn)
+	}
+	if inv.Caller != nil && inv.Caller.Role != "admin" {
+		return fmt.Errorf("%s changes things, so it needs an administrator; this call is for a %s", fn, inv.Caller.Role)
+	}
+	return nil
+}
+
 // serveHost answers one host function call.
 func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs io.Writer) (any, error) {
 	plugin := inv.Plugin.ID
+	if c.Fn != "log" {
+		if err := inv.allowed(c.Fn); err != nil {
+			return nil, err
+		}
+	}
 	need := func(fn string) error {
 		if !inv.Plugin.HostAllowed(fn) {
 			return fmt.Errorf("%s is not allowed: the plugin's manifest does not ask for host %q", c.Fn, fn)
@@ -267,13 +326,22 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 		if w == nil {
 			w = logs
 		}
+		if strings.HasPrefix(c.Fn, "containers.") && !slices.Contains(inv.Environments, c.str(0)) {
+			return nil, fmt.Errorf("%s may only change servers this connection names or an administrator chose for it", c.Fn)
+		}
 		switch {
 		case c.Fn == "containers.deploy" && m.Host.DeployContainer != nil:
 			var spec json.RawMessage
 			if len(c.Args) > 1 {
 				spec = c.Args[1]
 			}
+			if err := checkContainer(spec); err != nil {
+				return nil, err
+			}
 			backup, err := m.Host.DeployContainer(ctx, c.str(0), spec, w)
+			if err == nil {
+				m.bindEnvironment(ctx, plugin, inv.Connection, c.str(0))
+			}
 			return map[string]string{"backup": backup}, err
 		case c.Fn == "containers.remove" && m.Host.RemoveContainer != nil:
 			return nil, m.Host.RemoveContainer(ctx, c.str(0), c.str(1))
@@ -305,12 +373,137 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 			}
 			return m.legacyConnection(ctx, inv.Plugin, c.str(0), c.str(1), values)
 		}
+		// Only values the earlier integration kept for this plugin, so a
+		// plugin cannot unseal Core's other secrets.
+		held, err := m.legacyHolds(ctx, prefix, c.str(0))
+		if err != nil {
+			return nil, err
+		}
+		if !held {
+			return nil, errors.New("legacy.unseal opens only values from this plugin's earlier tables")
+		}
 		return m.Vault.Open(c.str(0))
 	}
 	return nil, fmt.Errorf("Unknown host function %q", c.Fn)
 }
 
 var auditAction = regexp.MustCompile(`^[a-z][a-z0-9.-]{0,79}$`)
+
+// sensitiveBinds are host paths a plugin's container may not bind: the
+// whole filesystem, the kernel's and the container engine's.
+var sensitiveBinds = []string{"/", "/proc", "/sys", "/dev", "/boot", "/root", "/etc", "/run", "/var/run", "/var/lib/docker", "/var/run/docker.sock", "/run/docker.sock"}
+
+// checkContainer refuses what a plugin's container could take the server
+// with: privileged mode and added capabilities, the host's namespaces, and
+// binds of / or the container engine's socket.
+func checkContainer(raw json.RawMessage) error {
+	var in struct {
+		Network string `json:"network"`
+		Mounts  []struct {
+			Type   string `json:"type"`
+			Source string `json:"source"`
+		} `json:"mounts"`
+		Args []string `json:"args"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return errors.New("containers.deploy: the container is not valid")
+	}
+	refuse := func(what string) error {
+		return fmt.Errorf("containers.deploy: plugins may not deploy containers with %s", what)
+	}
+	if in.Network == "host" || strings.HasPrefix(in.Network, "container:") {
+		return refuse("the host's or another container's network")
+	}
+	for _, mt := range in.Mounts {
+		if mt.Type != "" && mt.Type != "bind" {
+			continue
+		}
+		clean := path.Clean("/" + strings.TrimSpace(mt.Source))
+		if slices.Contains(sensitiveBinds, clean) || strings.HasSuffix(clean, ".sock") || strings.Contains(clean, "docker.sock") {
+			return refuse("a bind of " + clean)
+		}
+	}
+	pairs, err := containers.ParseRunArgs(in.Args)
+	if err != nil {
+		return fmt.Errorf("containers.deploy: %v", err)
+	}
+	for _, p := range pairs {
+		switch p[0] {
+		case "privileged":
+			if p[1] == "true" {
+				return refuse("privileged mode")
+			}
+		case "cap-add", "security-opt", "device", "device-cgroup-rule":
+			return refuse("--" + p[0])
+		case "pid", "ipc", "uts", "userns", "cgroupns":
+			if p[1] == "host" || strings.HasPrefix(p[1], "container:") {
+				return refuse("the host's " + p[0] + " namespace")
+			}
+		}
+	}
+	return nil
+}
+
+// environments are the servers a run's containers.* calls may change:
+// those its connection's agent fields name, the environmentId an
+// administrator passed to a write or job handler, and those an
+// administrator chose for this connection before.
+func (m *Module) environments(ctx context.Context, p *Installed, conn string, values map[string]string, inv invocation, args map[string]any) []string {
+	out := []string{}
+	for _, f := range p.Manifest.Connection.Fields {
+		if f.Type == "agent" && values[f.ID] != "" {
+			out = append(out, values[f.ID])
+		}
+	}
+	if inv.Caller != nil && inv.Caller.Role == "admin" && inv.Mode != "read" {
+		if env, _ := args["environmentId"].(string); env != "" {
+			out = append(out, env)
+		}
+	}
+	rows, err := m.DB.Query(ctx, `SELECT environment FROM plugin_environments WHERE plugin=$1 AND connection=$2`, p.ID, conn)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var env string
+			if rows.Scan(&env) == nil {
+				out = append(out, env)
+			}
+		}
+	}
+	return out
+}
+
+// bindEnvironment remembers a server a plugin deployed to for a
+// connection, so its later runs (such as a job replacing the container)
+// may change it again.
+func (m *Module) bindEnvironment(ctx context.Context, plugin, conn, env string) {
+	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO plugin_environments(plugin,connection,environment) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, plugin, conn, env)
+}
+
+// legacyHolds says whether one of an earlier integration's tables holds a
+// sealed value.
+func (m *Module) legacyHolds(ctx context.Context, prefix, sealed string) (bool, error) {
+	if sealed == "" || len(sealed) > 64<<10 {
+		return false, nil
+	}
+	tables, err := m.legacyTables(ctx, prefix)
+	if err != nil {
+		return false, err
+	}
+	for _, t := range tables {
+		if !tableName.MatchString(t) || !strings.HasPrefix(t, prefix) {
+			continue
+		}
+		var held bool
+		if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+t+` t, jsonb_each_text(to_jsonb(t)) e WHERE e.value=$1)`, sealed).Scan(&held); err != nil {
+			return false, err
+		}
+		if held {
+			return true, nil
+		}
+	}
+	return false, nil
+}
 
 // alertKey keeps a plugin's alert keys apart from Core's and other
 // plugins'.
@@ -568,8 +761,12 @@ func (m *Module) hostInput(ctx context.Context, inv invocation) map[string]any {
 		if conn == "" {
 			conn = "default"
 		}
-		for _, h := range inv.Plugin.Hooks {
-			hooks[h.ID] = base + "/hooks/plugins/" + inv.Plugin.ID + "/" + h.ID + "/" + conn
+		// Each address carries the connection's hook key, which Core checks
+		// before a hook runs (background.go).
+		if key, err := m.hookKey(ctx, inv.Plugin.ID, inv.Connection); err == nil {
+			for _, h := range inv.Plugin.Hooks {
+				hooks[h.ID] = base + "/hooks/plugins/" + inv.Plugin.ID + "/" + h.ID + "/" + conn + "/" + key
+			}
 		}
 	}
 	// Webhook sources' addresses (API 4); their secrets stay in Core.

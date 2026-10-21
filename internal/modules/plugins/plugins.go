@@ -57,8 +57,10 @@ type Module struct {
 	HTTP *http.Client
 	// OfficialURL and OfficialKey locate and verify the official catalog.
 	OfficialURL, OfficialKey string
-	// ReadTimeout and WriteTimeout bound a handler run.
+	// ReadTimeout and WriteTimeout bound a handler run, and MemoryMB its
+	// V8 heap (0 is 512 MB).
 	ReadTimeout, WriteTimeout time.Duration
+	MemoryMB                  int
 	// Operations lists the API operations plugins may be granted; APIBase
 	// is the address handlers call the API at.
 	Operations func() []Operation
