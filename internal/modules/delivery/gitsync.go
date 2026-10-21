@@ -3,10 +3,10 @@ package delivery
 import (
 	"context"
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"path"
@@ -39,6 +39,7 @@ func (m *Module) registerSync(private, public *http.ServeMux) {
 	private.HandleFunc("POST /api/workspaces/{id}/git/push", m.pushNow)
 	private.HandleFunc("POST /api/workspaces/{id}/git/pull", m.pullNow)
 	private.HandleFunc("GET /api/workspaces/{id}/git/plan", m.gitPlan)
+	private.HandleFunc("POST /api/workspaces/{id}/git/secret", m.rotateGitSecret)
 	private.HandleFunc("GET /api/workspaces/{id}/definitions", m.exportDefinitions)
 	private.HandleFunc("POST /api/workspaces/{id}/definitions", m.importDefinitions)
 	public.HandleFunc("POST /hooks/workspace-git/{id}", m.gitHook)
@@ -149,6 +150,14 @@ func (m *Module) push(ctx context.Context, ws string) (SyncResult, error) {
 // pull deploys the repository's definitions when they changed (always with
 // force); dryRun only plans.
 func (m *Module) pull(ctx context.Context, ws string, force, dryRun bool) (SyncResult, error) {
+	if !dryRun {
+		// One pull of a workspace at a time, across Core instances too.
+		unlock, err := m.lockPull(ctx, ws)
+		if err != nil {
+			return SyncResult{}, err
+		}
+		defer unlock()
+	}
 	rules, err := m.rules(ctx, ws)
 	if err != nil {
 		return SyncResult{}, err
@@ -293,11 +302,21 @@ func (m *Module) gitPlan(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, res)
 }
 
-// gitHook pulls at once when the repository says it changed.
+// gitHook pulls at once when the repository says it changed. The secret
+// comes from a header (see hookAuthorized) or, for older hooks, ?secret=.
 func (m *Module) gitHook(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "Webhook payload exceeds 1 MiB", http.StatusRequestEntityTooLarge)
+		return
+	}
 	rules, err := m.rules(r.Context(), r.PathValue("id"))
-	secret := r.URL.Query().Get("secret")
-	if err != nil || rules.Git.secret == "" || subtle.ConstantTimeCompare([]byte(secret), []byte(rules.Git.secret)) != 1 {
+	if err != nil || rules.Git.secret == "" {
+		http.Error(w, "Not found", http.StatusNotFound)
+		return
+	}
+	secret, err := m.gitSecret(r.Context(), rules.WorkspaceID, rules.Git.secret)
+	if err != nil || !hookAuthorized(secret, r.Header, r.URL.Query().Get("secret"), body) {
 		http.Error(w, "Not found", http.StatusNotFound)
 		return
 	}
@@ -305,13 +324,13 @@ func (m *Module) gitHook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Git pull is off for this workspace", http.StatusConflict)
 		return
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-		defer cancel()
-		if _, err := m.pull(ctx, rules.WorkspaceID, false, false); err != nil {
-			log.Printf("Git pull of workspace %s: %v", rules.WorkspaceID, err)
+	m.pullSoon(rules.WorkspaceID, func(ctx context.Context, ws string) error {
+		_, err := m.pull(ctx, ws, false, false)
+		if err != nil {
+			log.Printf("Git pull of workspace %s: %v", ws, err)
 		}
-	}()
+		return err
+	})
 	w.WriteHeader(http.StatusAccepted)
 }
 

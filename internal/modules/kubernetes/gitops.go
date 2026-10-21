@@ -527,13 +527,15 @@ func (m *Module) gitSyncHook(w http.ResponseWriter, r *http.Request) {
 func (m *Module) deliverGitSync(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	var env, sealed string
-	var last *time.Time
-	if err := m.DB.QueryRow(r.Context(), `SELECT environment_id::text,hook_secret,last_check FROM kube_git_syncs WHERE id::text=$1`, r.PathValue("id")).Scan(&env, &sealed, &last); err != nil ||
+	if err := m.DB.QueryRow(r.Context(), `SELECT environment_id::text,hook_secret FROM kube_git_syncs WHERE id::text=$1`, r.PathValue("id")).Scan(&env, &sealed); err != nil ||
 		!checkHook(m.storedValues(sealed), body, r.Header, r.URL.Query().Get("token")) {
 		platform.Error(w, 404, "Webhook not found")
 		return
 	}
-	if last != nil && m.now().Sub(*last) < 5*time.Second {
+	if claimed, err := m.claimHook(r.Context(), "kube_git_syncs", r.PathValue("id")); err != nil {
+		platform.Error(w, 503, "Webhook storage unavailable")
+		return
+	} else if !claimed {
 		platform.Error(w, 429, "Synced less than 5 seconds ago")
 		return
 	}

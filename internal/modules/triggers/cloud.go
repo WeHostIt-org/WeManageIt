@@ -455,10 +455,13 @@ func containsFold(list []string, s string) bool {
 }
 
 // push receives Azure Event Grid deliveries (Event Grid and CloudEvents
-// schemas), answering subscription validation handshakes.
+// schemas), answering subscription validation handshakes. The token comes
+// from a header (Authorization: Bearer or X-WMI-Token) or, failing that,
+// ?token=. An event whose id was received within a day starts no second
+// run.
 func (m *Module) push(w http.ResponseWriter, r *http.Request) {
 	t, err := m.load(r.Context(), r.PathValue("id"))
-	if err != nil || t.Kind != "eventgrid" || !hmac.Equal([]byte(r.URL.Query().Get("token")), []byte(t.token)) {
+	if err != nil || t.Kind != "eventgrid" || !validToken(pushToken(r), t.token) {
 		http.Error(w, "Not found", http.StatusNotFound)
 		return
 	}
@@ -500,8 +503,13 @@ func (m *Module) push(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "No validation code", http.StatusBadRequest)
 		return
 	}
+	_, _ = m.DB.Exec(r.Context(), `DELETE FROM event_trigger_events WHERE trigger_id=$1 AND received_at < now() - make_interval(secs => $2)`, t.ID, eventWindow.Seconds())
 	for _, ev := range events {
-		if err := m.emit(r.Context(), t, ev); err != nil {
+		if err := m.emitOnce(r.Context(), t, ev, eventKey(ev)); err != nil {
+			if errors.Is(err, errDuplicateEvent) {
+				// Already run: acknowledge so Event Grid stops retrying.
+				continue
+			}
 			m.status(r.Context(), t.ID, "error", "Could not start a run: "+err.Error())
 			// Event Grid retries deliveries that fail.
 			http.Error(w, "Could not start the run", http.StatusServiceUnavailable)

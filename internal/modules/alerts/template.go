@@ -92,102 +92,174 @@ const (
 
 var tmplWidth = regexp.MustCompile(`\d{4,}|\*`)
 
-var tmplFuncs = template.FuncMap{
-	// json encodes a value, quotes included: {"text": {{json .Text}}}.
-	"json": func(v any) (string, error) {
-		var b bytes.Buffer
-		e := json.NewEncoder(&b)
-		e.SetEscapeHTML(false)
-		if err := e.Encode(v); err != nil {
-			return "", err
-		}
-		return strings.TrimSuffix(b.String(), "\n"), nil
-	},
-	"urlquery":   func(s string) string { return url.QueryEscape(s) },
-	"pathescape": func(s string) string { return url.PathEscape(s) },
-	"truncate":   tmplTruncate,
-	"upper":      strings.ToUpper,
-	"lower":      strings.ToLower,
-	"trim":       strings.TrimSpace,
-	// default returns def when v is empty: {{.Fields.from | default "WeManageIt"}}.
-	"default": func(def, v string) string {
-		if strings.TrimSpace(v) == "" {
-			return def
-		}
-		return v
-	},
-	// ascii drops characters SMS gateways without Unicode cannot send.
-	"ascii": func(s string) string {
-		return strings.Map(func(r rune) rune {
-			if r > 127 {
-				return -1
-			}
-			return r
-		}, s)
-	},
-	"replace":   func(old, new, s string) string { return strings.ReplaceAll(s, old, new) },
-	"hasPrefix": strings.HasPrefix,
-	// trimSuffix removes every trailing copy of suffix.
-	"trimSuffix": func(suffix, s string) string {
-		for suffix != "" && strings.HasSuffix(s, suffix) {
-			s = strings.TrimSuffix(s, suffix)
-		}
-		return s
-	},
-	"b64": func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) },
-	// basic is an Authorization header value for HTTP basic auth.
-	"basic": func(user, password string) string {
-		return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
-	},
-	// split cuts a list on sep, trimming items and dropping empty ones.
-	"split": func(sep, s string) []string {
-		out := []string{}
-		for _, x := range strings.Split(s, sep) {
-			if x = strings.TrimSpace(x); x != "" {
-				out = append(out, x)
-			}
-		}
-		return out
-	},
-	// submatch returns the first group pattern captures in s, or "".
-	"submatch": func(pattern, s string) (string, error) {
-		if len(pattern) > 200 {
-			return "", errors.New("submatch pattern is too long")
-		}
-		re, err := regexp.Compile(pattern)
-		if err != nil {
-			return "", err
-		}
-		if m := re.FindStringSubmatch(s); len(m) > 1 {
-			return m[1], nil
-		}
-		return "", nil
-	},
-	// formatTime formats an RFC 3339 time with a Go layout in a zone: UTC,
-	// an offset such as +03:30, or a zone name.
-	"formatTime": func(layout, zone, value string) (string, error) {
-		t, err := time.Parse(time.RFC3339, value)
-		if err != nil {
-			return "", err
-		}
-		return t.In(tmplZone(zone)).Format(layout), nil
-	},
-	// unix is an RFC 3339 time in seconds since 1970.
-	"unix": func(value string) (string, error) {
-		t, err := time.Parse(time.RFC3339, value)
-		if err != nil {
-			return "", err
-		}
-		return strconv.FormatInt(t.Unix(), 10), nil
-	},
-	// printf refuses huge widths, which could fill memory.
-	"printf": func(format string, args ...any) (string, error) {
-		if tmplWidth.MatchString(format) {
-			return "", errors.New("printf widths and precisions must be under 1000")
-		}
-		return fmt.Sprintf(format, args...), nil
-	},
+var (
+	errTmplTime = errors.New("took longer than a second")
+	errTmplSize = errors.New("a value is larger than 64 KiB")
+)
+
+// tmplGuard stops one execution: every function fails once the deadline
+// has passed, and none returns a string longer than the whole output may
+// be, so values cannot grow from call to call.
+type tmplGuard struct {
+	deadline time.Time
 }
+
+func (g *tmplGuard) check(n int) error {
+	if g != nil && time.Now().After(g.deadline) {
+		return errTmplTime
+	}
+	if n > tmplMaxOutput {
+		return errTmplSize
+	}
+	return nil
+}
+
+func (g *tmplGuard) str(s string) (string, error) {
+	if err := g.check(len(s)); err != nil {
+		return "", err
+	}
+	return s, nil
+}
+
+// tmplFuncMap is the functions templates may call, checked by g; nil
+// (for parsing) checks sizes only. It also replaces the builtins that make
+// strings (print, println, html, js) with checked versions.
+func tmplFuncMap(g *tmplGuard) template.FuncMap {
+	str1 := func(f func(string) string) func(string) (string, error) {
+		return func(s string) (string, error) { return g.str(f(s)) }
+	}
+	return template.FuncMap{
+		// json encodes a value, quotes included: {"text": {{json .Text}}}.
+		"json": func(v any) (string, error) {
+			var b bytes.Buffer
+			e := json.NewEncoder(&b)
+			e.SetEscapeHTML(false)
+			if err := e.Encode(v); err != nil {
+				return "", err
+			}
+			return g.str(strings.TrimSuffix(b.String(), "\n"))
+		},
+		"urlquery":   str1(url.QueryEscape),
+		"pathescape": str1(url.PathEscape),
+		"truncate": func(n int, s string) (string, error) {
+			return g.str(tmplTruncate(n, s))
+		},
+		"upper": str1(strings.ToUpper),
+		"lower": str1(strings.ToLower),
+		"trim":  str1(strings.TrimSpace),
+		// default returns def when v is empty: {{.Fields.from | default "WeManageIt"}}.
+		"default": func(def, v string) (string, error) {
+			if strings.TrimSpace(v) == "" {
+				return g.str(def)
+			}
+			return g.str(v)
+		},
+		// ascii drops characters SMS gateways without Unicode cannot send.
+		"ascii": str1(func(s string) string {
+			return strings.Map(func(r rune) rune {
+				if r > 127 {
+					return -1
+				}
+				return r
+			}, s)
+		}),
+		// replace refuses an empty old, which would insert new between
+		// every character, and results larger than the output may be.
+		"replace": func(old, new, s string) (string, error) {
+			if old == "" {
+				return "", errors.New("replace needs something to replace")
+			}
+			if err := g.check(len(s) + strings.Count(s, old)*(len(new)-len(old))); err != nil {
+				return "", err
+			}
+			return strings.ReplaceAll(s, old, new), nil
+		},
+		"hasPrefix": strings.HasPrefix,
+		// trimSuffix removes every trailing copy of suffix.
+		"trimSuffix": func(suffix, s string) (string, error) {
+			for suffix != "" && strings.HasSuffix(s, suffix) {
+				s = strings.TrimSuffix(s, suffix)
+			}
+			return g.str(s)
+		},
+		"b64": func(s string) (string, error) {
+			if err := g.check(base64.StdEncoding.EncodedLen(len(s))); err != nil {
+				return "", err
+			}
+			return base64.StdEncoding.EncodeToString([]byte(s)), nil
+		},
+		// basic is an Authorization header value for HTTP basic auth.
+		"basic": func(user, password string) (string, error) {
+			if err := g.check(base64.StdEncoding.EncodedLen(len(user) + 1 + len(password))); err != nil {
+				return "", err
+			}
+			return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password)), nil
+		},
+		// split cuts a list on sep, trimming items and dropping empty ones.
+		"split": func(sep, s string) ([]string, error) {
+			if err := g.check(len(s)); err != nil {
+				return nil, err
+			}
+			out := []string{}
+			for _, x := range strings.Split(s, sep) {
+				if x = strings.TrimSpace(x); x != "" {
+					out = append(out, x)
+				}
+			}
+			return out, nil
+		},
+		// submatch returns the first group pattern captures in s, or "".
+		"submatch": func(pattern, s string) (string, error) {
+			if len(pattern) > 200 {
+				return "", errors.New("submatch pattern is too long")
+			}
+			if err := g.check(len(s)); err != nil {
+				return "", err
+			}
+			re, err := regexp.Compile(pattern)
+			if err != nil {
+				return "", err
+			}
+			if m := re.FindStringSubmatch(s); len(m) > 1 {
+				return m[1], nil
+			}
+			return "", nil
+		},
+		// formatTime formats an RFC 3339 time with a Go layout in a zone: UTC,
+		// an offset such as +03:30, or a zone name.
+		"formatTime": func(layout, zone, value string) (string, error) {
+			if err := g.check(len(layout)); err != nil {
+				return "", err
+			}
+			t, err := time.Parse(time.RFC3339, value)
+			if err != nil {
+				return "", err
+			}
+			return g.str(t.In(tmplZone(zone)).Format(layout))
+		},
+		// unix is an RFC 3339 time in seconds since 1970.
+		"unix": func(value string) (string, error) {
+			t, err := time.Parse(time.RFC3339, value)
+			if err != nil {
+				return "", err
+			}
+			return strconv.FormatInt(t.Unix(), 10), nil
+		},
+		// printf refuses huge widths, which could fill memory.
+		"printf": func(format string, args ...any) (string, error) {
+			if tmplWidth.MatchString(format) {
+				return "", errors.New("printf widths and precisions must be under 1000")
+			}
+			return g.str(fmt.Sprintf(format, args...))
+		},
+		"print":   func(args ...any) (string, error) { return g.str(fmt.Sprint(args...)) },
+		"println": func(args ...any) (string, error) { return g.str(fmt.Sprintln(args...)) },
+		"html":    func(args ...any) (string, error) { return g.str(template.HTMLEscaper(args...)) },
+		"js":      func(args ...any) (string, error) { return g.str(template.JSEscaper(args...)) },
+	}
+}
+
+var tmplFuncs = tmplFuncMap(nil)
 
 func tmplZone(zone string) *time.Location {
 	if zone == "" || strings.EqualFold(zone, "UTC") {
@@ -253,10 +325,12 @@ func tmplCheck(n parse.Node, depth int) error {
 				return err
 			}
 		}
+	case *parse.ActionNode:
+		return tmplCheckPipe(n.Pipe)
 	case *parse.IfNode:
-		return errors.Join(tmplCheck(n.List, depth), tmplCheck(n.ElseList, depth))
+		return errors.Join(tmplCheckPipe(n.Pipe), tmplCheck(n.List, depth), tmplCheck(n.ElseList, depth))
 	case *parse.WithNode:
-		return errors.Join(tmplCheck(n.List, depth), tmplCheck(n.ElseList, depth))
+		return errors.Join(tmplCheckPipe(n.Pipe), tmplCheck(n.List, depth), tmplCheck(n.ElseList, depth))
 	case *parse.RangeNode:
 		if depth >= 2 {
 			return errors.New("ranges can nest at most two deep")
@@ -264,9 +338,38 @@ func tmplCheck(n parse.Node, depth int) error {
 		if !tmplRangeable(n.Pipe) {
 			return errors.New("range only over .Details or .Fields")
 		}
-		return errors.Join(tmplCheck(n.List, depth+1), tmplCheck(n.ElseList, depth))
+		return errors.Join(tmplCheckPipe(n.Pipe), tmplCheck(n.List, depth+1), tmplCheck(n.ElseList, depth))
 	case *parse.TemplateNode:
 		return errors.New("templates cannot include other templates")
+	}
+	return nil
+}
+
+// tmplCheckPipe refuses assignments ({{$x = ...}}), which could grow a
+// value on every pass of a range; declarations ({{$x := ...}}) are scoped
+// to one pass and stay allowed.
+func tmplCheckPipe(p *parse.PipeNode) error {
+	if p == nil {
+		return nil
+	}
+	if p.IsAssign {
+		return errors.New("variables can be declared with := but not assigned with =")
+	}
+	for _, c := range p.Cmds {
+		for _, a := range c.Args {
+			switch a := a.(type) {
+			case *parse.PipeNode:
+				if err := tmplCheckPipe(a); err != nil {
+					return err
+				}
+			case *parse.ChainNode:
+				if sub, isPipe := a.Node.(*parse.PipeNode); isPipe {
+					if err := tmplCheckPipe(sub); err != nil {
+						return err
+					}
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -291,13 +394,13 @@ func tmplRangeable(p *parse.PipeNode) bool {
 }
 
 type tmplWriter struct {
-	buf      bytes.Buffer
-	deadline time.Time
+	buf bytes.Buffer
+	g   *tmplGuard
 }
 
 func (w *tmplWriter) Write(p []byte) (int, error) {
-	if time.Now().After(w.deadline) {
-		return 0, errors.New("took longer than a second")
+	if err := w.g.check(0); err != nil {
+		return 0, err
 	}
 	if w.buf.Len()+len(p) > tmplMaxOutput {
 		return 0, errors.New("the output is larger than 64 KiB")
@@ -305,11 +408,26 @@ func (w *tmplWriter) Write(p []byte) (int, error) {
 	return w.buf.Write(p)
 }
 
-// tmplRun renders a template within the time and size limits.
+// tmplRun renders a template within the time and size limits. Execution
+// runs on its own goroutine so the deadline returns at once; past it every
+// write and function call fails, so the goroutine stops soon after.
 func tmplRun(t *template.Template, data *tmplData) (string, error) {
-	w := &tmplWriter{deadline: time.Now().Add(tmplMaxTime)}
+	g := &tmplGuard{deadline: time.Now().Add(tmplMaxTime)}
+	run, err := t.Clone()
+	if err != nil {
+		return "", err
+	}
+	run.Funcs(tmplFuncMap(g))
+	w := &tmplWriter{g: g}
 	done := make(chan error, 1)
-	go func() { done <- t.Execute(w, data) }()
+	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				done <- fmt.Errorf("%s: failed: %v", t.Name(), p)
+			}
+		}()
+		done <- run.Execute(w, data)
+	}()
 	timer := time.NewTimer(tmplMaxTime)
 	defer timer.Stop()
 	select {

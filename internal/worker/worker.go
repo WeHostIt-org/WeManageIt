@@ -6,8 +6,10 @@ package worker
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,7 +52,12 @@ type Options struct {
 	Heartbeat time.Duration
 	// Poll is how often an idle worker asks for work (default 1 second).
 	Poll time.Duration
-	Log  io.Writer
+	// SecretFile keeps the worker's own secret, which Core issues at its
+	// first heartbeat and requires from then on (default: WMI_WORKER_SECRET_FILE,
+	// else worker-<name>-<core>.secret in the user's configuration
+	// directory, else in Dir).
+	SecretFile string
+	Log        io.Writer
 }
 
 // Worker runs executions for Core.
@@ -63,6 +70,53 @@ type Worker struct {
 	// running counts executions in progress.
 	running int
 	lines   []servicelogs.Line
+	// secret is the worker's own secret from Core (see Options.SecretFile).
+	secret string
+}
+
+// defaultSecretFile is where a worker keeps its own secret when no file is
+// given: one file per worker name and Core address.
+func defaultSecretFile(o Options) string {
+	if f := os.Getenv("WMI_WORKER_SECRET_FILE"); f != "" {
+		return f
+	}
+	sum := sha256.Sum256([]byte(o.URL))
+	safe := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-' {
+			return r
+		}
+		return '_'
+	}, o.Name)
+	file := "worker-" + strings.Trim(safe, ".") + "-" + hex.EncodeToString(sum[:4]) + ".secret"
+	if dir, err := os.UserConfigDir(); err == nil && dir != "" {
+		return filepath.Join(dir, "wemanageit", file)
+	}
+	base := o.Dir
+	if base == "" {
+		base = os.TempDir()
+	}
+	return filepath.Join(base, file)
+}
+
+// loadSecret reads the worker's kept secret; none when the file is missing.
+func loadSecret(file string) (string, error) {
+	b, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	return strings.TrimSpace(string(b)), err
+}
+
+// saveSecret keeps the worker's secret readable only by its user.
+func saveSecret(file, secret string) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	tmp := file + ".tmp"
+	if err := os.WriteFile(tmp, []byte(secret+"\n"), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, file)
 }
 
 // New prepares a worker.
@@ -107,6 +161,14 @@ func New(o Options) *Worker {
 	if caErr != nil {
 		w.logger.Printf("warning: could not read the CA file %s (%v); using the system's authorities", o.CAFile, caErr)
 	}
+	if w.o.SecretFile == "" {
+		w.o.SecretFile = defaultSecretFile(o)
+	}
+	if secret, err := loadSecret(w.o.SecretFile); err != nil {
+		w.logger.Printf("warning: could not read the worker's secret from %s (%v)", w.o.SecretFile, err)
+	} else {
+		w.secret = secret
+	}
 	if o.Insecure {
 		w.logger.Printf("warning: --insecure turns TLS verification off; anyone on the network path can impersonate Core. Use --ca-file instead")
 	}
@@ -142,6 +204,12 @@ func (w *Worker) call(ctx context.Context, path string, in, out any) (int, error
 		return 0, err
 	}
 	req.Header.Set("Authorization", "Bearer "+w.o.Token)
+	w.mu.Lock()
+	secret := w.secret
+	w.mu.Unlock()
+	if secret != "" {
+		req.Header.Set(workers.SecretHeader, secret)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "wemanageit-worker/"+version.Version)
 	res, err := w.client.Do(req)
@@ -194,7 +262,17 @@ func (w *Worker) heartbeat(ctx context.Context) error {
 		Version: version.Version, Runtimes: runtimes(), Running: running}, &c); err != nil {
 		return err
 	}
+	if c.WorkerSecret != "" {
+		// Core issues the secret once; keep it before anything else.
+		if err := saveSecret(w.o.SecretFile, c.WorkerSecret); err != nil {
+			w.logger.Printf("warning: could not keep the worker's secret in %s (%v); after a restart, issue a new group token to register again", w.o.SecretFile, err)
+		}
+	}
 	w.mu.Lock()
+	if c.WorkerSecret != "" {
+		w.secret = c.WorkerSecret
+		c.WorkerSecret = ""
+	}
 	w.config = c
 	w.mu.Unlock()
 	return nil
@@ -374,6 +452,21 @@ func (w *Worker) execute(ctx context.Context, a workers.Assignment) {
 	}
 }
 
+// inside resolves a package file's slash-separated name under dir; it
+// refuses absolute names, volume names and any that leave dir.
+func inside(dir, name string) (string, bool) {
+	local := filepath.FromSlash(name)
+	if name == "" || filepath.IsAbs(local) || filepath.VolumeName(local) != "" || strings.HasPrefix(name, "/") || strings.HasPrefix(name, `\`) {
+		return "", false
+	}
+	full := filepath.Join(dir, local)
+	rel, err := filepath.Rel(dir, full)
+	if err != nil || rel == "." || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return full, true
+}
+
 func (w *Worker) run(ctx context.Context, p actions.Package, job string, out *output) (bool, []byte, []byte, int64) {
 	base := w.o.Dir
 	if base == "" {
@@ -392,9 +485,10 @@ func (w *Worker) run(ctx context.Context, p actions.Package, job string, out *ou
 		}
 	}
 	for name, body := range p.Files {
-		full := filepath.Join(dir, filepath.FromSlash(name))
-		if !strings.HasPrefix(full, dir) {
-			continue
+		full, ok := inside(dir, name)
+		if !ok {
+			fmt.Fprintf(out, "Refusing package file %q outside the execution's directory\n", name)
+			return false, nil, nil, 0
 		}
 		_ = os.MkdirAll(filepath.Dir(full), 0o700)
 		if err := os.WriteFile(full, body, 0o600); err != nil {
@@ -488,10 +582,12 @@ wait:
 			}
 		}
 	}
-	result, _ := os.ReadFile(filepath.Join(dir, p.Result))
-	var flow []byte
-	if p.Workflow != "" {
-		flow, _ = os.ReadFile(filepath.Join(dir, p.Workflow))
+	var result, flow []byte
+	if f, ok := inside(dir, p.Result); ok {
+		result, _ = os.ReadFile(f)
+	}
+	if f, ok := inside(dir, p.Workflow); ok && p.Workflow != "" {
+		flow, _ = os.ReadFile(f)
 	}
 	if waitErr != nil {
 		var exit *exec.ExitError

@@ -96,6 +96,10 @@ func (m *Module) password(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.CurrentUser(r)
+	if scimManaged(r.Context(), m.DB, u.ID) {
+		platform.Error(w, 403, ErrSCIMManaged.Error())
+		return
+	}
 	var hash string
 	if err := m.DB.QueryRow(r.Context(), "SELECT password_hash FROM users WHERE id=$1", u.ID).Scan(&hash); err != nil || (hash != "" && bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Current)) != nil) {
 		platform.Error(w, 403, "Current password is incorrect")
