@@ -499,6 +499,9 @@ func (m *Module) decideElevation(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
+	if !m.guardElevation(w, r) {
+		return
+	}
 	var in struct {
 		Approve bool   `json:"approve"`
 		Note    string `json:"note"`

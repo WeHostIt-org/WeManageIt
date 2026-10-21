@@ -713,6 +713,9 @@ func (m *Module) revokeSession(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
+	if !m.guardSession(w, r) {
+		return
+	}
 	var user string
 	if err := m.DB.QueryRow(r.Context(), `DELETE FROM sessions WHERE id::text=$1 AND token_hash<>$2 RETURNING user_id::text`, r.PathValue("id"), digest(cookieValue(r, "wmi_session"))).Scan(&user); err != nil {
 		platform.Error(w, 404, "Session not found")

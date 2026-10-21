@@ -448,6 +448,9 @@ func (m *Module) applyRenames(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
+	if !m.guardProvider(w, r, r.PathValue("id")) {
+		return
+	}
 	p, _, err := m.provider(r.Context(), r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 404, "Provider not found")

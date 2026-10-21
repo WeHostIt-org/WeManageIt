@@ -106,6 +106,9 @@ func (m *Module) saveConnector(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
+	if !m.guardConnectorSave(w, r) {
+		return
+	}
 	var in Connector
 	if !platform.Decode(w, r, &in) {
 		return
@@ -175,6 +178,9 @@ func (m *Module) saveConnector(w http.ResponseWriter, r *http.Request) {
 // rotateConnector replaces a connector's token at once.
 func (m *Module) rotateConnector(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	if !m.guardConnector(w, r, r.PathValue("id")) {
 		return
 	}
 	token := "wmis_" + randomToken()

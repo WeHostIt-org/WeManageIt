@@ -312,11 +312,22 @@ func (m *Module) saveIssuer(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "That audience is a sign-in provider's client ID; use a value only these tokens carry")
 		return
 	}
-	for i, rule := range in.Rules {
-		var ok bool
-		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id::text=$1 AND kind='service')`, rule.ServiceAccountID).Scan(&ok)
-		if !ok {
+	for i := range in.Rules {
+		rule := &in.Rules[i]
+		var role string
+		if m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND kind='service'`, rule.ServiceAccountID).Scan(&role) != nil {
 			platform.Error(w, 400, fmt.Sprintf("Rule %d: choose a service account", i+1))
+			return
+		}
+		// A rule without a cap is pinned to the account's role now, so
+		// raising the account later does not raise what its tokens may do.
+		if rule.Role == "" || roleRank(rule.Role) > roleRank(role) {
+			rule.Role = role
+		}
+		// Trusting outside tokens as an administrator account hands out
+		// administrator API access: a super administrator decides that.
+		if rule.Role == "admin" && (delegated(r) || !m.isSuperAdmin(ctx, platform.CurrentUser(r).ID)) {
+			platform.Error(w, 403, fmt.Sprintf("Rule %d: only super administrators trust tokens as an administrator service account; cap the rule's role below administrator", i+1))
 			return
 		}
 	}

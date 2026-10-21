@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -196,7 +197,8 @@ func (m *Module) saveServiceAccount(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var old ServiceAccount
-		if old, err = m.serviceAccount(ctx, tx, id); err == nil {
+		old, err = m.serviceAccount(ctx, tx, id)
+		if err == nil {
 			before = old
 			// Suspending, reactivating or changing the role ends anything
 			// issued under the old access.
@@ -206,6 +208,9 @@ func (m *Module) saveServiceAccount(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			err = capKeys(ctx, tx, id, in.Role)
+		}
+		if err == nil && roleRank(in.Role) > roleRank(old.Role) {
+			err = pinIssuerRules(ctx, tx, id, old.Role)
 		}
 	}
 	var after ServiceAccount
@@ -220,6 +225,52 @@ func (m *Module) saveServiceAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, after)
+}
+
+// pinIssuerRules caps the trusted-issuer rules that map to a service
+// account without a role cap at role, before the account is raised: a rule
+// saved for a lesser account must not start handing out the new role.
+func pinIssuerRules(ctx context.Context, tx pgx.Tx, accountID, role string) error {
+	rows, err := tx.Query(ctx, `SELECT id::text,rules FROM auth_jwt_issuers FOR UPDATE`)
+	if err != nil {
+		return err
+	}
+	type issuer struct {
+		id    string
+		rules []JWTRule
+	}
+	changed := []issuer{}
+	for rows.Next() {
+		var i issuer
+		var raw []byte
+		if err = rows.Scan(&i.id, &raw); err != nil {
+			rows.Close()
+			return err
+		}
+		if json.Unmarshal(raw, &i.rules) != nil {
+			continue
+		}
+		pinned := false
+		for n := range i.rules {
+			if i.rules[n].ServiceAccountID == accountID && i.rules[n].Role == "" {
+				i.rules[n].Role, pinned = role, true
+			}
+		}
+		if pinned {
+			changed = append(changed, i)
+		}
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for _, i := range changed {
+		raw, _ := json.Marshal(i.rules)
+		if _, err = tx.Exec(ctx, `UPDATE auth_jwt_issuers SET rules=$2,version=version+1 WHERE id::text=$1`, i.id, raw); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (m *Module) serviceKeys(w http.ResponseWriter, r *http.Request) {
@@ -272,6 +323,11 @@ func (m *Module) createServiceKey(w http.ResponseWriter, r *http.Request) {
 	s, err := m.serviceAccount(ctx, m.DB, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 404, "Service account not found")
+		return
+	}
+	// A key acts as the account: minting one for an administrator account
+	// is changing an administrator.
+	if !m.guardAdministrators(w, r, s.ID, false) {
 		return
 	}
 	in.Name = strings.TrimSpace(in.Name)
@@ -345,6 +401,9 @@ func (m *Module) rotateServiceKey(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Service account not found")
 		return
 	}
+	if !m.guardAdministrators(w, r, s.ID, false) {
+		return
+	}
 	var name, role string
 	var expires time.Time
 	if err = m.DB.QueryRow(ctx, `SELECT name,role,expires_at FROM auth_api_keys WHERE id::text=$1 AND user_id::text=$2 AND expires_at>now()`, r.PathValue("key"), s.ID).Scan(&name, &role, &expires); err != nil {
@@ -384,7 +443,7 @@ func (m *Module) rotateServiceKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) revokeServiceKey(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) || !m.guardAdministrators(w, r, r.PathValue("id"), false) {
 		return
 	}
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM auth_api_keys WHERE id::text=$1 AND user_id IN (SELECT id FROM users WHERE id::text=$2 AND kind='service')`, r.PathValue("key"), r.PathValue("id"))

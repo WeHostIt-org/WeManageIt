@@ -78,6 +78,9 @@ func (m *Module) saveMail(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
+	if !m.guardSuperAdmin(w, r, "Mail delivers administrators' reset links; only super administrators change it") {
+		return
+	}
 	var in struct {
 		MailServer
 		ClearPassword bool `json:"clearPassword"`
@@ -395,6 +398,9 @@ func (m *Module) setEmail(w http.ResponseWriter, r *http.Request) {
 // setUserEmail lets an administrator set anyone's email.
 func (m *Module) setUserEmail(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	if !m.guardAdministrators(w, r, r.PathValue("id"), false) {
 		return
 	}
 	var in struct {

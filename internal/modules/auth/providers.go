@@ -188,6 +188,9 @@ func (m *Module) saveProvider(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
+	if r.PathValue("id") != "" && !m.guardProvider(w, r, r.PathValue("id")) {
+		return
+	}
 	var in providerInput
 	if !platform.Decode(w, r, &in) {
 		return
