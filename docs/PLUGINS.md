@@ -69,7 +69,7 @@ When a catalog offers a newer version, the plugin appears under **Updates**. The
 WeHostIt publishes the official catalog from the public [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository to that project's GitLab package registry. Installations read it without a token. If it cannot be read, the Marketplace says why, and **Refresh** under Catalogs tries again.
 
 - **A token** is only needed when an installation reads a private mirror of the catalog. Set it with the key icon (**Access token**). It is encrypted, never shown again, and only sent to the catalog's own host.
-- **The catalog's address and public key** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key.
+- **The catalog's address and public keys** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key. `WMI_OFFICIAL_CATALOG_KEY` may list several keys, separated by commas, for a key rotation.
 - **Channels**: WeManageIt reads the `v2` channel, which lists every version of each official plugin, and offers the newest one it can run. WeManageIt before plugin API 2 reads `stable`, which lists only plugin API 1 versions, such as Mailcow 1.1.0 and Cloudflare 1.0.0.
 - **The official catalog cannot be removed.**
 
@@ -86,6 +86,9 @@ How a catalog is checked:
 
 - **When it is added**: WeManageIt reads `index.json.sig` beside the index and refuses the catalog unless the signature matches the key.
 - **On Refresh**: the index is fetched and checked again. If that fails, the last verified index is kept and the error is shown.
+- **Freshness**: an index names its channel, a serial and an expiry date. WeManageIt refuses an index with a lower serial than one it already read, one for another channel, and one that has expired. When the index it holds expires, its plugins are no longer offered until a newer one is read. Older indexes without these fields are accepted with a warning until 2027-04-01. See [security/10-catalog-integrity.md](security/10-catalog-integrity.md).
+- **Downgrades**: installing an older version than the installed one is refused unless `allowDowngrade` is set.
+- **Redirects**: a catalog's access token is never sent to another host, even when the catalog redirects there, and redirects to plain HTTP are refused.
 - **Removing a catalog** leaves its installed plugins installed.
 
 **Official IDs are reserved.** A catalog that offers a plugin with an official plugin's ID is ignored for that plugin, and a note says so; an upload with one is refused. Between other catalogs, the one added first keeps an ID.
@@ -417,6 +420,8 @@ wmi plugin index site --key catalog.key --name "Example plugins"
 ```
 
 `index` writes `site/index.json`, which lists each bundle with its manifest and SHA-256, and `site/index.json.sig`. Serve the directory over HTTPS. Administrators add `https://…/index.json` with your public key.
+
+The index also names a channel (`--channel`, `stable` by default), a serial (the time it was written) and an expiry date (`--days`, 30 by default). Publish the index again before it expires, for example from a scheduled pipeline, or WeManageIt stops offering its plugins. Keep each catalog address on one channel: WeManageIt refuses an index for another channel, or one older than the last it read.
 
 A catalog entry written for a newer plugin API than a WeManageIt implements is left out there, with a note asking to update WeManageIt. WeManageIt versions before plugin API 2 instead refuse the whole catalog, so publish newer plugins in a separate catalog, as the official one does with its `stable` and `v2` channels.
 

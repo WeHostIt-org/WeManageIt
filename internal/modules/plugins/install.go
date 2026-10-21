@@ -24,6 +24,8 @@ type InstallInput struct {
 	ID      string `json:"id"`
 	Version string `json:"version"`
 	Digest  string `json:"digest"`
+	// AllowDowngrade installs an older version than the one installed.
+	AllowDowngrade bool `json:"allowDowngrade,omitempty"`
 }
 
 // Upload is a bundle staged for review before it is installed.
@@ -152,6 +154,10 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 			p.Bundle, p.SHA256 = base.ResolveReference(ref).String(), offer.entry.SHA256
 		}
 	}
+	if err := m.downgrade(r.Context(), in.ID, in.Version, in.AllowDowngrade); err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	job, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "plugin.install", "plugin:"+in.ID, "Install "+in.ID+" "+in.Version, p)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
@@ -228,6 +234,9 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 	manifest, _ := json.Marshal(b.Manifest)
 	var previous string
 	_ = m.DB.QueryRow(ctx, `SELECT version FROM plugins WHERE id=$1`, p.ID).Scan(&previous)
+	if err = m.downgrade(ctx, p.ID, p.Version, p.AllowDowngrade); err != nil {
+		return err
+	}
 	_, err = m.DB.Exec(ctx, `INSERT INTO plugins(id,version,tier,source,source_name,manifest,digest,bundle,sha256,installed_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 	 ON CONFLICT(id) DO UPDATE SET version=$2,tier=$3,source=$4,source_name=$5,manifest=$6,digest=$7,bundle=$8,sha256=$9,updated_at=now(),revision=plugins.revision+1,tested_at=NULL,test_ok=NULL,test_error=''`,
 		p.ID, p.Version, p.Tier, p.Source, p.SourceName, manifest, p.Digest, packed, pluginkit.SHA256(packed), p.Actor)
