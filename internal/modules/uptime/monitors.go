@@ -972,7 +972,7 @@ func (m *Module) bulk(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch in.Action {
 	case "pause", "resume":
-		if !platform.RequireRole(w, r, "operator", "admin") {
+		if !platform.RequireRole(w, r, "operator", "admin") || unreached(w, r, in.IDs, nil) {
 			return
 		}
 		err = m.setActive(r.Context(), r, in.IDs, in.Action == "resume")

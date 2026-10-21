@@ -251,6 +251,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	terminalModule.Register(private)
 	a.Terminals = terminalModule.Owned
 	a.Terminal = terminalModule.Lookup
+	// Terminals, attached browsers, consoles and agent terminal sockets
+	// share one registry, re-checked with the person's current access.
+	live := platform.NewRegistry()
+	live.Permits = a.LivePermits
+	terminalModule.Live, kubernetesModule.Live, agentModule.Live = live, live, live
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig}
 	// Projects deployed with their repository's files on Core's own engine.
 	if dir := os.Getenv("DATA_DIR"); dir != "" {
@@ -1113,7 +1118,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	deliveryModule.API, deliveryModule.Git, deliveryModule.Base = guarded, gitModule, actionModule.PublicURL
 	deliveryModule.PrepareAction = actionModule.PrepareScheduled
 	deliveryModule.Register(private, public)
-	(&mcp.Module{API: guarded, Delivery: deliveryModule}).Register(private)
+	// MCP tool calls go through authorization and the audit trail, as the
+	// same calls made directly do.
+	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule}).Register(private)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})

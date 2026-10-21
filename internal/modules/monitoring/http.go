@@ -91,6 +91,7 @@ ORDER BY e.name`, DefaultThresholds.CPUWarning, DefaultThresholds.CPUCritical, D
 		return
 	}
 	defer rows.Close()
+	reach := platform.Reaching(r, "read")
 	out := []Server{}
 	index := map[string]int{}
 	for rows.Next() {
@@ -103,6 +104,9 @@ ORDER BY e.name`, DefaultThresholds.CPUWarning, DefaultThresholds.CPUCritical, D
 		if err = rows.Scan(&s.EnvironmentID, &s.Name, &s.Tags, &s.Supported, &s.LastAttempt, &s.LastError, &at, &cpu, &memUsed, &memTotal, &diskUsed, &diskTotal, &disks, &t.CPUWarning, &t.CPUCritical, &t.MemoryWarning, &t.MemoryCritical, &t.DiskWarning, &t.DiskCritical); err != nil {
 			platform.Error(w, 500, "Could not read monitoring")
 			return
+		}
+		if !reach("server", s.EnvironmentID) {
+			continue
 		}
 		if at != nil {
 			s.Latest = &Latest{At: *at, CPU: *cpu, MemoryUsed: *memUsed, MemoryTotal: *memTotal, DiskUsed: *diskUsed, DiskTotal: *diskTotal, Disks: []hoststats.Disk{}}
@@ -150,6 +154,7 @@ FROM host_metrics WHERE at >= now() - make_interval(secs=>$1) AND ($3='' OR envi
 		return
 	}
 	defer rows.Close()
+	reach := platform.Reaching(r, "read")
 	out := History{Range: name, BucketSeconds: spec[1], Series: []Series{}}
 	for rows.Next() {
 		var env string
@@ -158,6 +163,9 @@ FROM host_metrics WHERE at >= now() - make_interval(secs=>$1) AND ($3='' OR envi
 		if err = rows.Scan(&env, &p.At, &p.CPU, &memory, &p.Disk); err != nil {
 			platform.Error(w, 500, "Could not read history")
 			return
+		}
+		if !reach("server", env) {
+			continue
 		}
 		if memory != nil {
 			p.Memory = *memory
@@ -178,12 +186,16 @@ func (m *Module) alerts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	reach := platform.Reaching(r, "read")
 	out := []Alert{}
 	for rows.Next() {
 		a, err := scanAlert(rows)
 		if err != nil {
 			platform.Error(w, 500, "Could not read alerts")
 			return
+		}
+		if !reach("server", a.EnvironmentID) {
+			continue
 		}
 		out = append(out, a)
 	}

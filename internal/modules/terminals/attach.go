@@ -83,6 +83,22 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "terminal.attach", s.info.ID, "success")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	// The attachment ends when the person loses the access that let them
+	// attach, even while the session itself goes on.
+	s.mu.Lock()
+	env, target := s.info.EnvironmentID, s.info.Target
+	s.mu.Unlock()
+	server := ""
+	if e, _, err := m.Environments.Get(r.Context(), env); err == nil && strings.HasPrefix(e.Endpoint, "agent://") {
+		server = env
+	}
+	forget := m.live().Add(platform.LiveSocket{Kind: "terminal-attach", UserID: platform.CurrentUser(r).ID, Grant: platform.LiveGrant(r), Agent: server,
+		Check: m.stillAllowed(env, target),
+		Close: func(reason string) {
+			conn.Close(websocket.StatusPolicyViolation, platform.CloseReason(reason))
+			cancel()
+		}})
+	defer forget()
 	snapshot, ch := m.subscribe(s, true, 512)
 	if len(snapshot) > 0 && conn.Write(ctx, websocket.MessageBinary, snapshot) != nil {
 		if ch != nil {

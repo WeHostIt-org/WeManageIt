@@ -24,6 +24,7 @@ func (m *Module) metrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	reach := platform.Reaching(r, "read")
 	var status, latency, certDays, certValid strings.Builder
 	for rows.Next() {
 		var id, name, typ, url, host, port, st string
@@ -35,7 +36,7 @@ func (m *Module) metrics(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 500, "Could not read monitors")
 			return
 		}
-		if !active {
+		if !active || !reach("uptime-monitor", id) {
 			continue
 		}
 		labels := fmt.Sprintf(`monitor_id="%s",monitor_name="%s",monitor_type="%s",monitor_url="%s",monitor_hostname="%s",monitor_port="%s"`,

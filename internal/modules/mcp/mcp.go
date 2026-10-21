@@ -30,7 +30,9 @@ import (
 const Protocol = "2025-06-18"
 
 type Module struct {
-	// API is Core's private API (behind its protection rules).
+	// API is Core's private API behind its protection rules, authorization
+	// and per-operation audit: tool calls are checked and recorded like the
+	// same calls made directly.
 	API      http.Handler
 	Delivery *delivery.Module
 	// Wait is how long a run tool waits for its result (60 seconds).
@@ -192,7 +194,15 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	} else {
 		reader = bytes.NewReader(nil)
 	}
-	req, err := http.NewRequestWithContext(r.Context(), method, "http://core"+path, reader)
+	// The call is authorized and audited afresh, as the client with their
+	// own role: a raise that let them reach MCP does not carry over.
+	ctx := r.Context()
+	if d, ok := platform.DelegationFrom(ctx); ok {
+		u := platform.CurrentUser(r)
+		u.Role = d.Role
+		ctx = platform.WithUser(platform.WithoutDelegation(ctx), u)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "http://core"+path, reader)
 	if err != nil {
 		return err
 	}

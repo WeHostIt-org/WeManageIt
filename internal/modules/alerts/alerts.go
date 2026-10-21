@@ -586,7 +586,30 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read alerts")
 		return
 	}
-	platform.JSON(w, 200, out)
+	platform.JSON(w, 200, scoped(out, platform.Reaching(r, "read")))
+}
+
+// permissionKinds maps alert resource kinds to permission kinds.
+var permissionKinds = map[string]string{"environment": "server", "stack": "stack", "swarm": "swarm", "monitor": "uptime-monitor"}
+
+// scoped keeps the alerts about resources reach allows: the server an
+// alert names, and the stack, swarm or monitor it is about. Alerts about
+// no resource (Core itself) stay.
+func scoped(list []Alert, reach platform.Reach) []Alert {
+	if platform.Everything(reach) {
+		return list
+	}
+	out := []Alert{}
+	for _, a := range list {
+		if a.EnvironmentID != "" && !reach("server", a.EnvironmentID) {
+			continue
+		}
+		if kind, ok := permissionKinds[a.ResourceKind]; ok && a.ResourceID != "" && !reach(kind, a.ResourceID) {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {

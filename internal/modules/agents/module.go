@@ -23,7 +23,10 @@ import (
 )
 
 type Module struct {
-	DB        *pgxpool.Pool
+	DB *pgxpool.Pool
+	// Live holds the terminal sockets agents serve, and terminals they
+	// carry, so revoking an agent closes them; nil uses platform.Live.
+	Live      *platform.Registry
 	ca        *x509.Certificate
 	key       ed25519.PrivateKey
 	mu        sync.Mutex
@@ -158,6 +161,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	reach := platform.Reaching(r, "read")
 	out := []map[string]any{}
 	for rows.Next() {
 		var id, name string
@@ -170,6 +174,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt, &transport) != nil {
 			platform.Error(w, 500, "Could not read servers")
 			return
+		}
+		if !reach("server", id) {
+			continue
 		}
 		// Asynchronous servers count as online until a check-in is overdue.
 		window := 60 * time.Second
@@ -235,6 +242,8 @@ func (m *Module) revoke(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m.mu.Unlock()
+	// Terminals it serves end now, not when they are next used.
+	m.live().CloseAgent(id, "The server's agent was revoked")
 	platform.Audit(m.DB, r, "agent.revoke", id, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

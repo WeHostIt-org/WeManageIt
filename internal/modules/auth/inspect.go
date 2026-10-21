@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -40,28 +41,85 @@ type ResourceAccess struct {
 	Notes   []string `json:"notes"`
 }
 
-// findOperation matches a method and concrete or template path against
-// the catalog.
+// findOperation matches a method and a concrete path (escaped, as it came
+// on the wire: see pathSegments) or a template against the catalog. Like
+// the router, it picks the most specific entry whatever the catalog's
+// order: at the first segment where two matches differ, a literal beats a
+// parameter, which beats a trailing {rest...}. HEAD matches GET operations,
+// as the router serves them.
 func findOperation(ops []Operation, method, path string) (Operation, bool) {
+	if method == http.MethodHead {
+		method = http.MethodGet
+	}
+	segments := pathSegments(path)
+	var best Operation
+	var bestRank []int
 	for _, op := range ops {
-		if op.Method == method && (op.Path == path || templateMatch(op.Path, path)) {
-			return op, true
+		if op.Method != method {
+			continue
+		}
+		if rank, ok := matchRank(op.Path, segments); ok && (bestRank == nil || moreSpecific(rank, bestRank)) {
+			best, bestRank = op, rank
 		}
 	}
-	return Operation{}, false
+	return best, bestRank != nil
 }
 
-func templateMatch(template, path string) bool {
-	t, p := strings.Split(strings.Trim(template, "/"), "/"), strings.Split(strings.Trim(path, "/"), "/")
-	if len(t) != len(p) {
-		return false
-	}
-	for i := range t {
-		if !(strings.HasPrefix(t[i], "{") && strings.HasSuffix(t[i], "}")) && t[i] != p[i] {
-			return false
+// MatchOperation is findOperation for other packages' tests and tools.
+func MatchOperation(ops []Operation, method, path string) (Operation, bool) {
+	return findOperation(ops, method, path)
+}
+
+// pathSegments splits an escaped path into its unescaped segments, so an
+// encoded slash (%2F) stays inside its segment as it does for the router.
+func pathSegments(path string) []string {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	for i, p := range parts {
+		if s, err := url.PathUnescape(p); err == nil {
+			parts[i] = s
 		}
 	}
-	return true
+	return parts
+}
+
+func isParam(segment string) bool {
+	return strings.HasPrefix(segment, "{") && strings.HasSuffix(segment, "}")
+}
+
+func isRest(segment string) bool { return isParam(segment) && strings.HasSuffix(segment, "...}") }
+
+// matchRank matches a template against path segments and ranks each
+// template segment: 2 literal, 1 parameter, 0 the rest wildcard.
+func matchRank(template string, path []string) ([]int, bool) {
+	t := strings.Split(strings.Trim(template, "/"), "/")
+	rest := len(t) > 0 && isRest(t[len(t)-1])
+	if rest && len(path) < len(t)-1 || !rest && len(path) != len(t) {
+		return nil, false
+	}
+	rank := make([]int, len(t))
+	for i, seg := range t {
+		switch {
+		case rest && i == len(t)-1:
+			rank[i] = 0
+		case isParam(seg):
+			rank[i] = 1
+		case seg == path[i]:
+			rank[i] = 2
+		default:
+			return nil, false
+		}
+	}
+	return rank, true
+}
+
+// moreSpecific reports whether rank a beats rank b.
+func moreSpecific(a, b []int) bool {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] != b[i] {
+			return a[i] > b[i]
+		}
+	}
+	return len(a) > len(b)
 }
 
 func (m *Module) resourceAccess(w http.ResponseWriter, r *http.Request) {
