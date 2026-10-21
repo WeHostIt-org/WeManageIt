@@ -59,6 +59,27 @@ Terminals record their owner's user ID (`ownerId` in the API); the owner's
 terminal permission is matched by ID, so a renamed and reused username does not
 inherit someone else's terminal.
 
+## Operation matching
+
+- Authorize picks the most specific catalog entry for a request, as the router
+  does: at the first segment where two entries differ, a literal beats a
+  parameter, which beats a trailing `{rest...}`. Catalog order no longer
+  matters, and a test checks that every entry resolves to itself.
+- HEAD requests are authorized as the GET operation the router serves them with.
+- Paths are matched escaped, segment by segment: `%2F` no longer splits a
+  segment and skips authorization.
+- In resource mode, an `/api/` call the catalog does not know is refused to
+  non-administrators instead of being left to role checks.
+
+## Kubernetes
+
+- Opening and connecting a pod console needs execute and the Terminal permission
+  on the cluster (as container consoles do), in resource mode and when a
+  permission raises the request.
+- WebSocket upgrades through the Kubernetes API proxy must come from Core's own
+  origin, as Core's other sockets must. kubectl, which authenticates with a
+  bearer key and sends no Origin, is not affected.
+
 ## MCP and edge job runs
 
 - MCP tool calls run through authorization and the per-operation audit trail,
@@ -72,3 +93,7 @@ inherit someone else's terminal.
 - `GET /api/fleets/edge-jobs/{id}/runs` answers 403 where it used to return a
   filtered list, and 404 for an unknown job.
 - The filtered endpoints above return less in resource mode; shapes are unchanged.
+- In resource mode, non-administrators get 403 for uncatalogued `/api/` paths,
+  and for HEAD and `%2F` requests that used to skip authorization.
+- Kubernetes console endpoints (`POST …/kubernetes/namespaces/{ns}/pods/{pod}/exec`,
+  `GET …/kubernetes/exec/{ticket}`) need the Terminal permission for non-administrators in resource mode.

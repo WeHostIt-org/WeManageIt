@@ -43,8 +43,21 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		op, ok := findOperation(m.operations(), r.Method, r.URL.Path)
+		// The router serves HEAD with GET handlers, so it is authorized as
+		// GET; paths are matched escaped, segment by segment, as the router
+		// matches them (an encoded slash does not split a segment).
+		if r.Method == http.MethodHead {
+			r = r.WithContext(r.Context())
+			r.Method = http.MethodGet
+		}
+		op, ok := findOperation(m.operations(), r.Method, r.URL.EscapedPath())
 		if !ok {
+			// In resource mode an API call the catalog does not know is
+			// refused to non-administrators rather than left to role checks.
+			if strings.HasPrefix(r.URL.Path, "/api/") && platform.CurrentUser(r).Role != "admin" && m.accessSettings(r.Context()).Mode == "resources" {
+				platform.Error(w, 403, "This operation is not available in resource mode")
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -207,7 +220,7 @@ var noDelegation = map[string]bool{
 func (m *Module) serveAs(w http.ResponseWriter, r *http.Request, next http.Handler, u platform.User, role, grant string, filter *listRoute) {
 	ctx := r.Context()
 	if roleRank(role) > roleRank(u.Role) && ctx.Value(keyCapped{}) == nil {
-		if op, ok := findOperation(m.operations(), r.Method, r.URL.Path); ok && noDelegation[op.Method+" "+op.Path] {
+		if op, ok := findOperation(m.operations(), r.Method, r.URL.EscapedPath()); ok && noDelegation[op.Method+" "+op.Path] {
 			platform.Error(w, 403, "Changing a server's endpoint, credentials or security restrictions needs an administrator")
 			return
 		}
@@ -304,7 +317,11 @@ func specificWord(s string) string {
 // classify finds the resource an operation acts on from its path.
 func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) {
 	t := strings.Split(strings.Trim(op.Path, "/"), "/")
-	p := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	p := pathSegments(r.URL.EscapedPath())
+	// A trailing {rest...} takes the remaining segments as one.
+	if n := len(t); n > 0 && isRest(t[n-1]) && len(p) >= n-1 {
+		p = append(p[:n-1:n-1], strings.Join(p[n-1:], "/"))
+	}
 	if len(t) != len(p) || len(t) < 3 {
 		return resourceTarget{}, false
 	}
@@ -335,7 +352,8 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 			target.Level, target.Specific = "read", "processes"
 		case get && (strings.HasPrefix(rest, "host/files") || rest == "host/devices" || rest == "host/disks" || rest == "containers/{container}/definition" || strings.HasPrefix(rest, "host/update")):
 			target.Level = "write"
-		case rest == "containers/{container}/exec":
+		case rest == "containers/{container}/exec", rest == "kubernetes/namespaces/{ns}/pods/{pod}/exec", rest == "kubernetes/exec/{ticket}":
+			// Consoles in containers and pods are terminals.
 			target.Level, target.Specific = "execute", "terminal"
 		case strings.HasPrefix(rest, "kubernetes") && rest != "kubernetes/protection":
 			// The Kubernetes module applies cluster roles and namespaces
@@ -415,7 +433,8 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 			return resourceTarget{}, false
 		}
 		target := resourceTarget{Kind: "server", ID: env, Level: "execute", Specific: "attach"}
-		if owner == platform.CurrentUser(r).Username {
+		// Owners are matched by user ID: a username can be renamed and reused.
+		if u := platform.CurrentUser(r); owner != "" && owner == u.ID {
 			target.Specific = "terminal"
 		}
 		return target, true

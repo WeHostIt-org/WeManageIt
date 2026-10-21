@@ -281,16 +281,16 @@ func (m *Module) find(id string) *session {
 	return m.sessions[id]
 }
 
-// Lookup names an open terminal's server and owner, for terminal and
-// attach permissions.
-func (m *Module) Lookup(id string) (environmentID, owner string, ok bool) {
+// Lookup names an open terminal's server and owner's user ID, for terminal
+// and attach permissions.
+func (m *Module) Lookup(id string) (environmentID, ownerID string, ok bool) {
 	s := m.find(id)
 	if s == nil {
 		return "", "", false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.info.EnvironmentID, s.info.Owner, true
+	return s.info.EnvironmentID, s.info.OwnerID, true
 }
 
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {

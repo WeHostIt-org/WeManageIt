@@ -38,9 +38,9 @@ type Module struct {
 	Terminals func(username string, close bool) int
 	// Notify raises an identity alert through the shared alert pipeline.
 	Notify func(ctx context.Context, key, level, title, message string, details map[string]string) error
-	// Terminal finds an open terminal's server and owner, for terminal and
-	// attach permissions.
-	Terminal func(id string) (environmentID, owner string, ok bool)
+	// Terminal finds an open terminal's server and owner's user ID, for
+	// terminal and attach permissions.
+	Terminal func(id string) (environmentID, ownerID string, ok bool)
 	// ExtraLevel adds a level another module grants on one resource, such
 	// as read on a Kubernetes cluster for people given access to it there.
 	// It counts for requests and lists but not for ResourceLevel.

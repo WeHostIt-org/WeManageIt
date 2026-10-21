@@ -53,7 +53,7 @@ func TestReachFiltersAggregatesInResourceMode(t *testing.T) {
 	h := p.m.Authorized(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = platform.Reaching(r, "read")("server", prod) && !platform.Reaching(r, "read")("server", dev)
 	}))
-	r := httptest.NewRequest("GET", "/api/me/probe", nil)
+	r := httptest.NewRequest("GET", "/api/environments", nil)
 	h.ServeHTTP(httptest.NewRecorder(), r.WithContext(platform.WithUser(r.Context(), platform.User{ID: id, Role: "operator"})))
 	if !got {
 		t.Fatal("handler did not get the person's Reach")

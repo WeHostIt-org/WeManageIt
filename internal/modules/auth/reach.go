@@ -77,7 +77,7 @@ func (m *Module) Reach(r *http.Request, level string) platform.Reach {
 	// does in authorize (which raises the request only when the role is
 	// short of the operation's).
 	if m.Operations != nil {
-		if op, ok := findOperation(m.operations(), r.Method, r.URL.Path); ok {
+		if op, ok := findOperation(m.operations(), r.Method, r.URL.EscapedPath()); ok {
 			for name := range e.Rights {
 				if right, ok := rightOf(name); ok && right.matches(op.Method, op.Path) {
 					return all
