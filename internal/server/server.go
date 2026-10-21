@@ -969,6 +969,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	// Executions queued through a permission or right are checked again
 	// when they start.
 	queue.Delegated = a.Permits
+	actionModule.Permits, appModule.Permits = a.Permits, a.Permits
 	resourceModule, err := resources.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
@@ -1025,6 +1026,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
 	// Remediation plans can wait for an approval too.
 	vulnModule.OpenApproval, approvalModule.Resolved = approvalModule.Open, vulnModule.ApprovalResolved
+	approvalModule.Separated = a.Separated
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
 		out := []resources.WaitingApproval{}

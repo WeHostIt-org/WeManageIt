@@ -134,6 +134,9 @@ func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 	if err := m.validateRuntimeKind(ctx, in); err != nil {
 		return err
 	}
+	if err := m.mayBind(ctx, in.WorkspaceID, in.Settings); err != nil {
+		return err
+	}
 	if controls.Tag != "" && !Remote(in.Runtime) {
 		return errors.New("SQL and SSH Actions run on Core; leave the worker tag empty")
 	}
@@ -245,6 +248,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var in Input
 	if !platform.Decode(w, r, &in) {
 		return
+	}
+	if id := r.PathValue("id"); id != "" {
+		in.WorkspaceID = m.workspaceOf(r.Context(), id)
 	}
 	arguments, err := validate(&in)
 	if err == nil && len(in.Message) > 500 {

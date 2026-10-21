@@ -271,6 +271,15 @@ func TestApps(t *testing.T) {
 	call(admin, "PUT", "/api/apps/"+created.ID, map[string]any{"name": "Shop", "path": "shop", "tables": tables, "access": "anonymous", "version": cur.Version + 1}, 200)
 	call(anonymous, "GET", "/app-api/shop/info", nil, 401)
 	call(admin, "PUT", "/api/apps/settings", map[string]any{"anonymous": true}, 200)
+	// Access is part of what a deploy publishes: saving it changes nothing
+	// until the app is deployed again.
+	call(anonymous, "GET", "/app-api/shop/info", nil, 401)
+	res, body = send(admin, "POST", "/api/apps/"+created.ID+"/deploy", map[string]any{"version": cur.Version + 2})
+	json.Unmarshal(body, &job)
+	if res.StatusCode != 202 {
+		t.Fatalf("redeploy %d %s", res.StatusCode, body)
+	}
+	waitBuild(job.ID)
 	json.Unmarshal(call(anonymous, "GET", "/app-api/shop/info", nil, 200), &in)
 	if !in.User.Anonymous {
 		t.Fatalf("anonymous info %+v", in)
@@ -292,7 +301,7 @@ func TestApps(t *testing.T) {
 	}
 	var builds []build
 	json.Unmarshal(call(admin, "GET", "/api/apps/"+created.ID+"/builds", nil, 200), &builds)
-	if len(builds) != 2 || builds[0].ID != preview || builds[1].State != "succeeded" {
+	if len(builds) != 3 || builds[1].ID != preview || builds[0].State != "succeeded" || builds[2].State != "succeeded" {
 		t.Fatalf("builds %+v", builds)
 	}
 	json.Unmarshal(call(admin, "GET", "/api/apps/"+created.ID, nil, 200), &cur)

@@ -110,6 +110,15 @@ func (m *Module) enqueuer(p jobs.Prepared) Starter {
 
 func title(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
 
+// unreviewed reports a run refused because someone who is not an
+// administrator changed what it runs since an administrator saved it
+// (actions.UnreviewedError): the occurrence is blocked rather than
+// retried, and the owner sees why.
+func unreviewed(err error) bool {
+	var u interface{ Unreviewed() bool }
+	return errors.As(err, &u) && u.Unreviewed()
+}
+
 func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error {
 	next := s.NextRun
 	if s.Kind != "once" {
@@ -180,6 +189,10 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 		outcome, detail = "failed", "Check preparation failed; review the check Action"
 	case outcome == "checking":
 		job, retry, err := m.begin(ctx, tx, start, actor, true)
+		if unreviewed(err) {
+			outcome, detail = "blocked", "The check Action: "+err.Error()
+			break
+		}
 		if retry || err != nil {
 			return err
 		}
@@ -206,6 +219,8 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 			}
 			if errors.Is(enqueueErr, jobs.ErrBusy) {
 				outcome, detail = "skipped", title(target)+" already pending or running; overlapping occurrence skipped"
+			} else if unreviewed(enqueueErr) {
+				outcome, detail = "blocked", enqueueErr.Error()
 			} else {
 				return enqueueErr
 			}
@@ -406,6 +421,7 @@ func (m *Module) startRuns(ctx context.Context, o open, starts []Starter, polled
 		return err
 	}
 	var jobIDs, refs []string
+	blocked := ""
 	for _, start := range starts {
 		nested, err := tx.Begin(ctx)
 		if err != nil {
@@ -416,6 +432,10 @@ func (m *Module) startRuns(ctx context.Context, o open, starts []Starter, polled
 			_ = nested.Rollback(ctx)
 			if errors.Is(err, jobs.ErrBusy) {
 				continue
+			}
+			if unreviewed(err) {
+				blocked = err.Error()
+				break
 			}
 			return err
 		}
@@ -429,7 +449,11 @@ func (m *Module) startRuns(ctx context.Context, o open, starts []Starter, polled
 	if polled {
 		detail = fmt.Sprintf("The check found new items; started %d runs", len(jobIDs))
 	}
-	if len(jobIDs) == 0 {
+	switch {
+	case blocked != "":
+		// Runs already started keep going; the rest wait for a review.
+		outcome, detail = "blocked", blocked
+	case len(jobIDs) == 0:
 		outcome, detail = "skipped", title(kind)+" already pending or running; overlapping occurrence skipped"
 	}
 	var first any
@@ -545,7 +569,9 @@ func (m *Module) record(ctx context.Context, o open, outcome, detail string, run
 		if start, _, err := m.PrepareAction(ctx, handler, args, true); err != nil {
 			log.Printf("Schedule %s handler could not be prepared: %v", s.Name, err)
 		} else if actor, err := m.owner(ctx, tx, s.ID); err == nil {
-			if job, _, err := m.begin(ctx, tx, start, actor, true); err == nil && job != "" {
+			if job, _, err := m.begin(ctx, tx, start, actor, true); unreviewed(err) {
+				log.Printf("Schedule %s handler did not run: %v", s.Name, err)
+			} else if err == nil && job != "" {
 				if _, err = tx.Exec(ctx, `UPDATE schedule_occurrences SET handler_job=$2 WHERE id=$1`, o.id, job); err != nil {
 					return err
 				}

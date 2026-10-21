@@ -160,6 +160,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='workspaces' AND version=7)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaSharedValues); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -201,6 +209,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/workspaces/{id}/permissions", m.permissions)
 	mux.HandleFunc("POST /api/workspaces/{id}/permissions", m.grant)
 	mux.HandleFunc("DELETE /api/workspaces/{id}/permissions/{permission}", m.revokePermission)
+	mux.HandleFunc("GET /api/workspaces/{id}/shared-values", m.sharedValues)
+	mux.HandleFunc("PUT /api/workspaces/{id}/shared-values", m.setSharedValues)
 }
 
 // Start removes trash entries past their workspace's retention every hour.

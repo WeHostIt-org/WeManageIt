@@ -257,13 +257,20 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	if _, ok := m.require(w, r, viewer); !ok {
 		return
 	}
-	var ok bool
-	_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM jobs j WHERE j.id::text=$1 AND (
- EXISTS(SELECT 1 FROM actions a WHERE j.resource='action:'||a.id AND a.workspace_id::text=$2) OR
- EXISTS(SELECT 1 FROM procedures p WHERE j.resource='procedure:'||p.id AND p.workspace_id::text=$2) OR
- EXISTS(SELECT 1 FROM flows f WHERE j.resource='flow:'||f.id AND f.workspace_id::text=$2) OR
- EXISTS(SELECT 1 FROM jobs p JOIN flows f ON p.resource='flow:'||f.id WHERE p.id=j.parent_id AND f.workspace_id::text=$2)))`, r.PathValue("job"), r.PathValue("id")).Scan(&ok)
-	if !ok {
+	// The item the execution ran; a restricted folder's runs are hidden
+	// like its items.
+	var kind, item string
+	_ = m.DB.QueryRow(r.Context(), `SELECT k,i FROM jobs j, LATERAL (
+ SELECT 'action',a.id::text FROM actions a WHERE j.resource='action:'||a.id AND a.workspace_id::text=$2 UNION ALL
+ SELECT 'procedure',p.id::text FROM procedures p WHERE j.resource='procedure:'||p.id AND p.workspace_id::text=$2 UNION ALL
+ SELECT 'flow',f.id::text FROM flows f WHERE j.resource='flow:'||f.id AND f.workspace_id::text=$2 UNION ALL
+ SELECT 'flow',f.id::text FROM jobs p JOIN flows f ON p.resource='flow:'||f.id WHERE p.id=j.parent_id AND f.workspace_id::text=$2) x(k,i)
+ WHERE j.id::text=$1 LIMIT 1`, r.PathValue("job"), r.PathValue("id")).Scan(&kind, &item)
+	if item == "" {
+		platform.Error(w, 404, "Execution not found in this workspace")
+		return
+	}
+	if m.levelOf(r, kind, item) < 1 {
 		platform.Error(w, 404, "Execution not found in this workspace")
 		return
 	}

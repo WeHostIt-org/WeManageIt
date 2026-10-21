@@ -140,6 +140,7 @@ func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	in.WorkspaceID = m.workspaceOf(r.Context(), r.PathValue("id"))
 	_, err := validate(&in)
 	if err == nil {
 		err = m.validateRuntime(r.Context(), &in)
@@ -292,6 +293,9 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		name, runtime, settings, script, defaults, schema, codebase = d.Name, d.Runtime, d.Settings, d.Script, d.Arguments, d.Schema, d.Codebase
 	}
 	p, err := runPayload(a.ID, name, runtime, settings, script, defaults, schema, in.Arguments)
+	if err == nil {
+		err = m.mayBind(r.Context(), a.WorkspaceID, settings)
+	}
 	if err == nil {
 		p.Codebase = codebase
 		err = m.prepare(r.Context(), &p, a.WorkspaceID)

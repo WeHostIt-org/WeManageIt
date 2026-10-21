@@ -56,8 +56,14 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 		return nil, 0, errors.New("Action " + name + ": " + err.Error())
 	}
 	p.Version = version
+	// The run starts as an administrator only when administrators wrote
+	// what it runs (see CheckReviewed).
+	editors := m.Editors(ctx, workspaceID, id, runtime, p.Shared)
 	if IsWorkflow(runtime, script) {
 		return func(ctx context.Context, tx pgx.Tx, u platform.User, _ bool) (string, string, error) {
+			if err := CheckReviewed(ctx, tx, u, editors); err != nil {
+				return "", "", err
+			}
 			run, j, err := m.startWorkflowTx(ctx, tx, u, workspaceID, p)
 			return j.ID, "workflow:" + run, err
 		}, version, nil
@@ -67,6 +73,9 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 		return nil, 0, err
 	}
 	return func(ctx context.Context, tx pgx.Tx, u platform.User, unique bool) (string, string, error) {
+		if err := CheckReviewed(ctx, tx, u, editors); err != nil {
+			return "", "", err
+		}
 		resource := prepared.Resource
 		if unique {
 			resource = "action-run:" + platform.ID()

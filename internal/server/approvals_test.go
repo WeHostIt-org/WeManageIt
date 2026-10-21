@@ -213,9 +213,16 @@ export async function main() {
 	call(admin, "POST", "/api/approvals/"+ap.ID+"/approve", map[string]any{"payload": map[string]any{"reason": "mine"}}, 403)
 	var detail approval
 	json.Unmarshal(call(approver, "GET", "/api/approvals/"+ap.ID, nil, 200), &detail)
-	if !detail.CanRespond || detail.URLs.Resume == "" {
+	// An approval that needs a signed-in member does not hand out its token
+	// links; the run that waits has them (approvalUrls).
+	if !detail.CanRespond || detail.URLs.Resume != "" {
 		t.Fatalf("approver view %+v", detail)
 	}
+	links, err := app.Flows.Approvals.URLs(ctx, detail.Kind, detail.RunID, detail.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail.URLs.Resume, detail.URLs.Page = links.Resume, links.Page
 	// Links need a signed-in member here.
 	call(anonymous, "POST", detail.URLs.Resume, map[string]any{"reason": "link"}, 403)
 	call(anonymous, "GET", strings.Replace(detail.URLs.Resume, "/resume?", "?", 1)+"x", nil, 404)

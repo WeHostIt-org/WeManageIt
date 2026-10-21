@@ -67,8 +67,12 @@ func (m *Module) queue(w http.ResponseWriter, r *http.Request, a App, files File
 		jobs.Accepted(w, j, err)
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO app_builds(id,app_id,version,preview,job_id,created_by) VALUES($1,$2,$3,$4,$5,$6)`,
-		b.BuildID, a.ID, a.Version, preview, j.ID, u.Username); err != nil {
+	// The build keeps who may use the app and its tables; serving follows
+	// the deployed build's (see published).
+	settings, _ := json.Marshal(a.Settings)
+	tables, _ := json.Marshal(a.Tables)
+	if _, err = tx.Exec(r.Context(), `INSERT INTO app_builds(id,app_id,version,preview,job_id,created_by,access,settings,tables) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		b.BuildID, a.ID, a.Version, preview, j.ID, u.Username, a.Access, settings, tables); err != nil {
 		platform.Error(w, 500, "Could not record the build")
 		return
 	}
