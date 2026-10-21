@@ -128,7 +128,7 @@ try {
 
   // --- The run beside the list, by address ---
   await row("Action: greet")
-    .getByRole("button", { name: "Action: greet" })
+    .getByRole("button", { name: "Action: greet", exact: true })
     .click();
   await expect(inspector).toContainText("Why it waits");
   assert.match(await hash(), /^#Executions\?run=[0-9a-f-]+$/);
@@ -167,7 +167,7 @@ try {
   await expect(inspector).toHaveCount(0);
   // Focus returns to the run's row.
   await expect(
-    row("Action: greet").getByRole("button", { name: "Action: greet" }),
+    row("Action: greet").getByRole("button", { name: "Action: greet", exact: true }),
   ).toBeFocused();
 
   // --- Quick filters and tokens live in the address ---

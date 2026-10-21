@@ -143,7 +143,7 @@ try {
   const row = page.locator("tr", { hasText: "Action: greet" });
   await expect(row).toHaveCount(1, { timeout: 30000 });
   await expect(row).toContainText("Succeeded", { timeout: 30000 });
-  await row.getByRole("button", { name: "Action: greet" }).click();
+  await row.getByRole("button", { name: "Action: greet", exact: true }).click();
   const job = page.locator('[aria-label="Run"]');
   await job.getByRole("tab", { name: "Inputs & result" }).click();
   await expect(job.getByLabel("Inputs")).toContainText('"name": "Grid"');
@@ -164,7 +164,7 @@ try {
   await page.getByRole("button", { name: "Failed", exact: true }).click();
   const failed = page.locator("tr", { hasText: "Action: fail" });
   await expect(failed).toBeVisible({ timeout: 30000 });
-  await failed.getByRole("button", { name: "Action: fail" }).click();
+  await failed.getByRole("button", { name: "Action: fail", exact: true }).click();
   await job.getByRole("tab", { name: "Details" }).click();
   await job.getByLabel("Resolution note").fill("Known issue, fixed upstream");
   await job.getByRole("button", { name: "Mark resolved" }).click();
