@@ -331,7 +331,7 @@ func (s Security) CheckTerminal(env string) error {
 }
 
 func (m *Module) security(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !platform.RequireRole(w, r, "admin") || !undelegated(w, r) {
 		return
 	}
 	var in Security

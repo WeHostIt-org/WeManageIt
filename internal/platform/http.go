@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -9,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
 	"net/http"
+	"strings"
+	"unicode"
 )
 
 type User struct {
@@ -45,7 +48,19 @@ func Error(w http.ResponseWriter, status int, message string) {
 }
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
-	d := json.NewDecoder(r.Body)
+	buf, err := io.ReadAll(r.Body)
+	if err != nil {
+		Error(w, 400, "Invalid request body")
+		return false
+	}
+	// encoding/json matches keys case-insensitively and the last one wins,
+	// so {"environmentId":"A","EnvironmentId":"B"} would be checked for A
+	// and act on B. A body may name each field once.
+	if DuplicateKeys(buf) {
+		Error(w, 400, "Request body names a field more than once")
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(buf))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
 		Error(w, 400, "Invalid request body")
@@ -57,6 +72,71 @@ func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	}
 	return true
 }
+
+// FoldKey is a JSON object key in a form where two keys are equal exactly
+// when encoding/json would match them to the same field (bytes.EqualFold).
+func FoldKey(k string) string {
+	var b strings.Builder
+	for _, c := range k {
+		low := c
+		for f := unicode.SimpleFold(c); f != c; f = unicode.SimpleFold(f) {
+			low = min(low, f)
+		}
+		b.WriteRune(low)
+	}
+	return b.String()
+}
+
+// DuplicateKeys reports whether any JSON object in data, at any depth,
+// names two keys that are equal under FoldKey. Invalid JSON reports false,
+// for the decoder that follows to refuse.
+func DuplicateKeys(data []byte) bool {
+	type frame struct {
+		keys      map[string]bool
+		expectKey bool
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
+	stack := []*frame{}
+	// value marks the end of a value inside the enclosing object.
+	value := func() {
+		if n := len(stack); n > 0 && stack[n-1].keys != nil {
+			stack[n-1].expectKey = true
+		}
+	}
+	for {
+		tok, err := d.Token()
+		if err != nil {
+			return false
+		}
+		switch t := tok.(type) {
+		case json.Delim:
+			switch t {
+			case '{':
+				value()
+				stack = append(stack, &frame{keys: map[string]bool{}, expectKey: true})
+			case '[':
+				value()
+				stack = append(stack, &frame{})
+			default:
+				stack = stack[:len(stack)-1]
+			}
+		case string:
+			if n := len(stack); n > 0 && stack[n-1].keys != nil && stack[n-1].expectKey {
+				k := FoldKey(t)
+				if stack[n-1].keys[k] {
+					return true
+				}
+				stack[n-1].keys[k], stack[n-1].expectKey = true, false
+				continue
+			}
+			value()
+		default:
+			value()
+		}
+	}
+}
+
 func RequireRole(w http.ResponseWriter, r *http.Request, roles ...string) bool {
 	for _, role := range roles {
 		if CurrentUser(r).Role == role {

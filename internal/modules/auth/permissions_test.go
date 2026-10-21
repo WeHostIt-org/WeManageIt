@@ -25,6 +25,9 @@ func newPermFixture(t *testing.T) permFixture {
 		return []Operation{
 			{"GET", "/api/environments", "List servers", "user"},
 			{"POST", "/api/environments", "Add a server", "admin"},
+			{"PUT", "/api/environments/{id}", "Change a server", "admin"},
+			{"PUT", "/api/environments/{id}/security", "Change a server's restrictions", "admin"},
+			{"POST", "/api/backup-policies", "Add a backup policy", "admin"},
 			{"GET", "/api/environments/{id}/health", "Server health", "user"},
 			{"GET", "/api/environments/{id}/containers/{container}/logs", "Container logs", "user"},
 			{"GET", "/api/environments/{id}/containers/{container}/processes", "Container processes", "operator"},
@@ -83,6 +86,9 @@ func newPermFixture(t *testing.T) permFixture {
 	private.HandleFunc("GET /api/me/probe", whoami)
 	private.HandleFunc("GET /api/environments", list("environments"))
 	private.HandleFunc("POST /api/environments", role("admin"))
+	private.HandleFunc("PUT /api/environments/{id}", role("admin"))
+	private.HandleFunc("PUT /api/environments/{id}/security", role("admin"))
+	private.HandleFunc("POST /api/backup-policies", role("admin"))
 	private.HandleFunc("GET /api/environments/{id}/health", whoami)
 	private.HandleFunc("GET /api/environments/{id}/containers/{container}/logs", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := settings.Require(w, r, f.m.DB, func(g settings.General) string { return g.LogsRole }, "Logs"); ok {

@@ -238,15 +238,18 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 func (m *Module) save(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	// Adding a server may come through the Create servers right; changing
+	// one may not.
+	if !platform.RequireRole(w, r, "admin") || (r.PathValue("id") != "" && !undelegated(w, r)) {
 		return
 	}
 	var in Input
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	var endpoint string
 	if id := r.PathValue("id"); id != "" {
-		var endpoint, kind string
+		var kind string
 		if err := m.DB.QueryRow(r.Context(), "SELECT endpoint,kind FROM environments WHERE id=$1", id).Scan(&endpoint, &kind); err != nil {
 			platform.Error(w, 404, "Environment not found")
 			return
@@ -264,6 +267,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	in.Name = strings.TrimSpace(in.Name)
 	if err := Validate(in); err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	// A local socket is Core's own engine: whoever points a server at it
+	// controls Core's host.
+	if strings.HasPrefix(in.Endpoint, "unix:") && in.Endpoint != endpoint && !m.superAdmin(r.Context(), platform.CurrentUser(r).ID) {
+		platform.Error(w, 403, "Only a super administrator can connect a server through a local engine socket")
 		return
 	}
 	if in.Tags == nil {
@@ -301,6 +310,24 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "environment.save", id, "success")
 	platform.JSON(w, 200, Environment{ID: id, Name: in.Name, Endpoint: in.Endpoint, Tags: in.Tags, HasTLS: secret != "", Kind: in.Kind})
+}
+
+// undelegated refuses a request whose role was raised for it: a server's
+// endpoint, credentials and security restrictions need a real
+// administrator.
+func undelegated(w http.ResponseWriter, r *http.Request) bool {
+	if _, ok := platform.DelegationFrom(r.Context()); ok {
+		platform.Error(w, 403, "Changing a server's endpoint, credentials or security restrictions needs an administrator")
+		return false
+	}
+	return true
+}
+
+// superAdmin reports whether a person is an active super administrator.
+func (m *Module) superAdmin(ctx context.Context, userID string) bool {
+	var ok bool
+	_ = m.DB.QueryRow(ctx, `SELECT super_admin AND role='admin' AND status='active' FROM users WHERE id::text=$1`, userID).Scan(&ok)
+	return ok
 }
 
 // Create stores a new environment from validated input with its credentials,
