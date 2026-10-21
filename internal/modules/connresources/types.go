@@ -60,6 +60,22 @@ func num(title string, def float64) *actions.Schema {
 func flag(title, description string) *actions.Schema {
 	return &actions.Schema{Type: "boolean", Title: title, Description: description}
 }
+
+// auth is a database's authentication; aws offers AWS IAM.
+func auth(aws bool) *actions.Schema {
+	choices := []any{"password", "entra-id"}
+	if aws {
+		choices = []any{"password", "aws-iam", "entra-id"}
+	}
+	return &actions.Schema{Type: "string", Title: "Authentication", Enum: choices, Default: "password",
+		Description: "aws-iam signs in to RDS or Aurora with an aws resource; entra-id signs in to Azure with an entra_id resource."}
+}
+
+// identityField names the aws or entra_id resource a cloud identity uses.
+func identityField() *actions.Schema {
+	return str("Identity", "For aws-iam or entra-id: $res:<the aws or entra_id resource>.")
+}
+
 func object(order []string, required []string, props map[string]*actions.Schema) *actions.Schema {
 	return &actions.Schema{Type: "object", Properties: props, Order: order, Required: required}
 }
@@ -67,19 +83,27 @@ func object(order []string, required []string, props map[string]*actions.Schema)
 // Builtins are the resource types every workspace has.
 var Builtins = []Type{
 	{Name: "postgresql", Title: "PostgreSQL", Description: "A PostgreSQL database.", Testable: true,
-		Schema: object([]string{"host", "port", "user", "password", "dbname", "sslmode"}, []string{"host", "user", "dbname"}, map[string]*actions.Schema{
+		Schema: object([]string{"host", "port", "user", "auth", "password", "identity", "dbname", "sslmode"}, []string{"host", "user", "dbname"}, map[string]*actions.Schema{
 			"host": str("Host", ""), "port": num("Port", 5432), "user": str("User", ""), "password": secret("Password", ""), "dbname": str("Database", ""),
 			"sslmode": {Type: "string", Title: "TLS", Enum: []any{"disable", "prefer", "require", "verify-ca", "verify-full"}, Default: "prefer"},
+			"auth":    auth(true), "identity": identityField(),
 		})},
 	{Name: "mysql", Title: "MySQL", Description: "A MySQL or MariaDB database.", Testable: true,
-		Schema: object([]string{"host", "port", "user", "password", "database", "tls"}, []string{"host", "user", "database"}, map[string]*actions.Schema{
+		Schema: object([]string{"host", "port", "user", "auth", "password", "identity", "database", "tls"}, []string{"host", "user", "database"}, map[string]*actions.Schema{
+			"auth": auth(true), "identity": identityField(),
 			"host": str("Host", ""), "port": num("Port", 3306), "user": str("User", ""), "password": secret("Password", ""), "database": str("Database", ""),
 			"tls": flag("TLS", "Connect over TLS."),
 		})},
 	{Name: "mssql", Title: "Microsoft SQL Server", Description: "A SQL Server or Azure SQL database.", Testable: true,
-		Schema: object([]string{"host", "port", "user", "password", "database", "encrypt"}, []string{"host", "user", "database"}, map[string]*actions.Schema{
+		Schema: object([]string{"host", "port", "user", "auth", "password", "identity", "database", "encrypt"}, []string{"host", "user", "database"}, map[string]*actions.Schema{
+			"auth": auth(false), "identity": identityField(),
 			"host": str("Host", ""), "port": num("Port", 1433), "user": str("User", ""), "password": secret("Password", ""), "database": str("Database", ""),
 			"encrypt": {Type: "string", Title: "Encryption", Enum: []any{"true", "false", "strict"}, Default: "true"},
+		})},
+	{Name: "entra_id", Title: "Entra ID app", Description: "An app registration in Microsoft Entra ID, signing in with its client secret; Azure databases use it as their identity.",
+		Schema: object([]string{"tenantId", "clientId", "clientSecret", "authorityHost"}, []string{"tenantId", "clientId", "clientSecret"}, map[string]*actions.Schema{
+			"tenantId": str("Tenant ID", ""), "clientId": str("Client ID", ""), "clientSecret": secret("Client secret", ""),
+			"authorityHost": str("Authority host", "For sovereign clouds; https://login.microsoftonline.com when empty."),
 		})},
 	{Name: "s3", Title: "S3 bucket", Description: "An Amazon S3 bucket, or a bucket on an S3-compatible store such as Cloudflare R2 or MinIO.", Testable: true,
 		Schema: object([]string{"bucket", "region", "endpoint", "accessKeyId", "secretAccessKey", "pathStyle"}, []string{"bucket", "accessKeyId", "secretAccessKey"}, map[string]*actions.Schema{

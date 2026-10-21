@@ -3,6 +3,7 @@ package connresources
 import (
 	"context"
 	"database/sql"
+	sqldriver "database/sql/driver"
 	"errors"
 	"fmt"
 	"net"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
+	mssql "github.com/microsoft/go-mssqldb"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/s3"
@@ -59,6 +61,8 @@ func DSN(kind string, v map[string]any) (string, error) {
 		if v["tls"] == true {
 			c.TLSConfig = "true"
 		}
+		// Cloud identities send their token as a cleartext password, over TLS.
+		c.AllowCleartextPasswords = v["cleartext"] == true
 		c.MultiStatements = true
 		return c.FormatDSN(), nil
 	case "mssql":
@@ -73,25 +77,26 @@ func DSN(kind string, v map[string]any) (string, error) {
 	return "", fmt.Errorf("%s resources are not SQL databases", kind)
 }
 
-// Connection opens a resource as a SQL Action's connection string, as the
-// run's user, and hides it in the run's output.
-func (m *Module) Connection(ctx context.Context, workspace, userID, job, name, dialect string) (string, error) {
+// Connection opens a resource as a SQL Action's connection, as the run's
+// user: its connection string, and for SQL Server signed in with Entra ID
+// the access token. Both are hidden in the run's output.
+func (m *Module) Connection(ctx context.Context, workspace, userID, job, name, dialect string) (string, string, error) {
 	u, err := m.user(ctx, userID)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	value, kind, err := m.Resolve(ctx, workspace, u, job, name)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if dialects[dialect] != kind {
-		return "", fmt.Errorf("Resource %s is a %s resource; this Action runs %s", name, kind, dialect)
+		return "", "", fmt.Errorf("Resource %s is a %s resource; this Action runs %s", name, kind, dialect)
 	}
-	dsn, err := DSN(kind, value)
+	c, err := m.connect(ctx, kind, value)
 	if err == nil && m.Jobs != nil {
-		m.Jobs.Mask(ctx, job, dsn)
+		m.Jobs.Mask(ctx, job, c.DSN, c.Token)
 	}
-	return dsn, err
+	return c.DSN, c.Token, err
 }
 
 // test checks that a resource connects: a query for databases, a bucket
@@ -111,7 +116,7 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 	value, kind, err := m.Resolve(ctx, s.WorkspaceID, workspaces.Caller(r.Context()), "", s.Name)
 	start := time.Now()
 	if err == nil {
-		err = check(ctx, kind, value)
+		err = m.check(ctx, kind, value)
 	}
 	out := TestResult{OK: err == nil, Message: "Connected", Milliseconds: time.Since(start).Milliseconds()}
 	if err != nil {
@@ -135,11 +140,14 @@ func scrub(message string, value map[string]any) string {
 	return message
 }
 
-func check(ctx context.Context, kind string, v map[string]any) error {
+func (m *Module) check(ctx context.Context, kind string, v map[string]any) error {
 	switch kind {
 	case "postgresql":
-		dsn, _ := DSN(kind, v)
-		conn, err := pgx.Connect(ctx, dsn)
+		c, err := m.connect(ctx, kind, v)
+		if err != nil {
+			return err
+		}
+		conn, err := pgx.Connect(ctx, c.DSN)
 		if err != nil {
 			return err
 		}
@@ -147,9 +155,18 @@ func check(ctx context.Context, kind string, v map[string]any) error {
 		var one int
 		return conn.QueryRow(ctx, "SELECT 1").Scan(&one)
 	case "mysql", "mssql":
-		dsn, _ := DSN(kind, v)
+		c, err := m.connect(ctx, kind, v)
+		if err != nil {
+			return err
+		}
 		driver := map[string]string{"mysql": "mysql", "mssql": "sqlserver"}[kind]
-		db, err := sql.Open(driver, dsn)
+		db, err := sql.Open(driver, c.DSN)
+		if c.Token != "" {
+			var connector sqldriver.Connector
+			if connector, err = mssql.NewAccessTokenConnector(c.DSN, func() (string, error) { return c.Token, nil }); err == nil {
+				db = sql.OpenDB(connector)
+			}
+		}
 		if err != nil {
 			return err
 		}

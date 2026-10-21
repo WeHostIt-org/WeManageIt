@@ -67,7 +67,7 @@ type Module struct {
 	// connection string for a dialect. Both hide secret values in the run's
 	// output. nil when connection resources are unavailable.
 	Resources  func(ctx context.Context, workspaceID, userID, jobID string, args map[string]any, picked []string) (map[string]any, error)
-	Connection func(ctx context.Context, workspaceID, userID, jobID, name, dialect string) (string, error)
+	Connection func(ctx context.Context, workspaceID, userID, jobID, name, dialect string) (dsn, token string, err error)
 	// ResourceExists checks a connection resource reference when an Action
 	// is saved.
 	ResourceExists func(ctx context.Context, workspaceID, name string) bool

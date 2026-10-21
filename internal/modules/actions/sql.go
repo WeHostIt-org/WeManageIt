@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"database/sql"
+	sqldriver "database/sql/driver"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -22,7 +23,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
-	_ "github.com/microsoft/go-mssqldb"
+	mssql "github.com/microsoft/go-mssqldb"
 	_ "github.com/sijms/go-ora/v2"
 	"golang.org/x/oauth2/google"
 )
@@ -123,19 +124,20 @@ func params(arguments map[string]any) ([]any, error) {
 
 // connection is a SQL Action's connection: a Shared configuration value,
 // or a connection resource ($res:name) of the Action's workspace, used as
-// the run's user.
-func (m *Module) connection(ctx context.Context, p payload) (string, error) {
+// the run's user. token is an access token for SQL Server signed in with
+// Entra ID; empty otherwise.
+func (m *Module) connection(ctx context.Context, p payload) (dsn, token string, err error) {
 	if name, ok := strings.CutPrefix(p.Settings.Connection, ResourcePrefix); ok {
 		if m.Connection == nil {
-			return "", errors.New("Connection resources are not available")
+			return "", "", errors.New("Connection resources are not available")
 		}
 		return m.Connection(ctx, m.WorkspaceOf(ctx, p.ActionID), p.UserID, p.Job, name, p.Settings.Dialect)
 	}
 	values, err := m.shared(ctx, p.Job, map[string]string{"CONNECTION": p.Settings.Connection})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return strings.TrimSpace(values["CONNECTION"]), nil
+	return strings.TrimSpace(values["CONNECTION"]), "", nil
 }
 
 // runSQL runs the script against the database in the connection's shared
@@ -145,7 +147,7 @@ func (m *Module) runSQL(ctx context.Context, p payload, out io.Writer) ([]byte, 
 	if p.Settings.Connection == "" {
 		return nil, errors.New("Choose the shared secret with the database connection")
 	}
-	connection, err := m.connection(ctx, p)
+	connection, token, err := m.connection(ctx, p)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +166,7 @@ func (m *Module) runSQL(ctx context.Context, p payload, out io.Writer) ([]byte, 
 	case "postgresql":
 		results, err = postgres(ctx, connection, p.Script, args)
 	case "mysql", "mssql", "oracle":
-		results, err = database(ctx, p.Settings.Dialect, connection, p.Script, args)
+		results, err = database(ctx, p.Settings.Dialect, connection, token, p.Script, args)
 	case "bigquery":
 		results, err = bigquery(ctx, connection, p.Script, args)
 	case "snowflake":
@@ -271,12 +273,19 @@ func pgRows(rows pgx.Rows) (resultSet, error) {
 // database runs MySQL, SQL Server and Oracle through database/sql. MySQL
 // runs several statements when the connection allows them
 // (multiStatements=true); SQL Server runs batches; Oracle one statement.
-func database(ctx context.Context, dialect, dsn, script string, args []any) ([]resultSet, error) {
+func database(ctx context.Context, dialect, dsn, token, script string, args []any) ([]resultSet, error) {
 	driver := map[string]string{"mysql": "mysql", "mssql": "sqlserver", "oracle": "oracle"}[dialect]
 	if dialect == "oracle" {
 		script = strings.TrimSuffix(strings.TrimSpace(script), ";")
 	}
 	db, err := sql.Open(driver, dsn)
+	if token != "" && dialect == "mssql" {
+		// Signed in with Entra ID: the access token, not a password.
+		var connector sqldriver.Connector
+		if connector, err = mssql.NewAccessTokenConnector(dsn, func() (string, error) { return token, nil }); err == nil {
+			db = sql.OpenDB(connector)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

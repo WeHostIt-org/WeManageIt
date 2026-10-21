@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 324 | 0 |
-| Automation | 228 | 105 |
+| Automation | 230 | 103 |
 | Git, GitOps and integrations | 113 | 0 |
 | Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
@@ -20,9 +20,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Platform | 6 | 17 |
-| **Total** | **898** | **128** |
+| **Total** | **900** | **126** |
 
-Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -763,7 +763,7 @@ Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Connection resources and secrets
 
-[Connection resources](AUTOMATION-RESOURCES.md)
+[Connection resources](AUTOMATION-RESOURCES.md) · Live check: `CONN-LIVE`
 
 - [x] WMI-0912 — Typed connection resources in automation workspaces (PostgreSQL, MySQL, SQL Server, S3, Azure Blob, Google Cloud Storage, AWS, HTTP, SMTP, Redis, MongoDB), with secret fields sealed by a per-workspace key and never returned, workspace roles, folders, item permissions, the catalog and the trash.
 - [x] WMI-0913 — Custom resource types described with JSON Schema (the Action inputs subset; password-format fields are secret), with a field editor and form preview.
@@ -774,6 +774,8 @@ Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0922 — HashiCorp Vault (KV version 2) as an external secret backend, with a token or AppRole, namespaces and fields, read by resources as `$secret:<backend>/<key>` for each run and failing closed.
 - [x] WMI-0923 — Azure Key Vault as an external secret backend, with Entra ID client credentials and sovereign-cloud authority hosts.
 - [x] WMI-0924 — AWS Secrets Manager as an external secret backend, signed with Signature Version 4, with JSON fields and custom endpoints.
+- [x] WMI-0925 — Sign in to PostgreSQL and MySQL on RDS/Aurora with AWS IAM: an RDS authentication token (presigned `connect`, 15 minutes) from an aws resource for each connection, over TLS, in SQL Actions and connection tests.
+- [x] WMI-0926 — Sign in to Azure Database for PostgreSQL/MySQL and Azure SQL/SQL Server with Entra ID: an access token from an entra_id resource's client credentials for each connection (SQL Server through its driver's token connector).
 
 #### Automation workspaces
 
@@ -1526,13 +1528,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_starte
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/persistent_storage/large_data_files); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/files_binary_data); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/volumes).
 
-#### Connection resources and secrets
-
-- [ ] WMI-0925 — Authenticate to RDS/Aurora using AWS IAM.
-- [ ] WMI-0926 — Authenticate to Azure PostgreSQL/MS SQL using Entra ID.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/resources_and_types); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/variables_and_secrets); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_secret_encryption).
-
 #### Component catalog
 
 - [ ] WMI-1041 — Discover reusable community scripts, flows, apps and resource types.
@@ -1611,6 +1606,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] BACKUP-LIVE — Back up and restore a production-sized database with the Docker image (scheduled Procedure, retention, download, `docker compose run` restore and `copy` to a new PostgreSQL server), and restore on a second installation with its master.key.
 - [ ] BACKUP-POLICY-LIVE — Run backup policies on real agent-managed servers (binary and container installs with host mounts) to local, S3-compatible (AWS, MinIO, B2, R2), SFTP, REST-server and rclone repositories, with large volumes, real database dumps (PostgreSQL, MySQL), hooks that quiesce applications, partial repository failures and restores with the standalone restic CLI.
 - [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.
+- [ ] CONN-LIVE — Use connection resources against real services: PostgreSQL and MySQL on RDS/Aurora with AWS IAM tokens, Azure Database for PostgreSQL/MySQL and Azure SQL with Entra ID apps, HashiCorp Vault (token and AppRole, Enterprise namespaces), Azure Key Vault and AWS Secrets Manager, and SQL Actions and app backends on workers resolving them.
 - [ ] BUILD-LIVE — Run builds on real Docker engines and agent servers with Buildx multi-platform builds, BuildKit secrets and pushes to Docker Hub, GHCR and private registries, and webhook bursts from real providers.
 - [ ] BUILDER-LIVE — Launch real EC2 build instances (on-demand and Spot, including interruptions and on-demand fallback) from Amazon Linux, Ubuntu and Debian AMIs with private agent images, run builds and checkouts on them and confirm termination; run server pools of real build servers under concurrent load.
 - [ ] CD-LIVE — Verify live Docker create/edit/redeploy, storage persistence, backup behavior, cancellation and recovery during deployment testing.

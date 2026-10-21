@@ -12,9 +12,10 @@ Built-in types:
 
 | Type | Fields |
 |---|---|
-| `postgresql` | host, port, user, password, dbname, sslmode |
-| `mysql` | host, port, user, password, database, tls |
-| `mssql` | host, port, user, password, database, encrypt |
+| `postgresql` | host, port, user, auth, password, identity, dbname, sslmode |
+| `mysql` | host, port, user, auth, password, identity, database, tls |
+| `mssql` | host, port, user, auth, password, identity, database, encrypt |
+| `entra_id` | tenantId, clientId, clientSecret, authorityHost (an Entra ID app, for [cloud database identities](#cloud-database-identities)) |
 | `s3` | bucket, region, endpoint, accessKeyId, secretAccessKey, pathStyle (Amazon S3, Cloudflare R2, MinIO) |
 | `azure_blob` | accountName, accountKey, container, endpoint |
 | `gcs` | bucket, serviceAccountKey |
@@ -113,6 +114,20 @@ The generated [client libraries](CLIENTS.md) have the same operation (`getConnec
 
 **SQL Actions.** **Connection** accepts `$res:name` for a `postgresql`, `mysql` or `mssql` resource, as well as a Shared configuration secret. The resource must match the Action's database.
 
+## Cloud database identities
+
+Database resources sign in with a password by default. Their **Authentication** field offers two cloud identities instead, with **Identity** naming the resource that holds the credentials (`$res:name`):
+
+| Authentication | For | Identity | What WeManageIt sends |
+|---|---|---|---|
+| `aws-iam` | PostgreSQL and MySQL on Amazon RDS or Aurora | An `aws` resource (region, access key, optional session token) | An RDS authentication token as the password: a Signature Version 4 presigned `connect` request for the user, valid for 15 minutes |
+| `entra-id` | Azure Database for PostgreSQL or MySQL, Azure SQL and SQL Server | An `entra_id` resource (tenant, client ID, client secret, optional authority host) | An access token from the app's client credentials: as the password for PostgreSQL and MySQL, through the driver's access-token connector for SQL Server |
+
+- A new token is made for each connection, and it is hidden in the run's output like the connection string.
+- Both identities need TLS. PostgreSQL connections use at least `require`, and MySQL connections turn TLS on and send the token as a cleartext password over it, as RDS and Azure expect.
+- The database user must be set up for the identity: `rds_iam` for RDS, or the Entra principal for Azure.
+- SQL Actions and **Test connection** use these identities. They are tested against fake services, not yet against real AWS and Azure (live check `CONN-LIVE`).
+
 **Flows and apps.** Flow script and Action steps pass `$res:` strings through their inputs like any argument. App backends are Actions, so they resolve resources the same way.
 
 Every resolution runs as the run's user, who needs use access to each resource involved. A run started by an operator uses the resources the operator may use.
@@ -148,7 +163,7 @@ Resources also appear in the workspace catalog as kind `resource`.
 ## Not included yet
 
 - Writing secrets into an external backend, Vault's JWT authentication and Azure workload identity federation.
-- Cloud database identities (AWS IAM, Entra ID). See the [design note](design/automation/resources-and-secrets.md).
+- Cloud identities for app tables, which still connect with a Shared configuration secret; managed identities and workload identity federation.
 - OAuth resource types that refresh their own tokens.
 - Importing types from Windmill Hub.
 
@@ -166,5 +181,5 @@ Resources also appear in the workspace catalog as kind `resource`.
 - `internal/server` `TestWorkspaceKeyRotation` covers the key's status for members, rotation by workspace admins only, a stale rotation refused, importing a key, the key never stored in plain text, and resources (one restored from the trash) opening in runs after rotation and import.
 - `web/tests/connections.mjs` also rotates the key from Workspace settings.
 - `internal/server` `TestSecretBackends` covers a Vault backend (a fake server): administrators only, credentials never returned, the workspace list checked when saving a resource, test reads, a run receiving the value hidden in its output, and a run failing closed once the backend is down. `internal/modules/connresources` tests cover Vault tokens, AppRole, namespaces and fields, Entra ID and Key Vault, and signed Secrets Manager reads with JSON fields, against fake servers. `web/tests/connections.mjs` adds a backend and test-reads it.
-- `internal/modules/connresources` tests cover connection strings, the built-in types and references.
+- `internal/modules/connresources` tests cover presigning against AWS's published example, RDS tokens (with session tokens), connections with AWS IAM and Entra ID (a fake Entra ID token endpoint) for PostgreSQL, MySQL and SQL Server, connection strings, the built-in types and references.
 - `internal/modules/jobs` tests cover masking.
