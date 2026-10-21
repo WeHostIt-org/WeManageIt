@@ -1552,7 +1552,16 @@ export default function App() {
             {page === "Preview" &&
               (() => {
                 const site = sites.find((s) => s.id === siteId);
-                return site ? <PreviewPage key={site.id} site={site} /> : null;
+                return site ? (
+                  <PreviewPage
+                    key={site.id}
+                    site={site}
+                    onContent={(file) => {
+                      setContentFile(file);
+                      go("Content");
+                    }}
+                  />
+                ) : null;
               })()}
             {page === "Assets" &&
               (() => {

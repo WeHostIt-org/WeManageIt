@@ -1132,6 +1132,15 @@ func TestWebsites(t *testing.T) {
 		!strings.Contains(header.Get("Content-Security-Policy"), "frame-ancestors "+srv.URL) || header.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("preview answer %s %v", page, header)
 	}
+	// HTML pages carry the preview bridge, which is served on the preview
+	// host itself and posts only to the WeManageIt address that started it.
+	if !strings.Contains(page, `<script src="/.well-known/wemanageit-preview/bridge.js" data-wmi-bridge></script>`) {
+		t.Fatalf("no bridge in %s", page)
+	}
+	bridge, bridgeHeader := onHost(previewHost, "GET", "/.well-known/wemanageit-preview/bridge.js", 200)
+	if !strings.Contains(bridge, `const PARENT = "`+srv.URL+`";`) || !strings.HasPrefix(bridgeHeader.Get("Content-Type"), "text/javascript") || bridgeHeader.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("bridge %v %.300s", bridgeHeader, bridge)
+	}
 	// Nothing of WeManageIt answers on a preview host: its API path goes to
 	// the site, and other methods are refused.
 	if page, _ = onHost(previewHost, "GET", "/api/websites/sites", 200); !strings.Contains(page, "/api/websites/sites cookie=") {
