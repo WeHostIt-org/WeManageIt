@@ -6,6 +6,7 @@
 package sandbox
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -16,6 +17,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Profile configures a sandbox. The zero value is no sandbox.
@@ -225,10 +228,36 @@ func Available() error {
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("Process sandboxes need Linux; this host runs %s. Use a container sandbox, or run the Action on a Linux worker", runtime.GOOS)
 	}
-	if _, err := exec.LookPath("bwrap"); err != nil {
+	bwrap, err := exec.LookPath("bwrap")
+	if err != nil {
 		return errors.New("Process sandboxes need bubblewrap (bwrap); install it, for example apt install bubblewrap or apk add bubblewrap")
 	}
-	return nil
+	probeOnce.Do(func() { probeErr = probe(bwrap) })
+	return probeErr
+}
+
+var (
+	probeOnce sync.Once
+	probeErr  error
+)
+
+// probe runs bubblewrap once with the namespaces Wrap asks for. Installed
+// is not enough: a container's seccomp or AppArmor profile, masked /proc,
+// or a host that forbids unprivileged user namespaces stops it.
+func probe(bwrap string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bwrap, "--die-with-parent", "--new-session", "--unshare-user-try", "--unshare-pid", "--unshare-ipc", "--unshare-uts",
+		"--unshare-cgroup-try", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--", bwrap, "--version")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	reason := strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
+	if reason == "" {
+		reason = err.Error()
+	}
+	return fmt.Errorf("Process sandboxes need user namespaces, which bubblewrap cannot create here (%s). In a container, allow them as docs/security/04-release-integrity.md describes, or use a container sandbox", strings.TrimPrefix(reason, "bwrap: "))
 }
 
 // Wrap runs command inside a bubblewrap process sandbox: new user, PID,

@@ -109,8 +109,12 @@ ARG VERSION=dev
 # vulnerabilities, helm renders and installs charts, kubectl runs the
 # browser kubectl shell, omnictl provisions Talos clusters, tini reaps the
 # git, deno, docker, trivy, helm, kubectl and omnictl processes Core starts,
-# and su-exec starts Core as the wmi user.
-RUN apk add --no-cache ca-certificates git deno tini tzdata su-exec \
+# su-exec starts Core as the wmi user, and bubblewrap runs process
+# sandboxes for Actions, app builds and plugins (not setuid: it needs user
+# namespaces, which the container must allow; see
+# docs/security/04-release-integrity.md). bubblewrap is pinned to 0.12.0,
+# Alpine 3.24's; ~ accepts the package's rebuilds.
+RUN apk add --no-cache ca-certificates git deno tini tzdata su-exec bubblewrap~0.12.0 \
  && addgroup -S -g 10001 wmi \
  && adduser -S -D -u 10001 -G wmi -h /home/wmi -s /sbin/nologin wmi \
  && install -d -o wmi -g wmi -m 0700 /data
