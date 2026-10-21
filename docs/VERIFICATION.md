@@ -13,7 +13,7 @@ Verified locally on Windows on 2026-09-28; container module checks extended on 2
 ## Passed
 
 - Jobs & Executions: complete local Go test suite and vet; native Windows server build and Linux/amd64 cross-build.
-- Jobs PostgreSQL tests: simultaneous submissions allow one active resource owner, queued/running cancellation, encrypted bounded progress, transactional audits, timeout/shutdown, pending-job recovery, interrupted-job history without replay, request-disconnect independence, permission revocation, queue pause/concurrency, second-dispatcher rejection, settings validation, and cursor pagination.
+- Jobs PostgreSQL tests: simultaneous submissions allow one active resource owner, queued/running cancellation, encrypted bounded progress, transactional audits, timeout/shutdown, pending-job recovery, interrupted-job history without replay, request-disconnect independence, permission revocation, queue pause/concurrency, second-dispatcher standby and takeover, dispatcher restart after a lost connection, the watchdog for running executions nothing runs, stopped handlers that never return, pending-execution reasons, settings validation, and cursor pagination.
 - Handler tests: actual subprocess argument handling, temporary Compose-file cleanup and process cancellation; HTTPS Docker fixture streaming progress/cancellation and asynchronous pull success/failure.
 - Browser: queued Compose execution survives a page reload, history is accessible after navigation, pending cancellation works, pause/resume/settings persist, and viewer access to execution history is rejected. Executions screenshot visually reviewed.
 
