@@ -5174,6 +5174,26 @@ impl Client {
         self.call("DELETE", &crate::path("/api/connection-resources/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Read the workspace key's status.
+    ///
+    /// Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key.
+    ///
+    /// `GET /api/workspaces/{id}/encryption-key` · requires any role.
+    pub async fn read_workspace_key_s_status(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/encryption-key", &[("id", id)]), query, None).await
+    }
+
+    /// Rotate the workspace key.
+    ///
+    /// Workspace admins (by their own role). Generates a new key, re-encrypts every sealed value of the workspace's resources and trash in one transaction, and discards the old key. key (64 hexadecimal characters) imports a key instead, for administrators only. fingerprint, when given, must be the current key's (409 otherwise).
+    ///
+    /// `POST /api/workspaces/{id}/encryption-key` · requires any role.
+    ///
+    /// Body schema: `WorkspaceKeyRotate` in the OpenAPI contract.
+    pub async fn rotate_workspace_key<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/encryption-key", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Test a connection resource.
     ///
     /// Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values.

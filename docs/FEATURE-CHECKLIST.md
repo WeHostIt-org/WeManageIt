@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 324 | 0 |
-| Automation | 224 | 109 |
+| Automation | 225 | 108 |
 | Git, GitOps and integrations | 113 | 0 |
 | Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
@@ -20,7 +20,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Platform | 6 | 17 |
-| **Total** | **894** | **132** |
+| **Total** | **895** | **131** |
 
 Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -770,6 +770,7 @@ Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0914 — Reuse a resource's credentials across Actions, Flow steps and app backends by name (`$res:name` arguments and resource pickers), and as a SQL Action's connection, resolved as the run's user; resources refer to other resources and to the Shared configuration values allowed for the workspace.
 - [x] WMI-0919 — Resolve resources from scripts: `wmi.getResource` in Deno, the run-token API for other runtimes, and the generated client libraries; refused outside running Actions.
 - [x] WMI-0920 — Hide resolved secret values (resource secrets, secret Shared configuration, secret inputs, environment bindings, SQL connections and SSH hosts) in persisted run output, on Core and on workers.
+- [x] WMI-0921 — A per-workspace encryption key for resource secrets: status by fingerprint, rotation by workspace admins that re-encrypts every sealed value (resources and trash) in one transaction, and key import for administrators.
 
 #### Automation workspaces
 
@@ -1524,7 +1525,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 #### Connection resources and secrets
 
-- [ ] WMI-0921 — Configure and rotate workspace encryption keys.
 - [ ] WMI-0922 — Use HashiCorp Vault as an external secret backend.
 - [ ] WMI-0923 — Use Azure Key Vault as an external secret backend.
 - [ ] WMI-0924 — Use AWS Secrets Manager as an external secret backend.

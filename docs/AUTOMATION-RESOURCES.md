@@ -33,6 +33,15 @@ Workspace developers and admins add their own types under **Resources → Types*
 - Audit records name the fields that changed, never their values.
 - Deleted resources go to the workspace's trash with their secrets still encrypted.
 
+## Workspace key
+
+Each workspace has its own encryption key for its resources' secrets. **Workspace settings → Encryption key** shows its fingerprint, when it was created and last rotated, and how many sealed values it protects; the key itself never leaves Core.
+
+- **Rotate key** (workspace admins) generates a new key, re-encrypts every sealed value of the workspace, in its resources and in its trash, in one transaction, and discards the old key. It is recorded in Activity as `workspace.key.rotate` with both fingerprints.
+- Administrators may **import** a key instead: 64 hexadecimal characters, for example to match another installation.
+- A rotation names the key it replaces, so two people rotating at once cannot rotate twice by accident (the second gets 409). A resource saved at the very moment of a rotation is refused with "save again", never stored under the old key.
+- The key is read for every use, so a rotation applies at once on every Core replica.
+
 ## References
 
 A text field can hold a reference instead of a value:
@@ -112,12 +121,13 @@ Values shorter than four characters are not hidden. Encoded or transformed value
 | `GET/POST /api/connection-resources`, `GET/PUT/DELETE /api/connection-resources/{id}` | Resources, versioned; `GET` filters by `workspaceId` and `type`. Secret values are never returned. |
 | `POST /api/connection-resources/{id}/test` | Tests the connection. |
 | `GET /api/connection-resources/value?name=` | Resolves a resource for a running Action (run token only). |
+| `GET/POST /api/workspaces/{id}/encryption-key` | The workspace key's status, and rotating or importing it. |
 
 Resources also appear in the workspace catalog as kind `resource`.
 
 ## Not included yet
 
-- Per-workspace key rotation, external secret backends (HashiCorp Vault, Azure Key Vault, AWS Secrets Manager) and cloud database identities (AWS IAM, Entra ID). See the [design note](design/automation/resources-and-secrets.md).
+- External secret backends (HashiCorp Vault, Azure Key Vault, AWS Secrets Manager) and cloud database identities (AWS IAM, Entra ID). See the [design note](design/automation/resources-and-secrets.md).
 - OAuth resource types that refresh their own tokens.
 - Importing types from Windmill Hub.
 
@@ -132,5 +142,7 @@ Resources also appear in the workspace catalog as kind `resource`.
   - a SQL Action connecting through a resource, a dialect mismatch, and an unknown resource refused on save
   - connection tests, the catalog, the trash and restoring
   - audit records without secrets
+- `internal/server` `TestWorkspaceKeyRotation` covers the key's status for members, rotation by workspace admins only, a stale rotation refused, importing a key, the key never stored in plain text, and resources (one restored from the trash) opening in runs after rotation and import.
+- `web/tests/connections.mjs` also rotates the key from Workspace settings.
 - `internal/modules/connresources` tests cover connection strings, the built-in types and references.
 - `internal/modules/jobs` tests cover masking.

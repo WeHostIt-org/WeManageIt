@@ -16,7 +16,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
-	"sync"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -47,9 +46,6 @@ type Module struct {
 	// Trash snapshots a resource into its workspace's trash before it is
 	// deleted; nil deletes outright.
 	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
-
-	mu   sync.Mutex
-	keys map[string]*platform.Vault
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -73,7 +69,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, Jobs: queue, keys: map[string]*platform.Vault{}}, nil
+	return &Module{DB: db, Vault: vault, Jobs: queue}, nil
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -88,6 +84,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/connection-resources/{id}", m.save)
 	mux.HandleFunc("DELETE /api/connection-resources/{id}", m.remove)
 	mux.HandleFunc("POST /api/connection-resources/{id}/test", m.test)
+	mux.HandleFunc("GET /api/workspaces/{id}/encryption-key", m.keyStatus)
+	mux.HandleFunc("POST /api/workspaces/{id}/encryption-key", m.rotate)
 }
 
 // member resolves the caller's role in a workspace and writes 404 for
@@ -105,39 +103,28 @@ func (m *Module) member(w http.ResponseWriter, r *http.Request, workspace string
 	return role, true
 }
 
-// key is a workspace's data key, created on first use and sealed with
-// Core's master key.
-func (m *Module) key(ctx context.Context, workspace string) (*platform.Vault, error) {
-	m.mu.Lock()
-	v := m.keys[workspace]
-	m.mu.Unlock()
-	if v != nil {
-		return v, nil
-	}
-	var sealed string
-	err := m.DB.QueryRow(ctx, `SELECT key FROM workspace_keys WHERE workspace_id::text=$1`, workspace).Scan(&sealed)
+// key is a workspace's data key and its fingerprint, created on first use
+// and sealed with Core's master key. It is read for every use, never
+// cached, so a rotation applies at once on every replica.
+func (m *Module) key(ctx context.Context, workspace string) (*platform.Vault, string, error) {
+	var sealed, print string
+	err := m.DB.QueryRow(ctx, `SELECT key,fingerprint FROM workspace_keys WHERE workspace_id::text=$1`, workspace).Scan(&sealed, &print)
 	if errors.Is(err, pgx.ErrNoRows) {
 		raw := make([]byte, 32)
 		if _, err = rand.Read(raw); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if _, err = m.DB.Exec(ctx, `INSERT INTO workspace_keys(workspace_id,key,fingerprint) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
 			workspace, m.Vault.Seal(hex.EncodeToString(raw)), fingerprint(raw)); err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		err = m.DB.QueryRow(ctx, `SELECT key FROM workspace_keys WHERE workspace_id::text=$1`, workspace).Scan(&sealed)
+		err = m.DB.QueryRow(ctx, `SELECT key,fingerprint FROM workspace_keys WHERE workspace_id::text=$1`, workspace).Scan(&sealed, &print)
 	}
 	if err != nil {
-		return nil, errors.New("Could not load the workspace key")
+		return nil, "", errors.New("Could not load the workspace key")
 	}
-	v, err = m.open(sealed)
-	if err != nil {
-		return nil, err
-	}
-	m.mu.Lock()
-	m.keys[workspace] = v
-	m.mu.Unlock()
-	return v, nil
+	v, err := m.open(sealed)
+	return v, print, err
 }
 
 // open unseals a stored workspace key.

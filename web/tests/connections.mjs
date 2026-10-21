@@ -160,6 +160,25 @@ try {
   ).toBeVisible();
   await shot(page, "connections-types");
 
+  // Rotating the workspace key re-encrypts the stored secret.
+  await page.goto(base + "/#Workspace%20settings");
+  const keyPanel = page.getByRole("region", { name: "Encryption key" });
+  await expect(keyPanel).toContainText("1 sealed value in 1 resource");
+  const before = await keyPanel.locator(".cn-fingerprint").textContent();
+  await keyPanel.getByRole("button", { name: "Rotate key" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Rotate key" })
+    .click();
+  await expect(keyPanel.getByRole("status")).toContainText(
+    "Key rotated; 1 sealed value re-encrypted.",
+  );
+  assert.notEqual(
+    await keyPanel.locator(".cn-fingerprint").textContent(),
+    before,
+  );
+  await shot(page, "connections-key");
+
   // A viewer reads without editing, and never sees the secret.
   const viewer = await open();
   await viewer.context.request.post(base + "/api/auth/login", {

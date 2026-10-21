@@ -4961,6 +4961,25 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/connection-resources/{id}", {"id": id}), None, None)
 
+    def read_workspace_key_s_status(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the workspace key's status.
+
+        Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key.
+
+        ``GET /api/workspaces/{id}/encryption-key`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/encryption-key", {"id": id}), query, None)
+
+    def rotate_workspace_key(self, id: str, body: Any) -> Any:
+        """Rotate the workspace key.
+
+        Workspace admins (by their own role). Generates a new key, re-encrypts every sealed value of the workspace's resources and trash in one transaction, and discards the old key. key (64 hexadecimal characters) imports a key instead, for administrators only. fingerprint, when given, must be the current key's (409 otherwise).
+
+        ``POST /api/workspaces/{id}/encryption-key`` · requires any role.
+        Body schema: ``WorkspaceKeyRotate`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/workspaces/{id}/encryption-key", {"id": id}), None, body)
+
     def test_connection_resource(self, id: str) -> Any:
         """Test a connection resource.
 

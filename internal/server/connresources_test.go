@@ -1,16 +1,115 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
+
+// TestWorkspaceKeyRotation covers the workspace key: its status, who may
+// rotate and import it, a stale rotation refused, and resources (also in
+// the trash) still opening with the new key.
+func TestWorkspaceKeyRotation(t *testing.T) {
+	raw, deno := os.Getenv("TEST_DATABASE_URL"), os.Getenv("DENO_BIN")
+	if raw == "" || deno == "" {
+		t.Skip("TEST_DATABASE_URL and DENO_BIN required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	core := newInstance(t, ctx, raw, deno, "wskeys", 43)
+	call, db := core.call, core.db
+	jar, _ := cookiejar.New(nil)
+	root := &http.Client{Jar: jar}
+	call(root, "POST", "/api/auth/setup", map[string]string{"username": "root", "password": "root-password", "setupToken": "setup"}, 200)
+	call(root, "POST", "/api/users", map[string]string{"username": "dana", "password": "dana-password", "role": "viewer"}, 201)
+	dana := core.login(t, "dana")
+	ws := idOf(call(root, "POST", "/api/workspaces", map[string]any{"name": "Keys"}, 200))
+	call(root, "POST", "/api/workspaces/"+ws+"/invitations", map[string]string{"username": "dana", "role": "developer"}, 200)
+	var invites []struct{ ID string }
+	json.Unmarshal(call(dana, "GET", "/api/invitations", nil, 200), &invites)
+	call(dana, "POST", "/api/invitations/"+invites[0].ID+"/accept", nil, 200)
+
+	const secret = "Bearer rot-secret-1234"
+	resource := func(name string) string {
+		return idOf(call(dana, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": name, "type": "http",
+			"value": map[string]any{"baseUrl": "https://api.example", "authorization": secret}}, 200))
+	}
+	resource("api")
+	gone := resource("old-api")
+	call(dana, "DELETE", "/api/connection-resources/"+gone, nil, 200)
+
+	type status struct {
+		Fingerprint          string
+		Values, Resources    int
+		CanRotate, CanImport bool
+		RotatedBy            string
+		Reencrypted          int
+	}
+	var before status
+	json.Unmarshal(call(dana, "GET", "/api/workspaces/"+ws+"/encryption-key", nil, 200), &before)
+	if before.Values != 1 || before.Resources != 1 || before.CanRotate || before.CanImport || !strings.HasPrefix(before.Fingerprint, "SHA256:") {
+		t.Fatalf("developer's view %+v", before)
+	}
+	call(dana, "POST", "/api/workspaces/"+ws+"/encryption-key", map[string]any{}, 403)
+
+	// Rotation re-encrypts the resource and the trashed one.
+	var rotated status
+	json.Unmarshal(call(root, "POST", "/api/workspaces/"+ws+"/encryption-key", map[string]any{"fingerprint": before.Fingerprint}, 200), &rotated)
+	if rotated.Fingerprint == before.Fingerprint || rotated.Reencrypted != 2 || rotated.RotatedBy != "root" {
+		t.Fatalf("rotated %+v", rotated)
+	}
+	call(root, "POST", "/api/workspaces/"+ws+"/encryption-key", map[string]any{"fingerprint": before.Fingerprint}, 409)
+
+	// Importing a key: administrators only, 64 hexadecimal characters.
+	key := strings.Repeat("ab", 32)
+	call(root, "POST", "/api/workspaces/"+ws+"/encryption-key", map[string]any{"key": "short"}, 400)
+	var imported status
+	json.Unmarshal(call(root, "POST", "/api/workspaces/"+ws+"/encryption-key", map[string]any{"key": key}, 200), &imported)
+	sum := sha256.Sum256(bytes.Repeat([]byte{0xab}, 32))
+	if imported.Fingerprint != "SHA256:"+hex.EncodeToString(sum[:8]) {
+		t.Fatalf("imported %+v", imported)
+	}
+	var stored string
+	db.QueryRow(ctx, `SELECT key FROM workspace_keys WHERE workspace_id=$1`, ws).Scan(&stored)
+	if strings.Contains(stored, key) {
+		t.Fatal("the workspace key is stored in plain text")
+	}
+
+	// Both resources still open, the restored one included.
+	var trash []struct{ ID, ItemID string }
+	json.Unmarshal(call(root, "GET", "/api/workspaces/"+ws+"/trash", nil, 200), &trash)
+	call(root, "POST", "/api/workspaces/"+ws+"/trash/"+trash[0].ID+"/restore", nil, 200)
+	script := "export async function main(api: Record<string, string>) {\n  return api.authorization === " + strconv.Quote(secret) + ";\n}\n"
+	actionID := idOf(call(root, "POST", "/api/actions", map[string]any{"workspaceId": ws, "name": "check", "script": script}, 200))
+	for _, name := range []string{"api", "old-api"} {
+		var job struct{ ID string }
+		json.Unmarshal(call(root, "POST", "/api/actions/"+actionID+"/run", map[string]any{"version": 1, "arguments": map[string]any{"api": "$res:" + name}}, 202), &job)
+		for {
+			var j struct{ State, Output string }
+			json.Unmarshal(call(root, "GET", "/api/jobs/"+job.ID, nil, 200), &j)
+			if j.State == "pending" || j.State == "running" {
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
+			var result struct{ Result json.RawMessage }
+			json.Unmarshal(call(root, "GET", "/api/actions/"+actionID+"/runs/"+job.ID+"/result", nil, 200), &result)
+			if j.State != "succeeded" || string(result.Result) != "true" {
+				t.Fatalf("%s after rotation: %s %s %s", name, j.State, result.Result, j.Output)
+			}
+			break
+		}
+	}
+}
 
 // TestConnectionResources covers resource types, connection resources and
 // their secrets, workspace roles, references to Shared configuration and

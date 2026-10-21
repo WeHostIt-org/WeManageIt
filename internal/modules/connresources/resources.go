@@ -198,10 +198,10 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 // prepare checks an input against its type and returns the value to
 // store, sealing secret fields with the workspace key. Secret fields not
 // given keep their stored value.
-func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previous map[string]any) (map[string]any, error) {
+func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previous map[string]any) (map[string]any, string, error) {
 	t, err := m.typeOf(ctx, in.WorkspaceID, in.Type)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	secrets := SecretFields(t.Schema)
 	if in.Value == nil {
@@ -209,7 +209,7 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 	}
 	for k := range in.Value {
 		if _, ok := t.Schema.Properties[k]; !ok {
-			return nil, fmt.Errorf("%s is not a field of %s resources", k, t.Title)
+			return nil, "", fmt.Errorf("%s is not a field of %s resources", k, t.Title)
 		}
 	}
 	mayUse := func(name string) bool {
@@ -220,10 +220,10 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 	for k, v := range in.Value {
 		if s, ok := v.(string); ok && isReference(s) {
 			if t.Schema.Properties[k].Type != "string" {
-				return nil, fmt.Errorf("%s: references fill text fields only", k)
+				return nil, "", fmt.Errorf("%s: references fill text fields only", k)
 			}
 			if err := checkReference(s, mayUse); err != nil {
-				return nil, fmt.Errorf("%s: %w", k, err)
+				return nil, "", fmt.Errorf("%s: %w", k, err)
 			}
 			check[k] = placeholder(t.Schema.Properties[k])
 			continue
@@ -245,11 +245,11 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 	}
 	applied, err := t.Schema.Apply(check)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	key, err := m.key(ctx, in.WorkspaceID)
+	key, print, err := m.key(ctx, in.WorkspaceID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	out := map[string]any{}
 	for k, v := range applied {
@@ -266,9 +266,9 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 		}
 	}
 	if raw, _ := json.Marshal(out); len(raw) > maxValue {
-		return nil, errors.New("Keep the resource under 64 KiB")
+		return nil, "", errors.New("Keep the resource under 64 KiB")
 	}
-	return out, nil
+	return out, print, nil
 }
 
 func isReference(s string) bool {
@@ -367,7 +367,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if previous.Type != in.Type {
 		keep = nil
 	}
-	value, err := m.prepare(ctx, u, in, keep)
+	value, print, err := m.prepare(ctx, u, in, keep)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -379,6 +379,13 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// Sealed with the key a rotation may just have replaced: refuse, rather
+	// than store values no key opens.
+	var current string
+	if err = tx.QueryRow(ctx, `SELECT fingerprint FROM workspace_keys WHERE workspace_id::text=$1 FOR SHARE`, in.WorkspaceID).Scan(&current); err != nil || current != print {
+		platform.Error(w, 409, "The workspace key was rotated while you saved; save again")
+		return
+	}
 	if id == "" {
 		id = platform.ID()
 		_, err = tx.Exec(ctx, `INSERT INTO connection_resources(id,workspace_id,folder_id,name,description,type,value,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
@@ -483,7 +490,7 @@ func (m *Module) resolve(ctx context.Context, workspace string, u platform.User,
 	case level < 2:
 		return nil, "", fmt.Errorf("%s may read resource %s but not use it", u.Username, name)
 	}
-	key, err := m.key(ctx, workspace)
+	key, _, err := m.key(ctx, workspace)
 	if err != nil {
 		return nil, "", err
 	}

@@ -795,6 +795,9 @@ export type WorkspaceInvitationInput = { role: string; username: string; };
 export type WorkspaceItem = { description: string; detail: string; folder: string; folderId: string | null; id: string; kind: string; lastRun: { actor: string; at: string; id: string; state: string; } | null; name: string; tags: string[] | null; updatedAt: string; updatedBy: string; };
 export type WorkspaceItemDetail = { arguments: Record<string, unknown> | null; description: string; detail: string; flow: unknown; folder: string; folderId: string | null; id: string; kind: string; lastRun: { actor: string; at: string; id: string; state: string; } | null; name: string; runs: ({ actor: string; at: string; id: string; state: string; })[] | null; schedule: { enabled: boolean; expression: string; flow: string; flowId: string; missedPolicy: string; nextRun: string; owner: string; procedure: string; procedureId: string; timezone: string; } | null; script: string; stages: unknown; tags: string[] | null; updatedAt: string; updatedBy: string; version: number; webhook: boolean; };
 export type WorkspaceJoined = { workspaceId: string; };
+export type WorkspaceKeyRotate = { fingerprint?: string; key?: string; };
+export type WorkspaceKeyRotated = { canImport: boolean; canRotate: boolean; createdAt: string; fingerprint: string; reencrypted: number; resources: number; rotatedAt: string | null; rotatedBy: string; values: number; };
+export type WorkspaceKeyStatus = { canImport: boolean; canRotate: boolean; createdAt: string; fingerprint: string; resources: number; rotatedAt: string | null; rotatedBy: string; values: number; };
 export type WorkspaceList = (Record<string, unknown>)[];
 export type WorkspaceMembers = { invitations: ({ createdAt: string; expiresAt: string; id: string; invitedBy: string; role: string; userId: string; username: string; workspace: string; workspaceId: string; })[] | null; members: ({ addedAt: string; addedBy: string; role: string; userId: string; username: string; })[] | null; };
 export type WorkspaceMove = { workspaceId: string; };
@@ -3956,6 +3959,18 @@ export interface Operations {
    */
   deleteConnectionResource(id: string): Promise<OK>;
   /**
+   * Read the workspace key's status.
+   * Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key.
+   * `GET /api/workspaces/{id}/encryption-key` · requires any role.
+   */
+  readWorkspaceKeySStatus(id: string, query?: Query): Promise<WorkspaceKeyStatus>;
+  /**
+   * Rotate the workspace key.
+   * Workspace admins (by their own role). Generates a new key, re-encrypts every sealed value of the workspace's resources and trash in one transaction, and discards the old key. key (64 hexadecimal characters) imports a key instead, for administrators only. fingerprint, when given, must be the current key's (409 otherwise).
+   * `POST /api/workspaces/{id}/encryption-key` · requires any role.
+   */
+  rotateWorkspaceKey(id: string, body: WorkspaceKeyRotate): Promise<WorkspaceKeyRotated>;
+  /**
    * Test a connection resource.
    * Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values.
    * `POST /api/connection-resources/{id}/test` · requires any role.
@@ -6946,6 +6961,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkflowRun: ["GET","/api/workflow-runs/{id}",["id"],false],
   readWorkspace: ["GET","/api/workspaces/{id}",["id"],false],
   readWorkspaceItem: ["GET","/api/workspaces/{id}/items/{kind}/{item}",["id","kind","item"],false],
+  readWorkspaceKeySStatus: ["GET","/api/workspaces/{id}/encryption-key",["id"],false],
   readWorkspaceRun: ["GET","/api/workspaces/{id}/runs/{job}",["id","job"],false],
   readWorkspaceSDeliverySettings: ["GET","/api/workspaces/{id}/delivery",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
@@ -7037,6 +7053,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   rotateSwarmSecret: ["POST","/api/swarms/{id}/secrets/{object}/rotate",["id","object"],true],
   rotateWebhookSecret: ["POST","/api/webhooks/{id}/secret",["id"],true],
   rotateWorkspaceGitWebhookSecret: ["POST","/api/workspaces/{id}/git/secret",["id"],false],
+  rotateWorkspaceKey: ["POST","/api/workspaces/{id}/encryption-key",["id"],true],
   runAction: ["POST","/api/actions/{id}/run",["id"],true],
   runActionAndWaitForItsResult: ["POST","/api/actions/{id}/call",["id"],true],
   runBackendFromSource: ["POST","/api/apps/{id}/backends/{name}/test",["id","name"],true],

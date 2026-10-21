@@ -7290,6 +7290,34 @@
     "Status": 200
   },
   {
+    "Name": "readWorkspaceKeySStatus",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/encryption-key",
+    "Title": "Read the workspace key's status",
+    "Note": "Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceKeyStatus",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateWorkspaceKey",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/encryption-key",
+    "Title": "Rotate the workspace key",
+    "Note": "Workspace admins (by their own role). Generates a new key, re-encrypts every sealed value of the workspace's resources and trash in one transaction, and discards the old key. key (64 hexadecimal characters) imports a key instead, for administrators only. fingerprint, when given, must be the current key's (409 otherwise).",
+    "Access": "user",
+    "Input": "WorkspaceKeyRotate",
+    "Output": "WorkspaceKeyRotated",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "testConnectionResource",
     "Method": "POST",
     "Path": "/api/connection-resources/{id}/test",

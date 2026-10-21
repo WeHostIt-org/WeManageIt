@@ -152,3 +152,9 @@
 .cn-form .form-actions .danger {
   margin-right: auto;
 }
+
+.cn-fingerprint {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
