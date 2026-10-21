@@ -369,6 +369,9 @@ export type PlanItem = {
     repository?: string;
     security?: boolean;
   }[];
+  // The servers and containers the step was planned and approved for; null
+  // on plans made before they were recorded.
+  places?: PlanPlace[] | null;
   findings: {
     id: string;
     advisory: string;
@@ -379,6 +382,11 @@ export type PlanItem = {
     bucket: string;
     kev: boolean;
   }[];
+};
+export type PlanPlace = {
+  environmentId: string;
+  environment: string;
+  containers: string[];
 };
 export type Plan = {
   id: string;
@@ -402,6 +410,11 @@ export type Plan = {
   dryRun?: DryRunData | null;
   approvalId?: string;
   auto?: string;
+  // Approved with the plan: Procedures run instead of steps, and the reason
+  // it may run outside the maintenance windows.
+  procedures?: Record<string, string>;
+  override?: string;
+  amendedBy?: string;
 };
 export type SummaryFinding = {
   id: string;

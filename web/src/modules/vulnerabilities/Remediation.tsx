@@ -8,6 +8,7 @@ import {
   short,
   type Person,
   type Plan,
+  type PlanItem,
   type Policy,
   type Run,
   type Window,
@@ -31,6 +32,115 @@ const stepTone: Record<string, string> = {
   "rollback-failed": "bad",
 };
 
+// StepPlaces shows the servers and containers a step was planned and
+// approved for: a run changes nothing else.
+export function StepPlaces({ item }: { item: PlanItem }) {
+  if (!executableActions.includes(item.action)) return null;
+  if (!item.places)
+    return (
+      <p className="muted">
+        Planned before plans recorded their servers: make the plan again to run
+        it.
+      </p>
+    );
+  return (
+    <p>
+      <small>
+        Changes only:{" "}
+        {item.places.length === 0
+          ? "not in use on any server"
+          : item.places
+              .map(
+                (p) =>
+                  p.environment +
+                  (p.containers.length ? ` (${p.containers.join(", ")})` : ""),
+              )
+              .join("; ")}
+      </small>
+    </p>
+  );
+}
+
+const executableActions = [
+  "upgrade-packages",
+  "install-packages",
+  "update-image",
+  "use-fixed-image",
+  "rebuild",
+  "rebuild-image",
+];
+
+// PlanAmendment sets a plan's override reason and Procedure substitutions.
+// They are approved with the plan, so saving returns it to draft.
+export function PlanAmendment({
+  plan,
+  onChanged,
+}: {
+  plan: Plan;
+  onChanged: (p: Plan) => void;
+}) {
+  const [override, setOverride] = useState(plan.override ?? ""),
+    [procedures, setProcedures] = useState(
+      Object.entries(plan.procedures ?? {})
+        .map(([step, id]) => `${Number(step) + 1}=${id}`)
+        .join(", "),
+    ),
+    [error, setError] = useState("");
+  async function save() {
+    const map: Record<string, string> = {};
+    for (const part of procedures.split(",")) {
+      const [step, id] = part.split("=").map((s) => s.trim());
+      if (!step) continue;
+      if (!id || !/^\d+$/.test(step) || Number(step) < 1) {
+        setError("Write substitutions as step=Procedure ID, such as 2=…");
+        return;
+      }
+      map[String(Number(step) - 1)] = id;
+    }
+    try {
+      onChanged(
+        await api<Plan>(`/vulnerabilities/plans/${plan.id}/amendment`, "PUT", {
+          override,
+          procedures: map,
+        }),
+      );
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <details className="plan-amendment">
+      <summary>Override and Procedure substitutions</summary>
+      <p className="muted">
+        Part of what is approved: saving returns the plan to draft, to be
+        reviewed or approved again
+        {plan.amendedBy ? ` (last set by ${plan.amendedBy})` : ""}.
+      </p>
+      <ErrorBox error={error} />
+      <Field label="Reason to run outside the maintenance windows">
+        <input
+          value={override}
+          maxLength={500}
+          onChange={(e) => setOverride(e.target.value)}
+        />
+      </Field>
+      <Field label="Procedures instead of steps (step=Procedure ID, comma-separated)">
+        <input
+          className="mono"
+          value={procedures}
+          onChange={(e) => setProcedures(e.target.value)}
+        />
+      </Field>
+      <div className="form-actions">
+        <button onClick={() => void save()}>
+          Save and ask for approval again
+        </button>
+      </div>
+    </details>
+  );
+}
+
 // RunsPanel runs a reviewed plan and shows its runs with their evidence.
 export function RunsPanel({
   plan,
@@ -42,7 +152,6 @@ export function RunsPanel({
   onJob: (id: string) => void;
 }) {
   const [runs, setRuns] = useState<Run[] | null>(null),
-    [override, setOverride] = useState(""),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
   async function load() {
@@ -58,7 +167,8 @@ export function RunsPanel({
   async function start(when: "now" | "window") {
     setNotice("");
     try {
-      const body = { when, override: when === "now" ? override : "" };
+      // The override is the plan's, approved with it.
+      const body = { when };
       if (when === "now") {
         onJob(
           (
@@ -94,12 +204,11 @@ export function RunsPanel({
       )}
       {admin && plan.status === "reviewed" && (
         <div className="form-actions run-actions">
-          <input
-            aria-label="Reason to run outside the windows"
-            placeholder="Reason to run outside the maintenance windows (if required)"
-            value={override}
-            onChange={(e) => setOverride(e.target.value)}
-          />
+          <small className="muted">
+            {plan.override
+              ? "May run outside the maintenance windows: " + plan.override
+              : "Runs only in the maintenance windows when they are required; set a reason on the plan to run outside them."}
+          </small>
           <button onClick={() => void start("window")}>
             <CalendarClock size={16} />
             Run in the next window

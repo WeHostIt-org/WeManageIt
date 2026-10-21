@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +27,10 @@ const reviewSchema = `ALTER TABLE vuln_plans ADD COLUMN version integer NOT NULL
  ADD COLUMN dry_run jsonb,ADD COLUMN dry_run_at timestamptz,ADD COLUMN approval_id uuid,ADD COLUMN auto text NOT NULL DEFAULT '';
 ALTER TABLE vuln_plans DROP CONSTRAINT vuln_plans_status_check;
 ALTER TABLE vuln_plans ADD CONSTRAINT vuln_plans_status_check CHECK(status IN ('draft','pending','reviewed','rejected','stale'));`
+
+// amendSchema is the eleventh schema version: Procedure substitutions and
+// the override reason are approved with the plan.
+const amendSchema = `ALTER TABLE vuln_plans ADD COLUMN procedures jsonb NOT NULL DEFAULT '{}',ADD COLUMN override text NOT NULL DEFAULT '',ADD COLUMN amended_by text NOT NULL DEFAULT '';`
 
 // ApprovalPolicy is how plans are approved: review (an administrator marks
 // them reviewed) or approvals (an entry in Approvals, in Workspace (the
@@ -243,12 +248,45 @@ func (m *Module) itemInputs(ctx context.Context, item PlanItem) string {
 			parts = append(parts, "candidate gone")
 		}
 	}
+	// The servers and containers it was planned for.
+	for _, p := range item.Places {
+		parts = append(parts, "place "+p.EnvironmentID+" "+strings.Join(p.Containers, ","))
+	}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
 	return hex.EncodeToString(sum[:8])
 }
 
-// staleReason says why a step no longer matches what it was planned from.
-func (m *Module) staleReason(ctx context.Context, item PlanItem) string {
+// scopeReason says why a step's approval no longer covers where its images
+// run in the plan's scope (one server, or all when empty): it was planned
+// before plans recorded their servers, or they run somewhere else now.
+func (m *Module) scopeReason(ctx context.Context, item PlanItem, scope string) string {
+	if !slices.Contains(executable, item.Action) {
+		return ""
+	}
+	if item.Places == nil {
+		return "it was planned before plans recorded the servers they change"
+	}
+	current, err := m.currentPlaces(ctx, item, scope)
+	if err != nil {
+		return "its servers could not be read"
+	}
+	if extra := unplanned(item.Places, current); len(extra) > 0 {
+		return "its images now also run on " + strings.Join(extra, ", ") + ", which its approval does not cover"
+	}
+	return ""
+}
+
+// staleReason says why a step no longer matches what it was planned from:
+// where it runs, its findings or its update.
+func (m *Module) staleReason(ctx context.Context, item PlanItem, scope string) string {
+	if why := m.scopeReason(ctx, item, scope); why != "" {
+		return why
+	}
+	return m.inputsReason(ctx, item)
+}
+
+// inputsReason says why a step's findings or update changed.
+func (m *Module) inputsReason(ctx context.Context, item PlanItem) string {
 	if item.Inputs == "" || m.itemInputs(ctx, item) == item.Inputs {
 		return ""
 	}
@@ -404,23 +442,30 @@ func (m *Module) executeDryRun(ctx context.Context, raw json.RawMessage, out io.
 		if !slices.Contains(executable, item.Action) {
 			continue
 		}
-		artifacts := item.Artifacts
-		if len(artifacts) == 0 {
-			artifacts = []string{item.ArtifactID}
-		}
-		rows, err := m.DB.Query(ctx, `SELECT DISTINCT l.environment_id::text,e.name,e.endpoint FROM vuln_links l JOIN environments e ON e.id=l.environment_id WHERE l.artifact_id::text=ANY($1) ORDER BY 2`, artifacts)
+		// Only where it was approved for, as a run.
+		current, err := m.currentPlaces(ctx, item, plan.Filter.Environment)
 		if err != nil {
 			return err
 		}
 		type place struct{ id, name, endpoint string }
 		places := []place{}
-		for rows.Next() {
-			var p place
-			if rows.Scan(&p.id, &p.name, &p.endpoint) == nil {
-				places = append(places, p)
-			}
+		for _, pp := range within(item.Places, current) {
+			p := place{id: pp.EnvironmentID, name: pp.Environment}
+			_ = m.DB.QueryRow(ctx, `SELECT endpoint FROM environments WHERE id::text=$1`, p.id).Scan(&p.endpoint)
+			places = append(places, p)
 		}
-		rows.Close()
+		if len(places) == 0 {
+			s := DryStep{Index: i, Action: item.Action, Target: item.Target, OK: false, Checks: []DryCheck{}, Changes: []string{}, Restarts: []string{}}
+			detail := "Not in use on any server it was planned for now"
+			if why := m.staleReason(ctx, item, plan.Filter.Environment); why != "" {
+				detail = "The plan is out of date: " + why + ". Make the plan again"
+			}
+			s.Checks = append(s.Checks, DryCheck{"Up to date", false, detail})
+			fmt.Fprintf(out, "Step %d: %s %s.\n  [NO] Up to date: %s\n", i+1, item.Action, item.Target, detail)
+			result.OK = false
+			result.Steps = append(result.Steps, s)
+			continue
+		}
 		for _, p := range places {
 			s := DryStep{Index: i, Action: item.Action, Target: item.Target, Environment: p.name, OK: true, Checks: []DryCheck{}, Changes: []string{}, Restarts: []string{}}
 			check := func(name string, ok bool, detail string) {
@@ -428,7 +473,7 @@ func (m *Module) executeDryRun(ctx context.Context, raw json.RawMessage, out io.
 				s.OK = s.OK && ok
 			}
 			fmt.Fprintf(out, "Step %d on %s: %s %s.\n", i+1, p.name, item.Action, item.Target)
-			if why := m.staleReason(ctx, item); why != "" {
+			if why := m.staleReason(ctx, item, plan.Filter.Environment); why != "" {
 				check("Up to date", false, "The plan is out of date: "+why+". Make the plan again")
 			} else {
 				check("Up to date", true, "Its findings and update are as they were when it was planned")
@@ -671,8 +716,21 @@ func approvalText(p Plan) string {
 		s.Steps, len(s.Clears), len(s.Likely), len(s.Remains), s.Risk, (time.Duration(s.Downtime.Seconds) * time.Second).String(), (time.Duration(s.Downtime.Longest) * time.Second).String())}
 	for i, item := range p.Items {
 		if slices.Contains(executable, item.Action) {
-			lines = append(lines, fmt.Sprintf("%d. %s %s: %s", i+1, item.Action, item.Target, item.Detail))
+			where := "no server recorded; it will not run"
+			if len(item.Places) > 0 {
+				where = placeNames(item.Places)
+			} else if item.Places != nil {
+				where = "not in use on any server now"
+			}
+			line := fmt.Sprintf("%d. %s %s: %s\n   Changes only: %s", i+1, item.Action, item.Target, item.Detail, where)
+			if id := p.Procedures[strconv.Itoa(i)]; id != "" {
+				line += "\n   **Runs the Procedure " + id + " instead of this action.**"
+			}
+			lines = append(lines, line)
 		}
+	}
+	if p.Override != "" {
+		lines = append(lines, "**May run outside the maintenance windows:** "+p.Override+" (set by "+p.AmendedBy+")")
 	}
 	switch {
 	case p.DryRun == nil:
@@ -701,6 +759,19 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 		note = "Approved in Approvals"
 		if status == "rejected" {
 			note = "Rejected in Approvals"
+		}
+	}
+	// Four eyes: whoever set an override or substitutions does not approve
+	// them.
+	if status == "reviewed" {
+		if g, err := m.governance(ctx); err != nil {
+			return
+		} else if g.Patching.Approval.NoSelfApproval {
+			if p, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, a.RunID)); err != nil {
+				return
+			} else if (p.Override != "" || len(p.Procedures) > 0) && p.AmendedBy == a.Responder {
+				status, note = "rejected", a.Responder+" set this plan's override or Procedure substitutions, so another administrator approves them"
+			}
 		}
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE vuln_plans SET status=$3,reviewed_by=$4,reviewed_at=now(),review_note=$5 WHERE id::text=$1 AND approval_id::text=$2 AND status='pending'`,
@@ -744,9 +815,13 @@ func (m *Module) autoPlans(ctx context.Context, environments []string, out io.Wr
 			if err != nil {
 				return err
 			}
+			// Pinned to this server, as a person's plan would be.
+			if err = m.pinPlaces(ctx, items, env); err != nil {
+				return err
+			}
 			kept := []PlanItem{}
 			for _, item := range items {
-				if m.autoAllows(ctx, rule, item) {
+				if m.autoAllows(ctx, rule, item, env) {
 					kept = append(kept, item)
 				}
 			}
@@ -758,9 +833,6 @@ func (m *Module) autoPlans(ctx context.Context, environments []string, out io.Wr
 			_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM vuln_plans WHERE auto=$1 AND filter->>'environment'=$2 AND status='reviewed' AND created_at>now()-interval '1 day')`, rule.Name, env).Scan(&planned)
 			if planned {
 				continue
-			}
-			for i := range kept {
-				kept[i].Inputs = m.itemInputs(ctx, kept[i])
 			}
 			id := platform.ID()
 			filter, _ := json.Marshal(PlanFilter{Environment: env, Priority: rule.Priorities, Severity: []string{}})
@@ -782,9 +854,13 @@ func (m *Module) autoPlans(ctx context.Context, environments []string, out io.Wr
 	return nil
 }
 
-// autoAllows says whether an automatic rule may approve a step.
-func (m *Module) autoAllows(ctx context.Context, rule AutoRule, item PlanItem) bool {
+// autoAllows says whether an automatic rule may approve a step on a server:
+// pinned to that server only, with no change elsewhere.
+func (m *Module) autoAllows(ctx context.Context, rule AutoRule, item PlanItem, env string) bool {
 	if item.CandidateID == "" || (item.Action != "update-image" && item.Action != "install-packages") || riskRank[stepRisk(item)] > riskRank[rule.MaxRisk] {
+		return false
+	}
+	if !autoPinned(item, env) {
 		return false
 	}
 	var source string
@@ -803,6 +879,20 @@ func (m *Module) autoAllows(ctx context.Context, rule AutoRule, item PlanItem) b
 	}
 	for _, f := range item.Findings {
 		if len(rule.Priorities) > 0 && !slices.Contains(rule.Priorities, f.Bucket) {
+			return false
+		}
+	}
+	return true
+}
+
+// autoPinned says whether a step is pinned to exactly one server, env, and
+// changes nothing on another.
+func autoPinned(item PlanItem, env string) bool {
+	if len(item.Places) != 1 || item.Places[0].EnvironmentID != env {
+		return false
+	}
+	for _, c := range item.Changes {
+		if c.EnvironmentID != env {
 			return false
 		}
 	}
