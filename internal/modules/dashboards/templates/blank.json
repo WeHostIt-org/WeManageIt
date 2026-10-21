@@ -1,0 +1,6 @@
+{
+  "name": "Blank",
+  "description": "An empty dashboard to fill yourself",
+  "widgets": [],
+  "layouts": {"lg": []}
+}

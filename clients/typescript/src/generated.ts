@@ -168,6 +168,14 @@ export type ContainerStats = { error: string; id: string; image: string; name: s
 export type ContainerSummary = { cpuLimit: number; created: string; error: string; exitCode: number; finishedAt: string | null; health: string; id: string; image: string; imageId: string; memoryLimit: number; mounts: ({ destination: string; name: string; readOnly: boolean; source: string; type: string; })[] | null; name: string; networks: ({ ip: string; name: string; })[] | null; ports: ({ hostIp: string; private: number; protocol: string; public: number; })[] | null; project: string; restartCount: number; restartPolicy: string; service: string; startedAt: string | null; state: string; status: string; usage: { at: string; cpu: number; memoryLimit: number; memoryUsed: number; } | null; };
 export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Credentials = { password: string; username: string; };
+export type Dashboard = { canEdit: boolean; compact: boolean; description: string; id: string; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; locked: boolean; look: unknown; name: string; owner: string; position: number; slug: string; template: string; updatedAt: string; version: number; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
+export type DashboardData = { at: string; keys: Record<string, { data: unknown; error: string; status: number; }> | null; widgets: Record<string, string[] | null> | null; };
+export type DashboardInput = { compact?: boolean | null; description?: string; from?: string; layouts?: Record<string, ({ h?: number; hidden?: boolean; i?: string; locked?: boolean; w?: number; x?: number; y?: number; })[] | null> | null; locked?: boolean; look?: unknown; name: string; template?: string; version?: number; widgets?: ({ config?: unknown; id?: string; style?: unknown; title?: string; type?: string; })[] | null; };
+export type DashboardOrder = { ids: string[]; };
+export type DashboardPreferences = { defaultDashboardId?: string; startPage?: string; };
+export type DashboardSummary = { description: string; id: string; name: string; owner: string; position: number; slug: string; updatedAt: string; version: number; widgets: number; };
+export type DashboardTemplate = { description: string; key: string; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; name: string; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
+export type DashboardWidgets = { categories: string[] | null; widgets: ({ category: string; container: boolean; description: string; h: number; minH: number; minW: number; name: string; role: string; type: string; w: number; })[] | null; };
 export type DatabaseArchive = string;
 export type DefinitionBundle = { items: ({ folder: string; kind: string; name: string; spec: Record<string, unknown> | null; })[] | null; variables: ({ name: string; secret: boolean; value: string | null; })[] | null; };
 export type DefinitionChanges = { changes: Record<string, unknown>; };
@@ -3160,6 +3168,78 @@ export interface Operations {
    * `PUT /api/websites/settings` · requires administrator.
    */
   updateWebsitesSettings(body: WebsiteAISettings): Promise<WebsiteAISettings>;
+  /**
+   * List your dashboards.
+   * The caller's own dashboards, in their order, without their widgets. Dashboards are private to the person who made them.
+   * `GET /api/dashboards` · requires any role.
+   */
+  listYourDashboards(query?: Query): Promise<DashboardSummary[]>;
+  /**
+   * Create a dashboard.
+   * name (up to 60 characters), optional description, look, widgets (up to 150) and layouts. template (from GET /api/dashboards/templates) or from (the ID of one of your dashboards, to copy it) fills the widgets and layouts. Each person keeps up to 100 dashboards. slug is made from the name and is unique among your dashboards.
+   * `POST /api/dashboards` · requires any role.
+   */
+  createDashboard(body: DashboardInput): Promise<Dashboard>;
+  /**
+   * Read a dashboard.
+   * By ID or slug. Only the owner; others receive 404.
+   * `GET /api/dashboards/{id}` · requires any role.
+   */
+  readDashboard(id: string, query?: Query): Promise<Dashboard>;
+  /**
+   * Update a dashboard.
+   * Replaces the name, description, look, widgets and layouts. Current version required; 409 when the dashboard changed elsewhere. Every widget's settings are checked against its type (GET /api/dashboards/widgets). layouts holds the lg layout (12 columns), which places every widget, and optionally xl, md, sm and xs layouts people arranged themselves; items are {i, x, y, w, h} in columns and rows.
+   * `PUT /api/dashboards/{id}` · requires any role.
+   */
+  updateDashboard(id: string, body: DashboardInput): Promise<Dashboard>;
+  /**
+   * Delete a dashboard.
+   * Only the owner.
+   * `DELETE /api/dashboards/{id}` · requires any role.
+   */
+  deleteDashboard(id: string): Promise<OK>;
+  /**
+   * Reorder your dashboards.
+   * ids lists the caller's dashboards in their new order.
+   * `PUT /api/dashboards/order` · requires any role.
+   */
+  reorderYourDashboards(body: DashboardOrder): Promise<OK>;
+  /**
+   * Read your dashboard preferences.
+   * defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview or dashboard, the page WeManageIt opens after sign-in.
+   * `GET /api/dashboards/preferences` · requires any role.
+   */
+  readYourDashboardPreferences(query?: Query): Promise<DashboardPreferences>;
+  /**
+   * Update your dashboard preferences.
+   * defaultDashboardId must be one of your dashboards, or empty; startPage overview or dashboard.
+   * `PUT /api/dashboards/preferences` · requires any role.
+   */
+  updateYourDashboardPreferences(body: DashboardPreferences): Promise<DashboardPreferences>;
+  /**
+   * List dashboard widgets.
+   * The widget types the caller may add, by category, with their smallest and default sizes in columns (of 12) and rows.
+   * `GET /api/dashboards/widgets` · requires any role.
+   */
+  listDashboardWidgets(query?: Query): Promise<DashboardWidgets>;
+  /**
+   * List dashboard templates.
+   * Starter dashboards, keeping only the widgets the caller may add.
+   * `GET /api/dashboards/templates` · requires any role.
+   */
+  listDashboardTemplates(query?: Query): Promise<DashboardTemplate[]>;
+  /**
+   * Read one widget's data.
+   * For a widget being set up: type and config (its settings as JSON, up to 16 KiB). Each API read the widget needs is made as the caller, with the caller's permissions; keys holds each read's status and data or error.
+   * `GET /api/dashboards/data` · requires any role.
+   */
+  readOneWidgetSData(query?: Query): Promise<DashboardData>;
+  /**
+   * Read a dashboard's data.
+   * Every API read the dashboard's widgets need, each made once and as the caller, with the caller's permissions, so a widget shows only what the caller may see. widgets lists the reads each widget uses; widgets=<id,id> limits it to those widgets.
+   * `GET /api/dashboards/{id}/data` · requires any role.
+   */
+  readDashboardSData(id: string, query?: Query): Promise<DashboardData>;
   /**
    * List your web view boards.
    * The caller's own boards, in their order, with their pages. Boards are private: nobody else, administrators included, sees them. blocked on a page says why the current embed policy no longer allows its address; it stays on the board.
@@ -6260,6 +6340,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createConfigMap: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps",["id","ns"],true],
   createContainerGroup: ["POST","/api/aci/connections/{id}/groups",["id"],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
+  createDashboard: ["POST","/api/dashboards",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
@@ -6322,6 +6403,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
   deleteContainerGroup: ["DELETE","/api/aci/connections/{id}/groups/{rg}/{name}",["id","rg","name"],false],
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
+  deleteDashboard: ["DELETE","/api/dashboards/{id}",["id"],false],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
   deleteDockerSocketHost: ["DELETE","/api/uptime/docker-hosts/{id}",["id"],false],
@@ -6460,6 +6542,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listContainerSProcesses: ["GET","/api/environments/{id}/containers/{container}/processes",["id","container"],false],
   listContentExtractionProposals: ["GET","/api/websites/sites/{id}/extractions",["id"],false],
   listCoreDownWatchers: ["GET","/api/uptime/watchers",[],false],
+  listDashboardTemplates: ["GET","/api/dashboards/templates",[],false],
+  listDashboardWidgets: ["GET","/api/dashboards/widgets",[],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
@@ -6592,6 +6676,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWorkspaceItems: ["GET","/api/workspaces/{id}/items",["id"],false],
   listWorkspaceMembers: ["GET","/api/workspaces/{id}/members",["id"],false],
   listWorkspaces: ["GET","/api/workspaces",[],false],
+  listYourDashboards: ["GET","/api/dashboards",[],false],
   listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
   mCPServerStream: ["GET","/api/mcp",[],false],
@@ -6686,6 +6771,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readContainerSStatistics: ["GET","/api/environments/{id}/containers/{container}/stats",["id","container"],false],
   readCoreSHTTPSCertificate: ["GET","/api/tls",[],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
+  readDashboard: ["GET","/api/dashboards/{id}",["id"],false],
+  readDashboardSData: ["GET","/api/dashboards/{id}/data",["id"],false],
   readDashboardSummary: ["GET","/api/summary",[],false],
   readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
   readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
@@ -6737,6 +6824,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMonitorSHistory: ["GET","/api/uptime/monitors/{id}/stats",["id"],false],
   readMonitorSVantagePoints: ["GET","/api/uptime/monitors/{id}/vantage",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
+  readOneWidgetSData: ["GET","/api/dashboards/data",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
   readPodContainerSLogs: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",["id","ns","pod"],false],
@@ -6804,6 +6892,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceRun: ["GET","/api/workspaces/{id}/runs/{job}",["id","job"],false],
   readWorkspaceSDeliverySettings: ["GET","/api/workspaces/{id}/delivery",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
+  readYourDashboardPreferences: ["GET","/api/dashboards/preferences",[],false],
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
   readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
   reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
@@ -6847,6 +6936,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
+  reorderYourDashboards: ["PUT","/api/dashboards/order",[],true],
   reorderYourWebViewBoards: ["PUT","/api/web-views/board-order",[],true],
   replaceCoreDownWatchers: ["PUT","/api/uptime/watchers",[],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
@@ -6996,6 +7086,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateCheckout: ["PUT","/api/checkouts/{id}",["id"],true],
   updateComposeStack: ["PUT","/api/stacks/{id}",["id"],true],
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
+  updateDashboard: ["PUT","/api/dashboards/{id}",["id"],true],
   updateDependencySet: ["PUT","/api/action-dependency-sets/{id}",["id"],true],
   updateDependencySettings: ["PUT","/api/action-dependencies/settings",[],true],
   updateDockerSocketHost: ["PUT","/api/uptime/docker-hosts/{id}",["id"],true],
@@ -7037,6 +7128,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
   updateWorkerGroup: ["PUT","/api/worker-groups/{name}",["name"],true],
   updateWorkspace: ["PUT","/api/workspaces/{id}",["id"],true],
+  updateYourDashboardPreferences: ["PUT","/api/dashboards/preferences",[],true],
   upgradeAgentsInPlace: ["POST","/api/versions/upgrade/agents",[],true],
   upgradeCoreInPlace: ["POST","/api/versions/upgrade/core",[],true],
   upgradeHelmRelease: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],true],

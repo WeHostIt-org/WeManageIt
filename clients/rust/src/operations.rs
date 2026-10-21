@@ -3882,6 +3882,122 @@ impl Client {
         self.call("PUT", "/api/websites/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List your dashboards.
+    ///
+    /// The caller's own dashboards, in their order, without their widgets. Dashboards are private to the person who made them.
+    ///
+    /// `GET /api/dashboards` · requires any role.
+    pub async fn list_your_dashboards(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/dashboards", query, None).await
+    }
+
+    /// Create a dashboard.
+    ///
+    /// name (up to 60 characters), optional description, look, widgets (up to 150) and layouts. template (from GET /api/dashboards/templates) or from (the ID of one of your dashboards, to copy it) fills the widgets and layouts. Each person keeps up to 100 dashboards. slug is made from the name and is unique among your dashboards.
+    ///
+    /// `POST /api/dashboards` · requires any role.
+    ///
+    /// Body schema: `DashboardInput` in the OpenAPI contract.
+    pub async fn create_dashboard<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/dashboards", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a dashboard.
+    ///
+    /// By ID or slug. Only the owner; others receive 404.
+    ///
+    /// `GET /api/dashboards/{id}` · requires any role.
+    pub async fn read_dashboard(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/dashboards/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a dashboard.
+    ///
+    /// Replaces the name, description, look, widgets and layouts. Current version required; 409 when the dashboard changed elsewhere. Every widget's settings are checked against its type (GET /api/dashboards/widgets). layouts holds the lg layout (12 columns), which places every widget, and optionally xl, md, sm and xs layouts people arranged themselves; items are {i, x, y, w, h} in columns and rows.
+    ///
+    /// `PUT /api/dashboards/{id}` · requires any role.
+    ///
+    /// Body schema: `DashboardInput` in the OpenAPI contract.
+    pub async fn update_dashboard<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/dashboards/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a dashboard.
+    ///
+    /// Only the owner.
+    ///
+    /// `DELETE /api/dashboards/{id}` · requires any role.
+    pub async fn delete_dashboard(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/dashboards/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Reorder your dashboards.
+    ///
+    /// ids lists the caller's dashboards in their new order.
+    ///
+    /// `PUT /api/dashboards/order` · requires any role.
+    ///
+    /// Body schema: `DashboardOrder` in the OpenAPI contract.
+    pub async fn reorder_your_dashboards<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/dashboards/order", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read your dashboard preferences.
+    ///
+    /// defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview or dashboard, the page WeManageIt opens after sign-in.
+    ///
+    /// `GET /api/dashboards/preferences` · requires any role.
+    pub async fn read_your_dashboard_preferences(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/dashboards/preferences", query, None).await
+    }
+
+    /// Update your dashboard preferences.
+    ///
+    /// defaultDashboardId must be one of your dashboards, or empty; startPage overview or dashboard.
+    ///
+    /// `PUT /api/dashboards/preferences` · requires any role.
+    ///
+    /// Body schema: `DashboardPreferences` in the OpenAPI contract.
+    pub async fn update_your_dashboard_preferences<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/dashboards/preferences", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List dashboard widgets.
+    ///
+    /// The widget types the caller may add, by category, with their smallest and default sizes in columns (of 12) and rows.
+    ///
+    /// `GET /api/dashboards/widgets` · requires any role.
+    pub async fn list_dashboard_widgets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/dashboards/widgets", query, None).await
+    }
+
+    /// List dashboard templates.
+    ///
+    /// Starter dashboards, keeping only the widgets the caller may add.
+    ///
+    /// `GET /api/dashboards/templates` · requires any role.
+    pub async fn list_dashboard_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/dashboards/templates", query, None).await
+    }
+
+    /// Read one widget's data.
+    ///
+    /// For a widget being set up: type and config (its settings as JSON, up to 16 KiB). Each API read the widget needs is made as the caller, with the caller's permissions; keys holds each read's status and data or error.
+    ///
+    /// `GET /api/dashboards/data` · requires any role.
+    pub async fn read_one_widget_s_data(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/dashboards/data", query, None).await
+    }
+
+    /// Read a dashboard's data.
+    ///
+    /// Every API read the dashboard's widgets need, each made once and as the caller, with the caller's permissions, so a widget shows only what the caller may see. widgets lists the reads each widget uses; widgets=<id,id> limits it to those widgets.
+    ///
+    /// `GET /api/dashboards/{id}/data` · requires any role.
+    pub async fn read_dashboard_s_data(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/dashboards/{id}/data", &[("id", id)]), query, None).await
+    }
+
     /// List your web view boards.
     ///
     /// The caller's own boards, in their order, with their pages. Boards are private: nobody else, administrators included, sees them. blocked on a page says why the current embed policy no longer allows its address; it stays on the board.
