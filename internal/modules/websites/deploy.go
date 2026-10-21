@@ -354,7 +354,10 @@ func (m *Module) Start(ctx context.Context) error {
 	for _, id := range ids {
 		m.startDeploy(id)
 	}
-	return rows.Err()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	return m.startPreviews(ctx)
 }
 
 // redeploy deploys a committed release again: to retry a failed

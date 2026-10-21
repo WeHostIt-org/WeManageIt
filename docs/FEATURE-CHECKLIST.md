@@ -1291,6 +1291,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1187 — Release history with deploy again and go back to an earlier release.
 - [x] WMI-1188 — Failures (no image, failed redeploy or health check, interrupted publish or deploy) are reported on the release, the draft is kept, and the previous image is restored.
 - [x] WMI-1190 — Compose services are redeployed too: the release image is tagged as the service's image reference and the service is deployed from its saved stack, going back to the previous image ID on failure. After the container runs and is healthy, the site's check address (or first domain) must answer below 400 over HTTP, or the release goes back. [Websites](WEBSITES.md#releases)
+- [x] WMI-1182 — Previews of the live commit or the draft are built from the site's own source with its Dockerfile, through the existing agent image build. They run as preview containers with a time-to-live (10–1440 minutes), with no production settings or secrets, on an internal network without a route out, with bounded resources. They are served only at random hosts below an administrator's preview domain: GET and HEAD, no cookies, a sandboxing CSP, and reached through an agent task that answers only for labelled previews. Build steps, output and failures are shown as they happen; interrupted builds are marked failed. [Websites](WEBSITES.md#previews)
 
 ### Web views
 
@@ -1547,7 +1548,6 @@ Sites keep their own framework, components and styling; nothing is converted to 
 **Preview**
 
 - [ ] WMI-1181 — Show Live and Draft side by side: Live is a preview of the deployed commit and Draft a preview of the draft, both built from the site's own source. Scroll them together, outline changed regions with old → new values, zoom, and switch between them on phones.
-- [ ] WMI-1182 — Build previews with the existing image builds on an agent and run them as short-lived preview containers with a time-to-live, no production secrets and an isolated preview origin without management cookies; show build progress and failures truthfully.
 - [ ] WMI-1183 — Map preview regions to content fields through `data-wmi-field` attributes emitted by the site, and compare rendered routes between two builds so content extraction and other refactors can prove they changed nothing visible.
 
 **Validation**

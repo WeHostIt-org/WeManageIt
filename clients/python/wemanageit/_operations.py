@@ -3708,6 +3708,54 @@ class Operations:
         """
         return self.call("POST", self._path("/api/websites/sites/{id}/extractions/{extraction}/apply", {"id": id, "extraction": extraction}), None, None)
 
+    def list_website_previews(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List website previews.
+
+        Members and administrators. The 20 latest previews, newest first. state is building, starting, ready, failed or expired; step says what a building or starting preview is doing; log is its fetch, build and start output; url is set while it is ready.
+
+        ``GET /api/websites/sites/{id}/previews`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/previews", {"id": id}), query, None)
+
+    def preview_website(self, id: str, body: Any) -> Any:
+        """Preview a website.
+
+        Editors, publishers and administrators. source live builds the deployed commit (the branch head before any release); draft builds the draft's base commit with its content, image and code changes. The site's Dockerfile is built on the preview server's agent (the site's server unless the connection names another; it must run the agent with -builds) without registry pushes, build secrets or the site's runtime settings, then run on an internal network with no route out, bounded memory and CPU and no published ports. 200 returns the same source already building or running, with its time extended. 409 when previews are off (no preview domain), the server has no agent, or there is no draft; 429 at 4 previews per site or 20 in all.
+
+        ``POST /api/websites/sites/{id}/previews`` · requires any role.
+        Body schema: ``WebsitePreviewInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/previews", {"id": id}), None, body)
+
+    def stop_website_preview(self, id: str, preview: str) -> Any:
+        """Stop a website preview.
+
+        Editors, publishers and administrators. Removes the container and image; the preview's address answers 404 from then on.
+
+        ``DELETE /api/websites/sites/{id}/previews/{preview}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/websites/sites/{id}/previews/{preview}", {"id": id, "preview": preview}), None, None)
+
+    def read_website_preview_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read website preview settings.
+
+        domain is the parent of every preview's host (p-<random>.<domain>); empty means previews are off. minutes is how long a preview runs once ready.
+
+        ``GET /api/websites/preview-settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/websites/preview-settings", query, None)
+
+    def update_website_preview_settings(self, body: Any) -> Any:
+        """Update website preview settings.
+
+        domain must be a domain apart from WeManageIt's own address, with a wildcard DNS record (and certificate) pointing at WeManageIt. Only previews answer at its hosts: GET and HEAD, without cookies, under a sandboxing Content-Security-Policy. minutes is 10 to 1440 (default 60).
+
+        ``PUT /api/websites/preview-settings`` · requires administrator.
+        Body schema: ``WebsitePreviewSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/websites/preview-settings", None, body)
+
     def read_websites_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Websites settings.
 

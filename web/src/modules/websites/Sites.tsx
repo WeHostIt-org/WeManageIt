@@ -10,6 +10,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { AISettingsPanel } from "./Extraction";
+import { PreviewSettingsPanel } from "./PreviewSettings";
 
 export type SiteRole = "admin" | "publisher" | "editor";
 export type Site = {
@@ -26,6 +27,9 @@ export type Site = {
   container: string;
   image: string;
   checkUrl: string;
+  previewEnvironmentId: string;
+  previewDockerfile: string;
+  previewPort: number;
   version: number;
   updatedAt: string;
   role: SiteRole;
@@ -59,6 +63,9 @@ const blank = (repositoryId = ""): Site => ({
   container: "",
   image: "",
   checkUrl: "",
+  previewEnvironmentId: "",
+  previewDockerfile: "Dockerfile",
+  previewPort: 80,
   version: 0,
   updatedAt: "",
   role: "admin",
@@ -116,6 +123,9 @@ function SiteForm({
         container: form.environmentId ? form.container : "",
         image: form.environmentId ? form.image : "",
         checkUrl: form.checkUrl,
+        previewEnvironmentId: form.previewEnvironmentId,
+        previewDockerfile: form.previewDockerfile,
+        previewPort: Number(form.previewPort) || 80,
         version: form.version,
       };
       const saved = await api<{ id: string }>(
@@ -271,6 +281,48 @@ function SiteForm({
                   ? "https://" + lines(domains)[0] + "/"
                   : "https://example.com/health"
               }
+            />
+          </Field>
+        </div>
+        <h3 className="form-section">Previews</h3>
+        <div className="form-grid">
+          <Field
+            label="Preview server"
+            hint="Previews are built and run here, with the agent started with -builds. Empty uses the site's server."
+          >
+            <select
+              value={form.previewEnvironmentId}
+              onChange={(e) => set({ previewEnvironmentId: e.target.value })}
+            >
+              <option value="">Same as the site's server</option>
+              {environments.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Dockerfile"
+            hint="Its path in the repository. The build gets no secrets or production settings."
+          >
+            <input
+              className="mono"
+              value={form.previewDockerfile}
+              onChange={(e) => set({ previewDockerfile: e.target.value })}
+              placeholder="Dockerfile"
+            />
+          </Field>
+          <Field
+            label="Port"
+            hint="The port the built image serves the site on."
+          >
+            <input
+              type="number"
+              min={1}
+              max={65535}
+              value={form.previewPort}
+              onChange={(e) => set({ previewPort: Number(e.target.value) })}
             />
           </Field>
         </div>
@@ -612,6 +664,7 @@ export default function Sites({
           <Members site={site} admin={admin} />
         </div>
       )}
+      {admin && <PreviewSettingsPanel />}
       {admin && <AISettingsPanel />}
       {editing && (
         <SiteForm
