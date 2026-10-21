@@ -4961,6 +4961,111 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/connection-resources/{id}", {"id": id}), None, None)
 
+    def read_workspace_s_data_tables(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the workspace's data tables.
+
+        Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now.
+
+        ``GET /api/workspaces/{id}/datatables`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/datatables", {"id": id}), query, None)
+
+    def choose_data_tables_database(self, id: str, body: Any) -> Any:
+        """Choose the data tables database.
+
+        Workspace admins, who must be able to use the PostgreSQL resource: queries use it as them, checked each time. searchPath lists the schemas unqualified names resolve in.
+
+        ``PUT /api/workspaces/{id}/datatables`` · requires any role.
+        Body schema: ``DataTablesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/workspaces/{id}/datatables", {"id": id}), None, body)
+
+    def stop_using_data_tables(self, id: str) -> Any:
+        """Stop using data tables.
+
+        Workspace admins. The database is not changed.
+
+        ``DELETE /api/workspaces/{id}/datatables`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/workspaces/{id}/datatables", {"id": id}), None, None)
+
+    def query_data_tables(self, id: str, body: Any) -> Any:
+        """Query the data tables.
+
+        Developers, workspace admins, and runs (wmi.datatable) of operators and above. One statement with $1… parameters, 30-second timeout, at most 1000 rows; readOnly runs it in a read-only transaction. reads and writes name the tables the SQL text refers to, which are recorded.
+
+        ``POST /api/workspaces/{id}/datatables/query`` · requires any role.
+        Body schema: ``DataTablesQuery`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/workspaces/{id}/datatables/query", {"id": id}), None, body)
+
+    def list_data_table_schemas(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List data table schemas.
+
+        Developers and workspace admins. Schemas in the search path and those the database user owns, with tables, views, columns, primary keys and row estimates.
+
+        ``GET /api/workspaces/{id}/datatables/schema`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/datatables/schema", {"id": id}), query, None)
+
+    def browse_table(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Browse a table.
+
+        Developers and workspace admins. Read-only; schema and table, optional where/equals, order, descending, limit (100, at most 1000) and offset.
+
+        ``GET /api/workspaces/{id}/datatables/rows`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/datatables/rows", {"id": id}), query, None)
+
+    def insert_row(self, id: str, body: Any) -> Any:
+        """Insert a row.
+
+        Developers and workspace admins. Returns the row as stored.
+
+        ``POST /api/workspaces/{id}/datatables/rows`` · requires any role.
+        Body schema: ``DataTablesRow`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/workspaces/{id}/datatables/rows", {"id": id}), None, body)
+
+    def update_row(self, id: str, body: Any) -> Any:
+        """Update a row.
+
+        Developers and workspace admins. key must match exactly one row (409 otherwise, and nothing changes).
+
+        ``PUT /api/workspaces/{id}/datatables/rows`` · requires any role.
+        Body schema: ``DataTablesRow`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/workspaces/{id}/datatables/rows", {"id": id}), None, body)
+
+    def delete_row(self, id: str, body: Any) -> Any:
+        """Delete a row.
+
+        Developers and workspace admins. key must match exactly one row.
+
+        ``DELETE /api/workspaces/{id}/datatables/rows`` · requires any role.
+        Body schema: ``DataTablesRow`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/workspaces/{id}/datatables/rows", {"id": id}), None, body)
+
+    def change_data_tables_schema(self, id: str, body: Any) -> Any:
+        """Change the data tables' schema.
+
+        Developers and workspace admins. Creates schemas and tables, adds, renames and drops columns, renames and drops tables, from checked names and offered types; preview returns the statement without running it.
+
+        ``POST /api/workspaces/{id}/datatables/change`` · requires any role.
+        Body schema: ``DataTablesChange`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/workspaces/{id}/datatables/change", {"id": id}), None, body)
+
+    def read_tables_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the tables' history.
+
+        Members. How often each table was read and written through WeManageIt, and by which run or person last.
+
+        ``GET /api/workspaces/{id}/datatables/assets`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/datatables/assets", {"id": id}), query, None)
+
     def read_workspace_s_object_storage(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the workspace's object storage.
 

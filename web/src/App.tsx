@@ -44,6 +44,7 @@ import {
   Waypoints,
   Plug,
   Archive,
+  Table2,
   Store,
   Puzzle,
   UserCog,
@@ -181,6 +182,7 @@ import Flows from "./modules/flows/Flows";
 import Connections from "./modules/connections/Connections";
 import SecretBackends from "./modules/connections/SecretBackends";
 import StoragePage from "./modules/connections/Storage";
+import DataTables from "./modules/connections/DataTables";
 import { setPickerWorkspace } from "./modules/actions/SchemaForm";
 import Schedules from "./modules/schedules/Schedules";
 import Approvals from "./modules/approvals/Approvals";
@@ -1069,6 +1071,7 @@ export default function App() {
           ["Approvals", BadgeCheck],
           ["Connections", Plug],
           ["Storage", Archive],
+          ["Data tables", Table2],
           ["Folders", FolderTree],
           ["Trash", Trash2],
           ["Workspace settings", SlidersHorizontal],
@@ -1379,6 +1382,9 @@ export default function App() {
             )}
             {page === "Storage" && workspace && (
               <StoragePage workspace={workspace} />
+            )}
+            {page === "Data tables" && workspace && (
+              <DataTables workspace={workspace} />
             )}
             {page === "Connections" && workspace && (
               <Connections workspace={workspace} />

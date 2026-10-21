@@ -5174,6 +5174,117 @@ impl Client {
         self.call("DELETE", &crate::path("/api/connection-resources/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Read the workspace's data tables.
+    ///
+    /// Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now.
+    ///
+    /// `GET /api/workspaces/{id}/datatables` · requires any role.
+    pub async fn read_workspace_s_data_tables(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/datatables", &[("id", id)]), query, None).await
+    }
+
+    /// Choose the data tables database.
+    ///
+    /// Workspace admins, who must be able to use the PostgreSQL resource: queries use it as them, checked each time. searchPath lists the schemas unqualified names resolve in.
+    ///
+    /// `PUT /api/workspaces/{id}/datatables` · requires any role.
+    ///
+    /// Body schema: `DataTablesInput` in the OpenAPI contract.
+    pub async fn choose_data_tables_database<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/datatables", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop using data tables.
+    ///
+    /// Workspace admins. The database is not changed.
+    ///
+    /// `DELETE /api/workspaces/{id}/datatables` · requires any role.
+    pub async fn stop_using_data_tables(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/datatables", &[("id", id)]), &[], None).await
+    }
+
+    /// Query the data tables.
+    ///
+    /// Developers, workspace admins, and runs (wmi.datatable) of operators and above. One statement with $1… parameters, 30-second timeout, at most 1000 rows; readOnly runs it in a read-only transaction. reads and writes name the tables the SQL text refers to, which are recorded.
+    ///
+    /// `POST /api/workspaces/{id}/datatables/query` · requires any role.
+    ///
+    /// Body schema: `DataTablesQuery` in the OpenAPI contract.
+    pub async fn query_data_tables<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/datatables/query", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List data table schemas.
+    ///
+    /// Developers and workspace admins. Schemas in the search path and those the database user owns, with tables, views, columns, primary keys and row estimates.
+    ///
+    /// `GET /api/workspaces/{id}/datatables/schema` · requires any role.
+    pub async fn list_data_table_schemas(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/datatables/schema", &[("id", id)]), query, None).await
+    }
+
+    /// Browse a table.
+    ///
+    /// Developers and workspace admins. Read-only; schema and table, optional where/equals, order, descending, limit (100, at most 1000) and offset.
+    ///
+    /// `GET /api/workspaces/{id}/datatables/rows` · requires any role.
+    pub async fn browse_table(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/datatables/rows", &[("id", id)]), query, None).await
+    }
+
+    /// Insert a row.
+    ///
+    /// Developers and workspace admins. Returns the row as stored.
+    ///
+    /// `POST /api/workspaces/{id}/datatables/rows` · requires any role.
+    ///
+    /// Body schema: `DataTablesRow` in the OpenAPI contract.
+    pub async fn insert_row<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/datatables/rows", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a row.
+    ///
+    /// Developers and workspace admins. key must match exactly one row (409 otherwise, and nothing changes).
+    ///
+    /// `PUT /api/workspaces/{id}/datatables/rows` · requires any role.
+    ///
+    /// Body schema: `DataTablesRow` in the OpenAPI contract.
+    pub async fn update_row<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/datatables/rows", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a row.
+    ///
+    /// Developers and workspace admins. key must match exactly one row.
+    ///
+    /// `DELETE /api/workspaces/{id}/datatables/rows` · requires any role.
+    ///
+    /// Body schema: `DataTablesRow` in the OpenAPI contract.
+    pub async fn delete_row<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/datatables/rows", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change the data tables' schema.
+    ///
+    /// Developers and workspace admins. Creates schemas and tables, adds, renames and drops columns, renames and drops tables, from checked names and offered types; preview returns the statement without running it.
+    ///
+    /// `POST /api/workspaces/{id}/datatables/change` · requires any role.
+    ///
+    /// Body schema: `DataTablesChange` in the OpenAPI contract.
+    pub async fn change_data_tables_schema<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/datatables/change", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the tables' history.
+    ///
+    /// Members. How often each table was read and written through WeManageIt, and by which run or person last.
+    ///
+    /// `GET /api/workspaces/{id}/datatables/assets` · requires any role.
+    pub async fn read_tables_history(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/datatables/assets", &[("id", id)]), query, None).await
+    }
+
     /// Read the workspace's object storage.
     ///
     /// Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now.

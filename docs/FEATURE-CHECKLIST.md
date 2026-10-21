@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 324 | 0 |
-| Automation | 239 | 94 |
+| Automation | 248 | 85 |
 | Git, GitOps and integrations | 113 | 0 |
 | Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
@@ -20,9 +20,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Platform | 6 | 17 |
-| **Total** | **909** | **117** |
+| **Total** | **918** | **108** |
 
-Also: 68 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 69 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -777,6 +777,20 @@ Also: 68 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0925 — Sign in to PostgreSQL and MySQL on RDS/Aurora with AWS IAM: an RDS authentication token (presigned `connect`, 15 minutes) from an aws resource for each connection, over TLS, in SQL Actions and connection tests.
 - [x] WMI-0926 — Sign in to Azure Database for PostgreSQL/MySQL and Azure SQL/SQL Server with Entra ID: an access token from an entra_id resource's client credentials for each connection (SQL Server through its driver's token connector).
 
+#### Data tables
+
+[Data tables](AUTOMATION-DATA-TABLES.md) · Live check: `DATATABLES-LIVE`
+
+- [x] WMI-0867 — Workspace data tables backed by PostgreSQL: a workspace admin chooses one of the workspace's PostgreSQL resources, used as them and checked each time.
+- [x] WMI-0868 — Database credentials managed once, in the connection resource (sealed per workspace, rotatable, from secret backends or cloud identities), never in scripts.
+- [x] WMI-0869 — Query data tables from Actions, Flow steps and app backends with the run's token, as runs of operators and above.
+- [x] WMI-0870 — Parameterized queries through `wmi.datatable.query` and `exec` ($1, $2 …), one statement each with a timeout and a row limit.
+- [x] WMI-0871 — Database Studio: the workspace's schemas, tables and views with columns, keys and row estimates, and rows browsed in key order.
+- [x] WMI-0872 — Insert, edit and delete rows by primary key in Database Studio, changing exactly one row or nothing.
+- [x] WMI-0873 — Create schemas and tables, add, rename and drop columns, and rename and drop tables from forms, each previewed as SQL before it runs.
+- [x] WMI-0874 — Schemas as the workspace's search path, which scopes Database Studio and resolves unqualified names.
+- [x] WMI-0875 — Tables tracked as assets: reads and writes through WeManageIt counted from each statement, with the last run or person.
+
 #### Object storage and files
 
 [Workspace storage](AUTOMATION-STORAGE.md) · Live check: `STORAGE-LIVE`
@@ -1478,18 +1492,6 @@ Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/ai
 
 #### Data tables and pipelines
 
-**Data tables and database tooling**
-
-- [ ] WMI-0867 — Configure workspace-scoped PostgreSQL-backed data tables.
-- [ ] WMI-0868 — Manage database credentials centrally.
-- [ ] WMI-0869 — Query data tables from scripts, flows and apps.
-- [ ] WMI-0870 — Use parameterized queries through client helpers.
-- [ ] WMI-0871 — Explore table schemas and data in Database Studio.
-- [ ] WMI-0872 — Edit rows through Database Studio.
-- [ ] WMI-0873 — Manage database schemas through the visual interface.
-- [ ] WMI-0874 — Organize tables with schemas and configurable search paths.
-- [ ] WMI-0875 — Track data-table reads and writes as assets.
-
 **Data pipelines and asset orchestration**
 
 - [ ] WMI-0876 — Build pipelines from annotated scripts in a folder.
@@ -1617,6 +1619,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] CONTAINER-RESTORE-LIVE — Capture real containers (PostgreSQL with exec dumps, paused and stopped services, Compose projects, locally built images) and restore them alongside, in place and on another server, plus container restore tests, on real Docker engines.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
+- [ ] DATATABLES-LIVE — Use data tables on real PostgreSQL servers (managed services such as RDS and Azure, with TLS and cloud identities), with large tables, long-running queries hitting the timeout, and runs on workers.
 - [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
 - [ ] FLEET-LIVE — Run fleet deployments, Git reconciliation and scheduled Edge jobs (container and host access) across real standard and asynchronous agents on intermittent links; enforce policies on real deploys, pulls and Kubernetes clusters; and use group-scoped private registries.
 - [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.

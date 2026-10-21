@@ -7290,6 +7290,160 @@
     "Status": 200
   },
   {
+    "Name": "readWorkspaceSDataTables",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables",
+    "Title": "Read the workspace's data tables",
+    "Note": "Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTables",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseDataTablesDatabase",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/datatables",
+    "Title": "Choose the data tables database",
+    "Note": "Workspace admins, who must be able to use the PostgreSQL resource: queries use it as them, checked each time. searchPath lists the schemas unqualified names resolve in.",
+    "Access": "user",
+    "Input": "DataTablesInput",
+    "Output": "DataTables",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopUsingDataTables",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/datatables",
+    "Title": "Stop using data tables",
+    "Note": "Workspace admins. The database is not changed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTables",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "queryDataTables",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/datatables/query",
+    "Title": "Query the data tables",
+    "Note": "Developers, workspace admins, and runs (wmi.datatable) of operators and above. One statement with $1… parameters, 30-second timeout, at most 1000 rows; readOnly runs it in a read-only transaction. reads and writes name the tables the SQL text refers to, which are recorded.",
+    "Access": "user",
+    "Input": "DataTablesQuery",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDataTableSchemas",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables/schema",
+    "Title": "List data table schemas",
+    "Note": "Developers and workspace admins. Schemas in the search path and those the database user owns, with tables, views, columns, primary keys and row estimates.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesSchema[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "browseTable",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Browse a table",
+    "Note": "Developers and workspace admins. Read-only; schema and table, optional where/equals, order, descending, limit (100, at most 1000) and offset.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "insertRow",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Insert a row",
+    "Note": "Developers and workspace admins. Returns the row as stored.",
+    "Access": "user",
+    "Input": "DataTablesRow",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateRow",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Update a row",
+    "Note": "Developers and workspace admins. key must match exactly one row (409 otherwise, and nothing changes).",
+    "Access": "user",
+    "Input": "DataTablesRow",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteRow",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Delete a row",
+    "Note": "Developers and workspace admins. key must match exactly one row.",
+    "Access": "user",
+    "Input": "DataTablesRow",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDataTablesSchema",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/datatables/change",
+    "Title": "Change the data tables' schema",
+    "Note": "Developers and workspace admins. Creates schemas and tables, adds, renames and drops columns, renames and drops tables, from checked names and offered types; preview returns the statement without running it.",
+    "Access": "user",
+    "Input": "DataTablesChange",
+    "Output": "DataTablesChanged",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readTablesHistory",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables/assets",
+    "Title": "Read the tables' history",
+    "Note": "Members. How often each table was read and written through WeManageIt, and by which run or person last.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesAsset[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readWorkspaceSObjectStorage",
     "Method": "GET",
     "Path": "/api/workspaces/{id}/storage",

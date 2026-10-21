@@ -26,6 +26,7 @@ import (
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
@@ -853,6 +854,17 @@ var catalog = []route{
 	{"GET", "/api/connection-resources/{id}", "Read a connection resource", "", "ConnectionResource", "user", 200, "Members who may read it. Secret values are never returned."},
 	{"PUT", "/api/connection-resources/{id}", "Update a connection resource", "ConnectionResourceInput", "ConnectionResource", "user", 200, "Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required."},
 	{"DELETE", "/api/connection-resources/{id}", "Delete a connection resource", "", "OK", "user", 200, "Members who may edit it. Moves it to the workspace's trash."},
+	{"GET", "/api/workspaces/{id}/datatables", "Read the workspace's data tables", "", "DataTables", "user", 200, "Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now."},
+	{"PUT", "/api/workspaces/{id}/datatables", "Choose the data tables database", "DataTablesInput", "DataTables", "user", 200, "Workspace admins, who must be able to use the PostgreSQL resource: queries use it as them, checked each time. searchPath lists the schemas unqualified names resolve in."},
+	{"DELETE", "/api/workspaces/{id}/datatables", "Stop using data tables", "", "DataTables", "user", 200, "Workspace admins. The database is not changed."},
+	{"POST", "/api/workspaces/{id}/datatables/query", "Query the data tables", "DataTablesQuery", "DataTablesResult", "user", 200, "Developers, workspace admins, and runs (wmi.datatable) of operators and above. One statement with $1… parameters, 30-second timeout, at most 1000 rows; readOnly runs it in a read-only transaction. reads and writes name the tables the SQL text refers to, which are recorded."},
+	{"GET", "/api/workspaces/{id}/datatables/schema", "List data table schemas", "", "DataTablesSchema[]", "user", 200, "Developers and workspace admins. Schemas in the search path and those the database user owns, with tables, views, columns, primary keys and row estimates."},
+	{"GET", "/api/workspaces/{id}/datatables/rows", "Browse a table", "", "DataTablesResult", "user", 200, "Developers and workspace admins. Read-only; schema and table, optional where/equals, order, descending, limit (100, at most 1000) and offset."},
+	{"POST", "/api/workspaces/{id}/datatables/rows", "Insert a row", "DataTablesRow", "DataTablesResult", "user", 200, "Developers and workspace admins. Returns the row as stored."},
+	{"PUT", "/api/workspaces/{id}/datatables/rows", "Update a row", "DataTablesRow", "DataTablesResult", "user", 200, "Developers and workspace admins. key must match exactly one row (409 otherwise, and nothing changes)."},
+	{"DELETE", "/api/workspaces/{id}/datatables/rows", "Delete a row", "DataTablesRow", "DataTablesResult", "user", 200, "Developers and workspace admins. key must match exactly one row."},
+	{"POST", "/api/workspaces/{id}/datatables/change", "Change the data tables' schema", "DataTablesChange", "DataTablesChanged", "user", 200, "Developers and workspace admins. Creates schemas and tables, adds, renames and drops columns, renames and drops tables, from checked names and offered types; preview returns the statement without running it."},
+	{"GET", "/api/workspaces/{id}/datatables/assets", "Read the tables' history", "", "DataTablesAsset[]", "user", 200, "Members. How often each table was read and written through WeManageIt, and by which run or person last."},
 	{"GET", "/api/workspaces/{id}/storage", "Read the workspace's object storage", "", "WorkspaceStorage", "user", 200, "Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now."},
 	{"PUT", "/api/workspaces/{id}/storage", "Choose the workspace's object storage", "WorkspaceStorageInput", "WorkspaceStorage", "user", 200, "Workspace admins, who must be able to use the resource: storage reads and writes run as them, checked each time. prefix places the workspace's files in the bucket."},
 	{"DELETE", "/api/workspaces/{id}/storage", "Stop using object storage", "", "WorkspaceStorage", "user", 200, "Workspace admins. Files stay in the bucket."},
@@ -1362,6 +1374,16 @@ func Specification() schema {
 			params = append(params, schema{"name": "name", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 80}},
 				schema{"name": "workspaceId", "in": "query", "description": "The run's workspace when absent.", "schema": schema{"type": "string", "format": "uuid"}})
 		}
+		if r.path == "/api/workspaces/{id}/datatables/rows" && r.method == "GET" {
+			for _, p := range []string{"schema", "table"} {
+				params = append(params, schema{"name": p, "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 63}})
+			}
+			for _, p := range []string{"where", "equals", "order", "descending"} {
+				params = append(params, schema{"name": p, "in": "query", "schema": schema{"type": "string"}})
+			}
+			params = append(params, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "minimum": 1, "maximum": 1000, "default": 100}},
+				schema{"name": "offset", "in": "query", "schema": schema{"type": "integer", "minimum": 0}})
+		}
 		if r.path == "/api/workspaces/{id}/storage/objects" {
 			params = append(params, schema{"name": "prefix", "in": "query", "schema": schema{"type": "string", "maxLength": 1024}},
 				schema{"name": "page", "in": "query", "schema": schema{"type": "string"}}, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "minimum": 1, "maximum": 1000, "default": 200}})
@@ -1572,6 +1594,11 @@ func schemas() schema {
 		"SecretBackendTest": required(typed(connresources.BackendTest{}), "key"),
 		"WorkspaceStorage":  typed(storage.Config{}), "WorkspaceStorageInput": required(typed(storage.ConfigInput{}), "resourceId"),
 		"StorageListing": typed(storage.Listing{}), "StorageFile": typed(storage.FileRef{}),
+		"DataTables": typed(datatables.Config{}), "DataTablesInput": required(typed(datatables.ConfigInput{}), "resourceId"),
+		"DataTablesQuery": required(typed(datatables.QueryInput{}), "sql"), "DataTablesResult": typed(datatables.Result{}),
+		"DataTablesSchema": typed(datatables.Schema{}), "DataTablesRow": required(typed(datatables.RowInput{}), "schema", "table"),
+		"DataTablesChange": required(typed(datatables.ChangeInput{}), "action"), "DataTablesChanged": typed(datatables.ChangeResult{}),
+		"DataTablesAsset":         typed(datatables.Asset{}),
 		"ConnectionResourceValue": fields("name type value:object"),
 		"App":                     typed(apps.App{}), "AppInput": required(typed(apps.Input{}), "name", "path"), "AppSettings": typed(apps.AppSettings{}),
 		"AppTemplates":  schema{"type": "object", "additionalProperties": schema{"type": "object", "additionalProperties": schema{"type": "string"}}},

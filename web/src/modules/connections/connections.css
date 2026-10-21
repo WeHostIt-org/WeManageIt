@@ -243,3 +243,100 @@
 .cn-more {
   padding: 0.75rem var(--panel-pad);
 }
+
+/* Database Studio */
+.cn-studio {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+  margin-top: var(--gap);
+}
+@media (max-width: 900px) {
+  .cn-studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cn-studio-main {
+  min-width: 0;
+}
+.cn-tree nav {
+  padding: 0.5rem 0;
+  max-height: 70vh;
+  overflow: auto;
+}
+.cn-schema-name {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.5rem var(--panel-pad) 0.25rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.cn-indent {
+  margin: 0.25rem calc(var(--panel-pad) + 1.25rem);
+}
+.cn-tree-item {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  padding: 0.375rem var(--panel-pad) 0.375rem calc(var(--panel-pad) + 1rem);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--foreground);
+  font-size: var(--text-data);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cn-tree-item:hover {
+  background: var(--panel-raised);
+}
+.cn-tree-item.selected {
+  background: var(--selected);
+  color: var(--cyan);
+}
+.cn-tree-item .kind-tag {
+  margin-left: auto;
+}
+.cn-grid td {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  white-space: nowrap;
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cn-console {
+  display: grid;
+  gap: 0.25rem;
+  padding: var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
+.cn-column-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.cn-column {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+}
+.cn-column > input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.cn-column > select {
+  flex: 0 1 12rem;
+  width: auto;
+}
+
+.cn-more {
+  align-items: center;
+}

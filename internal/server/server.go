@@ -31,6 +31,7 @@ import (
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
@@ -1026,6 +1027,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	storageModule.Register(private)
 	actionModule.Volumes = storageModule.Volumes
+	// Data tables are a workspace's PostgreSQL resource.
+	dataModule, err := datatables.New(migrationCtx, db, connModule, queue)
+	if err != nil {
+		return nil, err
+	}
+	dataModule.Register(private)
 	// Approvals pause durable workflows and Flows; their groups are
 	// workspace groups.
 	approvalModule, err := approvals.New(migrationCtx, db, vault)

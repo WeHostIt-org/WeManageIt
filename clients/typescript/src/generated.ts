@@ -173,6 +173,15 @@ export type ContainerStats = { error: string; id: string; image: string; name: s
 export type ContainerSummary = { cpuLimit: number; created: string; error: string; exitCode: number; finishedAt: string | null; health: string; id: string; image: string; imageId: string; memoryLimit: number; mounts: ({ destination: string; name: string; readOnly: boolean; source: string; type: string; })[] | null; name: string; networks: ({ ip: string; name: string; })[] | null; ports: ({ hostIp: string; private: number; protocol: string; public: number; })[] | null; project: string; restartCount: number; restartPolicy: string; service: string; startedAt: string | null; state: string; status: string; usage: { at: string; cpu: number; memoryLimit: number; memoryUsed: number; } | null; };
 export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Credentials = { password: string; username: string; };
+export type DataTables = { configured: boolean; configuredAt: string | null; configuredBy: string; error: string; resource: string; resourceId: string; searchPath: string[] | null; };
+export type DataTablesAsset = { lastReadAt: string | null; lastReadBy: string; lastReadJob: string | null; lastWriteAt: string | null; lastWriteBy: string; lastWriteJob: string | null; name: string; reads: number; writes: number; };
+export type DataTablesChange = { action: string; column?: string; columns?: ({ default?: string; key?: boolean; name?: string; nullable?: boolean; type?: string; })[] | null; newName?: string; preview?: boolean; schema?: string; table?: string; };
+export type DataTablesChanged = { applied: boolean; sql: string; };
+export type DataTablesInput = { resourceId: string; searchPath?: string[] | null; };
+export type DataTablesQuery = { params?: unknown[] | null; readOnly?: boolean; sql: string; };
+export type DataTablesResult = { affected: number; columns: ({ name: string; type: string; })[] | null; milliseconds: number; reads: string[] | null; rows: (unknown[] | null)[] | null; truncated: boolean; writes: string[] | null; };
+export type DataTablesRow = { key?: Record<string, unknown> | null; schema: string; table: string; values?: Record<string, unknown> | null; };
+export type DataTablesSchema = { name: string; tables: ({ columns: ({ default: string | null; name: string; nullable: boolean; type: string; })[] | null; key: string[] | null; kind: string; name: string; rows: number; })[] | null; };
 export type DatabaseArchive = string;
 export type DefinitionBundle = { items: ({ folder: string; kind: string; name: string; spec: Record<string, unknown> | null; })[] | null; variables: ({ name: string; secret: boolean; value: string | null; })[] | null; };
 export type DefinitionChanges = { changes: Record<string, unknown>; };
@@ -3966,6 +3975,72 @@ export interface Operations {
    */
   deleteConnectionResource(id: string): Promise<OK>;
   /**
+   * Read the workspace's data tables.
+   * Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now.
+   * `GET /api/workspaces/{id}/datatables` · requires any role.
+   */
+  readWorkspaceSDataTables(id: string, query?: Query): Promise<DataTables>;
+  /**
+   * Choose the data tables database.
+   * Workspace admins, who must be able to use the PostgreSQL resource: queries use it as them, checked each time. searchPath lists the schemas unqualified names resolve in.
+   * `PUT /api/workspaces/{id}/datatables` · requires any role.
+   */
+  chooseDataTablesDatabase(id: string, body: DataTablesInput): Promise<DataTables>;
+  /**
+   * Stop using data tables.
+   * Workspace admins. The database is not changed.
+   * `DELETE /api/workspaces/{id}/datatables` · requires any role.
+   */
+  stopUsingDataTables(id: string): Promise<DataTables>;
+  /**
+   * Query the data tables.
+   * Developers, workspace admins, and runs (wmi.datatable) of operators and above. One statement with $1… parameters, 30-second timeout, at most 1000 rows; readOnly runs it in a read-only transaction. reads and writes name the tables the SQL text refers to, which are recorded.
+   * `POST /api/workspaces/{id}/datatables/query` · requires any role.
+   */
+  queryDataTables(id: string, body: DataTablesQuery): Promise<DataTablesResult>;
+  /**
+   * List data table schemas.
+   * Developers and workspace admins. Schemas in the search path and those the database user owns, with tables, views, columns, primary keys and row estimates.
+   * `GET /api/workspaces/{id}/datatables/schema` · requires any role.
+   */
+  listDataTableSchemas(id: string, query?: Query): Promise<DataTablesSchema[]>;
+  /**
+   * Browse a table.
+   * Developers and workspace admins. Read-only; schema and table, optional where/equals, order, descending, limit (100, at most 1000) and offset.
+   * `GET /api/workspaces/{id}/datatables/rows` · requires any role.
+   */
+  browseTable(id: string, query?: Query): Promise<DataTablesResult>;
+  /**
+   * Insert a row.
+   * Developers and workspace admins. Returns the row as stored.
+   * `POST /api/workspaces/{id}/datatables/rows` · requires any role.
+   */
+  insertRow(id: string, body: DataTablesRow): Promise<DataTablesResult>;
+  /**
+   * Update a row.
+   * Developers and workspace admins. key must match exactly one row (409 otherwise, and nothing changes).
+   * `PUT /api/workspaces/{id}/datatables/rows` · requires any role.
+   */
+  updateRow(id: string, body: DataTablesRow): Promise<DataTablesResult>;
+  /**
+   * Delete a row.
+   * Developers and workspace admins. key must match exactly one row.
+   * `DELETE /api/workspaces/{id}/datatables/rows` · requires any role.
+   */
+  deleteRow(id: string, body: DataTablesRow): Promise<DataTablesResult>;
+  /**
+   * Change the data tables' schema.
+   * Developers and workspace admins. Creates schemas and tables, adds, renames and drops columns, renames and drops tables, from checked names and offered types; preview returns the statement without running it.
+   * `POST /api/workspaces/{id}/datatables/change` · requires any role.
+   */
+  changeDataTablesSchema(id: string, body: DataTablesChange): Promise<DataTablesChanged>;
+  /**
+   * Read the tables' history.
+   * Members. How often each table was read and written through WeManageIt, and by which run or person last.
+   * `GET /api/workspaces/{id}/datatables/assets` · requires any role.
+   */
+  readTablesHistory(id: string, query?: Query): Promise<DataTablesAsset[]>;
+  /**
    * Read the workspace's object storage.
    * Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now.
    * `GET /api/workspaces/{id}/storage` · requires any role.
@@ -6407,6 +6482,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   backUpProxmoxGuest: ["POST","/api/proxmox/{id}/backups",["id"],true],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
+  browseTable: ["GET","/api/workspaces/{id}/datatables/rows",["id"],false],
   callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
   cancelEdgeJobRun: ["POST","/api/fleets/edge-runs/{id}/cancel",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
@@ -6417,6 +6493,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
   changeClusterVolumeSAvailability: ["PUT","/api/swarms/{id}/volumes/{volume}",["id","volume"],true],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
+  changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
   changeHelmRepository: ["PUT","/api/kubernetes/helm/repositories/{repo}",["repo"],true],
@@ -6452,6 +6529,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
+  chooseDataTablesDatabase: ["PUT","/api/workspaces/{id}/datatables",["id"],true],
   chooseWorkspaceSObjectStorage: ["PUT","/api/workspaces/{id}/storage",["id"],true],
   chooseWorkspaceSSharedValues: ["PUT","/api/workspaces/{id}/shared-values",["id"],true],
   clearMonitorSHistory: ["DELETE","/api/uptime/monitors/{id}/beats",["id"],false],
@@ -6578,6 +6656,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
   deleteResourceType: ["DELETE","/api/resource-types/{id}",["id"],false],
+  deleteRow: ["DELETE","/api/workspaces/{id}/datatables/rows",["id"],true],
   deleteSBOM: ["DELETE","/api/vulnerabilities/artifacts/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
   deleteSecretBackend: ["DELETE","/api/secret-backends/{id}",["id"],false],
@@ -6646,6 +6725,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
   importRepositorySSnapshots: ["POST","/api/backup-repositories/{id}/import",["id"],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
+  insertRow: ["POST","/api/workspaces/{id}/datatables/rows",["id"],true],
   inspectContainer: ["GET","/api/environments/{id}/containers/{container}/inspect",["id","container"],false],
   inspectDockerNetwork: ["GET","/api/environments/{id}/networks/{network}",["id","network"],false],
   inspectDockerVolume: ["GET","/api/environments/{id}/volumes/{volume}",["id","volume"],false],
@@ -6694,6 +6774,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listContainerSProcesses: ["GET","/api/environments/{id}/containers/{container}/processes",["id","container"],false],
   listContentExtractionProposals: ["GET","/api/websites/sites/{id}/extractions",["id"],false],
   listCoreDownWatchers: ["GET","/api/uptime/watchers",[],false],
+  listDataTableSchemas: ["GET","/api/workspaces/{id}/datatables/schema",["id"],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
@@ -6878,6 +6959,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   publishWebsiteDraft: ["POST","/api/websites/sites/{id}/publish",["id"],true],
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   putThroughKubernetesAPIProxy: ["PUT","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  queryDataTables: ["POST","/api/workspaces/{id}/datatables/query",["id"],true],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
   queueComposeAction: ["POST","/api/stacks/{id}/{action}",["id","action"],true],
   queueContainerCreation: ["POST","/api/environments/{id}/containers",["id"],true],
@@ -7011,6 +7093,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSwarmSecret: ["GET","/api/swarms/{id}/secrets/{object}",["id","object"],false],
   readSwarmService: ["GET","/api/swarms/{id}/services/{service}",["id","service"],false],
   readSwarmStack: ["GET","/api/swarms/{id}/stacks/{stack}",["id","stack"],false],
+  readTablesHistory: ["GET","/api/workspaces/{id}/datatables/assets",["id"],false],
   readTelemetrySettings: ["GET","/api/telemetry",[],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
@@ -7042,6 +7125,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceItem: ["GET","/api/workspaces/{id}/items/{kind}/{item}",["id","kind","item"],false],
   readWorkspaceKeySStatus: ["GET","/api/workspaces/{id}/encryption-key",["id"],false],
   readWorkspaceRun: ["GET","/api/workspaces/{id}/runs/{job}",["id","job"],false],
+  readWorkspaceSDataTables: ["GET","/api/workspaces/{id}/datatables",["id"],false],
   readWorkspaceSDeliverySettings: ["GET","/api/workspaces/{id}/delivery",["id"],false],
   readWorkspaceSObjectStorage: ["GET","/api/workspaces/{id}/storage",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
@@ -7207,6 +7291,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
+  stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
   suggestValuesForAccessRules: ["GET","/api/authentication/providers/{id}/access-hints",["id"],false],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
@@ -7275,6 +7360,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateResourceType: ["PUT","/api/resource-types/{id}",["id"],true],
+  updateRow: ["PUT","/api/workspaces/{id}/datatables/rows",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateSecretBackend: ["PUT","/api/secret-backends/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],

@@ -45,6 +45,7 @@ export const pageAreas = {
   Apps: "Automation",
   Connections: "Automation",
   Storage: "Automation",
+  "Data tables": "Automation",
   Dependencies: "Automation",
   Schedules: "Automation",
   Approvals: "Automation",

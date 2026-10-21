@@ -49,6 +49,12 @@ func identity(v map[string]any, want string) (map[string]any, error) {
 	return id, nil
 }
 
+// Open is a resolved database resource's connection, with its cloud
+// identity's token when it uses one.
+func (m *Module) Open(ctx context.Context, kind string, v map[string]any) (Connection, error) {
+	return m.connect(ctx, kind, v)
+}
+
 // connect opens a database resource: its connection string, with a token
 // in place of the password when it signs in with a cloud identity.
 func (m *Module) connect(ctx context.Context, kind string, v map[string]any) (Connection, error) {

@@ -281,6 +281,8 @@ interface Wmi {
 		"  waitForJob(id: string, options?: { timeoutSeconds?: number }): Promise<Job>;\n" +
 		comment("Read a connection resource of this run's workspace by name, with its secrets.", "The run's user needs use access to it. Its secret values are hidden in this run's output.") +
 		"  getResource<T = Record<string, unknown>>(name: string): Promise<T>;\n" +
+		comment("Query the workspace's data tables with parameterized SQL ($1, $2 …).", "query returns rows as objects (at most 1000); exec returns the rows affected. One statement per call, 30-second timeout.") +
+		"  datatable: { query<T = Record<string, unknown>>(sql: string, ...params: unknown[]): Promise<T[]>; exec(sql: string, ...params: unknown[]): Promise<number> };\n" +
 		comment("Read and write files in the workspace's object storage, referenced as { s3: key }.", "Files written here can be passed to other steps and runs; the workspace's storage is set under Data & connections.") +
 		"  storage: { write(key: string, data: string | Uint8Array, contentType?: string): Promise<{ s3: string; size: number; contentType: string }>; read(key: string | { s3: string }): Promise<Uint8Array>; readText(key: string | { s3: string }): Promise<string>; list(prefix?: string): Promise<{ objects: { key: string; size: number }[]; next: string }> };\n" +
 		"}\n\n/** Authenticated WeManageIt API client for this run. */\ndeclare const wmi: Wmi;\n" +
@@ -389,7 +391,18 @@ const storage = {
   async readText(key) { return new TextDecoder().decode(await storage.read(key)); },
   async list(prefix = "") { return request("GET", "/api/workspaces/" + encodeURIComponent(workspace) + "/storage/objects?prefix=" + encodeURIComponent(prefix)); },
 };
-const wmi = { request, run, waitForJob, getResource, storage };
+// Data tables: parameterized SQL against the workspace's database.
+const datatable = {
+  async query(sql, ...params) {
+    const out = await request("POST", "/api/workspaces/" + encodeURIComponent(workspace) + "/datatables/query", { sql, params });
+    return out.rows.map((row) => Object.fromEntries(out.columns.map((c, i) => [c.name, row[i]])));
+  },
+  async exec(sql, ...params) {
+    const out = await request("POST", "/api/workspaces/" + encodeURIComponent(workspace) + "/datatables/query", { sql, params });
+    return out.affected;
+  },
+};
+const wmi = { request, run, waitForJob, getResource, storage, datatable };
 for (const [name, [method, path, params, hasBody]] of Object.entries(routes)) {
   wmi[name] = (...values) => {
     let target = path;
