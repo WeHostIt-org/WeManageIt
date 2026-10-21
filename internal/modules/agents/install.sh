@@ -26,6 +26,9 @@
 #                       not trust Core's certificate; used for the downloads and
 #                       kept for the agent (-ca)
 #   --ca-sha256 HASH    the SHA-256 digest FILE must have
+#   --insecure-skip-checksum
+#                       install the downloaded agent even when Core serves no
+#                       checksum for it or it does not match (not recommended)
 # See docs/AGENT-SETUP.md.
 set -eu
 
@@ -47,18 +50,32 @@ download() { # url file
 }
 
 # verify_agent FILE PLATFORM checks a downloaded agent against the
-# SHA256SUMS built into Core's image with the agent binaries.
+# SHA256SUMS built into Core's image with the agent binaries, and refuses
+# it when the checksum is missing or differs, unless
+# --insecure-skip-checksum was given.
+skip_checksum=
+checksum_failed() {
+	if [ -n "$skip_checksum" ]; then
+		warn "$* (installing anyway: --insecure-skip-checksum)"
+	else
+		fail "$*. Run the command again, or pass --insecure-skip-checksum to install it anyway"
+	fi
+}
 verify_agent() {
 	sums=$(mktemp)
 	if ! download "$core/agent/v1/download/SHA256SUMS" "$sums"; then
 		rm -f "$sums"
-		fail "could not download the agent checksums from Core"
+		checksum_failed "could not download the agent checksums from Core"
+		return 0
 	fi
 	want=$(awk -v f="wemanageit-agent-$2" '$2 == f || $2 == "*" f { print $1; exit }' "$sums")
 	rm -f "$sums"
-	[ -n "$want" ] || fail "Core lists no checksum for the $2 agent"
+	if [ -z "$want" ]; then
+		checksum_failed "Core lists no checksum for the $2 agent"
+		return 0
+	fi
 	got=$(sha256sum "$1" | cut -d' ' -f1)
-	[ "$got" = "$want" ] || fail "the downloaded agent does not match its checksum; run the command again"
+	[ "$got" = "$want" ] || checksum_failed "the downloaded agent does not match its checksum"
 }
 
 # wait_for TEST... runs TEST every two seconds for up to two minutes.
@@ -308,6 +325,7 @@ main() {
 		--force) force=1; shift ;;
 		--ca-file) ca_file=${2:-}; shift 2 ;;
 		--ca-sha256) ca_sha256=${2:-}; shift 2 ;;
+		--insecure-skip-checksum) skip_checksum=1; shift ;;
 		*) fail "unknown option $1" ;;
 		esac
 	done
