@@ -198,9 +198,17 @@ func (c *dockerClient) get(ctx context.Context, path, query string) (int, []byte
 // sends, and only from Test connection: each must be refused by a
 // correctly configured proxy. The container name cannot exist, so a 404 to
 // the POST means the proxy passed a write to Docker.
+//
+// The archive, export and attach probes are GETs under /containers, which
+// a proxy that only switches whole sections on (CONTAINERS=1) lets
+// through: they read a container's files, its whole filesystem and its
+// live output. Only a proxy with a path allow-list refuses them.
 var refusalProbes = map[string]struct{ method, path string }{
 	"secrets": {http.MethodGet, "/secrets"},
 	"images":  {http.MethodGet, "/images/json"},
+	"archive": {http.MethodGet, "/containers/wmi-probe-does-not-exist/archive"},
+	"export":  {http.MethodGet, "/containers/wmi-probe-does-not-exist/export"},
+	"attach":  {http.MethodGet, "/containers/wmi-probe-does-not-exist/attach/ws"},
 	"write":   {http.MethodPost, "/containers/wmi-probe-does-not-exist/start"},
 }
 
@@ -393,7 +401,8 @@ func testDockerHost(ctx context.Context, c dockerConn, public bool) (out DockerC
 	defer cancel()
 	skipRest := func(from int) {
 		names := []struct{ id, name string }{{"version", "Docker version"}, {"containers", "List containers"},
-			{"secrets", "Refuses GET /secrets"}, {"images", "Refuses GET /images/json"}, {"write", "Refuses writes"}}
+			{"secrets", "Refuses GET /secrets"}, {"images", "Refuses GET /images/json"}, {"archive", "Refuses container file reads"},
+			{"export", "Refuses container exports"}, {"attach", "Refuses container attach"}, {"write", "Refuses writes"}}
 		for _, n := range names[from:] {
 			add(n.id, n.name, StepSkipped, "Not checked: the proxy did not answer.")
 		}
@@ -453,6 +462,9 @@ func testDockerHost(ctx context.Context, c dockerConn, public bool) (out DockerC
 	for _, p := range []struct{ id, name, what, fix string }{
 		{"secrets", "Refuses GET /secrets", "GET /secrets", "SECRETS=0"},
 		{"images", "Refuses GET /images/json", "GET /images/json", "IMAGES=0"},
+		{"archive", "Refuses container file reads", "GET /containers/{id}/archive", "a path allow-list (see the setup snippet)"},
+		{"export", "Refuses container exports", "GET /containers/{id}/export", "a path allow-list (see the setup snippet)"},
+		{"attach", "Refuses container attach", "GET /containers/{id}/attach/ws", "a path allow-list (see the setup snippet)"},
 	} {
 		code, err := client.refusalProbe(ctx, p.id)
 		switch {

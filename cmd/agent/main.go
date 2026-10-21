@@ -29,6 +29,8 @@ func main() {
 	flag.StringVar(&config.Socket, "socket", socket, "Local Docker-compatible Unix socket")
 	flag.StringVar(&config.CAFile, "ca", os.Getenv("WMI_CA"), "Optional private CA PEM for Core HTTPS")
 	flag.StringVar(&config.CAFingerprint, "ca-fingerprint", os.Getenv("WMI_CA_FINGERPRINT"), "SHA-256 fingerprint of Core's certificate authority (Settings → HTTPS): the agent downloads the authority from Core and trusts it, instead of a -ca file")
+	flag.BoolVar(&config.SystemRoots, "system-roots", os.Getenv("WMI_SYSTEM_ROOTS") == "true", "Also trust the system's certificate authorities for Core when a private authority is pinned (-ca, -ca-fingerprint or the one sent at enrolment), such as while Core moves to a publicly trusted certificate")
+	flag.BoolVar(&config.RequireSignedTasks, "require-signed-tasks", os.Getenv("WMI_REQUIRE_SIGNED_TASKS") == "true", "Refuse every task Core has not signed, from the first one (by default the agent requires signatures once it has seen a signed task)")
 	flag.StringVar(&config.HostRoot, "host-root", "", "Optional host filesystem root for read-only host management, such as /; disabled when empty")
 	flag.BoolVar(&config.Terminal, "terminal", false, "Allow interactive host shells from Core administrators; container terminals do not need this")
 	flag.BoolVar(&config.Async, "async", false, "Check in on an interval with a snapshot instead of staying connected (for intermittent or outbound-only links)")

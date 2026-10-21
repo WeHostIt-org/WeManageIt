@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -90,9 +93,16 @@ func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
 		}
 	}
 	var id string
-	err = m.DB.QueryRow(r.Context(), `SELECT a.id FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked AND c.expires_at>now()`, cert.SerialNumber.String(), cert.Subject.CommonName).Scan(&id)
+	var mtlsOnly bool
+	err = m.DB.QueryRow(r.Context(), `SELECT a.id,a.require_mtls AND a.mtls_seen IS NOT NULL FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked AND c.expires_at>now()`, cert.SerialNumber.String(), cert.Subject.CommonName).Scan(&id, &mtlsOnly)
 	if err != nil {
 		return "", invalid
+	}
+	// An agent that has connected with its client certificate and is set to
+	// require it may not fall back to TLS without one (as through a proxy
+	// that strips it, or a stolen key used elsewhere).
+	if mtlsOnly && transport != "mtls" {
+		return "", errors.New("This server must connect with its client certificate (mutual TLS)")
 	}
 	// Keep replay protection across Core restarts. A nonce is consumed only after
 	// the certificate and signature have been verified.
@@ -115,7 +125,8 @@ func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
 		container, image = "", ""
 	}
 	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END,
- container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END,transport=$6 WHERE id=$1 AND NOT revoked`, id, agentVersion, platform, container, image, transport)
+ container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END,transport=$6,
+ mtls_seen=CASE WHEN $6='mtls' THEN now() ELSE mtls_seen END WHERE id=$1 AND NOT revoked`, id, agentVersion, platform, container, image, transport)
 	if err != nil {
 		return "", invalid
 	}
@@ -175,6 +186,11 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		m.renew(w, r, id, in.CSR)
+	case "trust":
+		// What the agent trusts Core with: its HTTPS authority (which may
+		// change, as when the local authority is rotated) and the task key,
+		// which agents pin once and never replace from this answer.
+		platform.JSON(w, 200, agentprotocol.Identity{ID: id, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey()})
 	default:
 		platform.Error(w, 404, "Unknown agent operation")
 	}
@@ -209,7 +225,7 @@ func (m *Module) renew(w http.ResponseWriter, r *http.Request, id, csr string) {
 		platform.Error(w, 500, "Renewal unavailable")
 		return
 	}
-	platform.JSON(w, 200, agentprotocol.Identity{ID: id, Certificate: cert, CoreCA: m.coreCA(r.Context())})
+	platform.JSON(w, 200, agentprotocol.Identity{ID: id, Certificate: cert, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey()})
 }
 func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 	// Agents restarted in standard mode leave asynchronous mode.
@@ -229,6 +245,7 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 			if p.agent == id && !p.delivered && p.ctx.Err() == nil {
 				p.delivered = true
 				t := p.task
+				agentprotocol.SignTask(id, &t, m.taskKey)
 				task = &t
 				break
 			}
@@ -287,11 +304,25 @@ func (m *Module) result(w http.ResponseWriter, r *http.Request, id string, resul
 	}
 }
 func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) (*pending, error) {
+	// The agent checks a downloaded artifact against this digest, which the
+	// task's signature covers. Hashed before taking the lock: archives can
+	// be large.
+	artifact, _ := ctx.Value(artifactKey{}).(string)
+	if artifact != "" {
+		sum, err := fileDigest(artifact)
+		if err != nil {
+			return nil, err
+		}
+		task.ArtifactSHA256 = sum
+	}
 	m.controlMu.Lock()
 	defer m.controlMu.Unlock()
-	var online bool
-	if err := m.DB.QueryRow(ctx, `SELECT NOT revoked AND last_seen>now()-CASE WHEN mode='async' THEN make_interval(secs => checkin_seconds*2+60) ELSE interval '60 seconds' END FROM agents WHERE id=$1`, id).Scan(&online); err != nil || !online {
+	var online, approved bool
+	if err := m.DB.QueryRow(ctx, `SELECT NOT revoked AND last_seen>now()-CASE WHEN mode='async' THEN make_interval(secs => checkin_seconds*2+60) ELSE interval '60 seconds' END,approved FROM agents WHERE id=$1`, id).Scan(&online, &approved); err != nil || !online {
 		return nil, errors.New("Server is offline or revoked")
+	}
+	if !approved && !readOnlyTask(task) {
+		return nil, errors.New("This server is waiting for approval: an administrator approves it under Infrastructure → Servers before it receives work")
 	}
 	// Backups of large volumes take longer than other operations; the
 	// execution timeout still bounds them.
@@ -306,8 +337,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	ctx, cancel := context.WithDeadline(ctx, deadline)
 	task.ID = platform.ID()
 	task.Deadline = deadline
-	p := &pending{agent: id, task: task, ctx: ctx, cancel: cancel, results: make(chan agentprotocol.Result)}
-	p.artifact, _ = ctx.Value(artifactKey{}).(string)
+	p := &pending{agent: id, task: task, ctx: ctx, cancel: cancel, results: make(chan agentprotocol.Result), artifact: artifact}
 	if task.Kind == "terminal" {
 		p.terminal = make(chan terminalHandoff)
 	}
@@ -350,6 +380,34 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 		m.mu.Unlock()
 	}()
 	return p, nil
+}
+
+// readOnlyTask reports whether a task only reads from the server, which a
+// server waiting for approval may still answer: Docker and Kubernetes
+// reads, usage samples, host information and package checks. Nothing
+// carrying credentials or changing the server qualifies.
+func readOnlyTask(t agentprotocol.Task) bool {
+	switch t.Kind {
+	case "stats", "host", "os-check":
+		return true
+	case "docker", "kubernetes":
+		return (t.Method == http.MethodGet || t.Method == http.MethodHead) && !t.Artifact && len(t.Body) == 0 && t.Header.Get("X-Registry-Auth") == ""
+	}
+	return false
+}
+
+// fileDigest is a file's SHA-256 (hex).
+func fileDigest(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 type streamBody struct {

@@ -61,7 +61,7 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	core.Register(mux, mux)
-	r := httptest.NewRequest("POST", "/api/agent-keys", strings.NewReader(`{"Name":"test","Days":1,"MaxUses":1}`))
+	r := httptest.NewRequest("POST", "/api/agent-keys", strings.NewReader(`{"Name":"test","Days":1,"MaxUses":1,"AutoApprove":true}`))
 	r = r.WithContext(platform.WithUser(ctx, platform.User{Username: "test", Role: "admin"}))
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
@@ -108,7 +108,7 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	}
 	caDER, _ := base64.StdEncoding.DecodeString(caEncoded)
 	caCert, _ := x509.ParseCertificate(caDER)
-	caPlain, err := vault.Open(caSecret)
+	caPlain, _, err := vault.OpenFor("agents.ca", "agent_ca", caSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,6 +257,14 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	}
 	if _, err = core.Relay(ctx, client.identity.ID, "GET", "file:///etc/passwd", nil, nil); err == nil {
 		t.Fatal("relays must only make http and https requests")
+	}
+	// Every task above was signed, so the agent now requires signatures,
+	// and remembers it across restarts.
+	if client.identity.TaskKey != core.TaskKey() || !client.signedTasks {
+		t.Fatalf("task key %q, signed tasks %v", client.identity.TaskKey, client.signedTasks)
+	}
+	if reloaded, err = New(config); err != nil || !reloaded.signedTasks || reloaded.identity.TaskKey != core.TaskKey() {
+		t.Fatalf("signed-task state not persisted: %v", err)
 	}
 	config.Core = "https://different.example"
 	if _, err = New(config); err == nil {

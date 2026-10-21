@@ -2,6 +2,8 @@ package platform
 
 import (
 	"bytes"
+	"encoding/base64"
+	"os"
 	"strings"
 	"testing"
 )
@@ -39,6 +41,55 @@ func TestLoadKeyPersists(t *testing.T) {
 	b, err := LoadKey(dir)
 	if err != nil || len(a) != 32 || !bytes.Equal(a, b) {
 		t.Fatal("key did not persist")
+	}
+}
+
+// TestVaultAssociatedData checks that values sealed for one purpose and
+// row open only there, and that older values open as legacy for re-sealing.
+func TestVaultAssociatedData(t *testing.T) {
+	v, _ := NewVault(bytes.Repeat([]byte{7}, 32))
+	sealed := v.SealFor("agents.ca", "row-1", "key")
+	if !strings.HasPrefix(sealed, "v2:") {
+		t.Fatalf("no version prefix: %s", sealed)
+	}
+	if plain, legacy, err := v.OpenFor("agents.ca", "row-1", sealed); err != nil || legacy || plain != "key" {
+		t.Fatalf("round trip: %q %v %v", plain, legacy, err)
+	}
+	for _, c := range [][2]string{{"agents.ca", "row-2"}, {"certificates.ca", "row-1"}} {
+		if _, _, err := v.OpenFor(c[0], c[1], sealed); err == nil {
+			t.Fatalf("opened under %v", c)
+		}
+	}
+	if _, err := v.Open(sealed); err == nil {
+		t.Fatal("Open accepted a bound value")
+	}
+	old := v.Seal("older")
+	if plain, legacy, err := v.OpenFor("agents.ca", "row-1", old); err != nil || !legacy || plain != "older" {
+		t.Fatalf("legacy value: %q %v %v", plain, legacy, err)
+	}
+}
+
+func TestLoadKeyFile(t *testing.T) {
+	dir := t.TempDir()
+	raw := bytes.Repeat([]byte{9}, 32)
+	for name, content := range map[string][]byte{"raw": raw, "hex": []byte(strings.Repeat("09", 32) + "\n"), "base64": []byte(base64.StdEncoding.EncodeToString(raw) + "\n")} {
+		p := dir + "/" + name
+		if err := os.WriteFile(p, content, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if k, err := LoadKeyFile(p); err != nil || !bytes.Equal(k, raw) {
+			t.Errorf("%s: %x %v", name, k, err)
+		}
+	}
+	if _, err := LoadKeyFile(dir + "/missing"); err == nil {
+		t.Fatal("a missing key file must fail, never be created")
+	}
+	t.Setenv("MASTER_KEY_FILE", dir+"/hex")
+	if k, err := MasterKey(dir + "/data"); err != nil || !bytes.Equal(k, raw) {
+		t.Fatalf("MASTER_KEY_FILE ignored: %v", err)
+	}
+	if _, err := os.Stat(dir + "/data/master.key"); err == nil {
+		t.Fatal("a key was written to the data directory")
 	}
 }
 

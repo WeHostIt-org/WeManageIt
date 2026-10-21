@@ -117,9 +117,15 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		HostManagement, Backups, MachineBackups, Builds, Terminal bool
 		// Uptime runs uptime checks for Status (-uptime).
 		Uptime bool
-		// Kernel and Initrd are a live system's for the recovery method's
-		// iPXE script.
-		Kernel, Initrd string
+		// Kernel, Initrd and Squashfs are a live system's for the recovery
+		// method's iPXE script, all HTTPS (the squashfs defaults to
+		// filesystem.squashfs next to the kernel).
+		Kernel, Initrd, Squashfs string
+		// RestoreJob binds a recovery key to the restore it is for.
+		RestoreJob string
+		// AutoApprove lets the server receive work without an
+		// administrator's approval (never for recovery servers).
+		AutoApprove bool
 	}
 	if !platform.Decode(w, r, &in) {
 		return
@@ -138,12 +144,20 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Method == "recovery" {
-		for _, u := range []string{in.Kernel, in.Initrd} {
-			if p, err := url.Parse(u); u != "" && (err != nil || (p.Scheme != "http" && p.Scheme != "https") || p.Host == "" || strings.ContainsAny(u, " \r\n")) {
-				platform.Error(w, 400, "Give the live system's kernel and initrd as http or https addresses")
+		// iPXE checks HTTPS certificates but has no way to check a digest of
+		// a plain HTTP download, and whatever kernel boots runs the agent
+		// that receives restore secrets: only HTTPS is accepted.
+		for _, u := range []string{in.Kernel, in.Initrd, in.Squashfs} {
+			if p, err := url.Parse(u); u != "" && (err != nil || p.Scheme != "https" || p.Host == "" || p.User != nil || strings.ContainsAny(u, " \r\n\"'`$\\;")) {
+				platform.Error(w, 400, "Give the live system's kernel, initrd and squashfs as https addresses")
 				return
 			}
 		}
+		if len(in.RestoreJob) > 64 || strings.ContainsFunc(in.RestoreJob, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' }) {
+			platform.Error(w, 400, "Invalid restore job")
+			return
+		}
+		in.AutoApprove = false
 		if in.Name == "" {
 			in.Name = "recovery-" + time.Now().UTC().Format("20060102-1504")
 		}
@@ -191,11 +205,24 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		keyName = "Recovery: " + label
 	}
 	id, expires := platform.ID(), time.Now().Add(time.Duration(in.Hours)*time.Hour)
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses) VALUES($1,$2,$3,$4,$5,1)`, id, keyName, digest(token), in.Tags, expires); err != nil {
+	// The key enrols one server: the named one when a name is given, of the
+	// kind the method installs, for the restore job a recovery key is for.
+	purpose := ""
+	if in.Method == "recovery" {
+		purpose = "recovery"
+	}
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind,purpose,restore_job,uptime) VALUES($1,$2,$3,$4,$5,1,$6,$7,'docker',$8,$9,$10)`,
+		id, keyName, digest(token), in.Tags, expires, in.AutoApprove, in.Name, purpose, in.RestoreJob, in.Uptime && in.Method != "recovery"); err != nil {
 		platform.Error(w, 500, "Could not save key")
 		return
 	}
-	args := []string{"--core", quote(core), "--key", quote(token), "--method", in.Method}
+	// The key goes to the script in the environment, never on a command
+	// line, where ps shows it to every user: a variable assignment is a
+	// shell builtin, and sudo passes the variable on. The leading space
+	// keeps the line out of shell history where HISTCONTROL ignores it.
+	env := " export " + keyVariable + "=" + quote(token) + "; "
+	sudo := "sudo --preserve-env=" + keyVariable + " sh -s --"
+	args := []string{"--core", quote(core), "--method", in.Method}
 	if in.Name != "" {
 		args = append(args, "--name", quote(in.Name))
 	}
@@ -212,8 +239,8 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	command := "curl -fsSL " + quote(core+"/agent/v1/install.sh") + " | sudo sh -s -- " + strings.Join(args, " ")
-	pinned := false
+	command := env + "curl -fsSL " + quote(core+"/agent/v1/install.sh") + " | " + sudo + " " + strings.Join(args, " ")
+	pinned, caHash := false, ""
 	if ca := m.coreCA(r.Context()); ca != "" {
 		// Core's certificate is not publicly trusted: the command fetches
 		// Core's authority, accepts it only with this exact digest, and
@@ -221,9 +248,9 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		// the agent's connection) against it. Nothing is skipped silently.
 		sum := sha256.Sum256([]byte(ca))
 		hash := hex.EncodeToString(sum[:])
-		command = `ca=$(mktemp) && curl -fsSLk -o "$ca" ` + quote(core+"/agent/v1/ca.pem") + ` && echo "` + hash + `  $ca" | sha256sum -c --quiet && ` +
-			`curl -fsSL --cacert "$ca" ` + quote(core+"/agent/v1/install.sh") + ` | sudo sh -s -- --ca-file "$ca" --ca-sha256 ` + hash + " " + strings.Join(args, " ")
-		pinned = true
+		command = env + `ca=$(mktemp) && curl -fsSLk -o "$ca" ` + quote(core+"/agent/v1/ca.pem") + ` && echo "` + hash + `  $ca" | sha256sum -c --quiet && ` +
+			`curl -fsSL --cacert "$ca" ` + quote(core+"/agent/v1/install.sh") + ` | ` + sudo + ` --ca-file "$ca" --ca-sha256 ` + hash + " " + strings.Join(args, " ")
+		pinned, caHash = true, hash
 	}
 	answer := map[string]any{"keyId": id, "command": command, "expiresAt": expires, "core": core, "name": in.Name, "pinnedAuthority": pinned}
 	if in.Method == "recovery" {
@@ -234,31 +261,72 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		if initrd == "" {
 			initrd = "https://live.example.org/live/initrd.img"
 		}
+		squashfs := in.Squashfs
+		if squashfs == "" {
+			squashfs = strings.TrimSuffix(kernel, "vmlinuz") + "filesystem.squashfs"
+		}
+		// The key is on the kernel command line, readable on the booted
+		// system; it is single-use, expires within hours, is bound to this
+		// server name and restore job, and the server it enrols waits for an
+		// administrator to compare its fingerprint before any restore
+		// secret is sent. wmi.ca pins Core's authority for the hook's
+		// downloads when Core's certificate is not publicly trusted.
+		pin := ""
+		if caHash != "" {
+			pin = " wmi.ca=" + caHash
+		}
 		answer["ipxe"] = "#!ipxe\n# Boots a Debian live system that starts the WeManageIt recovery agent.\n" +
-			"kernel " + kernel + " initrd=initrd.img boot=live components fetch=" + strings.TrimSuffix(kernel, "vmlinuz") + "filesystem.squashfs" +
-			" live-config.hooks=" + core + "/agent/v1/recovery-hook.sh wmi.core=" + core + " wmi.key=" + token + " wmi.name=" + url.QueryEscape(in.Name) + "\n" +
+			"kernel " + kernel + " initrd=initrd.img boot=live components fetch=" + squashfs +
+			" live-config.hooks=" + core + "/agent/v1/recovery-hook.sh wmi.core=" + core + pin + " wmi.key=" + token + " wmi.name=" + url.QueryEscape(in.Name) + "\n" +
 			"initrd " + initrd + "\nboot\n"
 	}
 	platform.Audit(m.DB, r, "agent.key.create", id, "success")
 	platform.JSON(w, 201, answer)
 }
 
+// keyVariable carries the onboarding key to install.sh in its environment.
+const keyVariable = "WMI_ONBOARDING_KEY"
+
 // recoveryHook is a live-config hook for netbooted recovery systems: it
-// reads Core's address, the onboarding key and the name from the kernel
-// command line and starts the recovery agent. It holds no secrets.
+// reads Core's address, the onboarding key, the name and the digest of
+// Core's authority (wmi.ca, when Core's certificate is not publicly
+// trusted) from the kernel command line and starts the recovery agent. With
+// wmi.ca, Core's authority is downloaded once and checked against it, and
+// everything after is verified against that authority. The agent's output,
+// with the identity fingerprint the administrator compares before approving
+// the server, also goes to the console. It holds no secrets.
 const recoveryHook = `#!/bin/sh
 # WeManageIt recovery hook, run by live-config at boot (live-config.hooks=).
 set -eu
-core= key= name=
+core= key= name= ca=
 for word in $(cat /proc/cmdline); do
 	case "$word" in
 	wmi.core=*) core=${word#wmi.core=} ;;
 	wmi.key=*) key=${word#wmi.key=} ;;
+	wmi.ca=*) ca=${word#wmi.ca=} ;;
 	wmi.name=*) name=$(printf '%b' "$(printf '%s' "${word#wmi.name=}" | sed 's/+/ /g; s/%/\x/g')") ;;
 	esac
 done
 [ -n "$core" ] && [ -n "$key" ] || exit 0
-( curl -fsSL "$core/agent/v1/install.sh" | sh -s -- --method recovery --core "$core" --key "$key" ${name:+--name "$name"} >/var/log/wemanageit-recovery.log 2>&1 & )
+case "$core" in https://*) ;; *) echo "WeManageIt: wmi.core must be an https address" >/dev/console; exit 1 ;; esac
+pem=/run/wemanageit-core-ca.pem
+set --
+if [ -n "$ca" ]; then
+	case "$ca" in *[!0-9a-f]*) echo "WeManageIt: wmi.ca must be a SHA-256 digest" >/dev/console; exit 1 ;; esac
+	curl -fsSLk -o "$pem" "$core/agent/v1/ca.pem"
+	if ! echo "$ca  $pem" | sha256sum -c --quiet; then
+		echo "WeManageIt: Core's certificate authority does not match wmi.ca; not starting the recovery agent" >/dev/console
+		exit 1
+	fi
+	set -- --ca-file "$pem" --ca-sha256 "$ca"
+fi
+script=/run/wemanageit-install.sh
+if [ -n "$ca" ]; then
+	curl -fsSL --cacert "$pem" -o "$script" "$core/agent/v1/install.sh"
+else
+	curl -fsSL -o "$script" "$core/agent/v1/install.sh"
+fi
+( WMI_ONBOARDING_KEY="$key" sh "$script" --method recovery --core "$core" "$@" ${name:+--name "$name"} 2>&1 | tee /dev/console >/var/log/wemanageit-recovery.log & )
 `
 
 // serveRecoveryHook serves the netboot hook that starts a recovery agent.

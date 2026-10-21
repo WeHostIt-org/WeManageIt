@@ -183,27 +183,30 @@ For hosts you control, an agent is the better choice: it connects out to Core wi
 
 ### Setting up the proxy
 
-Run [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) on the host with only what WeManageIt reads turned on. `linuxserver/socket-proxy` takes the same variables and works too. The **Add host** dialog has this snippet with a Copy button:
+Run [`wollomatic/socket-proxy`](https://github.com/wollomatic/socket-proxy) on the host with a path allow-list of exactly what WeManageIt reads. The **Add host** dialog has this snippet with a Copy button:
 
 ```yaml
 services:
   docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy
+    # Pinned by digest; update it deliberately.
+    image: wollomatic/socket-proxy:1.13.1@sha256:3935b709275e4ec35d6ed5a5c4a1f0d01ed31eec5e7234efc3357ecd47689002
     restart: unless-stopped
-    environment:
-      PING: 1
-      VERSION: 1
-      INFO: 1
-      CONTAINERS: 1
-      POST: 0
-      # Everything else 0: AUTH, BUILD, COMMIT, CONFIGS, DISTRIBUTION, EVENTS,
-      # EXEC, IMAGES, NETWORKS, NODES, PLUGINS, SECRETS, SERVICES, SESSION,
-      # SWARM, SYSTEM, TASKS and VOLUMES.
+    user: "65534:999"          # nobody, and the docker group's ID (getent group docker)
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    command:
+      - -listenip=0.0.0.0
+      - -allowfrom=10.0.0.2/32 # WeManageIt Core's address as this host sees it
+      # Only these GET paths; every other path and method is refused.
+      - '-allowGET=/(v1\.[0-9]+/)?(_ping|version|info|containers/json|containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/json)'
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:
       - "10.0.0.5:2375:2375"   # a private address of the host, never 0.0.0.0
 ```
+
+The allow-list must name paths, not sections. Proxies that only switch whole sections on, such as `tecnativa/docker-socket-proxy` or `linuxserver/socket-proxy` with `CONTAINERS=1`, pass every `GET` under `/containers`. That includes `/containers/{id}/archive` (any file in a container), `/containers/{id}/export` (its whole filesystem) and `/containers/{id}/attach/ws` (its live output). Test connection reports them as failures.
 
 Bind the port to a private address that Core can reach, such as a LAN, VPN or WireGuard address. To reach the host across the internet, publish the proxy on `127.0.0.1` only. Then put a TLS terminator in front that requires a client certificate, and save the host as `https://` with that certificate, its key and, unless the server certificate is publicly trusted, the CA. The dialog includes a Traefik TCP router (a `HostSNI` rule and TLS options with `clientAuthType: RequireAndVerifyClientCert`) and a stunnel configuration (`verifyPeer = yes`).
 
@@ -226,10 +229,11 @@ Container details include environment variables, which often hold secrets. This 
 | List containers | The container count | Refused (set `CONTAINERS=1`) |
 | Refuses `GET /secrets` | 403 | Any other answer: the proxy passed it (set `SECRETS=0`) |
 | Refuses `GET /images/json` | 403 | Any other answer (set `IMAGES=0`) |
+| Refuses container file reads, exports and attach | `GET /containers/wmi-probe-does-not-exist/archive`, `/export` and `/attach/ws` each get 403 | 404: the proxy passed them to Docker; use a path allow-list |
 | Refuses writes | `POST /containers/wmi-probe-does-not-exist/start` gets 403 | 404: "This proxy allows writes; set POST=0" |
 | Encryption | TLS with a client certificate | Plain `tcp://` to a public address is red. Plain TCP on a private address, or TLS without a client certificate, is a warning |
 
-The three refusal probes are the only requests outside the allowlist that Core ever sends to these hosts. They are sent only by the test, through a separate path in the code. The write probe names a container that cannot exist. A proxy that lets the POST through reaches Docker, which answers 404, so nothing starts. The result and its time are stored and shown in the host list.
+The refusal probes are the only requests outside the allowlist that Core ever sends to these hosts. They are sent only by the test, through a separate path in the code. They name a container that cannot exist. A proxy that lets the POST through reaches Docker, which answers 404, so nothing starts. The result and its time are stored and shown in the host list.
 
 ### Monitors
 
