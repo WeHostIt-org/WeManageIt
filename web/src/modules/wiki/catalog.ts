@@ -55,6 +55,7 @@ const specs: SectionSpec[] = [
         pages: ["Environments"],
       },
       { file: "AGENT-SETUP.md", label: "Agent setup", pages: ["Servers"] },
+      { file: "NATIVE.md", label: "Native installation" },
       { file: "UPGRADES.md", label: "Upgrades" },
       { file: "RELEASES.md", label: "Releases and images" },
     ],
