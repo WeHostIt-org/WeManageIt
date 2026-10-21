@@ -3,12 +3,16 @@
 # "Add environment" in Core gives the command that runs it, with the Core
 # address and a single-use onboarding key:
 #
-#   curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- \
-#     --core https://core.example.org --key <key> --method systemd
+#    export WMI_ONBOARDING_KEY=<key>; curl -fsSL https://core.example.org/agent/v1/install.sh |
+#     sudo --preserve-env=WMI_ONBOARDING_KEY sh -s -- --core https://core.example.org --method systemd
+#
+# The key comes in the environment (WMI_ONBOARDING_KEY) so that it never
+# appears on a command line, where ps shows it to every user.
 #
 # Options:
 #   --core URL          Core's HTTPS address (required)
-#   --key KEY           onboarding key (required)
+#   --key KEY           onboarding key, instead of WMI_ONBOARDING_KEY (visible
+#                       in ps while the installer runs)
 #   --name NAME         server name in Core (default: this host's name)
 #   --method METHOD     systemd (a service, binary downloaded from Core),
 #                       docker (a container from --image) or recovery (the
@@ -32,7 +36,8 @@
 # See docs/AGENT-SETUP.md.
 set -eu
 
-core= key= name= method=systemd image= force= ca_file= ca_sha256= copy=
+core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
+unset WMI_ONBOARDING_KEY
 host_management= backups= builds= terminal= machine_backups= uptime=
 
 fail() { printf 'wemanageit-agent: %s\n' "$*" >&2; exit 1; }
@@ -332,7 +337,7 @@ main() {
 
 	core=${core%/}
 	case "$core" in https://?*) ;; *) fail "--core must be Core's HTTPS address" ;; esac
-	[ -n "$key" ] || fail "--key is required; copy the command from Add environment in Core"
+	[ -n "$key" ] || fail "the onboarding key is missing (WMI_ONBOARDING_KEY); copy the whole command from Add environment in Core"
 	[ "$(id -u)" -eq 0 ] || fail "run as root, for example with sudo"
 	[ "$(uname -s)" = Linux ] || fail "this installer supports Linux; see docs/AGENT-SETUP.md for macOS and Windows"
 	[ -n "$name" ] || name=$(uname -n)

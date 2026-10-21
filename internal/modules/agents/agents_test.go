@@ -89,7 +89,7 @@ func newCSR(t *testing.T) (string, ed25519.PrivateKey) {
 }
 func key(t *testing.T, mux http.Handler, max int) (string, string) {
 	t.Helper()
-	raw := request(t, mux, "POST", "/api/agent-keys", map[string]any{"name": "hosts", "days": 7, "maxUses": max, "tags": []string{"production"}}, "admin", 201)
+	raw := request(t, mux, "POST", "/api/agent-keys", map[string]any{"name": "hosts", "days": 7, "maxUses": max, "tags": []string{"production"}, "autoApprove": true}, "admin", 201)
 	var out map[string]string
 	json.Unmarshal(raw, &out)
 	return out["id"], out["key"]
@@ -281,6 +281,132 @@ func TestConcurrentEnrollmentLimit(t *testing.T) {
 	var uses int
 	if err := m.DB.QueryRow(context.Background(), `SELECT uses FROM agent_keys WHERE id=$1`, id).Scan(&uses); err != nil || uses != 1 {
 		t.Fatal(uses, err)
+	}
+}
+
+// TestPendingApproval: a key without auto-approval enrols servers that get
+// no tags and only read requests until an administrator approves them
+// with a matching fingerprint.
+func TestPendingApproval(t *testing.T) {
+	m, mux := fixture(t)
+	raw := request(t, mux, "POST", "/api/agent-keys", map[string]any{"name": "fleet", "days": 1, "maxUses": 1, "tags": []string{"production"}}, "admin", 201)
+	var out map[string]string
+	json.Unmarshal(raw, &out)
+	identity, private := enroll(t, mux, out["key"], "rogue")
+	ctx := context.Background()
+	var tags []string
+	if err := m.DB.QueryRow(ctx, `SELECT tags FROM environments WHERE id=$1`, identity.ID).Scan(&tags); err != nil || len(tags) != 0 {
+		t.Fatalf("pending server got tags %v %v", tags, err)
+	}
+	if m.Approved(ctx, identity.ID) {
+		t.Fatal("approved without an administrator")
+	}
+	if _, err := m.start(ctx, identity.ID, agentprotocol.Task{Kind: "compose", Action: "deploy"}); err == nil || !strings.Contains(err.Error(), "approval") {
+		t.Fatalf("pending server accepted work: %v", err)
+	}
+	if _, err := m.start(ctx, identity.ID, agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/containers/x/start"}); err == nil {
+		t.Fatal("pending server accepted a Docker write")
+	}
+	p, err := m.start(ctx, identity.ID, agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/containers/json"})
+	if err != nil {
+		t.Fatalf("read refused: %v", err)
+	}
+	p.cancel()
+	der, _ := base64.StdEncoding.DecodeString(identity.Certificate)
+	cert, _ := x509.ParseCertificate(der)
+	fp := fingerprint(cert.PublicKey.(ed25519.PublicKey))
+	if fingerprint(private.Public().(ed25519.PublicKey)) != fp {
+		t.Fatal("fingerprint is not the agent's key")
+	}
+	request(t, mux, "POST", "/api/agents/"+identity.ID+"/approve", map[string]string{"fingerprint": "00000000"}, "admin", 400)
+	request(t, mux, "POST", "/api/agents/"+identity.ID+"/approve", nil, "operator", 403)
+	request(t, mux, "POST", "/api/agents/"+identity.ID+"/approve", map[string]string{"fingerprint": fp[:8]}, "admin", 200)
+	if !m.Approved(ctx, identity.ID) {
+		t.Fatal("not approved")
+	}
+	if err := m.DB.QueryRow(ctx, `SELECT tags FROM environments WHERE id=$1`, identity.ID).Scan(&tags); err != nil || len(tags) != 1 || tags[0] != "production" {
+		t.Fatalf("approved server tags %v %v", tags, err)
+	}
+	p, err = m.start(ctx, identity.ID, agentprotocol.Task{Kind: "compose", Action: "deploy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.cancel()
+
+	// A key for one named server enrols only that name, and checks the key
+	// before signing anything.
+	request(t, mux, "POST", "/api/agent-keys", map[string]any{"name": "one", "days": 1, "maxUses": 0, "serverName": "db-01"}, "admin", 400)
+	raw = request(t, mux, "POST", "/api/agent-keys", map[string]any{"name": "one", "days": 1, "maxUses": 1, "serverName": "db-01", "serverKind": "docker"}, "admin", 201)
+	json.Unmarshal(raw, &out)
+	csr, _ := newCSR(t)
+	request(t, mux, "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: out["key"], Name: "db-02", CSR: csr}, "", 403)
+	request(t, mux, "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: out["key"], Name: "db-01", CSR: csr, Kind: "kubernetes"}, "", 403)
+	request(t, mux, "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: strings.Repeat("A", 43), Name: "db-01", CSR: "not a csr"}, "", 401)
+	enroll(t, mux, out["key"], "db-01")
+}
+
+// TestSignedTasksAndTrust: every task a poll delivers is signed for that
+// agent with the key enrolment, renewal and the trust operation hand out.
+func TestSignedTasksAndTrust(t *testing.T) {
+	m, mux := fixture(t)
+	_, token := key(t, mux, 0)
+	identity, private := enroll(t, mux, token, "signed-tasks")
+	pub, _ := base64.StdEncoding.DecodeString(identity.TaskKey)
+	if identity.TaskKey != m.TaskKey() || len(pub) != ed25519.PublicKeySize {
+		t.Fatalf("task key %q", identity.TaskKey)
+	}
+	var trust agentprotocol.Identity
+	json.Unmarshal(signed(t, mux, identity, private, "trust", struct{}{}, 200), &trust)
+	if trust.TaskKey != identity.TaskKey || trust.ID != identity.ID {
+		t.Fatalf("trust %+v", trust)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	p, err := m.start(ctx, identity.ID, agentprotocol.Task{Kind: "stats"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.cancel()
+	var task agentprotocol.Task
+	json.Unmarshal(signed(t, mux, identity, private, "poll", nil, 200), &task)
+	if err := agentprotocol.VerifyTask(identity.ID, task, ed25519.PublicKey(pub), time.Now()); err != nil {
+		t.Fatalf("delivered task: %v", err)
+	}
+	if err := agentprotocol.VerifyTask("another-agent", task, ed25519.PublicKey(pub), time.Now()); err == nil {
+		t.Fatal("task verifies for another agent")
+	}
+	// Requiring mutual TLS refuses requests without the client certificate
+	// once it has been seen, and only then.
+	request(t, mux, "PUT", "/api/agents/"+identity.ID, map[string]any{"name": "signed-tasks", "requireMtls": true}, "admin", 200)
+	signed(t, mux, identity, private, "lease", map[string]string{"ID": "missing"}, 410)
+	if _, err := m.DB.Exec(ctx, `UPDATE agents SET mtls_seen=now() WHERE id=$1`, identity.ID); err != nil {
+		t.Fatal(err)
+	}
+	signed(t, mux, identity, private, "lease", map[string]string{"ID": "missing"}, 401)
+	request(t, mux, "PUT", "/api/agents/"+identity.ID, map[string]any{"name": "signed-tasks", "requireMtls": false}, "admin", 200)
+	signed(t, mux, identity, private, "lease", map[string]string{"ID": "missing"}, 410)
+	// The key survives a restart.
+	vault, _ := platform.NewVault(bytes.Repeat([]byte{3}, 32))
+	again, err := New(context.Background(), m.DB, vault)
+	if err != nil || again.TaskKey() != m.TaskKey() {
+		t.Fatalf("task key changed on restart: %v", err)
+	}
+}
+
+// TestEnrollmentRateLimit refuses a burst of enrolments from one address.
+func TestEnrollmentRateLimit(t *testing.T) {
+	l := newLimiter(3, time.Minute)
+	now := time.Now()
+	for i := 0; i < 3; i++ {
+		if !l.allow("10.0.0.1", now) {
+			t.Fatal("refused within the limit")
+		}
+	}
+	if l.allow("10.0.0.1", now) || !l.allow("10.0.0.2", now) {
+		t.Fatal("limit is not per address")
+	}
+	if !l.allow("10.0.0.1", now.Add(2*time.Minute)) {
+		t.Fatal("window did not pass")
 	}
 }
 

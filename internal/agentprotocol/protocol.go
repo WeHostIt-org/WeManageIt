@@ -7,10 +7,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"runtime"
+	"sort"
 	"strconv"
 	"time"
 	"wemanageit/internal/version"
@@ -24,6 +27,11 @@ type Identity struct {
 	// when public roots do not trust it. Agents keep it with their identity
 	// and trust it for Core from then on, so no CA file has to be copied.
 	CoreCA string `json:",omitempty"`
+	// TaskKey is the Ed25519 public key (base64) Core signs every task with.
+	// The agent pins the first one it receives, at enrolment or (for agents
+	// enrolled earlier) at its next renewal, and never replaces it from a
+	// later response.
+	TaskKey string `json:",omitempty"`
 }
 
 // ALPN is the protocol name agents offer in their TLS handshake. Core then
@@ -40,6 +48,72 @@ type Task struct {
 	// Artifact is set when the agent downloads a file for this task from
 	// Core (the "artifact" operation), such as a checkout's archive.
 	Artifact bool
+	// ArtifactSHA256 is the artifact's SHA-256 (hex); the agent refuses an
+	// artifact download that does not match it.
+	ArtifactSHA256 string `json:",omitempty"`
+	// Signature is Core's Ed25519 signature over TaskMessage (base64).
+	Signature string `json:",omitempty"`
+}
+
+// TaskMessage is what Core signs for a task delivered to agent: the task ID,
+// the agent's ID, the kind, the deadline and a hash of everything else the
+// agent acts on. A task captured for one agent, changed in transit or
+// replayed after its deadline does not verify. Fields added to Task later
+// need a new version prefix here.
+func TaskMessage(agent string, t Task) []byte {
+	h := sha256.New()
+	field := func(b []byte) {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], uint64(len(b)))
+		h.Write(n[:])
+		h.Write(b)
+	}
+	field([]byte(t.Method))
+	field([]byte(t.Path))
+	field([]byte(t.Action))
+	field([]byte(t.Project))
+	field([]byte(t.Definition))
+	keys := make([]string, 0, len(t.Header))
+	for k := range t.Header {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	field([]byte(strconv.Itoa(len(keys))))
+	for _, k := range keys {
+		field([]byte(k))
+		field([]byte(strconv.Itoa(len(t.Header[k]))))
+		for _, v := range t.Header[k] {
+			field([]byte(v))
+		}
+	}
+	field(t.Body)
+	field([]byte(strconv.FormatBool(t.Artifact)))
+	field([]byte(t.ArtifactSHA256))
+	return []byte("wmi-task/1\n" + agent + "\n" + t.ID + "\n" + t.Kind + "\n" + strconv.FormatInt(t.Deadline.UnixNano(), 10) + "\n" + hex.EncodeToString(h.Sum(nil)))
+}
+
+// SignTask signs t for agent with Core's task key.
+func SignTask(agent string, t *Task, key ed25519.PrivateKey) {
+	t.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(key, TaskMessage(agent, *t)))
+}
+
+// ErrUnsignedTask is a task without a signature.
+var ErrUnsignedTask = errors.New("task is not signed by Core")
+
+// VerifyTask checks t's signature for agent against Core's pinned task key
+// and that its deadline has not passed.
+func VerifyTask(agent string, t Task, key ed25519.PublicKey, now time.Time) error {
+	if t.Signature == "" {
+		return ErrUnsignedTask
+	}
+	sig, err := base64.StdEncoding.DecodeString(t.Signature)
+	if err != nil || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, TaskMessage(agent, t), sig) {
+		return errors.New("task signature does not verify against Core's pinned task key")
+	}
+	if t.Deadline.IsZero() || now.After(t.Deadline) {
+		return errors.New("task deadline has passed")
+	}
+	return nil
 }
 
 // Checkout is the body of a "checkout" task. Actions:

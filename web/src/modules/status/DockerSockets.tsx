@@ -13,38 +13,24 @@ import {
   type DockerHostInput,
 } from "./model";
 
-// The proxy's settings: only what WeManageIt reads, and no writes.
+// The proxy's settings: a path allow-list of exactly what WeManageIt
+// reads, nothing else and no writes. The image is pinned by digest.
 const composeSnippet = `services:
   docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy
+    # Pinned by digest; update it deliberately.
+    image: wollomatic/socket-proxy:1.13.1@sha256:3935b709275e4ec35d6ed5a5c4a1f0d01ed31eec5e7234efc3357ecd47689002
     restart: unless-stopped
-    environment:
-      # What WeManageIt reads
-      PING: 1
-      VERSION: 1
-      INFO: 1
-      CONTAINERS: 1
-      # No writes
-      POST: 0
-      # Everything else off
-      AUTH: 0
-      BUILD: 0
-      COMMIT: 0
-      CONFIGS: 0
-      DISTRIBUTION: 0
-      EVENTS: 0
-      EXEC: 0
-      IMAGES: 0
-      NETWORKS: 0
-      NODES: 0
-      PLUGINS: 0
-      SECRETS: 0
-      SERVICES: 0
-      SESSION: 0
-      SWARM: 0
-      SYSTEM: 0
-      TASKS: 0
-      VOLUMES: 0
+    # nobody, and the docker group's ID on this host (getent group docker)
+    user: "65534:999"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    command:
+      - -listenip=0.0.0.0
+      # WeManageIt Core's address as this host sees it
+      - -allowfrom=10.0.0.2/32
+      # Only these GET paths; every other path and method is refused
+      - '-allowGET=/(v1\\.[0-9]+/)?(_ping|version|info|containers/json|containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/json)'
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:
@@ -487,10 +473,12 @@ function HostEditor({
         <details className="st-details" open={!host}>
           <summary>Set up the proxy on the host</summary>
           <p className="st-quiet">
-            Run <code>tecnativa/docker-socket-proxy</code> with only these
-            settings on. <code>linuxserver/socket-proxy</code> takes the same
-            variables and works too. Bind it to a private address that
-            WeManageIt can reach, never to every address.
+            Run <code>wollomatic/socket-proxy</code> with this path allow-list.
+            Proxies that only switch whole sections on, such as{" "}
+            <code>tecnativa/docker-socket-proxy</code> with{" "}
+            <code>CONTAINERS=1</code>, also pass reads of containers&apos;
+            files, exports and attach, and fail Test connection. Bind it to a
+            private address that WeManageIt can reach, never to every address.
           </p>
           <Snippet label="compose.yaml" text={composeSnippet} />
           <details className="st-details st-nested">

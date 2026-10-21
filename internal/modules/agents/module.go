@@ -29,7 +29,11 @@ type Module struct {
 	Live      *platform.Registry
 	ca        *x509.Certificate
 	key       ed25519.PrivateKey
-	mu        sync.Mutex
+	// taskKey signs every task delivered to agents.
+	taskKey ed25519.PrivateKey
+	// enrollments limits enrolment attempts per client address.
+	enrollments *limiter
+	mu          sync.Mutex
 	controlMu sync.Mutex // Serializes revocation with new request registration.
 	tasks     map[string]*pending
 	Vault     *platform.Vault
@@ -72,7 +76,40 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS container text NOT NULL DEFAULT '';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS image text NOT NULL DEFAULT '';
 -- How its last request reached Core: mtls, tls, proxy (HTTPS ended at a reverse proxy), local or plain.
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS transport text NOT NULL DEFAULT '';
+-- The key Core signs tasks with (sealed); agents pin its public half.
+ALTER TABLE agent_ca ADD COLUMN IF NOT EXISTS task_secret text NOT NULL DEFAULT '';
+-- New servers wait for an administrator's approval before they get work or
+-- their key's tags; servers enrolled before this column existed count as
+-- approved. fingerprint is the SHA-256 of the identity key the server
+-- enrolled with, which the server prints, so the administrator can check it
+-- is the machine they expect; purpose and restore_job come from the key.
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS approved boolean NOT NULL DEFAULT true;
+ALTER TABLE agents ALTER COLUMN approved SET DEFAULT false;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS pending_tags text[] NOT NULL DEFAULT '{}';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS fingerprint text NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS restore_job text NOT NULL DEFAULT '';
+-- With require_mtls, once a request with the agent's client certificate has
+-- been seen (mtls_seen), requests without one are refused.
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS require_mtls boolean NOT NULL DEFAULT false;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS mtls_seen timestamptz;
+-- Onboarding keys: whether servers they enrol are approved at once (keys
+-- created before this column keep doing so), and the one server name and
+-- kind they may enrol, when set.
+ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS auto_approve boolean NOT NULL DEFAULT true;
+ALTER TABLE agent_keys ALTER COLUMN auto_approve SET DEFAULT false;
+ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS server_name text NOT NULL DEFAULT '';
+ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS server_kind text NOT NULL DEFAULT '';
+ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT '';
+ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS restore_job text NOT NULL DEFAULT '';
 `
+
+// Purposes and the row the agent authority's secrets are sealed for.
+const (
+	caPurpose      = "agents.ca"
+	taskKeyPurpose = "agents.task-key"
+	caRow          = "agent_ca"
+)
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -100,18 +137,40 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 		if e != nil {
 			return nil, e
 		}
-		template := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "WeManageIt agent CA"}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().AddDate(10, 0, 0), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature}
+		template := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "WeManageIt agent CA"}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().AddDate(5, 0, 0), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature}
 		der, e := x509.CreateCertificate(rand.Reader, template, template, pub, key)
 		if e != nil {
 			return nil, e
 		}
 		encoded = base64.StdEncoding.EncodeToString(der)
-		secret = vault.Seal(base64.StdEncoding.EncodeToString(key))
+		secret = vault.SealFor(caPurpose, caRow, base64.StdEncoding.EncodeToString(key))
 		if _, err = tx.Exec(ctx, `INSERT INTO agent_ca(certificate,secret) VALUES($1,$2)`, encoded, secret); err != nil {
 			return nil, err
 		}
 	} else if err = tx.QueryRow(ctx, `SELECT certificate,secret FROM agent_ca`).Scan(&encoded, &secret); err != nil {
 		return nil, err
+	}
+	var taskSecret string
+	if err = tx.QueryRow(ctx, `SELECT task_secret FROM agent_ca`).Scan(&taskSecret); err != nil {
+		return nil, err
+	}
+	if taskSecret == "" {
+		_, taskKey, e := ed25519.GenerateKey(rand.Reader)
+		if e != nil {
+			return nil, e
+		}
+		taskSecret = vault.SealFor(taskKeyPurpose, caRow, base64.StdEncoding.EncodeToString(taskKey))
+		if _, err = tx.Exec(ctx, `UPDATE agent_ca SET task_secret=$1`, taskSecret); err != nil {
+			return nil, err
+		}
+	}
+	rawTask, _, err := vault.OpenFor(taskKeyPurpose, caRow, taskSecret)
+	if err != nil {
+		return nil, err
+	}
+	taskKey, err := base64.StdEncoding.DecodeString(rawTask)
+	if err != nil || len(taskKey) != ed25519.PrivateKeySize {
+		return nil, errors.New("invalid agent task key")
 	}
 	der, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
@@ -121,7 +180,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err != nil {
 		return nil, err
 	}
-	raw, err := vault.Open(secret)
+	raw, legacy, err := vault.OpenFor(caPurpose, caRow, secret)
 	if err != nil {
 		return nil, err
 	}
@@ -129,11 +188,27 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err != nil || len(key) != ed25519.PrivateKeySize {
 		return nil, errors.New("invalid agent CA key")
 	}
+	// Re-seal a key sealed before values were bound to their purpose.
+	if legacy {
+		if _, err = tx.Exec(ctx, `UPDATE agent_ca SET secret=$1`, vault.SealFor(caPurpose, caRow, raw)); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, ca: ca, key: ed25519.PrivateKey(key), tasks: map[string]*pending{}, polls: map[string]time.Time{}, activity: map[string]time.Time{}}, nil
+	return &Module{DB: db, Vault: vault, ca: ca, key: ed25519.PrivateKey(key), taskKey: ed25519.PrivateKey(taskKey), tasks: map[string]*pending{}, polls: map[string]time.Time{}, activity: map[string]time.Time{}, enrollments: newLimiter(20, time.Minute)}, nil
 }
+
+// TaskKey is the public half of the key Core signs tasks with (base64), as
+// agents pin it.
+func (m *Module) TaskKey() string {
+	return base64.StdEncoding.EncodeToString(m.taskKey.Public().(ed25519.PublicKey))
+}
+
+// fingerprint is the SHA-256 (hex) of an agent's Ed25519 identity key, as
+// the agent prints it at enrolment.
+func fingerprint(pub ed25519.PublicKey) string { return digest(string(pub)) }
 func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 
 func (m *Module) Register(private, public *http.ServeMux) {
@@ -141,6 +216,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("PUT /api/agents/{id}", m.update)
 	private.HandleFunc("POST /api/agents/{id}/revoke", m.revoke)
 	private.HandleFunc("POST /api/agents/{id}/wake", m.wake)
+	private.HandleFunc("POST /api/agents/{id}/approve", m.approve)
 	private.HandleFunc("GET /api/agent-keys", m.keys)
 	private.HandleFunc("POST /api/agent-keys", m.createKey)
 	private.HandleFunc("DELETE /api/agent-keys/{id}", m.revokeKey)
@@ -155,7 +231,8 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	public.HandleFunc("GET /agent/v1/ca.pem", m.serveCoreCA)
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), `SELECT a.id,e.name,e.tags,a.last_seen,a.revoked,COALESCE((SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id),now()),e.kind,a.mode,a.checkin_seconds,a.snapshot_at,a.transport FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
+	rows, err := m.DB.Query(r.Context(), `SELECT a.id,e.name,e.tags,a.last_seen,a.revoked,COALESCE((SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id),now()),e.kind,a.mode,a.checkin_seconds,a.snapshot_at,a.transport,
+ a.approved,a.pending_tags,a.fingerprint,a.purpose,a.require_mtls,a.mtls_seen FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load servers")
 		return
@@ -165,13 +242,13 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	out := []map[string]any{}
 	for rows.Next() {
 		var id, name string
-		var tags []string
+		var tags, pendingTags []string
 		var seen, expiry time.Time
-		var revoked bool
-		var kind, mode, transport string
+		var revoked, approved, requireMTLS bool
+		var kind, mode, transport, fp, purpose string
 		var seconds int
-		var snapshotAt *time.Time
-		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt, &transport) != nil {
+		var snapshotAt, mtlsSeen *time.Time
+		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt, &transport, &approved, &pendingTags, &fp, &purpose, &requireMTLS, &mtlsSeen) != nil {
 			platform.Error(w, 500, "Could not read servers")
 			return
 		}
@@ -184,7 +261,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			window = time.Duration(seconds*2+60) * time.Second
 		}
 		c := connection{name: name, mode: mode}
-		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "lastSeen": seen, "revoked": revoked, "online": !revoked && time.Since(seen) < window, "certificateExpires": expiry, "kind": kind, "mode": mode, "checkinSeconds": seconds, "snapshotAt": snapshotAt, "asleep": m.asleep(c, id), "transport": transport})
+		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "lastSeen": seen, "revoked": revoked, "online": !revoked && time.Since(seen) < window, "certificateExpires": expiry, "kind": kind, "mode": mode, "checkinSeconds": seconds, "snapshotAt": snapshotAt, "asleep": m.asleep(c, id), "transport": transport,
+			"approved": approved, "pendingTags": pendingTags, "fingerprint": fp, "recovery": purpose == "recovery", "requireMtls": requireMTLS, "mtlsSeen": mtlsSeen})
 	}
 	if rows.Err() != nil {
 		platform.Error(w, 500, "Could not load servers")
@@ -199,6 +277,9 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name string
 		Tags []string
+		// RequireMTLS, when given, turns on or off refusing requests
+		// without the agent's client certificate once one has been seen.
+		RequireMTLS *bool `json:"requireMtls"`
 	}
 	if !platform.Decode(w, r, &in) {
 		return
@@ -219,6 +300,12 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 	if tag.RowsAffected() == 0 {
 		platform.Error(w, 404, "Server not found")
 		return
+	}
+	if in.RequireMTLS != nil {
+		if _, err = m.DB.Exec(r.Context(), `UPDATE agents SET require_mtls=$2 WHERE id=$1`, r.PathValue("id"), *in.RequireMTLS); err != nil {
+			platform.Error(w, 500, "Could not save the server")
+			return
+		}
 	}
 	platform.Audit(m.DB, r, "agent.update", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
@@ -247,6 +334,75 @@ func (m *Module) revoke(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "agent.revoke", id, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
+// approve lets a server that enrolled with a key without auto-approval
+// receive work, and gives it its key's tags. Fingerprint is what the server
+// printed at enrolment (at least its first 8 hex digits); it is required
+// for recovery servers, which are sent restore secrets, and checked
+// whenever it is given.
+func (m *Module) approve(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct{ Fingerprint string }
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	id := r.PathValue("id")
+	tx, err := m.DB.Begin(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not approve the server")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var fp, purpose string
+	var approved, revoked bool
+	if err = tx.QueryRow(r.Context(), `SELECT fingerprint,purpose,approved,revoked FROM agents WHERE id=$1 FOR UPDATE`, id).Scan(&fp, &purpose, &approved, &revoked); err != nil {
+		platform.Error(w, 404, "Server not found")
+		return
+	}
+	if revoked {
+		platform.Error(w, 409, "The server is revoked")
+		return
+	}
+	given := strings.ToLower(strings.NewReplacer(":", "", " ", "").Replace(in.Fingerprint))
+	if (purpose == "recovery" || given != "") && (len(given) < 8 || fp == "" || !strings.HasPrefix(fp, given)) {
+		platform.Error(w, 400, "The fingerprint does not match the one this server enrolled with; compare it with the fingerprint the server printed (at least its first 8 characters)")
+		return
+	}
+	if !approved {
+		if _, err = tx.Exec(r.Context(), `UPDATE environments e SET tags=ARRAY(SELECT DISTINCT unnest(e.tags || a.pending_tags)) FROM agents a WHERE a.id=e.id AND e.id=$1`, id); err != nil {
+			platform.Error(w, 500, "Could not approve the server")
+			return
+		}
+		if _, err = tx.Exec(r.Context(), `UPDATE agents SET approved=true,pending_tags='{}' WHERE id=$1`, id); err != nil {
+			platform.Error(w, 500, "Could not approve the server")
+			return
+		}
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		platform.Error(w, 500, "Could not approve the server")
+		return
+	}
+	platform.Audit(m.DB, r, "agent.approve", id, "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// RestoreJob is the restore job a recovery server's onboarding key was
+// created for, or "" (any job, or not a recovery server). Restores check
+// it before sending a recovery server restore secrets.
+func (m *Module) RestoreJob(ctx context.Context, id string) (string, error) {
+	var job string
+	err := m.DB.QueryRow(ctx, `SELECT restore_job FROM agents WHERE id=$1`, id).Scan(&job)
+	return job, err
+}
+
+// Approved reports whether a server may receive work: an administrator
+// approved it, or its onboarding key approves servers at once.
+func (m *Module) Approved(ctx context.Context, id string) bool {
+	var approved bool
+	return m.DB.QueryRow(ctx, `SELECT approved AND NOT revoked FROM agents WHERE id=$1`, id).Scan(&approved) == nil && approved
+}
+
 func validTags(tags []string) bool {
 	if len(tags) > 20 {
 		return false
@@ -262,7 +418,7 @@ func (m *Module) keys(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id,name,tags,expires_at,max_uses,uses,revoked FROM agent_keys ORDER BY name`)
+	rows, err := m.DB.Query(r.Context(), `SELECT id,name,tags,expires_at,max_uses,uses,revoked,auto_approve,server_name,server_kind,purpose FROM agent_keys ORDER BY name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load keys")
 		return
@@ -270,16 +426,17 @@ func (m *Module) keys(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	out := []map[string]any{}
 	for rows.Next() {
-		var id, name string
+		var id, name, serverName, serverKind, purpose string
 		var tags []string
 		var expiry time.Time
 		var max, uses int
-		var revoked bool
-		if rows.Scan(&id, &name, &tags, &expiry, &max, &uses, &revoked) != nil {
+		var revoked, autoApprove bool
+		if rows.Scan(&id, &name, &tags, &expiry, &max, &uses, &revoked, &autoApprove, &serverName, &serverKind, &purpose) != nil {
 			platform.Error(w, 500, "Could not read keys")
 			return
 		}
-		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "expiresAt": expiry, "maxUses": max, "uses": uses, "revoked": revoked})
+		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "expiresAt": expiry, "maxUses": max, "uses": uses, "revoked": revoked,
+			"autoApprove": autoApprove, "serverName": serverName, "serverKind": serverKind, "purpose": purpose})
 	}
 	if rows.Err() != nil {
 		platform.Error(w, 500, "Could not load keys")
@@ -295,13 +452,27 @@ func (m *Module) createKey(w http.ResponseWriter, r *http.Request) {
 		Name          string
 		Tags          []string
 		Days, MaxUses int
+		// AutoApprove lets servers enrolled with the key receive work and
+		// its tags at once; otherwise each waits for approval.
+		AutoApprove bool
+		// ServerName and ServerKind, when set, are the only server name and
+		// kind (docker or kubernetes) the key enrols.
+		ServerName, ServerKind string
 	}
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	in.Name = strings.TrimSpace(in.Name)
+	in.Name, in.ServerName = strings.TrimSpace(in.Name), strings.TrimSpace(in.ServerName)
 	if len(in.Name) < 1 || len(in.Name) > 80 || !validTags(in.Tags) || in.Days < 1 || in.Days > 365 || in.MaxUses < 0 {
 		platform.Error(w, 400, "Use a name, valid tags, expiry of 1–365 days and nonnegative use limit")
+		return
+	}
+	if len(in.ServerName) > 80 || !printable(in.ServerName) || (in.ServerKind != "" && in.ServerKind != "docker" && in.ServerKind != "kubernetes") {
+		platform.Error(w, 400, "Use a server name of up to 80 characters and the docker or kubernetes kind")
+		return
+	}
+	if in.ServerName != "" && in.MaxUses != 1 {
+		platform.Error(w, 400, "A key for one named server enrols it once; set the use limit to 1")
 		return
 	}
 	if in.Tags == nil {
@@ -314,7 +485,8 @@ func (m *Module) createKey(w http.ResponseWriter, r *http.Request) {
 	}
 	token := base64.RawURLEncoding.EncodeToString(key)
 	id := platform.ID()
-	_, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses) VALUES($1,$2,$3,$4,$5,$6)`, id, in.Name, digest(token), in.Tags, time.Now().Add(time.Duration(in.Days)*24*time.Hour), in.MaxUses)
+	_, err := m.DB.Exec(r.Context(), `INSERT INTO agent_keys(id,name,digest,tags,expires_at,max_uses,auto_approve,server_name,server_kind) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		id, in.Name, digest(token), in.Tags, time.Now().Add(time.Duration(in.Days)*24*time.Hour), in.MaxUses, in.AutoApprove, in.ServerName, in.ServerKind)
 	if err != nil {
 		platform.Error(w, 500, "Could not save key")
 		return
@@ -373,10 +545,9 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Enrollment requires a key and server name")
 		return
 	}
-	id := platform.ID()
-	cert, serial, expiry, err := m.issue(id, in.CSR)
-	if err != nil {
-		platform.Error(w, 400, "Invalid certificate request")
+	if m.enrollments != nil && !m.enrollments.allow(platform.ClientAddress(r), time.Now()) {
+		w.Header().Set("Retry-After", "60")
+		platform.Error(w, 429, "Too many enrolment attempts from this address; try again in a minute")
 		return
 	}
 	tx, err := m.DB.Begin(r.Context())
@@ -385,9 +556,13 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	var keyID string
+	// The key is checked (and a use taken, returned on any later failure by
+	// the rollback) before Core signs anything.
+	var keyID, serverName, serverKind, purpose, restoreJob string
 	var tags []string
-	err = tx.QueryRow(r.Context(), `UPDATE agent_keys SET uses=uses+1 WHERE digest=$1 AND NOT revoked AND expires_at>now() AND (max_uses=0 OR uses<max_uses) RETURNING id,tags`, digest(in.Key)).Scan(&keyID, &tags)
+	var autoApprove bool
+	err = tx.QueryRow(r.Context(), `UPDATE agent_keys SET uses=uses+1 WHERE digest=$1 AND NOT revoked AND expires_at>now() AND (max_uses=0 OR uses<max_uses)
+ RETURNING id,tags,auto_approve,server_name,server_kind,purpose,restore_job`, digest(in.Key)).Scan(&keyID, &tags, &autoApprove, &serverName, &serverKind, &purpose, &restoreJob)
 	if err != nil {
 		platform.Error(w, 401, "Enrollment key is invalid, expired, revoked or exhausted")
 		return
@@ -396,11 +571,37 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 	if in.Kind == "kubernetes" {
 		kind = "kubernetes"
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO environments(id,name,endpoint,tags,kind) VALUES($1,$2,$3,$4,$5)`, id, in.Name, "agent://"+id, tags, kind); err != nil {
+	if (serverName != "" && in.Name != serverName) || (serverKind != "" && kind != serverKind) {
+		platform.Error(w, 403, "This enrollment key is for another server name or kind")
+		return
+	}
+	id := platform.ID()
+	cert, serial, expiry, err := m.issue(id, in.CSR)
+	if err != nil {
+		platform.Error(w, 400, "Invalid certificate request")
+		return
+	}
+	fp := ""
+	if der, e := base64.StdEncoding.DecodeString(cert); e == nil {
+		if c, e := x509.ParseCertificate(der); e == nil {
+			if pub, ok := c.PublicKey.(ed25519.PublicKey); ok {
+				fp = fingerprint(pub)
+			}
+		}
+	}
+	// Until approved, a server gets no tags (so no tag-matched work) and
+	// only read requests (see start). Recovery servers always wait: they are
+	// sent restore secrets.
+	approved := autoApprove && purpose != "recovery"
+	envTags, pendingTags := tags, []string{}
+	if !approved {
+		envTags, pendingTags = []string{}, tags
+	}
+	if _, err = tx.Exec(r.Context(), `INSERT INTO environments(id,name,endpoint,tags,kind) VALUES($1,$2,$3,$4,$5)`, id, in.Name, "agent://"+id, envTags, kind); err != nil {
 		platform.Error(w, 409, "Server name already exists; use a unique name")
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO agents(id) VALUES($1)`, id); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO agents(id,approved,pending_tags,fingerprint,purpose,restore_job) VALUES($1,$2,$3,$4,$5,$6)`, id, approved, pendingTags, fp, purpose, restoreJob); err != nil {
 		platform.Error(w, 500, "Could not enroll server")
 		return
 	}
@@ -416,7 +617,7 @@ func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Enrollment unavailable")
 		return
 	}
-	platform.JSON(w, 201, agentprotocol.Identity{ID: id, Certificate: cert, CoreCA: m.coreCA(r.Context())})
+	platform.JSON(w, 201, agentprotocol.Identity{ID: id, Certificate: cert, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey()})
 }
 
 // coreCA is the authority agents should trust for Core, or "".

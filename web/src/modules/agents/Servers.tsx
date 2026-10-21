@@ -24,6 +24,14 @@ type Host = {
   snapshotAt: string | null;
   asleep: boolean;
   transport: "" | "mtls" | "tls" | "proxy" | "local" | "plain";
+  // approved is false while the server waits for an administrator; its
+  // key's tags are pendingTags until then.
+  approved: boolean;
+  pendingTags: string[];
+  fingerprint: string;
+  recovery: boolean;
+  requireMtls: boolean;
+  mtlsSeen: string | null;
 };
 // transports describes how a server's last request reached Core.
 const transports = {
@@ -41,6 +49,8 @@ type Key = {
   maxUses: number;
   uses: number;
   revoked: boolean;
+  autoApprove: boolean;
+  serverName: string;
 };
 const tags = (value: FormDataEntryValue | null) =>
   String(value || "")
@@ -68,6 +78,7 @@ export default function Servers({
     [create, setCreate] = useState(false),
     [secret, setSecret] = useState(""),
     [edit, setEdit] = useState<Host | null>(null),
+    [approve, setApprove] = useState<Host | null>(null),
     [revoke, setRevoke] = useState<{
       id: string;
       name: string;
@@ -104,6 +115,8 @@ export default function Servers({
         tags: tags(f.get("tags")),
         days: Number(f.get("days")),
         maxUses: Number(f.get("maxUses")),
+        serverName: String(f.get("serverName") || "").trim(),
+        autoApprove: f.get("autoApprove") === "on",
       });
       setSecret(result.key);
       setCreate(false);
@@ -124,8 +137,28 @@ export default function Servers({
       await api("/agents/" + edit.id, "PUT", {
         name: f.get("name"),
         tags: tags(f.get("tags")),
+        requireMtls: f.get("requireMtls") === "on",
       });
       setEdit(null);
+      await refresh();
+      onChanged();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirmApprove(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!approve) return;
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/agents/${approve.id}/approve`, "POST", {
+        fingerprint: String(f.get("fingerprint") || "").trim(),
+      });
+      setApprove(null);
       await refresh();
       onChanged();
     } catch (e) {
@@ -247,11 +280,13 @@ export default function Servers({
                 <Badge tone={h.online ? "good" : h.revoked ? "bad" : "neutral"}>
                   {h.revoked
                     ? "Revoked"
-                    : !h.online
-                      ? "Offline"
-                      : h.mode === "async" && h.asleep
-                        ? "Asleep"
-                        : "Online"}
+                    : !h.approved
+                      ? "Waiting for approval"
+                      : !h.online
+                        ? "Offline"
+                        : h.mode === "async" && h.asleep
+                          ? "Asleep"
+                          : "Online"}
                 </Badge>
               </div>
               <h3>{h.name}</h3>
@@ -290,7 +325,22 @@ export default function Servers({
                 {h.transport && (
                   <>
                     <dt>Connection</dt>
-                    <dd>{transports[h.transport]}</dd>
+                    <dd>
+                      {transports[h.transport]}
+                      {h.requireMtls && " · mutual TLS required"}
+                    </dd>
+                  </>
+                )}
+                {!h.approved && (
+                  <>
+                    <dt>Waiting for approval</dt>
+                    <dd>
+                      Only read requests reach it until an administrator
+                      approves it
+                      {h.pendingTags.length > 0 &&
+                        `; then it gets the tags ${h.pendingTags.join(", ")}`}
+                      .
+                    </dd>
                   </>
                 )}
               </dl>
@@ -315,6 +365,17 @@ export default function Servers({
                     >
                       <Pencil size={16} />
                     </button>
+                    {!h.approved && !h.revoked && (
+                      <button
+                        className="primary"
+                        onClick={() => {
+                          setError("");
+                          setApprove(h);
+                        }}
+                      >
+                        Approve
+                      </button>
+                    )}
                     {h.mode === "async" && h.asleep && !h.revoked && (
                       <button onClick={() => void wake(h)}>Wake</button>
                     )}
@@ -365,6 +426,12 @@ export default function Servers({
                     {k.maxUses ? " / " + k.maxUses : " · unlimited uses"}
                   </p>
                   <p>Expires {new Date(k.expiresAt).toLocaleString()}</p>
+                  <p>
+                    {k.serverName ? `Only for ${k.serverName}. ` : ""}
+                    {k.autoApprove
+                      ? "Servers get work at once."
+                      : "Servers wait for approval."}
+                  </p>
                   <div className="tags">
                     {k.tags.map((t, i) => (
                       <span key={i}>{t}</span>
@@ -425,10 +492,20 @@ export default function Servers({
                 name="maxUses"
                 type="number"
                 min={0}
-                defaultValue={0}
+                defaultValue={1}
                 required
               />
             </Field>
+            <Field
+              label="Server name"
+              hint="Optional: the key then enrols only a server with this name, once."
+            >
+              <input name="serverName" maxLength={80} placeholder="web-01" />
+            </Field>
+            <label className="checkbox">
+              <input type="checkbox" name="autoApprove" />
+              Give new servers work and tags at once, without approval
+            </label>
             <div className="form-actions">
               <button
                 type="button"
@@ -490,6 +567,15 @@ export default function Servers({
             <Field label="Tags" hint="Separate tags with commas.">
               <input name="tags" defaultValue={edit.tags.join(", ")} />
             </Field>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                name="requireMtls"
+                defaultChecked={edit.requireMtls}
+              />
+              Require mutual TLS once the server has used it
+              {edit.mtlsSeen ? "" : " (not seen yet)"}
+            </label>
             <div className="form-actions">
               <button
                 type="button"
@@ -500,6 +586,48 @@ export default function Servers({
               </button>
               <button className="primary" disabled={busy}>
                 Save server
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {approve && (
+        <Modal
+          title={"Approve " + approve.name + "?"}
+          onClose={() => !busy && setApprove(null)}
+        >
+          <form onSubmit={confirmApprove}>
+            <ErrorBox error={error} />
+            <p>
+              Check that this is the machine you installed: the agent printed
+              its identity fingerprint when it enrolled (in its log, or on the
+              console of a recovery system). Core has{" "}
+              <code>{approve.fingerprint.slice(0, 8)}…</code> on record.
+              {approve.recovery &&
+                " Recovery servers are sent restore secrets, so the fingerprint is required."}
+            </p>
+            <Field
+              label="Fingerprint the server shows"
+              hint="At least the first 8 characters."
+            >
+              <input
+                name="fingerprint"
+                required={approve.recovery}
+                minLength={8}
+                spellCheck={false}
+                autoComplete="off"
+              />
+            </Field>
+            <div className="form-actions">
+              <button
+                type="button"
+                onClick={() => setApprove(null)}
+                disabled={busy}
+              >
+                Cancel
+              </button>
+              <button className="primary" disabled={busy}>
+                Approve server
               </button>
             </div>
           </form>
