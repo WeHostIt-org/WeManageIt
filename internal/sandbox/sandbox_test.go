@@ -40,7 +40,9 @@ func TestNormalize(t *testing.T) {
 
 func TestDenoFlags(t *testing.T) {
 	env := "WMI_TOKEN"
-	if got := DenoFlags(Profile{}, "/w", "core:8080", env); !reflect.DeepEqual(got, []string{"--allow-env=WMI_TOKEN", "--allow-net", "--allow-run", "--allow-read=/w", "--allow-write=/w"}) {
+	// Unsandboxed runs cannot start subprocesses either (audit H3): a
+	// subprocess escapes Deno's permissions and reads /proc.
+	if got := DenoFlags(Profile{}, "/w", "core:8080", env); !reflect.DeepEqual(got, []string{"--allow-env=WMI_TOKEN", "--allow-net", "--allow-read=/w", "--allow-write=/w"}) {
 		t.Fatalf("unsandboxed %v", got)
 	}
 	p := Profile{Mode: "process", Network: "allowlist", Hosts: []string{"api.example.org"}, ReadPaths: []string{"/data"}, WritePaths: []string{"/out"}, MemoryMB: 256}

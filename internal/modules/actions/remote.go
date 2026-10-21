@@ -65,7 +65,7 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 	if !ok || !Remote(rt.ID) {
 		return Package{}, fmt.Errorf("The %s runtime runs on Core, not on workers", p.Runtime)
 	}
-	prof, err := m.isolation(ctx, p.Settings, rt)
+	prof, allowRun, err := m.isolation(ctx, p.Settings, rt, job)
 	if err != nil {
 		return Package{}, err
 	}
@@ -110,7 +110,11 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 		for name, body := range files {
 			pkg.Files[name] = []byte(body)
 		}
-		pkg.Command = append(append([]string{"deno", "run", "--quiet", "--no-prompt", "--no-config"}, sandbox.DenoFlags(prof, "{dir}", apiHost(api), denoPermissions)...), "{dir}/main.ts")
+		pkg.Command = append([]string{"deno", "run", "--quiet", "--no-prompt", "--no-config"}, sandbox.DenoFlags(prof, "{dir}", apiHost(api), denoPermissions)...)
+		if allowRun {
+			pkg.Command = append(pkg.Command, sandbox.RunFlag)
+		}
+		pkg.Command = append(pkg.Command, "{dir}/main.ts")
 		pkg.Env = append(runEnv(p, api, token), "WMI_RESULT={dir}/result.json")
 		if p.Workflow != nil {
 			pkg.Env = append(pkg.Env, workflowEnv(p.Workflow, "{dir}")...)
