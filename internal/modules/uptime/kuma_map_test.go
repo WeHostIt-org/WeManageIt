@@ -432,6 +432,13 @@ func TestKumaWindowsAndPages(t *testing.T) {
 	if !slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, "logo") }) {
 		t.Errorf("no logo note %v", notes)
 	}
+	// Self-hosted analytics need an integrity hash Kuma never has: skipped,
+	// with a note, so the page still imports.
+	selfHosted, notes, reasons := mapKumaPage(kuma.StatusPage{Config: kuma.Object{"slug": "umami", "title": "Umami", "analyticsId": "94db1cb1-74f4-4a40-ad6c-962362670409",
+		"analyticsType": "umami", "analyticsScriptUrl": "https://umami.example.com/script.js"}})
+	if len(reasons) > 0 || selfHosted.Options.Analytics != nil || !slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, "Analytics skipped: add an integrity hash") }) {
+		t.Errorf("self-hosted analytics %+v %v %v", selfHosted.Options.Analytics, notes, reasons)
+	}
 	if _, _, reasons := mapKumaPage(kuma.StatusPage{Config: kuma.Object{"slug": "api", "title": "Reserved"}}); len(reasons) == 0 {
 		t.Error("reserved slug mapped")
 	}

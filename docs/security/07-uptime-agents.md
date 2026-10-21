@@ -75,6 +75,9 @@ degraded mode, which held back every Core-only down.
   hand.)
 - The Kuma import request honours its 64 MiB limit (it was capped at 2 MiB by
   `platform.Decode`), answering 413 beyond it.
+- Imported status pages leave self-hosted analytics (Umami, Plausible or Matomo at an
+  address) off with a note, "Analytics skipped: add an integrity hash", since workstream 13
+  requires an integrity (SRI) hash Kuma never has; Google Analytics IDs still import.
 - Kuma history is capped at 100,000 beats per monitor and 500,000 in all, newest kept, with
   a note; MariaDB reads only that many rows.
 
