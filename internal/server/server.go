@@ -46,6 +46,7 @@ import (
 	"wemanageit/internal/modules/mcp"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/pipelines"
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
@@ -117,6 +118,8 @@ type App struct {
 	Plugins    *plugins.Module
 	Workspaces *workspaces.Module
 	Flows      *flows.Module
+	// Pipelines builds data models into workspaces' data tables.
+	Pipelines *pipelines.Module
 	// ServiceLogs keeps Core's and workers' logs; Workers supervises
 	// remote workers.
 	ServiceLogs *servicelogs.Module
@@ -1033,6 +1036,15 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	dataModule.Register(private)
+	// Pipelines build models into the data tables.
+	pipelineModule, err := pipelines.New(migrationCtx, db, vault, queue, dataModule)
+	if err != nil {
+		return nil, err
+	}
+	pipelineModule.Trash = workspaces.Trash
+	pipelineModule.Register(private)
+	dataModule.Written = pipelineModule.SourcesWritten
+	pipelineModule.Start(context.Background())
 	// Approvals pause durable workflows and Flows; their groups are
 	// workspace groups.
 	approvalModule, err := approvals.New(migrationCtx, db, vault)
@@ -1217,7 +1229,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		files.ServeHTTP(w, r)
 	})
 	// Status domains reach only their status pages (see uptime.StatusHosts).
-	return &App{Handler: uptimeModule.StatusHosts(auditModule.Outer(Security(public))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	return &App{Handler: uptimeModule.StatusHosts(auditModule.Outer(Security(public))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, Pipelines: pipelineModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 
 // permissionsPolicy turns off the powerful browser features WeManageIt

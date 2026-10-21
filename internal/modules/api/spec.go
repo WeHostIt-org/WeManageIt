@@ -40,6 +40,7 @@ import (
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/pipelines"
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
@@ -854,6 +855,18 @@ var catalog = []route{
 	{"GET", "/api/connection-resources/{id}", "Read a connection resource", "", "ConnectionResource", "user", 200, "Members who may read it. Secret values are never returned."},
 	{"PUT", "/api/connection-resources/{id}", "Update a connection resource", "ConnectionResourceInput", "ConnectionResource", "user", 200, "Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required."},
 	{"DELETE", "/api/connection-resources/{id}", "Delete a connection resource", "", "OK", "user", 200, "Members who may edit it. Moves it to the workspace's trash."},
+	{"GET", "/api/pipelines", "List pipelines", "", "Pipeline[]", "user", 200, "Pipelines of a workspace (workspaceId) the caller may read."},
+	{"POST", "/api/pipelines", "Create a pipeline", "PipelineInput", "PipelineDetail", "user", 200, "Workspace developers and admins. folderId is the folder whose SQL Actions are the models; automatic runs act as whoever saved the pipeline last."},
+	{"GET", "/api/pipelines/{id}", "Read a pipeline", "", "PipelineDetail", "user", 200, "Members who may read it. Its models in dependency order (annotations, reads, upstream, column lineage, freshness, latest rows and columns, built partitions), sources, scripts that are not valid models, and recent runs."},
+	{"PUT", "/api/pipelines/{id}", "Update a pipeline", "PipelineInput", "PipelineDetail", "user", 200, "Members who may edit it. Current version required."},
+	{"DELETE", "/api/pipelines/{id}", "Delete a pipeline", "", "OK", "user", 200, "Members who may edit it. Moves it to the trash; its tables stay."},
+	{"POST", "/api/pipelines/{id}/run", "Run a pipeline", "PipelineRunInput", "PipelineRun", "user", 202, "Members who may run it. Every model, or models (with downstream, their dependents too); partitions for partitioned models (YYYY-MM-DD, YYYY-MM or key values)."},
+	{"POST", "/api/pipelines/{id}/backfill", "Backfill a pipeline", "PipelineBackfill", "PipelineRun", "user", 202, "Members who may run it. Rebuilds a day- or month-partitioned model's partitions from from to to (at most 366) and its downstream models."},
+	{"GET", "/api/pipelines/{id}/runs/{run}", "Read a pipeline run", "", "PipelineRun", "user", 200, "Members who may read it. Each model's (and partition's) state, rows, tests, columns and error."},
+	{"GET", "/api/pipelines/{id}/snapshots", "List table versions", "", "PipelineSnapshot[]", "user", 200, "Members who may read it. The last five versions of each table model (model filters), with rows and columns."},
+	{"GET", "/api/pipelines/{id}/snapshots/rows", "Query a table version", "", "DataTablesResult", "user", 200, "Members who may read it. Rows of model at version (limit, at most 1000), read-only."},
+	{"POST", "/api/pipelines/{id}/rollback", "Roll a table back", "PipelineRollback", "PipelineRolledBack", "user", 200, "Members who may edit it. Publishes an earlier version's rows as the model's table, as a new version."},
+	{"POST", "/api/pipelines/{id}/metrics", "Query measures", "PipelineMetrics", "DataTablesResult", "user", 200, "Members who may read it. Measures by dimensions from the pipeline's semantic layer, over one model, read-only."},
 	{"GET", "/api/workspaces/{id}/datatables", "Read the workspace's data tables", "", "DataTables", "user", 200, "Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now."},
 	{"PUT", "/api/workspaces/{id}/datatables", "Choose the data tables database", "DataTablesInput", "DataTables", "user", 200, "Workspace admins, who must be able to use the PostgreSQL resource: queries use it as them, checked each time. searchPath lists the schemas unqualified names resolve in."},
 	{"DELETE", "/api/workspaces/{id}/datatables", "Stop using data tables", "", "DataTables", "user", 200, "Workspace admins. The database is not changed."},
@@ -1374,6 +1387,15 @@ func Specification() schema {
 			params = append(params, schema{"name": "name", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 80}},
 				schema{"name": "workspaceId", "in": "query", "description": "The run's workspace when absent.", "schema": schema{"type": "string", "format": "uuid"}})
 		}
+		if r.path == "/api/pipelines" && r.method == "GET" {
+			params = append(params, schema{"name": "workspaceId", "in": "query", "schema": schema{"type": "string", "format": "uuid"}})
+		}
+		if r.path == "/api/pipelines/{id}/snapshots" || r.path == "/api/pipelines/{id}/snapshots/rows" {
+			params = append(params, schema{"name": "model", "in": "query", "schema": schema{"type": "string"}})
+			if strings.HasSuffix(r.path, "/rows") {
+				params = append(params, schema{"name": "version", "in": "query", "required": true, "schema": schema{"type": "integer"}}, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "maximum": 1000}})
+			}
+		}
 		if r.path == "/api/workspaces/{id}/datatables/rows" && r.method == "GET" {
 			for _, p := range []string{"schema", "table"} {
 				params = append(params, schema{"name": p, "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 63}})
@@ -1598,7 +1620,11 @@ func schemas() schema {
 		"DataTablesQuery": required(typed(datatables.QueryInput{}), "sql"), "DataTablesResult": typed(datatables.Result{}),
 		"DataTablesSchema": typed(datatables.Schema{}), "DataTablesRow": required(typed(datatables.RowInput{}), "schema", "table"),
 		"DataTablesChange": required(typed(datatables.ChangeInput{}), "action"), "DataTablesChanged": typed(datatables.ChangeResult{}),
-		"DataTablesAsset":         typed(datatables.Asset{}),
+		"DataTablesAsset": typed(datatables.Asset{}),
+		"Pipeline":        typed(pipelines.Pipeline{}), "PipelineDetail": typed(pipelines.Detail{}), "PipelineInput": required(typed(pipelines.Input{}), "name", "folderId"),
+		"PipelineRunInput": typed(pipelines.RunInput{}), "PipelineRun": typed(pipelines.Run{}), "PipelineBackfill": required(typed(pipelines.BackfillInput{}), "model", "from", "to"),
+		"PipelineSnapshot": typed(pipelines.Snapshot{}), "PipelineRollback": required(typed(pipelines.RollbackInput{}), "model", "version"),
+		"PipelineRolledBack": fields("version:int rows:int"), "PipelineMetrics": required(typed(pipelines.MetricsInput{}), "measures"),
 		"ConnectionResourceValue": fields("name type value:object"),
 		"App":                     typed(apps.App{}), "AppInput": required(typed(apps.Input{}), "name", "path"), "AppSettings": typed(apps.AppSettings{}),
 		"AppTemplates":  schema{"type": "object", "additionalProperties": schema{"type": "object", "additionalProperties": schema{"type": "string"}}},

@@ -41,7 +41,7 @@ type WorkspaceInput struct {
 }
 
 const workspaceColumns = `w.id,w.name,w.description,w.color,w.trash_days,w.version,w.created_at,w.created_by,
- (SELECT count(*) FROM actions WHERE workspace_id=w.id)+(SELECT count(*) FROM flows WHERE workspace_id=w.id)+(SELECT count(*) FROM apps WHERE workspace_id=w.id)+(SELECT count(*) FROM procedures WHERE workspace_id=w.id)+(SELECT count(*) FROM schedules WHERE workspace_id=w.id)+(SELECT count(*) FROM connection_resources WHERE workspace_id=w.id),
+ (SELECT count(*) FROM actions WHERE workspace_id=w.id)+(SELECT count(*) FROM flows WHERE workspace_id=w.id)+(SELECT count(*) FROM apps WHERE workspace_id=w.id)+(SELECT count(*) FROM procedures WHERE workspace_id=w.id)+(SELECT count(*) FROM schedules WHERE workspace_id=w.id)+(SELECT count(*) FROM connection_resources WHERE workspace_id=w.id)+(SELECT count(*) FROM pipelines WHERE workspace_id=w.id),
  (SELECT count(*) FROM workspace_members WHERE workspace_id=w.id)`
 
 func scanWorkspace(row pgx.Row, role string) (Workspace, error) {
@@ -195,7 +195,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var items int
-	if err = tx.QueryRow(r.Context(), `SELECT (SELECT count(*) FROM actions WHERE workspace_id::text=$1)+(SELECT count(*) FROM flows WHERE workspace_id::text=$1)+(SELECT count(*) FROM apps WHERE workspace_id::text=$1)+(SELECT count(*) FROM procedures WHERE workspace_id::text=$1)+(SELECT count(*) FROM schedules WHERE workspace_id::text=$1)+(SELECT count(*) FROM connection_resources WHERE workspace_id::text=$1)`, id).Scan(&items); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT (SELECT count(*) FROM actions WHERE workspace_id::text=$1)+(SELECT count(*) FROM flows WHERE workspace_id::text=$1)+(SELECT count(*) FROM apps WHERE workspace_id::text=$1)+(SELECT count(*) FROM procedures WHERE workspace_id::text=$1)+(SELECT count(*) FROM schedules WHERE workspace_id::text=$1)+(SELECT count(*) FROM connection_resources WHERE workspace_id::text=$1)+(SELECT count(*) FROM pipelines WHERE workspace_id::text=$1)`, id).Scan(&items); err != nil {
 		platform.Error(w, 500, "Could not check the workspace")
 		return
 	}

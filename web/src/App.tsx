@@ -45,6 +45,7 @@ import {
   Plug,
   Archive,
   Table2,
+  GitFork,
   Store,
   Puzzle,
   UserCog,
@@ -183,6 +184,7 @@ import Connections from "./modules/connections/Connections";
 import SecretBackends from "./modules/connections/SecretBackends";
 import StoragePage from "./modules/connections/Storage";
 import DataTables from "./modules/connections/DataTables";
+import Pipelines from "./modules/connections/Pipelines";
 import { setPickerWorkspace } from "./modules/actions/SchemaForm";
 import Schedules from "./modules/schedules/Schedules";
 import Approvals from "./modules/approvals/Approvals";
@@ -1072,6 +1074,7 @@ export default function App() {
           ["Connections", Plug],
           ["Storage", Archive],
           ["Data tables", Table2],
+          ["Pipelines", GitFork],
           ["Folders", FolderTree],
           ["Trash", Trash2],
           ["Workspace settings", SlidersHorizontal],
@@ -1382,6 +1385,9 @@ export default function App() {
             )}
             {page === "Storage" && workspace && (
               <StoragePage workspace={workspace} />
+            )}
+            {page === "Pipelines" && workspace && (
+              <Pipelines workspace={workspace} />
             )}
             {page === "Data tables" && workspace && (
               <DataTables workspace={workspace} />

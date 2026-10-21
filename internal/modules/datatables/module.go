@@ -68,6 +68,9 @@ type Module struct {
 	DB        *pgxpool.Pool
 	Resources *connresources.Module
 	Jobs      *jobs.Module
+	// Written is told which tables a query or Database Studio wrote, so
+	// pipelines that read them can refresh.
+	Written func(ctx context.Context, workspace string, tables []string)
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, resources *connresources.Module, queue *jobs.Module) (*Module, error) {
@@ -144,6 +147,12 @@ func (m *Module) load(ctx context.Context, workspace string) (Config, string, er
 	}
 	c.Configured, c.ConfiguredAt = err == nil, &at
 	return c, userID, err
+}
+
+// Connect opens a workspace's data tables database for another module,
+// such as pipelines, as whoever configured it.
+func (m *Module) Connect(ctx context.Context, workspace, job string) (*pgx.Conn, Config, error) {
+	return m.connect(ctx, workspace, job)
 }
 
 // connect opens the workspace's database as whoever configured it, with

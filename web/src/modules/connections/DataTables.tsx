@@ -36,7 +36,7 @@ type TableInfo = {
   key: string[];
 };
 type SchemaInfo = { name: string; tables: TableInfo[] };
-type Result = {
+export type Result = {
   columns: { name: string; type: string }[];
   rows: unknown[][];
   affected: number;
@@ -108,7 +108,7 @@ const cell = (v: unknown) =>
       ? JSON.stringify(v)
       : String(v);
 
-function ResultTable({ result, label }: { result: Result; label: string }) {
+export function ResultTable({ result, label }: { result: Result; label: string }) {
   if (result.columns.length === 0)
     return (
       <p className="muted cn-none">

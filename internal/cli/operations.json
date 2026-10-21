@@ -7290,6 +7290,171 @@
     "Status": 200
   },
   {
+    "Name": "listPipelines",
+    "Method": "GET",
+    "Path": "/api/pipelines",
+    "Title": "List pipelines",
+    "Note": "Pipelines of a workspace (workspaceId) the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Pipeline[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createPipeline",
+    "Method": "POST",
+    "Path": "/api/pipelines",
+    "Title": "Create a pipeline",
+    "Note": "Workspace developers and admins. folderId is the folder whose SQL Actions are the models; automatic runs act as whoever saved the pipeline last.",
+    "Access": "user",
+    "Input": "PipelineInput",
+    "Output": "PipelineDetail",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readPipeline",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}",
+    "Title": "Read a pipeline",
+    "Note": "Members who may read it. Its models in dependency order (annotations, reads, upstream, column lineage, freshness, latest rows and columns, built partitions), sources, scripts that are not valid models, and recent runs.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PipelineDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updatePipeline",
+    "Method": "PUT",
+    "Path": "/api/pipelines/{id}",
+    "Title": "Update a pipeline",
+    "Note": "Members who may edit it. Current version required.",
+    "Access": "user",
+    "Input": "PipelineInput",
+    "Output": "PipelineDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deletePipeline",
+    "Method": "DELETE",
+    "Path": "/api/pipelines/{id}",
+    "Title": "Delete a pipeline",
+    "Note": "Members who may edit it. Moves it to the trash; its tables stay.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runPipeline",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/run",
+    "Title": "Run a pipeline",
+    "Note": "Members who may run it. Every model, or models (with downstream, their dependents too); partitions for partitioned models (YYYY-MM-DD, YYYY-MM or key values).",
+    "Access": "user",
+    "Input": "PipelineRunInput",
+    "Output": "PipelineRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "backfillPipeline",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/backfill",
+    "Title": "Backfill a pipeline",
+    "Note": "Members who may run it. Rebuilds a day- or month-partitioned model's partitions from from to to (at most 366) and its downstream models.",
+    "Access": "user",
+    "Input": "PipelineBackfill",
+    "Output": "PipelineRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readPipelineRun",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}/runs/{run}",
+    "Title": "Read a pipeline run",
+    "Note": "Members who may read it. Each model's (and partition's) state, rows, tests, columns and error.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PipelineRun",
+    "Params": [
+      "id",
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listTableVersions",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}/snapshots",
+    "Title": "List table versions",
+    "Note": "Members who may read it. The last five versions of each table model (model filters), with rows and columns.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PipelineSnapshot[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "queryTableVersion",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}/snapshots/rows",
+    "Title": "Query a table version",
+    "Note": "Members who may read it. Rows of model at version (limit, at most 1000), read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rollTableBack",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/rollback",
+    "Title": "Roll a table back",
+    "Note": "Members who may edit it. Publishes an earlier version's rows as the model's table, as a new version.",
+    "Access": "user",
+    "Input": "PipelineRollback",
+    "Output": "PipelineRolledBack",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "queryMeasures",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/metrics",
+    "Title": "Query measures",
+    "Note": "Members who may read it. Measures by dimensions from the pipeline's semantic layer, over one model, read-only.",
+    "Access": "user",
+    "Input": "PipelineMetrics",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readWorkspaceSDataTables",
     "Method": "GET",
     "Path": "/api/workspaces/{id}/datatables",

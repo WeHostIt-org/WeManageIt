@@ -5174,6 +5174,128 @@ impl Client {
         self.call("DELETE", &crate::path("/api/connection-resources/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// List pipelines.
+    ///
+    /// Pipelines of a workspace (workspaceId) the caller may read.
+    ///
+    /// `GET /api/pipelines` · requires any role.
+    pub async fn list_pipelines(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/pipelines", query, None).await
+    }
+
+    /// Create a pipeline.
+    ///
+    /// Workspace developers and admins. folderId is the folder whose SQL Actions are the models; automatic runs act as whoever saved the pipeline last.
+    ///
+    /// `POST /api/pipelines` · requires any role.
+    ///
+    /// Body schema: `PipelineInput` in the OpenAPI contract.
+    pub async fn create_pipeline<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/pipelines", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a pipeline.
+    ///
+    /// Members who may read it. Its models in dependency order (annotations, reads, upstream, column lineage, freshness, latest rows and columns, built partitions), sources, scripts that are not valid models, and recent runs.
+    ///
+    /// `GET /api/pipelines/{id}` · requires any role.
+    pub async fn read_pipeline(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pipelines/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a pipeline.
+    ///
+    /// Members who may edit it. Current version required.
+    ///
+    /// `PUT /api/pipelines/{id}` · requires any role.
+    ///
+    /// Body schema: `PipelineInput` in the OpenAPI contract.
+    pub async fn update_pipeline<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pipelines/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a pipeline.
+    ///
+    /// Members who may edit it. Moves it to the trash; its tables stay.
+    ///
+    /// `DELETE /api/pipelines/{id}` · requires any role.
+    pub async fn delete_pipeline(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/pipelines/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Run a pipeline.
+    ///
+    /// Members who may run it. Every model, or models (with downstream, their dependents too); partitions for partitioned models (YYYY-MM-DD, YYYY-MM or key values).
+    ///
+    /// `POST /api/pipelines/{id}/run` · requires any role.
+    ///
+    /// Body schema: `PipelineRunInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_pipeline<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pipelines/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Backfill a pipeline.
+    ///
+    /// Members who may run it. Rebuilds a day- or month-partitioned model's partitions from from to to (at most 366) and its downstream models.
+    ///
+    /// `POST /api/pipelines/{id}/backfill` · requires any role.
+    ///
+    /// Body schema: `PipelineBackfill` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn backfill_pipeline<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pipelines/{id}/backfill", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a pipeline run.
+    ///
+    /// Members who may read it. Each model's (and partition's) state, rows, tests, columns and error.
+    ///
+    /// `GET /api/pipelines/{id}/runs/{run}` · requires any role.
+    pub async fn read_pipeline_run(&self, id: &str, run: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pipelines/{id}/runs/{run}", &[("id", id), ("run", run)]), query, None).await
+    }
+
+    /// List table versions.
+    ///
+    /// Members who may read it. The last five versions of each table model (model filters), with rows and columns.
+    ///
+    /// `GET /api/pipelines/{id}/snapshots` · requires any role.
+    pub async fn list_table_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pipelines/{id}/snapshots", &[("id", id)]), query, None).await
+    }
+
+    /// Query a table version.
+    ///
+    /// Members who may read it. Rows of model at version (limit, at most 1000), read-only.
+    ///
+    /// `GET /api/pipelines/{id}/snapshots/rows` · requires any role.
+    pub async fn query_table_version(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pipelines/{id}/snapshots/rows", &[("id", id)]), query, None).await
+    }
+
+    /// Roll a table back.
+    ///
+    /// Members who may edit it. Publishes an earlier version's rows as the model's table, as a new version.
+    ///
+    /// `POST /api/pipelines/{id}/rollback` · requires any role.
+    ///
+    /// Body schema: `PipelineRollback` in the OpenAPI contract.
+    pub async fn roll_table_back<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pipelines/{id}/rollback", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Query measures.
+    ///
+    /// Members who may read it. Measures by dimensions from the pipeline's semantic layer, over one model, read-only.
+    ///
+    /// `POST /api/pipelines/{id}/metrics` · requires any role.
+    ///
+    /// Body schema: `PipelineMetrics` in the OpenAPI contract.
+    pub async fn query_measures<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pipelines/{id}/metrics", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the workspace's data tables.
     ///
     /// Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now.

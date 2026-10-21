@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 324 | 0 |
-| Automation | 248 | 85 |
+| Automation | 264 | 69 |
 | Git, GitOps and integrations | 113 | 0 |
 | Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
@@ -20,9 +20,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Platform | 6 | 17 |
-| **Total** | **918** | **108** |
+| **Total** | **934** | **92** |
 
-Also: 69 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 70 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -791,6 +791,27 @@ Also: 69 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0874 — Schemas as the workspace's search path, which scopes Database Studio and resolves unqualified names.
 - [x] WMI-0875 — Tables tracked as assets: reads and writes through WeManageIt counted from each statement, with the last run or person.
 
+#### Pipelines
+
+[Pipelines](AUTOMATION-PIPELINES.md) · Live check: `PIPELINES-LIVE`
+
+- [x] WMI-0876 — Pipelines built from a folder's SQL Actions annotated with `@model`, into the workspace's data tables, with scripts that are not models listed with the reason.
+- [x] WMI-0877 — Execution order inferred from the tables each model reads (`FROM`/`JOIN`), with tables no model builds as the pipeline's sources.
+- [x] WMI-0878 — Downstream models run when their inputs change: run with downstream, and runs started when a table a model reads is written through data tables.
+- [x] WMI-0879 — The pipeline graph: sources and models in dependency order, each with its materialization, rows and freshness, and an inspector with tests, contract, lineage and partitions.
+- [x] WMI-0883 — A version of each published table with its row count and columns, the last five kept.
+- [x] WMI-0884 — Earlier versions queried and rolled back, a rollback publishing the old rows as a new version.
+- [x] WMI-0885 — SCD2 models that keep each key's history with `valid_from`, `valid_to` and `is_current`.
+- [x] WMI-0886 — Column-level lineage inferred from the SQL's select list through table aliases.
+- [x] WMI-0887 — Data tests before publishing: unique, not null, accepted values and relationships, with failing row counts in each run.
+- [x] WMI-0888 — Contracts: the columns and types a model publishes, and the columns it requires from the tables it reads, checked before publishing.
+- [x] WMI-0889 — Models partitioned by day, month or key, with the partition passed to the SQL as parameters.
+- [x] WMI-0890 — Backfills of up to 366 day or month partitions, with the downstream models.
+- [x] WMI-0892 — A semantic layer of canonical measures and dimensions, queried by name in a read-only transaction.
+- [x] WMI-0893 — Freshness for each model (fresh, stale or not built yet) from `@freshness`.
+- [x] WMI-0894 — Stale models refreshed automatically, as the person who last saved the pipeline, with their access checked at each run.
+- [x] WMI-0895 — Publication in one transaction with staging, so a failing contract or data test keeps the previous version.
+
 #### Object storage and files
 
 [Workspace storage](AUTOMATION-STORAGE.md) · Live check: `STORAGE-LIVE`
@@ -1494,25 +1515,9 @@ Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/ai
 
 **Data pipelines and asset orchestration**
 
-- [ ] WMI-0876 — Build pipelines from annotated scripts in a folder.
-- [ ] WMI-0877 — Infer execution dependencies from asset reads and writes.
-- [ ] WMI-0878 — Trigger downstream consumers when assets are produced.
-- [ ] WMI-0879 — Visualize scripts, datasets and lineage as a pipeline graph.
 - [ ] WMI-0881 — Transform datasets with DuckDB.
 - [ ] WMI-0882 — Materialize DuckLake tables with replace, merge or append behavior.
-- [ ] WMI-0883 — Capture materialization snapshots and row counts.
-- [ ] WMI-0884 — Query earlier table snapshots and roll back data versions.
-- [ ] WMI-0885 — Track historical row versions with SCD2.
-- [ ] WMI-0886 — Infer column-level lineage from SQL.
-- [ ] WMI-0887 — Validate data with uniqueness, null, value and relationship tests.
-- [ ] WMI-0888 — Capture schemas and validate consumer contracts.
-- [ ] WMI-0889 — Partition pipelines by time or key.
-- [ ] WMI-0890 — Backfill ranges of partitions.
 - [ ] WMI-0891 — Share reusable DuckDB macro libraries.
-- [ ] WMI-0892 — Declare canonical measures and dimensions.
-- [ ] WMI-0893 — Display asset freshness.
-- [ ] WMI-0894 — Automatically refresh stale pipeline assets.
-- [ ] WMI-0895 — Roll back materializations when publication data tests fail.
 
 **dbt and external data processing**
 
@@ -1645,6 +1650,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
 - [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
 - [ ] PBS-LIVE — The Proxmox Backup Server plugin against real Proxmox Backup Server 3.x and 4.x installations with a scoped API token, including carrying over servers saved by the built-in integration: datastores, namespaces, large snapshot lists, verify, prune and sync job states, tokens without some privileges, fingerprint changes after certificate renewal, and garbage collection while it runs.
+- [ ] PIPELINES-LIVE — Run pipelines on real PostgreSQL servers (managed services such as RDS and Azure) with large tables near the run timeout, month and key partitions with long backfills, automatic refreshes across Core restarts, and runs on workers.
 - [ ] PLUGIN-LIVE — Run the official Mailcow plugin against a real mailcow-dockerized installation (read-write key limited by allowed IPs, large domains, DKIM generation, quarantine release, queue actions, sync jobs) and the Cloudflare plugin against a real account with a scoped token; publish the official catalog from wemanageit-plugins CI to its public GitLab package registry and read it on the Linux Core image; install from an uploaded bundle; update a plugin across WeManageIt upgrades; relay a plugin's requests through a Linux agent started with -plugin-relay to a service bound to its private network, and call a declared operation from a handler on the Linux Core image. Link mailboxes on a real mailcow with a Dovecot master user: check SOGo, Thunderbird and a phone client show and send as them, reconcile after creating folders and after changing rights in SOGo, unlink, and compare the DNS check with real Cloudflare zones. Plugin API 4: deliver a real service's signed webhooks (such as WHMCS hooks) to Core behind its public address and reverse proxy, run a plugin Flow step started by a plugin event trigger on the Linux Core image, and reach a service with a self-signed certificate through a pinned fingerprint.
 - [ ] PODMAN-LIVE — Run containers, Compose stacks, builds, statistics, terminals, moves and backups on real rootful and rootless Podman 4 and 5 hosts, directly and through agents.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.

@@ -113,6 +113,12 @@ func firstSchema(path []string) string {
 	return path[0]
 }
 
+// Run executes a statement on a data tables connection, in a read-only
+// transaction when asked, with the row limit.
+func Run(ctx context.Context, conn *pgx.Conn, sql string, params []any, readOnly bool) (Result, error) {
+	return run(ctx, conn, sql, params, readOnly)
+}
+
 // run executes a statement, in a read-only transaction when asked.
 func run(ctx context.Context, conn *pgx.Conn, sql string, params []any, readOnly bool) (Result, error) {
 	start := time.Now()
@@ -191,8 +197,6 @@ func normalize(v any) any {
 
 var (
 	deleteFrom = regexp.MustCompile(`(?i)\bdelete\s+from\s+`)
-	comments   = regexp.MustCompile(`(?s)--[^\n]*|/\*.*?\*/`)
-	literals   = regexp.MustCompile(`'(?:[^']|'')*'`)
 	readRefs   = regexp.MustCompile(`(?i)\b(?:from|join)\s+((?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)(?:\.(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*))?)`)
 	writeRefs  = regexp.MustCompile(`(?i)\b(?:insert\s+into|update|delete\s+from|merge\s+into|truncate(?:\s+table)?|create\s+(?:unlogged\s+)?table(?:\s+if\s+not\s+exists)?|alter\s+table(?:\s+if\s+exists)?|drop\s+table(?:\s+if\s+exists)?|copy)\s+(?:only\s+)?((?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)(?:\.(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*))?)`)
 )
@@ -201,7 +205,7 @@ var (
 // schema.table. It reads the SQL's text, so names reached through views,
 // functions or dynamic SQL are not seen.
 func tables(sql, schema string) (reads, writes []string) {
-	text := literals.ReplaceAllString(comments.ReplaceAllString(sql, " "), "''")
+	text := clean(sql)
 	name := func(ref string) string {
 		parts := strings.Split(ref, ".")
 		for i, p := range parts {
@@ -243,6 +247,9 @@ func (m *Module) record(ctx context.Context, workspace string, reads, writes []s
 		_, _ = m.DB.Exec(ctx, `INSERT INTO datatable_assets(workspace_id,name,reads,last_read_at,last_read_job,last_read_by) VALUES($1,$2,1,now(),$3,$4)
  ON CONFLICT(workspace_id,name) DO UPDATE SET reads=datatable_assets.reads+1,last_read_at=now(),last_read_job=$3,last_read_by=$4`, workspace, t, job, by)
 	}
+	if len(writes) > 0 && m.Written != nil {
+		go m.Written(ctx, workspace, writes)
+	}
 	for _, t := range writes {
 		_, _ = m.DB.Exec(ctx, `INSERT INTO datatable_assets(workspace_id,name,writes,last_write_at,last_write_job,last_write_by) VALUES($1,$2,1,now(),$3,$4)
  ON CONFLICT(workspace_id,name) DO UPDATE SET writes=datatable_assets.writes+1,last_write_at=now(),last_write_job=$3,last_write_by=$4`, workspace, t, job, by)
@@ -281,4 +288,47 @@ func (m *Module) assets(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	platform.JSON(w, 200, out)
+}
+
+// clean blanks out string literals and comments, keeping the SQL's shape:
+// each literal becomes ” and each comment a space.
+func clean(sql string) string {
+	var b strings.Builder
+	for i := 0; i < len(sql); i++ {
+		switch {
+		case sql[i] == '\'':
+			j := i + 1
+			for j < len(sql) {
+				if sql[j] == '\'' {
+					if j+1 < len(sql) && sql[j+1] == '\'' {
+						j += 2
+						continue
+					}
+					break
+				}
+				j++
+			}
+			b.WriteString("''")
+			i = j
+		case sql[i] == '-' && i+1 < len(sql) && sql[i+1] == '-':
+			for i < len(sql) && sql[i] != '\n' {
+				i++
+			}
+			b.WriteByte(' ')
+			if i < len(sql) {
+				b.WriteByte('\n')
+			}
+		case sql[i] == '/' && i+1 < len(sql) && sql[i+1] == '*':
+			end := strings.Index(sql[i+2:], "*/")
+			if end < 0 {
+				i = len(sql)
+			} else {
+				i += end + 3
+			}
+			b.WriteByte(' ')
+		default:
+			b.WriteByte(sql[i])
+		}
+	}
+	return b.String()
 }

@@ -473,6 +473,16 @@ export type PasswordResetConfirm = { password: string; token: string; };
 export type PasswordResetRequest = { account: string; };
 export type Permission = { createdAt: string; createdBy: string; expiresAt: string | null; id: string; kind: string; level: string; note: string; principal: string; principalName: string; specific: string[] | null; target: string; targetName: string; };
 export type PermissionInput = { expiresAt?: string | null; kind?: string; level?: string; note?: string; principal?: string; specific?: string[] | null; target?: string; };
+export type Pipeline = { access: string; autoRefresh: boolean; description: string; folder: string; folderId: string | null; id: string; name: string; owner: string; runOnSourceChange: boolean; semantic: { dimensions: ({ column: string; description: string; model: string; name: string; })[] | null; measures: ({ description: string; model: string; name: string; sql: string; })[] | null; }; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type PipelineBackfill = { from: string; model: string; to: string; };
+export type PipelineDetail = { access: string; autoRefresh: boolean; description: string; error: string; folder: string; folderId: string | null; id: string; models: ({ action: string; actionId: string; columns: ({ name: string; type: string; })[] | null; contract: ({ name: string; type: string; })[] | null; error: string; fresh: string; freshness: string; key: string[] | null; lastRows: number | null; lastSuccess: string | null; lineage: Record<string, string[] | null> | null; materialize: string; name: string; partition: { column: string; grain: string; } | null; partitions: ({ at: string; partition: string; rows: number; })[] | null; reads: string[] | null; requires: ({ columns: string[] | null; table: string; })[] | null; sql: string; tests: ({ columns: string[] | null; kind: string; ref: string; values: string[] | null; })[] | null; upstream: string[] | null; version: number; })[] | null; name: string; owner: string; problems: ({ action: string; actionId: string; contract: ({ name: string; type: string; })[] | null; error: string; freshness: string; key: string[] | null; lineage: Record<string, string[] | null> | null; materialize: string; name: string; partition: { column: string; grain: string; } | null; reads: string[] | null; requires: ({ columns: string[] | null; table: string; })[] | null; sql: string; tests: ({ columns: string[] | null; kind: string; ref: string; values: string[] | null; })[] | null; upstream: string[] | null; version: number; })[] | null; runOnSourceChange: boolean; runs: ({ actor: string; createdAt: string; error: string; finishedAt: string | null; id: string; job: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; peakMemory: number | null; priority: number; progress: { data: Record<string, unknown> | null; events: number; message: string; percent: number | null; } | null; remote: boolean; resolution: string; resolvedAt: string | null; resolvedBy: string; resource: string; runAfter: string | null; scrubbed: boolean; sequence: number; stageIndex: number | null; startedAt: string | null; state: string; tag: string; } | null; jobId: string | null; models: string[] | null; partitions: string[] | null; reason: string; state: string; steps: ({ columns: ({ name: string; type: string; })[] | null; error: string; finishedAt: string | null; model: string; partition: string; rows: number | null; startedAt: string; state: string; tests: ({ failing: number; passed: boolean; test: { columns: string[] | null; kind: string; ref: string; values: string[] | null; }; })[] | null; })[] | null; })[] | null; semantic: { dimensions: ({ column: string; description: string; model: string; name: string; })[] | null; measures: ({ description: string; model: string; name: string; sql: string; })[] | null; }; sources: string[] | null; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type PipelineInput = { autoRefresh?: boolean; description?: string; folderId: string; name: string; runOnSourceChange?: boolean; semantic?: { dimensions?: ({ column?: string; description?: string; model?: string; name?: string; })[] | null; measures?: ({ description?: string; model?: string; name?: string; sql?: string; })[] | null; }; version?: number; workspaceId?: string; };
+export type PipelineMetrics = { dimensions?: string[] | null; limit?: number; measures: string[] | null; };
+export type PipelineRollback = { model: string; version: number; };
+export type PipelineRolledBack = { rows: number; version: number; };
+export type PipelineRun = { actor: string; createdAt: string; error: string; finishedAt: string | null; id: string; job: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; peakMemory: number | null; priority: number; progress: { data: Record<string, unknown> | null; events: number; message: string; percent: number | null; } | null; remote: boolean; resolution: string; resolvedAt: string | null; resolvedBy: string; resource: string; runAfter: string | null; scrubbed: boolean; sequence: number; stageIndex: number | null; startedAt: string | null; state: string; tag: string; } | null; jobId: string | null; models: string[] | null; partitions: string[] | null; reason: string; state: string; steps: ({ columns: ({ name: string; type: string; })[] | null; error: string; finishedAt: string | null; model: string; partition: string; rows: number | null; startedAt: string; state: string; tests: ({ failing: number; passed: boolean; test: { columns: string[] | null; kind: string; ref: string; values: string[] | null; }; })[] | null; })[] | null; };
+export type PipelineRunInput = { downstream?: boolean; models?: string[] | null; partitions?: string[] | null; };
+export type PipelineSnapshot = { columns: ({ name: string; type: string; })[] | null; createdAt: string; model: string; reason: string; rows: number; runId: string | null; table: string; version: number; };
 export type PlanAmendment = { override?: string; procedures?: Record<string, string> | null; };
 export type PlanApproval = { digest: string; };
 export type PlanRequest = { filter?: { artifact?: string; environment?: string; findings?: string[] | null; priority?: string[] | null; severity?: string[] | null; }; name: string; };
@@ -3975,6 +3985,78 @@ export interface Operations {
    */
   deleteConnectionResource(id: string): Promise<OK>;
   /**
+   * List pipelines.
+   * Pipelines of a workspace (workspaceId) the caller may read.
+   * `GET /api/pipelines` · requires any role.
+   */
+  listPipelines(query?: Query): Promise<Pipeline[]>;
+  /**
+   * Create a pipeline.
+   * Workspace developers and admins. folderId is the folder whose SQL Actions are the models; automatic runs act as whoever saved the pipeline last.
+   * `POST /api/pipelines` · requires any role.
+   */
+  createPipeline(body: PipelineInput): Promise<PipelineDetail>;
+  /**
+   * Read a pipeline.
+   * Members who may read it. Its models in dependency order (annotations, reads, upstream, column lineage, freshness, latest rows and columns, built partitions), sources, scripts that are not valid models, and recent runs.
+   * `GET /api/pipelines/{id}` · requires any role.
+   */
+  readPipeline(id: string, query?: Query): Promise<PipelineDetail>;
+  /**
+   * Update a pipeline.
+   * Members who may edit it. Current version required.
+   * `PUT /api/pipelines/{id}` · requires any role.
+   */
+  updatePipeline(id: string, body: PipelineInput): Promise<PipelineDetail>;
+  /**
+   * Delete a pipeline.
+   * Members who may edit it. Moves it to the trash; its tables stay.
+   * `DELETE /api/pipelines/{id}` · requires any role.
+   */
+  deletePipeline(id: string): Promise<OK>;
+  /**
+   * Run a pipeline.
+   * Members who may run it. Every model, or models (with downstream, their dependents too); partitions for partitioned models (YYYY-MM-DD, YYYY-MM or key values).
+   * `POST /api/pipelines/{id}/run` · requires any role.
+   */
+  runPipeline(id: string, body: PipelineRunInput): Promise<Job>;
+  /**
+   * Backfill a pipeline.
+   * Members who may run it. Rebuilds a day- or month-partitioned model's partitions from from to to (at most 366) and its downstream models.
+   * `POST /api/pipelines/{id}/backfill` · requires any role.
+   */
+  backfillPipeline(id: string, body: PipelineBackfill): Promise<Job>;
+  /**
+   * Read a pipeline run.
+   * Members who may read it. Each model's (and partition's) state, rows, tests, columns and error.
+   * `GET /api/pipelines/{id}/runs/{run}` · requires any role.
+   */
+  readPipelineRun(id: string, run: string, query?: Query): Promise<PipelineRun>;
+  /**
+   * List table versions.
+   * Members who may read it. The last five versions of each table model (model filters), with rows and columns.
+   * `GET /api/pipelines/{id}/snapshots` · requires any role.
+   */
+  listTableVersions(id: string, query?: Query): Promise<PipelineSnapshot[]>;
+  /**
+   * Query a table version.
+   * Members who may read it. Rows of model at version (limit, at most 1000), read-only.
+   * `GET /api/pipelines/{id}/snapshots/rows` · requires any role.
+   */
+  queryTableVersion(id: string, query?: Query): Promise<DataTablesResult>;
+  /**
+   * Roll a table back.
+   * Members who may edit it. Publishes an earlier version's rows as the model's table, as a new version.
+   * `POST /api/pipelines/{id}/rollback` · requires any role.
+   */
+  rollTableBack(id: string, body: PipelineRollback): Promise<PipelineRolledBack>;
+  /**
+   * Query measures.
+   * Members who may read it. Measures by dimensions from the pipeline's semantic layer, over one model, read-only.
+   * `POST /api/pipelines/{id}/metrics` · requires any role.
+   */
+  queryMeasures(id: string, body: PipelineMetrics): Promise<DataTablesResult>;
+  /**
    * Read the workspace's data tables.
    * Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now.
    * `GET /api/workspaces/{id}/datatables` · requires any role.
@@ -6480,6 +6562,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   backUpDatabaseNow: ["POST","/api/backups",[],false],
   backUpNow: ["POST","/api/backup-policies/{id}/run",["id"],false],
   backUpProxmoxGuest: ["POST","/api/proxmox/{id}/backups",["id"],true],
+  backfillPipeline: ["POST","/api/pipelines/{id}/backfill",["id"],true],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   browseTable: ["GET","/api/workspaces/{id}/datatables/rows",["id"],false],
@@ -6590,6 +6673,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createOrImportStack: ["POST","/api/stacks",[],true],
   createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
   createOverlayNetwork: ["POST","/api/swarms/{id}/networks",["id"],true],
+  createPipeline: ["POST","/api/pipelines",[],true],
   createProcedure: ["POST","/api/procedures",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createResourceType: ["POST","/api/resource-types",[],true],
@@ -6652,6 +6736,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteKubernetesNamespace: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}",["id","ns"],false],
   deleteKubernetesObject: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",["id","ns","kind","name"],false],
   deleteMaintenanceWindow: ["DELETE","/api/uptime/maintenance/{id}",["id"],false],
+  deletePipeline: ["DELETE","/api/pipelines/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
@@ -6843,6 +6928,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listOnboardingKeyMetadata: ["GET","/api/agent-keys",[],false],
   listPackageUpdatePlans: ["GET","/api/environments/{id}/host/update-plans",["id"],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
+  listPipelines: ["GET","/api/pipelines",[],false],
   listPluginCatalogs: ["GET","/api/marketplace/catalogs",[],false],
   listPluginSConnections: ["GET","/api/plugins/{id}/connections",["id"],false],
   listPluginSEventSources: ["GET","/api/plugins/{id}/sources",["id"],false],
@@ -6890,6 +6976,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSwarmStacks: ["GET","/api/swarms/{id}/stacks",["id"],false],
   listSwarmTasks: ["GET","/api/swarms/{id}/tasks",["id"],false],
   listSwarmVolumes: ["GET","/api/swarms/{id}/volumes",["id"],false],
+  listTableVersions: ["GET","/api/pipelines/{id}/snapshots",["id"],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
@@ -6960,6 +7047,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   putItemInFolder: ["PUT","/api/workspaces/{id}/items/{kind}/{item}/folder",["id","kind","item"],true],
   putThroughKubernetesAPIProxy: ["PUT","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   queryDataTables: ["POST","/api/workspaces/{id}/datatables/query",["id"],true],
+  queryMeasures: ["POST","/api/pipelines/{id}/metrics",["id"],true],
+  queryTableVersion: ["GET","/api/pipelines/{id}/snapshots/rows",["id"],false],
   queueCheckoutOperation: ["POST","/api/checkouts/{id}/{action}",["id","action"],true],
   queueComposeAction: ["POST","/api/stacks/{id}/{action}",["id","action"],true],
   queueContainerCreation: ["POST","/api/environments/{id}/containers",["id"],true],
@@ -7060,6 +7149,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
+  readPipeline: ["GET","/api/pipelines/{id}",["id"],false],
+  readPipelineRun: ["GET","/api/pipelines/{id}/runs/{run}",["id","run"],false],
   readPodContainerSLogs: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",["id","ns","pod"],false],
   readPodSecurityLevels: ["GET","/api/environments/{id}/kubernetes/podsecurity",["id"],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
@@ -7207,6 +7298,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeWebhookToken: ["DELETE","/api/webhook-tokens/{id}",["id"],false],
   revokeWorkspaceInvitation: ["DELETE","/api/workspaces/{id}/invitations/{invitation}",["id","invitation"],false],
   rollBackSwarmService: ["POST","/api/swarms/{id}/services/{service}/rollback",["id","service"],false],
+  rollTableBack: ["POST","/api/pipelines/{id}/rollback",["id"],true],
   rotateEventTriggerSToken: ["POST","/api/triggers/{id}/token",["id"],false],
   rotateGitWebhookSecret: ["POST","/api/git/repositories/{id}/webhook-secret",["id"],false],
   rotateLocalCertificateAuthority: ["POST","/api/tls/authority/rotate",[],true],
@@ -7230,6 +7322,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
   runKubectlCommand: ["POST","/api/environments/{id}/kubernetes/kubectl",["id"],true],
   runPackageUpdatePlan: ["POST","/api/host-update-plans/{id}/run",["id"],true],
+  runPipeline: ["POST","/api/pipelines/{id}/run",["id"],true],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
   runRestoreDrill: ["POST","/api/kubernetes-protection/{plan}/drill",["plan"],true],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
@@ -7355,6 +7448,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
   updateIncident: ["PUT","/api/uptime/incidents/{id}",["id"],true],
   updateMaintenanceWindow: ["PUT","/api/uptime/maintenance/{id}",["id"],true],
+  updatePipeline: ["PUT","/api/pipelines/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],

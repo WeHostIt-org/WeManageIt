@@ -4961,6 +4961,122 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/connection-resources/{id}", {"id": id}), None, None)
 
+    def list_pipelines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List pipelines.
+
+        Pipelines of a workspace (workspaceId) the caller may read.
+
+        ``GET /api/pipelines`` · requires any role.
+        """
+        return self.call("GET", "/api/pipelines", query, None)
+
+    def create_pipeline(self, body: Any) -> Any:
+        """Create a pipeline.
+
+        Workspace developers and admins. folderId is the folder whose SQL Actions are the models; automatic runs act as whoever saved the pipeline last.
+
+        ``POST /api/pipelines`` · requires any role.
+        Body schema: ``PipelineInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/pipelines", None, body)
+
+    def read_pipeline(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a pipeline.
+
+        Members who may read it. Its models in dependency order (annotations, reads, upstream, column lineage, freshness, latest rows and columns, built partitions), sources, scripts that are not valid models, and recent runs.
+
+        ``GET /api/pipelines/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/pipelines/{id}", {"id": id}), query, None)
+
+    def update_pipeline(self, id: str, body: Any) -> Any:
+        """Update a pipeline.
+
+        Members who may edit it. Current version required.
+
+        ``PUT /api/pipelines/{id}`` · requires any role.
+        Body schema: ``PipelineInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pipelines/{id}", {"id": id}), None, body)
+
+    def delete_pipeline(self, id: str) -> Any:
+        """Delete a pipeline.
+
+        Members who may edit it. Moves it to the trash; its tables stay.
+
+        ``DELETE /api/pipelines/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/pipelines/{id}", {"id": id}), None, None)
+
+    def run_pipeline(self, id: str, body: Any) -> Any:
+        """Run a pipeline.
+
+        Members who may run it. Every model, or models (with downstream, their dependents too); partitions for partitioned models (YYYY-MM-DD, YYYY-MM or key values).
+
+        ``POST /api/pipelines/{id}/run`` · requires any role.
+        Body schema: ``PipelineRunInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pipelines/{id}/run", {"id": id}), None, body)
+
+    def backfill_pipeline(self, id: str, body: Any) -> Any:
+        """Backfill a pipeline.
+
+        Members who may run it. Rebuilds a day- or month-partitioned model's partitions from from to to (at most 366) and its downstream models.
+
+        ``POST /api/pipelines/{id}/backfill`` · requires any role.
+        Body schema: ``PipelineBackfill`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pipelines/{id}/backfill", {"id": id}), None, body)
+
+    def read_pipeline_run(self, id: str, run: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a pipeline run.
+
+        Members who may read it. Each model's (and partition's) state, rows, tests, columns and error.
+
+        ``GET /api/pipelines/{id}/runs/{run}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/pipelines/{id}/runs/{run}", {"id": id, "run": run}), query, None)
+
+    def list_table_versions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List table versions.
+
+        Members who may read it. The last five versions of each table model (model filters), with rows and columns.
+
+        ``GET /api/pipelines/{id}/snapshots`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/pipelines/{id}/snapshots", {"id": id}), query, None)
+
+    def query_table_version(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Query a table version.
+
+        Members who may read it. Rows of model at version (limit, at most 1000), read-only.
+
+        ``GET /api/pipelines/{id}/snapshots/rows`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/pipelines/{id}/snapshots/rows", {"id": id}), query, None)
+
+    def roll_table_back(self, id: str, body: Any) -> Any:
+        """Roll a table back.
+
+        Members who may edit it. Publishes an earlier version's rows as the model's table, as a new version.
+
+        ``POST /api/pipelines/{id}/rollback`` · requires any role.
+        Body schema: ``PipelineRollback`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pipelines/{id}/rollback", {"id": id}), None, body)
+
+    def query_measures(self, id: str, body: Any) -> Any:
+        """Query measures.
+
+        Members who may read it. Measures by dimensions from the pipeline's semantic layer, over one model, read-only.
+
+        ``POST /api/pipelines/{id}/metrics`` · requires any role.
+        Body schema: ``PipelineMetrics`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pipelines/{id}/metrics", {"id": id}), None, body)
+
     def read_workspace_s_data_tables(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the workspace's data tables.
 

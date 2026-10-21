@@ -114,7 +114,12 @@ SELECT 'schedule',s.id::text,s.name,'',s.expression||' '||s.timezone||CASE WHEN 
 UNION ALL
 SELECT 'resource',cr.id::text,cr.name,cr.description,cr.type,cr.folder_id::text,COALESCE(f.name,''),COALESCE(md.tags,'{}'),cr.updated_at,cr.updated_by,NULL,NULL,NULL,NULL::timestamptz
  FROM connection_resources cr LEFT JOIN workspace_folders f ON f.id=cr.folder_id LEFT JOIN resource_metadata md ON md.kind='resource' AND md.id=cr.id::text
- WHERE cr.workspace_id::text=$1`
+ WHERE cr.workspace_id::text=$1
+UNION ALL
+SELECT 'pipeline',pl.id::text,pl.name,pl.description,'',pl.folder_id::text,COALESCE(f.name,''),COALESCE(md.tags,'{}'),pl.updated_at,pl.updated_by,lr.id,lr.state,lr.actor,lr.at
+ FROM pipelines pl LEFT JOIN workspace_folders f ON f.id=pl.folder_id LEFT JOIN resource_metadata md ON md.kind='pipeline' AND md.id=pl.id::text
+ LEFT JOIN LATERAL (SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) at FROM jobs WHERE resource='pipeline:'||pl.id ORDER BY sequence DESC LIMIT 1) lr ON true
+ WHERE pl.workspace_id::text=$1`
 
 func scanItem(row pgx.Row) (Item, error) {
 	var it Item
@@ -231,6 +236,10 @@ func (m *Module) item(w http.ResponseWriter, r *http.Request) {
 	case "procedure":
 		if err = m.DB.QueryRow(ctx, `SELECT version,definition,webhook FROM procedures WHERE id::text=$1`, id).Scan(&d.Version, &d.Stages, &d.Webhook); err == nil {
 			runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource='procedure:'||$1 ORDER BY sequence DESC LIMIT $2`, id, runLimit)
+		}
+	case "pipeline":
+		if err = m.DB.QueryRow(ctx, `SELECT version FROM pipelines WHERE id::text=$1`, id).Scan(&d.Version); err == nil {
+			runs, err = m.DB.Query(ctx, `SELECT id::text,state,actor,COALESCE(finished_at,started_at,created_at) FROM jobs WHERE resource='pipeline:'||$1 ORDER BY sequence DESC LIMIT $2`, id, runLimit)
 		}
 	case "resource":
 		// Resources have no runs; their fields are read through the
