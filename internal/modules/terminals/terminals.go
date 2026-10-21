@@ -43,19 +43,22 @@ type Settings struct {
 
 // Info describes a terminal session.
 type Info struct {
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	EnvironmentID string    `json:"environmentId"`
-	Environment   string    `json:"environment"`
-	Target        string    `json:"target"`
-	Container     string    `json:"container,omitempty"`
-	Shell         string    `json:"shell"`
-	Owner         string    `json:"owner"`
-	State         string    `json:"state"`
-	ExitCode      *int      `json:"exitCode"`
-	Attached      int       `json:"attached"`
-	CreatedAt     time.Time `json:"createdAt"`
-	LastActivity  time.Time `json:"lastActivity"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	EnvironmentID string `json:"environmentId"`
+	Environment   string `json:"environment"`
+	Target        string `json:"target"`
+	Container     string `json:"container,omitempty"`
+	Shell         string `json:"shell"`
+	Owner         string `json:"owner"`
+	// OwnerID is the owner's user ID, which permissions compare (a
+	// username can be renamed and reused).
+	OwnerID      string    `json:"ownerId"`
+	State        string    `json:"state"`
+	ExitCode     *int      `json:"exitCode"`
+	Attached     int       `json:"attached"`
+	CreatedAt    time.Time `json:"createdAt"`
+	LastActivity time.Time `json:"lastActivity"`
 }
 
 type Input struct {
@@ -86,7 +89,10 @@ type Module struct {
 	Agent  func(ctx context.Context, id string, spec terminal.Spec) (terminal.Session, error)
 	Secure bool
 	// Direct opens an exec session on a socket or TLS engine; tests replace it.
-	Direct   func(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, spec terminal.Spec) (terminal.Session, error)
+	Direct func(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, spec terminal.Spec) (terminal.Session, error)
+	// Live holds sessions and attached sockets so they close when the
+	// access that opened them goes; nil uses platform.Live.
+	Live     *platform.Registry
 	mu       sync.Mutex
 	sessions map[string]*session
 	attached int
@@ -99,6 +105,30 @@ type session struct {
 	scroll  []byte
 	subs    map[chan []byte]bool // value: counts as an attached viewer
 	exec    sync.Mutex
+	// forget removes the session from the live registry.
+	forget func()
+}
+
+func (m *Module) live() *platform.Registry {
+	if m.Live != nil {
+		return m.Live
+	}
+	return platform.Live
+}
+
+// stillAllowed is a live terminal's own check: its kind of terminal is
+// still enabled and its server still allows terminals (DenyTerminals).
+func (m *Module) stillAllowed(envID, target string) func(ctx context.Context) error {
+	return func(ctx context.Context) error {
+		if s, err := m.settings(ctx); err == nil && (target == "server" && !s.ServerEnabled || target == "container" && !s.ContainerEnabled) {
+			return errors.New("Administrators have disabled " + target + " terminals")
+		}
+		env, _, err := m.Environments.Get(ctx, envID)
+		if err != nil {
+			return errors.New("The server is no longer available")
+		}
+		return env.Security.CheckTerminal(env.Name)
+	}
 }
 
 const schema = `CREATE TABLE IF NOT EXISTS terminal_settings(id boolean PRIMARY KEY DEFAULT true CHECK(id),
@@ -232,7 +262,17 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	platform.JSON(w, 200, m.snapshot())
+	// In resource mode a person whose permissions brought them here sees
+	// their own terminals and those they may attach to.
+	attach := platform.Reaching(r, "execute:attach")
+	me := platform.CurrentUser(r).ID
+	out := []Info{}
+	for _, i := range m.snapshot() {
+		if i.OwnerID == me || attach("server", i.EnvironmentID) {
+			out = append(out, i)
+		}
+	}
+	platform.JSON(w, 200, out)
 }
 
 func (m *Module) find(id string) *session {
@@ -351,7 +391,8 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		name = fmt.Sprintf("%s %d", in.Name, n)
 	}
 	now := time.Now()
-	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Owner: platform.CurrentUser(r).Username, State: "starting", CreatedAt: now, LastActivity: now}, subs: map[chan []byte]bool{}}
+	u := platform.CurrentUser(r)
+	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now}, subs: map[chan []byte]bool{}}
 	if s.info.Shell == "" {
 		s.info.Shell = "auto"
 	}
@@ -386,8 +427,19 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The terminal was closed while it was starting")
 		return
 	}
+	// The shell ends when its owner loses the access that opened it, the
+	// server starts denying terminals, or its agent is revoked.
+	id := s.info.ID
+	server := ""
+	if agent {
+		server = env.ID
+	}
+	forget := m.live().Add(platform.LiveSocket{Kind: "terminal", UserID: u.ID, Grant: platform.LiveGrant(r), Agent: server,
+		Check: m.stillAllowed(env.ID, in.Target),
+		Close: func(string) { m.closeWhere(func(i Info) bool { return i.ID == id }) }})
 	s.mu.Lock()
 	s.backend = backend
+	s.forget = forget
 	s.info.State = "running"
 	info := s.info
 	s.mu.Unlock()
@@ -426,6 +478,9 @@ func (m *Module) pump(s *session) {
 	code := s.backend.ExitCode()
 	s.backend.Close()
 	s.mu.Lock()
+	if s.forget != nil {
+		s.forget()
+	}
 	s.info.State = "exited"
 	if code >= 0 {
 		s.info.ExitCode = &code
@@ -498,8 +553,11 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 
 func closeSession(s *session) {
 	s.mu.Lock()
-	backend := s.backend
+	backend, forget := s.backend, s.forget
 	s.mu.Unlock()
+	if forget != nil {
+		forget()
+	}
 	if backend != nil {
 		backend.Close()
 	}
@@ -522,8 +580,10 @@ func (m *Module) closeWhere(match func(Info) bool) {
 	}
 }
 
-// Run closes idle sessions nobody is attached to and forgets ended ones.
+// Run closes idle sessions nobody is attached to and forgets ended ones,
+// and re-checks live sockets' access every 30 seconds.
 func (m *Module) Run(ctx context.Context) {
+	go m.live().Run(ctx, 30*time.Second)
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {

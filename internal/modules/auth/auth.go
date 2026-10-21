@@ -308,7 +308,7 @@ func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 func (m *Module) Protect(next http.Handler) http.Handler {
-	next = m.authorize(next)
+	next = m.Authorized(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if authorization := r.Header.Get("Authorization"); authorization != "" {
 			m.protectAPI(next, w, r)

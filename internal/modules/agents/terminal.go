@@ -80,6 +80,24 @@ func (m *Module) terminalSocket(w http.ResponseWriter, r *http.Request) {
 		conn.Close(websocket.StatusTryAgainLater, "terminal request expired")
 		return
 	}
+	// The socket ends when the agent is revoked or removed, even mid-session.
+	forget := m.live().Add(platform.LiveSocket{Kind: "agent-terminal", Agent: id,
+		Check: func(ctx context.Context) error {
+			var revoked bool
+			if err := m.DB.QueryRow(ctx, `SELECT revoked FROM agents WHERE id::text=$1`, id).Scan(&revoked); err != nil || revoked {
+				return errors.New("The server's agent was revoked")
+			}
+			return nil
+		},
+		Close: func(reason string) { conn.Close(websocket.StatusPolicyViolation, platform.CloseReason(reason)) }})
+	defer forget()
 	// Keep the handler alive for the life of the terminal.
 	<-h.done
+}
+
+func (m *Module) live() *platform.Registry {
+	if m.Live != nil {
+		return m.Live
+	}
+	return platform.Live
 }

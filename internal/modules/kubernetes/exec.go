@@ -3,6 +3,7 @@ package kubernetes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -25,6 +26,13 @@ import (
 const terminalProtocol = "wmi.terminal.v1"
 
 var shellPath = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,100}$`)
+
+func (m *Module) live() *platform.Registry {
+	if m.Live != nil {
+		return m.Live
+	}
+	return platform.Live
+}
 
 // impersonation is the headers that make the cluster authorize a request
 // as the person, when the cluster keeps role bindings.
@@ -220,6 +228,31 @@ func (m *Module) exec(w http.ResponseWriter, r *http.Request) {
 	defer session.Close()
 	m.execAudit(r, e.ID, "success", details)
 	started := time.Now()
+	// The console ends when the person loses the access that opened it:
+	// re-checked as it was at connection, with the role they had then.
+	u := platform.CurrentUser(r)
+	forget := m.live().Add(platform.LiveSocket{Kind: "kubernetes-exec", UserID: u.ID, Grant: platform.LiveGrant(r),
+		Check: func(ctx context.Context) error {
+			if !m.containerTerminals(ctx) {
+				return errors.New("Administrators have disabled container terminals")
+			}
+			now, _, err := m.Environments.Get(ctx, e.ID)
+			if err != nil {
+				return errors.New("The cluster is no longer available")
+			}
+			if err := now.Security.CheckTerminal(now.Name); err != nil {
+				return err
+			}
+			if !m.AccessFor(ctx, u, e.ID).Can(VerbExec, ns) {
+				return errors.New("Your role no longer allows running commands in namespace " + ns)
+			}
+			return nil
+		},
+		Close: func(reason string) {
+			browser.Close(websocket.StatusPolicyViolation, platform.CloseReason(reason))
+			cancel()
+		}})
+	defer forget()
 	if t.in.Cols > 0 {
 		_ = session.Resize(terminal.Size(t.in.Cols, t.in.Rows))
 	}
