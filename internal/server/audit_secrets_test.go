@@ -1,0 +1,63 @@
+package server
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	apimodule "wemanageit/internal/modules/api"
+	"wemanageit/internal/platform"
+)
+
+// Every operation that declares write-only fields exists in the catalog,
+// so the audit trail finds the declaration by the request's route.
+func TestAuditSecretRoutesExist(t *testing.T) {
+	routes := map[string]bool{}
+	for _, op := range apimodule.AuthOperations() {
+		routes[op.Method+" "+op.Path] = true
+	}
+	for route := range platform.AuditSecretRoutes() {
+		if !routes[route] {
+			t.Errorf("%s declares audit secrets but is not in the API catalog", route)
+		}
+	}
+}
+
+// Alerter, monitor, backup repository and policy, registry, plugin
+// connection and Uptime Kuma import secrets never reach the details the
+// audit trail stores for a request (the recorder stores RedactRoute of the
+// body). Every secret below contains SECRET; nothing else does.
+func TestAuditSecretsNeverReachTheTrail(t *testing.T) {
+	kuma := `{"version":"1.23","notificationList":[{"config":"{\"discordWebhookUrl\":\"https://discord.com/api/webhooks/SECRET-k1\"}"}],"monitorList":[{"name":"db","databaseConnectionString":"postgres://u:SECRET-k2@db/x"}]}`
+	quoted, _ := json.Marshal(kuma)
+	for route, body := range map[string]string{
+		"POST /api/alerters":           `{"name":"ops","kind":"slack","destination":{"url":"https://hooks.slack.com/services/T0/B0/SECRET-a1","channel":"#ops"}}`,
+		"PUT /api/alerters/{id}":       `{"name":"ops","kind":"webhook","destination":{"url":"https://example.com/hook?key=SECRET-a2","secret":"SECRET-a3","headers":{"X-API-Key":"SECRET-a4"}}}`,
+		"POST /api/alerters#apprise":   `{"name":"ops","kind":"apprise","destination":{"targets":"discord://SECRET-a5@1234"}}`,
+		"POST /api/alerters#pagerduty": `{"name":"ops","kind":"pagerduty","destination":{"fields":{"routingKey":"SECRET-a6","integrationUrl":"https://events.example/SECRET-a7","region":"us"}}}`,
+		"POST /api/uptime/monitors":    `{"name":"api","type":"http","spec":{"url":"https://example.com","body":"{\"user\":\"SECRET-m1\"}","headers":{"Authorization":"SECRET-m2","X-API-Key":"SECRET-m3"}}}`,
+		"PUT /api/uptime/monitors/{id}": `{"name":"db","type":"postgres","spec":{"databaseConnectionString":"postgres://u:SECRET-m4@db/x","snmp":{"community":"SECRET-m5","authKey":"SECRET-m6","privKey":"SECRET-m7"},
+			"grpc":{"metadata":{"x-token":"SECRET-m8"},"body":"SECRET-m9"},"auth":{"tlsKey":"SECRET-m10"},"remoteBrowser":"ws://SECRET-m11"}}`,
+		"POST /api/uptime/imports":                  `{"source":"file","file":` + string(quoted) + `}`,
+		"POST /api/backup-repositories":             `{"name":"b2","kind":"b2","password":"SECRET-r1","env":{"B2_ACCOUNT_ID":"SECRET-r2","B2_ACCOUNT_KEY":"SECRET-r3"}}`,
+		"PUT /api/backup-repositories/{id}":         `{"name":"drive","kind":"rclone","env":{"client_secret":"SECRET-r4","token":"SECRET-r5","sas_url":"SECRET-r6"}}`,
+		"PUT /api/backup-policies/{id}":             `{"name":"nightly","env":{"AWS_ACCESS_KEY_ID":"SECRET-p1"}}`,
+		"PUT /api/backup-policies/{id}/healthcheck": `{"url":"https://hc-ping.com/SECRET-p2"}`,
+		"POST /api/registries":                      `{"name":"ghcr","username":"ada","secret":"SECRET-g1"}`,
+		"PUT /api/plugins/{id}/connection":          `{"values":{"endpoint":"https://x","apiPassphrase":"SECRET-c1","account":"SECRET-c2"}}`,
+		"PUT /api/vulnerabilities/policy":           `{"ai":{"provider":"anthropic","apiKey":"SECRET-v1"}}`,
+	} {
+		var in any
+		if err := json.Unmarshal([]byte(body), &in); err != nil {
+			t.Fatalf("%s: %v", route, err)
+		}
+		route, _, _ = strings.Cut(route, "#")
+		out, _ := json.Marshal(platform.Redact(map[string]any{"route": route, "body": platform.RedactRoute(route, in)}))
+		if strings.Contains(string(out), "SECRET") {
+			t.Errorf("%s: %s", route, out)
+		}
+		if !strings.Contains(string(out), `"body":{`) {
+			t.Errorf("%s: the body was not kept: %s", route, out)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -102,32 +103,131 @@ func ClientAddress(r *http.Request) string {
 	return host
 }
 
-var secretKey = regexp.MustCompile(`(?i)(secret|password|passphrase|token|apikey|api_key|credential|private|cookie|authorization|recovery|otp|^code$|^key$|keys$|kubeconfig|certificate|^cert$|^pem$)`)
+// secretKey matches keys whose values are secret wherever they appear.
+var secretKey = regexp.MustCompile(`(?i)(secret|password|passphrase|passwd|token|apikey|api_key|api-key|credential|private|cookie|authorization|recovery|otp|^code$|^key$|keys$|kubeconfig|certificate|^cert$|^pem$|connectionstring|connection_string|dsn$|community$|authkey|auth_key|privkey|priv_key|routingkey|routing_key|integrationkey|integration_key|webhookurl|webhook_url|^webhook$)`)
 
-// Redact replaces values under secret-looking keys, recursively, and
-// returns a copy safe to store or forward.
-func Redact(v any) any {
+// Under a destination or webhook, an address is the secret: Slack, Discord
+// and Teams webhooks and Apprise URLs carry their credentials in it.
+var secretParent = regexp.MustCompile(`(?i)^(destination|destinations|webhook|webhooks|notification|notifications|apprise)$`)
+var addressKey = regexp.MustCompile(`(?i)^(url|urls|target|targets)$`)
+
+// Header values carry API keys and bearer tokens under any name.
+var headersKey = regexp.MustCompile(`(?i)^(headers|httpheaders|http_headers)$`)
+
+// RedactedValue replaces a secret. Empty and null values stay as they are,
+// to show that a write-only field was left unchanged or cleared.
+func RedactedValue(v any) any {
+	if s, ok := v.(string); ok && s == "" {
+		return ""
+	}
+	if v == nil {
+		return nil
+	}
+	return "[redacted]"
+}
+
+var auditSecrets sync.Map // route → []string
+
+// AuditSecrets declares the write-only fields of an operation's request
+// body, so the audit trail stores them redacted whatever they are called.
+// route is the API catalog's "METHOD /api/path/{id}"; each path is
+// dot-separated JSON names, where * matches any key or element (so
+// "headers.*" is every header value and "monitors.*.body" each monitor's
+// body). Modules declare theirs at package level:
+//
+//	var _ = platform.AuditSecrets("POST /api/things", "destination.url")
+func AuditSecrets(route string, paths ...string) bool {
+	old, _ := auditSecrets.Load(route)
+	list, _ := old.([]string)
+	auditSecrets.Store(route, append(append([]string{}, list...), paths...))
+	return true
+}
+
+// AuditSecretRoutes lists the routes with declared write-only fields.
+func AuditSecretRoutes() map[string][]string {
+	out := map[string][]string{}
+	auditSecrets.Range(func(k, v any) bool {
+		out[k.(string)] = v.([]string)
+		return true
+	})
+	return out
+}
+
+// RedactRoute redacts a request body of route by its declared write-only
+// fields, then by key name. The input is not changed.
+func RedactRoute(route string, body any) any {
+	if v, ok := auditSecrets.Load(route); ok {
+		for _, path := range v.([]string) {
+			body = redactPath(body, strings.Split(path, "."))
+		}
+	}
+	return Redact(body)
+}
+
+// redactPath returns a copy of v with the values at path redacted.
+func redactPath(v any, path []string) any {
+	if len(path) == 0 {
+		return RedactedValue(v)
+	}
 	switch t := v.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, child := range t {
-			if secretKey.MatchString(k) {
-				if s, ok := child.(string); ok && s == "" {
-					out[k] = ""
-				} else if child == nil {
-					out[k] = nil
-				} else {
-					out[k] = "[redacted]"
-				}
+			if path[0] == "*" || path[0] == k {
+				child = redactPath(child, path[1:])
+			}
+			out[k] = child
+		}
+		return out
+	case []any:
+		if path[0] != "*" {
+			return t
+		}
+		out := make([]any, len(t))
+		for i, child := range t {
+			out[i] = redactPath(child, path[1:])
+		}
+		return out
+	}
+	return v
+}
+
+// Redact replaces values under secret-looking keys, recursively, and
+// returns a copy safe to store or forward.
+func Redact(v any) any {
+	return redact(v, "")
+}
+
+func redact(v any, parent string) any {
+	switch t := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, child := range t {
+			if secretKey.MatchString(k) || addressKey.MatchString(k) && secretParent.MatchString(parent) || headersKey.MatchString(parent) && !strings.EqualFold(k, "name") {
+				out[k] = RedactedValue(child)
 				continue
 			}
-			out[k] = Redact(child)
+			if headersKey.MatchString(k) {
+				// A header map, a list of name/value pairs, or the raw
+				// header text some monitors take.
+				if _, ok := child.(string); ok {
+					out[k] = RedactedValue(child)
+					continue
+				}
+				out[k] = redact(child, k)
+				continue
+			}
+			out[k] = redact(child, k)
 		}
 		return out
 	case []any:
 		out := make([]any, len(t))
 		for i, child := range t {
-			out[i] = Redact(child)
+			if _, ok := child.(string); ok && headersKey.MatchString(parent) {
+				out[i] = RedactedValue(child)
+				continue
+			}
+			out[i] = redact(child, parent)
 		}
 		return out
 	case string:

@@ -27,9 +27,9 @@ Before an API operation that can change something runs, an entry with outcome `s
 | `denied` | 401 or 403 |
 | `rejected` | Other 4xx, with the error message |
 | `failed` | 5xx, with the error message |
-| `interrupted` | Core stopped before the response finished; set at the next start |
+| `interrupted` | Core stopped before the response finished; set at the next start, or after 24 hours |
 
-Configuration changes made with `platform.AuditTx` (general settings, authentication settings, audit settings and destinations, and everything added since) write their entry in the same transaction as the change, with the values **before and after**. Values under secret-looking names (passwords, secrets, tokens, keys, credentials, certificates, cookies, recovery codes) and strings that look like WeManageIt keys or PEM blocks are replaced by `[redacted]` in every detail and body before they are stored or forwarded. Bodies whose keys are names people choose, so name-based redaction cannot catch the values, are not recorded at all: Kubernetes Secret forms and changes and manifest applies record which keys and objects changed instead.
+Configuration changes made with `platform.AuditTx` (general settings, authentication settings, audit settings and destinations, and everything added since) write their entry in the same transaction as the change, with the values **before and after**. Each operation's write-only fields (webhook addresses, header values, connection strings, SNMP keys, backup repository variables, imported backups …) are replaced by `[redacted]` in its recorded body whatever they are called, as the module declares them. Values under secret-looking names (passwords, secrets, tokens, keys, credentials, certificates, cookies, recovery codes, connection strings, routing and integration keys, header values, and addresses under a destination or webhook) and strings that look like WeManageIt keys or PEM blocks are replaced by `[redacted]` in every detail and body before they are stored or forwarded. When these rules widen, entries already stored are redacted again at the next start ([details](security/06-audit-redaction.md)). Bodies whose keys are names people choose, so name-based redaction cannot catch the values, are not recorded at all: Kubernetes Secret forms and changes and manifest applies record which keys and objects changed instead.
 
 ### Refused requests
 
@@ -45,6 +45,8 @@ Within a few seconds of finishing, each entry is **sealed**: it gets the next se
 - Entries still running (`started`) are sealed when they finish.
 
 **Verify chain** (`GET /api/audit/verify`) recomputes every digest and reports the problems by sequence number. It also gives the head (the last sequence number and digest). Removing the most recent entries cannot be detected from the database alone: compare the head with an exported copy or with a destination that receives the trail (each forwarded entry carries its sequence number and digest).
+
+Every hour that the chain grew, Core signs its head with an Ed25519 key derived from the master key and records it as an `audit.head` entry, which goes to every destination whatever its categories and to the service log. Verify reports the public key (`signingKey`). The anchor that retention moves is keyed too, so moving it by hand shows up as a problem. When stored entries are redacted again, an `audit.redact` entry records the head that was replaced.
 
 ## Filters and export
 
