@@ -222,6 +222,9 @@ func main() {
 	buildersDone := make(chan struct{})
 	go func() { defer close(buildersDone); app.Builders.Run(workerCtx) }()
 	app.Workspaces.Start(workerCtx)
+	// Workspace error handlers run for failed Actions and Flows.
+	errorHandlersDone := make(chan struct{})
+	go func() { defer close(errorHandlersDone); app.Workspaces.RunErrorHandlers(workerCtx, 5*time.Second) }()
 	// The audit trail is sealed, forwarded and pruned in the background.
 	auditDone := make(chan struct{})
 	go func() { defer close(auditDone); app.Audit.Run(workerCtx) }()
@@ -286,4 +289,5 @@ func main() {
 	<-monitoringDone
 	<-uptimeDone
 	<-auditDone
+	<-errorHandlersDone
 }

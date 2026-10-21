@@ -72,6 +72,7 @@ import (
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -995,6 +996,17 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	workspaceModule.Secure = secure
+	// A workspace's error handler is an Action run like a Schedule's.
+	workspaceModule.PrepareErrorHandler = func(ctx context.Context, actionID string, args map[string]any) (workspaces.ErrorStarter, error) {
+		start, _, err := actionModule.PrepareScheduled(ctx, actionID, args, true)
+		if err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context, tx pgx.Tx, u platform.User) (string, error) {
+			job, _, err := start(ctx, tx, u, true)
+			return job, err
+		}, nil
+	}
 	workspaceModule.Register(private)
 	actionModule.Saved = workspaceModule.Saved
 	// Procedures run Actions as steps.

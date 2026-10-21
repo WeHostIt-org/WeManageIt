@@ -9135,6 +9135,34 @@
     "Status": 200
   },
   {
+    "Name": "readWorkspaceSErrorHandler",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/error-handler",
+    "Title": "Read a workspace's error handler",
+    "Note": "Workspace administrators and administrators. The Action that runs when an Action or Flow of the workspace fails, whether test runs count, the items left out, who set it and since when, and the last 20 failures it handled with the handler run each started (or why none started).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceErrorHandler",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setWorkspaceSErrorHandler",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/error-handler",
+    "Title": "Set a workspace's error handler",
+    "Note": "Administrators: the handler runs as whoever sets it. actionId must be an Action of the workspace; \"\" removes the handler. skip lists action:\u003cid\u003e and flow:\u003cid\u003e items whose failures are not handled. The handler gets workspace, workspaceId, kind, itemId, item, job, startedBy, startedAt, finishedAt and error (the end of the run's output). Each failed run (not Flow steps or Procedure stages, not the handler's own runs, not test runs unless includeTests) starts it once. Current version required (0 when none is set). Audited.",
+    "Access": "admin",
+    "Input": "WorkspaceErrorHandlerInput",
+    "Output": "WorkspaceErrorHandler",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listFolderAndItemPermissions",
     "Method": "GET",
     "Path": "/api/workspaces/{id}/permissions",

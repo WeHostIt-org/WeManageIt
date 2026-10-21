@@ -6540,6 +6540,26 @@ impl Client {
         self.call("PUT", &crate::path("/api/workspaces/{id}/items/{kind}/{item}/folder", &[("id", id), ("kind", kind), ("item", item)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read a workspace's error handler.
+    ///
+    /// Workspace administrators and administrators. The Action that runs when an Action or Flow of the workspace fails, whether test runs count, the items left out, who set it and since when, and the last 20 failures it handled with the handler run each started (or why none started).
+    ///
+    /// `GET /api/workspaces/{id}/error-handler` · requires any role.
+    pub async fn read_workspace_s_error_handler(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/error-handler", &[("id", id)]), query, None).await
+    }
+
+    /// Set a workspace's error handler.
+    ///
+    /// Administrators: the handler runs as whoever sets it. actionId must be an Action of the workspace; "" removes the handler. skip lists action:<id> and flow:<id> items whose failures are not handled. The handler gets workspace, workspaceId, kind, itemId, item, job, startedBy, startedAt, finishedAt and error (the end of the run's output). Each failed run (not Flow steps or Procedure stages, not the handler's own runs, not test runs unless includeTests) starts it once. Current version required (0 when none is set). Audited.
+    ///
+    /// `PUT /api/workspaces/{id}/error-handler` · requires administrator.
+    ///
+    /// Body schema: `WorkspaceErrorHandlerInput` in the OpenAPI contract.
+    pub async fn set_workspace_s_error_handler<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/error-handler", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List folder and item permissions.
     ///
     /// Members. target limits it to one folder or item.

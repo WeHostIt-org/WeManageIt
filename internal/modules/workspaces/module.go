@@ -98,8 +98,11 @@ type Module struct {
 	Jobs  *jobs.Module
 	// Secure requires HTTPS origins for co-editing WebSockets.
 	Secure bool
-	now    func() time.Time
-	collab *hub
+	// PrepareErrorHandler prepares a run of a workspace's error handler
+	// Action with a failure's arguments.
+	PrepareErrorHandler func(ctx context.Context, actionID string, args map[string]any) (ErrorStarter, error)
+	now                 func() time.Time
+	collab              *hub
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -160,6 +163,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='workspaces' AND version=7)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaErrorHandlers); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -198,6 +209,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/workspaces/{id}/trash/{entry}/restore", m.restore)
 	mux.HandleFunc("DELETE /api/workspaces/{id}/trash/{entry}", m.purge)
 	mux.HandleFunc("GET /api/actions/{id}/collaborate", m.collaborate)
+	mux.HandleFunc("GET /api/workspaces/{id}/error-handler", m.getErrorHandler)
+	mux.HandleFunc("PUT /api/workspaces/{id}/error-handler", m.putErrorHandler)
 	mux.HandleFunc("GET /api/workspaces/{id}/permissions", m.permissions)
 	mux.HandleFunc("POST /api/workspaces/{id}/permissions", m.grant)
 	mux.HandleFunc("DELETE /api/workspaces/{id}/permissions/{permission}", m.revokePermission)
