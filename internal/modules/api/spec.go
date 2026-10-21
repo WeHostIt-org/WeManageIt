@@ -49,6 +49,7 @@ import (
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/storage"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
 	"wemanageit/internal/modules/terminals"
@@ -852,6 +853,13 @@ var catalog = []route{
 	{"GET", "/api/connection-resources/{id}", "Read a connection resource", "", "ConnectionResource", "user", 200, "Members who may read it. Secret values are never returned."},
 	{"PUT", "/api/connection-resources/{id}", "Update a connection resource", "ConnectionResourceInput", "ConnectionResource", "user", 200, "Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required."},
 	{"DELETE", "/api/connection-resources/{id}", "Delete a connection resource", "", "OK", "user", 200, "Members who may edit it. Moves it to the workspace's trash."},
+	{"GET", "/api/workspaces/{id}/storage", "Read the workspace's object storage", "", "WorkspaceStorage", "user", 200, "Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now."},
+	{"PUT", "/api/workspaces/{id}/storage", "Choose the workspace's object storage", "WorkspaceStorageInput", "WorkspaceStorage", "user", 200, "Workspace admins, who must be able to use the resource: storage reads and writes run as them, checked each time. prefix places the workspace's files in the bucket."},
+	{"DELETE", "/api/workspaces/{id}/storage", "Stop using object storage", "", "WorkspaceStorage", "user", 200, "Workspace admins. Files stay in the bucket."},
+	{"GET", "/api/workspaces/{id}/storage/objects", "List stored files", "", "StorageListing", "user", 200, "Members. Files under prefix in key order (page continues a listing), with the run and person that last wrote each and how often it was read."},
+	{"GET", "/api/workspaces/{id}/storage/file", "Download a stored file", "", "File", "user", 200, "Members. Served as an attachment (application/octet-stream, sandboxed); X-WMI-Content-Type gives the stored type. Recorded as a read of the file, with the run when called with a run token."},
+	{"PUT", "/api/workspaces/{id}/storage/file", "Upload a file", "", "StorageFile", "user", 200, "Operators, developers, workspace admins and runs. The body is the file (at most 512 MiB) with its Content-Type. Returns the file reference {s3: key} that runs, flows and apps pass on."},
+	{"DELETE", "/api/workspaces/{id}/storage/file", "Delete a stored file", "", "OK", "user", 200, "Developers and workspace admins."},
 	{"GET", "/api/secret-backends", "List secret backends", "", "SecretBackend[]", "admin", 200, "Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret)."},
 	{"POST", "/api/secret-backends", "Create a secret backend", "SecretBackendInput", "SecretBackend", "admin", 200, "Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>)."},
 	{"PUT", "/api/secret-backends/{id}", "Update a secret backend", "SecretBackendInput", "SecretBackend", "admin", 200, "Administrators acting as themselves. An empty secret keeps the stored credentials. Current version required."},
@@ -1354,6 +1362,13 @@ func Specification() schema {
 			params = append(params, schema{"name": "name", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 80}},
 				schema{"name": "workspaceId", "in": "query", "description": "The run's workspace when absent.", "schema": schema{"type": "string", "format": "uuid"}})
 		}
+		if r.path == "/api/workspaces/{id}/storage/objects" {
+			params = append(params, schema{"name": "prefix", "in": "query", "schema": schema{"type": "string", "maxLength": 1024}},
+				schema{"name": "page", "in": "query", "schema": schema{"type": "string"}}, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "minimum": 1, "maximum": 1000, "default": 200}})
+		}
+		if r.path == "/api/workspaces/{id}/storage/file" {
+			params = append(params, schema{"name": "key", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 1024}})
+		}
 		if r.path == "/api/search" {
 			params = append(params, schema{"name": "q", "in": "query", "required": true, "schema": schema{"type": "string", "minLength": 2, "maxLength": 100}})
 		}
@@ -1554,7 +1569,9 @@ func schemas() schema {
 		"WorkspaceKeyStatus":     typed(connresources.KeyStatus{}), "WorkspaceKeyRotate": typed(connresources.RotateInput{}),
 		"WorkspaceKeyRotated": typed(connresources.RotateResult{}),
 		"SecretBackend":       typed(connresources.Backend{}), "SecretBackendInput": required(typed(connresources.BackendInput{}), "name", "kind"),
-		"SecretBackendTest":       required(typed(connresources.BackendTest{}), "key"),
+		"SecretBackendTest": required(typed(connresources.BackendTest{}), "key"),
+		"WorkspaceStorage":  typed(storage.Config{}), "WorkspaceStorageInput": required(typed(storage.ConfigInput{}), "resourceId"),
+		"StorageListing": typed(storage.Listing{}), "StorageFile": typed(storage.FileRef{}),
 		"ConnectionResourceValue": fields("name type value:object"),
 		"App":                     typed(apps.App{}), "AppInput": required(typed(apps.Input{}), "name", "path"), "AppSettings": typed(apps.AppSettings{}),
 		"AppTemplates":  schema{"type": "object", "additionalProperties": schema{"type": "object", "additionalProperties": schema{"type": "string"}}},

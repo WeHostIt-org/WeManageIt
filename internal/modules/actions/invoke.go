@@ -162,7 +162,7 @@ func runEnv(p payload, apiURL, token string) []string {
 		order = append(order, p.Schema.Order...)
 	}
 	o, _ := json.Marshal(order)
-	return []string{"WMI_API_URL=" + apiURL, "WMI_TOKEN=" + token, "WMI_ARGS=" + string(args), "WMI_ORDER=" + string(o), "WMI_MAIN=" + main}
+	return []string{"WMI_API_URL=" + apiURL, "WMI_TOKEN=" + token, "WMI_ARGS=" + string(args), "WMI_ORDER=" + string(o), "WMI_MAIN=" + main, "WMI_WORKSPACE_ID=" + p.Workspace}
 }
 
 // containerEnv is runEnv plus a workflow's variables, for containers.
@@ -288,6 +288,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return errors.New("Invalid Action payload")
 	}
 	p.Job = jobs.Current(ctx)
+	p.Workspace = m.WorkspaceOf(ctx, p.ActionID)
 	if p.TimeoutSeconds > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, time.Duration(p.TimeoutSeconds)*time.Second)

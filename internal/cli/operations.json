@@ -7290,6 +7290,90 @@
     "Status": 200
   },
   {
+    "Name": "readWorkspaceSObjectStorage",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/storage",
+    "Title": "Read the workspace's object storage",
+    "Note": "Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceStorage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWorkspaceSObjectStorage",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/storage",
+    "Title": "Choose the workspace's object storage",
+    "Note": "Workspace admins, who must be able to use the resource: storage reads and writes run as them, checked each time. prefix places the workspace's files in the bucket.",
+    "Access": "user",
+    "Input": "WorkspaceStorageInput",
+    "Output": "WorkspaceStorage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopUsingObjectStorage",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/storage",
+    "Title": "Stop using object storage",
+    "Note": "Workspace admins. Files stay in the bucket.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceStorage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listStoredFiles",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/storage/objects",
+    "Title": "List stored files",
+    "Note": "Members. Files under prefix in key order (page continues a listing), with the run and person that last wrote each and how often it was read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StorageListing",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadFile",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/storage/file",
+    "Title": "Upload a file",
+    "Note": "Operators, developers, workspace admins and runs. The body is the file (at most 512 MiB) with its Content-Type. Returns the file reference {s3: key} that runs, flows and apps pass on.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StorageFile",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteStoredFile",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/storage/file",
+    "Title": "Delete a stored file",
+    "Note": "Developers and workspace admins.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listSecretBackends",
     "Method": "GET",
     "Path": "/api/secret-backends",

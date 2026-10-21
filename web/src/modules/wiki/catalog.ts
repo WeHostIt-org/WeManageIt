@@ -141,6 +141,7 @@ const specs: SectionSpec[] = [
         label: "Connection resources",
         pages: ["Connections"],
       },
+      { file: "AUTOMATION-STORAGE.md", label: "Workspace storage", pages: ["Storage"] },
       { file: "JOBS.md", label: "Jobs and executions", pages: ["Executions"] },
       { file: "WORKERS.md", label: "Workers", pages: ["Workers"] },
       {

@@ -7,6 +7,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -208,6 +209,88 @@ func (c *Client) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 		return nil, err
 	}
 	return res.Body, nil
+}
+
+// Object is an object's key and metadata.
+type Object struct {
+	Key          string
+	Size         int64
+	ContentType  string
+	LastModified time.Time
+}
+
+// Open opens an object with its size, type and modification time.
+func (c *Client) Open(ctx context.Context, key string) (io.ReadCloser, Object, error) {
+	res, err := c.do(ctx, "GET", key, nil, 0, "")
+	if err != nil {
+		return nil, Object{}, err
+	}
+	o := Object{Key: key, Size: res.ContentLength, ContentType: res.Header.Get("Content-Type")}
+	o.LastModified, _ = http.ParseTime(res.Header.Get("Last-Modified"))
+	return res.Body, o, nil
+}
+
+// List lists up to max objects whose keys start with prefix, in key
+// order, after the continuation token from an earlier page; next is empty
+// on the last page.
+func (c *Client) List(ctx context.Context, prefix, token string, max int) (objects []Object, next string, err error) {
+	u, err := url.Parse(strings.TrimRight(c.Endpoint, "/"))
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return nil, "", errors.New("Use an http or https S3 endpoint")
+	}
+	if c.PathStyle {
+		u.Path = strings.TrimRight(u.Path, "/") + "/" + c.Bucket
+	} else {
+		u.Host = c.Bucket + "." + u.Host
+	}
+	if u.Path == "" {
+		u.Path = "/"
+	}
+	q := url.Values{"list-type": {"2"}, "max-keys": {fmt.Sprint(max)}}
+	if prefix != "" {
+		q.Set("prefix", prefix)
+	}
+	if token != "" {
+		q.Set("continuation-token", token)
+	}
+	u.RawQuery = strings.ReplaceAll(q.Encode(), "+", "%20")
+	req, err := http.NewRequestWithContext(ctx, "GET", u.String(), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	c.sign(req)
+	client := c.HTTP
+	if client == nil {
+		client = http.DefaultClient
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	if res.StatusCode >= 300 {
+		return nil, "", &Error{Status: res.StatusCode}
+	}
+	var out struct {
+		Contents []struct {
+			Key          string
+			Size         int64
+			LastModified time.Time
+		}
+		IsTruncated           bool
+		NextContinuationToken string
+	}
+	if err := xml.Unmarshal(body, &out); err != nil {
+		return nil, "", errors.New("The S3 listing could not be read")
+	}
+	for _, o := range out.Contents {
+		objects = append(objects, Object{Key: o.Key, Size: o.Size, LastModified: o.LastModified})
+	}
+	if out.IsTruncated {
+		next = out.NextContinuationToken
+	}
+	return objects, next, nil
 }
 
 // Put stores an object of a known size.

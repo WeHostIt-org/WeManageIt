@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 324 | 0 |
-| Automation | 230 | 103 |
+| Automation | 237 | 96 |
 | Git, GitOps and integrations | 113 | 0 |
 | Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
@@ -20,9 +20,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Platform | 6 | 17 |
-| **Total** | **900** | **126** |
+| **Total** | **907** | **119** |
 
-Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 68 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -777,6 +777,18 @@ Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0925 — Sign in to PostgreSQL and MySQL on RDS/Aurora with AWS IAM: an RDS authentication token (presigned `connect`, 15 minutes) from an aws resource for each connection, over TLS, in SQL Actions and connection tests.
 - [x] WMI-0926 — Sign in to Azure Database for PostgreSQL/MySQL and Azure SQL/SQL Server with Entra ID: an access token from an entra_id resource's client credentials for each connection (SQL Server through its driver's token connector).
 
+#### Object storage and files
+
+[Workspace storage](AUTOMATION-STORAGE.md) · Live check: `STORAGE-LIVE`
+
+- [x] WMI-0903 — Workspace object storage: a workspace admin chooses one of the workspace's storage resources and a prefix; reads and writes use it as them, checked each time, with the credentials kept on Core.
+- [x] WMI-0904 — Store large files (up to 512 MiB each) in Amazon S3, signed with Signature Version 4, browsed, uploaded, downloaded and deleted under Automation → Storage by workspace role.
+- [x] WMI-0905 — S3-compatible stores such as Cloudflare R2 and MinIO, with custom endpoints and path-style addresses.
+- [x] WMI-0906 — Azure Blob Storage containers, with Shared Key authentication.
+- [x] WMI-0907 — Google Cloud Storage buckets, with a service account key.
+- [x] WMI-0908 — File references (`{"s3": key}`) passed between runs, Flow steps and app backends, with `wmi.storage` read, write and list helpers and the API for other runtimes.
+- [x] WMI-0911 — Stored files tracked as assets: who and which run last wrote each, how often and by which run it was read.
+
 #### Automation workspaces
 
 [Workspaces](WORKSPACES.md)
@@ -1516,15 +1528,8 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_starte
 
 #### Object storage and files
 
-- [ ] WMI-0903 — Configure workspace object storage.
-- [ ] WMI-0904 — Store large files in Amazon S3.
-- [ ] WMI-0905 — Use S3-compatible stores such as R2 and MinIO.
-- [ ] WMI-0906 — Use Azure Blob Storage.
-- [ ] WMI-0907 — Use Google Cloud Storage.
-- [ ] WMI-0908 — Pass file references between scripts, workflows and apps.
 - [ ] WMI-0909 — Handle binary inputs and outputs.
 - [ ] WMI-0910 — Persist files between jobs with named volumes.
-- [ ] WMI-0911 — Track stored objects as assets.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/persistent_storage/large_data_files); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/files_binary_data); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/volumes).
 
@@ -1653,6 +1658,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
 - [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake, and the input wrappers and results of every runtime inside its default image (including Bun, Nushell and browser automation), on local and agent-managed servers.
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
+- [ ] STORAGE-LIVE — Store, list and read workspace files in real Amazon S3, Cloudflare R2, MinIO, Azure Blob Storage and Google Cloud Storage buckets, including files near 512 MiB, keys with Unicode and spaces, and runs on workers.
 - [ ] SV-LIVE — Verify shared-value rotation/removal, Docker runtime environments, Compose build arguments and BuildKit secret mounts on a real Linux host and upgraded agent.
 - [ ] SWARM-LIVE — Against real Docker Swarms (three managers and several workers, Docker 24–27) through local-socket, TLS and agent-managed manager servers: failover while a manager is down, quorum loss, draining and promoting nodes, services with placement, resources, rolling updates and rollback, `docker stack deploy` with private registries, config and secret rotation on running services, overlay networks across nodes and CSI cluster volumes.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.

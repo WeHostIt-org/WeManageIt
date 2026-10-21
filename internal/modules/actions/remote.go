@@ -54,6 +54,7 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 		return Package{}, errors.New("Invalid Action payload")
 	}
 	p.Job = job
+	p.Workspace = m.WorkspaceOf(ctx, p.ActionID)
 	if p.UserID == "" {
 		_ = m.DB.QueryRow(ctx, `SELECT actor_id::text FROM jobs WHERE id::text=$1`, job).Scan(&p.UserID)
 	}

@@ -43,6 +43,7 @@ import {
   PackageOpen,
   Waypoints,
   Plug,
+  Archive,
   Store,
   Puzzle,
   UserCog,
@@ -179,6 +180,7 @@ import DependencySettings from "./modules/actions/DependencySettings";
 import Flows from "./modules/flows/Flows";
 import Connections from "./modules/connections/Connections";
 import SecretBackends from "./modules/connections/SecretBackends";
+import StoragePage from "./modules/connections/Storage";
 import { setPickerWorkspace } from "./modules/actions/SchemaForm";
 import Schedules from "./modules/schedules/Schedules";
 import Approvals from "./modules/approvals/Approvals";
@@ -1066,6 +1068,7 @@ export default function App() {
       ? ([
           ["Approvals", BadgeCheck],
           ["Connections", Plug],
+          ["Storage", Archive],
           ["Folders", FolderTree],
           ["Trash", Trash2],
           ["Workspace settings", SlidersHorizontal],
@@ -1373,6 +1376,9 @@ export default function App() {
                   go(editors[item.kind]);
                 }}
               />
+            )}
+            {page === "Storage" && workspace && (
+              <StoragePage workspace={workspace} />
             )}
             {page === "Connections" && workspace && (
               <Connections workspace={workspace} />

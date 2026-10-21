@@ -55,6 +55,7 @@ import (
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/storage"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
 	"wemanageit/internal/modules/terminals"
@@ -1018,6 +1019,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	connModule.Trash = workspaces.Trash
 	connModule.Register(private)
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
+	// Each workspace's object storage is one of its resources.
+	storageModule, err := storage.New(migrationCtx, db, connModule)
+	if err != nil {
+		return nil, err
+	}
+	storageModule.Register(private)
 	// Approvals pause durable workflows and Flows; their groups are
 	// workspace groups.
 	approvalModule, err := approvals.New(migrationCtx, db, vault)

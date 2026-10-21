@@ -624,6 +624,8 @@ export type StepUpFinish = { challenge?: string; code?: string; password?: strin
 export type StepUpInput = { operation?: string; };
 export type StepUpOptions = { challenge: string; options: Record<string, unknown>; passkey: boolean; password: boolean; totp: boolean; };
 export type StepUpResult = { assurance: string; method: string; proof: string; };
+export type StorageFile = { contentType: string; s3: string; size: number; };
+export type StorageListing = { next: string; objects: ({ contentType: string; key: string; modified: string; readAt: string | null; readJob: string | null; reads: number; size: number; writtenAt: string | null; writtenBy: string; writtenJob: string | null; })[] | null; };
 export type Summary = { alerts: { critical: number; open: number; }; automation: { failing: number; total: number; waiting: number; } | null; backups: { attention: number; failing: number; policies: number; } | null; certificates: { expiring: number; } | null; environments: { docker: number; kubernetes: number; total: number; }; executions: { failed: number; queued: number; running: number; succeeded: number; } | null; generatedAt: string; imageUpdates: { containers: number; images: number; }; schedules: { enabled: number; failed: number; } | null; servers: { asleep: number; offline: number; online: number; revoked: number; total: number; }; };
 export type SuperAdminInput = { superAdmin?: boolean; };
 export type Swarm = { checkedAt: string | null; clusterId: string; createdAt: string; createdBy: string; description: string; health: string; healthSummary: string; id: string; managers: ({ environmentId: string; name: string; })[] | null; name: string; version: number; };
@@ -811,6 +813,8 @@ export type WorkspaceRole = { role: string; };
 export type WorkspaceSearchResult = { folder: string; id: string; kind: string; matches: ({ field: string; line: number; snippet: string; })[] | null; name: string; tags: string[] | null; workspace: string; workspaceId: string; };
 export type WorkspaceSharedValues = { names: string[] | null; version: number; };
 export type WorkspaceSharedValuesInput = { names: string[] | null; version: number; };
+export type WorkspaceStorage = { configured: boolean; configuredAt: string | null; configuredBy: string; error: string; prefix: string; resource: string; resourceId: string; type: string; };
+export type WorkspaceStorageInput = { prefix?: string; resourceId: string; };
 export type WorkspaceTrashEntry = { deletedAt: string; deletedBy: string; folder: string; id: string; itemId: string; kind: string; name: string; purgeAt: string; };
 
 /** Query parameters for GET operations. */
@@ -3962,6 +3966,42 @@ export interface Operations {
    */
   deleteConnectionResource(id: string): Promise<OK>;
   /**
+   * Read the workspace's object storage.
+   * Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now.
+   * `GET /api/workspaces/{id}/storage` · requires any role.
+   */
+  readWorkspaceSObjectStorage(id: string, query?: Query): Promise<WorkspaceStorage>;
+  /**
+   * Choose the workspace's object storage.
+   * Workspace admins, who must be able to use the resource: storage reads and writes run as them, checked each time. prefix places the workspace's files in the bucket.
+   * `PUT /api/workspaces/{id}/storage` · requires any role.
+   */
+  chooseWorkspaceSObjectStorage(id: string, body: WorkspaceStorageInput): Promise<WorkspaceStorage>;
+  /**
+   * Stop using object storage.
+   * Workspace admins. Files stay in the bucket.
+   * `DELETE /api/workspaces/{id}/storage` · requires any role.
+   */
+  stopUsingObjectStorage(id: string): Promise<WorkspaceStorage>;
+  /**
+   * List stored files.
+   * Members. Files under prefix in key order (page continues a listing), with the run and person that last wrote each and how often it was read.
+   * `GET /api/workspaces/{id}/storage/objects` · requires any role.
+   */
+  listStoredFiles(id: string, query?: Query): Promise<StorageListing>;
+  /**
+   * Upload a file.
+   * Operators, developers, workspace admins and runs. The body is the file (at most 512 MiB) with its Content-Type. Returns the file reference {s3: key} that runs, flows and apps pass on.
+   * `PUT /api/workspaces/{id}/storage/file` · requires any role.
+   */
+  uploadFile(id: string): Promise<StorageFile>;
+  /**
+   * Delete a stored file.
+   * Developers and workspace admins.
+   * `DELETE /api/workspaces/{id}/storage/file` · requires any role.
+   */
+  deleteStoredFile(id: string): Promise<OK>;
+  /**
    * List secret backends.
    * Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).
    * `GET /api/secret-backends` · requires administrator.
@@ -6412,6 +6452,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
+  chooseWorkspaceSObjectStorage: ["PUT","/api/workspaces/{id}/storage",["id"],true],
   chooseWorkspaceSSharedValues: ["PUT","/api/workspaces/{id}/shared-values",["id"],true],
   clearMonitorSHistory: ["DELETE","/api/uptime/monitors/{id}/beats",["id"],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
@@ -6544,6 +6585,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   deleteStatusPage: ["DELETE","/api/uptime/pages/{id}",["id"],false],
   deleteStatusPageFile: ["DELETE","/api/uptime/pages/{id}/assets/{asset}",["id","asset"],false],
+  deleteStoredFile: ["DELETE","/api/workspaces/{id}/storage/file",["id"],false],
   deleteTalosCluster: ["DELETE","/api/kubernetes/omni/clusters/{cluster}",["cluster"],false],
   deleteThroughKubernetesAPIProxy: ["DELETE","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   deleteUptimeKumaImport: ["DELETE","/api/uptime/imports/{id}",["id"],false],
@@ -6758,6 +6800,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listStatusPageSDomains: ["GET","/api/uptime/pages/{id}/domains",["id"],false],
   listStatusPages: ["GET","/api/uptime/pages",[],false],
   listStorageClasses: ["GET","/api/environments/{id}/kubernetes/storageclasses",["id"],false],
+  listStoredFiles: ["GET","/api/workspaces/{id}/storage/objects",["id"],false],
   listSwarmConfigs: ["GET","/api/swarms/{id}/configs",["id"],false],
   listSwarmNetworks: ["GET","/api/swarms/{id}/networks",["id"],false],
   listSwarmNodes: ["GET","/api/swarms/{id}/nodes",["id"],false],
@@ -7000,6 +7043,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceKeySStatus: ["GET","/api/workspaces/{id}/encryption-key",["id"],false],
   readWorkspaceRun: ["GET","/api/workspaces/{id}/runs/{job}",["id","job"],false],
   readWorkspaceSDeliverySettings: ["GET","/api/workspaces/{id}/delivery",["id"],false],
+  readWorkspaceSObjectStorage: ["GET","/api/workspaces/{id}/storage",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
   readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
@@ -7163,6 +7207,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
+  stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
   suggestValuesForAccessRules: ["GET","/api/authentication/providers/{id}/access-hints",["id"],false],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
   syncGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/{sync}/sync",["id","sync"],false],
@@ -7251,6 +7296,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   upgradeManagedCluster: ["POST","/api/environments/{id}/kubernetes/lifecycle/upgrade",["id"],true],
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
+  uploadFile: ["PUT","/api/workspaces/{id}/storage/file",["id"],false],
   uploadPluginBundle: ["POST","/api/plugins/uploads",[],true],
   uploadStatusPageFile: ["POST","/api/uptime/pages/{id}/assets",["id"],true],
   useConfigMapOrSecretInWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/attach",["id","ns","kind","name"],true],

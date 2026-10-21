@@ -118,8 +118,9 @@ var Builtins = []Type{
 			"endpoint": str("Endpoint", "Leave empty for https://<account>.blob.core.windows.net."),
 		})},
 	{Name: "gcs", Title: "Google Cloud Storage", Description: "A Google Cloud Storage bucket, with a service account key.",
-		Schema: object([]string{"bucket", "serviceAccountKey"}, []string{"bucket", "serviceAccountKey"}, map[string]*actions.Schema{
+		Schema: object([]string{"bucket", "serviceAccountKey", "endpoint"}, []string{"bucket", "serviceAccountKey"}, map[string]*actions.Schema{
 			"bucket": str("Bucket", ""), "serviceAccountKey": secret("Service account key (JSON)", ""),
+			"endpoint": str("Endpoint", "Leave empty for https://storage.googleapis.com."),
 		})},
 	{Name: "aws", Title: "AWS credentials", Description: "An AWS access key, for AWS APIs.",
 		Schema: object([]string{"region", "accessKeyId", "secretAccessKey", "sessionToken"}, []string{"region", "accessKeyId", "secretAccessKey"}, map[string]*actions.Schema{

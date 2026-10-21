@@ -5174,6 +5174,62 @@ impl Client {
         self.call("DELETE", &crate::path("/api/connection-resources/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Read the workspace's object storage.
+    ///
+    /// Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now.
+    ///
+    /// `GET /api/workspaces/{id}/storage` · requires any role.
+    pub async fn read_workspace_s_object_storage(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/storage", &[("id", id)]), query, None).await
+    }
+
+    /// Choose the workspace's object storage.
+    ///
+    /// Workspace admins, who must be able to use the resource: storage reads and writes run as them, checked each time. prefix places the workspace's files in the bucket.
+    ///
+    /// `PUT /api/workspaces/{id}/storage` · requires any role.
+    ///
+    /// Body schema: `WorkspaceStorageInput` in the OpenAPI contract.
+    pub async fn choose_workspace_s_object_storage<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/storage", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop using object storage.
+    ///
+    /// Workspace admins. Files stay in the bucket.
+    ///
+    /// `DELETE /api/workspaces/{id}/storage` · requires any role.
+    pub async fn stop_using_object_storage(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/storage", &[("id", id)]), &[], None).await
+    }
+
+    /// List stored files.
+    ///
+    /// Members. Files under prefix in key order (page continues a listing), with the run and person that last wrote each and how often it was read.
+    ///
+    /// `GET /api/workspaces/{id}/storage/objects` · requires any role.
+    pub async fn list_stored_files(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/storage/objects", &[("id", id)]), query, None).await
+    }
+
+    /// Upload a file.
+    ///
+    /// Operators, developers, workspace admins and runs. The body is the file (at most 512 MiB) with its Content-Type. Returns the file reference {s3: key} that runs, flows and apps pass on.
+    ///
+    /// `PUT /api/workspaces/{id}/storage/file` · requires any role.
+    pub async fn upload_file(&self, id: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/storage/file", &[("id", id)]), &[], None).await
+    }
+
+    /// Delete a stored file.
+    ///
+    /// Developers and workspace admins.
+    ///
+    /// `DELETE /api/workspaces/{id}/storage/file` · requires any role.
+    pub async fn delete_stored_file(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/storage/file", &[("id", id)]), &[], None).await
+    }
+
     /// List secret backends.
     ///
     /// Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).

@@ -186,8 +186,9 @@ type payload struct {
 	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
 	// Workflow makes the run a durable workflow's replay or task.
 	Workflow *WorkflowExec `json:"workflow,omitempty"`
-	// Job is set when the run starts.
-	Job string `json:"-"`
+	// Job is set when the run starts, and Workspace with it.
+	Job       string `json:"-"`
+	Workspace string `json:"-"`
 }
 
 const schema = `

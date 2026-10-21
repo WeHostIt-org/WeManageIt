@@ -572,6 +572,20 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 	return v, secret, nil
 }
 
+// ResolveAs opens a resource by ID as a stored user, such as whoever
+// configured a workspace's storage: their access is checked each time.
+func (m *Module) ResolveAs(ctx context.Context, workspace, userID, job, resourceID string) (map[string]any, string, error) {
+	u, err := m.user(ctx, userID)
+	if err != nil {
+		return nil, "", err
+	}
+	var name string
+	if m.DB.QueryRow(ctx, `SELECT name FROM connection_resources WHERE id::text=$1 AND workspace_id::text=$2`, resourceID, workspace).Scan(&name) != nil {
+		return nil, "", errors.New("The resource no longer exists")
+	}
+	return m.Resolve(ctx, workspace, u, job, name)
+}
+
 // ResolveArguments replaces $res:name arguments, and the inputs in picked
 // (which name a resource), with the resolved resources.
 func (m *Module) ResolveArguments(ctx context.Context, workspace, userID, job string, args map[string]any, picked []string) (map[string]any, error) {
