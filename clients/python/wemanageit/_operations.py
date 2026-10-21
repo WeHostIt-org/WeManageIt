@@ -3466,7 +3466,7 @@ class Operations:
     def connect_website(self, body: Any) -> Any:
         """Connect a website.
 
-        repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.
+        repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs; a container that belongs to a Compose project is deployed through the project's saved stack. checkUrl (http or https) is fetched after each release runs and must answer below 400, or the release goes back; empty uses the first domain over HTTPS. Connecting changes nothing in the repository or the running site.
 
         ``POST /api/websites/sites`` · requires administrator.
         Body schema: ``WebsiteSiteInput`` in the OpenAPI contract.

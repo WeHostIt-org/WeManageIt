@@ -1287,9 +1287,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1180 — Administrator Code mode with the shared Monaco editor and per-file diffs in the same draft; a file is changed either in forms or as code.
 - [x] WMI-1184 — Field-level review grouped by file: request, approve or reject with a note; any edit withdraws a request or approval.
 - [x] WMI-1185 — Publish applies the draft to the branch head as one commit by the editor and refuses, never forces, when an edited value changed upstream. It runs in the Websites module and is followed on the release, because executions belong to administrators while publishers are site members.
-- [x] WMI-1186 — Releases wait for CI's image tagged with the commit, replace the site's container with that image, wait for it to run and pass its health check, and record commit, image, digest, approver and outcome. Standalone containers only; Compose services are not redeployed yet.
+- [x] WMI-1186 — Releases wait for CI's image tagged with the commit, replace the site's container with that image, wait for it to run and pass its health check, and record commit, image, digest, approver and outcome.
 - [x] WMI-1187 — Release history with deploy again and go back to an earlier release.
 - [x] WMI-1188 — Failures (no image, failed redeploy or health check, interrupted publish or deploy) are reported on the release, the draft is kept, and the previous image is restored.
+- [x] WMI-1190 — Compose services are redeployed too: the release image is tagged as the service's image reference and the service is deployed from its saved stack, going back to the previous image ID on failure. After the container runs and is healthy, the site's check address (or first domain) must answer below 400 over HTTP, or the release goes back. [Websites](WEBSITES.md#releases)
 
 ### Web views
 
@@ -1542,8 +1543,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 [Websites design](design/websites/README.md), [PRODUCT.md](../PRODUCT.md)
 
 Sites keep their own framework, components and styling; nothing is converted to a builder format, and WeManageIt never renders a site with its own templates. Reuse the existing Git repositories, image builds, registries, containers, Jobs & Executions, approvals and alerts rather than duplicating them.
-
-- [ ] WMI-1190 — Redeploy Compose services, not only standalone containers, and check the site over HTTP as well as the container's health (extends WMI-1186).
 
 **Preview**
 

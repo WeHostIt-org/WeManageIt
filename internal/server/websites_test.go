@@ -158,6 +158,16 @@ func TestWebsites(t *testing.T) {
 	var deployMu sync.Mutex
 	ciPushed, healthy, running := true, true, "registry.example.com/wehostit/public_website:before"
 	var deployed, removed []string
+	// The site answers its check address with siteStatus; composed makes
+	// the container a Compose service, deployed through its stack.
+	siteStatus, composed := 200, false
+	var services []string
+	siteCheck := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		deployMu.Lock()
+		defer deployMu.Unlock()
+		w.WriteHeader(siteStatus)
+	}))
+	defer siteCheck.Close()
 	app.Websites.Deployer = websites.Deployer{
 		RemoteDigest: func(ctx context.Context, env, image string) (string, error) {
 			deployMu.Lock()
@@ -189,6 +199,20 @@ func TestWebsites(t *testing.T) {
 			defer deployMu.Unlock()
 			removed = append(removed, name)
 			return nil
+		},
+		Compose: func(ctx context.Context, env, name string) (string, string, error) {
+			deployMu.Lock()
+			defer deployMu.Unlock()
+			if composed {
+				return "wehostit", "web", nil
+			}
+			return "", "", nil
+		},
+		RedeployService: func(ctx context.Context, env, project, service, name, image string, out io.Writer) (string, error) {
+			deployMu.Lock()
+			defer deployMu.Unlock()
+			services = append(services, project+"/"+service+"="+image)
+			return "sha256:" + strings.Repeat("cd", 32), nil
 		},
 	}
 	websites.SetTimings(time.Second, 50*time.Millisecond, time.Second)
@@ -237,7 +261,7 @@ func TestWebsites(t *testing.T) {
 
 	// Connecting a site validates its fields and references.
 	input := map[string]any{"name": "WeHostIt", "domains": []string{"wehostit.org", "WWW.wehostit.org", "wehostit.org"}, "repositoryId": repo, "contentDir": "/src/content/", "assetDirs": []string{"public"},
-		"environmentId": env, "container": "public_website", "image": "registry.example.com/wehostit/public_website"}
+		"environmentId": env, "container": "public_website", "image": "registry.example.com/wehostit/public_website", "checkUrl": siteCheck.URL + "/"}
 	for _, bad := range []map[string]any{
 		{"name": "", "repositoryId": repo, "contentDir": "src/content"},
 		{"name": "Site", "repositoryId": platform.ID(), "contentDir": "src/content"},
@@ -247,6 +271,8 @@ func TestWebsites(t *testing.T) {
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "environmentId": env, "image": "registry.example.com/site:latest"},
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "environmentId": platform.ID()},
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "branch": "bad..branch"},
+		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "ftp://wehostit.org/"},
+		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "https://user:pass@wehostit.org/"},
 	} {
 		call(admin, "POST", "/api/websites/sites", bad, 400)
 	}
@@ -541,9 +567,49 @@ func TestWebsites(t *testing.T) {
 	ciPushed = true
 	deployMu.Unlock()
 	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
-	if rel = waitRelease(first.ID); rel.State != "live" {
+	if rel = waitRelease(first.ID); rel.State != "live" || !strings.Contains(rel.Log, siteCheck.URL+"/ answered 200") {
 		t.Fatalf("redeployed %+v", rel)
 	}
+
+	// A container that runs but whose site does not answer is replaced by
+	// the version before too.
+	deployMu.Lock()
+	siteStatus, deployed = 503, nil
+	deployMu.Unlock()
+	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
+	if rel = waitRelease(first.ID); rel.State != "failed" || !strings.Contains(rel.Error, "answered 503") || !strings.Contains(rel.Error, "runs again") {
+		t.Fatalf("site check %+v", rel)
+	}
+	deployMu.Lock()
+	if len(deployed) != 2 || deployed[0] != "public_website="+image {
+		t.Fatalf("site check deployed %v", deployed)
+	}
+
+	// A Compose service is deployed through its stack, and goes back to
+	// the image ID it ran before when the site does not answer.
+	composed, deployed = true, nil
+	deployMu.Unlock()
+	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
+	if rel = waitRelease(first.ID); rel.State != "failed" || !strings.Contains(rel.Error, "cdcdcdcdcdcd runs again") {
+		t.Fatalf("compose site check %+v", rel)
+	}
+	deployMu.Lock()
+	previousID := "sha256:" + strings.Repeat("cd", 32)
+	if len(deployed) != 0 || strings.Join(services, ",") != "wehostit/web="+image+",wehostit/web="+previousID {
+		t.Fatalf("compose deployed %v %v", deployed, services)
+	}
+	siteStatus, services = 200, nil
+	deployMu.Unlock()
+	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
+	if rel = waitRelease(first.ID); rel.State != "live" || !strings.Contains(rel.Log, "public_website is service web of Compose project wehostit") {
+		t.Fatalf("compose release %+v", rel)
+	}
+	deployMu.Lock()
+	if strings.Join(services, ",") != "wehostit/web="+image {
+		t.Fatalf("compose services %v", services)
+	}
+	composed = false
+	deployMu.Unlock()
 
 	// Images: listed with the content naming them, served inert, and
 	// replaced or added through the draft.
