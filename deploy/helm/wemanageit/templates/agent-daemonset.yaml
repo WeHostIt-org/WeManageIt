@@ -31,6 +31,9 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
+            # restic's cache, on the scratch volume.
+            - name: HOME
+              value: /tmp
           args:
             - -core={{ .Values.backupAgent.core }}
             - -name=$(NODE_NAME)
@@ -46,7 +49,20 @@ spec:
             {{- range .Values.backupAgent.paths }}
             - -backup-mount={{ . }}=/host{{ . }}:ro
             {{- end }}
+          # Root, to read every node file the policies back up, but with only
+          # the capability to read past file permissions.
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              add: [DAC_READ_SEARCH]
+            seccompProfile:
+              type: RuntimeDefault
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: enrollment
               mountPath: /etc/wemanageit
               readOnly: true
@@ -61,6 +77,8 @@ spec:
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: enrollment
           secret:
             secretName: {{ .Values.backupAgent.enrollmentSecret }}

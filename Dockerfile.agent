@@ -5,10 +5,13 @@
 # restic and rclone (for rclone and SFTP repositories) for backup policies,
 # and a shell for checkout scripts. See
 # docs/AGENT-SETUP.md.
-ARG ALPINE_VERSION=3.24
-ARG DOCKER_CLI_VERSION=28
+#
+# Base images are pinned by digest, as in Dockerfile; update them together.
+ARG ALPINE_IMAGE=alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+ARG DOCKER_CLI_IMAGE=docker:28-cli@sha256:625d9431a9f54c5a2bc90f24f0e1c3d55b1349fd857dd85035f98c2c9acbdd4d
+ARG GO_IMAGE=golang:1.26-alpine@sha256:9ce231b28998b32e116927c61aa5c406183061d4f3f2d61b292c88e7f6bdf7ca
 
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS build
 ARG TARGETOS TARGETARCH VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -21,9 +24,9 @@ ARG AGENT_TAGS=probe_lean
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags="$AGENT_TAGS" \
     -ldflags="-s -w -X wemanageit/internal/version.Version=$VERSION" -o /out/wemanageit-agent ./cmd/agent
 
-FROM docker:${DOCKER_CLI_VERSION}-cli AS docker
+FROM ${DOCKER_CLI_IMAGE} AS docker
 
-FROM alpine:${ALPINE_VERSION}
+FROM ${ALPINE_IMAGE}
 ARG VERSION=dev
 RUN apk add --no-cache ca-certificates rclone restic tini tzdata
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker

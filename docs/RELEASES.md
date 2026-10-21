@@ -49,6 +49,7 @@ To decide the bump yourself, run a pipeline on the default branch with the CI/CD
 - The image jobs use Docker-in-Docker (`docker:28-dind`), so the runner must allow privileged containers. arm64 images are built with QEMU emulation, set up by the job (`tonistiigi/binfmt`).
 - The release job publishes with the job token. If your GitLab version or project settings do not let the job token create releases and tags, add a masked CI/CD variable `RELEASE_TOKEN`: a project access token with the `api` scope and the Maintainer role. Protected tags matching `v*` also need that token.
 - Set `IMAGE_PLATFORMS` to change the platforms, for example `linux/amd64` alone for faster releases.
+- The release job signs both images and the release's image digests with cosign (`COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD` in the protected `release` environment). In-app upgrades install only signed digests. See [security/04-release-integrity.md](security/04-release-integrity.md) for the key and the GitLab settings.
 
 ## Using the images
 

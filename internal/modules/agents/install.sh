@@ -46,6 +46,21 @@ download() { # url file
 	fi
 }
 
+# verify_agent FILE PLATFORM checks a downloaded agent against the
+# SHA256SUMS built into Core's image with the agent binaries.
+verify_agent() {
+	sums=$(mktemp)
+	if ! download "$core/agent/v1/download/SHA256SUMS" "$sums"; then
+		rm -f "$sums"
+		fail "could not download the agent checksums from Core"
+	fi
+	want=$(awk -v f="wemanageit-agent-$2" '$2 == f || $2 == "*" f { print $1; exit }' "$sums")
+	rm -f "$sums"
+	[ -n "$want" ] || fail "Core lists no checksum for the $2 agent"
+	got=$(sha256sum "$1" | cut -d' ' -f1)
+	[ "$got" = "$want" ] || fail "the downloaded agent does not match its checksum; run the command again"
+}
+
 # wait_for TEST... runs TEST every two seconds for up to two minutes.
 wait_for() {
 	i=0
@@ -80,6 +95,7 @@ install_systemd() {
 	tmp=$(mktemp)
 	trap 'rm -f "$tmp" ${copy:+"$copy"}' EXIT
 	download "$core/agent/v1/download/linux-$arch" "$tmp" || fail "could not download the agent from Core; try --method docker"
+	verify_agent "$tmp" "linux-$arch"
 	chmod 0755 "$tmp"
 	version=$("$tmp" -version) || fail "the downloaded agent does not run on this server"
 	install -m 0755 "$tmp" /usr/local/bin/wemanageit-agent
@@ -181,6 +197,7 @@ run_recovery() {
 	install -d -m 0700 "$dir"
 	say "Downloading the agent for linux-$arch from $core"
 	download "$core/agent/v1/download/linux-$arch" "$dir/wemanageit-agent" || fail "could not download the agent from Core"
+	verify_agent "$dir/wemanageit-agent" "linux-$arch"
 	chmod 0755 "$dir/wemanageit-agent"
 	"$dir/wemanageit-agent" -version >/dev/null || fail "the downloaded agent does not run here"
 	if ! command -v restic >/dev/null 2>&1; then

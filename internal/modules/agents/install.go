@@ -82,11 +82,16 @@ func (m *Module) serveAgentBinary(w http.ResponseWriter, r *http.Request) {
 	if dir == "" {
 		dir = os.Getenv("AGENT_DIR")
 	}
-	if !installPlatforms[name] || dir == "" {
+	// SHA256SUMS, built with the binaries, is what install.sh checks them by.
+	file := "wemanageit-agent-" + name
+	if name == "SHA256SUMS" {
+		file = name
+	}
+	if (!installPlatforms[name] && name != "SHA256SUMS") || dir == "" {
 		platform.Error(w, 404, "This Core has no agent binary for that platform; install the agent as a Docker container or follow docs/AGENT-SETUP.md")
 		return
 	}
-	path := filepath.Join(dir, "wemanageit-agent-"+name)
+	path := filepath.Join(dir, file)
 	if _, err := os.Stat(path); err != nil {
 		platform.Error(w, 404, "This Core has no agent binary for that platform; install the agent as a Docker container or follow docs/AGENT-SETUP.md")
 		return
