@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"wemanageit/internal/platform"
 )
 
@@ -15,6 +16,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/jobs/{id}/cancel", m.cancel)
 	mux.HandleFunc("GET /api/jobs/{id}/details", m.details)
 	mux.HandleFunc("POST /api/jobs/{id}/resolve", m.resolve)
+	mux.HandleFunc("GET /api/jobs/health", m.health)
 	mux.HandleFunc("GET /api/jobs/settings", m.settings)
 	mux.HandleFunc("PUT /api/jobs/settings", m.settings)
 	mux.HandleFunc("POST /api/jobs/prune", m.pruneNow)
@@ -28,7 +30,35 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Execution unavailable")
 		return
 	}
+	if j.State == "pending" {
+		why := m.Why(r.Context(), j)
+		j.Waiting = &why
+	}
 	platform.JSON(w, 200, j)
+}
+
+// DispatcherStatus is the dispatcher's health with what is wrong, if
+// anything, and what to do about it.
+type DispatcherStatus struct {
+	Health
+	OK      bool   `json:"ok"`
+	Problem string `json:"problem,omitempty"`
+	Action  string `json:"action,omitempty"`
+}
+
+// Status reports the dispatcher's health; stale is how long it may go
+// without looking for work.
+func (m *Module) Status(stale time.Duration) DispatcherStatus {
+	problem, action := m.Problem(stale)
+	return DispatcherStatus{Health: m.Health(), OK: problem == "", Problem: problem, Action: action}
+}
+
+func (m *Module) health(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	platform.JSON(w, 200, m.Status(max(3*m.PollInterval, 15*time.Second)))
 }
 func (m *Module) cancel(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {

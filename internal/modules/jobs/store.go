@@ -46,6 +46,8 @@ type Job struct {
 	Resolution string     `json:"resolution,omitempty"`
 	Progress   *Progress  `json:"progress,omitempty"`
 	Scrubbed   bool       `json:"scrubbed"`
+	// Waiting says why a pending execution has not started.
+	Waiting *Waiting `json:"waiting,omitempty"`
 }
 type Settings struct {
 	Concurrency    int  `json:"concurrency"`

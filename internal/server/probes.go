@@ -60,12 +60,18 @@ func probes(mux *http.ServeMux, db *pgxpool.Pool, queue *jobs.Module, schedule *
 		}
 		// The dispatcher looks for work every poll interval.
 		limit := max(3*queue.PollInterval, 15*time.Second)
-		if beat := queue.Heartbeat(); beat.IsZero() {
-			out.Checks["jobs"] = Check{Detail: "the jobs dispatcher is not running", Action: "It starts with Core; if Core just started, wait. Otherwise check Core's log for the dispatcher stopping, such as another Core using the same database"}
-		} else if age := time.Since(beat); age > limit {
-			out.Checks["jobs"] = Check{Detail: "the jobs dispatcher last looked for work " + age.Round(time.Second).String() + " ago", Action: "Check Core's log and the database: the dispatcher may be blocked"}
+		if s := queue.Status(limit); !s.OK {
+			out.Checks["jobs"] = Check{Detail: s.Problem, Action: s.Action}
 		} else {
-			out.Checks["jobs"] = Check{OK: true, Detail: "looked for work " + age.Round(time.Millisecond).String() + " ago"}
+			detail := "looked for work " + time.Since(*s.Heartbeat).Round(time.Millisecond).String() + " ago"
+			detail += fmt.Sprintf("; %d running", s.Running)
+			if s.Restarts > 0 {
+				detail += fmt.Sprintf("; restarted %d times after errors", s.Restarts)
+			}
+			if s.Repaired > 0 {
+				detail += fmt.Sprintf("; finished %d executions left running with nothing running them", s.Repaired)
+			}
+			out.Checks["jobs"] = Check{OK: true, Detail: detail}
 		}
 		// Schedules are polled every 5 seconds.
 		if polled := schedule.Polled(); polled.IsZero() {

@@ -169,7 +169,7 @@ try {
     .click();
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByLabel("Execution output")).toContainText(
-    "Waiting for a worker",
+    "Not started",
   );
   await page
     .getByRole("button", { name: "Cancel execution", exact: true })

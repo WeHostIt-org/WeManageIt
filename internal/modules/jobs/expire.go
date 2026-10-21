@@ -3,7 +3,6 @@ package jobs
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -57,39 +56,4 @@ func (m *Module) ExpirePending(ctx context.Context, kind string, after time.Dura
 		}
 	}
 	return failed, nil
-}
-
-// Waiting says why an execution of kind is not starting: executions are
-// paused, or the slots it needs are taken, by which executions.
-func (m *Module) Waiting(ctx context.Context, kind string) string {
-	s, err := m.Configuration(ctx)
-	switch {
-	case err != nil:
-		return "the execution settings could not be read."
-	case s.Paused:
-		return "executions are paused in Settings › Executions."
-	}
-	own := strings.Contains(ownSlots, "'"+kind+"'")
-	query := `SELECT label FROM jobs WHERE state='running' AND NOT remote AND kind NOT IN (` + ownSlots + `) ORDER BY started_at`
-	args := []any{}
-	limit := s.Concurrency
-	if own {
-		query, args, limit = `SELECT label FROM jobs WHERE state='running' AND kind=$1 ORDER BY started_at`, []any{kind}, 4
-	}
-	rows, err := m.DB.Query(ctx, query, args...)
-	if err != nil {
-		return "the running executions could not be read."
-	}
-	defer rows.Close()
-	var labels []string
-	for rows.Next() {
-		var l string
-		if rows.Scan(&l) == nil {
-			labels = append(labels, "“"+l+"”")
-		}
-	}
-	if len(labels) >= limit {
-		return fmt.Sprintf("all %d execution slots are taken by %s; see Settings › Executions.", limit, strings.Join(labels, ", "))
-	}
-	return "no execution slot was given to it; check that Core's execution worker is running (Settings › Executions)."
 }

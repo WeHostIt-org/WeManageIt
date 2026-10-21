@@ -285,10 +285,24 @@ func TestConcurrencyPauseAndSingleDispatcher(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if err = second.Run(ctx); err == nil || !strings.Contains(err.Error(), "already running") {
-		t.Fatal("second dispatcher was accepted", err)
+	// A second dispatcher waits in standby, naming the lock's holder.
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan error, 1)
+	go func() { stopped <- second.Run(ctx) }()
+	for deadline := time.Now().Add(10 * time.Second); second.Health().State != "standby"; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("second dispatcher: %+v", second.Health())
+		}
+	}
+	if h := second.Health(); h.Leader || h.Restarts != 0 || !strings.Contains(h.Holder, "wemanageit:wmi.jobs.worker") {
+		t.Fatalf("second dispatcher: %+v", h)
+	}
+	cancel()
+	if err = <-stopped; err != nil {
+		t.Fatal(err)
+	}
+	if h := m.Health(); !h.Leader || h.State != "running" {
+		t.Fatalf("first dispatcher: %+v", h)
 	}
 	if _, err = m.DB.Exec(context.Background(), `UPDATE settings SET value=jsonb_set(value,'{paused}','false') WHERE key='jobs'`); err != nil {
 		t.Fatal(err)

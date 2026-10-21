@@ -43,6 +43,20 @@ export type Job = {
   resolution?: string;
   progress?: { percent?: number; message?: string; events: number };
   scrubbed?: boolean;
+  // Why a pending execution has not started, and where to resolve it.
+  waiting?: { code: string; reason: string; link?: string; linkLabel?: string };
+};
+/** The jobs dispatcher's state, from /jobs/health. */
+type Dispatcher = {
+  state: "starting" | "running" | "standby" | "failing" | "stopped";
+  leader: boolean;
+  ok: boolean;
+  problem?: string;
+  action?: string;
+  running: number;
+  restarts: number;
+  repaired: number;
+  stuck?: { id: string; label: string; since: string; holding: boolean }[];
 };
 type Configuration = {
   concurrency: number;
@@ -243,11 +257,27 @@ export function JobDialog({
           <pre className="log-output" aria-label="Execution output">
             {job.output ||
               (job.state === "pending"
-                ? "Waiting for a worker. The queue may be paused."
+                ? job.waiting
+                  ? "Not started: " + job.waiting.reason
+                  : "Waiting to start."
                 : job.state === "cancelled"
                   ? "Cancelled before execution started."
                   : "Waiting for output…")}
           </pre>
+          {job.state === "pending" && job.waiting && (
+            <div className="form-actions" aria-label="Why it waits">
+              {job.waiting.code === "parent" && job.parentId && (
+                <button onClick={() => setChild(job.parentId!)}>
+                  View the parent execution
+                </button>
+              )}
+              {job.waiting.link && (
+                <a className="button" href={job.waiting.link} onClick={onClose}>
+                  {job.waiting.linkLabel || "Resolve"}
+                </a>
+              )}
+            </div>
+          )}
           {job.scrubbed && (
             <p className="muted small">
               Its arguments, output and result were deleted after use.
@@ -436,6 +466,7 @@ export default function Executions() {
     [busy, setBusy] = useState(false),
     [config, setConfig] = useState<Configuration | null>(null),
     [savedPaused, setSavedPaused] = useState(false),
+    [dispatcher, setDispatcher] = useState<Dispatcher | null>(null),
     [notice, setNotice] = useState("");
   async function load() {
     try {
@@ -462,10 +493,12 @@ export default function Executions() {
           nextCursor: number;
           searched?: number;
         }>(query(filters, cursor));
+        const health = await api<Dispatcher>("/jobs/health").catch(() => null);
         if (live) {
           setJobs(data.items);
           setNext(data.nextCursor);
           setSearched(data.searched ?? 0);
+          setDispatcher(health);
           setError("");
         }
       } catch (e) {
@@ -526,13 +559,47 @@ export default function Executions() {
         }
       />
       <ErrorBox error={error} />
+      {dispatcher && !dispatcher.ok && (
+        <div className="notice" role="alert" aria-label="Dispatcher status">
+          <strong>Executions are not starting:</strong> {dispatcher.problem}.
+          {dispatcher.action && <> {dispatcher.action}.</>}
+        </div>
+      )}
       {config && (
         <details className="panel job-settings">
           <summary>
             <Settings2 size={17} />
             Execution settings
             {savedPaused && <Badge tone="warn">Queue paused</Badge>}
+            {dispatcher && (
+              <Badge tone={dispatcher.ok ? "good" : "bad"}>
+                {dispatcher.ok
+                  ? `Dispatcher running · ${dispatcher.running} running`
+                  : "Dispatcher " + dispatcher.state}
+              </Badge>
+            )}
           </summary>
+          {dispatcher && (
+            <p className="muted small" aria-label="Dispatcher details">
+              Dispatcher {dispatcher.state}
+              {dispatcher.leader ? " on this Core" : ""}
+              {dispatcher.restarts
+                ? ` · restarted ${dispatcher.restarts} time(s) after errors`
+                : ""}
+              {dispatcher.repaired
+                ? ` · finished ${dispatcher.repaired} execution(s) left running with nothing running them`
+                : ""}
+              {(dispatcher.stuck ?? []).map((s) => (
+                <span key={s.id}>
+                  {" "}
+                  · “{s.label}” was stopped{" "}
+                  {new Date(s.since).toLocaleTimeString()} but its handler has
+                  not returned
+                  {s.holding ? "; it still takes a slot" : ""}
+                </span>
+              ))}
+            </p>
+          )}
           <form onSubmit={save}>
             <div className="form-grid">
               <Field
