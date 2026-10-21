@@ -318,7 +318,11 @@ func (r *importRun) monitor(it *ImportItem, update bool) (string, []string, erro
 	if err != nil {
 		return "", nil, err
 	}
-	if km.PushToken != "" && in.Type == TypePush {
+	if km.PushToken != "" && in.Type == TypePush && len(km.PushToken) < minKumaPushToken {
+		// Kuma lets people pick short tokens; WeManageIt's are 32
+		// characters. A short one could be guessed, so it is not kept.
+		notes = append(notes, fmt.Sprintf("Kuma's push token is shorter than %d characters, so a new one was made: rotate it to see it, and update the service that pushes.", minKumaPushToken))
+	} else if km.PushToken != "" && in.Type == TypePush {
 		tag, err := r.m.DB.Exec(r.ctx, `UPDATE uptime_monitors SET push_token_digest=$2 WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM uptime_monitors WHERE push_token_digest=$2 AND id<>$1)`,
 			saved.ID, tokenDigest(km.PushToken))
 		if err != nil || tag.RowsAffected() == 0 {

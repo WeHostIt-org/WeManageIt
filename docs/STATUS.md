@@ -84,21 +84,22 @@ Monitors notify through [Alerters](ALERTS.md), the same destinations every other
 
 ## Vantage points
 
-A **vantage point** is WeManageIt itself (Core) or an agent started with `-uptime` ([AGENT-SETUP.md](AGENT-SETUP.md#uptime-checks)). With agents, a monitor goes down only when its vantage points agree, so WeManageIt's own network trouble never reads as an outage of your services.
+A **vantage point** is WeManageIt itself (Core) or an agent started with `-uptime` ([AGENT-SETUP.md](AGENT-SETUP.md#uptime-checks)) that an administrator **approved** on the **Vantage points** page. An agent that posts results without approval is listed under *Waiting for approval* and its results are ignored; it gets no plan. Approved agents can also be **trusted**: only trusted agents receive monitors' credentials and can be watchers ([docs/security/07-uptime-agents.md](security/07-uptime-agents.md)). With agents, a monitor goes down only when its vantage points agree, so WeManageIt's own network trouble never reads as an outage of your services.
 
 ### Where a monitor is checked
 
 The editor's **Vantage points** section chooses:
 
 - **Check from:** *WeManageIt only*, *Agents only* (for what only they can reach, such as a service on their private network), or *WeManageIt and agents*. The default is WeManageIt alone until an agent runs uptime checks, then WeManageIt and agents.
-- **Which agents:** chosen servers, or *any N* of the uptime agents, optionally only those with a tag. Each monitor keeps the same agents while they last, and monitors are spread over the agents. The defaults (2 agents, every agent, all must fail) are set on the **Vantage points** page.
-- **Agreement:** *all* (down only when every vantage point that answered fails; the default), *majority* (more than half fail) or *any* (one failure is enough, as Uptime Kuma does).
+- **Which agents:** chosen servers, or *any N* of the uptime agents, optionally only those with a tag. Each monitor keeps the same agents while they last, and monitors are spread over the agents. The defaults (2 agents, every agent, majority) are set on the **Vantage points** page.
+- **Agreement:** *majority* (more than half fail, WeManageIt counted; the default), *all* (down only when every vantage point that answered fails) or *any* (one failure is enough, as Uptime Kuma does). Whatever the agreement, agents overrule WeManageIt's failed check only when at least two of them see the monitor up and they are a majority of the answers.
+- **Share credentials with agents:** off by default. A monitor with credentials (passwords, tokens, headers, bodies, a proxy password) is then checked only by trusted agents, or by WeManageIt alone when none is trusted. Turning it on sends them to every agent that checks the monitor.
 
 System service, PM2 and Tailscale ping monitors are always checked by agents. Push, group, manual and WeManageIt-resource monitors, containers, real browsers and GameDig are checked by WeManageIt only.
 
 ### How agents check
 
-Core sends each uptime agent its **check plan**: the monitors it checks, with their settings and the secrets they need. The plan is versioned, travels over the agent's signed, mutually authenticated connection as an `uptime-plan` task, and is sent again when anything in it changes. Asynchronous agents get it after their next check-in. The agent keeps the plan in its state directory, sealed with a key derived from its identity key and readable only by the agent (mode 0600), so it keeps checking across restarts and while Core is away.
+Core sends each approved uptime agent its **check plan**: the monitors it checks, with their settings (and their credentials only for trusted agents or monitors that share them). Core accepts results only for monitors in that agent's current plan, counts a result's time as when it arrived unless it is within the monitor's freshness, accepts late results only back to the agent's approval (at most 24 hours), and takes at most 10 posts per agent every 10 seconds. The plan is versioned, travels over the agent's signed, mutually authenticated connection as an `uptime-plan` task, and is sent again when anything in it changes. Asynchronous agents get it after their next check-in. The agent keeps the plan in its state directory, sealed with a key derived from its identity key and readable only by the agent (mode 0600), so it keeps checking across restarts and while Core is away.
 
 The agent runs each check on its own schedule with the same checker code as Core and posts results every 5 seconds, at once when a monitor changes state. Results it cannot deliver wait in a buffer (the last 24 hours, at most 50,000) and are uploaded when Core answers again, marked **late**, so history has no gap. The agent binaries leave out the checkers with heavy drivers: databases (MySQL, MariaDB, SQL Server, Oracle, PostgreSQL), MongoDB, Kafka, MQTT, JSON query and GameDig. That keeps each agent at about 13 MB instead of about 48 MB. Each agent tells Core which types it runs, and Core gives it only monitors of those types; Core checks the others itself. To check those from an agent too, build it in full with `go build ./cmd/agent` (or `AGENT_TAGS=""` for `scripts/package-agents.sh` and the Dockerfiles).
 
@@ -111,10 +112,12 @@ An agent's answer counts while it is **fresh**: at most twice the interval plus 
 | WeManageIt's check | Agents' fresh answers | Result | Notification |
 |---|---|---|---|
 | up | any | **up** | — |
-| down | the agreement says up | **up**, the check reads "Core's path failing: …" | an **Uptime path** warning, once per outage: "WeManageIt cannot reach api.example.org (connection timed out), but web-01 and edge-02 confirm it is up." It is resolved when WeManageIt's own check succeeds |
+| down | the agreement says up, at least two agents see it up and they are a majority of the answers | **up**, the check reads "Core's path failing: …" | an **Uptime path** alert at the monitor's own (critical) level, once per outage: "WeManageIt cannot reach api.example.org (connection timed out), but web-01 and edge-02 confirm it is up." It is resolved when WeManageIt's own check succeeds |
+| down | the agreement says up, but fewer agents agree | **down**, marked "web-01 saw it up; at least 2 agents … must agree to overrule WeManageIt" | down |
 | down | the agreement says down | **down** (after retries, as usual) | down, naming the vantage points that agree: "… (verified by 3 of 3 vantage points: WeManageIt, web-01, edge-02)" |
 | down | none | **down**, marked "not verified: agents could not verify" | down |
 | — (WeManageIt's network degraded) | the agreement says down | **down** | down, verified by agents |
+| — (WeManageIt's network degraded) | fewer than two agents see it up | **unknown**, not down | the one network alert covers it |
 | — (WeManageIt's network degraded) | none | **unknown**, not down | the one network alert covers it |
 
 For **agents only** monitors WeManageIt does not check: the agents' agreement decides, and without a fresh answer the monitor is **unknown** and raises nothing until one arrives.
@@ -124,19 +127,19 @@ The monitor page's **Checks** tab lists each vantage point's latest result, whet
 ### When WeManageIt is the problem
 
 - **Canaries.** WeManageIt checks a few independent targets every 30 seconds: by default its default gateway (by ping), `1.1.1.1:53` and `9.9.9.9:53` over TCP, and its public URL. Change them under **Status settings → WeManageIt's own network**: `gateway`, `public`, `host:port` or an `http(s)` address. A canary that cannot be checked (no default gateway found, no public URL set) does not count.
-- **Degraded mode.** When most canaries fail, or at least 30 % of WeManageIt's checks (5 at least) fail within a minute while agents report those monitors up, WeManageIt's network counts as **degraded**. Downs resting only on its own checks are held back (agent-verified downs still count), and one **Uptime core** alert says "WeManageIt's network is degraded; N monitors could only be checked by agents." It ends, and the alert is resolved, after two clean minutes. The **Vantage points** page shows the canaries and the state.
+- **Degraded mode.** When most canaries fail, or at least 30 % of WeManageIt's checks (5 at least) fail within a minute while agents report those monitors up, WeManageIt's network counts as **degraded**. Downs resting only on its own checks are held back (agent-verified downs still count), and one **Uptime core** alert says "WeManageIt's network is degraded; N monitors could only be checked by agents." It ends, and the alert is resolved, after two clean minutes. The **Vantage points** page shows the canaries and the state. Only checks that at least two agents saw up count as failing. When the canaries alone say so (no agent corroborates it), the alert is **critical** and WeManageIt's own downs are held for at most **15 minutes**; after that they count again and a second critical alert says so.
 - **Agents that cannot reach Core** show as stale or offline on the Vantage points page; their monitors fall back to the other vantage points, the *Server offline* alert covers the agent itself, and their buffered results arrive on reconnect.
 - **Dead-man's switch.** When everything is down, including the agents, the [dead-man's switch](#notifications) is the backstop: an outside service notices that WeManageIt stopped.
 
 ### Watchers
 
-Watchers tell people when WeManageIt itself is down or unreachable, which WeManageIt cannot say about itself. On the **Vantage points** page, administrators choose 1–3 uptime agents in priority order and, for each, the Alerters it may use. Only Alerters that are one plain HTTPS request qualify: webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty and Opsgenie; never email.
+Watchers tell people when WeManageIt itself is down or unreachable, which WeManageIt cannot say about itself. On the **Vantage points** page, administrators choose 1–3 trusted uptime agents in priority order and, for each, the Alerters it may use. Only Alerters that are one plain HTTPS request qualify: webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty and Opsgenie; never email.
 
 - A watcher that has had no answer from WeManageIt for **3 minutes** sends through its Alerters: "web-01 cannot reach WeManageIt (https://manage.example.org) since 14:03 UTC: connection refused. From web-01: 41 monitors up, 1 down (mail.example.org)."
 - It sends again **every 6 hours** while the outage lasts, and **once more** when WeManageIt answers.
 - To avoid three copies, watcher 2 waits 2 minutes more and watcher 3 four. Before sending, a watcher tries the other watchers' WeManageIt addresses from its own network. If WeManageIt answers there, the outage is the watcher's own path and it sends nothing. Otherwise it sends, saying that higher-priority watchers may already have. A duplicate in a real outage is acceptable; silence is not.
 
-**The trade-off.** A watcher keeps copies of its Alerters' addresses and tokens in its sealed plan, on the server it runs on. Anyone who controls that server's agent could read them. Give watchers only Alerters you would trust to that server; revoking the agent removes its plan from use, and changing an Alerter's token in WeManageIt sends watchers the new one.
+**The trade-off.** A watcher keeps copies of its Alerters' addresses and tokens in its sealed plan, on the server it runs on. Anyone who controls that server's agent could read them. Give watchers only Alerters made for outage notices (a dedicated webhook or ntfy topic) that you would trust to that server; withdrawing its trust or revoking the agent removes its plan from use, and changing an Alerter's token in WeManageIt sends watchers the new one.
 
 ## Checking at scale
 
