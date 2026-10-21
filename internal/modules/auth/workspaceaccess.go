@@ -96,13 +96,46 @@ func (m *Module) workspaceAccess(w http.ResponseWriter, r *http.Request, next ht
 		m.serveAs(w, r, next, u, need, "workspace:"+workspace+":developer", nil)
 		return true
 	case developerTools[key]:
-		if !workspaces.DeveloperAnywhere(ctx, m.DB, u.ID) {
+		workspace := m.toolWorkspace(ctx, r, u)
+		if workspace == "" {
 			return false
 		}
-		m.serveAs(w, r, next, u, need, "workspace:*:developer", nil)
+		m.serveAs(w, r, next, u, need, "workspace:"+workspace+":developer", nil)
 		return true
 	}
 	return false
+}
+
+// toolWorkspace is the workspace an editing helper acts for, where the
+// caller develops: the body's workspaceId, the workspace of the body's
+// flowId, or, for helpers that name none, the default workspace or the
+// first the caller develops in. It is "" when the caller does not develop
+// there. The flows handlers check the body again against the caller's own
+// role, since the raised request would pass as administrator.
+func (m *Module) toolWorkspace(ctx context.Context, r *http.Request, u platform.User) string {
+	develops := func(id string) bool { return m.workspaceGrant(ctx, u.ID, id, "developer") }
+	if id := bodyField(r, "flowId"); id != "" {
+		var workspace string
+		if m.DB.QueryRow(ctx, `SELECT workspace_id::text FROM flows WHERE id::text=$1`, id).Scan(&workspace) != nil || !develops(workspace) {
+			return ""
+		}
+		if named := bodyField(r, "workspaceId"); named != "" && named != workspace {
+			return ""
+		}
+		return workspace
+	}
+	if id := bodyField(r, "workspaceId"); id != "" {
+		if develops(id) {
+			return id
+		}
+		return ""
+	}
+	if develops(workspaces.DefaultID) {
+		return workspaces.DefaultID
+	}
+	var first string
+	_ = m.DB.QueryRow(ctx, `SELECT workspace_id::text FROM workspace_members WHERE user_id::text=$1 AND role IN ('admin','developer') ORDER BY workspace_id LIMIT 1`, u.ID).Scan(&first)
+	return first
 }
 
 // workspaceGrant re-checks a workspace delegation for Permits.

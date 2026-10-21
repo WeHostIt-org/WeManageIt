@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
 
@@ -44,6 +45,9 @@ func (m *Module) SnapshotAction(ctx context.Context, workspaceID, ref string) (S
 	if workspace != workspaceID {
 		return s, fmt.Errorf("Action %s is in another workspace", s.Name)
 	}
+	if err = m.callerMayRun(ctx, workspaceID, s.ActionID); err != nil {
+		return s, err
+	}
 	if s.Script, err = m.Vault.Open(sealed); err != nil {
 		return s, err
 	}
@@ -62,9 +66,12 @@ func (m *Module) SnapshotAction(ctx context.Context, workspaceID, ref string) (S
 // checked like an Action's, and its main function's parameters become its
 // inputs.
 func (m *Module) SnapshotScript(ctx context.Context, workspaceID, ownerID, name, runtime string, settings Settings, script string) (Snapshot, error) {
-	in := Input{Runtime: runtime, Settings: settings, Script: script, Name: name}
+	in := Input{WorkspaceID: workspaceID, Runtime: runtime, Settings: settings, Script: script, Name: name}
 	if strings.TrimSpace(script) == "" || len(script) > maxScript {
 		return Snapshot{}, errors.New("Give the step a script of up to 256 KiB")
+	}
+	if err := m.callerMayRun(ctx, workspaceID, ""); err != nil {
+		return Snapshot{}, err
 	}
 	if err := m.validateRuntime(ctx, &in); err != nil {
 		return Snapshot{}, err
@@ -73,6 +80,25 @@ func (m *Module) SnapshotScript(ctx context.Context, workspaceID, ownerID, name,
 	var err error
 	s.Manifest, s.Shared, err = m.manifest(ctx, workspaceID, ownerID, s.Runtime, s.Settings, s.Script, "")
 	return s, err
+}
+
+// callerMayRun checks a raised caller's own access when a flow resolves a
+// step: they belong to the workspace, and may run the Action (actionID,
+// or "" for an inline script). Requests that run as the caller's own role,
+// and executions with no caller, are not checked here.
+func (m *Module) callerMayRun(ctx context.Context, workspaceID, actionID string) error {
+	if !workspaces.Delegated(ctx) || platform.ContextUser(ctx).ID == "" {
+		return nil
+	}
+	if workspaces.CallerRole(ctx, m.DB, workspaceID) == "" {
+		return errors.New("You are not a member of this workspace")
+	}
+	if actionID != "" {
+		if level, _ := workspaces.CallerItemLevel(ctx, m.DB, "action", actionID); level < 2 {
+			return errors.New("You may not run this Action")
+		}
+	}
+	return nil
 }
 
 // PrepareStep makes a child execution of a snapshot with the step's

@@ -52,9 +52,10 @@ func (m *Module) byPath(ctx context.Context, p string) (App, error) {
 	return scan(m.DB.QueryRow(ctx, `SELECT `+columns+from+` WHERE lower(a.path)=lower($1)`, p))
 }
 
-// access loads the app a request names and checks the caller may use it:
-// workspace members and administrators, or anyone when the app is
-// anonymous and anonymous apps are allowed.
+// access loads the app a request names, with its deployed build's access,
+// settings and tables, and checks the caller may use it: workspace members
+// and administrators, or anyone when the app is anonymous and anonymous
+// apps are allowed.
 func (m *Module) access(w http.ResponseWriter, r *http.Request) (App, platform.User, bool) {
 	a, err := m.byPath(r.Context(), r.PathValue("path"))
 	u := platform.CurrentUser(r)
@@ -62,6 +63,7 @@ func (m *Module) access(w http.ResponseWriter, r *http.Request) (App, platform.U
 		platform.Error(w, 404, "No app here")
 		return a, u, false
 	}
+	m.published(r.Context(), &a)
 	if a.Access == "anonymous" && m.appSettings(r.Context()).Anonymous {
 		return a, u, true
 	}

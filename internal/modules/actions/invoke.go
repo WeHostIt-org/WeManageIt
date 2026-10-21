@@ -191,6 +191,9 @@ func (m *Module) inputs(ctx context.Context, p payload) (map[string]any, error) 
 	if len(bindings) == 0 {
 		return out, nil
 	}
+	if err := m.secretInputsAllowed(ctx, p, bindings); err != nil {
+		return nil, err
+	}
 	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, bindings)
 	if err != nil {
 		return nil, err

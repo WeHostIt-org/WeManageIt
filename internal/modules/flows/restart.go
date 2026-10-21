@@ -1,6 +1,8 @@
 package flows
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -26,6 +28,38 @@ func topLevel(path string) string {
 		return path[:i]
 	}
 	return path
+}
+
+// planDigest identifies what a plan runs: its definition, subflows and
+// step snapshots.
+func planDigest(p plan) string {
+	b, _ := json.Marshal([]any{p.Root, p.Subflows, p.Steps})
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// approvalSteps are the IDs of a plan's approval steps.
+func approvalSteps(p plan) map[string]bool {
+	out := map[string]bool{}
+	var walk func([]Step)
+	walk = func(mods []Step) {
+		for i := range mods {
+			s := &mods[i]
+			if s.Suspend != nil {
+				out[s.ID] = true
+			}
+			walk(s.Value.Modules)
+			walk(s.Value.Default)
+			for _, b := range s.Value.Branches {
+				walk(b.Modules)
+			}
+		}
+	}
+	walk(p.Root.Value.Modules)
+	for _, sub := range p.Subflows {
+		walk(sub.Value.Modules)
+	}
+	return out
 }
 
 // restart runs a finished run again from a step, with the same inputs.
@@ -56,6 +90,13 @@ func (m *Module) restart(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "This run's plan is not available")
 		return
 	}
+	// A test ran the editor's unsaved definition with its mocks, which a
+	// restart must not run again as a real run.
+	if p.Test {
+		platform.Error(w, 409, "Test runs cannot be restarted; test the flow again")
+		return
+	}
+	before := planDigest(p)
 	if in.Latest {
 		f, err := m.load(r.Context(), "", p.FlowID)
 		if err != nil {
@@ -66,6 +107,12 @@ func (m *Module) restart(w http.ResponseWriter, r *http.Request) {
 			badDefinition(w, err)
 			return
 		}
+	}
+	// Approvals given for another plan do not approve this one: their
+	// steps ask again.
+	again := map[string]bool{}
+	if planDigest(p) != before {
+		again = approvalSteps(p)
 	}
 	order := []string{}
 	for _, s := range p.Root.Value.Modules {
@@ -80,7 +127,7 @@ func (m *Module) restart(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(steps, &records)
 	p.Prior = nil
 	for _, rec := range records {
-		if slices.Contains(order[:at], topLevel(rec.Path)) {
+		if slices.Contains(order[:at], topLevel(rec.Path)) && !again[rec.ID] {
 			p.Prior = append(p.Prior, rec)
 		}
 	}
