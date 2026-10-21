@@ -13,6 +13,7 @@ const formats: [string, string][] = [
   ["time", "Time"],
   ["email", "Email"],
   ["uri", "URL"],
+  ["file", "File (uploaded to the workspace's storage; an object)"],
 ];
 const pickers: [string, string][] = [
   ["", "None"],

@@ -29,6 +29,8 @@ export type RuntimeSettings = {
   ssh?: string;
   // sandbox isolates runs; none uses the instance default.
   sandbox?: Sandbox;
+  // volumes persist folders between runs in the workspace's storage.
+  volumes?: { name: string; path: string }[];
 };
 export const dialectLabels: Record<string, string> = {
   postgresql: "PostgreSQL",
@@ -258,6 +260,29 @@ export function RuntimeFields({
               }
             />
           </Field>
+          {rt?.kind === "deno" && !settings.tag && (
+            <Field
+              label="Volumes"
+              hint="Folders kept between runs in the workspace's storage, as name:folder separated by commas (cache:cache). Restored before each run, saved after a successful one."
+            >
+              <input
+                value={(settings.volumes ?? [])
+                  .map((v) => v.name + ":" + v.path)
+                  .join(", ")}
+                onChange={(e) => {
+                  const volumes = e.target.value
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                    .map((s) => {
+                      const [name, path] = s.split(":");
+                      return { name: name.trim(), path: (path ?? name).trim() };
+                    });
+                  set({ volumes: volumes.length ? volumes : undefined });
+                }}
+              />
+            </Field>
+          )}
         </div>
       </fieldset>
       {remote && (
@@ -271,8 +296,14 @@ export function RuntimeFields({
           />
           {rt?.kind === "deno" && settings.sandbox?.mode === "container" && (
             <div className="form-grid">
-              <Field label="Server" hint="The Docker server the sandbox container runs on.">
-                <select value={settings.environmentId ?? ""} onChange={(e) => set({ environmentId: e.target.value })}>
+              <Field
+                label="Server"
+                hint="The Docker server the sandbox container runs on."
+              >
+                <select
+                  value={settings.environmentId ?? ""}
+                  onChange={(e) => set({ environmentId: e.target.value })}
+                >
                   <option value="">Choose a server</option>
                   {servers.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -282,14 +313,26 @@ export function RuntimeFields({
                 </select>
               </Field>
               <Field label="Image (optional)">
-                <input value={settings.image ?? ""} placeholder="denoland/deno:2.5.4" onChange={(e) => set({ image: e.target.value })} />
+                <input
+                  value={settings.image ?? ""}
+                  placeholder="denoland/deno:2.5.4"
+                  onChange={(e) => set({ image: e.target.value })}
+                />
               </Field>
             </div>
           )}
-          <button type="button" className="text-button" onClick={() => setDefaults(true)}>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setDefaults(true)}
+          >
             Instance defaults and requirement…
           </button>
-          {defaults && createPortal(<IsolationDialog onClose={() => setDefaults(false)} />, document.body)}
+          {defaults &&
+            createPortal(
+              <IsolationDialog onClose={() => setDefaults(false)} />,
+              document.body,
+            )}
         </fieldset>
       )}
       {rt?.kind === "container" && (

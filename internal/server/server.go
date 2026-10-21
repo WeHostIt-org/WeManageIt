@@ -1025,6 +1025,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	storageModule.Register(private)
+	actionModule.Volumes = storageModule.Volumes
 	// Approvals pause durable workflows and Flows; their groups are
 	// workspace groups.
 	approvalModule, err := approvals.New(migrationCtx, db, vault)

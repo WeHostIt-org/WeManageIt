@@ -202,6 +202,48 @@ try {
     "credentials reached the page",
   );
 
+  // A file input in a run form uploads to the storage, and a file result
+  // is a download link.
+  const action = await page.request.post(base + "/api/actions", {
+    headers,
+    data: {
+      workspaceId: workspace,
+      name: "echo-file",
+      schema: {
+        type: "object",
+        properties: {
+          report: { type: "object", format: "file", title: "Report" },
+        },
+        required: ["report"],
+      },
+      script:
+        'await Deno.writeTextFile(Deno.env.get("WMI_RESULT")!, JSON.stringify(args.report));\n',
+    },
+  });
+  assert.equal(action.status(), 200, await action.text());
+  await page.goto(base + "/#Actions");
+  await page
+    .getByRole("navigation", { name: "Scripts" })
+    .getByRole("button", { name: /echo-file/ })
+    .click();
+  await page.getByRole("button", { name: "Run deployed" }).click();
+  const runDialog = page.locator("dialog", { hasText: "Run echo-file" });
+  await runDialog.getByLabel("Report *").setInputFiles({
+    name: "input.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("from the form"),
+  });
+  await expect(runDialog).toContainText("Stored as uploads/");
+  await runDialog.getByRole("button", { name: "Run", exact: true }).click();
+  const results = page.getByRole("region", { name: "Test results" });
+  const link = results.getByRole("link", { name: /uploads\/.*input\.txt/ });
+  await expect(link).toBeVisible({ timeout: 60000 });
+  const fetched = await page.request.get(
+    base + (await link.getAttribute("href")),
+  );
+  assert.equal(await fetched.text(), "from the form");
+  await shot(page, "storage-file-result");
+
   // Phone width: no sideways scrolling.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base + "/#Storage");

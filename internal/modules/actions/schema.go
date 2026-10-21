@@ -45,7 +45,7 @@ var (
 	propertyName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$-]{0,63}$`)
 	types        = []string{"string", "number", "integer", "boolean", "object", "array"}
 	// Formats are the string formats the generated form knows.
-	Formats = []string{"", "date", "date-time", "time", "email", "uri", "textarea", "password", "code"}
+	Formats = []string{"", "date", "date-time", "time", "email", "uri", "textarea", "password", "code", "file"}
 	// ResourceKinds are what pickers can choose.
 	ResourceKinds = []string{"secret", "environment", "stack", "repository", "checkout", "build", "procedure", "action", "schedule", "registry"}
 )
@@ -69,6 +69,9 @@ func (s *Schema) check(path string, depth int) error {
 		}
 	} else if s.Resource != "" && !slices.Contains(ResourceKinds, s.Resource) {
 		return fmt.Errorf("%s: unknown resource %q", path, s.Resource)
+	}
+	if s.Format == "file" && s.Type != "object" {
+		return fmt.Errorf("%s: file inputs are objects ({s3: key})", path)
 	}
 	if s.Pattern != "" {
 		if _, err := regexp.Compile(s.Pattern); err != nil {
@@ -225,6 +228,9 @@ func (p *Schema) value(v any, label string, problems *[]string) (any, string) {
 		o, ok := v.(map[string]any)
 		if !ok {
 			return v, label + " must be an object"
+		}
+		if key, _ := o["s3"].(string); p.Format == "file" && key == "" {
+			return v, label + " must be a file: {s3: key}"
 		}
 		p.apply(o, label, problems)
 	case "array":

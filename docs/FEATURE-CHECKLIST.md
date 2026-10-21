@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 324 | 0 |
-| Automation | 237 | 96 |
+| Automation | 239 | 94 |
 | Git, GitOps and integrations | 113 | 0 |
 | Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
@@ -20,7 +20,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Platform | 6 | 17 |
-| **Total** | **907** | **119** |
+| **Total** | **909** | **117** |
 
 Also: 68 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -787,6 +787,8 @@ Also: 68 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0906 — Azure Blob Storage containers, with Shared Key authentication.
 - [x] WMI-0907 — Google Cloud Storage buckets, with a service account key.
 - [x] WMI-0908 — File references (`{"s3": key}`) passed between runs, Flow steps and app backends, with `wmi.storage` read, write and list helpers and the API for other runtimes.
+- [x] WMI-0909 — Binary inputs and outputs: file inputs uploaded from run forms into the workspace's storage and passed as references, and file results shown as downloads.
+- [x] WMI-0910 — Named volumes that persist a folder between runs of Deno Actions on Core: restored before each run and saved after a successful one, up to 1 GiB each.
 - [x] WMI-0911 — Stored files tracked as assets: who and which run last wrote each, how often and by which run it was read.
 
 #### Automation workspaces
@@ -1525,13 +1527,6 @@ Sources: [Windmill documentation](https://www.windmill.dev/platform/datatables).
 Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/pipelines).
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_started/scripts_quickstart/dbt); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/sql_to_s3_streaming); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/persistent_storage/structured_databases); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/persistent_storage/key_value_stores).
-
-#### Object storage and files
-
-- [ ] WMI-0909 — Handle binary inputs and outputs.
-- [ ] WMI-0910 — Persist files between jobs with named volumes.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/persistent_storage/large_data_files); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/files_binary_data); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/volumes).
 
 #### Component catalog
 

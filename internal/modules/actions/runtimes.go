@@ -2,6 +2,7 @@ package actions
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -239,6 +240,37 @@ type Settings struct {
 	SSH string `json:"ssh,omitempty"`
 	// Sandbox isolates the run; nil uses the default isolation.
 	Sandbox *sandbox.Profile `json:"sandbox,omitempty"`
+	// Volumes are named folders of the workspace's storage that persist
+	// between runs: copied into the run's directory before it starts and
+	// saved back after it succeeds (Deno on Core).
+	Volumes []Volume `json:"volumes,omitempty"`
+}
+
+// Volume mounts a named volume at a folder of the run's directory.
+type Volume struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// volumeName is a volume's name and folder.
+var volumeName = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,63}$`)
+
+// checkVolumes validates an Action's volumes.
+func (s Settings) checkVolumes() error {
+	if len(s.Volumes) > 4 {
+		return errors.New("Mount at most 4 volumes")
+	}
+	paths := map[string]bool{}
+	for _, v := range s.Volumes {
+		if !volumeName.MatchString(v.Name) || !volumeName.MatchString(v.Path) {
+			return errors.New("Volume names and folders are lower case letters, digits, dots, dashes and underscores")
+		}
+		if paths[v.Path] || v.Path == "node_modules" {
+			return errors.New("Mount each volume at its own folder")
+		}
+		paths[v.Path] = true
+	}
+	return nil
 }
 
 func (s *Settings) normalize() {

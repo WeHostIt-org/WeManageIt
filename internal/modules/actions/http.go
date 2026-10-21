@@ -141,6 +141,13 @@ func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 		return errors.New("SQL and SSH Actions run on Core; leave the worker tag empty")
 	}
 	in.Settings.Tag, in.Settings.Priority, in.Settings.DebounceSeconds = controls.Tag, controls.Priority, controls.DebounceSeconds
+	if err := controls.checkVolumes(); err != nil {
+		return err
+	}
+	if len(controls.Volumes) > 0 && (in.Runtime != "deno" || controls.Tag != "") {
+		return errors.New("Volumes are for TypeScript (Deno) Actions that run on Core; leave the worker tag empty")
+	}
+	in.Settings.Volumes = controls.Volumes
 	in.Settings.Sandbox = nil
 	if controls.Sandbox != nil && controls.Sandbox.Active() {
 		rt, _ := RuntimeByID(in.Runtime)

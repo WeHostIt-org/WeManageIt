@@ -51,6 +51,24 @@ curl -fsS -X PUT -H "Authorization: Bearer $WMI_TOKEN" -H "X-WMI-Request: 1" -H 
 
 A step that returns a reference hands it to the next step of a [Flow](FLOWS.md) like any other result, and app backends, which are Actions, read and write files the same way.
 
+## Files as inputs and results
+
+- **Inputs**: an Action input of type `object` with the format `file` (**Shown as → File** in the inputs editor) is a file picker in run forms. The file is uploaded into the workspace's storage under `uploads/`, and the run receives its reference. Runs started through the API pass `{"s3": key}`; any other value is refused before the run is queued.
+- **Results**: a result that is a file reference (`{s3, size, contentType}`) shows as a download link in the run's results.
+
+## Named volumes
+
+A volume is a named folder that persists between runs of TypeScript (Deno) Actions on Core: caches, state files, models.
+
+- Under **Settings → Where and when it runs → Volumes**, give `name:folder` pairs, such as `cache:cache, state:state` (up to four).
+- Before each run, the volume's files (`volumes/<name>/` in the workspace's storage) are copied into the folder of the run's directory.
+- After a **successful** run, new and changed files are written back, and files the run deleted are removed. A failed run saves nothing, so a crash cannot leave a half-written state.
+- Each volume holds at most 1 GiB and 10,000 files. Only regular files are kept, not links.
+- Runs that mount volumes need workspace storage, and a user who may write files (operators and above).
+- The run's output says how many files were restored and saved.
+
+Volumes are not yet available for container runtimes or runs on workers.
+
 ## Files as assets
 
 Core records each file's history when it is written or read through WeManageIt:
@@ -70,7 +88,7 @@ Core records each file's history when it is written or read through WeManageIt:
 
 ## Not included yet
 
-- Uploading files as Action inputs from run forms, rendering file results, and named volumes that persist files between runs. These are WMI-0909 and WMI-0910.
+- Volumes for container runtimes and workers.
 - Files larger than 512 MiB, multipart uploads, and presigned links that let a browser talk to the bucket directly.
 - Azure SAS tokens, Entra ID or managed identities for Blob Storage, and Google workload identity.
 
@@ -83,5 +101,7 @@ Core records each file's history when it is written or read through WeManageIt:
   - keys kept inside the prefix, and downloads served as attachments;
   - a Deno run reading a file reference and writing a new file;
   - each file's writer, run and read count;
-  - the same through Azure Blob Storage and Google Cloud Storage.
-- `web/tests/storage.mjs` drives the real server with a stand-in bucket. It chooses the storage, uploads, browses folders, downloads, deletes and checks the phone layout.
+  - the same through Azure Blob Storage and Google Cloud Storage;
+  - file inputs: refused on non-object inputs and when a run passes something other than a reference;
+  - a named volume counting across runs, unchanged by a failed run, and stored in the bucket.
+- `web/tests/storage.mjs` drives the real server with a stand-in bucket. It chooses the storage, uploads, browses folders, downloads and deletes. It runs an Action whose file input is uploaded from the run form and whose file result shows as a download link, and checks the phone layout.

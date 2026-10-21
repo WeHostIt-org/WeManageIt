@@ -181,6 +181,51 @@ func TestWorkspaceStorage(t *testing.T) {
 			t.Fatalf("%s listing %+v", s.name, listing.Objects)
 		}
 	}
+	// File inputs are references; a run without one is refused.
+	fileInput := map[string]any{"type": "object", "properties": map[string]any{"report": map[string]any{"type": "object", "format": "file"}}, "required": []string{"report"}}
+	call(root, "POST", "/api/actions", map[string]any{"workspaceId": ws, "name": "bad-file", "script": "export {}", "schema": map[string]any{"type": "object", "properties": map[string]any{"x": map[string]any{"type": "string", "format": "file"}}}}, 400)
+	reader := idOf(call(root, "POST", "/api/actions", map[string]any{"workspaceId": ws, "name": "read-file", "schema": fileInput,
+		"script": "const text = await wmi.storage.readText(args.report as { s3: string });\nawait Deno.writeTextFile(Deno.env.get(\"WMI_RESULT\")!, JSON.stringify(text.length));\n"}, 200))
+	call(root, "POST", "/api/actions/"+reader+"/run", map[string]any{"version": 1, "arguments": map[string]any{"report": "c.txt"}}, 400)
+
+	// Named volumes keep a folder between runs; a failed run saves nothing.
+	counter := "export async function main(fail: boolean) {\n" +
+		"  let n = 0;\n  try { n = Number(await Deno.readTextFile(\"state/count.txt\")); } catch { /* first run */ }\n" +
+		"  await Deno.writeTextFile(\"state/count.txt\", String(n + 1));\n  if (fail) throw new Error(\"failing on purpose\");\n  return n + 1;\n}\n"
+	call(root, "POST", "/api/actions", map[string]any{"workspaceId": ws, "name": "bad-volume", "script": counter,
+		"settings": map[string]any{"volumes": []map[string]string{{"name": "../x", "path": "state"}}}}, 400)
+	counterID := idOf(call(root, "POST", "/api/actions", map[string]any{"workspaceId": ws, "name": "count", "script": counter,
+		"settings": map[string]any{"volumes": []map[string]string{{"name": "counter", "path": "state"}}}}, 200))
+	runCounter := func(fail bool) (string, string) {
+		var job struct{ ID string }
+		json.Unmarshal(call(root, "POST", "/api/actions/"+counterID+"/run", map[string]any{"version": 1, "arguments": map[string]any{"fail": fail}}, 202), &job)
+		for {
+			var j struct{ State, Output string }
+			json.Unmarshal(call(root, "GET", "/api/jobs/"+job.ID, nil, 200), &j)
+			if j.State == "pending" || j.State == "running" {
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
+			var result struct{ Result json.RawMessage }
+			json.Unmarshal(call(root, "GET", "/api/actions/"+counterID+"/runs/"+job.ID+"/result", nil, 200), &result)
+			return j.State + "\n" + j.Output, string(result.Result)
+		}
+	}
+	for i, want := range []string{"1", "2"} {
+		if output, result := runCounter(false); result != want || !strings.Contains(output, "Volume counter saved: 1 file(s) written") {
+			t.Fatalf("run %d: %s %s", i, result, output)
+		}
+	}
+	if output, _ := runCounter(true); !strings.HasPrefix(output, "failed") || !strings.Contains(output, "volumes were not saved") {
+		t.Fatalf("failed run %s", output)
+	}
+	if output, result := runCounter(false); result != "3" || !strings.Contains(output, "Volume counter: 1 file(s) in state/") {
+		t.Fatalf("after a failure %s %s", result, output)
+	}
+	if got, _ := gcsBucket.Get("volumes/counter/count.txt"); string(got) != "3" {
+		t.Fatalf("volume in the bucket %q", got)
+	}
+
 	// A configured resource that its chooser can no longer use is reported.
 	call(root, "DELETE", base, nil, 200)
 	json.Unmarshal(call(vic, "GET", base, nil, 200), &cfg)

@@ -71,6 +71,9 @@ type Module struct {
 	// ResourceExists checks a connection resource reference when an Action
 	// is saved.
 	ResourceExists func(ctx context.Context, workspaceID, name string) bool
+	// Volumes opens a workspace's storage for a run's named volumes, as
+	// the run's user; nil when workspace storage is unavailable.
+	Volumes func(ctx context.Context, workspaceID, userID, jobID string) (VolumeStore, error)
 
 	versionOnce sync.Once
 	version     string

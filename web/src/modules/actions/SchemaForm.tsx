@@ -73,6 +73,9 @@ export function missing(
 // automation workspace.
 const cache = new Map<string, Promise<{ id: string; name: string }[]>>();
 let pickerWorkspace = "";
+// pickerWorkspaceId is the automation workspace selected in the sidebar.
+export const pickerWorkspaceId = () =>
+  pickerWorkspace || "00000000-0000-4000-8000-000000000001";
 export function setPickerWorkspace(id: string) {
   if (id === pickerWorkspace) return;
   pickerWorkspace = id;
@@ -137,6 +140,60 @@ function Picker({
   );
 }
 
+// FileInput uploads a file into the workspace's storage and passes its
+// reference ({ s3: key }) as the input.
+function FileInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: unknown;
+  onChange: (v: unknown) => void;
+}) {
+  const [state, setState] = useState("");
+  const ref = value as { s3?: string } | undefined;
+  return (
+    <span className="file-input">
+      <input
+        type="file"
+        aria-label={label}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          setState("Uploading…");
+          const key = `uploads/${Date.now()}-${f.name.replace(/[^A-Za-z0-9._-]/g, "_")}`;
+          fetch(
+            `/api/workspaces/${pickerWorkspaceId()}/storage/file?key=${encodeURIComponent(key)}`,
+            {
+              method: "PUT",
+              credentials: "same-origin",
+              headers: {
+                "X-WMI-Request": "1",
+                "Content-Type": f.type || "application/octet-stream",
+              },
+              body: f,
+            },
+          )
+            .then(async (res) => {
+              const out = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(out.error || res.statusText);
+              onChange(out);
+              setState("");
+            })
+            .catch((err: Error) => setState(err.message));
+        }}
+      />
+      <small className="muted">
+        {state ||
+          (ref?.s3
+            ? `Stored as ${ref.s3}`
+            : "Uploaded to the workspace's storage")}
+      </small>
+    </span>
+  );
+}
+
 export function Input({
   name,
   schema,
@@ -161,6 +218,8 @@ export function Input({
           onChange={(v) => onChange(v || undefined)}
         />
       );
+    if (schema.format === "file")
+      return <FileInput label={label} value={value} onChange={onChange} />;
     if (schema.enum?.length)
       return (
         <select
@@ -307,7 +366,7 @@ export function Input({
     );
   })();
   if (
-    schema.type === "object" ||
+    (schema.type === "object" && schema.format !== "file") ||
     schema.type === "array" ||
     schema.type === "boolean"
   )

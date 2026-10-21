@@ -408,6 +408,10 @@ func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, a
 	if err = os.MkdirAll(m.DenoDir, 0700); err != nil {
 		return err
 	}
+	saveVolumes, err := m.mountVolumes(ctx, p, dir, out)
+	if err != nil {
+		return err
+	}
 	lockFlags, err := m.denoDeps(ctx, deno, dir, p, out)
 	if err != nil {
 		return err
@@ -459,6 +463,14 @@ func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, a
 	}
 	if ctx.Err() != nil {
 		return errors.New("Action stopped")
+	}
+	// Volumes keep what a successful run left; a failed run changes nothing.
+	if err == nil {
+		if err = saveVolumes(); err != nil {
+			return err
+		}
+	} else if len(p.Settings.Volumes) > 0 {
+		fmt.Fprintln(out, "The run failed, so its volumes were not saved.")
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
