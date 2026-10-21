@@ -2,14 +2,17 @@ package audit
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
 )
 
@@ -37,6 +40,14 @@ func digestOf(key []byte, prev string, seq int64, e Event) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// anchorMAC keys the anchor, so moving it (to pass removed entries off as
+// pruned by retention) needs the master key too.
+func anchorMAC(key []byte, seq int64, digest string) string {
+	h := hmac.New(sha256.New, key)
+	h.Write([]byte("anchor:" + strconv.FormatInt(seq, 10) + ":" + digest))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 // Seal chains finished entries and returns how many it sealed.
 func (m *Module) Seal(ctx context.Context) (int, error) {
 	total := 0
@@ -58,9 +69,30 @@ func (m *Module) sealBatch(ctx context.Context) (int, error) {
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.audit.seal'))`); err != nil {
 		return 0, err
 	}
+	n, err := m.sealRows(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	return n, tx.Commit(ctx)
+}
+
+// sealIn seals every finished entry inside tx, which holds the seal lock.
+func (m *Module) sealIn(ctx context.Context, tx pgx.Tx) (int, error) {
+	total := 0
+	for {
+		n, err := m.sealRows(ctx, tx)
+		total += n
+		if err != nil || n < 500 {
+			return total, err
+		}
+	}
+}
+
+// sealRows seals up to 500 finished entries inside tx.
+func (m *Module) sealRows(ctx context.Context, tx pgx.Tx) (int, error) {
 	var seq int64
 	var prev string
-	err = tx.QueryRow(ctx, `SELECT COALESCE((SELECT seq FROM audit WHERE seq IS NOT NULL ORDER BY seq DESC LIMIT 1),anchor_seq),
+	err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT seq FROM audit WHERE seq IS NOT NULL ORDER BY seq DESC LIMIT 1),anchor_seq),
  COALESCE((SELECT digest FROM audit WHERE seq IS NOT NULL ORDER BY seq DESC LIMIT 1),anchor_digest) FROM audit_settings`).Scan(&seq, &prev)
 	if err != nil {
 		return 0, err
@@ -94,7 +126,7 @@ func (m *Module) sealBatch(ctx context.Context) (int, error) {
 			return 0, err
 		}
 	}
-	return len(list), tx.Commit(ctx)
+	return len(list), nil
 }
 
 // Verification is the result of checking the chain.
@@ -107,6 +139,9 @@ type Verification struct {
 	Anchor   int64     `json:"anchor"`
 	Problems []Problem `json:"problems"`
 	At       time.Time `json:"at"`
+	// SigningKey is the Ed25519 public key (base64) that signs exported
+	// chain heads (audit.head entries).
+	SigningKey string `json:"signingKey"`
 }
 
 // Problem is a place where the chain does not hold.
@@ -120,15 +155,28 @@ type Problem struct {
 // sequence numbers (removed entries) and digests that do not match
 // (changed entries), up to 50 problems.
 func (m *Module) Verify(ctx context.Context) (Verification, error) {
-	v := Verification{Problems: []Problem{}, At: time.Now()}
-	var prev string
-	if err := m.DB.QueryRow(ctx, `SELECT anchor_seq,anchor_digest,(SELECT count(*) FROM audit WHERE seq IS NULL) FROM audit_settings`).Scan(&v.Anchor, &prev, &v.Unsealed); err != nil {
+	return m.verify(ctx, m.DB)
+}
+
+// querier is the pool or a transaction.
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func (m *Module) verify(ctx context.Context, q querier) (Verification, error) {
+	v := Verification{Problems: []Problem{}, At: time.Now(), SigningKey: base64.StdEncoding.EncodeToString(m.signer.Public().(ed25519.PublicKey))}
+	var prev, mac string
+	if err := q.QueryRow(ctx, `SELECT anchor_seq,anchor_digest,anchor_mac,(SELECT count(*) FROM audit WHERE seq IS NULL) FROM audit_settings`).Scan(&v.Anchor, &prev, &mac, &v.Unsealed); err != nil {
 		return v, err
+	}
+	if !hmac.Equal([]byte(mac), []byte(anchorMAC(m.key, v.Anchor, prev))) {
+		v.Problems = append(v.Problems, Problem{Seq: v.Anchor, Reason: "the anchor was moved without the key"})
 	}
 	expected := v.Anchor + 1
 	after := v.Anchor
 	for {
-		rows, err := m.DB.Query(ctx, `SELECT `+eventColumns+` FROM audit WHERE seq>$1 ORDER BY seq LIMIT 5000`, after)
+		rows, err := q.Query(ctx, `SELECT `+eventColumns+` FROM audit WHERE seq>$1 ORDER BY seq LIMIT 5000`, after)
 		if err != nil {
 			return v, err
 		}
@@ -212,7 +260,7 @@ func (m *Module) Prune(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE audit_settings SET anchor_seq=$1,anchor_digest=$2`, last, digest); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE audit_settings SET anchor_seq=$1,anchor_digest=$2,anchor_mac=$3`, last, digest, anchorMAC(m.key, last, digest)); err != nil {
 		return 0, err
 	}
 	if err = platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: "retention", Action: "audit.prune", Resource: "audit", Outcome: "removed " + strconv.FormatInt(tag.RowsAffected(), 10) + " entries through #" + strconv.FormatInt(last, 10), Category: "change"}); err != nil {
