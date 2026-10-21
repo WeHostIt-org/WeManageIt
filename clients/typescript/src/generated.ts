@@ -520,6 +520,8 @@ export type ProxmoxUpdateRunInput = { digest: string; override?: string; };
 export type ProxmoxUpdateSettings = { healthSeconds: number; nextWindow?: string | null; open?: boolean; rebootMinutes: number; requireWindow?: boolean; secondApprover?: boolean; version: number; windows?: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; };
 export type ProxmoxVerifyInput = { node: string; storage: string; volid: string; };
 export type PruneCount = { pruned: number; };
+export type Queue = { at: string; delay: ({ at: string; max: number; p50: number; p95: number; started: number; where: string; })[] | null; pools: ({ dedicated: string; kind: string; lost: number; name: string; oldestSeconds: number; paused: boolean; pending: number; running: number; slots: number; tags: string[] | null; workers: number; })[] | null; tags: ({ oldestSeconds: number; pending: number; tag: string; })[] | null; unserved: string[] | null; waiting: number; waitingSeconds: number; };
+export type QueueHistory = { bucketSeconds: number; delay: ({ at: string; max: number; p50: number; p95: number; started: number; where: string; })[] | null; from: string; pools: ({ name: string; points: ({ at: string; oldestSeconds: number; pending: number; running: number; slots: number; })[] | null; })[] | null; range: string; to: string; };
 export type ReadCount = { read: number; };
 export type RecoveryCodes = { recoveryCodes: string[]; };
 export type RecoveryDisk = { model: string; mounted: string[] | null; partitions: string[] | null; path: string; removable: boolean; serial: string; size: number; };
@@ -5010,6 +5012,18 @@ export interface Operations {
    */
   readWorkerGroupSEvents(name: string, query?: Query): Promise<WorkerEvent[]>;
   /**
+   * Read the execution queue.
+   * Every pool (Core and each worker group): executions it could start now, how long the oldest has waited, how many it runs and its slots, live and lost workers; executions waiting per tag; tags no pool runs (unserved); and start delays over the last hour (p50, p95 and max seconds, on Core and on workers).
+   * `GET /api/queue` · requires administrator.
+   */
+  readExecutionQueue(query?: Query): Promise<Queue>;
+  /**
+   * Read queue and concurrency history.
+   * range=1h, 6h, 24h (default), 7d or 30d. Per pool: pending and slots averaged, running at its peak, and the oldest wait per bucket (1, 2, 5, 30 or 120 minutes), from samples kept 30 days; start delay percentiles per bucket, on Core and on workers.
+   * `GET /api/queue/history` · requires administrator.
+   */
+  readQueueAndConcurrencyHistory(query?: Query): Promise<QueueHistory>;
+  /**
    * List event triggers.
    * workspace limits the list. Each shows its status, last error and event count.
    * `GET /api/triggers` · requires administrator.
@@ -6701,6 +6715,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readEventTrigger: ["GET","/api/triggers/{id}",["id"],false],
   readExecutionAndOutput: ["GET","/api/jobs/{id}",["id"],false],
   readExecutionDetails: ["GET","/api/jobs/{id}/details",["id"],false],
+  readExecutionQueue: ["GET","/api/queue",[],false],
   readExecutionSettings: ["GET","/api/jobs/settings",[],false],
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
@@ -6744,6 +6759,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
+  readQueueAndConcurrencyHistory: ["GET","/api/queue/history",[],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
   readRemediationRun: ["GET","/api/vulnerabilities/runs/{id}",["id"],false],
   readReport: ["GET","/api/vulnerabilities/reports/{kind}",["kind"],false],

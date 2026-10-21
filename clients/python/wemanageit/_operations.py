@@ -6650,6 +6650,24 @@ class Operations:
         """
         return self.call("GET", self._path("/api/worker-groups/{name}/events", {"name": name}), query, None)
 
+    def read_execution_queue(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the execution queue.
+
+        Every pool (Core and each worker group): executions it could start now, how long the oldest has waited, how many it runs and its slots, live and lost workers; executions waiting per tag; tags no pool runs (unserved); and start delays over the last hour (p50, p95 and max seconds, on Core and on workers).
+
+        ``GET /api/queue`` · requires administrator.
+        """
+        return self.call("GET", "/api/queue", query, None)
+
+    def read_queue_and_concurrency_history(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read queue and concurrency history.
+
+        range=1h, 6h, 24h (default), 7d or 30d. Per pool: pending and slots averaged, running at its peak, and the oldest wait per bucket (1, 2, 5, 30 or 120 minutes), from samples kept 30 days; start delay percentiles per bucket, on Core and on workers.
+
+        ``GET /api/queue/history`` · requires administrator.
+        """
+        return self.call("GET", "/api/queue/history", query, None)
+
     def list_event_triggers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List event triggers.
 

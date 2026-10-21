@@ -2214,3 +2214,38 @@ input[type="file"]::file-selector-button:hover {
 .link-conflict p {
   margin: 0;
 }
+
+/* Automation → Workers: the execution queue, now and over a range */
+.queue-panel .metric-strip {
+  margin-bottom: 1rem;
+}
+.queue-panel .queue-unserved {
+  margin: 0 0 1rem;
+}
+.queue-panel table td small,
+.queue-panel table th small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+.queue-panel td.num {
+  font-variant-numeric: tabular-nums;
+}
+.queue-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem 1.5rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--divider);
+}
+.queue-charts figure {
+  margin: 0;
+  min-width: 0;
+}
+.queue-charts figcaption {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  margin-bottom: 0.5rem;
+}

@@ -140,6 +140,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='workers' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaQueue); err != nil {
+			return nil, err
+		}
+	}
 	// How each worker's last heartbeat reached Core (platform.RequestTransport).
 	if _, err = tx.Exec(ctx, `ALTER TABLE workers ADD COLUMN IF NOT EXISTS transport text NOT NULL DEFAULT ''`); err != nil {
 		return nil, err
@@ -154,6 +162,8 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("DELETE /api/worker-groups/{name}", m.remove)
 	private.HandleFunc("POST /api/worker-groups/{name}/token", m.token)
 	private.HandleFunc("GET /api/worker-groups/{name}/events", m.events)
+	private.HandleFunc("GET /api/queue", m.queue)
+	private.HandleFunc("GET /api/queue/history", m.queueHistory)
 	public.HandleFunc("POST /worker-api/heartbeat", m.authed(m.heartbeat))
 	public.HandleFunc("POST /worker-api/claim", m.authed(m.claim))
 	public.HandleFunc("POST /worker-api/jobs/{id}/output", m.authed(m.output))

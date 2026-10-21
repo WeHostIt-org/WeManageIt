@@ -6945,6 +6945,24 @@ impl Client {
         self.call("GET", &crate::path("/api/worker-groups/{name}/events", &[("name", name)]), query, None).await
     }
 
+    /// Read the execution queue.
+    ///
+    /// Every pool (Core and each worker group): executions it could start now, how long the oldest has waited, how many it runs and its slots, live and lost workers; executions waiting per tag; tags no pool runs (unserved); and start delays over the last hour (p50, p95 and max seconds, on Core and on workers).
+    ///
+    /// `GET /api/queue` · requires administrator.
+    pub async fn read_execution_queue(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/queue", query, None).await
+    }
+
+    /// Read queue and concurrency history.
+    ///
+    /// range=1h, 6h, 24h (default), 7d or 30d. Per pool: pending and slots averaged, running at its peak, and the oldest wait per bucket (1, 2, 5, 30 or 120 minutes), from samples kept 30 days; start delay percentiles per bucket, on Core and on workers.
+    ///
+    /// `GET /api/queue/history` · requires administrator.
+    pub async fn read_queue_and_concurrency_history(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/queue/history", query, None).await
+    }
+
     /// List event triggers.
     ///
     /// workspace limits the list. Each shows its status, last error and event count.
