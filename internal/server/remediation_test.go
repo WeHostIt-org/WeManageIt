@@ -320,6 +320,12 @@ func TestRemediationLifecycle(t *testing.T) {
 		t.Fatalf("no executed step: %+v", r)
 		return step{}
 	}
+	// The reason to run outside the windows is part of the plan: setting it
+	// returns the plan to draft, to be reviewed again.
+	call(admin, "POST", runs, map[string]any{"when": "now", "override": "urgent: CVE in production"}, 409)
+	call(admin, "PUT", "/api/vulnerabilities/plans/"+plan.ID+"/amendment", map[string]any{"override": "urgent: CVE in production"}, 200)
+	call(admin, "POST", runs, map[string]any{"when": "now"}, 409)
+	call(admin, "PUT", "/api/vulnerabilities/plans/"+plan.ID+"/review", map[string]any{"note": "ok"}, 200)
 	// The backup gate fails: no backup of shop.
 	state, output = wait(call(admin, "POST", runs, map[string]any{"when": "now", "override": "urgent: CVE in production"}, 202))
 	if r := lastRun(); state != "failed" || r.Status != "failed" || r.Override != "urgent: CVE in production" || !strings.Contains(executed(r).Detail, "Backup gate on shop: no successful backup") {
@@ -339,7 +345,7 @@ func TestRemediationLifecycle(t *testing.T) {
 	if _, err = db.Exec(ctx, `INSERT INTO backup_runs(id,policy_id,trigger,status,started_at,finished_at) VALUES($1,$2,'manual','succeeded',now()-interval '1 hour',now()-interval '50 minutes')`, runID, policyID); err != nil {
 		t.Fatal(err)
 	}
-	state, output = wait(call(admin, "POST", runs, map[string]any{"when": "now", "override": "urgent"}, 202))
+	state, output = wait(call(admin, "POST", runs, map[string]any{"when": "now"}, 202))
 	r := lastRun()
 	s := executed(r)
 	if state != "succeeded" || r.Status != "succeeded" || s.Status != "succeeded" || s.Backup == nil || s.Backup.RunID != runID || len(s.Resolved) != 1 || s.Resolved[0] != openssl.ID ||
@@ -375,7 +381,7 @@ func TestRemediationLifecycle(t *testing.T) {
 	// An update that leaves the workload unhealthy is rolled back to the
 	// previous image, past the gate.
 	unhealthy = true
-	state, _ = wait(call(admin, "POST", runs, map[string]any{"when": "now", "override": "retry"}, 202))
+	state, _ = wait(call(admin, "POST", runs, map[string]any{"when": "now"}, 202))
 	s = executed(lastRun())
 	web.mu.Lock()
 	restored := container("web")["ImageID"]
@@ -385,7 +391,7 @@ func TestRemediationLifecycle(t *testing.T) {
 	}
 	// A rollback that fails is reported as such.
 	brokenRollback = true
-	wait(call(admin, "POST", runs, map[string]any{"when": "now", "override": "retry"}, 202))
+	wait(call(admin, "POST", runs, map[string]any{"when": "now"}, 202))
 	if s = executed(lastRun()); s.Status != "rollback-failed" || !strings.Contains(s.Rollback.Result, "engine refused") {
 		t.Fatalf("failed rollback %+v", s)
 	}
