@@ -19,10 +19,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
-| Platform | 6 | 17 |
-| **Total** | **889** | **137** |
+| Platform | 8 | 15 |
+| **Total** | **891** | **135** |
 
-Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -1355,6 +1355,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0662 — Self-signed certificates from a persistent local certificate authority, generated on first start for configured hostnames, regenerated on demand (DNS names, wildcards, IP addresses; 1–825 days) and renewed 30 days before expiry; the authority downloads for trusting on devices.
 - [x] WMI-0665 — Per-environment security restrictions on Docker environments, refusing bind mounts, privileged containers, host namespaces, host devices, added capabilities/security options/sysctls, and terminals for everyone. Enforced on container create and replace, in Core's Docker client for every created container, on Compose deployments (all files, with variables) and on terminals; audited.
 
+#### High availability
+
+[High availability](HIGH-AVAILABILITY.md) · Live check: `HA-LIVE`
+
+- [x] WMI-1034 — Scale server replicas independently of workers: Core runs as several replicas on one database (`WMI_HA=on`), one active and the others hot standbys that forward requests to it, while worker groups scale executions on their own; Settings lists the replicas with their role, version and heartbeat.
+- [x] WMI-1035 — Configure high availability with PostgreSQL replication and failover: a standby takes over within seconds through a PostgreSQL advisory lock when the active Core stops, and an active Core that loses its lock connection on a database failover steps down; multi-host `DATABASE_URL` with `target_session_attrs=read-write`, managed and operator-run PostgreSQL clusters documented; mismatched master keys refused.
+
 ## Remaining
 
 ### Automation
@@ -1571,8 +1578,6 @@ Sites keep their own framework, components and styling; nothing is converted to 
 - [ ] WMI-0671 — Deploy Core with plain Kubernetes YAML manifests.
 - [ ] WMI-0672 — Package supported native server deployment for Linux, Windows and macOS; backup-agent OS/architecture support is tracked separately at WMI-1104.
 - [ ] WMI-1031 — Deploy on AWS container infrastructure such as Fargate.
-- [ ] WMI-1034 — Scale server replicas independently of workers.
-- [ ] WMI-1035 — Configure high availability with PostgreSQL replication and failover.
 - [ ] WMI-1036 — Add instance-superadmin configuration across workspaces; single-workspace settings already exist.
 - [ ] WMI-1037 — Declare instance and worker configuration as YAML.
 - [ ] WMI-1038 — Apply infrastructure configuration through the CLI.
@@ -1621,6 +1626,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
 - [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
 - [ ] GI-LIVE — Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.
+- [ ] HA-LIVE — Run two or three Cores with `WMI_HA=on` behind a real load balancer and on Kubernetes (RWX DATA_DIR, PodDisruptionBudget): kill the active Core under load and confirm a standby takes over, agents reconnect and interrupted executions are reported; fail over a Patroni cluster, CloudNativePG and RDS Multi-AZ while Core runs, with a multi-host DATABASE_URL.
 - [ ] HELM-LIVE — Install, upgrade and roll back the Helm chart in real clusters with external PostgreSQL, persistent data and the readiness probes; restore Core from the disaster-recovery runbook on a fresh installation; check the release feed and the installable app over public TLS.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] HOSTPKG-LIVE — Detect and apply reviewed OS package updates on real Debian/Ubuntu, RHEL-family, Alpine and SUSE agents inside maintenance windows, including reboots through the agent and post-update verification.

@@ -7299,6 +7299,15 @@ impl Client {
         self.call("GET", "/api/settings", query, None).await
     }
 
+    /// List Core's replicas.
+    ///
+    /// The Cores sharing this database, active first: each one's ID, the URL the others reach it on, role (active or standby), version, start time and last heartbeat (every 5 seconds; stale after 20). current is the Core that answered, which is the active one, since standbys forward requests to it. Without WMI_HA=on, the one Core is listed as active. See docs/HIGH-AVAILABILITY.md.
+    ///
+    /// `GET /api/instance/replicas` · requires administrator.
+    pub async fn list_core_s_replicas(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/instance/replicas", query, None).await
+    }
+
     /// Read Core's HTTPS certificate.
     ///
     /// Whether Core serves HTTPS (the default; TLS=off serves plain HTTP behind a proxy), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.

@@ -6990,6 +6990,15 @@ class Operations:
         """
         return self.call("GET", "/api/settings", query, None)
 
+    def list_core_s_replicas(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Core's replicas.
+
+        The Cores sharing this database, active first: each one's ID, the URL the others reach it on, role (active or standby), version, start time and last heartbeat (every 5 seconds; stale after 20). current is the Core that answered, which is the active one, since standbys forward requests to it. Without WMI_HA=on, the one Core is listed as active. See docs/HIGH-AVAILABILITY.md.
+
+        ``GET /api/instance/replicas`` · requires administrator.
+        """
+        return self.call("GET", "/api/instance/replicas", query, None)
+
     def read_core_s_h_t_t_p_s_certificate(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Core's HTTPS certificate.
 

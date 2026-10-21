@@ -6,6 +6,7 @@
 package certificates
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -186,9 +187,11 @@ type Module struct {
 	// extra holds certificates the local authority issued on demand for
 	// names the served certificate does not cover; issuer is that
 	// authority, read on first use.
-	extra   map[string]*tls.Certificate
-	issuer  *authority
-	stamp   string
+	extra  map[string]*tls.Certificate
+	issuer *authority
+	stamp  string
+	// version is the stored certificate's version last loaded.
+	version int
 	checked time.Time
 	err     string
 
@@ -319,8 +322,79 @@ func (m *Module) start(ctx context.Context) error {
 	if len(names) == 0 {
 		names = DefaultHostnames()
 	}
-	_, err := m.generate(ctx, Generate{Hostnames: names, Days: 365}, "system")
-	return err
+	if _, err := m.generate(ctx, Generate{Hostnames: names, Days: 365}, "system"); err != nil {
+		// Another Core sharing the database generated it first.
+		if lerr := m.load(ctx); lerr != nil || !m.loaded() {
+			return err
+		}
+	}
+	return nil
+}
+
+// loaded reports whether a certificate is in memory.
+func (m *Module) loaded() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.current != nil
+}
+
+// Refresh reloads the stored certificate when another Core sharing the
+// database changed it, so a standby serves what the active Core renewed
+// or an administrator uploaded there.
+func (m *Module) Refresh(ctx context.Context) error {
+	if m.Options.CertFile != "" {
+		return nil
+	}
+	var v int
+	err := m.DB.QueryRow(ctx, `SELECT version FROM core_tls`).Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	m.mu.RLock()
+	same := v == m.version
+	m.mu.RUnlock()
+	if same {
+		return nil
+	}
+	return m.load(ctx)
+}
+
+// Own reports whether der is the certificate this Core serves, after a
+// refresh when it is not: Cores sharing a database serve the same one.
+func (m *Module) Own(ctx context.Context, der []byte) bool {
+	same := func() bool {
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		return m.leaf != nil && bytes.Equal(m.leaf.Raw, der)
+	}
+	if same() {
+		return true
+	}
+	if m.Options.CertFile != "" {
+		_ = m.loadFiles(true)
+	} else {
+		_ = m.Refresh(ctx)
+	}
+	return same()
+}
+
+// RunStandby refreshes the certificate every interval until ctx ends.
+func (m *Module) RunStandby(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		c, cancel := context.WithTimeout(ctx, 10*time.Second)
+		_ = m.Refresh(c)
+		cancel()
+	}
 }
 
 // TLSConfig is Core's server configuration. Certificates are looked up for
@@ -526,7 +600,8 @@ func (m *Module) fileError(err error) error {
 // load reads the stored certificate into memory.
 func (m *Module) load(ctx context.Context) error {
 	var certPEM, sealed, source string
-	err := m.DB.QueryRow(ctx, `SELECT certificate,key,source FROM core_tls`).Scan(&certPEM, &sealed, &source)
+	var v int
+	err := m.DB.QueryRow(ctx, `SELECT certificate,key,source,version FROM core_tls`).Scan(&certPEM, &sealed, &source, &v)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -542,7 +617,7 @@ func (m *Module) load(ctx context.Context) error {
 		return err
 	}
 	m.mu.Lock()
-	m.current, m.leaf, m.trusted, m.source, m.extra, m.issuer = &pair, leaf, publiclyTrusted(pair), source, nil, nil
+	m.current, m.leaf, m.trusted, m.source, m.extra, m.issuer, m.version = &pair, leaf, publiclyTrusted(pair), source, nil, nil, v
 	m.mu.Unlock()
 	return nil
 }
