@@ -16,6 +16,10 @@ The [Websites editor concept](websites/README.md) and its [interactive prototype
 
 [status-monitoring.md](status-monitoring.md) designs the built-in replacement for Uptime Kuma: the Status workspace, checks from Core and agents with consensus, public status pages with sanitized templates and CSS, custom domains with automatic certificates, the Docker socket proxy and the Uptime Kuma import, with a feature-by-feature checklist and the phase plan.
 
+## Dashboard workspace
+
+[dashboard-workspace.md](dashboard-workspace.md) designs the customizable **Dashboard** area: a widget catalog covering every module and the plugins, a grid engine with layouts per screen size, themes and widget styles within Graphite, sharing with people and teams, JSON import and export, templates, one batched request and one live stream per dashboard, and the phase plan.
+
 ## Vulnerability remediation
 
 [Vulnerability remediation](vulnerability-remediation.md) designs fix candidates for findings (newer images, app and plugin releases, distribution packages) and the patch plans that apply them, with approvals, dry runs, rollback and verification.
