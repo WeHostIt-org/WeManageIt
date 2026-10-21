@@ -2,24 +2,31 @@
 # WeManageIt server (Core): the API, the web app and the background workers.
 # Build with BuildKit; CI builds linux/amd64 and linux/arm64 and passes
 # VERSION. The Go and web stages run on the build machine and cross-compile.
-ARG ALPINE_VERSION=3.24
-ARG DOCKER_CLI_VERSION=28
+#
+# Base images are pinned by digest (the multi-platform index); update the tag
+# and the digest together, also in Dockerfile.agent.
+ARG ALPINE_IMAGE=alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+ARG DOCKER_CLI_IMAGE=docker:28-cli@sha256:625d9431a9f54c5a2bc90f24f0e1c3d55b1349fd857dd85035f98c2c9acbdd4d
+ARG GO_IMAGE=golang:1.26-alpine@sha256:9ce231b28998b32e116927c61aa5c406183061d4f3f2d61b292c88e7f6bdf7ca
+ARG NODE_IMAGE=node:24-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f
 ARG TRIVY_VERSION=0.74.0
 ARG HELM_VERSION=3.19.0
 ARG KUBECTL_VERSION=1.34.1
 ARG OMNICTL_VERSION=1.12.2
 
-FROM --platform=$BUILDPLATFORM node:24-alpine AS web
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# No dependency install scripts: esbuild finds its binary through its
+# platform package without one.
+RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY web/ ./
 # The Wiki is built from the documentation.
 COPY README.md /src/
 COPY docs/*.md /src/docs/
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS server
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server
 ARG TARGETOS TARGETARCH VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -33,7 +40,7 @@ RUN export CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 
 # Agent binaries for the install command from Add environment. They do not
 # depend on the target platform, so a multi-platform build makes them once.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS agents
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS agents
 ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -47,13 +54,14 @@ RUN for arch in amd64 arm64 arm; do \
       CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOARM=7 go build -trimpath -tags="$AGENT_TAGS" \
         -ldflags="-s -w -X wemanageit/internal/version.Version=$VERSION" \
         -o /out/wemanageit-agent-linux-$arch ./cmd/agent || exit 1; \
-    done
+    done \
+ && cd /out && sha256sum wemanageit-agent-* >SHA256SUMS
 
 # The docker CLI with its Compose and Buildx plugins, for stacks and builds.
-FROM docker:${DOCKER_CLI_VERSION}-cli AS docker
+FROM ${DOCKER_CLI_IMAGE} AS docker
 
 # Trivy, for vulnerability discovery, checked against its release checksums.
-FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS trivy
+FROM --platform=$BUILDPLATFORM ${ALPINE_IMAGE} AS trivy
 ARG TARGETARCH TRIVY_VERSION
 RUN set -eu; \
     case "$TARGETARCH" in \
@@ -68,7 +76,7 @@ RUN set -eu; \
 # Helm, for Kubernetes chart previews, installs and upgrades, kubectl, for
 # the browser kubectl shell, and omnictl, for Talos clusters from Sidero Omni,
 # checked against the published release checksums.
-FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS helm
+FROM --platform=$BUILDPLATFORM ${ALPINE_IMAGE} AS helm
 ARG TARGETARCH HELM_VERSION KUBECTL_VERSION OMNICTL_VERSION
 RUN set -eu; \
     case "$TARGETARCH" in \
@@ -95,13 +103,54 @@ RUN set -eu; \
     echo "$sum  /tmp/omnictl" | sha256sum -c -; \
     install -m 0755 /tmp/omnictl /usr/local/bin/omnictl
 
-FROM alpine:${ALPINE_VERSION}
+FROM ${ALPINE_IMAGE}
 ARG VERSION=dev
 # git fetches repositories, deno runs Actions, trivy makes SBOMs and finds
 # vulnerabilities, helm renders and installs charts, kubectl runs the
 # browser kubectl shell, omnictl provisions Talos clusters, tini reaps the
-# git, deno, docker, trivy, helm, kubectl and omnictl processes Core starts.
-RUN apk add --no-cache ca-certificates git deno tini tzdata
+# git, deno, docker, trivy, helm, kubectl and omnictl processes Core starts,
+# and su-exec starts Core as the wmi user.
+RUN apk add --no-cache ca-certificates git deno tini tzdata su-exec \
+ && addgroup -S -g 10001 wmi \
+ && adduser -S -D -u 10001 -G wmi -h /home/wmi -s /sbin/nologin wmi \
+ && install -d -o wmi -g wmi -m 0700 /data
+# Core runs as wmi (uid and gid 10001), never as root. Started as root (the
+# Compose file, in-app upgrades), this hands /data to wmi when it still
+# belongs to root from an older image, adds wmi to the group of the
+# mounted Docker socket (or DOCKER_GID), and drops to wmi. Started as
+# another user (Kubernetes, `--user`), it runs Core directly.
+# WMI_RUN_AS_ROOT=true keeps root, for engines whose socket a group cannot
+# open. See docs/security/04-release-integrity.md.
+COPY --chmod=0755 <<'EOF' /usr/local/bin/wmi-entrypoint
+#!/bin/sh
+set -eu
+if [ "$(id -u)" != 0 ] || [ "${WMI_RUN_AS_ROOT:-}" = true ]; then
+	exec "$@"
+fi
+data=${DATA_DIR:-/data}
+if [ -d "$data" ] && [ "$(stat -c %u "$data")" != 10001 ]; then
+	echo "Giving $data to the wmi user (uid 10001); Core no longer runs as root." >&2
+	chown -R 10001:10001 "$data"
+fi
+join() {
+	case " $(id -G wmi) " in *" $1 "*) return ;; esac
+	name=$(awk -F: -v gid="$1" '$3 == gid { print $1; exit }' /etc/group)
+	if [ -z "$name" ]; then
+		name=docker$1
+		addgroup -g "$1" "$name"
+	fi
+	addgroup wmi "$name"
+}
+for socket in ${DOCKER_SOCKET:-} /var/run/docker.sock /run/docker.sock /var/run/podman.sock /run/podman/podman.sock; do
+	if [ -S "$socket" ]; then
+		join "$(stat -c %g "$socket")"
+	fi
+done
+if [ -n "${DOCKER_GID:-}" ]; then
+	join "$DOCKER_GID"
+fi
+exec su-exec wmi "$@"
+EOF
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
@@ -121,4 +170,4 @@ LABEL org.opencontainers.image.title="WeManageIt server" \
 EXPOSE 8080
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD wget -q -O /dev/null http://127.0.0.1:8080/readyz || wget -q -O /dev/null http://127.0.0.1:8081/readyz || exit 1
-ENTRYPOINT ["/sbin/tini", "--", "/app/wemanageit"]
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/wmi-entrypoint", "/app/wemanageit"]

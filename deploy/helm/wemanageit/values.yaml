@@ -21,6 +21,9 @@ core:
   persistence:
     size: 10Gi
     storageClass: ""
+  # Core writes only to /data, /tmp and its home directory, which are
+  # mounted; set false if a feature needs to write elsewhere.
+  readOnlyRootFilesystem: true
   resources: {}
 
 service:

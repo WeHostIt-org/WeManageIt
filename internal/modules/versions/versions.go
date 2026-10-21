@@ -45,6 +45,9 @@ type Release struct {
 	ReleasedAt *time.Time `json:"releasedAt"`
 	CheckedAt  *time.Time `json:"checkedAt"`
 	Error      string     `json:"error"`
+	// manifest and signature are the signed image digests from the release
+	// description (see manifest.go), base64.
+	manifest, signature string
 }
 
 // AgentVersion is the version an agent last reported.
@@ -265,7 +268,8 @@ func (m *Module) Check(ctx context.Context) error {
 		_, _ = m.DB.Exec(ctx, `UPDATE version_settings SET checked_at=$1,error=$2`, m.now(), message)
 		return err
 	}
-	_, err = m.DB.Exec(ctx, `UPDATE version_settings SET latest=$1,latest_url=$2,released_at=$3,checked_at=$4,error=''`, release.Version, release.URL, release.ReleasedAt, m.now())
+	_, err = m.DB.Exec(ctx, `UPDATE version_settings SET latest=$1,latest_url=$2,released_at=$3,checked_at=$4,error='',manifest=$5,manifest_signature=$6`,
+		release.Version, release.URL, release.ReleasedAt, m.now(), release.manifest, release.signature)
 	return err
 }
 
@@ -295,6 +299,9 @@ func (m *Module) fetch(ctx context.Context, feed string) (Release, error) {
 		ReleasedAt  *time.Time `json:"released_at"`
 		PublishedAt *time.Time `json:"published_at"`
 		HTMLURL     string     `json:"html_url"`
+		// The release notes: description on GitLab, body on GitHub.
+		Description string `json:"description"`
+		Body        string `json:"body"`
 		Links       struct {
 			Self string `json:"self"`
 		} `json:"_links"`
@@ -307,6 +314,7 @@ func (m *Module) fetch(ctx context.Context, feed string) (Release, error) {
 		return Release{}, errors.New("The release feed's latest tag is not a version: " + body.TagName)
 	}
 	r := Release{Version: v, URL: body.Links.Self, ReleasedAt: body.ReleasedAt}
+	r.manifest, r.signature = extractManifest(body.Description + "\n" + body.Body)
 	if r.URL == "" {
 		r.URL = body.HTMLURL
 	}
