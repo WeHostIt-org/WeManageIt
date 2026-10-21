@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/oauth2"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -357,12 +356,12 @@ func (m *Module) oauthConfig(ctx context.Context, p Provider, s providerSecret) 
 	if err != nil || !validOrigin(settings.PublicURL) {
 		return nil, nil, nil, errors.New("Configure public origin")
 	}
-	client, err := providerClient(s)
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	cfg := &oauth2.Config{ClientID: p.ClientID, ClientSecret: s.ClientSecret, RedirectURL: settings.PublicURL + "/auth/callback/" + p.ID}
 	if p.Kind == "github" {
+		client, err := providerClient(s)
+		if err != nil {
+			return nil, nil, nil, err
+		}
 		cfg.Endpoint = oauth2.Endpoint{AuthURL: "https://github.com/login/oauth/authorize", TokenURL: "https://github.com/login/oauth/access_token", AuthStyle: oauth2.AuthStyleInParams}
 		cfg.Scopes = []string{"read:user"}
 		return cfg, nil, client, nil
@@ -370,7 +369,8 @@ func (m *Module) oauthConfig(ctx context.Context, p Provider, s providerSecret) 
 	if p.Kind != "oidc" && p.Kind != "google" {
 		return nil, nil, nil, errors.New("Not an OAuth provider")
 	}
-	provider, err := oidc.NewProvider(oidc.ClientContext(ctx, client), p.Issuer)
+	// Discovery and keys are cached per provider version.
+	provider, client, err := m.oidcProvider(ctx, p, s)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -419,8 +419,7 @@ func (m *Module) linkProvider(w http.ResponseWriter, r *http.Request) {
 	m.providerFlow(w, r, platform.CurrentUser(r).ID, "")
 }
 func (m *Module) providerFlow(w http.ResponseWriter, r *http.Request, user, invite string) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limited("oauth:" + ip) {
+	if m.limited("oauth:" + m.limitKey(r)) {
 		platform.Error(w, 429, "Too many sign-in attempts")
 		return
 	}
@@ -510,10 +509,10 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	if e := r.URL.Query().Get("error"); e != "" {
 		if flow.Test {
-			test("", nil, "The provider returned "+truncate(e, 64))
+			test("", nil, providerError(e))
 			return
 		}
-		fail("The provider returned "+truncate(e, 64), "")
+		fail(providerError(e), "")
 		return
 	}
 	cfg, provider, client, err := m.oauthConfig(r.Context(), p, s)

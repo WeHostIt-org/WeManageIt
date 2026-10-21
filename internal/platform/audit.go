@@ -3,7 +3,6 @@ package platform
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -91,16 +90,10 @@ func AuditCategory(action string) string {
 	return "change"
 }
 
-// ClientAddress is the connecting address without the port.
+// ClientAddress is the client's address without the port: the connecting
+// address, or the client behind a trusted proxy (ClientIP).
 func ClientAddress(r *http.Request) string {
-	if r == nil {
-		return ""
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
+	return ClientIP(r)
 }
 
 // secretKey matches keys whose values are secret wherever they appear.

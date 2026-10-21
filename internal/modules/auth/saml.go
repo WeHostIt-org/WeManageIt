@@ -136,7 +136,7 @@ func fetchMetadata(ctx context.Context, raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := metadataClient(15 * time.Second).Do(req)
 	if err != nil {
 		return "", fmt.Errorf("Could not fetch the metadata: %w", err)
 	}

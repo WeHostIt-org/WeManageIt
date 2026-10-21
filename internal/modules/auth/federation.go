@@ -202,6 +202,40 @@ func trustedURL(raw string) bool {
 	return u.Scheme == "http" && (host == "localhost" || (ip != nil && ip.IsLoopback()))
 }
 
+// fetchTransport refuses any request that is not https, except http to
+// the loopback (for testing), whatever redirect led to it.
+type fetchTransport struct{ base http.RoundTripper }
+
+func (t fetchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	u := *r.URL
+	u.RawQuery, u.Fragment = "", ""
+	if !trustedURL(u.String()) {
+		return nil, errors.New("identity metadata and keys are fetched over https only")
+	}
+	return t.base.RoundTrip(r)
+}
+
+// sameHostRedirect follows a redirect only to the same host, never from
+// https down to http.
+func sameHostRedirect(req *http.Request, via []*http.Request) error {
+	first := via[0].URL
+	switch {
+	case len(via) >= 3:
+		return errors.New("too many redirects")
+	case !strings.EqualFold(req.URL.Hostname(), first.Hostname()):
+		return fmt.Errorf("refused a redirect to another host (%s)", req.URL.Hostname())
+	case req.URL.Scheme != "https" && (first.Scheme == "https" || req.URL.Scheme != first.Scheme):
+		return errors.New("refused a redirect away from https")
+	}
+	return nil
+}
+
+// metadataClient fetches SAML metadata, discovery documents and JWKS:
+// https only, and redirects only within the same host.
+func metadataClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, Transport: fetchTransport{http.DefaultTransport}, CheckRedirect: sameHostRedirect}
+}
+
 const issuerColumns = `id,name,kind,issuer,audience,jwks_url,keys,algorithms,max_minutes,exchange_minutes,rules,enabled,last_used,last_error,version,created_by`
 
 func scanIssuer(row pgx.Row) (JWTIssuer, error) {
@@ -508,7 +542,7 @@ func (m *Module) keysFor(ctx context.Context, i JWTIssuer, kid string) (jose.JSO
 func (m *Module) fetchKeys(ctx context.Context, i JWTIssuer) (jose.JSONWebKeySet, error) {
 	client := m.jwks.fetcher
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+		client = metadataClient(10 * time.Second)
 	}
 	get := func(raw string, out any) error {
 		req, err := http.NewRequestWithContext(ctx, "GET", raw, nil)
@@ -790,7 +824,7 @@ type ExchangeInput struct {
 // exchange trades a trusted CI token, once, for a key that lasts at most
 // the issuer's exchange time and the token's own lifetime.
 func (m *Module) exchange(w http.ResponseWriter, r *http.Request) {
-	if m.limited("federation:" + clientAddress(r)) {
+	if m.limited("federation:" + m.limitKey(r)) {
 		platform.Error(w, 429, "Too many attempts. Try again in a minute.")
 		return
 	}

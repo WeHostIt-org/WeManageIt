@@ -22,6 +22,12 @@ export type SignInSettings = {
   /** Direct sign-up; kept for older clients. */
   registration: boolean;
   approval: boolean;
+  /** Reverse proxies whose X-Forwarded-For is believed. */
+  trustedProxies?: string[];
+  /** Read-only: the TRUSTED_PROXIES environment variable's entries. */
+  environmentProxies?: string[];
+  /** Read-only: this request came through a proxy Core does not trust. */
+  proxyWarning?: string;
 };
 
 const signupModes: [SignupMode, string, string][] = [
@@ -259,6 +265,35 @@ export function SignInSettingsPanel({
             </label>
           ))}
         </fieldset>
+        {form.proxyWarning && (
+          <p className="error identity-wide" role="alert">
+            {form.proxyWarning}
+          </p>
+        )}
+        <Field
+          label="Trusted proxies"
+          hint={
+            "Reverse proxies in front of WeManageIt (Traefik, nginx), one per line: addresses or CIDRs, private for local and Docker networks, cloudflare for Cloudflare's edge. Sign-in limits and the audit log then see each client." +
+            (form.environmentProxies?.length
+              ? " TRUSTED_PROXIES also trusts: " +
+                form.environmentProxies.join(", ") +
+                "."
+              : "")
+          }
+        >
+          <textarea
+            rows={3}
+            spellCheck={false}
+            placeholder={"172.18.0.0/16\ncloudflare"}
+            value={(form.trustedProxies ?? []).join("\n")}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                trustedProxies: e.target.value.split(/[\n,]/),
+              })
+            }
+          />
+        </Field>
         <fieldset className="identity-checks identity-wide">
           <legend>Approval</legend>
           <label className="check">

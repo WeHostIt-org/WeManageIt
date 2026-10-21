@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -337,6 +336,11 @@ func (m *Module) beginStepUp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.CurrentUser(r)
+	// Each begin stores a challenge (and may start a passkey ceremony).
+	if m.limitedFor("step-up-begin:"+u.ID, 30, 15*time.Minute) {
+		platform.Error(w, 429, "Too many verifications started. Try again later.")
+		return
+	}
 	var hasPassword, totp bool
 	var passkeys int
 	_ = m.DB.QueryRow(r.Context(), `SELECT password_hash<>'',EXISTS(SELECT 1 FROM auth_totp WHERE user_id=$1),(SELECT count(*) FROM auth_passkeys WHERE user_id=$1) FROM users WHERE id=$1`, u.ID).Scan(&hasPassword, &totp, &passkeys)
@@ -370,9 +374,13 @@ func (m *Module) beginStepUp(w http.ResponseWriter, r *http.Request) {
 // requested operation.
 func (m *Module) finishStepUp(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limitedFor("step-up:"+u.ID+":"+ip, 10, 15*time.Minute) {
+	if m.limitedFor("step-up:"+u.ID+":"+m.limitKey(r), 10, 15*time.Minute) {
 		platform.Error(w, 429, "Too many attempts. Try again later.")
+		return
+	}
+	// Failures count per account across every address and replica.
+	if left := m.accountLocked(r.Context(), userSubject(u.ID), factorStepUp); left > 0 {
+		lockedError(w, left)
 		return
 	}
 	challenge := r.Header.Get("X-WMI-Challenge")
@@ -415,6 +423,7 @@ func (m *Module) finishStepUp(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		cred, err := web.FinishLogin(pu, *flow.Ceremony, r)
 		if err != nil || cred.Authenticator.CloneWarning {
+			m.accountFailed(r.Context(), userSubject(u.ID), factorStepUp, u.ID, "Step-up for "+u.Username)
 			platform.Audit(m.DB, r, "auth.step-up", u.ID, "failed")
 			platform.Error(w, 401, "Passkey verification failed")
 			return
@@ -450,10 +459,12 @@ func (m *Module) finishStepUp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if method == "" {
+		m.accountFailed(r.Context(), userSubject(u.ID), factorStepUp, u.ID, "Step-up for "+u.Username)
 		platform.Audit(m.DB, r, "auth.step-up", u.ID, "failed")
 		platform.Error(w, 401, "Verification failed; start again")
 		return
 	}
+	m.accountSucceeded(r.Context(), userSubject(u.ID), factorStepUp)
 	// Rotate the session token: a proven session gets a new identifier.
 	token := randomToken()
 	tag, err := m.DB.Exec(r.Context(), `UPDATE sessions SET previous_hash=token_hash,rotated_at=now(),token_hash=$2,step_up_at=now(),amr=(SELECT array_agg(DISTINCT x) FROM unnest(amr||$3::text[]) x) WHERE token_hash=$1 AND user_id=$4`, session, digest(token), []string{method}, u.ID)
@@ -461,7 +472,7 @@ func (m *Module) finishStepUp(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Session ended; sign in again")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "wmi_session", Value: token, Path: "/", HttpOnly: true, Secure: m.SecureCookie, SameSite: http.SameSiteStrictMode, MaxAge: m.securityPolicy(r.Context()).SessionHours * 3600})
+	m.setSession(w, token, m.securityPolicy(r.Context()).SessionHours*3600)
 	out := map[string]any{"method": method}
 	if flow.Operation != "" {
 		proof, err := m.challenge(r.Context(), u.ID, "step-up-proof", struct{ Session, Operation string }{digest(token), flow.Operation})
@@ -494,8 +505,7 @@ func orDefault(s, d string) string {
 // factors; the policy must allow it, and provider enforcement still
 // applies.
 func (m *Module) beginPasswordless(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limited("passkey:" + ip) {
+	if m.limited("passkey:" + m.limitKey(r)) {
 		platform.Error(w, 429, "Too many attempts. Try again in a minute.")
 		return
 	}
@@ -602,6 +612,12 @@ func (m *Module) sessionAssurance(w http.ResponseWriter, r *http.Request) {
 // accepted once.
 func (m *Module) backchannelLogout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	// Anyone can post here, and a token naming an unknown key makes the
+	// key set refetch: limit per address and per provider.
+	if m.limited("backchannel:" + m.limitKey(r)) {
+		http.Error(w, "too many requests", 429)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "invalid request", 400)
@@ -610,6 +626,10 @@ func (m *Module) backchannelLogout(w http.ResponseWriter, r *http.Request) {
 	p, s, err := m.provider(r.Context(), r.PathValue("id"))
 	if err != nil || !p.Enabled || (p.Kind != "oidc" && p.Kind != "google") {
 		http.Error(w, "unknown provider", 400)
+		return
+	}
+	if m.limitedFor("backchannel-provider:"+p.ID, 60, time.Minute) {
+		http.Error(w, "too many requests", 429)
 		return
 	}
 	_, provider, client, err := m.oauthConfig(r.Context(), p, s)

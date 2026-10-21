@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"golang.org/x/crypto/bcrypt"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -11,8 +10,7 @@ import (
 )
 
 func (m *Module) registerUser(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limited(ip) {
+	if m.limited(m.limitKey(r)) {
 		platform.Error(w, 429, "Too many attempts; try again later")
 		return
 	}

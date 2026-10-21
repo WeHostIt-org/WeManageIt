@@ -253,6 +253,13 @@ func (m *Module) securitySummary(w http.ResponseWriter, r *http.Request) {
 		add(e.VerifiedAt == nil || time.Since(*e.VerifiedAt) > 90*24*time.Hour, "Emergency account "+e.Username+" has not been tested in 90 days")
 	}
 	add(s.SuspiciousSignIns > 0, count(s.SuspiciousSignIns, "suspicious sign-in", "suspicious sign-ins")+" in the last 7 days")
+	m.refreshProxies(ctx, false)
+	if warning := platform.ProxyWarning(r); warning != "" {
+		add(true, warning)
+	}
+	var locked int
+	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM auth_failures WHERE locked_until>now()`).Scan(&locked)
+	add(locked > 0, count(locked, "sign-in factor is", "sign-in factors are")+" locked after repeated failures")
 	platform.JSON(w, 200, s)
 }
 
@@ -358,7 +365,10 @@ type Elevation struct {
 
 // Approval is one approver's decision.
 type Approval struct {
-	By   string    `json:"by"`
+	By string `json:"by"`
+	// ByID is the approver's account: approvals count once per account,
+	// whatever it is called (a renamed account cannot approve twice).
+	ByID string    `json:"byId,omitempty"`
 	At   time.Time `json:"at"`
 	Note string    `json:"note"`
 }
@@ -517,7 +527,8 @@ func (m *Module) decideElevation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, a := range e.Approvals {
-		if a.By == me.Username {
+		// Approvals recorded before IDs were kept match by name.
+		if a.ByID == me.ID || (a.ByID == "" && a.By == me.Username) {
 			platform.Error(w, 409, "You already approved this request; it needs another approver")
 			return
 		}
@@ -526,7 +537,7 @@ func (m *Module) decideElevation(w http.ResponseWriter, r *http.Request) {
 	if !in.Approve {
 		state = "denied"
 	} else {
-		e.Approvals = append(e.Approvals, Approval{By: me.Username, At: time.Now(), Note: strings.TrimSpace(in.Note)})
+		e.Approvals = append(e.Approvals, Approval{By: me.Username, ByID: me.ID, At: time.Now(), Note: strings.TrimSpace(in.Note)})
 		if len(e.Approvals) >= e.RequiredApprovals {
 			state = "approved"
 		}

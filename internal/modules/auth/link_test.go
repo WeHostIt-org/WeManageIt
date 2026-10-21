@@ -21,9 +21,7 @@ func TestLinkOutcomes(t *testing.T) {
 	where := func(code string) string { return "/?auth=" + code + "&provider=" + p.ID + "#Security" }
 	link := func(c *http.Cookie, claims map[string]any) string {
 		t.Helper()
-		f.m.mu.Lock()
-		f.m.attempts = nil
-		f.m.mu.Unlock()
+		f.m.limits.reset()
 		start := f.call(t, "POST", "/api/me/identities/"+p.ID+"/link", nil, c, 200)
 		// The browser's way back from the provider carries the Lax state
 		// cookie; the Strict session cookie is not needed for it.
@@ -195,9 +193,7 @@ func TestLinkFailurePaths(t *testing.T) {
 	where := func(code string) string { return "/?auth=" + code + "&provider=" + p.ID + "#Security" }
 	start := func(c *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()
-		f.m.mu.Lock()
-		f.m.attempts = nil
-		f.m.mu.Unlock()
+		f.m.limits.reset()
 		return f.call(t, "POST", "/api/me/identities/"+p.ID+"/link", nil, c, 200)
 	}
 	health := func() string {

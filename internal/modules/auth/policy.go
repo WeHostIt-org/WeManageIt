@@ -7,7 +7,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"regexp"
 	"slices"
@@ -334,8 +333,53 @@ func caExpiry(raw string) (time.Time, bool) {
 	return first, !first.IsZero()
 }
 
-// recordHealth notes a sign-in outcome without failing the caller.
+// healthReasons are the failure reasons provider health may show. Sign-in
+// callbacks are anonymous, so anything else (a provider's or a browser's
+// own words) is cut back to its fixed prefix or a generic reason.
+var healthReasons = []string{
+	"Discovery failed", "Token exchange failed", "GitHub user lookup failed", "No ID token", "ID token verification failed",
+	"Missing subject", "Tenant not allowed", "The provider was turned off during the sign-in", "The provider returned an error",
+	"The provider was removed during the sign-in",
+	"Link refused: the session that started it ended", "Link refused: the sign-in is linked to another account",
+	"Link refused: the account already has a different sign-in at this provider",
+	"SAML response without a sign-in this site started (IdP-initiated sign-in is off)", "SAML provider unavailable",
+	"The SAML response did not validate", "Could not store the SAML result", "The SAML sign-in finished in another browser",
+}
+
+// providerErrors are the standard OAuth and OpenID Connect error codes.
+var providerErrors = []string{"access_denied", "invalid_request", "unauthorized_client", "unsupported_response_type", "invalid_scope",
+	"server_error", "temporarily_unavailable", "login_required", "consent_required", "interaction_required", "account_selection_required"}
+
+// providerError names an error a provider redirected back with. The code
+// comes from the browser's query string, so only standard codes are kept.
+func providerError(code string) string {
+	if slices.Contains(providerErrors, code) {
+		return "The provider returned " + code
+	}
+	return "The provider returned an error"
+}
+
+// healthReason reduces a failure reason to a fixed one.
+func healthReason(reason string) string {
+	// These prefixes carry only Core's own details (versions, fetch status).
+	if slices.Contains(healthReasons, reason) || strings.HasPrefix(reason, "SAML metadata refresh failed: ") || strings.HasPrefix(reason, "The provider's settings changed during the sign-in (version ") {
+		return reason
+	}
+	if code, ok := strings.CutPrefix(reason, "The provider returned "); ok {
+		return providerError(code)
+	}
+	for _, fixed := range healthReasons {
+		if strings.HasPrefix(reason, fixed+":") {
+			return fixed
+		}
+	}
+	return "Sign-in failed; the audit log has the details"
+}
+
+// recordHealth notes a sign-in outcome without failing the caller. Only
+// fixed reasons are kept (healthReason).
 func (m *Module) recordHealth(ctx context.Context, id string, ok bool, reason string) {
+	reason = healthReason(reason)
 	field := `jsonb_set(health,'{lastSuccess}',to_jsonb(now()))`
 	if !ok {
 		field = `jsonb_set(jsonb_set(health,'{lastFailure}',to_jsonb(now())),'{lastError}',to_jsonb($2::text))`
@@ -346,9 +390,11 @@ func (m *Module) recordHealth(ctx context.Context, id string, ok bool, reason st
 // enforcement lists the providers a user must sign in with, when policies
 // require one; emergency accounts and users nothing names are free.
 func (m *Module) enforcement(ctx context.Context, q pgx.Tx, userID string) (ids, names []string, err error) {
-	var role string
+	var roles []string
 	var emergency bool
-	if err = q.QueryRow(ctx, `SELECT role,emergency FROM users WHERE id::text=$1`, userID).Scan(&role, &emergency); err != nil || emergency {
+	// An active elevation's role counts too: gaining a role through
+	// elevation must not slip past the provider that role requires.
+	if err = q.QueryRow(ctx, `SELECT ARRAY[role]||COALESCE((SELECT array_agg(e.role) FROM auth_elevations e WHERE e.user_id=users.id AND e.state='active' AND e.expires_at>now()),'{}'),emergency FROM users WHERE id::text=$1`, userID).Scan(&roles, &emergency); err != nil || emergency {
 		return nil, nil, err
 	}
 	workspaces := []string{}
@@ -378,7 +424,10 @@ func (m *Module) enforcement(ctx context.Context, q pgx.Tx, userID string) (ids,
 		}
 		var p ProviderPolicy
 		_ = json.Unmarshal(raw, &p)
-		hit := slices.Contains(p.EnforceRoles, role)
+		hit := false
+		for _, role := range roles {
+			hit = hit || slices.Contains(p.EnforceRoles, role)
+		}
 		for _, w := range p.EnforceWorkspaces {
 			hit = hit || slices.Contains(workspaces, w)
 		}
@@ -451,8 +500,7 @@ func (m *Module) checkPolicy(ctx context.Context, tx pgx.Tx, id string, p Provid
 // routeProvider suggests a provider for an email address. It is a
 // convenience only: the provider still proves who signs in.
 func (m *Module) routeProvider(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limited("route:" + ip) {
+	if m.limited("route:" + m.limitKey(r)) {
 		platform.Error(w, 429, "Too many attempts. Try again in a minute.")
 		return
 	}
