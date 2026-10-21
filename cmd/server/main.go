@@ -140,6 +140,9 @@ func main() {
 	go func() { defer close(logsDone); app.ServiceLogs.Run(workerCtx) }()
 	supervisionDone := make(chan struct{})
 	go func() { defer close(supervisionDone); app.Workers.Run(workerCtx) }()
+	// Critical failures of Core and its workers raise Instance health alerts.
+	healthDone := make(chan struct{})
+	go func() { defer close(healthDone); app.Health.Run(workerCtx) }()
 	retentionDone := make(chan struct{})
 	go func() { defer close(retentionDone); app.Jobs.RunRetention(workerCtx) }()
 	// Event triggers; WMI_SMTP_ADDR (such as :2525) receives their email.
@@ -278,6 +281,7 @@ func main() {
 	<-schedulesDone
 	<-workflowsDone
 	<-supervisionDone
+	<-healthDone
 	<-retentionDone
 	<-triggersDone
 	<-deliveryDone

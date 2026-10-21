@@ -37,6 +37,7 @@ import (
 	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
+	"wemanageit/internal/modules/health"
 	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/imports"
 	"wemanageit/internal/modules/jobs"
@@ -126,6 +127,8 @@ type App struct {
 	Builders *builders.Module
 	// Certificates holds the certificate Core serves over HTTPS.
 	Certificates *certificates.Module
+	// Health raises alerts for critical failures of Core and its workers.
+	Health *health.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -895,6 +898,15 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	serviceLogs.Register(private)
+	// Critical failures of Core and its workers become Instance health
+	// alerts.
+	healthModule, err := health.New(migrationCtx, db, queue)
+	if err != nil {
+		return nil, err
+	}
+	healthModule.Raise, healthModule.Resolve, healthModule.Notify = alertModule.Raise, alertModule.Resolve, alertModule.Notify
+	healthModule.DataDir = dataDir
+	healthModule.Register(private)
 	workerModule, err := workers.New(migrationCtx, db, vault, queue, actionModule, serviceLogs)
 	if err != nil {
 		return nil, err
@@ -1181,7 +1193,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		files.ServeHTTP(w, r)
 	})
 	// Status domains reach only their status pages (see uptime.StatusHosts).
-	return &App{Handler: uptimeModule.StatusHosts(auditModule.Outer(Security(public))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	return &App{Health: healthModule, Handler: uptimeModule.StatusHosts(auditModule.Outer(Security(public))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

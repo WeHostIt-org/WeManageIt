@@ -16,6 +16,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { Deliveries } from "./Deliveries";
+import { InstanceHealth } from "./HealthBanner";
 import { useContributions } from "../marketplace/Contributions";
 import { KindFields, KindSelect, type Kind } from "./KindFields";
 
@@ -95,6 +96,7 @@ export const alertTypes: [string, string][] = [
   ["swarm_health", "Swarm degraded or down"],
   ["uptime_monitor", "Uptime monitor down"],
   ["uptime_certificate", "Certificate or domain expiring"],
+  ["instance_health", "Core or worker failure"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as
@@ -283,6 +285,7 @@ export default function Alerts({
         <Deliveries />
       ) : tab === "alerts" ? (
         <>
+          {admin && <InstanceHealth />}
           <div className="toolbar">
             <select
               aria-label="Alerts to show"

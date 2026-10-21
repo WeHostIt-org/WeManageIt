@@ -8234,6 +8234,24 @@ class Operations:
         """
         return self.call("GET", "/api/alerts", query, None)
 
+    def read_instance_health(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read instance health.
+
+        Critical failures of Core and its workers as this Core last checked them (every 30 seconds): the database pool, the execution dispatcher, the data volume, each worker group, and tags no pool runs; with the open Instance health alerts, whether the caller acknowledged each and who did.
+
+        ``GET /api/health/instance`` · requires administrator.
+        """
+        return self.call("GET", "/api/health/instance", query, None)
+
+    def acknowledge_instance_health_alert(self, id: str) -> Any:
+        """Acknowledge an instance health alert.
+
+        Hides an open Instance health alert from the caller's banner. It stays open, and in Alerts, until its condition clears. 404 when it is resolved or not an Instance health alert. Audited.
+
+        ``POST /api/health/instance/alerts/{id}/acknowledge`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/health/instance/alerts/{id}/acknowledge", {"id": id}), None, None)
+
     def resolve_alert(self, id: str) -> Any:
         """Resolve an alert.
 
