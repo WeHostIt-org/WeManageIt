@@ -19,10 +19,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
-| Platform | 6 | 17 |
-| **Total** | **889** | **137** |
+| Platform | 9 | 14 |
+| **Total** | **892** | **134** |
 
-Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -1355,6 +1355,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0662 — Self-signed certificates from a persistent local certificate authority, generated on first start for configured hostnames, regenerated on demand (DNS names, wildcards, IP addresses; 1–825 days) and renewed 30 days before expiry; the authority downloads for trusting on devices.
 - [x] WMI-0665 — Per-environment security restrictions on Docker environments, refusing bind mounts, privileged containers, host namespaces, host devices, added capabilities/security options/sysctls, and terminals for everyone. Enforced on container create and replace, in Core's Docker client for every created container, on Compose deployments (all files, with variables) and on terminals; audited.
 
+#### Container platforms
+
+[Deploying Core](DEPLOYMENT.md) · Live check: `DEPLOY-LIVE`
+
+- [x] WMI-0668 — Deploy Core on Docker Swarm: a stack with PostgreSQL on an encrypted overlay network, one stop-first Core on labelled managers, the database password as an external secret (`deploy/swarm/stack.yaml`).
+- [x] WMI-0671 — Deploy Core with plain Kubernetes YAML manifests: a recreated single replica as the unprivileged user with a read-only root and HTTPS probes, Service, Ingress and an optional PostgreSQL StatefulSet with a network policy, applied with kustomize (`deploy/kubernetes`).
+- [x] WMI-1031 — Deploy on AWS container infrastructure such as Fargate: a CloudFormation template for an ECS Fargate service with encrypted EFS for `/data`, an HTTPS Application Load Balancer reaching Core over HTTPS, and `DATABASE_URL` from Secrets Manager (`deploy/aws/fargate.yaml`).
+
 ## Remaining
 
 ### Automation
@@ -1567,10 +1575,7 @@ Sites keep their own framework, components and styling; nothing is converted to 
 
 #### Deployment and hosting
 
-- [ ] WMI-0668 — Deploy Core on Docker Swarm.
-- [ ] WMI-0671 — Deploy Core with plain Kubernetes YAML manifests.
 - [ ] WMI-0672 — Package supported native server deployment for Linux, Windows and macOS; backup-agent OS/architecture support is tracked separately at WMI-1104.
-- [ ] WMI-1031 — Deploy on AWS container infrastructure such as Fargate.
 - [ ] WMI-1034 — Scale server replicas independently of workers.
 - [ ] WMI-1035 — Configure high availability with PostgreSQL replication and failover.
 - [ ] WMI-1036 — Add instance-superadmin configuration across workspaces; single-workspace settings already exist.
@@ -1622,6 +1627,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
 - [ ] GI-LIVE — Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.
 - [ ] HELM-LIVE — Install, upgrade and roll back the Helm chart in real clusters with external PostgreSQL, persistent data and the readiness probes; restore Core from the disaster-recovery runbook on a fresh installation; check the release feed and the installable app over public TLS.
+- [ ] DEPLOY-LIVE — Deploy Core from the Docker Swarm stack on a three-manager Swarm, from the plain Kubernetes manifests in a real cluster, and from the Fargate template in a real AWS account with RDS: first run, an update that stops the old Core first, a restart keeping `/data`, and HTTPS through the load balancer or ingress.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] HOSTPKG-LIVE — Detect and apply reviewed OS package updates on real Debian/Ubuntu, RHEL-family, Alpine and SUSE agents inside maintenance windows, including reboots through the agent and post-update verification.
 - [ ] IAM-LIVE — Verify representative real OIDC/SAML providers, LDAPS and SCIM, multiple tenants/providers, group removal and offboarding during active sessions, hardware passkeys, assurance claims, IdP outage, temporary elevation and recovery. Exercise supported Pangolin editions with shared-IdP, import/export ownership modes, role changes at login, network/application permission differences and measured revocation latency. Cross-reference existing authentication acceptance and PANGOLIN-LIVE; document unsupported provider/edition behavior without claiming fixture-only interoperability.

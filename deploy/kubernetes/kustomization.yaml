@@ -1,0 +1,10 @@
+# kubectl -n wemanageit apply -k deploy/kubernetes
+# Leave postgres.yaml out when DATABASE_URL points at another database.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - postgres.yaml
+  - wemanageit.yaml
+images:
+  - name: registry.wehostit.org/wehostit_staff/wemanageit/server
+    newTag: "1"
