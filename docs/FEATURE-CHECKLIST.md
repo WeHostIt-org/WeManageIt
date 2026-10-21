@@ -1271,7 +1271,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Websites
 
-[Websites design](design/websites/README.md) · Live check: `WEBSITES-LIVE`
+[Websites](WEBSITES.md) · [Websites design](design/websites/README.md) · Live check: `WEBSITES-LIVE`
 
 - [x] WMI-1169 — Websites is the seventh workspace area, with Content, Assets, Code (administrators), Changes, Releases, Onboarding report and Sites pages and a site picker; hash links name the page. Global search finds the sites a person can open by name, domain or repository.
 - [x] WMI-1170 — Register a site from a saved Git repository with its branch, content and asset directories, server, container and image repository; versioned edits; disconnecting leaves the repository and container untouched, and a repository in use cannot be removed.
@@ -1294,6 +1294,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1182 — Previews of the live commit or the draft are built from the site's own source with its Dockerfile, through the existing agent image build. They run as preview containers with a time-to-live (10–1440 minutes), with no production settings or secrets, on an internal network without a route out, with bounded resources. They are served only at random hosts below an administrator's preview domain: GET and HEAD, no cookies, a sandboxing CSP, and reached through an agent task that answers only for labelled previews. Build steps, output and failures are shown as they happen; interrupted builds are marked failed. [Websites](WEBSITES.md#previews)
 - [x] WMI-1181 — Live and Draft (or any two ready builds) side by side in sandboxed frames, scrolling together and following each other's navigation, with changed regions outlined with old → new values (solid on the draft, dashed on live), device widths, zoom, and a Live/Draft switch on phones. A preview bridge that Core serves on preview hosts and adds to their pages reports only to the WeManageIt address that started the preview. [Websites](WEBSITES.md#side-by-side)
 - [x] WMI-1183 — Preview regions map to content fields through `data-wmi-field="file#pointer"`, with the nearest containing field as a fallback; Find in Content opens a clicked region's field. Compare pages renders each listed route in two builds and compares visible text, images and links, ignoring content hashes and `data-wmi-ignore` regions, so extraction and other refactors can show they changed nothing visible. [Websites](WEBSITES.md#comparing-pages)
+- [x] WMI-1189 — Browser tests for the Websites UI flows. `web/tests/websites.mjs` covers connecting a site with the server's validation, preview settings, members, autosaved content edits, review, approval and publishing, deploying a release again, the editor's limits, and every page at phone width. `web/tests/websites-preview.mjs` covers previews, side by side, outlines, Find in Content and Compare pages. The API, permissions, publishing, releases and extraction stay covered by `TestWebsites` and unit tests. [Websites](WEBSITES.md#tests)
 
 ### Web views
 
@@ -1539,21 +1540,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_hub); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/private_hub); [Edition comparison](https://www.windmill.dev/pricing).
 
-### Websites
-
-#### Websites
-
-[Websites design](design/websites/README.md), [PRODUCT.md](../PRODUCT.md)
-
-Sites keep their own framework, components and styling; nothing is converted to a builder format, and WeManageIt never renders a site with its own templates. Reuse the existing Git repositories, image builds, registries, containers, Jobs & Executions, approvals and alerts rather than duplicating them.
-
-**Preview**
-
-
-**Validation**
-
-- [ ] WMI-1189 — Add browser tests for the Websites UI flows (API, permissions, publishing, releases and extraction are covered by `TestWebsites` and unit tests).
-
 ### Status
 
 #### Uptime monitoring
@@ -1659,7 +1645,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
 - [ ] UPTIME-LIVE — Run monitors of every type against real targets (databases, brokers, game servers, SNMP and RADIUS devices, gRPC services), ICMP from the Core image, a real Chromium and a remote browser, and a load run with thousands of monitors on one Core, recording skipped checks and table sizes.
 - [ ] VOL-LIVE — Verify volume management on real Docker engines and agents, NFS and plugin volume drivers, attaching volumes to running containers, and browsing volume data through a real agent with host management.
-- [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes.
+- [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes. Also on real engines: a Compose service redeployed through its saved stack and rolled back after a failed HTTP check; previews built and run on a real agent (`-builds`) behind a wildcard preview domain and certificate, the agent joining `wmi-previews` from its container, and the preview bridge, outlines and Compare pages on the real site.
 - [ ] WFC-LIVE — Run durable workflows in container runtimes on real local-socket, TLS and agent-managed Docker servers, and with Bun; sleeps of hours and days across Core restarts; and runs with hundreds of parallel tasks under the worker limit.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 

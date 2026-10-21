@@ -134,4 +134,13 @@ Preview hosts serve a small script at `/.well-known/wemanageit-preview/bridge.js
 
 Unit tests are in `internal/modules/websites`, including the archive overlay and the sandbox policy. `TestPreviewRequest` in `internal/agent` checks that the agent relays only to labelled previews, and `TestBridgeInjection` where the bridge goes into a page.
 
+`web/tests/websites.mjs` (`npm run test:websites`) runs the workspace in a browser against the real server. Accounts, sites, members and settings are real; the repository-backed endpoints are stateful fixtures. It covers:
+- connecting a site through its form, with the server's validation showing in it;
+- the preview settings refusing WeManageIt's own address;
+- adding an editor;
+- the editor's autosaved form edit and review request, and what the editor may not see (Code, connections, settings);
+- the administrator approving, publishing and following the release;
+- deploying a failed release again after confirming;
+- every Websites page at phone width without sideways scrolling.
+
 `web/tests/websites-preview.mjs` (`npm run test:websites-preview`) runs the Preview page against the real server, in a browser, with Core's own bridge. The site's content, its draft and the preview hosts are fixtures. It covers build progress, the sandboxed frames, outlines found on the page and listed elsewhere, scrolling together, Find in Content, following navigation, Compare pages, and the phone switch.
