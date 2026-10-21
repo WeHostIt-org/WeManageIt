@@ -1072,6 +1072,9 @@ func (m *Module) applyMigration(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
+	if !m.guardMigration(w, r) {
+		return
+	}
 	var in MigrationInput
 	if !platform.Decode(w, r, &in) {
 		return
@@ -1153,6 +1156,9 @@ func (m *Module) listMigrations(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) rollbackMigration(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	if !m.guardMigrationRollback(w, r) {
 		return
 	}
 	tx, err := m.DB.Begin(r.Context())

@@ -132,6 +132,9 @@ func (m *Module) setOwner(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
+	if !m.guardAdministrators(w, r, r.PathValue("id"), false) {
+		return
+	}
 	var in struct {
 		OwnerID string `json:"ownerId"`
 	}
@@ -924,6 +927,9 @@ func (m *Module) decideReview(w http.ResponseWriter, r *http.Request) {
 // records the outcome and starts the next round of a recurring review.
 func (m *Module) closeReview(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	if !m.guardReviewClose(w, r) {
 		return
 	}
 	tx, err := m.DB.Begin(r.Context())

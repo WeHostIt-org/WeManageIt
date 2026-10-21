@@ -58,8 +58,53 @@ person who can read a server's logs no longer becomes cluster admin.
   servers their requests name.
 - Clients that sent the same key twice, in any letter case, now get 400.
 
+A restore test (`POST /api/backup-snapshots/{id}/restore-test`) runs the policy's
+`check` hooks on the server it names. A raised restore test of such a snapshot needs
+Terminal on that server too.
+
+## Identity rights never reach administrators (1b)
+
+The Identity administration right raises its holder to administrator for identity
+operations. Before this change, each identity handler had to remember to call
+`guardAdministrators`, and several did not:
+
+- **F1:** service-account keys could be minted, rotated or revoked for an
+  administrator service account.
+- **F2:** a trusted JWT issuer could be mapped to an administrator service account.
+- **F3:** a sign-in could be moved into a super administrator.
+
+**Central check.** A request raised by any right is refused when its path, query or
+body names an administrator principal. That covers a person or service account with
+the administrator role, by ID or as `user:<id>`, and a group that grants administrator.
+It also covers a body that sets any `…role…` field (including `roles` lists) to
+`admin`. If the check itself cannot run, the request is refused.
+
+**Handler guards.** Some operations reach administrators through another ID, or
+through data stored earlier and applied later. Each of these handlers now has a guard
+as its first statement after the role check, so non-super administrators are covered
+too.
+
+| Handler | Guard |
+|---|---|
+| createServiceKey, rotateServiceKey, revokeServiceKey | `guardAdministrators` on the account |
+| saveIssuer | Rules without a role cap are pinned to the account's current role. A rule with the administrator role needs a super administrator who is not delegated. Raising an account's role pins its uncapped rules at the old role. |
+| adminMoveIdentity | `guardAdministrators` on both accounts |
+| saveProvider (PUT), saveMapping, removeMapping, restoreMappings, reconcileMappings, syncDirectoryHTTP, applyRenames | `guardProvider`: if the provider signs in an administrator, only a super administrator who is not delegated may proceed |
+| restoreMappings | Rules targeting a group that grants administrator go back to pending |
+| approveMapping | A super administrator (pending rules grant administrator) |
+| decideElevation | A delegated request cannot approve an elevation to administrator |
+| saveConnector, rotateConnector | `guardConnector`: if the connector provisions an administrator or a group that grants administrator, only a super administrator may proceed. Pointing a connector at a provider uses `guardProvider`. |
+| applyMigration, rollbackMigration | `guardAdministrators` on each account |
+| closeReview | `guardAdministrators` on each revoked account |
+| revokeSession, revokeUserSessions, setOwner, setUserEmail | `guardAdministrators` on the account |
+| saveMail | A super administrator, because mail carries administrators' reset links |
+
 ## Not covered here (follow-ups)
 
-- A restore test (`POST /api/backup-snapshots/{id}/restore-test`) runs the policy's
-  `check` hooks on the server it names. When a right raises the request, that server
-  is now checked for execute, but not yet for Terminal.
+- `removeIssuer` and issuer revocations can end the federated keys of an
+  administrator service account (low impact: a denial of service).
+- Editing the name or managers of a group that grants administrator, and groups that
+  hold the Identity administration or Authentication policy templates, are not
+  treated as administrator principals.
+- Issuer rules saved before this change without a role cap still follow their
+  account's role until they are saved again or the account's role changes.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -92,6 +93,12 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 				if roleRank(u.Role) < roleRank(need) {
 					if refusal := m.namedServers(ctx, e, policy, r, op, name == "infrastructure.admin"); refusal != "" {
 						platform.Error(w, 403, refusal)
+						return
+					}
+					// A right raises its holder to administrator for the
+					// operation; it never reaches administrators themselves.
+					if m.touchesAdministrator(ctx, r) {
+						platform.Error(w, 403, "Rights do not reach administrators or the administrator role; ask a super administrator")
 						return
 					}
 				}
@@ -483,7 +490,7 @@ func (m *Module) namedServers(ctx context.Context, e effective, policy AccessSet
 			}
 		}
 	}
-	if backupHooks(r, op) {
+	if backupHooks(r, op) || m.restoreTestHooks(ctx, r, op) {
 		if len(refs) == 0 {
 			return "Backup hooks run commands on the policy's server: name it"
 		}
@@ -496,6 +503,71 @@ func (m *Module) namedServers(ctx context.Context, e effective, policy AccessSet
 		}
 	}
 	return ""
+}
+
+var anyUUID = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+// touchesAdministrator reports whether a request names an administrator
+// principal anywhere in its path, query or body (a person or service
+// account with the administrator role, or a group granting it, by ID or
+// as user:/group:<id>), or sets a role field to admin.
+func (m *Module) touchesAdministrator(ctx context.Context, r *http.Request) bool {
+	ids := anyUUID.FindAllString(r.URL.Path+" "+r.URL.RawQuery, -1)
+	makesAdmin := false
+	var walk func(key string, v any)
+	walk = func(key string, v any) {
+		switch v := v.(type) {
+		case string:
+			ids = append(ids, anyUUID.FindAllString(v, -1)...)
+			// role, defaultRole, maxRole, roles: ["admin"]…
+			if strings.Contains(key, platform.FoldKey("role")) && v == "admin" {
+				makesAdmin = true
+			}
+		case []any:
+			for _, x := range v {
+				walk(key, x)
+			}
+		case map[string]any:
+			for k, x := range v {
+				walk(platform.FoldKey(k), x)
+			}
+		}
+	}
+	var body any
+	if json.Unmarshal(rawBody(r), &body) == nil {
+		walk("", body)
+	}
+	if makesAdmin {
+		return true
+	}
+	if len(ids) == 0 {
+		return false
+	}
+	for i := range ids {
+		ids[i] = strings.ToLower(ids[i])
+	}
+	var found bool
+	err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id::text=ANY($1) AND (role='admin' OR super_admin))
+ OR EXISTS(SELECT 1 FROM iam_groups WHERE id::text=ANY($1) AND role='admin')`, ids).Scan(&found)
+	// When it cannot be checked, the request is refused.
+	return err != nil || found
+}
+
+// restoreTestHooks reports whether a request tests restoring a snapshot
+// whose policy has check hooks, which run on the server it names.
+func (m *Module) restoreTestHooks(ctx context.Context, r *http.Request, op Operation) bool {
+	if op.Method != http.MethodPost || op.Path != "/api/backup-snapshots/{id}/restore-test" {
+		return false
+	}
+	p := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if len(p) != 4 {
+		return false
+	}
+	var hooks bool
+	err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backup_snapshots s JOIN backup_policies b ON b.id=s.policy_id
+ CROSS JOIN LATERAL jsonb_array_elements(COALESCE(b.definition::jsonb->'hooks','[]'::jsonb)) h WHERE s.id::text=$1 AND h->>'phase'='check')`, p[2]).Scan(&hooks)
+	// When it cannot be checked, the hooks are assumed to be there.
+	return err != nil || hooks
 }
 
 // backupHooks reports whether a request saves a backup policy with command

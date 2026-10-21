@@ -315,6 +315,11 @@ func (m *Module) adminMoveIdentity(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Choose the provider and both accounts by ID")
 		return
 	}
+	// Moving a sign-in into an account signs whoever holds it in as that
+	// account: moving one into or out of an administrator changes them.
+	if !m.guardAdministrators(w, r, in.ToUserID, false) || !m.guardAdministrators(w, r, in.FromUserID, false) {
+		return
+	}
 	m.respondMove(w, r, platform.CurrentUser(r), in.ProviderID, "", in.FromUserID, in.ToUserID, in.Retire)
 }
 
