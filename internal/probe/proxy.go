@@ -31,10 +31,16 @@ func httpProxyURL(p *Proxy) *url.URL {
 
 // httpDialer is the transport's dial function: direct, or through a SOCKS
 // proxy. HTTP proxies are handled by the transport and dial the proxy
-// directly.
-func httpDialer(s *Spec, env *Env) func(ctx context.Context, network, addr string) (net.Conn, error) {
+// directly. Direct connections are checked by g; a proxy's own connection
+// only for metadata addresses, since the proxy and not this dial reaches
+// the target.
+func httpDialer(s *Spec, env *Env, g *dialGuard) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	dg := g
+	if s.Proxy != nil {
+		dg = &dialGuard{allowMetadata: g.allowMetadata}
+	}
 	direct := func(ctx context.Context, _, addr string) (net.Conn, error) {
-		return env.dial(ctx, s.network("tcp"), addr)
+		return env.dial(withGuard(ctx, dg), s.network("tcp"), addr)
 	}
 	p := s.Proxy
 	if p == nil {

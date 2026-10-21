@@ -173,11 +173,113 @@ var incidentWords = map[string]string{
 func num(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) }
 
 // beatMarks draws the latest beats, oldest first, padded with empty slots
-// on the left.
-func beatMarks(beats []Beat) []markView { return beatMarksN(beats, beatSlots) }
+// on the left, with generic words for failures.
+func beatMarks(beats []Beat) []markView { return beatMarksN(beats, beatSlots, publicWords) }
 
-// beatMarksN draws the latest n beats.
-func beatMarksN(beats []Beat, n int) []markView {
+// publicWords is the message of a beat without check details: a generic
+// word for its failure, never the probe's text.
+func publicWords(b Beat) string {
+	if b.Status == Up || b.Message == "" {
+		return ""
+	}
+	return genericMessage(b.Message, b.Status)
+}
+
+// Generic failure words, matched in a probe's message. The first match
+// wins.
+var genericWords = []struct {
+	match *regexp.Regexp
+	words string
+}{
+	{regexp.MustCompile(`^keyword `), "unexpected content"},
+	{regexp.MustCompile(`(?i)timed? ?out|deadline exceeded|timeout`), "timed out"},
+	{regexp.MustCompile(`(?i)connection refused|actively refused|ECONNREFUSED`), "connection refused"},
+	{regexp.MustCompile(`(?i)connection reset|broken pipe|EOF\b`), "connection reset"},
+	{regexp.MustCompile(`(?i)certificate|x509|tls alert|handshake`), "certificate error"},
+	{regexp.MustCompile(`(?i)no such host|not found.*host|host .* not found|DNS|NXDOMAIN|cannot resolve|lookup`), "name not found"},
+	{regexp.MustCompile(`(?i)unreachable|no route to host`), "unreachable"},
+}
+
+// statusCode finds an HTTP status in a probe's message ("HTTP 503 Service
+// Unavailable", "503 Service Unavailable").
+var statusCode = regexp.MustCompile(`^(?:HTTP |upside down: )?([1-5][0-9][0-9])\b`)
+
+// genericMessage turns a probe's message into words that are safe to
+// publish: "timed out", "connection refused", "unexpected status 503" and
+// the like. Raw driver and probe text can carry internal addresses, user
+// names, agent names and response fragments.
+func genericMessage(msg string, status int) string {
+	if status == Maintenance {
+		return "under maintenance"
+	}
+	if m := statusCode.FindStringSubmatch(msg); m != nil {
+		return "unexpected status " + m[1]
+	}
+	for _, g := range genericWords {
+		if g.match.MatchString(msg) {
+			return g.words
+		}
+	}
+	if status == Pending {
+		return "check failing"
+	}
+	return "check failed"
+}
+
+// beatWords is a page's message function for a monitor's beats: generic
+// words, or with check details the probe's own message. A group's list of
+// failing members names only monitors on the same page. "Up" beats never
+// carry a message.
+func beatWords(d *pageData, mon Monitor) func(Beat) string {
+	if !d.page.Options.ShowDetails {
+		return publicWords
+	}
+	return func(b Beat) string {
+		if b.Status == Up || b.Message == "" {
+			return ""
+		}
+		if mon.Type == "group" {
+			return groupWords(d, b)
+		}
+		return b.Message
+	}
+}
+
+// groupWords is a group's "Down: a, b" message with the members not on the
+// page left out.
+func groupWords(d *pageData, b Beat) string {
+	for _, prefix := range []string{"Down: ", "Pending: "} {
+		list, ok := strings.CutPrefix(b.Message, prefix)
+		if !ok {
+			continue
+		}
+		shown := map[string]string{}
+		for _, g := range d.page.Groups {
+			for _, pm := range g.Monitors {
+				if mon, ok := d.monitors[pm.MonitorID]; ok {
+					if _, seen := shown[mon.Name]; !seen {
+						shown[mon.Name] = shownName(pm, mon)
+					}
+				}
+			}
+		}
+		var names []string
+		for _, n := range strings.Split(list, ", ") {
+			if s, ok := shown[n]; ok {
+				names = append(names, s)
+			}
+		}
+		word := strings.TrimSuffix(prefix, ": ")
+		if len(names) == 0 {
+			return word
+		}
+		return word + ": " + strings.Join(names, ", ")
+	}
+	return genericMessage(b.Message, b.Status)
+}
+
+// beatMarksN draws the latest n beats, with words for their messages.
+func beatMarksN(beats []Beat, n int, words func(Beat) string) []markView {
 	if len(beats) > n {
 		beats = beats[len(beats)-n:]
 	}
@@ -193,8 +295,8 @@ func beatMarksN(beats []Beat, n int) []markView {
 			if b.LatencyMs != nil {
 				mk.Title += fmt.Sprintf(", %d ms", *b.LatencyMs)
 			}
-			if b.Message != "" && b.Status != Up {
-				mk.Title += " — " + clipText(b.Message, 140)
+			if msg := words(b); msg != "" {
+				mk.Title += " — " + clipText(msg, 140)
 			}
 			mk.Cross = fmt.Sprintf("M%s 7.5L%s 12.5M%s 7.5L%s 12.5", num(x+1), num(x+beatW-1), num(x+beatW-1), num(x+1))
 		}
@@ -296,7 +398,7 @@ func clipText(s string, n int) string {
 }
 
 // monitorURL is a monitor's address for "show URL": an http or https URL
-// without credentials.
+// without credentials, query string or fragment, which often carry tokens.
 func monitorURL(spec json.RawMessage) string {
 	var s map[string]any
 	if json.Unmarshal(spec, &s) != nil {
@@ -307,8 +409,27 @@ func monitorURL(spec json.RawMessage) string {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return ""
 	}
-	u.User = nil
-	return SafeLink(u.String())
+	return SafeLink(bareURL(u))
+}
+
+// bareURL is u without credentials, query string or fragment.
+func bareURL(u *url.URL) string {
+	c := *u
+	c.User, c.RawQuery, c.ForceQuery, c.Fragment, c.RawFragment = nil, "", false, "", ""
+	return c.String()
+}
+
+// redactURL is a monitor's address for labels and lists: without
+// credentials, query string or fragment, or empty when it does not parse.
+func redactURL(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return bareURL(u)
 }
 
 var tagColor = regexp.MustCompile(`^#[0-9a-fA-F]{3,8}$`)
@@ -590,7 +711,7 @@ func buildMonitor(d *pageData, pm PageMonitor, mon Monitor, o viewOpts) monitorV
 	}
 	day := today(d)
 	if o.Bars > 0 {
-		mv.Beats = beatMarksN(mon.State.Recent, o.Bars)
+		mv.Beats = beatMarksN(mon.State.Recent, o.Bars, beatWords(d, mon))
 	}
 	if o.Days > 0 {
 		mv.Days, mv.Uptime90 = dayMarksN(d.days[mon.ID], day, o.Days)
@@ -713,6 +834,17 @@ func analyticsSnippet(a *Analytics) (snippet string, origins []string, hashes []
 	if a == nil || a.Provider == "" || !analyticsID.MatchString(a.ID) {
 		return "", nil, nil
 	}
+	// A script from anywhere but the provider's own host runs only with
+	// its integrity hash, so whoever controls that server cannot change
+	// what the page runs. Pages saved before the hash was required load no
+	// script until it is given.
+	sri := ""
+	if !officialAnalytics(a) {
+		if !sriPattern.MatchString(a.Integrity) {
+			return "", nil, nil
+		}
+		sri = ` integrity="` + html.EscapeString(a.Integrity) + `" crossorigin="anonymous"`
+	}
 	attr := html.EscapeString
 	jsString := func(s string) string {
 		b, _ := json.Marshal(s)
@@ -735,7 +867,7 @@ func analyticsSnippet(a *Analytics) (snippet string, origins []string, hashes []
 		if !ok {
 			return "", nil, nil
 		}
-		return `<script defer src="` + attr(strings.TrimRight(a.URL, "/")+"/script.js") + `" data-website-id="` + attr(a.ID) + `"></script>`, []string{o}, nil
+		return `<script defer src="` + attr(strings.TrimRight(a.URL, "/")+"/script.js") + `" data-website-id="` + attr(a.ID) + `"` + sri + `></script>`, []string{o}, nil
 	case "plausible":
 		base := a.URL
 		if base == "" {
@@ -745,15 +877,19 @@ func analyticsSnippet(a *Analytics) (snippet string, origins []string, hashes []
 		if !ok {
 			return "", nil, nil
 		}
-		return `<script defer data-domain="` + attr(a.ID) + `" src="` + attr(strings.TrimRight(base, "/")+"/js/script.js") + `"></script>`, []string{o}, nil
+		return `<script defer data-domain="` + attr(a.ID) + `" src="` + attr(strings.TrimRight(base, "/")+"/js/script.js") + `"` + sri + `></script>`, []string{o}, nil
 	case "matomo":
 		o, ok := origin(a.URL)
 		if !ok {
 			return "", nil, nil
 		}
+		check := ""
+		if a.Integrity != "" && sri != "" {
+			check = "g.integrity=" + jsString(a.Integrity) + ";g.crossOrigin='anonymous';"
+		}
 		inline := "var _paq=window._paq=window._paq||[];_paq.push(['trackPageView']);_paq.push(['enableLinkTracking']);(function(){var u=" +
 			jsString(strings.TrimRight(a.URL, "/")+"/") + ";_paq.push(['setTrackerUrl',u+'matomo.php']);_paq.push(['setSiteId'," + jsString(a.ID) +
-			"]);var d=document,g=d.createElement('script'),s=d.getElementsByTagName('script')[0];g.async=true;g.src=u+'matomo.js';s.parentNode.insertBefore(g,s);})();"
+			"]);var d=document,g=d.createElement('script'),s=d.getElementsByTagName('script')[0];g.async=true;" + check + "g.src=u+'matomo.js';s.parentNode.insertBefore(g,s);})();"
 		return "<script>" + inline + "</script>", []string{o}, []string{hashOf(inline)}
 	}
 	return "", nil, nil
@@ -830,11 +966,13 @@ func statusHeaders(o PageOptions, styles, origins, scripts []string) map[string]
 		img += " https:"
 	}
 	script, connect := "'none'", "'none'"
+	// Links open outside the sandbox only while the page runs no script:
+	// an analytics script could otherwise open a window free of it.
 	sandbox := "sandbox allow-popups allow-popups-to-escape-sandbox"
 	if len(origins) > 0 {
 		script = strings.Join(append(slices.Clone(scripts), origins...), " ")
 		connect = strings.Join(origins, " ")
-		sandbox += " allow-scripts"
+		sandbox = "sandbox allow-popups allow-scripts"
 	} else if o.RefreshSeconds > 0 {
 		// Chromium skips <meta http-equiv="refresh"> in a sandbox without
 		// allow-scripts; script-src 'none' still forbids every script.

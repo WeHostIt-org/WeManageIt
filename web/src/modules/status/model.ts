@@ -1084,7 +1084,13 @@ export const monitorHash = (id: string, tab = "overview") =>
   "#monitor/" + encodeURIComponent(id) + (tab === "overview" ? "" : "/" + tab);
 
 // Status pages: what visitors see at /status/<slug>.
-export type Analytics = { provider: string; id: string; url: string };
+// integrity is the script's SRI hash, required for a self-hosted server.
+export type Analytics = {
+  provider: string;
+  id: string;
+  url: string;
+  integrity?: string;
+};
 
 export type PageOptions = {
   showTags: boolean;
@@ -1097,6 +1103,9 @@ export type PageOptions = {
   incidentDays: number;
   embed: boolean;
   analytics: Analytics | null;
+  // showDetails shows checks' own messages; off, failures read as generic
+  // words such as "timed out".
+  showDetails: boolean;
 };
 
 export type PageMonitor = {

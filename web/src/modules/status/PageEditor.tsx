@@ -54,6 +54,7 @@ const defaultOptions = (): PageOptions => ({
   incidentDays: 14,
   embed: false,
   analytics: null,
+  showDetails: false,
 });
 
 const blank = (): PageInput => ({
@@ -731,6 +732,12 @@ export default function PageEditor({
                   label="Allow images from other sites"
                   hint="Lets the CSS and descriptions load https: images from elsewhere. Every visitor's browser then tells those sites that it viewed this page."
                 />
+                <Check
+                  checked={d.options.showDetails}
+                  onChange={(v) => setOpt({ showDetails: v })}
+                  label="Show check details"
+                  hint="Shows each failed check's own message, which can name internal addresses, users and agents. Otherwise visitors see words such as “timed out” or “unexpected status 503”."
+                />
               </div>
               <div className="form-grid">
                 <Field
@@ -838,6 +845,29 @@ export default function PageEditor({
                     />
                   </Field>
                 )}
+                {analytics &&
+                  analytics.provider !== "google" &&
+                  !(analytics.provider === "plausible" && !analytics.url) && (
+                    <Field
+                      label="Script integrity"
+                      hint="The script's SRI hash (sha384-…), required unless the script comes from the provider's own servers (cloud.umami.is, plausible.io, *.matomo.cloud). The page then runs only that exact script."
+                    >
+                      <input
+                        value={analytics.integrity ?? ""}
+                        placeholder="sha384-…"
+                        spellCheck={false}
+                        maxLength={100}
+                        onChange={(e) =>
+                          setOpt({
+                            analytics: {
+                              ...analytics,
+                              integrity: e.target.value,
+                            },
+                          })
+                        }
+                      />
+                    </Field>
+                  )}
               </div>
             </Section>
           </fieldset>

@@ -12,6 +12,10 @@ type Spec struct {
 	// 80% of a 60-second interval).
 	TimeoutMs  int  `json:"timeoutMs,omitempty"`
 	UpsideDown bool `json:"upsideDown,omitempty"`
+	// AllowMetadata lets the check connect to a cloud metadata endpoint
+	// (169.254.169.254, fd00:ec2::254, 100.100.100.200), which is blocked
+	// otherwise.
+	AllowMetadata bool `json:"allowMetadata,omitempty"`
 
 	// HTTP(s), keyword, JSON query, real browser, WebSocket upgrade.
 	URL                 string            `json:"url,omitempty"`

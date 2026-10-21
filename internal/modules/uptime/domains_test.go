@@ -147,6 +147,43 @@ func TestDomainAdvice(t *testing.T) {
 	if got = domainAdvice("status.example.org", staged, core, true, "acme", nil); !has(got, "The TXT record proves") {
 		t.Errorf("staged: %q", got)
 	}
+	// Routing alone (a catch-all proxy answers every name) is not proof.
+	reached := DomainCheck{DNS: DNSViews{System: DNSAnswer{A: []string{"198.51.100.1"}}}, Routing: RoutingCheck{OK: true, Status: 200}}
+	if got = domainAdvice("status.example.org", reached, core, true, "acme", nil); !has(got, "nothing shows the name is yours") || !has(got, "manage.example.org") {
+		t.Errorf("reached without proof: %q", got)
+	}
+}
+
+// TestDomainState verifies a domain only with routing and a proof of
+// ownership: the TXT record or DNS pointing at Core.
+func TestDomainState(t *testing.T) {
+	routed := RoutingCheck{OK: true, Status: 200}
+	for _, c := range []struct {
+		check DomainCheck
+		row   domainRow
+		want  string
+	}{
+		{DomainCheck{Routing: routed}, domainRow{state: "pending"}, "pending"},
+		{DomainCheck{Routing: routed}, domainRow{state: "verified"}, "failed"},
+		{DomainCheck{Routing: routed, TXT: TXTCheck{Found: true, OK: true}}, domainRow{state: "pending"}, "verified"},
+		{DomainCheck{Routing: routed, PointsAtCore: true}, domainRow{state: "pending"}, "verified"},
+		{DomainCheck{PointsAtCore: true, TXT: TXTCheck{OK: true}}, domainRow{state: "pending"}, "pending"},
+	} {
+		if got := domainState(c.check, c.row); got != c.want {
+			t.Errorf("%+v from %s: got %s, want %s", c.check, c.row.state, got, c.want)
+		}
+	}
+}
+
+// TestCoreSite refuses names under Core's own registrable domain.
+func TestCoreSite(t *testing.T) {
+	m := &Module{CoreNames: func() []string { return []string{"manage.example.org.", "wmi.example.co.uk"} }}
+	for host, want := range map[string]bool{"status.example.org": true, "example.org": true, "a.b.example.co.uk": true,
+		"status.example.net": false, "example.co.uk": true, "status.other.co.uk": false} {
+		if got := m.coreSite(host); got != want {
+			t.Errorf("coreSite(%s) = %v, want %v", host, got, want)
+		}
+	}
 }
 
 // dnsZone is a tiny DNS server's records.

@@ -154,21 +154,37 @@ export function asURL(text: string): string | null {
   }
 }
 
-// ownHost pages are on WeManageIt's own host, whatever their port: cookies
-// do not tell ports apart, so they always run isolated and cannot act as
-// the person.
-export const ownHost = (url: string) => {
+// bareHost is a host name as cookies match it: lower-case, without the
+// trailing dot that names the same host.
+const bareHost = (h: string) => h.toLowerCase().replace(/\.+$/, "");
+
+// loopback names all reach a WeManageIt served on this machine.
+const loopback = (h: string) =>
+  h === "localhost" ||
+  h.endsWith(".localhost") ||
+  /^127\.\d+\.\d+\.\d+$/.test(h) ||
+  h === "[::1]";
+
+// ownHost pages are on WeManageIt's own host, whatever their port or
+// spelling (case, a trailing dot, another loopback name): cookies do not
+// tell ports apart, so they always run isolated and cannot act as the
+// person.
+export const ownHost = (url: string, here = location.hostname) => {
   try {
-    return new URL(url).hostname === location.hostname;
+    const host = bareHost(new URL(url).hostname);
+    const own = bareHost(here);
+    return host === own || (loopback(own) && loopback(host));
   } catch {
     return false;
   }
 };
 
+// sandboxFor is a framed page's sandbox. Popups keep the sandbox: a page
+// cannot open a window free of it.
 export function sandboxFor(item: Pick<Item, "url" | "sandbox">) {
   if (item.sandbox === "isolated" || ownHost(item.url))
     return "allow-scripts allow-forms";
-  return "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
+  return "allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals";
 }
 
 // Why a page cannot be shown inside WeManageIt, decided before framing.

@@ -147,7 +147,25 @@ export default function PageDomains({
     setAdding(true);
     setError("");
     try {
-      const d = await api<Domain>(base, "POST", { hostname: name, tls });
+      let d: Domain;
+      try {
+        d = await api<Domain>(base, "POST", { hostname: name, tls });
+      } catch (e) {
+        // A name under WeManageIt's own domain is same-site with it: the
+        // server asks for a confirmation.
+        if (
+          !message(e).includes("under WeManageIt's own domain") ||
+          !confirm(
+            `${name} is under WeManageIt's own domain. Its page would be same-site with WeManageIt, which a script on it (such as analytics) could use against signed-in users. Add it anyway?`,
+          )
+        )
+          throw e;
+        d = await api<Domain>(base, "POST", {
+          hostname: name,
+          tls,
+          sameSite: true,
+        });
+      }
       setDomains((list) => [...(list ?? []), d]);
       setOpen((o) => toggle(o, d.id, true));
       setHostname("");

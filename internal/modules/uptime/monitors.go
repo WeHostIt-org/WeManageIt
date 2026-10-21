@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -129,7 +130,127 @@ var secretPaths = []string{
 	"auth.password", "auth.token", "auth.clientSecret", "auth.tlsKey",
 	"grpc.metadata", "grpc.body", "mqtt.password", "kafka.saslPassword",
 	"radius.password", "radius.secret", "snmp.community", "snmp.authKey", "snmp.privKey",
-	"ssh.password", "ssh.privateKey", "ssh.passphrase", "rabbitmq.password", "globalping.token",
+	"ssh.password", "ssh.privateKey", "ssh.passphrase", "rabbitmq.password", "globalping.token", "proxy.password",
+}
+
+// userinfoPaths are spec addresses whose credentials (user:password@) are
+// sealed like the secret paths: the spec keeps the address without them,
+// and the secret "<path>@" holds "userinfo@host", put back only while the
+// address still names that host.
+var userinfoPaths = []string{"url", "rabbitmq.nodes"}
+
+// specParent is the map holding path's last key, or nil.
+func specParent(spec map[string]any, p string, create bool) (map[string]any, string) {
+	a, b, nested := strings.Cut(p, ".")
+	if !nested {
+		return spec, p
+	}
+	child, ok := spec[a].(map[string]any)
+	if !ok {
+		if !create {
+			return nil, ""
+		}
+		child = map[string]any{}
+		spec[a] = child
+	}
+	return child, b
+}
+
+// stripUserinfo removes an address's credentials, returning them as
+// "userinfo@host".
+func stripUserinfo(raw string) (string, string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.User == nil || u.Host == "" {
+		return raw, "", false
+	}
+	cred := u.User.String() + "@" + u.Host
+	u.User = nil
+	return u.String(), cred, true
+}
+
+// restoreUserinfo puts cred back into raw when raw has none and names the
+// same host.
+func restoreUserinfo(raw string, cred string) string {
+	i := strings.LastIndex(cred, "@")
+	u, err := url.Parse(raw)
+	if i < 0 || err != nil || u.User != nil || !strings.EqualFold(u.Host, cred[i+1:]) {
+		return raw
+	}
+	withUser, err := url.Parse("http://" + cred[:i] + "@x")
+	if err != nil || withUser.User == nil {
+		return raw
+	}
+	u.User = withUser.User
+	return u.String()
+}
+
+// splitUserinfo moves the userinfo paths' credentials into secrets.
+func splitUserinfo(spec, secrets map[string]any) {
+	for _, p := range userinfoPaths {
+		parent, key := specParent(spec, p, false)
+		if parent == nil {
+			continue
+		}
+		switch v := parent[key].(type) {
+		case string:
+			if bare, cred, ok := stripUserinfo(v); ok {
+				parent[key], secrets[p+"@"] = bare, cred
+			}
+		case []any:
+			creds, found := make([]any, len(v)), false
+			for i, x := range v {
+				creds[i] = ""
+				if s, ok := x.(string); ok {
+					if bare, cred, ok := stripUserinfo(s); ok {
+						v[i], creds[i], found = bare, cred, true
+					}
+				}
+			}
+			if found {
+				secrets[p+"@"] = creds
+			}
+		}
+	}
+}
+
+// mergeUserinfo puts the sealed credentials back into the addresses.
+func mergeUserinfo(spec map[string]any, p string, cred any) {
+	parent, key := specParent(spec, strings.TrimSuffix(p, "@"), false)
+	if parent == nil {
+		return
+	}
+	switch v := parent[key].(type) {
+	case string:
+		if c, ok := cred.(string); ok {
+			parent[key] = restoreUserinfo(v, c)
+		}
+	case []any:
+		list, _ := cred.([]any)
+		for i := range v {
+			s, ok := v[i].(string)
+			if !ok || i >= len(list) {
+				continue
+			}
+			if c, ok := list[i].(string); ok && c != "" {
+				v[i] = restoreUserinfo(s, c)
+			}
+		}
+	}
+}
+
+// redactSpec is a stored spec as viewers see it: secrets and address
+// credentials left out, also those saved before they were sealed.
+func redactSpec(raw []byte) []byte {
+	spec := map[string]any{}
+	if json.Unmarshal(raw, &spec) != nil {
+		return raw
+	}
+	splitSecrets(spec)
+	b, err := json.Marshal(spec)
+	if err != nil {
+		return raw
+	}
+	return b
 }
 
 var (
@@ -158,6 +279,7 @@ func splitSecrets(spec map[string]any) map[string]any {
 			secrets[p] = v
 		}
 	}
+	splitUserinfo(spec, secrets)
 	return secrets
 }
 
@@ -178,6 +300,9 @@ func empty(v any) bool {
 // mergeSecrets puts secrets back into spec.
 func mergeSecrets(spec map[string]any, secrets map[string]any) {
 	for p, v := range secrets {
+		if strings.HasSuffix(p, "@") {
+			continue
+		}
 		parent, key := spec, p
 		if a, b, nested := strings.Cut(p, "."); nested {
 			child, ok := spec[a].(map[string]any)
@@ -188,6 +313,11 @@ func mergeSecrets(spec map[string]any, secrets map[string]any) {
 			parent, key = child, b
 		}
 		parent[key] = v
+	}
+	for p, v := range secrets {
+		if strings.HasSuffix(p, "@") {
+			mergeUserinfo(spec, p, v)
+		}
 	}
 }
 
@@ -464,7 +594,7 @@ func (m *Module) scanMonitor(row pgx.Row) (Monitor, error) {
 	if err != nil {
 		return mon, err
 	}
-	mon.Spec = spec
+	mon.Spec = redactSpec(spec)
 	_ = json.Unmarshal(vantage, &mon.Vantage)
 	if mon.Vantage.Agents == nil {
 		mon.Vantage.Agents = []string{}

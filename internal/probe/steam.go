@@ -175,12 +175,13 @@ func checkSteamAPI(ctx context.Context, s *Spec, env *Env) Result {
 	if err != nil {
 		return fail("bad Steam API address")
 	}
+	// No proxy from the environment and no redirects: the URL carries the
+	// API key.
 	client := &http.Client{Transport: &http.Transport{
 		DialContext:       env.dial,
-		Proxy:             http.ProxyFromEnvironment,
 		TLSClientConfig:   steamTLS(env),
 		ForceAttemptHTTP2: true,
-	}}
+	}, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("the Steam API redirected") }}
 	defer client.CloseIdleConnections()
 	start := time.Now()
 	resp, err := client.Do(req)
