@@ -2,14 +2,13 @@ package routes
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -89,11 +88,19 @@ func (m *Module) match(ctx context.Context, method, path string) (Route, map[str
 // arguments and runs the route's Action or Flow, or serves a file.
 func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	sandbox(w.Header(), rawPolicy)
 	route, params, rest, ok := m.match(r.Context(), r.Method, strings.TrimPrefix(r.URL.EscapedPath(), "/r"))
 	if !ok {
 		platform.Error(w, 404, "No route answers "+r.Method+" "+r.URL.Path)
 		return
 	}
+	release, wait, ok := m.limits.acquire(route.ID, route.RateLimit, route.MaxConcurrent, time.Now())
+	if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
+		platform.Error(w, 429, "Too many requests to this route; try again shortly")
+		return
+	}
+	defer release()
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err != nil {
 		platform.Error(w, 413, "Send a body of up to 1 MiB")
@@ -113,8 +120,12 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "signature":
-		if !m.signed(r, route, body) {
-			platform.Error(w, 401, "The request signature does not match")
+		if err := m.signed(r, route, body); err != nil {
+			status := 401
+			if errors.Is(err, errReplayed) {
+				status = 409
+			}
+			platform.Error(w, status, err.Error())
 			return
 		}
 	case "user":
@@ -126,27 +137,6 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	handle(w, r)
-}
-
-// signed checks an HMAC-SHA256 of the body, hex encoded, in
-// X-WMI-Signature or X-Hub-Signature-256 (with or without sha256=).
-func (m *Module) signed(r *http.Request, route Route, body []byte) bool {
-	var sealed string
-	if m.DB.QueryRow(r.Context(), `SELECT secret FROM http_routes WHERE id=$1`, route.ID).Scan(&sealed) != nil || sealed == "" {
-		return false
-	}
-	key, err := m.Vault.Open(sealed)
-	if err != nil {
-		return false
-	}
-	given := r.Header.Get("X-WMI-Signature")
-	if given == "" {
-		given = r.Header.Get("X-Hub-Signature-256")
-	}
-	given = strings.TrimPrefix(given, "sha256=")
-	h := hmac.New(sha256.New, []byte(key))
-	h.Write(body)
-	return hmac.Equal([]byte(hex.EncodeToString(h.Sum(nil))), []byte(strings.ToLower(given)))
 }
 
 // request is what a route passes on about its request.
@@ -277,10 +267,13 @@ func (m *Module) wait(ctx context.Context, ref string, timeout time.Duration) (s
 
 // run runs a route's Action or Flow for a request.
 func (m *Module) run(w http.ResponseWriter, r *http.Request, route Route, params map[string]string, body []byte) {
-	ctx := r.Context()
-	u, err := m.owner(ctx, route)
+	kind, id := "action", route.ActionID
+	if route.FlowID != "" {
+		kind, id = "flow", route.FlowID
+	}
+	ctx, u, status, err := m.runner(r.Context(), r, route, kind, id)
 	if err != nil {
-		platform.Error(w, 503, err.Error())
+		platform.Error(w, status, err.Error())
 		return
 	}
 	req := request(r, params, body)
@@ -288,7 +281,12 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request, route Route, params
 	switch {
 	case route.PreprocessorID != "":
 		// The preprocessor turns the request into the arguments.
-		_, ref, err := m.start(ctx, u, "action", route.PreprocessorID, map[string]any{"request": req}, true)
+		pctx, pu, status, err := m.runner(r.Context(), r, route, "action", route.PreprocessorID)
+		if err != nil {
+			platform.Error(w, status, err.Error())
+			return
+		}
+		_, ref, err := m.start(pctx, pu, "action", route.PreprocessorID, map[string]any{"request": req}, true)
 		if err != nil {
 			m.failed(w, err)
 			return
@@ -306,10 +304,6 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request, route Route, params
 		args = map[string]any{route.RequestArg: req}
 	default:
 		args = arguments(req)
-	}
-	kind, id := "action", route.ActionID
-	if route.FlowID != "" {
-		kind, id = "flow", route.FlowID
 	}
 	job, ref, err := m.start(ctx, u, kind, id, args, false)
 	if err != nil {
@@ -373,18 +367,18 @@ func (m *Module) respond(w http.ResponseWriter, r *http.Request, route Route, jo
 			}
 			text := ""
 			if json.Unmarshal(resp.Body, &text) == nil {
-				if resp.Headers["content-type"] == "" && resp.Headers["Content-Type"] == "" {
-					w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-				}
+				w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			} else {
 				w.Header().Set("Content-Type", "application/json")
 				text = string(resp.Body)
 			}
+			// Only allowed headers; the sandbox and nosniff always stay.
 			for k, v := range resp.Headers {
-				if lk := strings.ToLower(k); lk != "set-cookie" && lk != "content-security-policy" && !strings.HasPrefix(lk, "access-control-") {
+				if rawHeader(k) && !strings.ContainsAny(v, "\r\n") {
 					w.Header().Set(k, v)
 				}
 			}
+			sandbox(w.Header(), rawPolicy)
 			w.WriteHeader(resp.Status)
 			io.WriteString(w, text)
 			return
@@ -419,8 +413,7 @@ func (m *Module) static(w http.ResponseWriter, r *http.Request, route Route, res
 		return
 	}
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-downloads; default-src 'self' 'unsafe-inline' data: blob:; frame-ancestors 'self'")
-	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+	sandbox(w.Header(), staticPolicy)
 	w.Header().Set("Cache-Control", "no-cache")
 	if r.Method == "HEAD" {
 		return
@@ -433,6 +426,7 @@ func (m *Module) static(w http.ResponseWriter, r *http.Request, route Route, res
 func (m *Module) hook(kind string, wait bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		sandbox(w.Header(), rawPolicy)
 		id := r.PathValue("id")
 		table := "actions"
 		if kind == "flow" {
@@ -444,9 +438,10 @@ func (m *Module) hook(kind string, wait bool) http.HandlerFunc {
 			platform.Error(w, 401, "Send a webhook token for this "+kind)
 			return
 		}
-		// Runs go as the administrator who created the token.
+		// Runs go as the administrator who created the token: the account,
+		// not whoever holds its username now.
 		var u platform.User
-		if m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role FROM webhook_tokens t JOIN users u ON u.username=t.created_by WHERE t.digest=$1 AND u.role='admin' AND u.status='active'`,
+		if m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role FROM webhook_tokens t JOIN users u ON u.id=t.created_by_id WHERE t.digest=$1 AND u.role='admin' AND u.status='active'`,
 			digest(tokenValue(r))).Scan(&u.ID, &u.Username, &u.Role) != nil {
 			platform.Error(w, 503, "The token's creator can no longer run "+kind+"s")
 			return

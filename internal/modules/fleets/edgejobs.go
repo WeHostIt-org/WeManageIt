@@ -391,6 +391,10 @@ func (m *Module) runEdgeJob(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) edgeRuns(w http.ResponseWriter, r *http.Request) {
+	// Runs show what the job did on its servers: the same access as the job.
+	if _, ok := m.edgeJobFor(w, r, r.PathValue("id")); !ok {
+		return
+	}
 	u := platform.CurrentUser(r)
 	envs, all, err := m.Accessible(r.Context(), u, "viewer")
 	if err != nil {

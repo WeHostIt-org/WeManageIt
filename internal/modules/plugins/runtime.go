@@ -257,10 +257,13 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 		return Result{}, fmt.Errorf("%s has no handler %q", p.Manifest.Name, handler)
 	}
 	inv, _ := invocationFrom(ctx)
-	inv.Tier = p.Tier
-	ctx = withInvocation(ctx, inv)
-	if platform.ContextUser(ctx).ID == "" {
-		// Jobs, schedules and hooks act for someone too (host.go).
+	inv.Tier, inv.Mode = p.Tier, h.Mode
+	if inv.Hook != nil && inv.Hook.ActAs != "installer" {
+		// A hook acts for nobody unless its manifest asks to act for the
+		// administrator who installed the plugin.
+		ctx = platform.WithUser(ctx, platform.User{})
+	} else if platform.ContextUser(ctx).ID == "" {
+		// Jobs, schedules and start-up act for someone too (host.go).
 		ctx = platform.WithUser(ctx, m.actingUser(ctx, &p, inv))
 	}
 	switch {
@@ -276,6 +279,8 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 	if !p.Configured {
 		return Result{}, fmt.Errorf("Connect %s first: its setup is incomplete", p.Manifest.Name)
 	}
+	inv.Environments = m.environments(ctx, &p, inv.Connection, values, inv, args)
+	ctx = withInvocation(ctx, inv)
 	b, err := pluginkit.Read(packed)
 	if err != nil {
 		return Result{}, err
@@ -319,12 +324,33 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 	}
 	// The plugin's files are extracted once per bundle (bundles.go), so
 	// Deno's cache keeps their compiled code; each call gets its own home
-	// directory, which holds a connection's CA certificates.
-	code, err := m.bundleDir(b)
+	// directory, which holds a connection's CA certificates. Runs as nobody
+	// keep all three under a directory of their own (runtime_sandbox.go).
+	abilities := probeDeno(deno)
+	conf := confinement{Bwrap: abilities.bwrap, Nobody: !abilities.bwrap && runningAsRoot()}
+	denoDir := m.DenoDir
+	if denoDir == "" {
+		denoDir = filepath.Join(os.TempDir(), "wemanageit-plugin-deno")
+	}
+	bundles, temp := m.bundleRoot(), ""
+	if conf.Nobody {
+		root, err := nobodyRoot()
+		if err != nil {
+			return Result{}, fmt.Errorf("The plugin sandbox could not be prepared: %v", err)
+		}
+		bundles, temp, denoDir = filepath.Join(root, "bundles"), root, filepath.Join(root, "deno")
+		if err = os.MkdirAll(denoDir, 0o700); err == nil {
+			err = os.Lchown(denoDir, pluginUID, pluginGID)
+		}
+		if err != nil {
+			return Result{}, fmt.Errorf("The plugin sandbox could not be prepared: %v", err)
+		}
+	}
+	code, err := m.bundleDirIn(bundles, b)
 	if err != nil {
 		return Result{}, err
 	}
-	dir, err := os.MkdirTemp("", "wmi-plugin-*")
+	dir, err := os.MkdirTemp(temp, "wmi-plugin-*")
 	if err != nil {
 		return Result{}, err
 	}
@@ -332,6 +358,17 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 	connection, certificates, err := m.connectionInput(ctx, b.Manifest, values, dir)
 	if err != nil {
 		return Result{}, err
+	}
+	if conf.Nobody {
+		if err = letNobodyIn(bundles); err == nil {
+			err = letNobodyRead(code)
+		}
+		if err == nil {
+			err = giveToNobody(dir)
+		}
+		if err != nil {
+			return Result{}, fmt.Errorf("The plugin sandbox could not be prepared: %v", err)
+		}
 	}
 	g, err := m.grantCall(ctx, b.Manifest.ID, b.Manifest, values)
 	if err != nil {
@@ -348,20 +385,28 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 	if err != nil {
 		return Result{}, err
 	}
-	flags := []string{"run", "--quiet", "--no-prompt", "--no-config", "--no-remote", "--no-npm", "--no-lock", "--allow-read=" + code + "," + dir}
-	hosts := g.Direct
+	memory := m.MemoryMB
+	if memory <= 0 {
+		memory = pluginMemoryMB
+	}
+	flags := []string{"run", "--quiet", "--no-prompt", "--no-config", "--no-remote", "--no-npm", "--no-lock", "--allow-read=" + code + "," + dir,
+		fmt.Sprintf("--v8-flags=--max-old-space-size=%d", memory)}
+	hosts := append([]string{}, g.Direct...)
 	if g.Host != "" {
 		hosts = append(hosts, g.Host)
 	}
 	if len(hosts) > 0 {
+		if len(g.Direct) > 0 && !abilities.denyRanges {
+			return Result{Error: "This Deno cannot keep plugins away from private and metadata addresses (--deny-net with address ranges); update Deno to run plugins that reach hosts directly"}, nil
+		}
 		flags = append(flags, "--allow-net="+strings.Join(hosts, ","))
+		if abilities.denyRanges {
+			flags = append(flags, "--deny-net="+strings.Join(denyNet(hosts, g.Named), ","))
+		}
 	}
-	cmd := exec.CommandContext(ctx, deno, append(flags, wrapperFile)...)
+	argv := conf.command(deno, append(flags, wrapperFile), code, dir, denoDir, len(hosts) > 0)
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = code
-	denoDir := m.DenoDir
-	if denoDir == "" {
-		denoDir = filepath.Join(os.TempDir(), "wemanageit-plugin-deno")
-	}
 	cmd.Env = []string{"DENO_DIR=" + denoDir, "NO_COLOR=1", "DENO_NO_UPDATE_CHECK=1", "HOME=" + dir}
 	if runtime.GOOS == "windows" {
 		// Windows networking needs the system root.
@@ -376,6 +421,9 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 	cmd.Stderr = &stderr
 	cmd.WaitDelay = 5 * time.Second
 	platform.IsolateCommand(cmd)
+	if conf.Nobody {
+		runAsNobody(cmd)
+	}
 	last, over, runErr := m.converse(ctx, cmd, input, inv, &stderr)
 	if ctx.Err() != nil {
 		return Result{}, errors.New("The plugin did not answer in time")

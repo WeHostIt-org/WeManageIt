@@ -43,7 +43,7 @@ func main() {
 		log.Fatal("Database startup failed: ", err)
 	}
 	defer db.Close()
-	key, err := platform.LoadKey(get("DATA_DIR", "data"))
+	key, err := platform.MasterKey(get("DATA_DIR", "data"))
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -69,7 +69,7 @@ When a catalog offers a newer version, the plugin appears under **Updates**. The
 WeHostIt publishes the official catalog from the public [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins) repository to that project's GitLab package registry. Installations read it without a token. If it cannot be read, the Marketplace says why, and **Refresh** under Catalogs tries again.
 
 - **A token** is only needed when an installation reads a private mirror of the catalog. Set it with the key icon (**Access token**). It is encrypted, never shown again, and only sent to the catalog's own host.
-- **The catalog's address and public key** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key.
+- **The catalog's address and public keys** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key. `WMI_OFFICIAL_CATALOG_KEY` may list several keys, separated by commas, for a key rotation.
 - **Channels**: WeManageIt reads the `v2` channel, which lists every version of each official plugin, and offers the newest one it can run. WeManageIt before plugin API 2 reads `stable`, which lists only plugin API 1 versions, such as Mailcow 1.1.0 and Cloudflare 1.0.0.
 - **The official catalog cannot be removed.**
 
@@ -86,6 +86,9 @@ How a catalog is checked:
 
 - **When it is added**: WeManageIt reads `index.json.sig` beside the index and refuses the catalog unless the signature matches the key.
 - **On Refresh**: the index is fetched and checked again. If that fails, the last verified index is kept and the error is shown.
+- **Freshness**: an index names its channel, a serial and an expiry date. WeManageIt refuses an index with a lower serial than one it already read, one for another channel, and one that has expired. When the index it holds expires, its plugins are no longer offered until a newer one is read. Older indexes without these fields are accepted with a warning until 2027-04-01. See [security/10-catalog-integrity.md](security/10-catalog-integrity.md).
+- **Downgrades**: installing an older version than the installed one is refused unless `allowDowngrade` is set.
+- **Redirects**: a catalog's access token is never sent to another host, even when the catalog redirects there, and redirects to plain HTTP are refused.
 - **Removing a catalog** leaves its installed plugins installed.
 
 **Official IDs are reserved.** A catalog that offers a plugin with an official plugin's ID is ignored for that plugin, and a note says so; an upload with one is refused. Between other catalogs, the one added first keeps an ID.
@@ -185,7 +188,7 @@ It asks Cloudflare's DNS-over-HTTPS resolver (`cloudflare-dns.com`, declared in 
 
 Links [Pangolin](https://docs.pangolin.net)'s routing and access to your servers and containers: inventory and workload mapping, publishing, sites and connectors, blueprints in Resource Sync, reviewed changes and recoveries as Procedure steps, vulnerability containment, health alerts, events, and identity and role alignment. It uses plugin API 3, so it also appears under Containers, Identity & access, Procedures, Resource Sync, Alerts and Vulnerabilities. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md).
 
-Pangolin used to be built into WeManageIt. Upgrading keeps the old tables; installing the plugin carries over the connections (under their old IDs), inventory, links, changes, recoveries, events and role alignment, and WeManageIt renames saved Procedure steps, alert types, role sources and mitigations to the plugin's. Turn event streaming on again afterwards: its address moved to `/hooks/plugins/wemanageit.pangolin/events/<connection>`.
+Pangolin used to be built into WeManageIt. Upgrading keeps the old tables; installing the plugin carries over the connections (under their old IDs), inventory, links, changes, recoveries, events and role alignment, and WeManageIt renames saved Procedure steps, alert types, role sources and mitigations to the plugin's. Turn event streaming on again afterwards: its address moved to `/hooks/plugins/wemanageit.pangolin/events/<connection>/<key>`.
 
 ### Proxmox Backup Server
 
@@ -203,10 +206,10 @@ Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cann
 
 ## What a plugin can and cannot do
 
-- **Network**: handlers reach only the hosts in the manifest's `egress`: fixed host names, or the host of an address entered in setup. A host declared `via` an agent field is reached from the server chosen in setup, through its agent (see [Reaching services through an agent](#reaching-services-through-an-agent)). A host declared with `pin` is reached by Core, trusting only one certificate (see [Self-signed certificates](#self-signed-certificates)).
-- **Inbound**: a webhook source (API 4) runs its handler only for requests that prove they know a secret WeManageIt generated and keeps; the handler never sees it. API 3 hooks authenticate callers themselves.
+- **Network**: handlers reach only the hosts in the manifest's `egress`, each on one port (the one declared, else 80 for an `http://` setup address, else 443): fixed host names, or the host of an address entered in setup. Whatever a name resolves to, handlers never reach loopback, link-local or cloud metadata addresses, nor private ones unless setup names such a host. A host declared `via` an agent field is reached from the server chosen in setup, through its agent (see [Reaching services through an agent](#reaching-services-through-an-agent)). A host declared with `pin` is reached by Core, trusting only one certificate (see [Self-signed certificates](#self-signed-certificates)).
+- **Inbound**: a webhook source (API 4) runs its handler only for requests that prove they know a secret WeManageIt generated and keeps; the handler never sees it. An API 3 hook runs only for requests to its connection's address, which carries a key WeManageIt generated; the handler may check the caller further. A hook acts for nobody unless its manifest asks (see `hooks` below).
 - **Files**: handlers read only the plugin's own files. They cannot write files.
-- **Environment**: handlers run in Deno with no environment variables, no subprocesses, and no remote or npm imports.
+- **Environment**: handlers run in Deno with no environment variables, no subprocesses, no remote or npm imports, and a 512 MB heap. On Linux they run as the unprivileged user nobody, inside bubblewrap where it is installed (with no network when they reach no host).
 - **Secrets**: a plugin's connection values are passed only to its own handlers and are never returned to the browser.
 - **Time and size**:
   - read handlers stop after 30 seconds and changes after 2 minutes; jobs (API 3) after their `timeout`, up to an hour;
@@ -362,7 +365,7 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | `schedules` | `[{ "handler", "every" }]`: run a read or job handler every 1 minute to 24 hours, per connection. One instance claims each run. |
 | `startup` | A handler run when Core starts, per connection, such as one marking interrupted work. |
 | `install` | A handler run after each install or update, before there is a connection, as part of the install's Execution. Its `{ "message" }` is logged; a failure is reported and the plugin stays installed. |
-| `hooks` | `[{ "id", "handler" }]`: public ingress at `POST /hooks/plugins/<plugin>/<hook>/<connection>` (`default` for a plugin with one connection). The handler receives `{ body, headers }`, authenticates the sender itself, and returns `{ status, body }`. |
+| `hooks` | `[{ "id", "handler" }]`: public ingress at `POST /hooks/plugins/<plugin>/<hook>/<connection>/<key>` (`default` for a plugin with one connection); `ctx.hookUrl` gives the whole address. WeManageIt checks the key first. The handler receives `{ body, headers, address }` and returns `{ status, body }`. A hook acts for nobody: no `ctx.wmi`, no relayed hosts, no `Authorization` header and no secrets, identity, containers or backups host functions, unless it asks with `"authorization": true`, `"host": ["secrets", "identity", "containers", "backups"]` or `"actAs": "installer"` (the review shows each). |
 | `contributes` | Places outside the plugin's page (below). |
 
 ### Contributions
@@ -402,6 +405,8 @@ type Ctx = {
 - **Backups**: `plan(id)` reads a reviewed restore plan and `restore(id, digest, confirm)` runs it once.
 - **Legacy**: for official plugins that were part of an earlier WeManageIt: read its former tables (`tables`, `rows`, `unseal`) and recreate a connection under its old ID (`connection(id, name, values)`).
 
+Functions that change something (`store.put` and `delete`, `secrets.put` and `delete`, `identity.grant` and `revoke`, `containers`, `backups` and `legacy.connection`) need an administrator when someone calls the handler, and a read handler someone calls cannot use them; read handlers that run in the background (schedules, Core's own reads) may still keep their storage. `containers.deploy` and `remove` change only servers the connection's agent fields name, the `environmentId` an administrator passed, or servers an administrator chose for the connection before, and refuse privileged containers, the host's namespaces and network, added capabilities and devices, and binds of `/`, system directories or a container engine's socket. `legacy.unseal` opens only values the plugin's former tables hold.
+
 Host functions travel over the handler's own stdin and stdout, so they need no network access and work in schedules and hooks.
 
 ### Blocks
@@ -417,6 +422,8 @@ wmi plugin index site --key catalog.key --name "Example plugins"
 ```
 
 `index` writes `site/index.json`, which lists each bundle with its manifest and SHA-256, and `site/index.json.sig`. Serve the directory over HTTPS. Administrators add `https://…/index.json` with your public key.
+
+The index also names a channel (`--channel`, `stable` by default), a serial (the time it was written) and an expiry date (`--days`, 30 by default). Publish the index again before it expires, for example from a scheduled pipeline, or WeManageIt stops offering its plugins. Keep each catalog address on one channel: WeManageIt refuses an index for another channel, or one older than the last it read.
 
 A catalog entry written for a newer plugin API than a WeManageIt implements is left out there, with a note asking to update WeManageIt. WeManageIt versions before plugin API 2 instead refuse the whole catalog, so publish newer plugins in a separate catalog, as the official one does with its `stable` and `v2` channels.
 
@@ -661,7 +668,7 @@ The level comes from the event's `data.severity`: `map` turns a value into `info
 | `GET /api/plugins/{id}/schedules` | Each schedule's last run per connection |
 | `GET /api/plugins/contributions` | What installed plugins add outside their pages |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
-| `POST /hooks/plugins/{plugin}/{hook}/{conn}` | A plugin's public hook (no WeManageIt sign-in; the plugin authenticates the sender) |
+| `POST /hooks/plugins/{plugin}/{hook}/{conn}/{key}` | A plugin's public hook (no WeManageIt sign-in; WeManageIt checks the connection's hook key) |
 | `GET /api/plugins/{id}/sources` | Event sources per connection, with webhook addresses and states (API 4) |
 | `POST /api/plugins/{id}/sources/{source}/secret` | Make a webhook's secret, shown once (`{ connection }`; recent sign-in) |
 | `GET /api/plugins/{id}/events?limit=` | The latest events and what WeManageIt did |

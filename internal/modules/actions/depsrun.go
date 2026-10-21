@@ -409,16 +409,14 @@ func (m *Module) ensureInstalled(ctx context.Context, e *containers.Engine, envi
 		return volume, nil
 	}
 	// One install per server and cache at a time.
-	conn, err := m.DB.Acquire(ctx)
+	// The lock lives on a connection of its own (platform.LockConn keys it by
+	// current_schema() too), never on a pooled one held across the install,
+	// and the wait for it is bounded.
+	unlock, err := m.lockDeps(ctx, depsLockKey(environmentID, key))
 	if err != nil {
 		return "", err
 	}
-	defer conn.Release()
-	lockID := "wmi.deps:" + environmentID + ":" + key
-	if _, err = conn.Exec(ctx, `SELECT pg_advisory_lock(hashtext($1))`, lockID); err != nil {
-		return "", err
-	}
-	defer conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtext($1))`, lockID)
+	defer unlock()
 	if ready() {
 		touch()
 		return volume, nil

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -153,7 +154,7 @@ func TestBrowser(t *testing.T) {
 		{name: "keyword found", fake: &fakeCDP{status: 200, html: "<html><body>Welcome back</body></html>"},
 			spec: Spec{Keyword: "Welcome"}, up: true, msg: `200 OK, keyword "Welcome" found`},
 		{name: "keyword missing", fake: &fakeCDP{status: 200, html: "<html><body>Oops</body></html>"},
-			spec: Spec{Keyword: "Welcome"}, msg: `keyword "Welcome" not found in "<html><body>Oops</body></html>"`},
+			spec: Spec{Keyword: "Welcome"}, msg: `keyword "Welcome" not found`},
 		{name: "keyword inverted", fake: &fakeCDP{status: 200, html: "<p>Error</p>"},
 			spec: Spec{Keyword: "Error", InvertKeyword: true}, msg: `keyword "Error" found`},
 		{name: "status", fake: &fakeCDP{status: 503}, msg: "HTTP 503 Service Unavailable"},
@@ -268,6 +269,60 @@ func TestBrowserLocalWindows(t *testing.T) {
 	}
 }
 
+// TestBrowserRoot refuses to start a local Chromium as root, where its
+// sandbox cannot run.
+func TestBrowserRoot(t *testing.T) {
+	oldPipe, oldRoot := browserPipeSupported, browserAsRoot
+	browserPipeSupported, browserAsRoot = true, func() bool { return true }
+	defer func() { browserPipeSupported, browserAsRoot = oldPipe, oldRoot }()
+	s := Spec{Type: "real-browser", URL: "https://example.test/", TimeoutMs: 1000}
+	r := Run(context.Background(), &s, &Env{Chromium: "/usr/bin/chromium"})
+	if r.Up || !strings.Contains(r.Message, "does not run as root") {
+		t.Fatalf("got up=%v %q, want a refusal", r.Up, r.Message)
+	}
+}
+
+// TestChromiumAllowed accepts only the known browser paths and the
+// environment's own choice.
+func TestChromiumAllowed(t *testing.T) {
+	t.Setenv("UPTIME_CHROMIUM", "/opt/custom/chrome")
+	for path, want := range map[string]bool{"": true, "/usr/bin/chromium": true, "/opt/custom/chrome": true,
+		"/bin/sh": false, "/tmp/evil": false, "/usr/bin/chromium ": false} {
+		if got := ChromiumAllowed(path); got != want {
+			t.Errorf("ChromiumAllowed(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+// TestBrowserGuard blocks page requests to metadata addresses, and to
+// private ones once the page came from a public address.
+func TestBrowserGuard(t *testing.T) {
+	newGuard := func(allow bool) *browserGuard {
+		return &browserGuard{env: &Env{}, g: &dialGuard{allowMetadata: allow}, seen: map[string][]netip.Addr{}}
+	}
+	ctx := context.Background()
+	if newGuard(false).allowed(ctx, "http://169.254.169.254/latest/meta-data/") {
+		t.Fatal("metadata allowed")
+	}
+	if !newGuard(true).allowed(ctx, "http://169.254.169.254/latest/meta-data/") {
+		t.Fatal("metadata refused when the monitor allows it")
+	}
+	g := newGuard(false)
+	if !g.allowed(ctx, "https://8.8.8.8/") || g.allowed(ctx, "http://10.0.0.5/admin") || g.allowed(ctx, "http://[::1]:8080/") {
+		t.Fatal("a public page reached a private address")
+	}
+	if !g.allowed(ctx, "data:text/plain,hi") || !g.allowed(ctx, "https://1.1.1.1/x.js") {
+		t.Fatal("a public subresource was refused")
+	}
+	g = newGuard(false)
+	if !g.allowed(ctx, "http://192.168.1.10/") || !g.allowed(ctx, "http://192.168.1.11/next") {
+		t.Fatal("a private page could not reach its own network")
+	}
+	if g.allowed(ctx, "http://[fd00:ec2::254]/") || g.allowed(ctx, "http://100.100.100.200/") {
+		t.Fatal("metadata allowed from a private page")
+	}
+}
+
 // fakeChromiumEnv makes the test binary act as Chromium: it writes its
 // arguments to the file the variable names and speaks the DevTools
 // protocol on fds 3 and 4, then hangs until killed.
@@ -312,6 +367,10 @@ func TestBrowserLaunch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// CI may run as root, which a real launch refuses (TestBrowserRoot).
+	old := browserAsRoot
+	browserAsRoot = func() bool { return false }
+	defer func() { browserAsRoot = old }()
 	dir := t.TempDir()
 	args := filepath.Join(dir, "args")
 	t.Setenv(fakeChromiumEnv, args)
@@ -335,7 +394,7 @@ func TestBrowserLaunch(t *testing.T) {
 		}
 	}
 	if !strings.Contains(string(b), "--headless=new") || !strings.Contains(string(b), "--remote-debugging-pipe") ||
-		strings.Contains(string(b), "--remote-debugging-port") || profile == "" {
+		strings.Contains(string(b), "--remote-debugging-port") || strings.Contains(string(b), "--no-sandbox") || profile == "" {
 		t.Fatalf("arguments %q", b)
 	}
 	if _, err := os.Stat(profile); !os.IsNotExist(err) {

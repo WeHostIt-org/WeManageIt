@@ -436,15 +436,15 @@ Each run reports its peak memory, and scripts can report progress with `WMI_PROG
 
 ## Sandbox and security
 
-Actions are administrator-only, and so are their run tokens. A [sandbox](SCRIPT-ISOLATION.md) can limit the network, filesystem and resources of a run, per Action or by default. Without one, Deno runs with:
+Actions are administrator-only, and so are their run tokens. A [sandbox](SCRIPT-ISOLATION.md) can limit the network, filesystem and resources of a run, per Action or by default. Runs by people who are not instance administrators (delegated workspace developers and operators) always need one. Without one, an administrator's Deno run gets:
 
 - `--allow-net`: outbound network, including the WeManageIt API;
-- `--allow-run`: commands are permitted;
+- no `--allow-run`: commands are refused, unless the instance's isolation settings set `allowRun` for unsandboxed administrator runs;
 - `--allow-env` limited to the variables the runtime reads (`WMI_API_URL`, `WMI_TOKEN`, `WMI_ARGS`, `WMI_ORDER`, `WMI_MAIN` and `WMI_RESULT`);
 - read and write access only to the run's temporary directory, which is deleted afterwards;
 - no FFI, system-information or prompt permissions.
 
-Commands run on **Core**: inside the Core container in the default Docker installation, where the Docker socket is mounted, or on the Core host for a native install. Running commands therefore has the same reach as Core itself. Only give administrator access to people trusted with that. Scripts are encrypted at rest with the master key because they may contain secrets.
+With `allowRun`, commands run on **Core**: inside the Core container in the default Docker installation, where the Docker socket is mounted, or on the Core host for a native install. Running commands therefore has the same reach as Core itself. Only give administrator access to people trusted with that. Scripts are encrypted at rest with the master key because they may contain secrets.
 
 Without a sandbox, container runtimes run as the image's user (usually root) with the default bridge network and no resource limits; a container sandbox drops capabilities and sets limits. They don't mount the Docker socket or host paths, and they reach only what their network allows. SQL runs on Core with the connection's own database permissions; use a database account limited to what the Action needs.
 

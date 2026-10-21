@@ -153,7 +153,7 @@ var Rights = []Right{
 			"GET /api/builds", "POST /api/builds/{id}/run", "GET /api/procedures", "POST /api/procedures/{id}/run", "GET /api/git/repositories", "POST /api/git/repositories/{id}/{action}",
 			"GET /api/checkouts", "POST /api/checkouts/{id}/{action}", "GET /api/jobs*", "POST /api/jobs/{id}/cancel"}},
 	{Name: "security.analyze", Label: "Security analysis", Description: "Vulnerability findings, SBOMs, scans, triage, exceptions and reports; not approving or running remediation.",
-		match: []string{"* /api/vulnerabilities*", "!PUT /api/vulnerabilities/plans/{id}/review", "!POST /api/vulnerabilities/plans/{id}/runs", "!DELETE /api/vulnerabilities/runs/{id}"}},
+		match: []string{"* /api/vulnerabilities*", "!PUT /api/vulnerabilities/plans/{id}/review", "!PUT /api/vulnerabilities/plans/{id}/amendment", "!POST /api/vulnerabilities/plans/{id}/runs", "!DELETE /api/vulnerabilities/runs/{id}"}},
 	{Name: "backup.operate", Label: "Backup operations", Description: "Backup policies, repositories, snapshots, holds, checks and restore tests; not destructive restores, deletion or recovery material.",
 		match: []string{"* /api/backups*", "* /api/backup-*"}},
 	{Name: "audit.read", Label: "Auditing", Description: "Read, filter, verify and export the audit trail and service logs.",
@@ -173,7 +173,7 @@ var Rights = []Right{
 	{Name: "recovery.export", Label: "Recovery-material export", Separated: true, Description: "Download database backups and snapshots, and reveal repository passwords.",
 		match: []string{"GET /api/backups/{name}/download", "POST /api/backup-snapshots/{id}/download", "POST /api/backup-repositories/{id}/keys/reveal"}},
 	{Name: "remediation.approve", Label: "Remediation approval", Separated: true, Description: "Review and run vulnerability remediation plans, and cancel scheduled runs.",
-		match: []string{"PUT /api/vulnerabilities/plans/{id}/review", "POST /api/vulnerabilities/plans/{id}/runs", "DELETE /api/vulnerabilities/runs/{id}"}},
+		match: []string{"PUT /api/vulnerabilities/plans/{id}/review", "PUT /api/vulnerabilities/plans/{id}/amendment", "POST /api/vulnerabilities/plans/{id}/runs", "DELETE /api/vulnerabilities/runs/{id}"}},
 	{Name: "auth.policy", Label: "Authentication policy", Separated: true, Description: "Change the security policy, authentication settings and the permission mode.",
 		match: []string{"PUT /api/authentication/policy", "PUT /api/authentication/settings", "PUT /api/iam/settings"}},
 }

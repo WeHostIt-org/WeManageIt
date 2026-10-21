@@ -141,6 +141,9 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	if err = migrateEvents(ctx, tx); err != nil {
+		return nil, err
+	}
 	return &Module{DB: db, Vault: vault, Interval: time.Minute, Reconcile: 3 * time.Second, running: map[string]*runner{}, limits: map[string]*bucket{}}, tx.Commit(ctx)
 }
 
@@ -150,6 +153,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/triggers/{id}", m.get)
 	private.HandleFunc("PUT /api/triggers/{id}", m.save)
 	private.HandleFunc("DELETE /api/triggers/{id}", m.remove)
+	private.HandleFunc("POST /api/triggers/{id}/token", m.rotateToken)
 	public.HandleFunc("POST /hooks/triggers/{id}", m.push)
 	public.HandleFunc("OPTIONS /hooks/triggers/{id}", m.push)
 }
@@ -450,6 +454,15 @@ func (m *Module) allow(id string) bool {
 
 // emit starts the trigger's run for one event.
 func (m *Module) emit(ctx context.Context, t Trigger, event map[string]any) error {
+	return m.emitOnce(ctx, t, event, "")
+}
+
+// emitOnce starts the trigger's run for one event unless an event with the
+// same key started one within eventWindow (errDuplicateEvent). The key is
+// recorded in the run's transaction, so a run that fails to start can be
+// redelivered and concurrent duplicates start one run. An empty key is not
+// deduplicated.
+func (m *Module) emitOnce(ctx context.Context, t Trigger, event map[string]any, key string) error {
 	if !m.allow(t.ID) {
 		return errors.New("more than 20 events a second; slow down the source")
 	}
@@ -477,6 +490,16 @@ func (m *Module) emit(ctx context.Context, t Trigger, event map[string]any) erro
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if key != "" {
+		tag, err := tx.Exec(ctx, `INSERT INTO event_trigger_events(trigger_id,event_key) VALUES($1,$2)
+ ON CONFLICT(trigger_id,event_key) DO UPDATE SET received_at=now() WHERE event_trigger_events.received_at < now() - make_interval(secs => $3)`, t.ID, key, eventWindow.Seconds())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errDuplicateEvent
+		}
+	}
 	if _, _, err = start(ctx, tx, u, true); err != nil {
 		return err
 	}

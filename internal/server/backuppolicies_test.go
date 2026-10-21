@@ -193,12 +193,13 @@ func TestBackupPolicies(t *testing.T) {
 		{"name": "x", "url": "ftp://backups", "password": "p"},
 		{"name": "x", "url": filepath.Join(dir, "x")},
 		{"name": "x", "url": filepath.Join(dir, "x"), "password": "p", "env": map[string]string{"RESTIC_PASSWORD": "p"}},
+		{"name": "x", "url": filepath.Join(dir, "x"), "password": "p", "env": map[string]string{"AWS_ACCESS_KEY_ID": "k"}},
 	} {
 		call(admin, "POST", "/api/backup-repositories", bad, 400)
 	}
 	call(viewer, "GET", "/api/backup-repositories", nil, 403)
-	primary := id(call(admin, "POST", "/api/backup-repositories", map[string]any{"name": "primary", "url": filepath.Join(dir, "repo-a"), "password": "repository-password", "env": map[string]string{"AWS_ACCESS_KEY_ID": "key-id-value"}}, 200))
-	call(admin, "PUT", "/api/backup-repositories/"+primary, map[string]any{"name": "primary", "url": filepath.Join(dir, "repo-a"), "env": map[string]string{"AWS_ACCESS_KEY_ID": ""}, "version": 1}, 200)
+	primary := id(call(admin, "POST", "/api/backup-repositories", map[string]any{"name": "primary", "url": filepath.Join(dir, "repo-a"), "password": "repository-password", "env": map[string]string{"HTTPS_PROXY": "http://key-id-value.invalid:1"}}, 200))
+	call(admin, "PUT", "/api/backup-repositories/"+primary, map[string]any{"name": "primary", "url": filepath.Join(dir, "repo-a"), "env": map[string]string{"HTTPS_PROXY": ""}, "version": 1}, 200)
 	offsiteDir := filepath.Join(dir, "repo-b")
 	cmd := exec.Command(restic, "init", "--quiet")
 	cmd.Env = append(os.Environ(), "RESTIC_REPOSITORY="+offsiteDir, "RESTIC_PASSWORD=different", "RESTIC_CACHE_DIR="+filepath.Join(dir, "cache"))
@@ -207,7 +208,7 @@ func TestBackupPolicies(t *testing.T) {
 	}
 	offsite := id(call(admin, "POST", "/api/backup-repositories", map[string]any{"name": "offsite", "url": offsiteDir, "password": "different"}, 200))
 	listed := string(call(admin, "GET", "/api/backup-repositories", nil, 200))
-	if strings.Contains(listed, "repository-password") || strings.Contains(listed, "key-id-value") || !strings.Contains(listed, `"envKeys":["AWS_ACCESS_KEY_ID"]`) {
+	if strings.Contains(listed, "repository-password") || strings.Contains(listed, "key-id-value") || !strings.Contains(listed, `"envKeys":["HTTPS_PROXY"]`) {
 		t.Fatalf("repositories %s", listed)
 	}
 

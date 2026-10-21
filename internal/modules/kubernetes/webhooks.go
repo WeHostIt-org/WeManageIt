@@ -142,21 +142,24 @@ func repository(image string) string {
 	return image
 }
 
-// deliver receives a webhook: X-WMI-Token (or ?token=) authenticates it,
+// deliver receives a webhook: "Authorization: Bearer <token>" or
+// X-WMI-Token authenticates it (?token= only when neither header is sent),
 // and an optional JSON body {"image": "..."} names the image to roll to.
 func (m *Module) deliver(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	token := firstOf(r.Header.Get("X-WMI-Token"), r.URL.Query().Get("token"))
+	token := hookToken(r.Header, r.URL.Query().Get("token"), false)
 	var env, ns, app, kind, action, hash, creator string
 	var anyImage bool
-	var last *time.Time
-	err := m.DB.QueryRow(r.Context(), `SELECT environment_id::text,namespace,application,kind,action,any_image,token_hash,coalesce(created_by::text,''),last_used_at FROM kube_webhooks WHERE id::text=$1`, id).
-		Scan(&env, &ns, &app, &kind, &action, &anyImage, &hash, &creator, &last)
+	err := m.DB.QueryRow(r.Context(), `SELECT environment_id::text,namespace,application,kind,action,any_image,token_hash,coalesce(created_by::text,'') FROM kube_webhooks WHERE id::text=$1`, id).
+		Scan(&env, &ns, &app, &kind, &action, &anyImage, &hash, &creator)
 	if err != nil || token == "" || subtle.ConstantTimeCompare([]byte(hashToken(token)), []byte(hash)) != 1 {
 		platform.Error(w, 404, "Webhook not found")
 		return
 	}
-	if last != nil && m.now().Sub(*last) < 5*time.Second {
+	if claimed, err := m.claimHook(r.Context(), "kube_webhooks", id); err != nil {
+		platform.Error(w, 503, "Webhook storage unavailable")
+		return
+	} else if !claimed {
 		platform.Error(w, 429, "This webhook ran less than 5 seconds ago")
 		return
 	}
@@ -177,7 +180,7 @@ func (m *Module) deliver(w http.ResponseWriter, r *http.Request) {
 	if result != nil {
 		msg = result.Error()
 	}
-	_, _ = m.DB.Exec(r.Context(), `UPDATE kube_webhooks SET last_used_at=now(),last_result=$2 WHERE id::text=$1`, id, msg)
+	_, _ = m.DB.Exec(r.Context(), `UPDATE kube_webhooks SET last_result=$2 WHERE id::text=$1`, id, msg)
 	entry := platform.Entry(r, "kubernetes.webhook.deliver", env, outcome, map[string]any{"webhook": id, "namespace": ns, "application": app, "action": action, "image": in.Image, "result": msg})
 	entry.Actor = "webhook"
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

@@ -288,6 +288,11 @@ func (m *Module) loginTOTP(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Sign in again; verification expired or was already used")
 		return
 	}
+	// Second-factor failures count per account, across every address.
+	if left := m.accountLocked(r.Context(), userSubject(id), factorSecond); left > 0 {
+		lockedError(w, left)
+		return
+	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Verification unavailable")
@@ -311,6 +316,7 @@ func (m *Module) loginTOTP(w http.ResponseWriter, r *http.Request) {
 		valid = e == nil && tag.RowsAffected() == 1
 	}
 	if !valid {
+		m.accountFailed(r.Context(), userSubject(id), factorSecond, id, "Second-factor sign-in")
 		platform.Audit(m.DB, r, "auth.factor", id, "failed")
 		platform.Error(w, 401, "Invalid or already-used code; sign in again")
 		return
@@ -319,6 +325,7 @@ func (m *Module) loginTOTP(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Verification unavailable")
 		return
 	}
+	m.accountSucceeded(r.Context(), userSubject(id), factorSecond)
 	u, err := m.currentUser(r.Context(), id)
 	if err != nil {
 		platform.Error(w, 401, "Account unavailable")
@@ -552,6 +559,10 @@ func (m *Module) finishPasskeyLogin(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Sign in again")
 		return
 	}
+	if left := m.accountLocked(r.Context(), userSubject(id), factorSecond); left > 0 {
+		lockedError(w, left)
+		return
+	}
 	web, err := m.webAuthn(r.Context())
 	if err != nil || web.Config.RPID != data.RP {
 		platform.Error(w, 400, "Passkey configuration changed")
@@ -570,9 +581,11 @@ func (m *Module) finishPasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	cred, err := web.FinishLogin(u, data.Session, r)
 	if err != nil || cred.Authenticator.CloneWarning {
+		m.accountFailed(r.Context(), userSubject(id), factorSecond, id, "Second-factor sign-in")
 		platform.Error(w, 401, "Passkey verification failed; sign in again")
 		return
 	}
+	m.accountSucceeded(r.Context(), userSubject(id), factorSecond)
 	raw, _ := json.Marshal(cred)
 	tag, err := m.DB.Exec(r.Context(), `UPDATE auth_passkeys SET credential=$3 WHERE user_id=$1 AND id=$2 AND credential=$4::jsonb`, id, base64.RawURLEncoding.EncodeToString(cred.ID), raw, previous[base64.RawURLEncoding.EncodeToString(cred.ID)])
 	if err != nil || tag.RowsAffected() != 1 {

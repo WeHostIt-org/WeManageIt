@@ -191,6 +191,9 @@ func (m *Module) inputs(ctx context.Context, p payload) (map[string]any, error) 
 	if len(bindings) == 0 {
 		return out, nil
 	}
+	if err := m.secretInputsAllowed(ctx, p, bindings); err != nil {
+		return nil, err
+	}
 	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, bindings)
 	if err != nil {
 		return nil, err
@@ -257,7 +260,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return err
 	}
 	p.Arguments = inputs
-	prof, err := m.isolation(ctx, p.Settings, rt)
+	prof, allowRun, err := m.isolation(ctx, p.Settings, rt, p.Job)
 	if err != nil {
 		return err
 	}
@@ -299,11 +302,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		m.saveResult(ctx, p, result, out)
 		return err
 	}
-	return m.runDeno(ctx, p, prof, out)
+	return m.runDeno(ctx, p, prof, allowRun, out)
 }
 
-// runDeno runs a TypeScript Action on Core with Deno.
-func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, out io.Writer) error {
+// runDeno runs a TypeScript Action on Core with Deno; allowRun lets an
+// unsandboxed run start subprocesses.
+func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, allowRun bool, out io.Writer) error {
 	if prof.Mode == "process" {
 		if err := sandbox.Available(); err != nil {
 			return err
@@ -361,6 +365,9 @@ func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, o
 	result := filepath.Join(dir, "result.json")
 	args := append(append([]string{"run", "--quiet", "--no-prompt", "--no-config"}, lockFlags...),
 		sandbox.DenoFlags(prof, dir, apiHost(m.APIBase), denoPermissions)...)
+	if allowRun {
+		args = append(args, sandbox.RunFlag)
+	}
 	args = append(args, "main.ts")
 	command := append([]string{deno}, args...)
 	if prof.Mode == "process" {

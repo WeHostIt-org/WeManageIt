@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -43,8 +44,21 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		op, ok := findOperation(m.operations(), r.Method, r.URL.Path)
+		// The router serves HEAD with GET handlers, so it is authorized as
+		// GET; paths are matched escaped, segment by segment, as the router
+		// matches them (an encoded slash does not split a segment).
+		if r.Method == http.MethodHead {
+			r = r.WithContext(r.Context())
+			r.Method = http.MethodGet
+		}
+		op, ok := findOperation(m.operations(), r.Method, r.URL.EscapedPath())
 		if !ok {
+			// In resource mode an API call the catalog does not know is
+			// refused to non-administrators rather than left to role checks.
+			if strings.HasPrefix(r.URL.Path, "/api/") && platform.CurrentUser(r).Role != "admin" && m.accessSettings(r.Context()).Mode == "resources" {
+				platform.Error(w, 403, "This operation is not available in resource mode")
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -70,6 +84,12 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// Handlers match body keys case-insensitively, so the body is read
+		// here the same way, and a body naming a field twice is refused.
+		if duplicateBodyKeys(r) {
+			platform.Error(w, 400, "Request body names a field more than once")
+			return
+		}
 		need := neededRole(ctx, m, op, r)
 		target, scoped := m.classify(r, op)
 		list, listed := listRoutes[op.Method+" "+op.Path]
@@ -81,6 +101,20 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 		// 2. Rights.
 		for name := range e.Rights {
 			if right, ok := rightOf(name); ok && right.matches(op.Method, op.Path) {
+				// Infrastructure administration covers every server; other
+				// rights reach only the servers the person may run things on.
+				if roleRank(u.Role) < roleRank(need) {
+					if refusal := m.namedServers(ctx, e, policy, r, op, name == "infrastructure.admin"); refusal != "" {
+						platform.Error(w, 403, refusal)
+						return
+					}
+					// A right raises its holder to administrator for the
+					// operation; it never reaches administrators themselves.
+					if m.touchesAdministrator(ctx, r) {
+						platform.Error(w, 403, "Rights do not reach administrators or the administrator role; ask a super administrator")
+						return
+					}
+				}
 				m.serveAs(w, r, next, u, need, "right:"+name, nil)
 				return
 			}
@@ -105,13 +139,9 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 			}
 			// A raised request may only name servers the person may run
 			// things on.
-			if refs := serverReferences(r); len(refs) > 0 {
-				for _, id := range refs {
-					if !m.permits(ctx, e, policy, target2("server", id, "execute")) {
-						platform.Error(w, 403, "You do not have execute access to the server this names")
-						return
-					}
-				}
+			if refusal := m.namedServers(ctx, e, policy, r, op, false); refusal != "" {
+				platform.Error(w, 403, refusal)
+				return
 			}
 			m.serveAs(w, r, next, u, need, grant, nil)
 			return
@@ -145,6 +175,10 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 			}
 			switch {
 			case ok && roleRank(u.Role) < roleRank(need):
+				if refusal := m.namedServers(ctx, e, policy, r, op, true); refusal != "" {
+					platform.Error(w, 403, refusal)
+					return
+				}
 				grant := "server:" + refs[0] + ":" + create.Level
 				if create.Specific != "" {
 					grant += ":" + create.Specific
@@ -180,10 +214,23 @@ func (m *Module) operations() []Operation {
 	return m.opsList
 }
 
+// noDelegation are operations that change a server's endpoint, credentials
+// or security restrictions. Changing them could point Core at its own
+// engine or lift DenyPrivileged, so they need a real administrator and are
+// never raised by permissions or rights.
+var noDelegation = map[string]bool{
+	"PUT /api/environments/{id}":          true,
+	"PUT /api/environments/{id}/security": true,
+}
+
 // serveAs runs the request as someone with role, recording why.
 func (m *Module) serveAs(w http.ResponseWriter, r *http.Request, next http.Handler, u platform.User, role, grant string, filter *listRoute) {
 	ctx := r.Context()
 	if roleRank(role) > roleRank(u.Role) && ctx.Value(keyCapped{}) == nil {
+		if op, ok := findOperation(m.operations(), r.Method, r.URL.EscapedPath()); ok && noDelegation[op.Method+" "+op.Path] {
+			platform.Error(w, 403, "Changing a server's endpoint, credentials or security restrictions needs an administrator")
+			return
+		}
 		ctx = platform.WithDelegation(ctx, platform.Delegation{Grant: grant, Role: u.Role})
 		u.Role = role
 		ctx = platform.WithUser(ctx, u)
@@ -277,7 +324,11 @@ func specificWord(s string) string {
 // classify finds the resource an operation acts on from its path.
 func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) {
 	t := strings.Split(strings.Trim(op.Path, "/"), "/")
-	p := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	p := pathSegments(r.URL.EscapedPath())
+	// A trailing {rest...} takes the remaining segments as one.
+	if n := len(t); n > 0 && isRest(t[n-1]) && len(p) >= n-1 {
+		p = append(p[:n-1:n-1], strings.Join(p[n-1:], "/"))
+	}
 	if len(t) != len(p) || len(t) < 3 {
 		return resourceTarget{}, false
 	}
@@ -308,7 +359,8 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 			target.Level, target.Specific = "read", "processes"
 		case get && (strings.HasPrefix(rest, "host/files") || rest == "host/devices" || rest == "host/disks" || rest == "containers/{container}/definition" || strings.HasPrefix(rest, "host/update")):
 			target.Level = "write"
-		case rest == "containers/{container}/exec":
+		case rest == "containers/{container}/exec", rest == "kubernetes/namespaces/{ns}/pods/{pod}/exec", rest == "kubernetes/exec/{ticket}":
+			// Consoles in containers and pods are terminals.
 			target.Level, target.Specific = "execute", "terminal"
 		case strings.HasPrefix(rest, "kubernetes") && rest != "kubernetes/protection":
 			// The Kubernetes module applies cluster roles and namespaces
@@ -388,7 +440,8 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 			return resourceTarget{}, false
 		}
 		target := resourceTarget{Kind: "server", ID: env, Level: "execute", Specific: "attach"}
-		if owner == platform.CurrentUser(r).Username {
+		// Owners are matched by user ID: a username can be renamed and reused.
+		if u := platform.CurrentUser(r); owner != "" && owner == u.ID {
 			target.Specific = "terminal"
 		}
 		return target, true
@@ -396,8 +449,9 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 	return resourceTarget{}, false
 }
 
-// jsonBody reads a JSON object request body, leaving it for the handler.
-func jsonBody(r *http.Request) map[string]any {
+// rawBody reads up to 2 MiB of the request body, leaving it for the
+// handler.
+func rawBody(r *http.Request) []byte {
 	if r.Body == nil || r.Body == http.NoBody {
 		return nil
 	}
@@ -409,21 +463,145 @@ func jsonBody(r *http.Request) map[string]any {
 	if err != nil {
 		return nil
 	}
+	return buf
+}
+
+// duplicateBodyKeys reports whether a JSON request body names a field
+// twice, in any letter case.
+func duplicateBodyKeys(r *http.Request) bool {
+	return platform.DuplicateKeys(rawBody(r))
+}
+
+// jsonBody reads a JSON object request body with its keys folded by
+// platform.FoldKey, the way handlers' struct decoding matches them, leaving
+// the body for the handler. A body naming a key twice reads as nil.
+func jsonBody(r *http.Request) map[string]any {
 	var body map[string]any
-	if json.Unmarshal(buf, &body) != nil {
+	if json.Unmarshal(rawBody(r), &body) != nil {
 		return nil
 	}
-	return body
+	folded := make(map[string]any, len(body))
+	for k, v := range body {
+		k = platform.FoldKey(k)
+		if _, dup := folded[k]; dup {
+			return nil
+		}
+		folded[k] = v
+	}
+	return folded
 }
 
 // bodyField reads one string field of a JSON request body.
 func bodyField(r *http.Request, key string) string {
-	s, _ := jsonBody(r)[key].(string)
+	s, _ := jsonBody(r)[platform.FoldKey(key)].(string)
 	return s
 }
 
+// namedServers checks the servers a raised request's body names: execute
+// on each (unless anyServer), and Terminal on the server of a backup policy
+// with command hooks. It returns why the request is refused, or "".
+func (m *Module) namedServers(ctx context.Context, e effective, policy AccessSettings, r *http.Request, op Operation, anyServer bool) string {
+	refs := serverReferences(r)
+	if !anyServer {
+		for _, id := range refs {
+			if !m.permits(ctx, e, policy, target2("server", id, "execute")) {
+				return "You do not have execute access to the server this names"
+			}
+		}
+	}
+	if backupHooks(r, op) || m.restoreTestHooks(ctx, r, op) {
+		if len(refs) == 0 {
+			return "Backup hooks run commands on the policy's server: name it"
+		}
+		for _, id := range refs {
+			t := target2("server", id, "execute")
+			t.Specific = "terminal"
+			if !m.permits(ctx, e, policy, t) {
+				return "Backup hooks run commands on the server, which needs the Terminal permission there"
+			}
+		}
+	}
+	return ""
+}
+
+var anyUUID = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+// touchesAdministrator reports whether a request names an administrator
+// principal anywhere in its path, query or body (a person or service
+// account with the administrator role, or a group granting it, by ID or
+// as user:/group:<id>), or sets a role field to admin.
+func (m *Module) touchesAdministrator(ctx context.Context, r *http.Request) bool {
+	ids := anyUUID.FindAllString(r.URL.Path+" "+r.URL.RawQuery, -1)
+	makesAdmin := false
+	var walk func(key string, v any)
+	walk = func(key string, v any) {
+		switch v := v.(type) {
+		case string:
+			ids = append(ids, anyUUID.FindAllString(v, -1)...)
+			// role, defaultRole, maxRole, roles: ["admin"]…
+			if strings.Contains(key, platform.FoldKey("role")) && v == "admin" {
+				makesAdmin = true
+			}
+		case []any:
+			for _, x := range v {
+				walk(key, x)
+			}
+		case map[string]any:
+			for k, x := range v {
+				walk(platform.FoldKey(k), x)
+			}
+		}
+	}
+	var body any
+	if json.Unmarshal(rawBody(r), &body) == nil {
+		walk("", body)
+	}
+	if makesAdmin {
+		return true
+	}
+	if len(ids) == 0 {
+		return false
+	}
+	for i := range ids {
+		ids[i] = strings.ToLower(ids[i])
+	}
+	var found bool
+	err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id::text=ANY($1) AND (role='admin' OR super_admin))
+ OR EXISTS(SELECT 1 FROM iam_groups WHERE id::text=ANY($1) AND role='admin')`, ids).Scan(&found)
+	// When it cannot be checked, the request is refused.
+	return err != nil || found
+}
+
+// restoreTestHooks reports whether a request tests restoring a snapshot
+// whose policy has check hooks, which run on the server it names.
+func (m *Module) restoreTestHooks(ctx context.Context, r *http.Request, op Operation) bool {
+	if op.Method != http.MethodPost || op.Path != "/api/backup-snapshots/{id}/restore-test" {
+		return false
+	}
+	p := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if len(p) != 4 {
+		return false
+	}
+	var hooks bool
+	err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backup_snapshots s JOIN backup_policies b ON b.id=s.policy_id
+ CROSS JOIN LATERAL jsonb_array_elements(COALESCE(b.definition::jsonb->'hooks','[]'::jsonb)) h WHERE s.id::text=$1 AND h->>'phase'='check')`, p[2]).Scan(&hooks)
+	// When it cannot be checked, the hooks are assumed to be there.
+	return err != nil || hooks
+}
+
+// backupHooks reports whether a request saves a backup policy with command
+// hooks.
+func backupHooks(r *http.Request, op Operation) bool {
+	if (op.Method != http.MethodPost || op.Path != "/api/backup-policies") && (op.Method != http.MethodPut || op.Path != "/api/backup-policies/{id}") {
+		return false
+	}
+	hooks, _ := jsonBody(r)[platform.FoldKey("hooks")].([]any)
+	return len(hooks) > 0
+}
+
 // serverReferences reads the servers a JSON request body names
-// (environmentId, environmentIds), leaving the body for the handler.
+// (environmentId, environmentIds, in any letter case), leaving the body for
+// the handler.
 func serverReferences(r *http.Request) []string {
 	body := jsonBody(r)
 	if body == nil {
@@ -435,11 +613,11 @@ func serverReferences(r *http.Request) []string {
 			out = append(out, s)
 		}
 	}
-	for _, key := range []string{"environmentId", "environmentID", "targetEnvironmentId", "serverId"} {
-		add(body[key])
+	for _, key := range []string{"environmentId", "targetEnvironmentId", "serverId"} {
+		add(body[platform.FoldKey(key)])
 	}
 	for _, key := range []string{"environmentIds", "environments"} {
-		if list, ok := body[key].([]any); ok {
+		if list, ok := body[platform.FoldKey(key)].([]any); ok {
 			for _, v := range list {
 				add(v)
 			}

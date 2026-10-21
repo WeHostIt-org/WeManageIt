@@ -13,8 +13,8 @@ import (
 	"wemanageit/internal/modules/uptime"
 )
 
-// socketProxy is a fake tecnativa/docker-socket-proxy in front of a Docker
-// with two containers. With allowPost the proxy passes writes, and Docker
+// socketProxy is a fake socket proxy with a path allow-list (as the setup
+// snippet configures) in front of a Docker with two containers. With allowPost the proxy passes writes, and Docker
 // answers 404 for the probe's container. It records what it receives.
 type socketProxy struct {
 	mu        sync.Mutex
@@ -54,7 +54,7 @@ func (p *socketProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/containers/worker/json":
 		io.WriteString(w, `{"State":{"Status":"exited","ExitCode":2},"RestartCount":3}`)
 	default:
-		if strings.HasPrefix(r.URL.Path, "/containers/") {
+		if strings.HasPrefix(r.URL.Path, "/containers/") && strings.HasSuffix(r.URL.Path, "/json") {
 			http.Error(w, `{"message":"No such container"}`, 404)
 			return
 		}
@@ -133,7 +133,7 @@ func TestStatusDockerHosts(t *testing.T) {
 	// Test connection over TLS with the stored certificates.
 	var check uptime.DockerCheck
 	f.decode(f.call(f.admin, "POST", "/api/uptime/docker-hosts/"+customer.ID+"/test", nil, 200), &check)
-	if !check.OK || check.APIVersion != "1.47" || check.Containers != 2 || len(check.Steps) != 7 {
+	if !check.OK || check.APIVersion != "1.47" || check.Containers != 2 || len(check.Steps) != 10 {
 		t.Fatalf("TLS test %+v", check)
 	}
 	for _, s := range check.Steps {

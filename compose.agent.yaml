@@ -36,5 +36,9 @@ services:
       # - /srv/wemanageit/projects:/srv/wemanageit/projects  # for -projects: same path, so bind mounts resolve on the host
       - ./secrets:/etc/wemanageit:ro
       - agent-identity:/var/lib/wemanageit-agent
+    # The agent runs as root to use the Docker socket and, when asked, the
+    # host; it never needs to gain privileges beyond that.
+    security_opt:
+      - no-new-privileges:true
 volumes:
   agent-identity:

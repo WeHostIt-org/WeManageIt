@@ -272,6 +272,13 @@ func (m *Module) governance(ctx context.Context) (Governance, error) {
 	return g, nil
 }
 
+// aiKeyKeptForNewHost reports whether saving would keep the stored AI API
+// key (none entered, not cleared) while the API address moves to another
+// host, which would send the key somewhere it was not entered for.
+func aiKeyKeptForNewHost(oldURL, newURL string, hasKey bool, key string, clear bool) bool {
+	return hasKey && key == "" && !clear && !platform.SameHost(oldURL, newURL)
+}
+
 func validURL(u string) bool {
 	return len(u) < 2048 && (strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")) && !strings.ContainsAny(u, " \r\n")
 }
@@ -327,13 +334,27 @@ func (m *Module) saveGovernance(w http.ResponseWriter, r *http.Request) {
 	}
 	version := in.Version
 	key, clear := in.AI.APIKey, in.AI.ClearKey
+	// The saved API key goes only to the address it was entered for.
+	current, err := m.governance(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not load the policy")
+		return
+	}
+	if current.Version != version {
+		platform.Error(w, 409, "The policy changed; reload it")
+		return
+	}
+	if aiKeyKeptForNewHost(current.AI.BaseURL, in.AI.BaseURL, current.AI.HasKey, key, clear) {
+		platform.Error(w, 400, "The AI API address moved to another host: re-enter the API key for it, or clear the saved key")
+		return
+	}
 	in.Version, in.AI.APIKey, in.AI.ClearKey, in.AI.HasKey = 0, "", false, false
 	raw, _ := json.Marshal(in)
 	sealed := ""
 	if key != "" {
 		sealed = m.Vault.Seal(key)
 	}
-	err := m.DB.QueryRow(r.Context(), `UPDATE vuln_settings SET governance=$1,version=version+1,ai_key=CASE WHEN $3<>'' THEN $3 WHEN $4 THEN '' ELSE ai_key END WHERE version=$2 RETURNING version`, raw, version, sealed, clear).Scan(&in.Version)
+	err = m.DB.QueryRow(r.Context(), `UPDATE vuln_settings SET governance=$1,version=version+1,ai_key=CASE WHEN $3<>'' THEN $3 WHEN $4 THEN '' ELSE ai_key END WHERE version=$2 RETURNING version`, raw, version, sealed, clear).Scan(&in.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "The policy changed; reload it")
 		return

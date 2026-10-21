@@ -88,6 +88,11 @@ type PageOptions struct {
 	Embed bool `json:"embed"`
 	// Analytics is a provider's site ID; Core writes the snippet.
 	Analytics *Analytics `json:"analytics"`
+	// ShowDetails shows the checks' own messages on the page and in its
+	// JSON; off, failures show generic words ("timed out", "unexpected
+	// status 503"), since probe messages can name internal addresses,
+	// users and agents.
+	ShowDetails bool `json:"showDetails"`
 }
 
 // Analytics names a privacy-respecting snippet Core generates; pasted code
@@ -99,6 +104,33 @@ type Analytics struct {
 	ID string `json:"id"`
 	// URL is the self-hosted Umami, Plausible or Matomo address.
 	URL string `json:"url"`
+	// Integrity is the script's Subresource Integrity hash
+	// (sha384-…), required for a self-hosted server: only the providers'
+	// own hosts may serve a script the page trusts unchecked.
+	Integrity string `json:"integrity,omitempty"`
+}
+
+// analyticsHosts are the providers' own script origins, which need no
+// integrity hash.
+var analyticsHosts = map[string]*regexp.Regexp{
+	"umami":     regexp.MustCompile(`^https://(cloud|analytics)\.umami\.is$`),
+	"plausible": regexp.MustCompile(`^https://plausible\.io$`),
+	"matomo":    regexp.MustCompile(`^https://[a-z0-9][a-z0-9-]{0,62}\.matomo\.cloud$`),
+}
+
+var sriPattern = regexp.MustCompile(`^sha(256|384|512)-[A-Za-z0-9+/]{43,86}={0,2}$`)
+
+// officialAnalytics says whether a's script comes from its provider's own
+// host.
+func officialAnalytics(a *Analytics) bool {
+	if a.Provider == "google" {
+		return true
+	}
+	if a.Provider == "plausible" && a.URL == "" {
+		return true
+	}
+	re := analyticsHosts[a.Provider]
+	return re != nil && re.MatchString(strings.ToLower(a.URL))
 }
 
 // PageGroup is a titled list of monitors on a page.
@@ -157,6 +189,12 @@ func (o *PageOptions) clean() error {
 				return errors.New("Give the analytics server's https address")
 			}
 			a.URL = u
+		}
+		a.Integrity = strings.TrimSpace(a.Integrity)
+		if officialAnalytics(a) {
+			a.Integrity = ""
+		} else if !sriPattern.MatchString(a.Integrity) {
+			return errors.New("A self-hosted analytics script needs its integrity hash (sha384-…), so the page runs only that script")
 		}
 	}
 	return nil

@@ -247,15 +247,30 @@ func (d MariaDB) Read(ctx context.Context) (Inventory, error) {
 		inv.HistoryDays = d.HistoryDays
 		inv.Beats = map[string][]Beat{}
 		since := time.Now().UTC().AddDate(0, 0, -d.HistoryDays)
-		beats, err := rows(ctx, tx, "SELECT monitor_id,status,msg,time,ping,important FROM heartbeat WHERE time > ? ORDER BY time", since)
+		// The newest MaxBeats, read newest first so the limit keeps them.
+		beats, err := rows(ctx, tx, "SELECT monitor_id,status,LEFT(msg,500) AS msg,time,ping,important FROM heartbeat WHERE time > ? ORDER BY time DESC LIMIT ?", since, MaxBeats+1)
 		if err != nil {
 			inv.Notes = append(inv.Notes, "The history could not be read: "+trimErr(err)+".")
 		}
-		for _, o := range beats {
-			if b, ok := beatFrom(o); ok {
-				id := o.Str("monitor_id")
+		if len(beats) > MaxBeats {
+			beats = beats[:MaxBeats]
+			inv.Notes = append(inv.Notes, fmt.Sprintf("The history has more than %d beats; only the newest %d are imported.", MaxBeats, MaxBeats))
+		}
+		for i := len(beats) - 1; i >= 0; i-- {
+			if b, ok := beatFrom(beats[i]); ok {
+				id := beats[i].Str("monitor_id")
 				inv.Beats[id] = append(inv.Beats[id], b)
 			}
+		}
+		capped := 0
+		for id, list := range inv.Beats {
+			var cut bool
+			if inv.Beats[id], cut = newestBeats(list, MaxMonitorBeats); cut {
+				capped++
+			}
+		}
+		if capped > 0 {
+			inv.Notes = append(inv.Notes, fmt.Sprintf("%d monitor(s) have more than %d beats; only the newest are imported.", capped, MaxMonitorBeats))
 		}
 	}
 	return inv, nil

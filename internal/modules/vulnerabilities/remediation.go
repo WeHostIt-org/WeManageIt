@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -119,9 +120,10 @@ type Run struct {
 }
 
 // RunRequest starts a plan now or in the next maintenance window. Override
-// (a reason) runs it now outside the windows when they are required.
-// Procedures maps step numbers (from 0) to a Procedure run instead of the
-// step's own action, such as a GitOps change.
+// and Procedures are the plan's (set with its amendment and approved with
+// it): a run outside the required windows uses the plan's override, and a
+// request that gives others is refused. Procedures maps step numbers (from
+// 0) to a Procedure run instead of the step's own action.
 type RunRequest struct {
 	When       string            `json:"when"`
 	Override   string            `json:"override"`
@@ -223,24 +225,24 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Override = strings.TrimSpace(in.Override)
 	ctx := r.Context()
-	var status string
-	if err := m.DB.QueryRow(ctx, `SELECT status FROM vuln_plans WHERE id::text=$1`, r.PathValue("id")).Scan(&status); err != nil {
+	plan, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id")))
+	if err != nil {
 		platform.Error(w, 404, "Plan not found")
 		return
 	}
-	if status != "reviewed" {
+	if plan.Status != "reviewed" {
 		platform.Error(w, 409, "Only reviewed plans run; review it first")
 		return
 	}
-	for step, procedure := range in.Procedures {
-		var ok bool
-		if _, err := strconv.Atoi(step); err != nil || m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM procedures WHERE id::text=$1)`, procedure).Scan(&ok) != nil || !ok {
-			platform.Error(w, 400, "Procedures map step numbers to existing Procedures")
-			return
-		}
+	// Substitutions and the override are approved with the plan, not given
+	// to a run.
+	if len(in.Procedures) > 0 && !maps.Equal(in.Procedures, plan.Procedures) {
+		platform.Error(w, 409, "Procedure substitutions are part of the plan: set them on the plan and have it approved again")
+		return
 	}
-	if in.Procedures == nil {
-		in.Procedures = map[string]string{}
+	if in.Override != "" && in.Override != plan.Override {
+		platform.Error(w, 409, "The reason to run outside the maintenance windows is part of the plan: set it on the plan and have it approved again")
+		return
 	}
 	g, err := m.governance(ctx)
 	if err != nil {
@@ -248,8 +250,12 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inside, next := window(g.Windows, m.now())
+	in.Override = ""
+	if in.When == "now" && !inside {
+		in.Override = plan.Override
+	}
 	u := platform.CurrentUser(r)
-	procedures, _ := json.Marshal(in.Procedures)
+	procedures, _ := json.Marshal(plan.Procedures)
 	id := platform.ID()
 	switch in.When {
 	case "window":
@@ -280,7 +286,7 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 		if next != nil {
 			message += "; the next starts " + next.UTC().Format("2006-01-02 15:04 UTC")
 		}
-		platform.Error(w, 409, message+". Schedule it for the window, or give a reason to run it now")
+		platform.Error(w, 409, message+". Schedule it for the window, or set a reason to run it now on the plan and have it approved")
 		return
 	}
 	if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_runs(id,plan_id,status,requested_by,requested_by_id,override,procedures) VALUES($1,$2,'queued',$3,$4,$5,$6)`,
@@ -351,6 +357,11 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	if err != nil || plan.Status != "reviewed" {
 		return errors.New("The plan is no longer reviewed")
 	}
+	// The run does only what the plan's approval covers.
+	if !maps.Equal(run.Procedures, plan.Procedures) || (run.Override != "" && run.Override != plan.Override) {
+		_, _ = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='failed',finished_at=now() WHERE id=$1`, run.ID)
+		return errors.New("The run's Procedure substitutions or override are not the ones the plan was approved with")
+	}
 	g, err := m.governance(ctx)
 	if err != nil {
 		return err
@@ -407,7 +418,7 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 		fmt.Fprintf(out, "%s: %d steps.\n", label, len(batch))
 		for _, i := range batch {
 			results[i].Batch = b + 1
-			m.step(ctx, run, plan.Items[i], &results[i], g, out)
+			m.step(ctx, run, plan.Filter.Environment, plan.Items[i], &results[i], g, out)
 			save()
 			if results[i].Status == "succeeded" || results[i].Status == "proposed" {
 				succeeded++
@@ -541,8 +552,10 @@ func healthy(ctx context.Context, e *containers.Engine, before []ContainerState,
 
 var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~-]{0,127}$`)
 
-// step runs one plan step on every server it applies to.
-func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResult, g Governance, out io.Writer) {
+// step runs one plan step on the servers and containers it was approved
+// for that still run its images; scope is the plan's server (all when
+// empty).
+func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem, res *StepResult, g Governance, out io.Writer) {
 	now := m.now()
 	res.StartedAt = &now
 	defer func() {
@@ -554,54 +567,39 @@ func (m *Module) step(ctx context.Context, run Run, item PlanItem, res *StepResu
 		fmt.Fprintf(out, "  %s: %s\n", item.Target, res.Detail)
 	}
 	fmt.Fprintf(out, "Step %d: %s %s.\n", res.Index+1, item.Action, item.Target)
-	if why := m.staleReason(ctx, item); why != "" && run.Procedures[strconv.Itoa(res.Index)] == "" {
+	// Where the approval covers it: a substituted Procedure skips the check
+	// of its findings, never the check of its servers.
+	why := m.scopeReason(ctx, item, scope)
+	if why == "" && run.Procedures[strconv.Itoa(res.Index)] == "" {
+		why = m.inputsReason(ctx, item)
+	}
+	if why != "" {
 		res.Status, res.Detail = "stale", "Not run, the plan is out of date: "+why+". Make the plan again"
 		fmt.Fprintf(out, "  %s\n", res.Detail)
 		return
 	}
-	// Which server, and for images which containers.
+	// Which server, and for images which containers: those it was approved
+	// for that still run them.
 	type place struct {
 		env   environments.Environment
 		names []string
 	}
 	places := []place{}
-	artifacts := item.Artifacts
-	if len(artifacts) == 0 {
-		artifacts = []string{item.ArtifactID}
-	}
-	rows, err := m.DB.Query(ctx, `SELECT DISTINCT l.environment_id::text,l.kind,l.resource FROM vuln_links l WHERE l.artifact_id::text=ANY($1) ORDER BY 1,3`, artifacts)
+	current, err := m.currentPlaces(ctx, item, scope)
 	if err != nil {
 		fail("%v", err)
 		return
 	}
-	byEnv := map[string][]string{}
-	envOrder := []string{}
-	for rows.Next() {
-		var env, kind, name string
-		if err = rows.Scan(&env, &kind, &name); err != nil {
-			rows.Close()
-			fail("%v", err)
-			return
-		}
-		if _, ok := byEnv[env]; !ok {
-			envOrder = append(envOrder, env)
-			byEnv[env] = []string{}
-		}
-		if kind == "container" {
-			byEnv[env] = append(byEnv[env], name)
-		}
-	}
-	rows.Close()
-	for _, id := range envOrder {
-		env, _, err := m.Environments.Get(ctx, id)
+	for _, p := range within(item.Places, current) {
+		env, _, err := m.Environments.Get(ctx, p.EnvironmentID)
 		if err != nil {
 			fail("Server unavailable")
 			return
 		}
-		places = append(places, place{env, byEnv[id]})
+		places = append(places, place{env, p.Containers})
 	}
 	if len(places) == 0 {
-		res.Status, res.Detail = "skipped", "Not in use on any server now"
+		res.Status, res.Detail = "skipped", "Not in use now on any server it was planned for"
 		fmt.Fprintf(out, "  %s\n", res.Detail)
 		return
 	}

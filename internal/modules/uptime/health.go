@@ -23,6 +23,11 @@ import (
 // agents report those monitors up, Core's network is degraded: down
 // transitions resting only on Core's own checks are suspended and one
 // uptime_core alert covers it. Two clean minutes end it.
+//
+// Only checks that at least two agents saw up count as failing (consensus
+// never lets fewer overrule Core). Degraded mode that rests on canaries
+// alone, with no agent corroborating it, raises a critical alert and holds
+// Core's own downs for at most canaryCap; after that they count again.
 
 // DefaultCanaries are the canaries a new Core checks: its default gateway,
 // two public DNS resolvers over TCP and its own public URL.
@@ -33,6 +38,9 @@ const (
 	degradedWindow = time.Minute
 	degradedClean  = 2 * time.Minute
 	degradedMin    = 5
+	// canaryCap is how long degraded mode resting on canaries alone holds
+	// Core's own downs.
+	canaryCap = 15 * time.Minute
 )
 
 // Canary is one canary's latest check. Skipped canaries (no default
@@ -65,6 +73,12 @@ type health struct {
 	clean    time.Time
 	// affected counts monitors only agents could check when it began.
 	affected int
+	// evidence is set once agents corroborated this degraded spell (Core's
+	// checks failing while they saw those monitors up); without it the
+	// spell rests on canaries alone, and capped ends its hold after
+	// canaryCap.
+	evidence bool
+	capped   bool
 }
 
 // HealthState is Core's network state as the Vantage points page shows it.
@@ -78,6 +92,11 @@ type HealthState struct {
 	// that failed while agents said the monitor was up.
 	Checks  int `json:"checks"`
 	Failing int `json:"failing"`
+	// CanariesOnly is set while the degraded spell rests on canaries alone;
+	// HoldUntil is when Core's own downs count again (Capped once passed).
+	CanariesOnly bool       `json:"canariesOnly"`
+	HoldUntil    *time.Time `json:"holdUntil"`
+	Capped       bool       `json:"capped"`
 }
 
 // observe records one of Core's checks.
@@ -134,27 +153,45 @@ func (h *health) evaluate(now time.Time) (entered, left bool, affected int) {
 			monitors[c.monitor] = true
 		}
 	}
-	failing := canariesFailing(h.canaries) || (bad >= degradedMin && bad*10 >= 3*len(h.checks))
+	byChecks := bad >= degradedMin && bad*10 >= 3*len(h.checks)
+	failing := canariesFailing(h.canaries) || byChecks
 	switch {
 	case !h.degraded && failing:
 		h.degraded, h.since, h.clean, h.affected = true, now, time.Time{}, len(monitors)
+		h.evidence, h.capped = byChecks, false
 		return true, false, h.affected
 	case h.degraded && failing:
 		h.clean = time.Time{}
+		if byChecks {
+			h.evidence, h.capped = true, false
+		}
 	case h.degraded && h.clean.IsZero():
 		h.clean = now
 	case h.degraded && now.Sub(h.clean) >= degradedClean:
-		h.degraded, h.since, h.clean = false, time.Time{}, time.Time{}
+		h.degraded, h.since, h.clean, h.evidence, h.capped = false, time.Time{}, time.Time{}, false, false
 		return false, true, 0
 	}
 	return false, false, 0
 }
 
-// isDegraded says whether Core's network is degraded.
+// expire ends the hold of a degraded spell resting on canaries alone once
+// it lasted canaryCap, and reports when it does.
+func (h *health) expire(now time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.degraded || h.evidence || h.capped || now.Sub(h.since) < canaryCap {
+		return false
+	}
+	h.capped = true
+	return true
+}
+
+// isDegraded says whether Core's network is degraded and its own downs
+// are held.
 func (h *health) isDegraded() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.degraded
+	return h.degraded && !h.capped
 }
 
 func (h *health) state() HealthState {
@@ -172,6 +209,10 @@ func (h *health) state() HealthState {
 	if h.degraded {
 		since := h.since
 		s.Since = &since
+		if !h.evidence {
+			until := h.since.Add(canaryCap)
+			s.CanariesOnly, s.HoldUntil, s.Capped = true, &until, h.capped
+		}
 		if !h.clean.IsZero() {
 			clean := h.clean
 			s.CleanSince = &clean

@@ -115,9 +115,7 @@ func (idp *fakeIdP) follow(t *testing.T, providerID string, start *httptest.Resp
 // the session cookie, if one was issued.
 func (idp *fakeIdP) signIn(t *testing.T, providerID string, claims map[string]any) (string, *http.Cookie) {
 	t.Helper()
-	idp.f.m.mu.Lock()
-	idp.f.m.attempts = nil
-	idp.f.m.mu.Unlock()
+	idp.f.m.limits.reset()
 	w := idp.follow(t, providerID, idp.f.call(t, "POST", "/api/auth/providers/"+providerID+"/start", nil, nil, 200), claims)
 	for _, c := range w.Result().Cookies() {
 		if c.Name == "wmi_session" && c.MaxAge > 0 {

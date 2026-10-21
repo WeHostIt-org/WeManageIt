@@ -3,16 +3,19 @@ package probe
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -73,7 +76,7 @@ func checkBrowser(ctx context.Context, s *Spec, env *Env) Result {
 		return fail("%s", err)
 	}
 	defer c.close(ctx)
-	return browserVisit(ctx, c, s)
+	return browserVisit(ctx, c, s, env)
 }
 
 // browserConnect connects to the remote browser over WebSocket, or starts
@@ -88,13 +91,13 @@ func browserConnect(ctx context.Context, s *Spec, env *Env) (*cdpConn, error) {
 		switch u.Scheme {
 		case "ws", "wss":
 		case "http", "https":
-			if wsURL, err = browserVersionEndpoint(ctx, u); err != nil {
+			if wsURL, err = browserVersionEndpoint(ctx, env, u); err != nil {
 				return nil, err
 			}
 		default:
 			return nil, errors.New("the remote browser address must be ws://, wss://, http:// or https://")
 		}
-		c, err := cdpDial(ctx, wsURL)
+		c, err := cdpDial(ctx, env, wsURL)
 		if err != nil {
 			return nil, fmt.Errorf("browser: %s", err)
 		}
@@ -109,7 +112,37 @@ func browserConnect(ctx context.Context, s *Spec, env *Env) (*cdpConn, error) {
 		// browser to every local user.
 		return nil, errors.New("local Chromium is not supported on Windows: use a remote browser on Windows")
 	}
+	if browserAsRoot() {
+		// Chromium's sandbox does not run as root, and pages loaded
+		// unsandboxed as root could take over the server.
+		return nil, errors.New("local Chromium does not run as root: run WeManageIt as an unprivileged user, or use a remote browser")
+	}
 	return launchChromium(ctx, env.Chromium)
+}
+
+// browserAsRoot says whether this process runs as root (tests replace it).
+var browserAsRoot = func() bool { return os.Geteuid() == 0 }
+
+// ChromiumPaths are the browser executables a setting may name; the
+// UPTIME_CHROMIUM environment variable may name any other.
+var ChromiumPaths = []string{
+	"/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/lib/chromium/chromium", "/snap/bin/chromium",
+	"/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/opt/google/chrome/chrome",
+	"/usr/bin/microsoft-edge", "/usr/bin/microsoft-edge-stable", "/usr/bin/brave-browser",
+	"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium",
+}
+
+// ChromiumAllowed says whether a setting may name path as the browser:
+// one of ChromiumPaths or the environment's own choice. A setting changed
+// over the API must not be able to start any other program.
+func ChromiumAllowed(path string) bool {
+	if path == "" {
+		return true
+	}
+	if env := os.Getenv("UPTIME_CHROMIUM"); env != "" && path == env {
+		return true
+	}
+	return slices.Contains(ChromiumPaths, path)
 }
 
 // browserPipeSupported is whether a local Chromium can be driven over
@@ -117,15 +150,20 @@ func browserConnect(ctx context.Context, s *Spec, env *Env) (*cdpConn, error) {
 var browserPipeSupported = runtime.GOOS != "windows"
 
 // browserVersionEndpoint asks a DevTools HTTP endpoint (/json/version) for
-// its browser WebSocket address. The base's query (a token) is kept.
-func browserVersionEndpoint(ctx context.Context, base *url.URL) (string, error) {
+// its browser WebSocket address. The base's query (a token) is kept. The
+// request goes straight to the address given, through the check's guarded
+// dialer: no proxy from the environment, and no redirect, which would carry
+// the token elsewhere.
+func browserVersionEndpoint(ctx context.Context, env *Env, base *url.URL) (string, error) {
 	u := *base
 	u.Path = strings.TrimSuffix(u.Path, "/") + "/json/version"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return "", err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	client := browserClient(env)
+	defer client.CloseIdleConnections()
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("remote browser: %s", browserErrText(err))
 	}
@@ -150,6 +188,18 @@ func browserVersionEndpoint(ctx context.Context, base *url.URL) (string, error) 
 	return ws.String(), nil
 }
 
+// browserClient talks to a remote browser: through the check's guarded
+// dialer, with no proxy from the environment and no redirects, which would
+// carry its token elsewhere.
+func browserClient(env *Env) *http.Client {
+	return &http.Client{
+		Transport: &http.Transport{DialContext: env.dial, TLSClientConfig: &tls.Config{RootCAs: env.roots()}},
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return errors.New("the remote browser redirected; give its final address")
+		},
+	}
+}
+
 // browserErrText is err without the URL net/http adds, which may carry a
 // token.
 func browserErrText(err error) string {
@@ -169,15 +219,10 @@ func launchChromium(ctx context.Context, exe string) (*cdpConn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("browser profile: %v", err)
 	}
+	// The sandbox stays on: there is no --no-sandbox, which is why a root
+	// service may not start a local browser at all (browserConnect).
 	args := []string{"--headless=new", "--remote-debugging-pipe", "--user-data-dir=" + dir,
-		"--no-first-run", "--no-default-browser-check", "--disable-gpu"}
-	// Chromium refuses to start its sandbox as root; a root service has
-	// no other choice than running without it. Pages then run unsandboxed
-	// as root: run the service as an unprivileged user to keep the sandbox.
-	if os.Geteuid() == 0 {
-		args = append(args, "--no-sandbox")
-	}
-	args = append(args, "about:blank")
+		"--no-first-run", "--no-default-browser-check", "--disable-gpu", "about:blank"}
 
 	// Chromium reads commands on fd 3 and writes replies and events on
 	// fd 4.
@@ -273,7 +318,7 @@ func browserTrim(s string, n int) string {
 }
 
 // browserVisit opens a page on the browser, loads the URL and judges it.
-func browserVisit(ctx context.Context, c *cdpConn, s *Spec) Result {
+func browserVisit(ctx context.Context, c *cdpConn, s *Spec, env *Env) Result {
 	var target struct {
 		TargetID string `json:"targetId"`
 	}
@@ -300,7 +345,13 @@ func browserVisit(ctx context.Context, c *cdpConn, s *Spec) Result {
 	}
 	sess := att.SessionID
 	page := &browserPage{frame: target.TargetID, loaded: make(chan struct{})}
-	c.watch(sess, page.event)
+	guard := &browserGuard{c: c, sess: sess, env: env, g: &dialGuard{allowMetadata: s.AllowMetadata}, seen: map[string][]netip.Addr{}}
+	c.watch(sess, func(method string, params json.RawMessage) {
+		page.event(method, params)
+		if method == "Fetch.requestPaused" {
+			go guard.paused(ctx, params)
+		}
+	})
 
 	if s.IgnoreTLS {
 		if err := c.call(ctx, sess, "Security.setIgnoreCertificateErrors", map[string]any{"ignore": true}, nil); err != nil {
@@ -311,6 +362,11 @@ func browserVisit(ctx context.Context, c *cdpConn, s *Spec) Result {
 		if err := c.call(ctx, sess, m, map[string]any{}, nil); err != nil {
 			return fail("browser: %s: %s", m, err)
 		}
+	}
+	// Every request the page makes, redirects included, is held until
+	// the guard has checked where it goes.
+	if err := c.call(ctx, sess, "Fetch.enable", map[string]any{"patterns": []map[string]any{{"urlPattern": "*"}}}, nil); err != nil {
+		return fail("browser: Fetch.enable: %s", err)
 	}
 	var nav struct {
 		ErrorText string `json:"errorText"`
@@ -386,7 +442,7 @@ func browserVisit(ctx context.Context, c *cdpConn, s *Spec) Result {
 		case found:
 			r = fail("keyword %q found", s.Keyword)
 		default:
-			r = fail("keyword %q not found in %q", s.Keyword, httpExcerpt([]byte(html), 50))
+			r = fail("keyword %q not found", s.Keyword)
 		}
 		if !r.Up && s.RetryOnlyOnStatusCodeFailure {
 			r.NoRetry = true
@@ -397,6 +453,75 @@ func browserVisit(ctx context.Context, c *cdpConn, s *Spec) Result {
 		r.Screenshot = browserScreenshot(ctx, c, sess, s.ScreenshotDelay)
 	}
 	return r
+}
+
+// browserGuard checks the page's requests as httpClient checks an HTTP
+// check's connections: no cloud metadata address unless the monitor allows
+// it, and nothing private once a page loaded from a public address. Names
+// are resolved here, which the browser may do differently; the guard keeps
+// a page from reaching those addresses by ordinary links, redirects and
+// subresources.
+type browserGuard struct {
+	c    *cdpConn
+	sess string
+	env  *Env
+	g    *dialGuard
+
+	mu   sync.Mutex
+	seen map[string][]netip.Addr
+}
+
+// paused answers a Fetch.requestPaused event: the request goes on, or
+// fails as blocked by the client.
+func (b *browserGuard) paused(ctx context.Context, params json.RawMessage) {
+	var ev struct {
+		RequestID string `json:"requestId"`
+		Request   struct {
+			URL string `json:"url"`
+		} `json:"request"`
+	}
+	if json.Unmarshal(params, &ev) != nil || ev.RequestID == "" {
+		return
+	}
+	if b.allowed(ctx, ev.Request.URL) {
+		_ = b.c.call(ctx, b.sess, "Fetch.continueRequest", map[string]any{"requestId": ev.RequestID}, nil)
+		return
+	}
+	_ = b.c.call(ctx, b.sess, "Fetch.failRequest", map[string]any{"requestId": ev.RequestID, "errorReason": "BlockedByClient"}, nil)
+}
+
+// allowed says whether a request to raw may go on. The first one checked
+// is the page itself, which sets whether the check started at a public
+// address.
+func (b *browserGuard) allowed(ctx context.Context, raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "ws" && u.Scheme != "wss" {
+		return true
+	}
+	host := strings.Trim(u.Hostname(), "[]")
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	ips, ok := b.seen[host]
+	if !ok {
+		if ip, err := netip.ParseAddr(host); err == nil {
+			ips = []netip.Addr{ip}
+		} else {
+			ips, _ = b.env.resolver().LookupNetIP(ctx, "ip", host)
+		}
+		b.seen[host] = ips
+	}
+	for _, ip := range ips {
+		if b.g.check(ip) != nil {
+			return false
+		}
+	}
+	if len(ips) > 0 {
+		b.g.redirect()
+	}
+	return true
 }
 
 // browserScreenshot is a JPEG of the page after delayMs, or nil when it
@@ -596,8 +721,10 @@ type cdpMessage struct {
 	} `json:"error,omitempty"`
 }
 
-func cdpDial(ctx context.Context, wsURL string) (*cdpConn, error) {
-	ws, _, err := websocket.Dial(ctx, wsURL, nil)
+func cdpDial(ctx context.Context, env *Env, wsURL string) (*cdpConn, error) {
+	client := browserClient(env)
+	defer client.CloseIdleConnections()
+	ws, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPClient: client})
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {

@@ -37,6 +37,8 @@ type plan struct {
 	// RunID is the run a resumed execution continues: its first
 	// execution's ID.
 	RunID string `json:"runId,omitempty"`
+	// editors are who last saved the subflows, for CheckReviewed.
+	editors []string
 }
 
 // StepRun records one step of a run, for the run view. Loop iterations

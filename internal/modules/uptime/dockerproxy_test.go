@@ -12,14 +12,17 @@ import (
 	"testing"
 )
 
-// fakeProxy is a Docker socket proxy: tecnativa's allowlist (PING,
-// VERSION, INFO, CONTAINERS), refusing the rest with 403 unless writes
-// are let through, in which case POSTs reach a "Docker" that answers 404
-// for unknown containers. It records every request it receives.
+// fakeProxy is a Docker socket proxy with a path allow-list (ping,
+// version, info, the container list and container details), refusing the
+// rest with 403 unless writes are let through, in which case POSTs reach a
+// "Docker" that answers 404 for unknown containers. With sections it
+// passes every GET under /containers, as tecnativa's CONTAINERS=1 does. It
+// records every request it receives.
 type fakeProxy struct {
 	mu        sync.Mutex
 	seen      []string
 	allowPost bool
+	sections  bool
 	api       string
 }
 
@@ -60,7 +63,7 @@ func (f *fakeProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"State":{"Status":"running","ExitCode":0,"StartedAt":"2026-10-18T10:00:00Z","Health":{"Status":"healthy"}},"RestartCount":2}`)
 	case path == "/containers/worker/json":
 		io.WriteString(w, `{"State":{"Status":"exited","ExitCode":1},"RestartCount":0}`)
-	case strings.HasPrefix(path, "/containers/"):
+	case strings.HasPrefix(path, "/containers/") && (f.sections || strings.HasSuffix(path, "/json")):
 		http.Error(w, `{"message":"No such container"}`, 404)
 	default:
 		http.Error(w, "Forbidden", 403)
@@ -206,7 +209,7 @@ func TestDockerHostTest(t *testing.T) {
 	if !res.OK || res.APIVersion != "1.45" || res.Version != "27.1.1" || res.Containers != 2 {
 		t.Fatalf("good proxy: %+v", res)
 	}
-	for _, id := range []string{"ping", "version", "containers", "secrets", "images", "write"} {
+	for _, id := range []string{"ping", "version", "containers", "secrets", "images", "archive", "export", "attach", "write"} {
 		if s[id].State != StepGood || s[id].Message == "" {
 			t.Errorf("good proxy step %s: %+v", id, s[id])
 		}
@@ -214,11 +217,28 @@ func TestDockerHostTest(t *testing.T) {
 	if s["transport"].State != StepWarning {
 		t.Errorf("private tcp:// transport: %+v", s["transport"])
 	}
-	// The three refusal probes are the only requests outside the
-	// allowlist, and the write probe names a container that cannot exist.
-	want := []string{"GET /_ping", "GET /version", "GET /containers/json?all=1", "GET /secrets", "GET /images/json", "POST /containers/wmi-probe-does-not-exist/start"}
+	// The refusal probes are the only requests outside the allowlist, and
+	// they name a container that cannot exist.
+	want := []string{"GET /_ping", "GET /version", "GET /containers/json?all=1", "GET /secrets", "GET /images/json",
+		"GET /containers/wmi-probe-does-not-exist/archive", "GET /containers/wmi-probe-does-not-exist/export", "GET /containers/wmi-probe-does-not-exist/attach/ws",
+		"POST /containers/wmi-probe-does-not-exist/start"}
 	if got := strings.Join(good.requests(), ", "); got != strings.Join(want, ", ") {
 		t.Fatalf("requests %s", got)
+	}
+
+	// A proxy that switches whole sections on (CONTAINERS=1) passes reads of
+	// containers' files, exports and attach: Test connection says so.
+	sections := httptest.NewServer(&fakeProxy{sections: true})
+	defer sections.Close()
+	res = testDockerHost(ctx, dockerConn{URL: tcpURL(sections)}, false)
+	s = steps(res)
+	if res.OK {
+		t.Fatalf("a section-based proxy passed: %+v", res)
+	}
+	for _, id := range []string{"archive", "export", "attach"} {
+		if s[id].State != StepBad || !strings.Contains(s[id].Message, "allow-list") {
+			t.Errorf("section-based proxy step %s: %+v", id, s[id])
+		}
 	}
 
 	open := &fakeProxy{allowPost: true, api: "1.40"}

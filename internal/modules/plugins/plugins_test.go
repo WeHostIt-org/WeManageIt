@@ -370,7 +370,7 @@ func TestOfficialCatalog(t *testing.T) {
 	b := helloBundle(t, "1.0.0", "export const ping = () => ({hello: 'official'});")
 	packed, _ := b.Pack()
 	pub, priv, _ := pluginkit.GenerateKey(rand.Reader)
-	index, _ := json.Marshal(pluginkit.Index{Name: "WeManageIt", Plugins: []pluginkit.Entry{{Manifest: *b.Manifest, Bundle: "hello.wmip", SHA256: pluginkit.SHA256(packed), Size: len(packed)}}})
+	index, _ := json.Marshal(pluginkit.Index{Name: "WeManageIt", Channel: "v2", Serial: 1, Expires: later, Plugins: []pluginkit.Entry{{Manifest: *b.Manifest, Bundle: "hello.wmip", SHA256: pluginkit.SHA256(packed), Size: len(packed)}}})
 	sig, _ := pluginkit.Sign(index, priv)
 	var mu sync.Mutex
 	seen := map[string]string{}

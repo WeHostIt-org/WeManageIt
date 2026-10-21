@@ -12,10 +12,16 @@ import (
 )
 
 // Isolation is the instance's script isolation: the sandbox Actions get
-// when they choose none, and whether every run must be sandboxed.
+// when they choose none, and whether every run must be sandboxed. Runs by
+// someone who is not an instance administrator (a delegated workspace
+// developer or operator) are always sandboxed, whatever Required says:
+// without a sandbox their script would run with Core's own reach.
 type Isolation struct {
 	Required bool            `json:"required"`
 	Default  sandbox.Profile `json:"default"`
+	// AllowRun lets unsandboxed Deno runs by instance administrators start
+	// subprocesses (--allow-run). Off by default.
+	AllowRun bool `json:"allowRun,omitempty"`
 	// Process reports whether Core can run process sandboxes, and why not
 	// (read only).
 	Process string `json:"process,omitempty"`
@@ -103,22 +109,50 @@ func checkSandbox(p sandbox.Profile, rt Runtime, s Settings) error {
 	return nil
 }
 
-// isolation is the sandbox a run gets: the Action's own, else the
-// instance default. SQL and SSH runs are never sandboxed: their work
-// happens on the database or the remote host.
-func (m *Module) isolation(ctx context.Context, s Settings, rt Runtime) (sandbox.Profile, error) {
+// isolation is the sandbox job's run gets (see chooseIsolation), and
+// whether an unsandboxed Deno run may start subprocesses. SQL and SSH runs
+// are never sandboxed: their work happens on the database or the remote
+// host.
+func (m *Module) isolation(ctx context.Context, s Settings, rt Runtime, job string) (sandbox.Profile, bool, error) {
 	if rt.Kind == "sql" || rt.Kind == "ssh" {
-		return sandbox.Profile{}, nil
+		return sandbox.Profile{}, false, nil
 	}
 	cfg, err := m.isolationSettings(ctx)
 	if err != nil {
-		return sandbox.Profile{}, err
+		return sandbox.Profile{}, false, err
 	}
+	delegated := m.delegated(ctx, job)
+	p, err := chooseIsolation(cfg, s, rt, delegated)
+	return p, err == nil && !p.Active() && !delegated && cfg.AllowRun, err
+}
+
+// delegated reports whether a run's actor is not an instance
+// administrator: someone acting through a delegation (a workspace role,
+// rights or permissions). A run whose actor cannot be read counts as
+// delegated.
+func (m *Module) delegated(ctx context.Context, job string) bool {
+	var delegated bool
+	err := m.DB.QueryRow(ctx, `SELECT j.delegation<>'' OR u.role IS DISTINCT FROM 'admin' FROM jobs j LEFT JOIN users u ON u.id=j.actor_id WHERE j.id::text=$1`, job).Scan(&delegated)
+	return err != nil || delegated
+}
+
+// errDelegatedIsolation refuses an unsandboxed run by someone who is not an
+// instance administrator.
+var errDelegatedIsolation = errors.New("Script isolation is required for runs by people who are not instance administrators, and this Action has no sandbox. " +
+	"An instance administrator can give this Action a sandbox (Settings → Isolation), or set a default sandbox for every Action under Actions → Isolation → Instance defaults (PUT /api/actions/isolation)")
+
+// chooseIsolation is the sandbox a run gets: the Action's own, else the
+// instance default. A run without either is refused when the instance
+// requires isolation, and always when it is delegated.
+func chooseIsolation(cfg Isolation, s Settings, rt Runtime, delegated bool) (sandbox.Profile, error) {
 	p := cfg.Default
 	if s.Sandbox != nil && s.Sandbox.Active() {
 		p = *s.Sandbox
 	}
 	if !p.Active() {
+		if delegated {
+			return p, errDelegatedIsolation
+		}
 		if cfg.Required {
 			return p, errors.New("Script isolation is required: give this Action a sandbox, or set a default under Actions → Isolation")
 		}

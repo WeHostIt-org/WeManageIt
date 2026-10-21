@@ -206,7 +206,7 @@ Three unauthenticated endpoints report Core's health:
 |---|---|---|
 | `/livez` | The process serves HTTP (`{"status":"alive","version":…}`) | Liveness: restart Core only when this fails |
 | `/readyz` | The database answers within 2 seconds, the jobs dispatcher looked for work recently (within three poll intervals, at least 15 seconds), and schedules were polled within a minute | Readiness and startup: send traffic only when this passes |
-| `/healthz` | The database answers | Earlier deployments; prefer `/readyz` |
+| `/healthz` | The database answers (`{"status":"ok"}`, no version) | Earlier deployments; prefer `/readyz` |
 
 `/readyz` answers 503 with `"status":"not ready"` while Core starts or when something is wrong, and lists each check with `ok`, a `detail` (such as how long ago the dispatcher looked for work) and, when it fails, an `action`:
 

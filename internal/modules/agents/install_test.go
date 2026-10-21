@@ -75,16 +75,21 @@ func TestInstallCommandEnrollsOnce(t *testing.T) {
 	if out.Core != "https://manage.example.org" {
 		t.Fatalf("core %q", out.Core)
 	}
-	want := `curl -fsSL 'https://manage.example.org/agent/v1/install.sh' | sudo sh -s -- --core 'https://manage.example.org' --key '`
-	if !strings.HasPrefix(out.Command, want) || !strings.HasSuffix(out.Command, `--method systemd --name 'web 01'\''s' --backups --host-management`) {
+	// The key is in the environment, never on a command line.
+	want := ` export WMI_ONBOARDING_KEY='`
+	if !strings.HasPrefix(out.Command, want) || strings.Contains(out.Command, "--key") ||
+		!strings.Contains(out.Command, `'; curl -fsSL 'https://manage.example.org/agent/v1/install.sh' | sudo --preserve-env=WMI_ONBOARDING_KEY sh -s -- --core 'https://manage.example.org' --method systemd`) ||
+		!strings.HasSuffix(out.Command, `--method systemd --name 'web 01'\''s' --backups --host-management`) {
 		t.Fatalf("command %q", out.Command)
 	}
-	token := regexp.MustCompile(`--key '([^']+)'`).FindStringSubmatch(out.Command)[1]
-	identity, _ := enroll(t, mux, token, "web-01")
-	if identity.ID == "" {
-		t.Fatal("no identity")
-	}
+	token := regexp.MustCompile(`WMI_ONBOARDING_KEY='([^']+)'`).FindStringSubmatch(out.Command)[1]
+	// It enrols only the server it was made for.
 	csr, _ := newCSR(t)
+	request(t, mux, "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: token, Name: "web-01", CSR: csr}, "", 403)
+	identity, _ := enroll(t, mux, token, "web 01's")
+	if identity.ID == "" || identity.TaskKey == "" {
+		t.Fatalf("identity %+v", identity)
+	}
 	request(t, mux, "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: token, Name: "web-02", CSR: csr}, "", 401)
 	if listed := request(t, mux, "GET", "/api/agent-keys", nil, "admin", 200); !bytes.Contains(listed, []byte("Install command: web 01's")) {
 		t.Fatalf("install key not listed: %s", listed)
@@ -117,10 +122,28 @@ func TestInstallCommandPinsCoreAuthority(t *testing.T) {
 	}
 	sum := sha256.Sum256([]byte(ca))
 	hash := hex.EncodeToString(sum[:])
-	want := `ca=$(mktemp) && curl -fsSLk -o "$ca" 'https://manage.example.org/agent/v1/ca.pem' && echo "` + hash + `  $ca" | sha256sum -c --quiet && ` +
-		`curl -fsSL --cacert "$ca" 'https://manage.example.org/agent/v1/install.sh' | sudo sh -s -- --ca-file "$ca" --ca-sha256 ` + hash + ` --core 'https://manage.example.org' --key '`
-	if !out.PinnedAuthority || !strings.HasPrefix(out.Command, want) {
+	want := `'; ca=$(mktemp) && curl -fsSLk -o "$ca" 'https://manage.example.org/agent/v1/ca.pem' && echo "` + hash + `  $ca" | sha256sum -c --quiet && ` +
+		`curl -fsSL --cacert "$ca" 'https://manage.example.org/agent/v1/install.sh' | sudo --preserve-env=WMI_ONBOARDING_KEY sh -s -- --ca-file "$ca" --ca-sha256 ` + hash + ` --core 'https://manage.example.org' --method systemd`
+	if !out.PinnedAuthority || !strings.HasPrefix(out.Command, ` export WMI_ONBOARDING_KEY='`) || !strings.Contains(out.Command, want) {
 		t.Fatalf("command %q", out.Command)
+	}
+	// The recovery script pins the same authority, and its kernel and
+	// initrd must come over HTTPS.
+	request(t, mux, "POST", "/api/agents/install", map[string]any{"core": "https://manage.example.org", "method": "recovery", "kernel": "http://live.example.org/live/vmlinuz"}, "admin", 400)
+	var rec struct{ IPXE string }
+	if err := json.Unmarshal(request(t, mux, "POST", "/api/agents/install", map[string]any{"core": "https://manage.example.org", "method": "recovery", "kernel": "https://live.example.org/live/vmlinuz", "initrd": "https://live.example.org/live/initrd.img"}, "admin", 201), &rec); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rec.IPXE, " wmi.ca="+hash+" ") || !strings.Contains(rec.IPXE, "fetch=https://live.example.org/live/filesystem.squashfs") {
+		t.Fatalf("ipxe %q", rec.IPXE)
+	}
+	for _, s := range []string{`wmi.ca=*) ca=`, `sha256sum -c --quiet`, `--cacert "$pem"`, `WMI_ONBOARDING_KEY="$key" sh "$script"`, `tee /dev/console`} {
+		if !strings.Contains(recoveryHook, s) {
+			t.Errorf("recovery hook lacks %s", s)
+		}
+	}
+	if strings.Contains(recoveryHook, "--key") {
+		t.Error("recovery hook passes the key on a command line")
 	}
 	// The script verifies the digest itself, and passes the authority on.
 	for _, s := range []string{`--ca-sha256) ca_sha256=`, `[ "$got" = "$ca_sha256" ] || fail`, `--cacert "$ca_file"`, `-ca /etc/wemanageit/core-ca.pem`, `-ca=/etc/wemanageit/core-ca.pem`} {

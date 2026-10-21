@@ -236,6 +236,7 @@ func (m *Module) resolve(ctx context.Context, p *plan, scope string, def OpenFlo
 				return fmt.Errorf("Step %s: subflow %s: %w", key, sub.Name, err)
 			}
 			p.Subflows[key] = *sub.Definition
+			p.editors = append(p.editors, sub.UpdatedBy)
 			return m.resolve(ctx, p, key+">", *sub.Definition, append(append([]string{}, stack...), sub.ID), owner, name)
 		}
 		return nil
@@ -288,7 +289,11 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 	if err != nil {
 		return nil, 0, err
 	}
+	editors := m.editors(ctx, f, p)
 	return func(ctx context.Context, tx pgx.Tx, u platform.User, unique bool) (string, string, error) {
+		if err := actions.CheckReviewed(ctx, tx, u, editors); err != nil {
+			return "", "", err
+		}
 		resource := prepared.Resource
 		if unique {
 			resource = "flow-step:" + platform.ID()
@@ -296,6 +301,22 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 		j, err := m.Jobs.EnqueueTx(ctx, tx, u, prepared.Kind, resource, prepared.Label, prepared.Payload)
 		return j.ID, "flow:" + j.ID, err
 	}, f.Version, nil
+}
+
+// editors are who last saved what a plan of a saved flow runs: the flow,
+// its subflows, the Actions its steps run and the shared modules they
+// import, for actions.CheckReviewed.
+func (m *Module) editors(ctx context.Context, f Flow, p plan) []string {
+	out := append([]string{f.UpdatedBy}, p.editors...)
+	for _, s := range p.Steps {
+		id := s.ActionID
+		if id == f.ID {
+			// Inline scripts are the flow's own.
+			id = ""
+		}
+		out = append(out, actions.ActionEditors(ctx, m.DB, p.WorkspaceID, id, actions.SharedNames(s.Runtime, s.Shared))...)
+	}
+	return out
 }
 
 // begin records a run when its coordinator starts, whoever queued it.

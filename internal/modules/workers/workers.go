@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -40,6 +41,12 @@ CREATE TABLE workers(id uuid PRIMARY KEY,group_name text NOT NULL REFERENCES wor
 CREATE TABLE worker_events(id bigserial PRIMARY KEY,group_name text NOT NULL,at timestamptz NOT NULL DEFAULT now(),kind text NOT NULL,message text NOT NULL);
 CREATE INDEX worker_events_group ON worker_events(group_name,id DESC);
 INSERT INTO module_migrations VALUES('workers',1);`
+
+// sec14WorkerSecrets adds each worker's own secret (its SHA-256 digest) and
+// whether the worker has confirmed it by sending it back. A pending secret
+// is issued at heartbeats; once confirmed it is required on every request.
+const sec14WorkerSecrets = `ALTER TABLE workers ADD COLUMN IF NOT EXISTS secret_hash text NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS secret_confirmed boolean NOT NULL DEFAULT false`
 
 // liveness is how long a worker may go without a heartbeat, by default.
 const liveness = 60 * time.Second
@@ -142,6 +149,9 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	// How each worker's last heartbeat reached Core (platform.RequestTransport).
 	if _, err = tx.Exec(ctx, `ALTER TABLE workers ADD COLUMN IF NOT EXISTS transport text NOT NULL DEFAULT ''`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, sec14WorkerSecrets); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, Actions: a, Logs: logs}, tx.Commit(ctx)
@@ -330,6 +340,9 @@ func (m *Module) token(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Group not found")
 		return
 	}
+	// A new group token also resets the workers' own secrets, so a worker
+	// that lost its secret can register again with the new token.
+	_, _ = m.DB.Exec(r.Context(), `UPDATE workers SET secret_hash='',secret_confirmed=false WHERE group_name=$1`, r.PathValue("name"))
 	platform.Audit(m.DB, r, "worker_group.token", r.PathValue("name"), "success")
 	platform.JSON(w, 200, map[string]string{"token": value})
 }
@@ -493,6 +506,72 @@ type Config struct {
 	PeriodicScript  string   `json:"periodicScript,omitempty"`
 	PeriodicMinutes int      `json:"periodicMinutes,omitempty"`
 	Paused          bool     `json:"paused"`
+	// WorkerSecret is this worker's own secret, sent once when Core issues
+	// it; the worker keeps it and sends it in SecretHeader on every request.
+	WorkerSecret string `json:"workerSecret,omitempty"`
+}
+
+// SecretHeader carries a worker's own secret, next to the group token.
+const SecretHeader = "X-Worker-Secret"
+
+// newWorkerSecret returns a new per-worker secret and the digest Core keeps.
+func newWorkerSecret() (secret, hash string, err error) {
+	b := make([]byte, 32)
+	if _, err = rand.Read(b); err != nil {
+		return "", "", err
+	}
+	secret = "wms_" + hex.EncodeToString(b)
+	return secret, digest(secret), nil
+}
+
+// secretMatches reports whether a presented secret matches the kept digest;
+// an empty digest (no secret issued yet) matches nothing.
+func secretMatches(hash, presented string) bool {
+	if hash == "" || presented == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(hash), []byte(digest(presented))) == 1
+}
+
+// secretStep is what a heartbeat does with the worker's secret.
+type secretStep int
+
+const (
+	// secretKeep: the worker sent its confirmed secret.
+	secretKeep secretStep = iota
+	// secretConfirm: the worker sent its pending secret, which is now required.
+	secretConfirm
+	// secretIssue: the worker has no confirmed secret and did not send its
+	// pending one, so it gets a fresh pending secret.
+	secretIssue
+	// secretRefuse: the worker's secret is confirmed and was not sent.
+	secretRefuse
+)
+
+// heartbeatSecret decides a heartbeat's step from the kept digest, whether
+// it is confirmed, and the secret the request presented.
+func heartbeatSecret(hash string, confirmed bool, presented string) secretStep {
+	match := secretMatches(hash, presented)
+	switch {
+	case confirmed && hash != "" && match:
+		return secretKeep
+	case confirmed && hash != "":
+		return secretRefuse
+	case match:
+		return secretConfirm
+	}
+	return secretIssue
+}
+
+// requestSecret decides whether a non-heartbeat request may act for a
+// worker: a confirmed secret is required; a pending one is not yet, but a
+// request that sends it confirms it.
+func requestSecret(hash string, confirmed bool, presented string) (allowed, confirm bool) {
+	match := secretMatches(hash, presented)
+	if confirmed && hash != "" {
+		return match, false
+	}
+	return true, match
 }
 
 var workerName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
@@ -509,18 +588,53 @@ func (m *Module) heartbeat(w http.ResponseWriter, r *http.Request, g Group) {
 	if in.Runtimes == nil {
 		in.Runtimes = []string{}
 	}
+	// Each worker gets its own secret, in two stages: a heartbeat without
+	// the pending secret gets a fresh pending one, and the first request
+	// that sends it back confirms it. From then on the group token alone
+	// cannot take over the worker's name or executions; workers that never
+	// send a secret (older ones) keep working unprotected.
+	var kept string
+	var confirmed bool
+	err := m.DB.QueryRow(r.Context(), `SELECT secret_hash,secret_confirmed FROM workers WHERE group_name=$1 AND name=$2`, g.Name, in.Name).Scan(&kept, &confirmed)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		platform.Error(w, 500, "Could not record the worker")
+		return
+	}
+	hash, nowConfirmed, issued := kept, confirmed, ""
+	switch heartbeatSecret(kept, confirmed, r.Header.Get(SecretHeader)) {
+	case secretRefuse:
+		platform.Error(w, 401, "A worker with this name is already registered with its own secret; give this worker another name, or issue a new group token to reset the workers' secrets")
+		return
+	case secretConfirm:
+		nowConfirmed = true
+	case secretIssue:
+		if issued, hash, err = newWorkerSecret(); err != nil {
+			platform.Error(w, 500, "Could not create the worker's secret")
+			return
+		}
+		nowConfirmed = false
+	}
 	var id string
-	err := m.DB.QueryRow(r.Context(), `INSERT INTO workers(id,group_name,name,hostname,os,arch,version,runtimes,running,transport) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$11)
+	// The update applies only while the secret is still the one checked
+	// above, so concurrent heartbeats for one name cannot both change it.
+	err = m.DB.QueryRow(r.Context(), `INSERT INTO workers(id,group_name,name,hostname,os,arch,version,runtimes,running,transport,secret_hash,secret_confirmed) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$11,$13,$14)
  ON CONFLICT (group_name,name) DO UPDATE SET hostname=EXCLUDED.hostname,os=EXCLUDED.os,arch=EXCLUDED.arch,version=EXCLUDED.version,runtimes=EXCLUDED.runtimes,
- running=EXCLUDED.running,transport=EXCLUDED.transport,last_seen=now(),started_at=CASE WHEN workers.last_seen<now()-make_interval(secs=>$10) THEN now() ELSE workers.started_at END RETURNING id`,
-		platform.ID(), g.Name, in.Name, short(in.Hostname, 200), short(in.OS, 50), short(in.Arch, 50), short(in.Version, 50), in.Runtimes, in.Running, m.live().Seconds(), platform.RequestTransport(r)).Scan(&id)
+ running=EXCLUDED.running,transport=EXCLUDED.transport,secret_hash=EXCLUDED.secret_hash,secret_confirmed=EXCLUDED.secret_confirmed,last_seen=now(),
+ started_at=CASE WHEN workers.last_seen<now()-make_interval(secs=>$10) THEN now() ELSE workers.started_at END
+ WHERE workers.secret_hash=$12 AND (workers.secret_confirmed=$15 OR $14) RETURNING id`,
+		platform.ID(), g.Name, in.Name, short(in.Hostname, 200), short(in.OS, 50), short(in.Arch, 50), short(in.Version, 50), in.Runtimes, in.Running, m.live().Seconds(), platform.RequestTransport(r),
+		kept, hash, nowConfirmed, confirmed).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		platform.Error(w, 409, "The worker registered concurrently; retry")
+		return
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not record the worker")
 		return
 	}
 	config, _ := m.Jobs.Configuration(r.Context())
 	platform.JSON(w, 200, Config{WorkerID: id, Group: g.Name, Tags: g.Tags, Concurrency: g.Concurrency, Dedicated: g.Dedicated, InitScript: g.InitScript,
-		PeriodicScript: g.PeriodicScript, PeriodicMinutes: g.PeriodicMinutes, Paused: config.Paused})
+		PeriodicScript: g.PeriodicScript, PeriodicMinutes: g.PeriodicMinutes, Paused: config.Paused, WorkerSecret: issued})
 }
 
 func short(s string, n int) string {
@@ -541,10 +655,30 @@ type Assignment struct {
 	Package actions.Package `json:"package"`
 }
 
+// workerOf checks that the request comes from the group's worker id with
+// that worker's own secret, and records that it was seen.
 func (m *Module) workerOf(r *http.Request, g Group, id string) bool {
-	var ok bool
-	_ = m.DB.QueryRow(r.Context(), `UPDATE workers SET last_seen=now() WHERE id::text=$1 AND group_name=$2 RETURNING true`, id, g.Name).Scan(&ok)
+	_, ok := m.workerName(r, g, id)
+	if ok {
+		_, _ = m.DB.Exec(r.Context(), `UPDATE workers SET last_seen=now() WHERE id::text=$1 AND group_name=$2`, id, g.Name)
+	}
 	return ok
+}
+
+// workerName returns the name of the group's worker id when the request may
+// act for it: with the worker's confirmed secret, or with any while its
+// secret is still pending. Sending the pending secret confirms it.
+func (m *Module) workerName(r *http.Request, g Group, id string) (string, bool) {
+	var name, hash string
+	var confirmed bool
+	if m.DB.QueryRow(r.Context(), `SELECT name,secret_hash,secret_confirmed FROM workers WHERE id::text=$1 AND group_name=$2`, id, g.Name).Scan(&name, &hash, &confirmed) != nil {
+		return "", false
+	}
+	allowed, confirm := requestSecret(hash, confirmed, r.Header.Get(SecretHeader))
+	if confirm {
+		_, _ = m.DB.Exec(r.Context(), `UPDATE workers SET secret_confirmed=true WHERE id::text=$1 AND group_name=$2 AND secret_hash=$3`, id, g.Name, hash)
+	}
+	return name, allowed
 }
 
 func (m *Module) claim(w http.ResponseWriter, r *http.Request, g Group) {
@@ -660,8 +794,8 @@ func (m *Module) logs(w http.ResponseWriter, r *http.Request, g Group) {
 		platform.Error(w, 400, "Send up to 5000 lines")
 		return
 	}
-	var name string
-	if m.DB.QueryRow(r.Context(), `SELECT name FROM workers WHERE id::text=$1 AND group_name=$2`, in.WorkerID, g.Name).Scan(&name) != nil {
+	name, ok := m.workerName(r, g, in.WorkerID)
+	if !ok {
 		platform.Error(w, 409, "Unknown worker")
 		return
 	}

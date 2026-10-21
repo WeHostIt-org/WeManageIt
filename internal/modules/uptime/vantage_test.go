@@ -27,11 +27,15 @@ func TestConsensus(t *testing.T) {
 		{"core up, agents down", core(true), []Point{down("web-01"), down("edge-02")}, QuorumAll, false, Up, false, false, nil},
 		{"core up, no agents", core(true), nil, QuorumAny, false, Up, false, false, nil},
 		{"core up while degraded", core(true), nil, QuorumAll, true, Up, false, false, nil},
-		// Row 2: Core down, quorum says up → up, Core's path failing.
-		{"all: one agent up", core(false), []Point{up("web-01"), down("edge-02")}, QuorumAll, false, Up, true, true, []string{"web-01"}},
+		// Row 2: Core down, quorum says up, at least two agents up and a
+		// majority of the answers → up, Core's path failing.
 		{"all: every agent up", core(false), []Point{up("web-01"), up("edge-02")}, QuorumAll, false, Up, true, true, []string{"web-01", "edge-02"}},
 		{"majority: two of three up", core(false), []Point{up("web-01"), up("edge-02")}, QuorumMajority, false, Up, true, true, []string{"web-01", "edge-02"}},
-		{"majority: tie is up", core(false), []Point{up("web-01")}, QuorumMajority, false, Up, true, true, []string{"web-01"}},
+		{"majority: three of four up", core(false), []Point{up("web-01"), up("edge-02"), up("db-03")}, QuorumMajority, false, Up, true, true, []string{"web-01", "edge-02", "db-03"}},
+		// Too few agents never overrule Core: down, disputed.
+		{"all: one agent up", core(false), []Point{up("web-01"), down("edge-02")}, QuorumAll, false, Down, false, true, []string{"WeManageIt", "edge-02"}},
+		{"majority: one agent up", core(false), []Point{up("web-01")}, QuorumMajority, false, Down, false, true, []string{"WeManageIt"}},
+		{"all: two up are not a majority", core(false), []Point{up("web-01"), up("edge-02"), down("db-03")}, QuorumAll, false, Down, false, true, []string{"WeManageIt", "db-03"}},
 		// Row 3: Core down, quorum says down → down, naming who agrees.
 		{"all: every point down", core(false), []Point{down("web-01"), down("edge-02")}, QuorumAll, false, Down, false, true, []string{"WeManageIt", "web-01", "edge-02"}},
 		{"majority: two of three down", core(false), []Point{down("web-01"), up("edge-02")}, QuorumMajority, false, Down, false, true, []string{"WeManageIt", "web-01"}},
@@ -42,7 +46,9 @@ func TestConsensus(t *testing.T) {
 		// Row 5: degraded, quorum says down → down, verified by agents.
 		{"degraded: agents down", core(false), []Point{down("web-01"), down("edge-02")}, QuorumAll, true, Down, false, true, []string{"web-01", "edge-02"}},
 		{"degraded: majority of agents down", core(false), []Point{down("web-01"), down("edge-02"), up("db-03")}, QuorumMajority, true, Down, false, true, []string{"web-01", "edge-02"}},
-		{"degraded: agents up", core(false), []Point{up("web-01")}, QuorumAll, true, Up, false, true, []string{"web-01"}},
+		{"degraded: two agents up", core(false), []Point{up("web-01"), up("edge-02")}, QuorumAll, true, Up, false, true, []string{"web-01", "edge-02"}},
+		// One agent cannot overrule Core, even while degraded: unknown.
+		{"degraded: one agent up", core(false), []Point{up("web-01")}, QuorumAll, true, Unknown, false, false, nil},
 		// Row 6: degraded, no answers → unknown.
 		{"degraded: no answers", core(false), nil, QuorumAll, true, Unknown, false, false, nil},
 		// Agents-only monitors: the agents' quorum, unknown without answers.
@@ -57,10 +63,82 @@ func TestConsensus(t *testing.T) {
 			t.Errorf("%s: got %+v", c.name, v)
 		}
 	}
+	// A disputed down names the agents that were too few to overrule.
+	if v := Decide(core(false), []Point{up("rogue"), down("edge-02")}, QuorumAll, false); !slices.Equal(v.Disputed, []string{"rogue"}) {
+		t.Fatalf("disputed: %+v", v)
+	}
+}
+
+// TestOneAgentCannotHideAnOutage is the audit's MH2 scenario: a single
+// agent says up for every monitor Core sees down, under every quorum.
+func TestOneAgentCannotHideAnOutage(t *testing.T) {
+	core := &Point{Name: "WeManageIt"}
+	for _, q := range []string{QuorumAll, QuorumMajority, QuorumAny} {
+		for _, agents := range [][]Point{{{Name: "rogue", Up: true}}, {{Name: "rogue", Up: true}, {Name: "honest"}}} {
+			if v := Decide(core, agents, q, false); v.Status != Down {
+				t.Errorf("%s with %v: %+v", q, agents, v)
+			}
+			if v := Decide(core, agents, q, true); v.Status == Up {
+				t.Errorf("degraded %s with %v: %+v", q, agents, v)
+			}
+		}
+	}
+}
+
+func TestClampAt(t *testing.T) {
+	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+	approved := now.Add(-time.Hour)
+	floor := approved
+	for _, c := range []struct {
+		name string
+		at   time.Time
+		late bool
+		want time.Time
+		ok   bool
+	}{
+		{"current, fresh", now.Add(-30 * time.Second), false, now.Add(-30 * time.Second), true},
+		{"current, backdated", now.Add(-48 * time.Hour), false, now, true},
+		{"current, in the future", now.Add(time.Hour), false, now, true},
+		{"current, no time", time.Time{}, false, now, true},
+		{"late, within the window", now.Add(-30 * time.Minute), true, now.Add(-30 * time.Minute), true},
+		{"late, before approval", approved.Add(-time.Second), true, time.Time{}, false},
+		{"late, a day back", now.Add(-25 * time.Hour), true, time.Time{}, false},
+		{"late, skewed a little", now.Add(30 * time.Second), true, now, true},
+		{"late, far in the future", now.Add(time.Hour), true, time.Time{}, false},
+	} {
+		got, ok := clampAt(c.at, c.late, time.Minute, now, floor)
+		if ok != c.ok || !got.Equal(c.want) {
+			t.Errorf("%s: got %v %v", c.name, got, ok)
+		}
+	}
+}
+
+func TestPostLimiter(t *testing.T) {
+	var l postLimiter
+	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+	for i := range postsPerWindow {
+		if !l.allow("a", now.Add(time.Duration(i)*time.Millisecond)) {
+			t.Fatalf("post %d refused", i)
+		}
+	}
+	if l.allow("a", now.Add(time.Second)) {
+		t.Fatal("allowed beyond the limit")
+	}
+	if !l.allow("b", now.Add(time.Second)) {
+		t.Fatal("another agent was limited")
+	}
+	if !l.allow("a", now.Add(postWindow+time.Second)) {
+		t.Fatal("still limited after the window")
+	}
 }
 
 func TestEffectiveVantage(t *testing.T) {
-	agents := []uptimeAgent{{id: "a1", tags: []string{"eu"}}, {id: "a2", tags: []string{"us"}}, {id: "a3", tags: []string{"eu"}}, {id: "a4", revoked: true}}
+	agents := []uptimeAgent{{id: "a1", tags: []string{"eu"}, enabled: true}, {id: "a2", tags: []string{"us"}, enabled: true}, {id: "a3", tags: []string{"eu"}, enabled: true},
+		{id: "a4", revoked: true, enabled: true}, {id: "a5", tags: []string{"eu"}}}
+	// effective with a monitor without credentials.
+	effective := func(id, typ string, v Vantage, agents []uptimeAgent, defAny int, defQuorum, defTag string) vantagePlan {
+		return effective(id, typ, v, false, agents, defAny, defQuorum, defTag)
+	}
 	// Without uptime agents everything is checked from Core.
 	if p := effective("m", "http", Vantage{}, nil, 2, QuorumAll, ""); p.where != WhereCore || len(p.agents) != 0 {
 		t.Fatalf("no agents: %+v", p)
@@ -95,7 +173,7 @@ func TestEffectiveVantage(t *testing.T) {
 	}
 	// Agents built without a type's driver (probe_lean) never get its
 	// monitors; agents that do not say which types they run get every one.
-	lean := []uptimeAgent{{id: "l1", types: []string{"http", "port"}}, {id: "f1"}}
+	lean := []uptimeAgent{{id: "l1", types: []string{"http", "port"}, enabled: true}, {id: "f1", enabled: true}}
 	if p := effective("m", "mysql", Vantage{Where: WhereBoth, Any: 5}, lean, 2, QuorumAll, ""); !slices.Equal(p.agents, []string{"f1"}) {
 		t.Fatalf("lean agent got a mysql monitor: %+v", p)
 	}
@@ -115,6 +193,13 @@ func TestEffectiveVantage(t *testing.T) {
 	if p := effective("m", "system-service", Vantage{}, agents, 2, QuorumAll, ""); p.where != WhereAgents || len(p.agents) != 2 {
 		t.Fatalf("system service: %+v", p)
 	}
+	// a5 was never approved: it gets nothing, even when chosen by name.
+	if p := effective("m", "http", Vantage{Where: WhereAgents, Agents: []string{"a5"}}, agents, 2, QuorumAll, ""); len(p.agents) != 0 {
+		t.Fatalf("unapproved agent chosen: %+v", p)
+	}
+	if p := effective("m", "http", Vantage{Any: 10}, agents, 2, QuorumAll, ""); slices.Contains(p.agents, "a5") {
+		t.Fatalf("unapproved agent picked: %+v", p)
+	}
 	// Validation.
 	for _, bad := range []struct {
 		v   Vantage
@@ -128,6 +213,63 @@ func TestEffectiveVantage(t *testing.T) {
 	ok := Vantage{Where: WhereBoth, Agents: []string{"0b9a5a1e-1f0a-4c6c-9a51-2d3f8b1c6e70"}, Quorum: QuorumMajority}
 	if err := ok.clean("http"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestCredentialsStayWithTrustedAgents: a monitor with credentials goes
+// only to trusted agents unless its settings share them.
+func TestCredentialsStayWithTrustedAgents(t *testing.T) {
+	agents := []uptimeAgent{{id: "plain", enabled: true}, {id: "trusted", enabled: true, trusted: true}}
+	p := effective("m", "http", Vantage{Any: 5}, true, agents, 2, QuorumMajority, "")
+	if !slices.Equal(p.agents, []string{"trusted"}) || !p.withheld {
+		t.Fatalf("secrets went to %+v", p)
+	}
+	if p := effective("m", "http", Vantage{Any: 5, Secrets: true}, true, agents, 2, QuorumMajority, ""); len(p.agents) != 2 {
+		t.Fatalf("shared secrets: %+v", p)
+	}
+	if p := effective("m", "http", Vantage{Any: 5}, false, agents, 2, QuorumMajority, ""); len(p.agents) != 2 || p.withheld {
+		t.Fatalf("no secrets: %+v", p)
+	}
+	// Without a trusted agent it is checked from Core alone by default.
+	if p := effective("m", "http", Vantage{}, true, agents[:1], 2, QuorumMajority, ""); p.where != WhereCore || len(p.agents) != 0 {
+		t.Fatalf("untrusted only: %+v", p)
+	}
+}
+
+// TestCanaryOnlyDegradedModeIsCapped: canaries alone hold Core's downs for
+// canaryCap at most; agents' corroboration lifts the cap.
+func TestCanaryOnlyDegradedModeIsCapped(t *testing.T) {
+	t0 := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+	h := &health{}
+	h.setCanaries([]Canary{{Target: "a"}, {Target: "b"}, {Target: "c", Up: true}})
+	if e, _, _ := h.evaluate(t0); !e || !h.isDegraded() {
+		t.Fatal("failing canaries did not degrade Core")
+	}
+	if st := h.state(); !st.CanariesOnly || st.HoldUntil == nil || !st.HoldUntil.Equal(t0.Add(canaryCap)) {
+		t.Fatalf("state %+v", st)
+	}
+	if h.expire(t0.Add(canaryCap - time.Second)) {
+		t.Fatal("capped early")
+	}
+	h.evaluate(t0.Add(canaryCap))
+	if !h.expire(t0.Add(canaryCap)) || h.isDegraded() || h.expire(t0.Add(canaryCap+time.Second)) {
+		t.Fatal("the hold did not end once, at the cap")
+	}
+	if st := h.state(); !st.Degraded || !st.Capped {
+		t.Fatalf("state after the cap %+v", st)
+	}
+	// Agents corroborating it (5 of 10 checks failing while at least two
+	// agents saw them up) keep holding Core's downs.
+	h = &health{}
+	h.setCanaries([]Canary{{Target: "a"}, {Target: "b"}, {Target: "c", Up: true}})
+	h.evaluate(t0)
+	at := t0.Add(canaryCap - 30*time.Second)
+	for i := range 10 {
+		h.observe(at, "m"+string(rune('a'+i)), i < 5)
+	}
+	h.evaluate(at)
+	if h.expire(t0.Add(2*canaryCap)) || !h.isDegraded() || h.state().CanariesOnly {
+		t.Fatal("corroborated degraded mode was capped")
 	}
 }
 

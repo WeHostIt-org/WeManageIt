@@ -31,6 +31,12 @@ func (m *Module) bundleRoot() string {
 // wrapper, extracting them on first use. A directory others could write
 // to is never trusted: then each call gets a fresh copy, as before.
 func (m *Module) bundleDir(b *pluginkit.Bundle) (string, error) {
+	return m.bundleDirIn(m.bundleRoot(), b)
+}
+
+// bundleDirIn is bundleDir under another root, such as the one runs as
+// nobody use (runtime_sandbox.go).
+func (m *Module) bundleDirIn(root string, b *pluginkit.Bundle) (string, error) {
 	h := sha256.New()
 	io.WriteString(h, wrapper)
 	names := make([]string, 0, len(b.Files))
@@ -43,7 +49,6 @@ func (m *Module) bundleDir(b *pluginkit.Bundle) (string, error) {
 		h.Write(b.Files[name])
 	}
 	sum := hex.EncodeToString(h.Sum(nil))[:40]
-	root := m.bundleRoot()
 	if err := os.MkdirAll(root, 0o700); err != nil || !private(root) {
 		return m.extractOnce(b)
 	}

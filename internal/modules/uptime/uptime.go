@@ -189,7 +189,7 @@ const schema2 = `ALTER TABLE uptime_state ADD COLUMN cert_notified integer NOT N
 ALTER TABLE uptime_settings ADD COLUMN deadman_url text NOT NULL DEFAULT '',ADD COLUMN deadman_seconds integer NOT NULL DEFAULT 60,
  ADD COLUMN deadman_at timestamptz,ADD COLUMN deadman_error text NOT NULL DEFAULT '';`
 
-var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket, schemaVantage, schemaImport, schemaAgentTypes}
+var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket, schemaVantage, schemaImport, schemaAgentTypes, schemaVantageTrust}
 
 // New migrates the module's tables.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -282,6 +282,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/uptime/vantage", m.saveVantageDefaults)
 	mux.HandleFunc("GET /api/uptime/watchers", m.watchers)
 	mux.HandleFunc("PUT /api/uptime/watchers", m.saveWatchers)
+	mux.HandleFunc("PUT /api/uptime/vantage/agents/{id}", m.setVantageAgent)
+	mux.HandleFunc("DELETE /api/uptime/vantage/requests/{id}", m.dismissVantageRequest)
 	mux.HandleFunc("GET /api/uptime/monitors/{id}/vantage", m.monitorVantage)
 	m.registerImport(mux)
 }

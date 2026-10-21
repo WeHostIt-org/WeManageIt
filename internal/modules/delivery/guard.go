@@ -40,6 +40,9 @@ var mutations = func() []mutation {
 		mutation{"POST", regexp.MustCompile(`^/api/actions/([^/]+)/deploy$`), "action", true},
 		mutation{"POST", regexp.MustCompile(`^/api/apps/([^/]+)/deploy$`), "app", false},
 		mutation{"POST", regexp.MustCompile(`^/api/workspaces/([^/]+)/items/([a-z]+)/([^/]+)/move$`), "move", false},
+		// Restoring from the trash, or emptying it, changes the workspace.
+		mutation{"POST", regexp.MustCompile(`^/api/workspaces/([^/]+)/trash/([^/]+)/restore$`), "trash", false},
+		mutation{"DELETE", regexp.MustCompile(`^/api/workspaces/([^/]+)/trash/([^/]+)$`), "trash", false},
 		mutation{"PUT", regexp.MustCompile(`^/api/stack-values/([^/]+)$`), "variable", true})
 }()
 
@@ -104,7 +107,11 @@ func (m *Module) Guard(next http.Handler) http.Handler {
 		if kind == "move" {
 			kind = groups[2]
 		}
-		if kind != "variable" {
+		if kind == "trash" {
+			if !m.allowed(w, r, groups[1], kind, nil) {
+				return
+			}
+		} else if kind != "variable" {
 			ws := m.workspaceOf(r.Context(), kind, id, body)
 			if mu.kind == "move" {
 				// Moving an item out changes its workspace; moving one in
@@ -202,8 +209,8 @@ func (m *Module) allowed(w http.ResponseWriter, r *http.Request, ws, kind string
 		var in struct {
 			Access string `json:"access"`
 		}
-		if json.Unmarshal(body, &in) == nil && in.Access == "anonymous" {
-			platform.Error(w, 403, "This workspace does not allow apps open to anyone")
+		if json.Unmarshal(body, &in) == nil && (in.Access == "anonymous" || in.Access == "guests") {
+			platform.Error(w, 403, "This workspace does not allow apps open to anyone or to guests")
 			return false
 		}
 	}

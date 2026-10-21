@@ -90,7 +90,9 @@ func (m *Module) Inner(next http.Handler) http.Handler {
 		if unrecorded[r.Method+" "+template] {
 			details["body"] = "(not recorded: may carry secret values)"
 		} else if body, ok := captureBody(r); ok {
-			details["body"] = body
+			// Write-only fields the operation declared are redacted
+			// whatever their names; the rest by name when stored.
+			details["body"] = platform.RedactRoute(r.Method+" "+template, body)
 		}
 		// A request raised by a permission or right says which one, and
 		// the caller's own role.

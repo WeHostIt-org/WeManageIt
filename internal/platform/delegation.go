@@ -20,5 +20,11 @@ func WithDelegation(ctx context.Context, d Delegation) context.Context {
 
 func DelegationFrom(ctx context.Context) (Delegation, bool) {
 	d, ok := ctx.Value(delegationKey{}).(Delegation)
-	return d, ok
+	return d, ok && d.Grant != ""
+}
+
+// WithoutDelegation drops a delegation from ctx, for requests made on the
+// caller's behalf that must be authorized afresh (MCP tool calls).
+func WithoutDelegation(ctx context.Context) context.Context {
+	return context.WithValue(ctx, delegationKey{}, Delegation{})
 }

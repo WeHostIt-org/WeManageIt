@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -207,8 +206,7 @@ func openInvitation(ctx context.Context, q interface {
 // invitationInfo tells an invitee what the invitation offers, and how to
 // accept it.
 func (m *Module) invitationInfo(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limited("invite:" + ip) {
+	if m.limited("invite:" + m.limitKey(r)) {
 		platform.Error(w, 429, "Too many attempts. Try again in a minute.")
 		return
 	}
@@ -223,8 +221,7 @@ func (m *Module) invitationInfo(w http.ResponseWriter, r *http.Request) {
 // acceptInvitation creates a local account from an invitation that is not
 // bound to a provider.
 func (m *Module) acceptInvitation(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limited("invite:" + ip) {
+	if m.limited("invite:" + m.limitKey(r)) {
 		platform.Error(w, 429, "Too many attempts. Try again in a minute.")
 		return
 	}

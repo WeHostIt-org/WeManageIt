@@ -3,9 +3,12 @@ package agent
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"os"
@@ -184,5 +187,31 @@ func (c *Client) download(ctx context.Context, id string) (io.ReadCloser, error)
 		res.Body.Close()
 		return nil, fmt.Errorf("Core refused the repository archive (HTTP %d)", res.StatusCode)
 	}
-	return res.Body, nil
+	c.taskMu.Lock()
+	want := c.artifacts[id]
+	c.taskMu.Unlock()
+	if want == "" {
+		return res.Body, nil
+	}
+	return &verifiedBody{body: res.Body, hash: sha256.New(), want: want}, nil
 }
+
+// verifiedBody fails the read that reaches the end of an artifact whose
+// SHA-256 is not the one in the signed task, so a changed archive is never
+// taken as complete.
+type verifiedBody struct {
+	body io.ReadCloser
+	hash hash.Hash
+	want string
+}
+
+func (b *verifiedBody) Read(p []byte) (int, error) {
+	n, err := b.body.Read(p)
+	b.hash.Write(p[:n])
+	if err == io.EOF && hex.EncodeToString(b.hash.Sum(nil)) != b.want {
+		return n, errors.New("the artifact from Core does not match the digest in its signed task")
+	}
+	return n, err
+}
+
+func (b *verifiedBody) Close() error { return b.body.Close() }

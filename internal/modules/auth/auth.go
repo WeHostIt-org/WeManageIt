@@ -8,10 +8,10 @@ import (
 	"encoding/hex"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"wemanageit/internal/platform"
 )
@@ -38,24 +38,29 @@ type Module struct {
 	Terminals func(username string, close bool) int
 	// Notify raises an identity alert through the shared alert pipeline.
 	Notify func(ctx context.Context, key, level, title, message string, details map[string]string) error
-	// Terminal finds an open terminal's server and owner, for terminal and
-	// attach permissions.
-	Terminal func(id string) (environmentID, owner string, ok bool)
+	// Terminal finds an open terminal's server and owner's user ID, for
+	// terminal and attach permissions.
+	Terminal func(id string) (environmentID, ownerID string, ok bool)
 	// ExtraLevel adds a level another module grants on one resource, such
 	// as read on a Kubernetes cluster for people given access to it there.
 	// It counts for requests and lists but not for ResourceLevel.
-	ExtraLevel func(ctx context.Context, userID, kind, id string) (level int, specific []string)
-	accessMu   sync.Mutex
-	accessAt   time.Time
-	accessVal  AccessSettings
-	opsOnce    sync.Once
-	opsList    []Operation
-	jwks       keyCache
-	policyMu   sync.Mutex
-	policyAt   time.Time
-	policyVal  SecurityPolicy
-	mu         sync.Mutex
-	attempts   map[string][]time.Time
+	ExtraLevel  func(ctx context.Context, userID, kind, id string) (level int, specific []string)
+	accessMu    sync.Mutex
+	accessAt    time.Time
+	accessVal   AccessSettings
+	opsOnce     sync.Once
+	opsList     []Operation
+	jwks        keyCache
+	policyMu    sync.Mutex
+	policyAt    time.Time
+	policyVal   SecurityPolicy
+	limits      limiter
+	proxyMu     sync.Mutex
+	proxyAt     time.Time
+	proxyWarned atomic.Bool
+	oidcCache   providerCache
+	// background tracks work finished after answering, such as reset mail.
+	background sync.WaitGroup
 }
 type credentials struct {
 	Username   string `json:"username"`
@@ -135,41 +140,15 @@ func (m *Module) setup(w http.ResponseWriter, r *http.Request) {
 	m.session(w, r, u)
 }
 func validCredentials(c credentials) bool {
-	return len(strings.TrimSpace(c.Username)) >= 3 && len(c.Username) <= 64 && len(c.Password) >= 12 && len(c.Password) <= 72
+	return len(strings.TrimSpace(c.Username)) >= 3 && len(c.Username) <= 64 && len(c.Password) >= 12 && len(c.Password) <= 72 && usernameProblem(strings.TrimSpace(c.Username)) == ""
 }
-func (m *Module) limited(ip string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.attempts == nil {
-		m.attempts = map[string][]time.Time{}
-	}
-	now := time.Now()
-	for k, a := range m.attempts {
-		if len(a) == 0 || now.Sub(a[len(a)-1]) > time.Minute {
-			delete(m.attempts, k)
-		}
-	}
-	a := m.attempts[ip]
-	j := 0
-	for _, t := range a {
-		if now.Sub(t) < time.Minute {
-			a[j] = t
-			j++
-		}
-	}
-	a = a[:j]
-	if len(a) >= 10 {
-		return true
-	}
-	if len(m.attempts) > 10000 {
-		return true
-	}
-	m.attempts[ip] = append(a, now)
-	return false
-}
+
+// dummyHash keeps a sign-in for an unknown or SSO-only account as slow as
+// a real password check.
+const dummyHash = "$2a$12$9klj1r1hQnKPXGLRUBQNweJZnIwwlc6fJSJKGiGlGEPmqlhbwfVj2"
+
 func (m *Module) login(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limited(ip) {
+	if m.limited(m.limitKey(r)) {
 		platform.Error(w, 429, "Too many attempts. Try again in a minute.")
 		return
 	}
@@ -181,27 +160,42 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 401, "Invalid username or password")
 		return
 	}
+	// Failures are counted per name as typed, across every address and
+	// replica: a known name and an unknown one lock alike.
+	subject := passwordSubject(c.Username)
+	if left := m.accountLocked(r.Context(), subject, factorPassword); left > 0 {
+		platform.Audit(m.DB, r, "auth.login", "local", "refused: account locked")
+		lockedError(w, left)
+		return
+	}
 	var u platform.User
 	var hash string
 	var epoch int64
-	err := m.DB.QueryRow(r.Context(), "SELECT id,username,password_hash,role,auth_epoch FROM users WHERE username=$1 AND status='active' AND (expires_at IS NULL OR expires_at>now())", strings.TrimSpace(c.Username)).Scan(&u.ID, &u.Username, &hash, &u.Role, &epoch)
+	err := m.DB.QueryRow(r.Context(), "SELECT id,username,password_hash,role,auth_epoch FROM users WHERE lower(username)=lower($1) AND status='active' AND (expires_at IS NULL OR expires_at>now()) ORDER BY username=$1 DESC LIMIT 1", strings.TrimSpace(c.Username)).Scan(&u.ID, &u.Username, &hash, &u.Role, &epoch)
 	found := err == nil && hash != ""
+	// SSO enforcement is decided before the password is checked, so the
+	// answer never says whether the password was right.
+	if found {
+		if msg, err := m.enforced(r.Context(), u.ID, "password"); err != nil || msg != "" {
+			_ = bcrypt.CompareHashAndPassword([]byte(dummyHash), []byte(c.Password))
+			platform.Audit(m.DB, r, "auth.login", u.ID, "refused: SSO enforcement")
+			if msg == "" {
+				msg = "Sign-in unavailable"
+			}
+			platform.Error(w, 403, msg)
+			return
+		}
+	}
 	if !found {
-		hash = "$2a$12$9klj1r1hQnKPXGLRUBQNweJZnIwwlc6fJSJKGiGlGEPmqlhbwfVj2"
+		hash = dummyHash
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(c.Password)) != nil || !found {
+		m.accountFailed(r.Context(), subject, factorPassword, u.ID, "Password sign-in for "+truncate(strings.TrimSpace(c.Username), 64))
 		platform.Audit(m.DB, r, "auth.login", "local", "failed")
 		platform.Error(w, 401, "Invalid username or password")
 		return
 	}
-	if msg, err := m.enforced(r.Context(), u.ID, "password"); err != nil || msg != "" {
-		platform.Audit(m.DB, r, "auth.login", u.ID, "refused: SSO enforcement")
-		if msg == "" {
-			msg = "Sign-in unavailable"
-		}
-		platform.Error(w, 403, msg)
-		return
-	}
+	m.accountSucceeded(r.Context(), subject, factorPassword)
 	r = r.WithContext(platform.WithUser(r.Context(), u))
 	m.primary(w, r.WithContext(withAMR(context.WithValue(r.Context(), epochProof{}, epoch), "pwd")), u, false)
 }
@@ -212,13 +206,10 @@ func truncate(s string, n int) string {
 	return s
 }
 
-// clientAddress is the connecting address, for the session list.
+// clientAddress is the client's address behind trusted proxies, for the
+// session list.
 func clientAddress(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return ""
-	}
-	return host
+	return platform.ClientIP(r)
 }
 
 // signInMethod names how a session began, from the sign-in route.
@@ -285,7 +276,7 @@ func (m *Module) issueSession(w http.ResponseWriter, r *http.Request, u platform
 			life = time.Duration(pol.ReauthHours) * time.Hour
 		}
 	}
-	_, err = tx.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at,user_agent,address,method,amr,provider_id,sso_sid,privilege_epoch) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,(SELECT privilege_epoch FROM users WHERE id=$2))", digest(token), u.ID, time.Now().Add(life), truncate(r.UserAgent(), 200), clientAddress(r), signInMethod(r), amrOf(r.Context()), providerArg, truncate(sid, 256))
+	_, err = tx.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at,user_agent,address,method,amr,provider_id,sso_sid,privilege_epoch,host_cookie) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,(SELECT privilege_epoch FROM users WHERE id=$2),$10)", digest(token), u.ID, time.Now().Add(life), truncate(r.UserAgent(), 200), clientAddress(r), signInMethod(r), amrOf(r.Context()), providerArg, truncate(sid, 256), m.SecureCookie)
 	if err != nil {
 		platform.Error(w, 500, "Session creation failed")
 		return false
@@ -296,30 +287,30 @@ func (m *Module) issueSession(w http.ResponseWriter, r *http.Request, u platform
 	}
 	_, _ = m.DB.Exec(r.Context(), "UPDATE users SET last_seen_at=now() WHERE id=$1", u.ID)
 	_, _ = m.DB.Exec(r.Context(), "DELETE FROM sessions WHERE expires_at < now()")
-	http.SetCookie(w, &http.Cookie{Name: "wmi_session", Value: token, Path: "/", HttpOnly: true, Secure: m.SecureCookie, SameSite: http.SameSiteStrictMode, MaxAge: int(life.Seconds())})
+	m.setSession(w, token, int(life.Seconds()))
 	m.afterSignIn(r.Context(), u, r.UserAgent(), clientAddress(r))
 	return true
 }
 func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie("wmi_session"); err == nil {
-		_, _ = m.DB.Exec(r.Context(), "DELETE FROM sessions WHERE token_hash=$1", digest(c.Value))
+	if token := cookieValue(r, platform.SessionCookie); token != "" {
+		_, _ = m.DB.Exec(r.Context(), "DELETE FROM sessions WHERE token_hash=$1", digest(token))
 	}
-	http.SetCookie(w, &http.Cookie{Name: "wmi_session", Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: m.SecureCookie, SameSite: http.SameSiteStrictMode})
+	m.setSession(w, "", -1)
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 func (m *Module) Protect(next http.Handler) http.Handler {
-	next = m.authorize(next)
+	next = m.Authorized(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if authorization := r.Header.Get("Authorization"); authorization != "" {
 			m.protectAPI(next, w, r)
 			return
 		}
-		c, err := r.Cookie("wmi_session")
-		if err != nil {
+		token, legacy := platform.CookieValue(r, platform.SessionCookie)
+		if token == "" {
 			platform.Error(w, 401, "Please sign in")
 			return
 		}
-		r, ok := m.authSession(w, r, c.Value)
+		r, ok := m.authSession(w, r, token, legacy && m.SecureCookie)
 		if !ok {
 			return
 		}

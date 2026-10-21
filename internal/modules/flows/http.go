@@ -185,8 +185,8 @@ func (m *Module) checkDefinition(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if in.WorkspaceID == "" {
-		in.WorkspaceID = workspaces.DefaultID
+	if !m.mayEdit(w, r, &in.WorkspaceID, in.FlowID) {
+		return
 	}
 	out := CheckResult{Problems: []string{}}
 	if _, err := m.plan(r.Context(), in.WorkspaceID, in.FlowID, "check", 0, in.Definition, nil, false); err != nil {
@@ -355,8 +355,8 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if in.WorkspaceID == "" {
-		in.WorkspaceID = workspaces.DefaultID
+	if !m.mayEdit(w, r, &in.WorkspaceID, in.FlowID) {
+		return
 	}
 	if in.FlowID != "" {
 		f, err := m.load(r.Context(), "", in.FlowID)
@@ -364,7 +364,7 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 404, "Flow not found")
 			return
 		}
-		in.WorkspaceID, in.Name = f.WorkspaceID, f.Name
+		in.Name = f.Name
 	}
 	if in.Name = trimName(in.Name); in.Name == "" {
 		in.Name = "Untitled flow"
@@ -618,6 +618,43 @@ func normalizeYAML(v any) any {
 func toString(v any) string {
 	b, _ := json.Marshal(v)
 	return strings.Trim(string(b), `"`)
+}
+
+// mayEdit checks the caller's own access for the editor's check and test:
+// the developer role in the workspace the body names, and, for a saved
+// flow, in its workspace with write on the flow. A saved flow's workspace
+// replaces the body's. A raised request passes RequireRole, so this is
+// what keeps a developer in one workspace out of another's steps.
+func (m *Module) mayEdit(w http.ResponseWriter, r *http.Request, workspace *string, flowID string) bool {
+	ctx := r.Context()
+	if flowID == "" {
+		if *workspace == "" {
+			*workspace = workspaces.DefaultID
+		}
+		if !workspaces.Exists(ctx, m.DB, *workspace) {
+			platform.Error(w, 400, "Choose an existing workspace")
+			return false
+		}
+		return workspaces.RequireDeveloper(w, r, m.DB, *workspace)
+	}
+	f, err := m.load(ctx, "", flowID)
+	if err != nil {
+		platform.Error(w, 404, "Flow not found")
+		return false
+	}
+	if *workspace != "" && *workspace != f.WorkspaceID {
+		platform.Error(w, 403, "The flow is in another workspace")
+		return false
+	}
+	*workspace = f.WorkspaceID
+	if !workspaces.RequireDeveloper(w, r, m.DB, f.WorkspaceID) {
+		return false
+	}
+	if level, _ := workspaces.CallerItemLevel(ctx, m.DB, "flow", f.ID); level < 3 {
+		platform.Error(w, 403, "You need write access to this flow")
+		return false
+	}
+	return true
 }
 
 // badDefinition answers 400 with everything wrong, for the editor.

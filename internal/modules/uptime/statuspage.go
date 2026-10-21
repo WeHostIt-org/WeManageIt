@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -380,8 +381,9 @@ func kumaBeats(d *pageData) KumaHeartbeats {
 	out := KumaHeartbeats{HeartbeatList: map[string][]kumaBeat{}, UptimeList: map[string]float64{}}
 	for id, mon := range d.monitors {
 		list := []kumaBeat{}
+		words := beatWords(d, mon)
 		for _, b := range mon.State.Recent {
-			list = append(list, kumaBeat{Status: b.Status, Time: kumaTime(b.At), Msg: b.Message, Ping: b.LatencyMs})
+			list = append(list, kumaBeat{Status: b.Status, Time: kumaTime(b.At), Msg: words(b), Ping: b.LatencyMs})
 		}
 		out.HeartbeatList[id] = list
 		if u := mon.State.Uptime24h; u != nil {
@@ -440,17 +442,26 @@ func (m *Module) kumaHeartbeats(w http.ResponseWriter, r *http.Request) {
 
 var hostPattern = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]{1,5})?$|^\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?$`)
 
-// baseURL is the address the visitor used, for the feeds' absolute links.
-func baseURL(r *http.Request) string {
-	scheme := "http"
-	if r.TLS != nil || platform.ForwardedHTTPS(r) {
-		scheme = "https"
+// feedBase is the origin of the feeds' absolute links: the status domain
+// the request came in on when it is a verified one, otherwise Core's
+// public URL. A Host header Core does not know never ends up in a feed
+// (and in caches in front). Without a public URL, links are relative.
+func (m *Module) feedBase(r *http.Request) string {
+	if host := requestHost(r.Host); host != "" && hostPattern.MatchString(r.Host) {
+		if s, ok := m.lookupHost(r.Context(), host); ok && s.verified {
+			scheme := "http"
+			if r.TLS != nil || platform.ForwardedHTTPS(r) {
+				scheme = "https"
+			}
+			return scheme + "://" + host
+		}
 	}
-	host := r.Host
-	if !hostPattern.MatchString(host) {
-		host = "localhost"
+	var public string
+	_ = m.DB.QueryRow(r.Context(), `SELECT public_url FROM auth_settings`).Scan(&public)
+	if u, err := url.Parse(strings.TrimSpace(public)); err == nil && (u.Scheme == "http" || u.Scheme == "https") && hostPattern.MatchString(u.Host) {
+		return u.Scheme + "://" + u.Host + strings.TrimRight(u.Path, "/")
 	}
-	return scheme + "://" + host
+	return ""
 }
 
 type rssFeed struct {
@@ -563,8 +574,7 @@ func (m *Module) statusFeed(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The feed is unavailable for a moment", 503)
 		return
 	}
-	base := baseURL(r)
-	pageURL := base + "/status/" + p.Slug
+	pageURL := m.feedBase(r) + "/status/" + p.Slug
 	updated := p.UpdatedAt
 	for _, in := range list {
 		if t := lastUpdate(in); t.After(updated) {

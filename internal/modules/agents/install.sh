@@ -3,12 +3,16 @@
 # "Add environment" in Core gives the command that runs it, with the Core
 # address and a single-use onboarding key:
 #
-#   curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- \
-#     --core https://core.example.org --key <key> --method systemd
+#    export WMI_ONBOARDING_KEY=<key>; curl -fsSL https://core.example.org/agent/v1/install.sh |
+#     sudo --preserve-env=WMI_ONBOARDING_KEY sh -s -- --core https://core.example.org --method systemd
+#
+# The key comes in the environment (WMI_ONBOARDING_KEY) so that it never
+# appears on a command line, where ps shows it to every user.
 #
 # Options:
 #   --core URL          Core's HTTPS address (required)
-#   --key KEY           onboarding key (required)
+#   --key KEY           onboarding key, instead of WMI_ONBOARDING_KEY (visible
+#                       in ps while the installer runs)
 #   --name NAME         server name in Core (default: this host's name)
 #   --method METHOD     systemd (a service, binary downloaded from Core),
 #                       docker (a container from --image) or recovery (the
@@ -26,10 +30,14 @@
 #                       not trust Core's certificate; used for the downloads and
 #                       kept for the agent (-ca)
 #   --ca-sha256 HASH    the SHA-256 digest FILE must have
+#   --insecure-skip-checksum
+#                       install the downloaded agent even when Core serves no
+#                       checksum for it or it does not match (not recommended)
 # See docs/AGENT-SETUP.md.
 set -eu
 
-core= key= name= method=systemd image= force= ca_file= ca_sha256= copy=
+core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
+unset WMI_ONBOARDING_KEY
 host_management= backups= builds= terminal= machine_backups= uptime=
 
 fail() { printf 'wemanageit-agent: %s\n' "$*" >&2; exit 1; }
@@ -44,6 +52,35 @@ download() { # url file
 	else
 		fail "curl or wget is required"
 	fi
+}
+
+# verify_agent FILE PLATFORM checks a downloaded agent against the
+# SHA256SUMS built into Core's image with the agent binaries, and refuses
+# it when the checksum is missing or differs, unless
+# --insecure-skip-checksum was given.
+skip_checksum=
+checksum_failed() {
+	if [ -n "$skip_checksum" ]; then
+		warn "$* (installing anyway: --insecure-skip-checksum)"
+	else
+		fail "$*. Run the command again, or pass --insecure-skip-checksum to install it anyway"
+	fi
+}
+verify_agent() {
+	sums=$(mktemp)
+	if ! download "$core/agent/v1/download/SHA256SUMS" "$sums"; then
+		rm -f "$sums"
+		checksum_failed "could not download the agent checksums from Core"
+		return 0
+	fi
+	want=$(awk -v f="wemanageit-agent-$2" '$2 == f || $2 == "*" f { print $1; exit }' "$sums")
+	rm -f "$sums"
+	if [ -z "$want" ]; then
+		checksum_failed "Core lists no checksum for the $2 agent"
+		return 0
+	fi
+	got=$(sha256sum "$1" | cut -d' ' -f1)
+	[ "$got" = "$want" ] || checksum_failed "the downloaded agent does not match its checksum"
 }
 
 # wait_for TEST... runs TEST every two seconds for up to two minutes.
@@ -80,6 +117,7 @@ install_systemd() {
 	tmp=$(mktemp)
 	trap 'rm -f "$tmp" ${copy:+"$copy"}' EXIT
 	download "$core/agent/v1/download/linux-$arch" "$tmp" || fail "could not download the agent from Core; try --method docker"
+	verify_agent "$tmp" "linux-$arch"
 	chmod 0755 "$tmp"
 	version=$("$tmp" -version) || fail "the downloaded agent does not run on this server"
 	install -m 0755 "$tmp" /usr/local/bin/wemanageit-agent
@@ -181,6 +219,7 @@ run_recovery() {
 	install -d -m 0700 "$dir"
 	say "Downloading the agent for linux-$arch from $core"
 	download "$core/agent/v1/download/linux-$arch" "$dir/wemanageit-agent" || fail "could not download the agent from Core"
+	verify_agent "$dir/wemanageit-agent" "linux-$arch"
 	chmod 0755 "$dir/wemanageit-agent"
 	"$dir/wemanageit-agent" -version >/dev/null || fail "the downloaded agent does not run here"
 	if ! command -v restic >/dev/null 2>&1; then
@@ -291,13 +330,14 @@ main() {
 		--force) force=1; shift ;;
 		--ca-file) ca_file=${2:-}; shift 2 ;;
 		--ca-sha256) ca_sha256=${2:-}; shift 2 ;;
+		--insecure-skip-checksum) skip_checksum=1; shift ;;
 		*) fail "unknown option $1" ;;
 		esac
 	done
 
 	core=${core%/}
 	case "$core" in https://?*) ;; *) fail "--core must be Core's HTTPS address" ;; esac
-	[ -n "$key" ] || fail "--key is required; copy the command from Add environment in Core"
+	[ -n "$key" ] || fail "the onboarding key is missing (WMI_ONBOARDING_KEY); copy the whole command from Add environment in Core"
 	[ "$(id -u)" -eq 0 ] || fail "run as root, for example with sudo"
 	[ "$(uname -s)" = Linux ] || fail "this installer supports Linux; see docs/AGENT-SETUP.md for macOS and Windows"
 	[ -n "$name" ] || name=$(uname -n)

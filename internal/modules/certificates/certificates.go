@@ -82,7 +82,14 @@ type Status struct {
 	// Authority is the local certificate authority that signs generated
 	// certificates. Trust it once on each device; regenerating keeps it.
 	Authority *Certificate `json:"authority"`
-	Hostnames []string     `json:"hostnames"`
+	// NextAuthority is the replacement staged by a rotation, trusted next
+	// to Authority until it is activated; NextAuthorityAt when it was staged.
+	NextAuthority   *Certificate `json:"nextAuthority"`
+	NextAuthorityAt *time.Time   `json:"nextAuthorityAt"`
+	// AuthorityConstrained is set when the authority can only sign Core's
+	// names and private names (name constraints); older ones can sign any.
+	AuthorityConstrained bool     `json:"authorityConstrained"`
+	Hostnames            []string `json:"hostnames"`
 	Warnings  []string     `json:"warnings"`
 	// Error is the last failure to read the certificate files; the previous
 	// certificate is still served.
@@ -186,8 +193,15 @@ type Module struct {
 	// extra holds certificates the local authority issued on demand for
 	// names the served certificate does not cover; issuer is that
 	// authority, read on first use.
-	extra   map[string]*tls.Certificate
-	issuer  *authority
+	extra map[string]*tls.Certificate
+	// used orders extra certificates by when they were last served (a
+	// counter, useSeq): the least recently used goes first when full.
+	used   map[string]uint64
+	useSeq uint64
+	issuer *authority
+	// allowed caches allowedNames.
+	allowed   []string
+	allowedAt time.Time
 	stamp   string
 	checked time.Time
 	err     string
@@ -246,7 +260,53 @@ const schema = `CREATE TABLE IF NOT EXISTS core_tls(
  certificate text NOT NULL, key text NOT NULL,
  ca_certificate text NOT NULL DEFAULT '', ca_key text NOT NULL DEFAULT '',
  hostnames text[] NOT NULL DEFAULT '{}',
- version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL)`
+ version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL);
+-- A staged replacement for the local authority (rotation): trusted next to
+-- the current one until it is activated.
+ALTER TABLE core_tls ADD COLUMN IF NOT EXISTS next_ca_certificate text NOT NULL DEFAULT '';
+ALTER TABLE core_tls ADD COLUMN IF NOT EXISTS next_ca_key text NOT NULL DEFAULT '';
+ALTER TABLE core_tls ADD COLUMN IF NOT EXISTS next_ca_at timestamptz`
+
+// Purposes the stored keys are sealed for (platform.Vault.SealFor), all in
+// the single core_tls row.
+const (
+	keyPurpose    = "certificates.key"
+	caKeyPurpose  = "certificates.ca-key"
+	nextKeyPurpose = "certificates.next-ca-key"
+	tlsRow        = "core_tls"
+)
+
+func (m *Module) seal(purpose, plain string) string { return m.Vault.SealFor(purpose, tlsRow, plain) }
+
+func (m *Module) open(purpose, sealed string) (string, error) {
+	plain, _, err := m.Vault.OpenFor(purpose, tlsRow, sealed)
+	return plain, err
+}
+
+// reseal re-seals keys sealed before they were bound to their purpose.
+func (m *Module) reseal(ctx context.Context) error {
+	var key, caKey, nextKey string
+	err := m.DB.QueryRow(ctx, `SELECT key,ca_key,next_ca_key FROM core_tls`).Scan(&key, &caKey, &nextKey)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, c := range []struct{ column, purpose, sealed string }{{"key", keyPurpose, key}, {"ca_key", caKeyPurpose, caKey}, {"next_ca_key", nextKeyPurpose, nextKey}} {
+		if c.sealed == "" {
+			continue
+		}
+		plain, legacy, err := m.Vault.OpenFor(c.purpose, tlsRow, c.sealed)
+		if err != nil || !legacy {
+			continue
+		}
+		if _, err = m.DB.Exec(ctx, `UPDATE core_tls SET `+c.column+`=$1 WHERE `+c.column+`=$2`, m.seal(c.purpose, plain), c.sealed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 var (
 	errVersion = errors.New("The certificate changed since you loaded it; reload and try again")
@@ -269,7 +329,11 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, o Options
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, Options: o}, nil
+	m := &Module{DB: db, Vault: vault, Options: o}
+	if err = m.reseal(ctx); err != nil {
+		return nil, err
+	}
+	return m, nil
 }
 
 func (m *Module) now() time.Time {
@@ -383,19 +447,133 @@ type authority struct {
 	pem  string
 }
 
-// maxOnDemand bounds the names the local authority issues for on demand.
+// maxOnDemand bounds the names the local authority keeps certificates for
+// in memory; beyond it, the least recently used one is dropped.
 const maxOnDemand = 100
 
 // onDemand returns a certificate from the local authority for a name the
 // generated certificate does not cover, such as another DNS name for this
 // machine, so a device that trusts the authority once never sees a warning
 // whichever name it uses. It only applies while Core serves a generated
-// certificate (never with uploaded certificates or files), keeps the
-// certificates in memory (90 days, replaced 30 days before expiry) and
-// issues for at most maxOnDemand names. Clients do not send IP addresses
-// as server names, so addresses still come from the generated certificate.
+// certificate (never with uploaded certificates or files), and only to
+// Core's own names (see allowedNames) and private names; it keeps the
+// certificates in memory (90 days, replaced 30 days before expiry), at most
+// maxOnDemand, least recently used first out. Clients do not send IP
+// addresses as server names, so addresses still come from the generated
+// certificate.
 func (m *Module) onDemand(name string) *tls.Certificate {
 	return m.issue(name, false)
+}
+
+// privateSuffixes are DNS names that never resolve publicly. The local
+// authority may sign them on demand, and its name constraints permit them.
+var privateSuffixes = []string{"localhost", "local", "lan", "internal", "home.arpa", "localdomain", "intranet", "corp", "private", "test"}
+
+// privateRanges are the addresses the local authority's name constraints
+// permit besides those Core is configured with.
+var privateRanges = []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "100.64.0.0/10", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10"}
+
+// withinDomain reports whether name is domain or a name below it.
+func withinDomain(name, domain string) bool {
+	domain = strings.TrimPrefix(strings.TrimPrefix(domain, "*"), ".")
+	return domain != "" && (name == domain || strings.HasSuffix(name, "."+domain))
+}
+
+// allowedNames are the DNS names the local authority signs for on demand
+// and that a new authority's name constraints permit: Core's names
+// (TLS_HOSTNAMES, its public URL's host, its certificate's and ACME names),
+// names other modules registered for the local authority, and private
+// suffixes. Cached for a minute, since the public URL is read from the
+// database.
+func (m *Module) allowedNames() []string {
+	m.mu.RLock()
+	cached, at := m.allowed, m.allowedAt
+	m.mu.RUnlock()
+	if cached != nil && m.now().Sub(at) < time.Minute {
+		return cached
+	}
+	out := []string{}
+	add := func(h string) {
+		h = strings.TrimPrefix(strings.ToLower(strings.TrimSuffix(h, ".")), "*.")
+		if h != "" && net.ParseIP(h) == nil && !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	for _, h := range m.CoreNames() {
+		add(h)
+	}
+	m.acme.mu.RLock()
+	for _, list := range m.acme.extra {
+		for _, n := range list {
+			if n.Mode == "internal" {
+				add(n.Host)
+			}
+		}
+	}
+	m.acme.mu.RUnlock()
+	for _, s := range privateSuffixes {
+		add(s)
+	}
+	m.mu.Lock()
+	m.allowed, m.allowedAt = out, m.now()
+	m.mu.Unlock()
+	return out
+}
+
+// allowedName reports whether name is within allowedNames.
+func (m *Module) allowedName(name string) bool {
+	for _, d := range m.allowedNames() {
+		if withinDomain(name, d) {
+			return true
+		}
+	}
+	return false
+}
+
+// permittedBy reports whether a name-constrained authority may sign name;
+// an authority without constraints (made before they were added) may sign
+// anything.
+func permittedBy(ca *x509.Certificate, name string) bool {
+	if len(ca.PermittedDNSDomains) == 0 {
+		return true
+	}
+	for _, d := range ca.PermittedDNSDomains {
+		if withinDomain(name, d) {
+			return true
+		}
+	}
+	return false
+}
+
+// constraints are the name constraints for a new local authority: the
+// names it is first generated for, allowedNames and private suffixes, and
+// the addresses among names plus private ranges.
+func (m *Module) constraints(names []string) ([]string, []*net.IPNet) {
+	dns := []string{}
+	ips := []*net.IPNet{}
+	addIP := func(ip net.IP) {
+		bits := 128
+		if v4 := ip.To4(); v4 != nil {
+			ip, bits = v4, 32
+		}
+		ips = append(ips, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+	}
+	for _, n := range append(append([]string{}, names...), m.allowedNames()...) {
+		n = strings.ToLower(n)
+		if ip := net.ParseIP(n); ip != nil {
+			addIP(ip)
+			continue
+		}
+		n = strings.TrimPrefix(n, "*.")
+		if n != "" && !slices.Contains(dns, n) {
+			dns = append(dns, n)
+		}
+	}
+	for _, r := range privateRanges {
+		_, network, _ := net.ParseCIDR(r)
+		ips = append(ips, network)
+	}
+	return dns, ips
 }
 
 // issue makes or reuses a local-authority certificate for name. registered
@@ -411,18 +589,25 @@ func (m *Module) issue(name string, registered bool) *tls.Certificate {
 		return nil
 	}
 	now := m.now()
-	m.mu.RLock()
+	m.mu.Lock()
 	if !registered && (m.source != "generated" || m.leaf == nil || m.leaf.VerifyHostname(name) == nil) {
-		m.mu.RUnlock()
+		m.mu.Unlock()
 		return nil
 	}
-	c, full := m.extra[name], len(m.extra) >= maxOnDemand
+	c := m.extra[name]
 	issuer := m.issuer
-	m.mu.RUnlock()
 	if c != nil && c.Leaf.NotAfter.Sub(now) > 30*24*time.Hour {
+		if m.used == nil {
+			m.used = map[string]uint64{}
+		}
+		m.useSeq++
+		m.used[name] = m.useSeq
+		m.mu.Unlock()
 		return c
 	}
-	if full && c == nil && !registered {
+	m.mu.Unlock()
+	// Only Core's own and private names, never whatever a client sends.
+	if !registered && !m.allowedName(name) {
 		return nil
 	}
 	if issuer == nil {
@@ -432,7 +617,7 @@ func (m *Module) issue(name string, registered bool) *tls.Certificate {
 		if m.DB.QueryRow(ctx, `SELECT ca_certificate,ca_key FROM core_tls WHERE ca_key<>''`).Scan(&caPEM, &sealed) != nil || sealed == "" {
 			return nil
 		}
-		keyPEM, err := m.Vault.Open(sealed)
+		keyPEM, err := m.open(caKeyPurpose, sealed)
 		if err != nil {
 			return nil
 		}
@@ -441,6 +626,11 @@ func (m *Module) issue(name string, registered bool) *tls.Certificate {
 			return nil
 		}
 		issuer = &authority{ca, key, caPEM}
+	}
+	// A name-constrained authority's certificate for another name would not
+	// verify anywhere.
+	if !permittedBy(issuer.cert, name) {
+		return nil
 	}
 	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -469,7 +659,21 @@ func (m *Module) issue(name string, registered bool) *tls.Certificate {
 	if m.extra == nil {
 		m.extra = map[string]*tls.Certificate{}
 	}
-	m.extra[name], m.issuer = c, issuer
+	if m.used == nil {
+		m.used = map[string]uint64{}
+	}
+	if _, ok := m.extra[name]; !ok && len(m.extra) >= maxOnDemand {
+		oldest, at := "", uint64(0)
+		for n := range m.extra {
+			if u := m.used[n]; oldest == "" || u < at {
+				oldest, at = n, u
+			}
+		}
+		delete(m.extra, oldest)
+		delete(m.used, oldest)
+	}
+	m.useSeq++
+	m.extra[name], m.used[name], m.issuer = c, m.useSeq, issuer
 	return c
 }
 
@@ -533,7 +737,7 @@ func (m *Module) load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	key, err := m.Vault.Open(sealed)
+	key, err := m.open(keyPurpose, sealed)
 	if err != nil {
 		return err
 	}
@@ -619,9 +823,9 @@ const authorityName = "WeManageIt local CA"
 // Status describes the served certificate.
 func (m *Module) Status(ctx context.Context) (Status, error) {
 	s := Status{Enabled: m.Options.Enabled, Serving: m.Serving, Source: "none", Hostnames: []string{}, Warnings: []string{}}
-	var source, caPEM string
+	var source, caPEM, nextPEM string
 	var at time.Time
-	err := m.DB.QueryRow(ctx, `SELECT source,ca_certificate,hostnames,version,updated_at,updated_by FROM core_tls`).Scan(&source, &caPEM, &s.Hostnames, &s.Version, &at, &s.UpdatedBy)
+	err := m.DB.QueryRow(ctx, `SELECT source,ca_certificate,next_ca_certificate,next_ca_at,hostnames,version,updated_at,updated_by FROM core_tls`).Scan(&source, &caPEM, &nextPEM, &s.NextAuthorityAt, &s.Hostnames, &s.Version, &at, &s.UpdatedBy)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return s, err
 	}
@@ -630,6 +834,15 @@ func (m *Module) Status(ctx context.Context) (Status, error) {
 		if b, _ := pem.Decode([]byte(caPEM)); b != nil {
 			if ca, err := x509.ParseCertificate(b.Bytes); err == nil {
 				s.Authority = describe(ca, 1)
+				s.AuthorityConstrained = len(ca.PermittedDNSDomains) > 0
+				if !s.AuthorityConstrained && nextPEM == "" {
+					s.Warnings = append(s.Warnings, "The local authority can sign any name; rotate it to limit it to Core's names and private names")
+				}
+			}
+		}
+		if b, _ := pem.Decode([]byte(nextPEM)); b != nil {
+			if ca, err := x509.ParseCertificate(b.Bytes); err == nil {
+				s.NextAuthority = describe(ca, 1)
 			}
 		}
 	}
@@ -717,14 +930,96 @@ func (m *Module) Expiry() *time.Time {
 	return &t
 }
 
-// Authority is the local certificate authority's PEM certificate.
+// Authority is the local certificate authority's PEM certificate, followed
+// by the staged replacement while a rotation is under way, so devices and
+// agents that take it trust both.
 func (m *Module) Authority(ctx context.Context) (string, error) {
-	var ca string
-	err := m.DB.QueryRow(ctx, `SELECT ca_certificate FROM core_tls`).Scan(&ca)
+	var ca, next string
+	err := m.DB.QueryRow(ctx, `SELECT ca_certificate,next_ca_certificate FROM core_tls`).Scan(&ca, &next)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && ca == "") {
 		return "", errors.New("No certificate authority has been created yet")
 	}
-	return ca, err
+	return ca + next, err
+}
+
+// Rotate actions.
+const (
+	RotateStage    = "stage"
+	RotateActivate = "activate"
+	RotateCancel   = "cancel"
+)
+
+// Rotate replaces the local authority in two steps. stage creates a new
+// authority, with name constraints for Core's names today, and trusts it
+// next to the current one: Authority and AgentTrust include it, so agents
+// pick it up within a day (and devices when the authority is downloaded
+// again). activate then issues the served certificate from it and drops
+// the old authority. cancel discards a staged authority.
+func (m *Module) Rotate(ctx context.Context, action string, version int, actor string) (Status, error) {
+	if m.Options.CertFile != "" {
+		return Status{}, errFiles
+	}
+	var current int
+	var source, nextPEM, sealedNext string
+	var names []string
+	err := m.DB.QueryRow(ctx, `SELECT version,source,next_ca_certificate,next_ca_key,hostnames FROM core_tls`).Scan(&current, &source, &nextPEM, &sealedNext, &names)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Status{}, errors.New("No certificate authority has been created yet")
+	}
+	if err != nil {
+		return Status{}, err
+	}
+	if version != current {
+		return Status{}, errVersion
+	}
+	switch action {
+	case RotateStage:
+		if nextPEM != "" {
+			return Status{}, errors.New("A new authority is already staged; activate or cancel it first")
+		}
+		if len(names) == 0 {
+			names = m.Options.Hostnames
+		}
+		dns, ips := m.constraints(names)
+		_, _, caPEM, keyPEM, err := newAuthority(m.now(), dns, ips)
+		if err != nil {
+			return Status{}, err
+		}
+		_, err = m.DB.Exec(ctx, `UPDATE core_tls SET next_ca_certificate=$1,next_ca_key=$2,next_ca_at=now(),version=version+1,updated_at=now(),updated_by=$3`, caPEM, m.seal(nextKeyPurpose, keyPEM), actor)
+		if err != nil {
+			return Status{}, err
+		}
+	case RotateCancel:
+		if _, err = m.DB.Exec(ctx, `UPDATE core_tls SET next_ca_certificate='',next_ca_key='',next_ca_at=NULL,version=version+1,updated_at=now(),updated_by=$1`, actor); err != nil {
+			return Status{}, err
+		}
+	case RotateActivate:
+		if nextPEM == "" {
+			return Status{}, errors.New("Stage a new authority first")
+		}
+		keyPEM, err := m.open(nextKeyPurpose, sealedNext)
+		if err != nil {
+			return Status{}, err
+		}
+		if _, err = m.DB.Exec(ctx, `UPDATE core_tls SET ca_certificate=$1,ca_key=$2,next_ca_certificate='',next_ca_key='',next_ca_at=NULL,version=version+1,updated_at=now(),updated_by=$3`,
+			nextPEM, m.seal(caKeyPurpose, keyPEM), actor); err != nil {
+			return Status{}, err
+		}
+		m.mu.Lock()
+		m.extra, m.used, m.issuer = nil, nil, nil
+		m.mu.Unlock()
+		if source == "generated" {
+			if len(names) == 0 {
+				names = DefaultHostnames()
+			}
+			if _, err = m.generate(ctx, Generate{Hostnames: names, Days: 365}, "system"); err != nil {
+				return Status{}, err
+			}
+		}
+	default:
+		return Status{}, errors.New("Choose stage, activate or cancel")
+	}
+	return m.Status(ctx)
 }
 
 // Upload stores a custom certificate and serves it.
@@ -798,7 +1093,7 @@ func (m *Module) generate(ctx context.Context, in Generate, actor string) (*x509
 	var ca *x509.Certificate
 	var caKey *ecdsa.PrivateKey
 	if sealedCA != "" {
-		if caKeyPEM, err = m.Vault.Open(sealedCA); err != nil {
+		if caKeyPEM, err = m.open(caKeyPurpose, sealedCA); err != nil {
 			return nil, err
 		}
 		ca, caKey, err = parseAuthority(caPEM, caKeyPEM)
@@ -808,8 +1103,17 @@ func (m *Module) generate(ctx context.Context, in Generate, actor string) (*x509
 	}
 	now := m.now()
 	if ca == nil || now.Add(time.Duration(in.Days)*24*time.Hour).After(ca.NotAfter) {
-		if ca, caKey, caPEM, caKeyPEM, err = newAuthority(now); err != nil {
+		dns, ips := m.constraints(names)
+		if ca, caKey, caPEM, caKeyPEM, err = newAuthority(now, dns, ips); err != nil {
 			return nil, err
+		}
+	}
+	// A constrained authority cannot sign names outside its constraints;
+	// rotate it (RotateAuthority) to include new ones.
+	for _, n := range names {
+		if ip := net.ParseIP(n); ip != nil && len(ca.PermittedIPRanges) > 0 && !slices.ContainsFunc(ca.PermittedIPRanges, func(r *net.IPNet) bool { return r.Contains(ip) }) ||
+			ip == nil && !permittedBy(ca, strings.TrimPrefix(n, "*.")) {
+			return nil, fmt.Errorf("The local authority is limited to other names than %s; rotate it under Settings → HTTPS to include new names", n)
 		}
 	}
 	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -854,7 +1158,14 @@ func serial() *big.Int {
 	return n
 }
 
-func newAuthority(now time.Time) (*x509.Certificate, *ecdsa.PrivateKey, string, string, error) {
+// authorityYears is how long a new local authority is valid; rotate it
+// before then (RotateAuthority).
+const authorityYears = 5
+
+// newAuthority makes a local authority limited by name constraints to dns
+// (and names below them) and ips, so its key can sign nothing else that
+// clients would accept, even for devices that trust it.
+func newAuthority(now time.Time, dns []string, ips []*net.IPNet) (*x509.Certificate, *ecdsa.PrivateKey, string, string, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, nil, "", "", err
@@ -862,8 +1173,8 @@ func newAuthority(now time.Time) (*x509.Certificate, *ecdsa.PrivateKey, string, 
 	id := make([]byte, 4)
 	_, _ = rand.Read(id)
 	t := &x509.Certificate{SerialNumber: serial(), Subject: pkix.Name{CommonName: authorityName + " " + hex.EncodeToString(id), Organization: []string{"WeManageIt"}},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.AddDate(10, 0, 0), IsCA: true, BasicConstraintsValid: true, MaxPathLenZero: true,
-		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign}
+		NotBefore: now.Add(-time.Hour), NotAfter: now.AddDate(authorityYears, 0, 0), IsCA: true, BasicConstraintsValid: true, MaxPathLenZero: true,
+		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign, PermittedDNSDomains: dns, PermittedIPRanges: ips}
 	der, err := x509.CreateCertificate(rand.Reader, t, t, &key.PublicKey, key)
 	if err != nil {
 		return nil, nil, "", "", err
@@ -896,7 +1207,7 @@ func (m *Module) store(ctx context.Context, version int, source, certPEM, keyPEM
 	}
 	sealedCA := ""
 	if caKeyPEM != "" {
-		sealedCA = m.Vault.Seal(caKeyPEM)
+		sealedCA = m.seal(caKeyPurpose, caKeyPEM)
 	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -908,7 +1219,7 @@ func (m *Module) store(ctx context.Context, version int, source, certPEM, keyPEM
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		_, err = tx.Exec(ctx, `INSERT INTO core_tls(source,certificate,key,ca_certificate,ca_key,hostnames,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-			source, certPEM, m.Vault.Seal(keyPEM), caPEM, sealedCA, names, actor)
+			source, certPEM, m.seal(keyPurpose, keyPEM), caPEM, sealedCA, names, actor)
 	case err != nil:
 	case actor != "system" && version != current:
 		return errVersion
@@ -916,7 +1227,7 @@ func (m *Module) store(ctx context.Context, version int, source, certPEM, keyPEM
 		_, err = tx.Exec(ctx, `UPDATE core_tls SET source=$1,certificate=$2,key=$3,
  ca_certificate=CASE WHEN $4='' THEN ca_certificate ELSE $4 END, ca_key=CASE WHEN $5='' THEN ca_key ELSE $5 END,
  hostnames=CASE WHEN $1='generated' THEN $6 ELSE hostnames END, version=version+1, updated_at=now(), updated_by=$7`,
-			source, certPEM, m.Vault.Seal(keyPEM), caPEM, sealedCA, names, actor)
+			source, certPEM, m.seal(keyPurpose, keyPEM), caPEM, sealedCA, names, actor)
 	}
 	if err != nil {
 		return err

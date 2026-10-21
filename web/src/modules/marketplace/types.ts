@@ -198,7 +198,18 @@ export type Manifest = {
   host?: string[] | null;
   schedules?: { handler: string; every: string }[] | null;
   startup?: string;
-  hooks?: { id: string; handler: string }[] | null;
+  // A hook acts for nobody unless it asks to: for the service's own
+  // Authorization header, host function groups, or to act as the
+  // installing administrator.
+  hooks?:
+    | {
+        id: string;
+        handler: string;
+        authorization?: boolean;
+        host?: string[] | null;
+        actAs?: string;
+      }[]
+    | null;
   contributes?: Contributes | null;
   // API 4: events and their sources.
   events?: PluginEvent[] | null;

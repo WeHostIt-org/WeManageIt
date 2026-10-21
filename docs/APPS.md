@@ -36,6 +36,7 @@ const me = await user(); // { username, anonymous }
   - compiles Svelte components with the app's own Svelte;
   - bundles the frontend with esbuild (React JSX, TypeScript, CSS, images and fonts);
   - snapshots each backend with its dependencies, as an Action.
+- **Isolation:** package code runs during a build, so a build gets none of Core's environment (only `PATH`, the locale, proxies and `NPM_CONFIG_REGISTRY`), runs Deno without configuration files and with reads and writes limited to the app and Deno's cache, runs in a [process sandbox](SCRIPT-ISOLATION.md) where Core has bubblewrap, and bundles no file outside the app. App sources cannot carry `deno.json`, `deno.jsonc`, `import_map.json`, `.npmrc` or other package manager configuration, and `package.json` takes registry versions only (no `overrides`, `resolutions`, paths, links, Git or URLs). Apps with packages are deployed and previewed by instance administrators only, not by people with delegated administration. See [security workstream 2](security/02-core-exec.md).
 - **Builds** lists the builds (each is an `app.build` execution) and their output. An app keeps its last 10 builds and its deployed one.
 
 ## Settings and execution policy

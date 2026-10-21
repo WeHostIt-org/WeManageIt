@@ -168,7 +168,11 @@ func TestScopedMappingsOverOIDC(t *testing.T) {
 		t.Fatal("pending rule granted admin")
 	}
 	f.call(t, "POST", "/api/authentication/mappings/"+admin["id"]+"/approve", nil, f.admin, 403)
-	_, second := f.addUser(t, "second-admin", "admin")
+	// Approving it makes administrators: a second super administrator.
+	secondID, second := f.addUser(t, "second-admin", "admin")
+	f.call(t, "POST", "/api/authentication/mappings/"+admin["id"]+"/approve", nil, second, 403)
+	f.call(t, "PUT", "/api/iam/users/"+secondID+"/super-admin", map[string]bool{"superAdmin": true}, f.admin, 200)
+	second = findCookie(t, f.login(t, "second-admin", 200), "wmi_session")
 	f.call(t, "POST", "/api/authentication/mappings/"+admin["id"]+"/approve", nil, second, 200)
 	f.call(t, "POST", "/api/authentication/mappings/"+admin["id"]+"/approve", nil, second, 409)
 
