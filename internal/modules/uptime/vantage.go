@@ -43,6 +43,27 @@ CREATE TABLE uptime_watchers(environment_id uuid PRIMARY KEY REFERENCES environm
 ALTER TABLE uptime_settings ADD COLUMN canaries text[] NOT NULL DEFAULT '{gateway,1.1.1.1:53,9.9.9.9:53,public}',
  ADD COLUMN vantage_any integer NOT NULL DEFAULT 2,ADD COLUMN vantage_quorum text NOT NULL DEFAULT 'all',ADD COLUMN vantage_tag text NOT NULL DEFAULT '';`
 
+// schemaVantageTrust makes being a vantage point an explicit capability
+// (docs/security/07-uptime-agents.md). An agent no longer becomes one by
+// posting results: an administrator approves it (or its install key did,
+// through EnableVantage).
+// Agents that already ran uptime checks stay approved; the rest wait for an
+// administrator. Trusted agents receive monitor credentials and may watch
+// Core; existing watchers were chosen by an administrator, so they are
+// trusted. plan_monitors are the monitors in the agent's current plan, so
+// every Core accepts results only for those. Requests remember agents that
+// posted without approval. The default agreement becomes majority, with
+// Core counted.
+const schemaVantageTrust = `ALTER TABLE uptime_agents ADD COLUMN enabled boolean NOT NULL DEFAULT false,ADD COLUMN trusted boolean NOT NULL DEFAULT false,
+ ADD COLUMN enabled_at timestamptz,ADD COLUMN enabled_by text NOT NULL DEFAULT '',ADD COLUMN plan_monitors uuid[];
+UPDATE uptime_agents SET enabled=true,enabled_at=created_at,enabled_by='upgrade' WHERE types IS NOT NULL OR results>0;
+UPDATE uptime_agents SET trusted=true WHERE enabled AND environment_id IN (SELECT environment_id FROM uptime_watchers);
+DELETE FROM uptime_watchers WHERE environment_id NOT IN (SELECT environment_id FROM uptime_agents WHERE enabled AND trusted);
+CREATE TABLE uptime_agent_requests(environment_id uuid PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE,
+ first_at timestamptz NOT NULL DEFAULT now(),last_at timestamptz NOT NULL DEFAULT now(),posts bigint NOT NULL DEFAULT 1);
+ALTER TABLE uptime_settings ALTER COLUMN vantage_quorum SET DEFAULT 'majority';
+UPDATE uptime_settings SET vantage_quorum='majority' WHERE vantage_quorum='all';`
+
 // Where a monitor is checked.
 const (
 	WhereCore   = "core"
@@ -53,14 +74,18 @@ const (
 // Vantage is a monitor's choice of vantage points. Empty Where is the
 // default: core+agents once any uptime agent exists, core before. Agents
 // names chosen servers; otherwise Any picks that many uptime agents
-// (0: the default), with Tag when set. Quorum is all (the default),
-// majority or any.
+// (0: the default), with Tag when set. Quorum is all, majority or any
+// (empty: the default, majority).
 type Vantage struct {
 	Where  string   `json:"where"`
 	Agents []string `json:"agents"`
 	Any    int      `json:"any"`
 	Tag    string   `json:"tag"`
 	Quorum string   `json:"quorum"`
+	// Secrets lets every uptime agent that checks the monitor receive its
+	// credentials (sealed settings and proxy password). Without it, a
+	// monitor that has any is checked only by trusted agents.
+	Secrets bool `json:"secrets"`
 }
 
 // clean checks a monitor's vantage settings for its type.
@@ -106,6 +131,9 @@ type vantagePlan struct {
 	where  string
 	quorum string
 	agents []string
+	// withheld is set when agents were left out because the monitor's
+	// credentials are not shared with them.
+	withheld bool
 }
 
 // answer is an agent's latest result for a monitor; at is when Core
@@ -143,6 +171,7 @@ type vantageState struct {
 	built    time.Time
 	canaryAt time.Time
 	canaryOn atomic.Bool
+	limiter  postLimiter
 }
 
 // attempt is the last plan version sent to an agent, and when.
@@ -174,7 +203,7 @@ func (m *Module) planOf(id string) vantagePlan {
 	if p, ok := m.vs.plans[id]; ok {
 		return p
 	}
-	return vantagePlan{where: WhereCore, quorum: QuorumAll}
+	return vantagePlan{where: WhereCore, quorum: QuorumMajority}
 }
 
 // agentOnline is the agents module's liveness, cached for 5 seconds.
@@ -253,7 +282,8 @@ type Verified struct {
 	Degraded bool            `json:"degraded,omitempty"`
 	Core     *VerifiedPoint  `json:"core,omitempty"`
 	Agents   []VerifiedPoint `json:"agents"`
-	// Note is "verified", "not verified" or "path" (Core's path failing).
+	// Note is "verified", "not verified", "disputed" (too few agents saw it
+	// up to overrule Core) or "path" (Core's path failing).
 	Note string `json:"note"`
 }
 
@@ -314,10 +344,15 @@ func (s *scheduler) judge(ctx context.Context, id string, l *live, r *probe.Resu
 		return Up, ver, false
 	}
 	ver.Result = "down"
-	if v.Verified {
+	switch {
+	case len(v.Disputed) > 0:
+		ver.Note = "disputed"
+		r.Message = fmt.Sprintf("%s (%s saw it up; at least %d agents, a majority of the vantage points, must agree to overrule WeManageIt)",
+			coreMsg, strings.Join(v.Disputed, ", "), MinOverrule)
+	case v.Verified:
 		ver.Note = "verified"
 		r.Message = fmt.Sprintf("%s (verified by %d of %d vantage points: %s)", coreMsg, len(v.Agree), v.Of, strings.Join(v.Agree, ", "))
-	} else {
+	default:
 		ver.Note = "not verified"
 		r.Message = coreMsg + " (not verified: agents could not verify)"
 	}
@@ -336,7 +371,10 @@ func (s *scheduler) agentsOnly(ctx context.Context, id string, l *live, vp vanta
 	v := Decide(nil, m.points(answers), vp.quorum, false)
 	if v.Status == Unknown {
 		msg := "No fresh answer from its agents"
-		if len(vp.agents) == 0 {
+		switch {
+		case len(vp.agents) == 0 && vp.withheld:
+			msg = "Its credentials are shared only with trusted agents: trust an uptime agent, or share them in the monitor's vantage settings"
+		case len(vp.agents) == 0:
 			msg = "No uptime agent is assigned to check it"
 		}
 		s.setUnknown(id, msg)
@@ -430,9 +468,10 @@ func (m *Module) probeAgents(ctx context.Context, id string, agents []string, ha
 				return
 			}
 			for _, res := range reply.Results {
-				if res.Monitor != id {
+				if res.Monitor != id || res.Late {
 					continue
 				}
+				res.At, _ = clampAt(res.At, false, 0, m.now(), time.Time{})
 				ans := answer{agent: a, up: res.Up, at: m.now(), message: truncate(res.Message, 500), latency: res.LatencyMs}
 				m.remember(id, ans)
 				m.storeAgentBeats(context.Background(), a, []agentprotocol.UptimeResult{res})
@@ -458,8 +497,9 @@ func (m *Module) probeAgents(ctx context.Context, id string, agents []string, ha
 
 func pathKey(id string) string { return "uptime-path:" + id }
 
-// raisePath warns once per outage that Core cannot reach a service the
-// agents confirm is up.
+// raisePath tells once per outage that Core cannot reach a service the
+// agents confirm is up, at the level of the monitor's own down alerts: the
+// agents' word kept the monitor up, so people hear about it as loudly.
 func (m *Module) raisePath(ctx context.Context, id, name, coreMsg string, agree []string) {
 	m.vs.mu.Lock()
 	open := m.vs.pathOpen[id]
@@ -481,7 +521,7 @@ func (m *Module) raisePath(ctx context.Context, id, name, coreMsg string, agree 
 		verb = "confirms"
 	}
 	msg := fmt.Sprintf("WeManageIt cannot reach %s (%s), but %s %s it is up.", target, coreMsg, who, verb)
-	a := Alert{Key: pathKey(id), Type: AlertPath, Level: "warning", Title: "WeManageIt cannot reach " + name, Message: msg, MonitorID: id, Monitor: name,
+	a := Alert{Key: pathKey(id), Type: AlertPath, Level: "critical", Title: "WeManageIt cannot reach " + name, Message: msg, MonitorID: id, Monitor: name,
 		Details: map[string]string{"Monitor": name, "Checks": target, "Core's error": coreMsg, "Confirmed up by": strings.Join(agree, ", ")}, Route: alerters, Tags: tags}
 	if err := m.Notifier.Raise(ctx, a); err != nil {
 		log.Printf("uptime: path alert for %s: %v", id, err)
@@ -502,10 +542,101 @@ func (m *Module) resolvePath(ctx context.Context, id string) {
 	}
 }
 
-// AgentPost answers an uptime agent's post: results from its plan.
+// Bounds on what an uptime agent may post.
+const (
+	// lateHorizon is how far back buffered results may go: the agent's ring
+	// keeps 24 hours.
+	lateHorizon = 24 * time.Hour
+	// postWindow and postsPerWindow rate-limit each agent's posts. Agents
+	// post every 5 seconds and drain their ring in 1,000-result posts.
+	postWindow     = 10 * time.Second
+	postsPerWindow = 10
+)
+
+// postLimiter counts each agent's recent posts.
+type postLimiter struct {
+	mu   sync.Mutex
+	seen map[string][]time.Time
+}
+
+func (l *postLimiter) allow(agent string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.seen == nil || len(l.seen) > 10000 {
+		l.seen = map[string][]time.Time{}
+	}
+	recent := l.seen[agent][:0]
+	for _, t := range l.seen[agent] {
+		if now.Sub(t) < postWindow {
+			recent = append(recent, t)
+		}
+	}
+	if len(recent) >= postsPerWindow {
+		l.seen[agent] = recent
+		return false
+	}
+	l.seen[agent] = append(recent, now)
+	return true
+}
+
+// errNotVantage refuses results from an agent that is not an approved
+// vantage point.
+const errNotVantage = "This server is not an approved uptime vantage point; an administrator approves it under Status → Vantage points"
+
+// clampAt fits a result's time to the window its plan allows. A current
+// result counts as received now unless it is within its monitor's
+// freshness; a late one (buffered while Core was unreachable) must lie
+// between floor (the agent's approval, at most 24 hours ago) and now, or
+// it is dropped.
+func clampAt(at time.Time, late bool, interval time.Duration, now, floor time.Time) (time.Time, bool) {
+	if late {
+		switch {
+		case at.Before(floor) || at.After(now.Add(time.Minute)):
+			return time.Time{}, false
+		case at.After(now):
+			return now, true
+		}
+		return at, true
+	}
+	if at.IsZero() || at.After(now) || now.Sub(at) > freshness(interval) {
+		return now, true
+	}
+	return at, true
+}
+
+// AgentPost answers an uptime agent's post: results from its plan. Only
+// approved vantage points are heard (an unapproved agent's post is kept as
+// a request for an administrator), only for monitors in the plan Core
+// built for them (stored, so every Core can tell), with times clamped to
+// the plan's window, and at most postsPerWindow posts per postWindow on
+// each Core.
 func (m *Module) AgentPost(ctx context.Context, agentID, action string, body []byte) (any, int) {
 	if action != "results" {
 		return "Unknown uptime operation", 404
+	}
+	now := m.now()
+	if !m.vs.limiter.allow(agentID, now) {
+		return "Too many uptime posts; try again shortly", 429
+	}
+	var enabled bool
+	var enabledAt *time.Time
+	var planned []byte
+	// The agent's plan as the scheduler last built it (on whichever Core
+	// runs it): its monitors with their intervals.
+	err := m.DB.QueryRow(ctx, `SELECT u.enabled,u.enabled_at,COALESCE((SELECT jsonb_object_agg(m.id::text,m.interval_s) FROM uptime_monitors m
+ WHERE m.id=ANY(u.plan_monitors)),'{}') FROM uptime_agents u WHERE u.environment_id=$1`, agentID).Scan(&enabled, &enabledAt, &planned)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		// Never a vantage point: remember the request, create nothing else.
+		if _, err := m.DB.Exec(ctx, `INSERT INTO uptime_agent_requests(environment_id) VALUES($1)
+ ON CONFLICT(environment_id) DO UPDATE SET last_at=now(),posts=uptime_agent_requests.posts+1`, agentID); err != nil {
+			return "Could not record the request", 500
+		}
+		return errNotVantage, 403
+	case err != nil:
+		return "Could not record the results", 500
+	case !enabled:
+		return errNotVantage, 403
 	}
 	var in agentprotocol.UptimeResults
 	if err := json.Unmarshal(body, &in); err != nil || len(in.Results) > agentprotocol.MaxUptimeResults {
@@ -515,34 +646,52 @@ func (m *Module) AgentPost(ctx context.Context, agentID, action string, body []b
 	if len(core) > 300 || !strings.HasPrefix(core, "https://") {
 		core = ""
 	}
+	seconds := map[string]int{}
+	if err := json.Unmarshal(planned, &seconds); err != nil {
+		return "Could not record the results", 500
+	}
+	intervals := map[string]time.Duration{}
+	for id, s := range seconds {
+		intervals[id] = time.Duration(s) * time.Second
+	}
+	floor := now.Add(-lateHorizon)
+	if enabledAt != nil && enabledAt.After(floor) {
+		floor = *enabledAt
+	}
 	late := 0
 	kept := in.Results[:0]
 	for _, r := range in.Results {
-		if !uuidPattern.MatchString(r.Monitor) {
+		interval, planned := intervals[r.Monitor]
+		if !planned {
 			continue
 		}
+		at, ok := clampAt(r.At, r.Late, interval, now, floor)
+		if !ok {
+			continue
+		}
+		r.At = at
 		if r.Late {
 			late++
 		}
 		kept = append(kept, r)
 	}
-	var known bool
 	var version int
 	var types []string
 	if len(in.Types) > 0 && len(in.Types) <= 200 {
 		types = in.Types
 	}
 	var changedTypes bool
-	err := m.DB.QueryRow(ctx, `INSERT INTO uptime_agents(environment_id,core_address,running_plan,last_results,results,late,types) VALUES($1,$2,$3,now(),$4,$5,$6)
- ON CONFLICT(environment_id) DO UPDATE SET core_address=CASE WHEN EXCLUDED.core_address<>'' THEN EXCLUDED.core_address ELSE uptime_agents.core_address END,
- running_plan=EXCLUDED.running_plan,last_results=now(),results=uptime_agents.results+EXCLUDED.results,late=uptime_agents.late+EXCLUDED.late,
- types=COALESCE(EXCLUDED.types,uptime_agents.types)
- RETURNING (xmax<>0),plan_version,$6::text[] IS NOT NULL AND $6::text[] IS DISTINCT FROM (SELECT types FROM uptime_agents WHERE environment_id=$1)`,
-		agentID, core, in.Plan, len(kept), late, types).Scan(&known, &version, &changedTypes)
+	err = m.DB.QueryRow(ctx, `UPDATE uptime_agents SET core_address=CASE WHEN $2<>'' THEN $2 ELSE core_address END,
+ running_plan=$3,last_results=now(),results=results+$4,late=late+$5,types=COALESCE($6,types) WHERE environment_id=$1 AND enabled
+ RETURNING plan_version,$6::text[] IS NOT NULL AND $6::text[] IS DISTINCT FROM (SELECT types FROM uptime_agents WHERE environment_id=$1)`,
+		agentID, core, in.Plan, len(kept), late, types).Scan(&version, &changedTypes)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errNotVantage, 403
+	}
 	if err != nil {
 		return "Could not record the results", 500
 	}
-	if !known || changedTypes {
+	if changedTypes {
 		m.vantageChanged()
 	}
 	m.vs.mu.Lock()
@@ -555,7 +704,6 @@ func (m *Module) AgentPost(ctx context.Context, agentID, action string, body []b
 			return "Could not record the results", 500
 		}
 	}
-	now := m.now()
 	recheck := map[string]bool{}
 	for _, r := range kept {
 		if r.Late {
@@ -620,11 +768,20 @@ func (m *Module) storeAgentBeats(ctx context.Context, agentID string, results []
 	return err
 }
 
-// uptimeAgent is an agent that posted uptime results.
+// uptimeAgent is a server known as an uptime vantage point. Only enabled
+// ones (approved by an administrator or their install key) get plans;
+// trusted ones also receive monitor credentials and may watch Core.
 type uptimeAgent struct {
-	id, name     string
-	tags         []string
-	revoked      bool
+	id, name  string
+	tags      []string
+	revoked   bool
+	enabled   bool
+	trusted   bool
+	enabledAt *time.Time
+	enabledBy string
+	// planMonitors are the monitors of its stored plan; nil before one is
+	// stored.
+	planMonitors []string
 	core         string
 	version      int
 	digest       string
@@ -644,29 +801,31 @@ type uptimeAgent struct {
 
 func (m *Module) uptimeAgents(ctx context.Context) ([]uptimeAgent, error) {
 	rows, err := m.DB.Query(ctx, `SELECT u.environment_id::text,e.name,e.tags,a.revoked,u.core_address,u.plan_version,u.plan_digest,u.running_plan,u.last_results,
- u.plan_sent_at,u.plan_error,u.results,u.late,a.mode,a.last_seen,a.checkin_seconds,u.types
- FROM uptime_agents u JOIN agents a ON a.id=u.environment_id JOIN environments e ON e.id=u.environment_id ORDER BY e.name`)
+ u.plan_sent_at,u.plan_error,u.results,u.late,a.mode,a.last_seen,a.checkin_seconds,u.types,u.enabled,u.trusted,u.enabled_at,u.enabled_by,
+ u.plan_monitors::text[] FROM uptime_agents u JOIN agents a ON a.id=u.environment_id JOIN environments e ON e.id=u.environment_id ORDER BY e.name`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (uptimeAgent, error) {
 		var a uptimeAgent
 		err := row.Scan(&a.id, &a.name, &a.tags, &a.revoked, &a.core, &a.version, &a.digest, &a.running, &a.lastResults, &a.planSentAt, &a.planError,
-			&a.results, &a.late, &a.mode, &a.lastSeen, &a.checkinEvery, &a.types)
+			&a.results, &a.late, &a.mode, &a.lastSeen, &a.checkinEvery, &a.types, &a.enabled, &a.trusted, &a.enabledAt, &a.enabledBy, &a.planMonitors)
 		return a, err
 	})
 }
 
 // settingsDefaults are the vantage defaults: any N agents, quorum, tag.
 func (m *Module) vantageDefaults(ctx context.Context) (int, string, string) {
-	n, q, tag := 2, QuorumAll, ""
+	n, q, tag := 2, QuorumMajority, ""
 	_ = m.DB.QueryRow(ctx, `SELECT vantage_any,vantage_quorum,vantage_tag FROM uptime_settings WHERE id=1`).Scan(&n, &q, &tag)
 	return n, q, tag
 }
 
 // effective works out how a monitor is checked from its settings, the
-// uptime agents and the defaults.
-func effective(id, typ string, v Vantage, agents []uptimeAgent, defAny int, defQuorum, defTag string) vantagePlan {
+// uptime agents and the defaults. Only enabled agents count; a monitor
+// with credentials (secrets) goes only to trusted agents unless its
+// settings share them.
+func effective(id, typ string, v Vantage, secrets bool, agents []uptimeAgent, defAny int, defQuorum, defTag string) vantagePlan {
 	p := vantagePlan{quorum: v.Quorum, agents: []string{}}
 	if p.quorum == "" {
 		p.quorum = defQuorum
@@ -674,9 +833,14 @@ func effective(id, typ string, v Vantage, agents []uptimeAgent, defAny int, defQ
 	live := []uptimeAgent{}
 	for _, a := range agents {
 		// An agent built without a type's driver never gets its monitors.
-		if !a.revoked && (a.types == nil || slices.Contains(a.types, typ)) {
-			live = append(live, a)
+		if a.revoked || !a.enabled || (a.types != nil && !slices.Contains(a.types, typ)) {
+			continue
 		}
+		if secrets && !v.Secrets && !a.trusted {
+			p.withheld = true
+			continue
+		}
+		live = append(live, a)
 	}
 	switch {
 	case !agentCapable(typ):
@@ -745,6 +909,9 @@ func (m *Module) vantageTick(ctx context.Context) {
 	if entered, left, affected := m.health.evaluate(now); entered || left {
 		m.coreAlert(ctx, entered, affected)
 	}
+	if m.health.expire(now) {
+		m.coreCapped(ctx)
+	}
 	if m.vs.busy.Load() {
 		return
 	}
@@ -809,11 +976,31 @@ func (m *Module) coreAlert(ctx context.Context, entered bool, affected int) {
 		if len(failed) > 0 {
 			details["Canaries failing"] = strings.Join(failed, "; ")
 		}
-		err = n.Raise(ctx, Alert{Key: coreKey, Type: AlertCore, Level: "warning", Title: "WeManageIt's network is degraded", Message: msg, Details: details})
+		level, title := "warning", "WeManageIt's network is degraded"
+		if st.CanariesOnly {
+			// No agent corroborates it, and Core's own downs are held: say so
+			// loudly, with when they count again.
+			level, title = "critical", "WeManageIt's canaries fail: its own downs are held"
+			msg += fmt.Sprintf(" Only the canaries say so; until %s, downs that rest only on WeManageIt's own checks are held back.", st.HoldUntil.UTC().Format("15:04 MST"))
+			details["Downs held until"] = st.HoldUntil.UTC().Format(time.RFC3339)
+		}
+		err = n.Raise(ctx, Alert{Key: coreKey, Type: AlertCore, Level: level, Title: title, Message: msg, Details: details})
 	} else {
 		err = n.Resolve(ctx, coreKey, "WeManageIt's network is healthy again")
 	}
 	if err != nil {
+		log.Printf("uptime: network alert: %v", err)
+	}
+}
+
+// coreCapped tells that a degraded spell resting on canaries alone reached
+// its cap: Core's own downs count again.
+func (m *Module) coreCapped(ctx context.Context) {
+	if m.Notifier.Raise == nil {
+		return
+	}
+	msg := fmt.Sprintf("WeManageIt's canaries have failed for %d minutes and no agent corroborates it, so downs resting only on WeManageIt's own checks count again.", int(canaryCap/time.Minute))
+	if err := m.Notifier.Raise(ctx, Alert{Key: coreKey, Type: AlertCore, Level: "critical", Title: "WeManageIt's canaries still fail: its own downs count again", Message: msg}); err != nil {
 		log.Printf("uptime: network alert: %v", err)
 	}
 }
@@ -827,7 +1014,10 @@ func (m *Module) buildPlans(ctx context.Context) error {
 		return err
 	}
 	defAny, defQuorum, defTag := m.vantageDefaults(ctx)
-	rows, err := m.DB.Query(ctx, `SELECT id::text,type,active,vantage FROM uptime_monitors ORDER BY id`)
+	// A monitor has credentials when it has sealed settings or a proxy
+	// with a password.
+	rows, err := m.DB.Query(ctx, `SELECT m.id::text,m.type,m.active,m.vantage,
+ (m.secrets<>'' OR EXISTS(SELECT 1 FROM uptime_proxies p WHERE p.id=m.proxy_id AND p.password<>'')) FROM uptime_monitors m ORDER BY m.id`)
 	if err != nil {
 		return err
 	}
@@ -835,21 +1025,29 @@ func (m *Module) buildPlans(ctx context.Context) error {
 		id, typ string
 		active  bool
 		v       Vantage
+		secrets bool
 	}
 	mons, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (mon, error) {
 		var x mon
 		var raw []byte
-		err := row.Scan(&x.id, &x.typ, &x.active, &raw)
+		err := row.Scan(&x.id, &x.typ, &x.active, &raw, &x.secrets)
 		_ = json.Unmarshal(raw, &x.v)
 		return x, err
 	})
 	if err != nil {
 		return err
 	}
+	trusted := map[string]bool{}
+	for _, a := range agents {
+		trusted[a.id] = a.enabled && a.trusted
+	}
+	// shared says which monitors' credentials may go to any of their agents.
+	shared := map[string]bool{}
 	plans := map[string]vantagePlan{}
 	perAgent := map[string][]string{}
 	for _, x := range mons {
-		p := effective(x.id, x.typ, x.v, agents, defAny, defQuorum, defTag)
+		shared[x.id] = !x.secrets || x.v.Secrets
+		p := effective(x.id, x.typ, x.v, x.secrets, agents, defAny, defQuorum, defTag)
 		plans[x.id] = p
 		if x.active {
 			for _, a := range p.agents {
@@ -883,11 +1081,16 @@ func (m *Module) buildPlans(ctx context.Context) error {
 	}
 	built := map[string]*agentprotocol.UptimePlan{}
 	for _, a := range agents {
-		if a.revoked {
+		if a.revoked || !a.enabled {
 			continue
 		}
 		p := &agentprotocol.UptimePlan{Agent: a.id, Name: a.name, Core: public, Monitors: []agentprotocol.UptimeMonitor{}}
 		for _, id := range perAgent[a.id] {
+			// effective already keeps credentials from untrusted agents;
+			// this makes sure no plan ever carries them.
+			if !shared[id] && !trusted[a.id] {
+				continue
+			}
 			l, err := m.sched.read(ctx, id)
 			if err != nil {
 				continue
@@ -896,7 +1099,8 @@ func (m *Module) buildPlans(ctx context.Context) error {
 			p.Monitors = append(p.Monitors, agentprotocol.UptimeMonitor{ID: id, Name: l.name, Type: l.typ, Spec: spec, Interval: int(l.interval / time.Second)})
 		}
 		for _, w := range watchers {
-			if w.agent != a.id {
+			// Watchers hold Alerters' destinations: trusted agents only.
+			if w.agent != a.id || !trusted[a.id] {
 				continue
 			}
 			wp := &agentprotocol.UptimeWatcher{Priority: w.priority, Alerters: []agentprotocol.UptimeAlerter{}, Others: []agentprotocol.UptimePeer{}}
@@ -914,8 +1118,19 @@ func (m *Module) buildPlans(ctx context.Context) error {
 		}
 		p.Digest = agentprotocol.PlanDigest(*p)
 		p.Version = a.version
-		if p.Digest != a.digest {
-			if err := m.DB.QueryRow(ctx, `UPDATE uptime_agents SET plan_version=plan_version+1,plan_digest=$2 WHERE environment_id=$1 RETURNING plan_version`, a.id, p.Digest).Scan(&p.Version); err != nil {
+		ids := make([]string, len(p.Monitors))
+		for i, mon := range p.Monitors {
+			ids[i] = mon.ID
+		}
+		switch {
+		case p.Digest != a.digest:
+			if err := m.DB.QueryRow(ctx, `UPDATE uptime_agents SET plan_version=plan_version+1,plan_digest=$2,plan_monitors=$3::uuid[] WHERE environment_id=$1 RETURNING plan_version`,
+				a.id, p.Digest, ids).Scan(&p.Version); err != nil {
+				return err
+			}
+		case a.planMonitors == nil:
+			// Plans built before monitors were stored with them.
+			if _, err := m.DB.Exec(ctx, `UPDATE uptime_agents SET plan_monitors=$2::uuid[] WHERE environment_id=$1`, a.id, ids); err != nil {
 				return err
 			}
 		}

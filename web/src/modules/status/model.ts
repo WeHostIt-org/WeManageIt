@@ -190,11 +190,14 @@ export type Vantage = {
   any: number;
   tag: string;
   quorum: Quorum;
+  // secrets sends the monitor's credentials to every agent that checks it;
+  // otherwise only trusted agents check a monitor that has any.
+  secrets: boolean;
 };
 
 export const quorumLabel: Record<Exclude<Quorum, "">, string> = {
-  all: "All: down only when every vantage point fails",
   majority: "Majority: down when more than half fail",
+  all: "All: down only when every vantage point fails",
   any: "Any: down when one fails",
 };
 
@@ -243,6 +246,10 @@ export type VantageAgent = {
   monitors: number;
   names: string[];
   watcher: number;
+  enabled: boolean;
+  trusted: boolean;
+  enabledAt: string | null;
+  enabledBy: string;
 };
 
 export type Watcher = {
@@ -260,11 +267,25 @@ export type VantagePoints = {
     canaries: Canary[];
     checks: number;
     failing: number;
+    canariesOnly: boolean;
+    holdUntil: string | null;
+    capped: boolean;
   };
   scheduler: boolean;
   agents: VantageAgent[];
   watchers: Watcher[];
   defaults: { any: number; quorum: Exclude<Quorum, "">; tag: string };
+  requests: VantageRequest[];
+};
+
+// A server whose agent posted uptime results without being approved.
+export type VantageRequest = {
+  id: string;
+  name: string;
+  tags: string[];
+  firstAt: string;
+  lastAt: string;
+  posts: number;
 };
 
 export type VerifiedPoint = {

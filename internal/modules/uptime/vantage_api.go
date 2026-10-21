@@ -1,6 +1,7 @@
 package uptime
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -40,6 +41,24 @@ type VantageAgent struct {
 	Names    []string `json:"names"`
 	// Watcher is its watcher priority (0: not a watcher).
 	Watcher int `json:"watcher"`
+	// Enabled is set once an administrator (or its install key) approved
+	// it as a vantage point; only then does it get a plan. Trusted agents
+	// also receive monitor credentials and may be watchers.
+	Enabled   bool       `json:"enabled"`
+	Trusted   bool       `json:"trusted"`
+	EnabledAt *time.Time `json:"enabledAt"`
+	EnabledBy string     `json:"enabledBy"`
+}
+
+// VantageRequest is a server whose agent posted uptime results without
+// being an approved vantage point.
+type VantageRequest struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	Tags    []string  `json:"tags"`
+	FirstAt time.Time `json:"firstAt"`
+	LastAt  time.Time `json:"lastAt"`
+	Posts   int64     `json:"posts"`
 }
 
 // VantageDefaults choose agents for monitors left at the default: any
@@ -58,6 +77,8 @@ type VantagePoints struct {
 	Agents    []VantageAgent  `json:"agents"`
 	Watchers  []Watcher       `json:"watchers"`
 	Defaults  VantageDefaults `json:"defaults"`
+	// Requests are agents waiting for an administrator's approval.
+	Requests []VantageRequest `json:"requests"`
 }
 
 // Watcher is an agent that tells people when Core is unreachable, in
@@ -114,6 +135,25 @@ func (m *Module) vantagePoints(w http.ResponseWriter, r *http.Request) {
 	now := m.now()
 	out := VantagePoints{Core: m.health.state(), Scheduler: m.sched.running.Load(), Agents: []VantageAgent{}, Watchers: watchers}
 	out.Defaults.Any, out.Defaults.Quorum, out.Defaults.Tag = m.vantageDefaults(ctx)
+	rows, err := m.DB.Query(ctx, `SELECT r.environment_id::text,e.name,e.tags,r.first_at,r.last_at,r.posts FROM uptime_agent_requests r
+ JOIN environments e ON e.id=r.environment_id JOIN agents a ON a.id=r.environment_id WHERE NOT a.revoked ORDER BY r.last_at DESC LIMIT 100`)
+	if err == nil {
+		out.Requests, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (VantageRequest, error) {
+			var q VantageRequest
+			err := row.Scan(&q.ID, &q.Name, &q.Tags, &q.FirstAt, &q.LastAt, &q.Posts)
+			if q.Tags == nil {
+				q.Tags = []string{}
+			}
+			return q, err
+		})
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not load the vantage points")
+		return
+	}
+	if out.Requests == nil {
+		out.Requests = []VantageRequest{}
+	}
 	for _, a := range agents {
 		window := 60 * time.Second
 		if a.mode == "async" {
@@ -139,7 +179,8 @@ func (m *Module) vantagePoints(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Agents = append(out.Agents, VantageAgent{ID: a.id, Name: a.name, Tags: a.tags, State: state, Online: online, Mode: a.mode, LastSeen: a.lastSeen,
 			LastResults: a.lastResults, Plan: a.version, RunningPlan: a.running, PlanSentAt: a.planSentAt, PlanError: a.planError, Results: a.results,
-			Late: a.late, CoreAddress: a.core, Monitors: counts[a.id], Names: list, Watcher: priority[a.id]})
+			Late: a.late, CoreAddress: a.core, Monitors: counts[a.id], Names: list, Watcher: priority[a.id],
+			Enabled: a.enabled, Trusted: a.trusted, EnabledAt: a.enabledAt, EnabledBy: a.enabledBy})
 	}
 	platform.JSON(w, 200, out)
 }
@@ -154,7 +195,7 @@ func (m *Module) saveVantageDefaults(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Tag = strings.TrimSpace(in.Tag)
 	if in.Quorum == "" {
-		in.Quorum = QuorumAll
+		in.Quorum = QuorumMajority
 	}
 	switch {
 	case in.Any < 1 || in.Any > 10:
@@ -183,6 +224,103 @@ func (m *Module) saveVantageDefaults(w http.ResponseWriter, r *http.Request) {
 	}
 	m.vantageChanged()
 	platform.JSON(w, 200, in)
+}
+
+// VantageAgentSettings approves a server as an uptime vantage point (or
+// withdraws it) and says whether it is trusted with monitor credentials.
+type VantageAgentSettings struct {
+	Enabled bool `json:"enabled"`
+	Trusted bool `json:"trusted"`
+}
+
+// EnableVantage makes a server an approved uptime vantage point inside tx,
+// for the agents module to call when an agent enrols with an install key
+// created with uptime checks. It is idempotent, never trusts the server
+// and never lowers trust.
+func (m *Module) EnableVantage(ctx context.Context, tx pgx.Tx, environmentID string) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO uptime_agents(environment_id,enabled,enabled_at,enabled_by) VALUES($1,true,now(),'install key')
+ ON CONFLICT(environment_id) DO UPDATE SET enabled=true,enabled_at=now(),enabled_by=EXCLUDED.enabled_by WHERE NOT uptime_agents.enabled`,
+		environmentID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM uptime_agent_requests WHERE environment_id=$1`, environmentID)
+	m.vantageChanged()
+	return err
+}
+
+// setVantageAgent approves, trusts or withdraws a server as a vantage
+// point. Withdrawing also drops its trust and its watcher role.
+func (m *Module) setVantageAgent(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	id := r.PathValue("id")
+	var in VantageAgentSettings
+	if !uuidPattern.MatchString(id) || !platform.Decode(w, r, &in) {
+		if !uuidPattern.MatchString(id) {
+			platform.Error(w, 404, "Server not found")
+		}
+		return
+	}
+	if !in.Enabled {
+		in.Trusted = false
+	}
+	ctx := r.Context()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the vantage point")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var ok bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM agents WHERE id=$1 AND NOT revoked)`, id).Scan(&ok); err != nil || !ok {
+		platform.Error(w, 404, "Server not found or its agent is revoked")
+		return
+	}
+	by := platform.CurrentUser(r).Username
+	if _, err = tx.Exec(ctx, `INSERT INTO uptime_agents(environment_id,enabled,trusted,enabled_at,enabled_by) VALUES($1,$2,$3,CASE WHEN $2 THEN now() END,CASE WHEN $2 THEN $4 ELSE '' END)
+ ON CONFLICT(environment_id) DO UPDATE SET enabled=EXCLUDED.enabled,trusted=EXCLUDED.trusted,
+ enabled_at=CASE WHEN EXCLUDED.enabled AND NOT uptime_agents.enabled THEN now() WHEN EXCLUDED.enabled THEN uptime_agents.enabled_at END,
+ enabled_by=CASE WHEN EXCLUDED.enabled AND NOT uptime_agents.enabled THEN EXCLUDED.enabled_by WHEN EXCLUDED.enabled THEN uptime_agents.enabled_by ELSE '' END`,
+		id, in.Enabled, in.Trusted, by); err == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM uptime_agent_requests WHERE environment_id=$1`, id)
+	}
+	if err == nil && !in.Trusted {
+		_, err = tx.Exec(ctx, `DELETE FROM uptime_watchers WHERE environment_id=$1`, id)
+	}
+	if err == nil {
+		err = platform.AuditTx(ctx, tx, r, "uptime.vantage.agent", "environment:"+id, "success", nil, in)
+	}
+	if err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not save the vantage point")
+		return
+	}
+	m.vantageChanged()
+	platform.JSON(w, 200, in)
+}
+
+// dismissVantageRequest forgets a server's request to be a vantage point;
+// it comes back if the agent posts again.
+func (m *Module) dismissVantageRequest(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	id := r.PathValue("id")
+	if !uuidPattern.MatchString(id) {
+		platform.Error(w, 404, "Request not found")
+		return
+	}
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM uptime_agent_requests WHERE environment_id=$1`, id)
+	if err != nil {
+		platform.Error(w, 500, "Could not dismiss the request")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		platform.Error(w, 404, "Request not found")
+		return
+	}
+	platform.Audit(m.DB, r, "uptime.vantage.request.dismiss", "environment:"+id, "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
 // watchers lists the watchers and the Alerter kinds they may use.
@@ -225,8 +363,8 @@ func (m *Module) saveWatchers(w http.ResponseWriter, r *http.Request) {
 		}
 		seen[x.AgentID] = true
 		var ok bool
-		if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM uptime_agents u JOIN agents a ON a.id=u.environment_id WHERE u.environment_id=$1 AND NOT a.revoked)`, x.AgentID).Scan(&ok); err != nil || !ok {
-			platform.Error(w, 400, "Watchers are servers whose agent runs uptime checks (-uptime)")
+		if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM uptime_agents u JOIN agents a ON a.id=u.environment_id WHERE u.environment_id=$1 AND NOT a.revoked AND u.enabled AND u.trusted)`, x.AgentID).Scan(&ok); err != nil || !ok {
+			platform.Error(w, 400, "Watchers are trusted uptime vantage points: they keep copies of their Alerters' addresses and tokens")
 			return
 		}
 		if x.Alerters == nil {

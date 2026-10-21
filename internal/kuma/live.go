@@ -459,8 +459,12 @@ func (l Live) Read(ctx context.Context) (Inventory, error) {
 	if l.HistoryDays > 0 {
 		inv.HistoryDays = l.HistoryDays
 		inv.Beats = map[string][]Beat{}
-		failed := 0
+		failed, capped, skipped, budget := 0, 0, 0, MaxBeats
 		for _, m := range inv.Monitors {
+			if budget == 0 {
+				skipped++
+				continue
+			}
 			id, _ := strconv.Atoi(m.ID())
 			raw, err := s.call(ctx, "getMonitorBeats", id, l.HistoryDays*24)
 			if err != nil {
@@ -479,16 +483,26 @@ func (l Live) Read(ctx context.Context) (Inventory, error) {
 				failed++
 				continue
 			}
-			beats := make([]Beat, 0, len(ans.Data))
+			beats := make([]Beat, 0, min(len(ans.Data), MaxMonitorBeats))
 			for _, o := range ans.Data {
 				if b, ok := beatFrom(o); ok {
 					beats = append(beats, b)
 				}
 			}
+			ans.Data = nil
+			beats, cut := newestBeats(beats, min(MaxMonitorBeats, budget))
+			if cut {
+				capped++
+			}
+			budget -= len(beats)
 			inv.Beats[m.ID()] = beats
 		}
 		if failed > 0 {
 			inv.Notes = append(inv.Notes, fmt.Sprintf("The history of %d monitor(s) could not be read.", failed))
+		}
+		if capped > 0 || skipped > 0 {
+			inv.Notes = append(inv.Notes, fmt.Sprintf("History is limited to %d beats per monitor and %d in all, the newest kept: %d monitor(s) were cut short and %d have none.",
+				MaxMonitorBeats, MaxBeats, capped, skipped))
 		}
 	}
 	return inv, nil

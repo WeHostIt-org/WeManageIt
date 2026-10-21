@@ -2,6 +2,7 @@ package uptime
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -469,23 +470,83 @@ func pushAllowed(digest string, now time.Time) bool {
 	return true
 }
 
+// Failed push lookups per client network: at most pushMisses within
+// pushMissWindow, so push tokens cannot be guessed at speed.
+const (
+	pushMisses     = 30
+	pushMissWindow = 10 * time.Minute
+)
+
+var pushMissLimiter = struct {
+	sync.Mutex
+	seen map[string][]time.Time
+}{seen: map[string][]time.Time{}}
+
+// pushClient keys a client for the miss limiter: its IPv4 address or its
+// IPv6 /64.
+func pushClient(r *http.Request) string {
+	addr := platform.ClientAddress(r)
+	ip := net.ParseIP(addr)
+	if ip == nil || ip.To4() != nil {
+		return addr
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String()
+}
+
+// pushBlocked says whether a client failed too many lookups recently.
+func pushBlocked(client string, now time.Time) bool {
+	pushMissLimiter.Lock()
+	defer pushMissLimiter.Unlock()
+	recent := pushMissLimiter.seen[client][:0]
+	for _, t := range pushMissLimiter.seen[client] {
+		if now.Sub(t) < pushMissWindow {
+			recent = append(recent, t)
+		}
+	}
+	if len(recent) == 0 {
+		delete(pushMissLimiter.seen, client)
+	} else {
+		pushMissLimiter.seen[client] = recent
+	}
+	return len(recent) >= pushMisses
+}
+
+// pushMissed records a failed lookup.
+func pushMissed(client string, now time.Time) {
+	pushMissLimiter.Lock()
+	defer pushMissLimiter.Unlock()
+	if len(pushMissLimiter.seen) > 100000 {
+		pushMissLimiter.seen = map[string][]time.Time{}
+	}
+	pushMissLimiter.seen[client] = append(pushMissLimiter.seen[client], now)
+}
+
 // push records a beat from the service: Uptime Kuma's push URL, with
 // status (up or down), msg and ping (milliseconds).
 func (m *Module) push(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	w.Header().Set("Cache-Control", "no-store")
+	client, now := pushClient(r), m.now()
+	if pushBlocked(client, now) {
+		platform.JSON(w, 429, map[string]any{"ok": false, "msg": "Too many requests"})
+		return
+	}
 	if len(token) < 8 || len(token) > 64 {
+		pushMissed(client, now)
 		platform.JSON(w, 404, map[string]any{"ok": false, "msg": "Monitor not found or not active."})
 		return
 	}
 	digest := tokenDigest(token)
-	if !pushAllowed(digest, m.now()) {
+	if !pushAllowed(digest, now) {
 		platform.JSON(w, 429, map[string]any{"ok": false, "msg": "Too many requests"})
 		return
 	}
 	var id string
 	var active bool
 	if err := m.DB.QueryRow(r.Context(), `SELECT id::text,active FROM uptime_monitors WHERE push_token_digest=$1 AND type='push'`, digest).Scan(&id, &active); err != nil || !active {
+		if err != nil {
+			pushMissed(client, now)
+		}
 		platform.JSON(w, 404, map[string]any{"ok": false, "msg": "Monitor not found or not active."})
 		return
 	}

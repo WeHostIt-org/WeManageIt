@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -352,6 +353,24 @@ func ParseTime(v any) (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
+}
+
+// MaxBeats bounds the history one read keeps over every monitor, and
+// MaxMonitorBeats one monitor's; the newest beats are kept. The history is
+// held in memory and sealed with the import.
+const (
+	MaxBeats        = 500_000
+	MaxMonitorBeats = 100_000
+)
+
+// newestBeats sorts beats by time and keeps the newest n; it reports
+// whether any were dropped.
+func newestBeats(beats []Beat, n int) ([]Beat, bool) {
+	sort.SliceStable(beats, func(i, j int) bool { return beats[i].Time.Before(beats[j].Time) })
+	if len(beats) <= n {
+		return beats, false
+	}
+	return slices.Clone(beats[len(beats)-n:]), true
 }
 
 func beatFrom(o Object) (Beat, bool) {
