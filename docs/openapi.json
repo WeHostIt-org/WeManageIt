@@ -31287,8 +31287,14 @@
       "LinkConflict": {
         "additionalProperties": false,
         "properties": {
+          "autoCreated": {
+            "type": "boolean"
+          },
           "movable": {
             "type": "boolean"
+          },
+          "ownerId": {
+            "type": "string"
           },
           "provider": {
             "type": "string"
@@ -31297,6 +31303,12 @@
             "type": "string"
           },
           "reason": {
+            "type": "string"
+          },
+          "releasable": {
+            "type": "boolean"
+          },
+          "state": {
             "type": "string"
           },
           "username": {
@@ -42492,6 +42504,41 @@
         "additionalProperties": false,
         "properties": {
           "message": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ReleaseInput": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmProvider": {
+            "type": "string"
+          },
+          "confirmSubject": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "confirmProvider",
+          "confirmSubject"
+        ],
+        "type": "object"
+      },
+      "ReleaseResult": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "released": {
+            "type": "boolean"
+          },
+          "username": {
             "type": "string"
           }
         },
@@ -55261,8 +55308,14 @@
                     "providerId": {
                       "type": "string"
                     },
+                    "releasable": {
+                      "type": "boolean"
+                    },
                     "stale": {
                       "type": "boolean"
+                    },
+                    "subject": {
+                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -84265,6 +84318,164 @@
           }
         ],
         "summary": "Mark an emergency account",
+        "tags": [
+          "authentication"
+        ],
+        "x-access": "session-admin"
+      }
+    },
+    "/api/authentication/users/{id}/identities/{provider}/release": {
+      "post": {
+        "description": "Recent sign-in required. Removes a deleted, offboarded or disabled account's sign-in at a provider, with the grants it gave, so the person can link it to another account. Needs a reason and the provider's name and the subject typed exactly; 409 for an active, pending or suspended account (offboard that one sign-in instead) or a confirmation that does not match, 404 when the account has no sign-in there. The released subject creates no account at sign-in by itself, whatever the sign-up mode: only linking it from an account or accepting an invitation uses it, which forgets the release. Audited as auth.identity.release and sent as an Account security alert.",
+        "operationId": "post_api_authentication_users_id_identities_provider_release",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseResult"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Release a linked sign-in",
         "tags": [
           "authentication"
         ],
@@ -147212,7 +147423,7 @@
     },
     "/api/me/identities/conflict": {
       "get": {
-        "description": "After a link attempt ended with auth=link-other: which account holds the sign-in the person just proved control of, and whether it can be moved: only an account created at an earlier sign-in with no password, no other sign-in, no second factors, no API keys and nothing owned, and only when the provider confirmed a login during the link (auth_time after it started). 404 when nothing is waiting (kept for 15 minutes).",
+        "description": "After a link attempt ended with auth=link-other, or auth=link-held when a deleted, offboarded or disabled account holds it: which account holds the sign-in the person just proved control of, its state, whether an administrator can release it (releasable; administrators also get ownerId to open the account), whether a sign-in created it (autoCreated), and whether it can be moved: a deleted account only when a sign-in through this provider created it, otherwiseonly an account created at an earlier sign-in with no password, no other sign-in, no second factors, no API keys and nothing owned, and only when the provider confirmed a login during the link (auth_time after it started). 404 when nothing is waiting (kept for 15 minutes).",
         "operationId": "get_api_me_identities_conflict",
         "parameters": [],
         "responses": {

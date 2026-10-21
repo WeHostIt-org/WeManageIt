@@ -1334,6 +1334,37 @@ td {
   margin-top: var(--gap);
   border-top: 1px solid var(--divider);
 }
+/* A provider subject is an opaque ID: it wraps anywhere rather than
+   widening the panel. */
+.identity-subject,
+.release-subject code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+/* Releasing a held account's sign-in: why it is offered, then the action,
+   separated from the facts above by a quiet rule. */
+.identity-release {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--divider);
+}
+.identity-release p {
+  flex: 1 1 18rem;
+  margin: 0;
+  max-width: 65ch;
+}
+.release-form {
+  display: grid;
+  gap: 0.75rem;
+}
+.release-form p {
+  margin: 0;
+  max-width: 65ch;
+}
 .identity-list {
   margin: 0;
   padding: 0;

@@ -64,6 +64,8 @@ const outcomes: Record<string, string> = {
     "Your access requires a different sign-in provider. Use the provider your administrator set for your role.",
   "not-provisioned":
     "There is no WeManageIt account for this sign-in. Ask an administrator for an invitation.",
+  released:
+    "This sign-in was released from a removed account and is not linked to any account yet. Sign in to your WeManageIt account another way and link it under Account & security, or ask an administrator for an invitation.",
 };
 export default function Auth({
   setup,

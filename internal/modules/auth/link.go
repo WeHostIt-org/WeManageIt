@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
@@ -19,6 +20,9 @@ import (
 //	linked         the sign-in is now linked
 //	link-same      it was already linked to this account
 //	link-other     it is linked to another account (see linkConflict)
+//	link-held      it is held by a deleted, offboarded or disabled
+//	               account: an administrator can release it, or, from an
+//	               empty account created at a sign-in, the person can move it
 //	link-replace   this account already has a different sign-in there
 //	link-expired   the session ended or the attempt took too long
 //	link-changed   the provider's settings changed meanwhile
@@ -102,14 +106,26 @@ type LinkConflict struct {
 	Movable bool `json:"movable"`
 	// Reason says why it cannot be moved.
 	Reason string `json:"reason"`
+	// State is the holding account's state: active, pending, suspended,
+	// disabled, offboarded or deleted.
+	State string `json:"state"`
+	// Releasable is set when the holding account is deleted, offboarded or
+	// disabled, so an administrator can release the sign-in.
+	Releasable bool `json:"releasable"`
+	// AutoCreated is set when a sign-in through this provider created the
+	// holding account.
+	AutoCreated bool `json:"autoCreated"`
+	// OwnerID is the holding account, given to administrators only so they
+	// can open it.
+	OwnerID string `json:"ownerId,omitempty"`
 }
 
 // emptyAutoAccount explains why an account is not an empty, automatically
 // created SSO account the sign-in can be taken from; "" when it is one.
 func (m *Module) emptyAutoAccount(ctx context.Context, q querier, id, providerID string) (string, error) {
-	var kind, hash, role string
+	var kind, hash, role, status, provisionedBy string
 	var emergency, superAdmin bool
-	err := q.QueryRow(ctx, `SELECT kind,password_hash,role,emergency,super_admin FROM users WHERE id::text=$1`, id).Scan(&kind, &hash, &role, &emergency, &superAdmin)
+	err := q.QueryRow(ctx, `SELECT kind,password_hash,role,emergency,super_admin,status,provisioned_by FROM users WHERE id::text=$1`, id).Scan(&kind, &hash, &role, &emergency, &superAdmin, &status, &provisionedBy)
 	if err != nil {
 		return "", err
 	}
@@ -123,6 +139,10 @@ func (m *Module) emptyAutoAccount(ctx context.Context, q querier, id, providerID
 	}
 	managed := countRows(ctx, q, `SELECT count(*) FROM auth_directory_users WHERE user_id::text=$1`, id)+countRows(ctx, q, `SELECT count(*) FROM auth_scim_users WHERE user_id::text=$1`, id) > 0
 	switch {
+	// Deleting clears the password, so a deleted account counts as empty
+	// only when a sign-in through this provider created it.
+	case status == "deleted" && provisionedBy != providerID:
+		return "It was deleted, and was not created at a sign-in through this provider", nil
 	case kind != "person":
 		return "It is a " + kind + " account", nil
 	case hash != "":
@@ -157,9 +177,18 @@ func (m *Module) myLinkConflict(w http.ResponseWriter, r *http.Request) {
 	out := LinkConflict{ProviderID: c.ProviderID}
 	_ = m.DB.QueryRow(r.Context(), `SELECT name FROM auth_providers WHERE id::text=$1`, c.ProviderID).Scan(&out.Provider)
 	var owner string
-	if err = m.DB.QueryRow(r.Context(), `SELECT u.username,u.id::text FROM auth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider_id::text=$1 AND i.subject=$2`, c.ProviderID, c.Subject).Scan(&out.Username, &owner); err != nil || owner != c.OwnerID {
+	var offboarded *time.Time
+	if err = m.DB.QueryRow(r.Context(), `SELECT u.username,u.id::text,u.status,u.offboarded_at,u.provisioned_by=$1 FROM auth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider_id::text=$1 AND i.subject=$2`, c.ProviderID, c.Subject).
+		Scan(&out.Username, &owner, &out.State, &offboarded, &out.AutoCreated); err != nil || owner != c.OwnerID {
 		platform.Error(w, 404, "That sign-in is no longer linked to another account")
 		return
+	}
+	out.Releasable = heldBy(out.State, offboarded)
+	if offboarded != nil && out.State != "deleted" {
+		out.State = "offboarded"
+	}
+	if u.Role == "admin" {
+		out.OwnerID = owner
 	}
 	reason, err := m.emptyAutoAccount(r.Context(), m.DB, owner, c.ProviderID)
 	if err != nil {
@@ -253,6 +282,12 @@ func (m *Module) moveIdentity(ctx context.Context, actor platform.User, provider
 			return res, "", err
 		}
 	}
+	var fromStatus string
+	if err = tx.QueryRow(ctx, `SELECT status FROM users WHERE id::text=$1`, from).Scan(&fromStatus); err != nil {
+		return res, "", err
+	}
+	// A deleted account is already retired.
+	retire = retire && fromStatus != "deleted"
 	if retire {
 		if _, err = tx.Exec(ctx, `UPDATE users SET status='disabled',status_reason=$2,status_changed_at=now() WHERE id::text=$1`, from, "Retired: its "+res.Provider+" sign-in moved to "+res.To); err != nil {
 			return res, "", err
@@ -267,7 +302,7 @@ func (m *Module) moveIdentity(ctx context.Context, actor platform.User, provider
 		outcome += " and retired " + res.From
 	}
 	if err = platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: actor.Username, ActorID: actor.ID, Action: "auth.identity.move", Resource: to, Outcome: outcome, Category: "identity",
-		Details: map[string]any{"providerId": providerID, "from": from, "to": to, "retired": retire}}); err != nil {
+		Details: map[string]any{"providerId": providerID, "from": from, "fromStatus": fromStatus, "to": to, "retired": retire}}); err != nil {
 		return res, "", err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -377,9 +412,16 @@ func (m *Module) completeLink(w http.ResponseWriter, r *http.Request, ctx contex
 		http.Redirect(w, r, authRedirect("link-same", p.ID), 303)
 		return
 	case err == nil:
+		var status string
+		var offboarded *time.Time
+		_ = tx.QueryRow(ctx, `SELECT status,offboarded_at FROM users WHERE id::text=$1`, owner).Scan(&status, &offboarded)
 		_ = tx.Rollback(ctx)
 		if err = m.saveConflict(ctx, user, linkConflict{ProviderID: p.ID, Subject: subject, OwnerID: owner, Fresh: freshLogin(flow, claims)}); err != nil {
 			fail("", "link-failed")
+			return
+		}
+		if heldBy(status, offboarded) {
+			fail("Link refused: the sign-in is held by a deleted, offboarded or disabled account", "link-held")
 			return
 		}
 		fail("Link refused: the sign-in is linked to another account", "link-other")
@@ -394,6 +436,10 @@ func (m *Module) completeLink(w http.ResponseWriter, r *http.Request, ctx contex
 		return
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO auth_identities(id,user_id,provider_id,subject) VALUES($1,$2,$3,$4)`, platform.ID(), user, p.ID, subject); err != nil {
+		fail("", "link-failed")
+		return
+	}
+	if err = clearRelease(ctx, tx, p.ID, subject); err != nil {
 		fail("", "link-failed")
 		return
 	}

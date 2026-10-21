@@ -652,7 +652,7 @@ func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow o
 			email = invite.Email
 		}
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,email,display_name) VALUES($1,$2,'',$3,$4,$5,$6,$7)`, id, name, role, status, source, email, prof.DisplayName); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,email,display_name,provisioned_by) VALUES($1,$2,'',$3,$4,$5,$6,$7,$8)`, id, name, role, status, source, email, prof.DisplayName, p.ID); err != nil {
 		return "", "failed"
 	}
 	if invite != nil {
@@ -748,6 +748,10 @@ func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context
 				fail("", "")
 				return
 			}
+			if err = clearRelease(ctx, tx, p.ID, subject); err != nil {
+				fail("", "")
+				return
+			}
 			if err = platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: "scim", Action: "auth.identity.link", Resource: matched, Outcome: "linked a SCIM-provisioned account at first sign-in through " + p.Name, Category: "identity"}); err != nil {
 				fail("", "")
 				return
@@ -757,6 +761,14 @@ func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context
 	}
 	created := ""
 	if err != nil {
+		// A sign-in an administrator released from a removed account is
+		// linked only where someone chooses: from an account's security
+		// page, or by an invitation. It never creates an account by itself.
+		if flow.Invite == "" && released(ctx, tx, p.ID, subject) {
+			_ = tx.Rollback(ctx)
+			fail("The sign-in was released from a removed account; link it from the account it belongs to", "released")
+			return
+		}
 		var outcome string
 		created, outcome = m.provisionSSO(ctx, tx, p, flow, claims)
 		if created == "" {
@@ -765,6 +777,10 @@ func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context
 		}
 		id = created
 		if _, err = tx.Exec(ctx, `INSERT INTO auth_identities(id,user_id,provider_id,subject) VALUES($1,$2,$3,$4)`, platform.ID(), id, p.ID, subject); err != nil {
+			fail("", "")
+			return
+		}
+		if err = clearRelease(ctx, tx, p.ID, subject); err != nil {
 			fail("", "")
 			return
 		}

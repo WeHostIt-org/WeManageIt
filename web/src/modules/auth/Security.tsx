@@ -29,6 +29,17 @@ type LinkConflict = {
   username: string;
   movable: boolean;
   reason: string;
+  // The holding account's state; releasable when it is deleted,
+  // offboarded or disabled. ownerId is sent to administrators only.
+  state: string;
+  releasable: boolean;
+  autoCreated: boolean;
+  ownerId?: string;
+};
+const heldWords: Record<string, string> = {
+  deleted: "was deleted",
+  offboarded: "was offboarded",
+  disabled: "is disabled",
 };
 // What a provider link ended with (?auth=…), in words; {p} is the
 // provider. The server never links by username or email.
@@ -38,6 +49,10 @@ const linkMessages: Record<string, [ok: boolean, text: string]> = {
   "link-other": [
     false,
     "This {p} sign-in is linked to another WeManageIt account, so it was not linked here.",
+  ],
+  "link-held": [
+    false,
+    "This {p} sign-in still belongs to a removed WeManageIt account, so it was not linked here.",
   ],
   "link-replace": [
     false,
@@ -129,12 +144,14 @@ export default function Security({ user }: { user: User }) {
         else setError(text);
       }
     });
-    if (outcome === "link-other")
+    if (outcome === "link-other" || outcome === "link-held")
       void api<LinkConflict>("/me/identities/conflict")
         .then((c) => {
           setConflict(c);
           setError(
-            `This ${c.provider} account is already linked to another WeManageIt user (${c.username}). Sign out of ${c.provider} and sign in as yourself, then link again.`,
+            c.releasable
+              ? `This ${c.provider} sign-in belongs to ${c.username}, an account that ${heldWords[c.state] ?? "is no longer active"}, so it was not linked here.`
+              : `This ${c.provider} account is already linked to another WeManageIt user (${c.username}). Sign out of ${c.provider} and sign in as yourself, then link again.`,
           );
         })
         .catch(() => setConflict(null));
@@ -219,6 +236,45 @@ export default function Security({ user }: { user: User }) {
         description="Protect your account, connect login methods, and manage access for your tools."
       />
       <ErrorBox error={error} />
+      {conflict?.releasable && !conflict.movable && (
+        <div
+          className="link-conflict"
+          role="region"
+          aria-label="How to free this sign-in"
+        >
+          <p>
+            Deleted, offboarded and disabled accounts keep their sign-ins, so
+            nobody can use them to get a fresh account. An administrator can
+            release this one under{" "}
+            <strong>
+              Identity &amp; access → Users → {conflict.username} → Linked
+              sign-ins
+            </strong>
+            . Then link {conflict.provider} here again.
+          </p>
+          {conflict.autoCreated && conflict.reason && (
+            <p className="muted">
+              Moving it here yourself is not possible right now.{" "}
+              {conflict.reason}.
+            </p>
+          )}
+          {conflict.ownerId && (
+            <div className="button-row">
+              <a
+                className="button"
+                href={
+                  "/?user=" +
+                  encodeURIComponent(conflict.ownerId) +
+                  "#" +
+                  encodeURIComponent("Identity & access")
+                }
+              >
+                Open {conflict.username} to release it
+              </a>
+            </div>
+          )}
+        </div>
+      )}
       {conflict?.movable && (
         <div
           className="link-conflict"
@@ -230,10 +286,12 @@ export default function Security({ user }: { user: User }) {
             created automatically at an earlier {conflict.provider} sign-in and
             holds nothing else, and you just signed in to {conflict.provider} as
             that account. You can move its sign-in to this account instead.
+            {conflict.state === "deleted" &&
+              " The deleted account stays deleted."}
           </p>
           <div className="button-row">
             <button disabled={busy} onClick={() => setMoving(true)}>
-              Move the sign-in here
+              Move this sign-in to my account
             </button>
             <button disabled={busy} onClick={() => setConflict(null)}>
               Not now
@@ -254,14 +312,16 @@ export default function Security({ user }: { user: User }) {
             {conflict.provider} as that account will reach this one. Sessions of{" "}
             {conflict.username} end. Nothing else is merged.
           </p>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={retire}
-              onChange={(e) => setRetire(e.target.checked)}
-            />
-            Retire {conflict.username} (disable it; its history stays)
-          </label>
+          {conflict.state !== "deleted" && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={retire}
+                onChange={(e) => setRetire(e.target.checked)}
+              />
+              Retire {conflict.username} (disable it; its history stays)
+            </label>
+          )}
           <ErrorBox error={moveError} />
           <div className="form-actions">
             <button onClick={() => setMoving(false)}>Cancel</button>

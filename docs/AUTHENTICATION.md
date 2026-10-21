@@ -29,6 +29,8 @@ Linking always asks the provider to show its login (`prompt=login` and `max_age=
 
 **A sign-in linked to another account** most often means the provider signed in someone else: the page says "This WeHostIt SSO account is already linked to another WeManageIt user (<username>). Sign out of WeHostIt SSO and sign in as yourself, then link again." Only when that other account is also yours does moving make sense. It is offered only if the account is empty (no password, no other sign-in, no second factors, no API keys, not an administrator, not managed by a directory or SCIM, owning nothing and in no workspace) **and** the provider confirmed a login during this link (its `auth_time`, or SAML's AuthnInstant, is after the link started). **Move the sign-in here** then moves it to your account in one confirmed step: that account's sessions end, provider-given grants are withdrawn, and with **Retire** (on by default) it is disabled with its history kept. It needs a sign-in within the last five minutes and stays offered for 15 minutes. Accounts with their own data or a password are never merged: sign in as that account to unlink it, or ask an administrator. Administrators can do the same move with `POST /api/authentication/identities/move`, from an empty automatic account only. Moves are audited as `auth.identity.move`, and the account that gains the sign-in is notified.
 
+**A sign-in held by a deleted, offboarded or disabled account** (for example a duplicate created at your first SSO sign-in that an administrator then deleted) ends with its own message: the sign-in belongs to that account, which was deleted, offboarded or is disabled, and an administrator can release it under **Identity & access → Users → (that account) → Linked sign-ins** (see [Releasing a linked sign-in](#releasing-a-linked-sign-in)); then link it again. Administrators get a button that opens that account. If a sign-in through this provider created the deleted account, it holds nothing else and the provider confirmed a fresh login, **Move this sign-in to my account** is offered instead, with the same rules and step-up as above; the deleted account stays deleted. A deleted account that had its own password is never emptied this way, because deleting clears the password: only an administrator's release frees it. Accounts are known to have been created at a sign-in from this version on; older deleted accounts need a release.
+
 The provider's return is a cross-site navigation, so it carries only the SameSite=Lax state cookie; the Strict session cookie is not sent with it and is not needed, because the sign-in flow records which session started the link. The page that loads afterwards sends the session cookie with its own requests, so you stay signed in. Unknown OAuth/OIDC identities can create accounts only when [sign-up](#sign-up) through that provider is allowed, or with an invitation, under the configured approval policy. Unlinking the last working primary login is rejected.
 
 ## SAML 2.0
@@ -152,13 +154,24 @@ An account is **pending** (waiting for approval), **active**, **suspended**, **d
 
 - **Suspend** is a reversible hold, such as for leave: sessions, pending sign-ins and live terminals end, and the account cannot sign in or use its API keys, but its role, memberships and keys stay for when it is reactivated.
 - **Disable** also removes its API keys.
-- **Delete** leaves a tombstone. Personal data, credentials, sessions and memberships go, but the username, linked sign-ins and history stay, so the same provider subject can never sign in to a fresh account. An account that still owns automation or configuration is offboarded first, so its work is handed over.
+- **Delete** leaves a tombstone. Personal data, credentials, sessions and memberships go, but the username, linked sign-ins and history stay, so the same provider subject can never sign in to a fresh account. An account that still owns automation or configuration is offboarded first, so its work is handed over. An administrator can release a deleted account's sign-in on purpose, so it can be linked to the person's other account.
 
 Every change can carry a reason, kept with the account and in Activity. **Identity & access → Users** lists accounts with their state, last activity (updated at most once a minute, from browser sessions and API keys), expiry and owner, and filters by state.
 
 **Owners.** Each account can have an **owner**: the person accountable for it, such as a manager or the contact for a contractor. Owners can open the access explanation of the accounts they own, read-only, and review them. They change nothing else; only administrators do. The account's page also shows its history: the latest audit events about it or by it.
 
 **Lifecycle** lists the accounts that need a decision: dormant ones (not seen for 30–365 days), accounts expiring within 14 days, accounts waiting for approval, suspended ones, and non-administrator accounts nobody is accountable for.
+
+### Releasing a linked sign-in
+
+A deleted, offboarded or disabled account keeps its linked sign-ins, so they never create or reach an account by themselves. When the person needs that sign-in on another account, open the account under **Identity & access → Users** (deleted accounts are listed too, or follow the button the person's refused link shows administrators) and choose **Release linked sign-in** under **Linked sign-ins**. The page shows each sign-in's **subject**, the provider's ID for the person. Releasing:
+
+- needs an administrator (a super administrator for another administrator's account), a sign-in or step-up within the last five minutes, a reason, and the provider's name and the subject typed exactly;
+- is refused for active, pending and suspended accounts; to take a sign-in away from an active account, offboard that one sign-in (see [Offboarding](#offboarding));
+- removes the link and the grants it gave, and ends the account's sessions; the account, its username and history stay;
+- is audited as `auth.identity.release` with the reason and subject, and sent as an **Account security** alert.
+
+A released subject is remembered until it is linked again. It **never creates an account at sign-in by itself**, whatever the sign-up mode or the provider's provisioning: signing in with it says so (`?auth=released`) and creates nothing. It is used only where someone chooses: linked from an account under **Account & security** (the usual next step), or by accepting an invitation with it. Either forgets the release. The API is `POST /api/authentication/users/{id}/identities/{provider}/release` with `reason`, `confirmProvider` and `confirmSubject`.
 
 ## Access reviews
 
