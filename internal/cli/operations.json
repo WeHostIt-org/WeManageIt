@@ -9367,6 +9367,42 @@
     "Status": 200
   },
   {
+    "Name": "exportInstanceConfiguration",
+    "Method": "GET",
+    "Path": "/api/instance/config",
+    "Title": "Export the instance configuration",
+    "Note": "The instance and worker configuration as a YAML document (apiVersion wemanageit.io/v1, kind Instance): general, executions, serviceLogs and monitoring settings, and every worker group. Secrets and tokens are never in it. format=yaml returns the YAML itself instead of {document}.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstanceConfig",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "planInstanceConfiguration",
+    "Method": "POST",
+    "Path": "/api/instance/config/plan",
+    "Title": "Plan an instance configuration",
+    "Note": "What applying document would change, field by field, without changing anything. Sections left out are not managed; listed worker groups are created or updated, others kept, or deleted with prune. 400 with problems for an invalid document (unknown sections or fields, wrong apiVersion or kind, unnamed or repeated groups).",
+    "Access": "admin",
+    "Input": "InstanceConfigInput",
+    "Output": "InstanceConfigPlan",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "applyInstanceConfiguration",
+    "Method": "POST",
+    "Path": "/api/instance/config/apply",
+    "Title": "Apply an instance configuration",
+    "Note": "Makes the planned changes through the same operations as the UI (validated and audited each), settings first, then worker groups created, updated and (with prune) deleted. 422 with each refused change's error when any failed; the others still apply. Audited as instance.config.apply.",
+    "Access": "admin",
+    "Input": "InstanceConfigInput",
+    "Output": "InstanceConfigPlan",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readVersions",
     "Method": "GET",
     "Path": "/api/versions",

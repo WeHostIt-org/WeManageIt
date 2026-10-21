@@ -300,6 +300,9 @@ export type ImportSource = { address?: string; files?: ({ content?: string; name
 export type ImportSummary = { address: string; appliedAt: string | null; createdAt: string; createdBy: string; id: string; items: number; source: "komodo" | "portainer"; };
 export type Inbox = { items: ({ alertId: number; createdAt: string; environment: string; event: string; id: number; level: string; message: string; readAt: string | null; title: string; type: string; })[] | null; unread: number; };
 export type InboxSettings = { minLevel: string; types?: string[] | null; };
+export type InstanceConfig = { document: string; };
+export type InstanceConfigInput = { document: string; prune?: boolean; };
+export type InstanceConfigPlan = { applied: boolean; changes: ({ action: string; error: string; fields: ({ field: string; from: unknown; to: unknown; })[] | null; name: string; section: string; })[] | null; problems: string[] | null; };
 export type IntelFile = string;
 export type IntelLoaded = { loaded: string; };
 export type Invitation = { acceptedAt: string | null; acceptedBy: string; accountDays: number; createdAt: string; createdBy: string; email: string; expiresAt: string; id: string; note: string; provider: string; providerId: string; revokedAt: string | null; role: string; state: string; workspaces: ({ id: string; role: string; })[] | null; };
@@ -4863,6 +4866,24 @@ export interface Operations {
    */
   sendTelemetryReportNow(): Promise<Telemetry>;
   /**
+   * Export the instance configuration.
+   * The instance and worker configuration as a YAML document (apiVersion wemanageit.io/v1, kind Instance): general, executions, serviceLogs and monitoring settings, and every worker group. Secrets and tokens are never in it. format=yaml returns the YAML itself instead of {document}.
+   * `GET /api/instance/config` · requires administrator.
+   */
+  exportInstanceConfiguration(query?: Query): Promise<InstanceConfig>;
+  /**
+   * Plan an instance configuration.
+   * What applying document would change, field by field, without changing anything. Sections left out are not managed; listed worker groups are created or updated, others kept, or deleted with prune. 400 with problems for an invalid document (unknown sections or fields, wrong apiVersion or kind, unnamed or repeated groups).
+   * `POST /api/instance/config/plan` · requires administrator.
+   */
+  planInstanceConfiguration(body: InstanceConfigInput): Promise<InstanceConfigPlan>;
+  /**
+   * Apply an instance configuration.
+   * Makes the planned changes through the same operations as the UI (validated and audited each), settings first, then worker groups created, updated and (with prune) deleted. 422 with each refused change's error when any failed; the others still apply. Audited as instance.config.apply.
+   * `POST /api/instance/config/apply` · requires administrator.
+   */
+  applyInstanceConfiguration(body: InstanceConfigInput): Promise<InstanceConfigPlan>;
+  /**
    * Read versions.
    * Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).
    * `GET /api/versions` · requires administrator.
@@ -6165,6 +6186,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
   addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
+  applyInstanceConfiguration: ["POST","/api/instance/config/apply",[],true],
   applyKubernetesManifests: ["POST","/api/environments/{id}/kubernetes/apply",["id"],true],
   applyKubernetesRoleBindings: ["POST","/api/environments/{id}/kubernetes/access/sync",["id"],false],
   applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
@@ -6396,6 +6418,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportActivityHistory: ["GET","/api/audit/export",[],false],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
+  exportInstanceConfiguration: ["GET","/api/instance/config",[],false],
   exportMonitorsInUptimeKumaSFormat: ["GET","/api/uptime/export",[],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
@@ -6615,6 +6638,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planContainerRestore: ["POST","/api/backup-recovery/container/plan",[],true],
   planFleetDeployment: ["GET","/api/fleets/deployments/{id}/plan",["id"],false],
   planGuestUpdate: ["POST","/api/proxmox/{id}/update-plans",["id"],true],
+  planInstanceConfiguration: ["POST","/api/instance/config/plan",[],true],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
   postThroughKubernetesAPIProxy: ["POST","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],

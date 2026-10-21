@@ -6701,6 +6701,37 @@ impl Client {
         self.call("POST", "/api/telemetry/send", &[], None).await
     }
 
+    /// Export the instance configuration.
+    ///
+    /// The instance and worker configuration as a YAML document (apiVersion wemanageit.io/v1, kind Instance): general, executions, serviceLogs and monitoring settings, and every worker group. Secrets and tokens are never in it. format=yaml returns the YAML itself instead of {document}.
+    ///
+    /// `GET /api/instance/config` · requires administrator.
+    pub async fn export_instance_configuration(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/instance/config", query, None).await
+    }
+
+    /// Plan an instance configuration.
+    ///
+    /// What applying document would change, field by field, without changing anything. Sections left out are not managed; listed worker groups are created or updated, others kept, or deleted with prune. 400 with problems for an invalid document (unknown sections or fields, wrong apiVersion or kind, unnamed or repeated groups).
+    ///
+    /// `POST /api/instance/config/plan` · requires administrator.
+    ///
+    /// Body schema: `InstanceConfigInput` in the OpenAPI contract.
+    pub async fn plan_instance_configuration<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/instance/config/plan", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply an instance configuration.
+    ///
+    /// Makes the planned changes through the same operations as the UI (validated and audited each), settings first, then worker groups created, updated and (with prune) deleted. 422 with each refused change's error when any failed; the others still apply. Audited as instance.config.apply.
+    ///
+    /// `POST /api/instance/config/apply` · requires administrator.
+    ///
+    /// Body schema: `InstanceConfigInput` in the OpenAPI contract.
+    pub async fn apply_instance_configuration<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/instance/config/apply", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read versions.
     ///
     /// Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).

@@ -2214,3 +2214,31 @@ input[type="file"]::file-selector-button:hover {
 .link-conflict p {
   margin: 0;
 }
+
+/* Settings → Configuration as code */
+.settings-grid > .instance-config {
+  grid-column: 1 / -1;
+}
+.instance-config textarea.code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+}
+.config-plan {
+  border-top: 1px solid var(--divider);
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+}
+.config-plan ul {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.config-plan li code {
+  display: block;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+  margin-left: 1rem;
+  overflow-wrap: anywhere;
+}

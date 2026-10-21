@@ -251,6 +251,7 @@ const specs: SectionSpec[] = [
       { file: "API-INTEGRATION.md", label: "API integration", pages: ["API"] },
       { file: "API.md", label: "Management API" },
       { file: "CLI.md", label: "Command-line client" },
+      { file: "CONFIGURATION.md", label: "Configuration as code" },
       { file: "CLIENTS.md", label: "Client libraries" },
       { file: "MCP.md", label: "MCP for AI tools" },
     ],
