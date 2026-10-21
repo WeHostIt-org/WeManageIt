@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -58,12 +59,22 @@ func Wrap(next http.RoundTripper) http.RoundTripper {
 
 type transport struct{ next http.RoundTripper }
 
-// redact keeps the parts of a URL that are safe in a trace: no user
-// information and no query, which often carry credentials.
+// redact keeps the parts of a URL that are safe in a trace: its scheme,
+// host and port. User information, queries (?token=, ?apikey=) and paths
+// (Slack, Discord and Telegram put their secrets there) can carry
+// credentials, so none of them is recorded.
 func redact(u *url.URL) string {
-	c := *u
-	c.User, c.RawQuery, c.ForceQuery, c.Fragment = nil, "", false, ""
-	return c.String()
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+}
+
+// failure describes a failed request without its URL, which Go's errors
+// quote in full.
+func failure(err error, u *url.URL) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return strings.ReplaceAll(err.Error(), u.String(), redact(u))
 }
 
 func (t *transport) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -84,7 +95,7 @@ func (t *transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r.Header.Set("Traceparent", span.Context().Traceparent())
 	res, err := t.next.RoundTrip(r)
 	if err != nil {
-		span.Fail(err.Error())
+		span.Fail(failure(err, r.URL))
 		span.End()
 		return nil, err
 	}
@@ -118,8 +129,9 @@ func Middleware(next http.Handler, route func(*http.Request) string) http.Handle
 		}
 		ctx, span := Default.Start(ctx, p, Server)
 		span.Set("http.request.method", r.Method)
+		// The route's pattern, never the path: paths such as /hooks/{token}
+		// carry credentials.
 		span.Set("http.route", p)
-		span.Set("url.path", r.URL.Path)
 		rec := &recorder{ResponseWriter: w}
 		defer func() {
 			code := rec.status

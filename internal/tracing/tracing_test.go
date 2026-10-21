@@ -3,11 +3,14 @@ package tracing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -102,20 +105,26 @@ func TestExport(t *testing.T) {
 	Default.Configure(Config{Enabled: true, Endpoint: srv.URL, Headers: map[string]string{"Authorization": "Bearer collector-key"}, Ratio: 1, Traces: true, Logs: true, Version: "1.2.3", Instance: "core-1"})
 	handler := Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, span := Default.Start(r.Context(), "work", Internal)
-		req, _ := http.NewRequestWithContext(ctx, "GET", upstream.URL+"/x?token=secret", nil)
+		// A request to a closed port fails with an error that quotes its URL.
+		bad, _ := http.NewRequestWithContext(ctx, "GET", "http://127.0.0.1:1/hook/failsecret?apikey=failsecret", nil)
+		if res, err := client.Do(bad); err == nil {
+			res.Body.Close()
+		}
+		req, _ := http.NewRequestWithContext(ctx, "GET", strings.Replace(upstream.URL, "http://", "http://user:pwsecret@", 1)+"/services/T0/B0/pathsecret?token=querysecret", nil)
+		req.Header.Set("Authorization", "Bearer headersecret")
 		client.Do(req)
 		Default.Log(ctx, time.Now(), "error", "core", "it broke")
 		span.End()
 		w.WriteHeader(201)
-	}), func(r *http.Request) string { return "POST /api/things/{id}" })
-	req := httptest.NewRequest("POST", "/api/things/7", nil)
+	}), func(r *http.Request) string { return "POST /hooks/{token}" })
+	req := httptest.NewRequest("POST", "/hooks/routesecret", nil)
 	req.Header.Set("Traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
 	handler.ServeHTTP(httptest.NewRecorder(), req)
 	if err := Default.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	spans := col.spans()
-	if len(spans) != 3 {
+	if len(spans) != 4 {
 		t.Fatalf("%d spans: %v", len(spans), spans)
 	}
 	byName := map[string]map[string]any{}
@@ -125,18 +134,22 @@ func TestExport(t *testing.T) {
 			t.Fatalf("trace not continued: %v", s)
 		}
 	}
-	server, work, out := byName["POST /api/things/{id}"], byName["work"], byName["HTTP GET"]
-	if server["parentSpanId"] != "00f067aa0ba902b7" || server["kind"] != 2.0 || spanAttr(server, "http.response.status_code") != "201" || spanAttr(server, "http.route") != "POST /api/things/{id}" {
+	server, work, out := byName["POST /hooks/{token}"], byName["work"], byName["HTTP GET"]
+	if server["parentSpanId"] != "00f067aa0ba902b7" || server["kind"] != 2.0 || spanAttr(server, "http.response.status_code") != "201" || spanAttr(server, "http.route") != "POST /hooks/{token}" {
 		t.Fatalf("server span %v", server)
 	}
 	if work["parentSpanId"] != server["spanId"] || out["parentSpanId"] != work["spanId"] || out["kind"] != 3.0 {
 		t.Fatalf("parents: %v %v", work, out)
 	}
-	if u := spanAttr(out, "url.full"); u != upstream.URL+"/x" || spanAttr(out, "http.response.status_code") != "503" || out["status"].(map[string]any)["code"] != 2.0 {
+	if u := spanAttr(out, "url.full"); u != upstream.URL || spanAttr(out, "http.response.status_code") != "503" || out["status"].(map[string]any)["code"] != 2.0 {
 		t.Fatalf("client span %v", out)
 	}
 	if !strings.HasSuffix(seen, "-01") || !strings.Contains(seen, "4bf92f3577b34da6a3ce929d0e0e4736-"+out["spanId"].(string)) {
 		t.Fatalf("traceparent sent %q", seen)
+	}
+	// No credential from a URL, header or route reaches the collector.
+	if raw, _ := json.Marshal(col.bodies); strings.Contains(string(raw), "secret") {
+		t.Fatalf("exported a credential: %s", raw)
 	}
 	if col.header.Get("Authorization") != "Bearer collector-key" {
 		t.Fatal("headers not sent")
@@ -165,7 +178,7 @@ func TestExport(t *testing.T) {
 	if names["unsampled"] || !names["followed"] {
 		t.Fatalf("sampling %v", names)
 	}
-	if st := Default.Stats(); st.Spans != 4 || st.Logs != 1 || st.LastExport == nil || st.LastError != "" {
+	if st := Default.Stats(); st.Spans != 5 || st.Logs != 1 || st.LastExport == nil || st.LastError != "" {
 		t.Fatalf("stats %+v", st)
 	}
 
@@ -191,5 +204,30 @@ func TestBounded(t *testing.T) {
 	}
 	if len(tr.spans) != MaxBuffered || tr.Stats().DroppedSpans != 10 {
 		t.Fatalf("%d buffered, %+v", len(tr.spans), tr.Stats())
+	}
+}
+
+// TestWrapKeepsDialGuards traces a client whose dialer refuses cloud
+// metadata addresses, as SSRF-guarded clients do: the wrapped client still
+// refuses them, because Wrap keeps the client's own transport and dialer.
+func TestWrapKeepsDialGuards(t *testing.T) {
+	_, srv := newCollector(t)
+	Default.Configure(Config{Enabled: true, Endpoint: srv.URL, Ratio: 1, Traces: true})
+	defer Default.Configure(Config{})
+	refused := errors.New("metadata address refused")
+	dialer := &net.Dialer{Timeout: 2 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
+		if host, _, _ := net.SplitHostPort(address); host == "169.254.169.254" {
+			return refused
+		}
+		return nil
+	}}
+	guarded := &http.Transport{DialContext: dialer.DialContext}
+	client := &http.Client{Transport: Wrap(guarded), Timeout: 5 * time.Second}
+	_, err := client.Get("http://169.254.169.254/latest/meta-data/")
+	if !errors.Is(err, refused) {
+		t.Fatalf("guarded client reached the metadata address: %v", err)
+	}
+	if w := Wrap(Wrap(guarded)); w.(*transport).next != guarded {
+		t.Fatal("wrapped twice")
 	}
 }

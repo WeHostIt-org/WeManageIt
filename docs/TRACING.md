@@ -6,11 +6,13 @@ Core can send its traces and service logs to an OpenTelemetry collector, such as
 
 | Span | Kind | Attributes |
 |---|---|---|
-| Each API request, named by its route pattern (such as `GET /api/jobs/{id}`). Static files of the web app are left out. | server | `http.request.method`, `http.route`, `url.path`, `http.response.status_code`. 5xx responses are errors. |
+| Each API request, named by its route pattern (such as `GET /api/jobs/{id}`). Static files of the web app are left out. | server | `http.request.method`, `http.route` (the pattern, never the path, which can carry tokens such as `/hooks/{token}`), `http.response.status_code`. 5xx responses are errors. |
 | Each execution Core runs (`execution stack.deploy`, `execution action.run` …), from start to final state. | internal | `wmi.execution.id`, `wmi.execution.kind`, `wmi.execution.state`. Failed and cancelled runs are errors. |
-| Each **outbound HTTP request**: alerters and webhooks, registries, Git providers, ACME, plugin catalogs, telemetry, and anything else that uses Go's default transport, plus the registry, Git provider and promotion clients. | client | `http.request.method`, `url.full` (without credentials or the query string, which often carry secrets), `server.address`, `server.port`, `http.response.status_code`. Errors and 5xx answers are errors. |
+| Each **outbound HTTP request**: alerters and webhooks, registries, Git providers, ACME, plugin catalogs, telemetry, and anything else that uses Go's default transport, plus the registry, Git provider and promotion clients. | client | `http.request.method`, `url.full` (scheme, host and port only: user information, paths and queries can carry credentials, as in Slack webhook paths or `?token=`), `server.address`, `server.port`, `http.response.status_code`. Errors and 5xx answers are errors. |
 
 Spans nest: an execution's outbound requests are its children, and a request's work is the request's child.
+
+Spans never record request or response headers (such as `Authorization` or `X-API-Key`) or bodies. Tracing an outbound request wraps the client's own transport, so its dialer and checks stay in force: clients that refuse private or cloud metadata addresses still refuse them.
 
 A request with a W3C `traceparent` header continues the caller's trace. Outbound requests carry a `traceparent` header while export is on, so services that trace too join the same trace. Agents, workers and direct Docker or Kubernetes connections use clients of their own and are not traced yet.
 
@@ -53,7 +55,9 @@ See the [OpenAPI contract](openapi.json): `GET`/`PUT /api/opentelemetry` and `PO
 
 - the traceparent format
 - server, internal and client spans nesting under a caller's trace
-- redacted URLs and the traceparent sent onward
+- no credential from a URL's user information, path or query, a request header, a failed request's error or a route's path reaching the collector
+- the traceparent sent onward
+- a traced client whose dialer refuses cloud metadata addresses still refusing them
 - log records carrying their span
 - resource attributes and headers
 - parent-based ratio sampling
