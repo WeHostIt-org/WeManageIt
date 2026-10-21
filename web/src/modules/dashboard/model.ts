@@ -30,7 +30,14 @@ export type Dashboard = {
 
 export type DashboardSummary = Pick<
   Dashboard,
-  "id" | "name" | "slug" | "description" | "owner" | "position" | "version" | "updatedAt"
+  | "id"
+  | "name"
+  | "slug"
+  | "description"
+  | "owner"
+  | "position"
+  | "version"
+  | "updatedAt"
 > & { widgets: number };
 
 export type Spec = {
@@ -74,7 +81,8 @@ export const loadDashboard = (ref: string) =>
   api<Dashboard>("/dashboards/" + encodeURIComponent(ref));
 export const loadCatalog = () => api<Catalog>("/dashboards/widgets");
 export const loadTemplates = () => api<Template[]>("/dashboards/templates");
-export const loadPreferences = () => api<Preferences>("/dashboards/preferences");
+export const loadPreferences = () =>
+  api<Preferences>("/dashboards/preferences");
 export const savePreferences = (p: Preferences) =>
   api<Preferences>("/dashboards/preferences", "PUT", p);
 
@@ -120,21 +128,29 @@ export function newID(type: string, taken: string[]) {
 export function dashboardFromLocation(): string {
   if (!location.hash.startsWith("#dashboard/")) return "";
   try {
-    return decodeURIComponent(location.hash.slice("#dashboard/".length).split("?")[0]);
+    return decodeURIComponent(
+      location.hash.slice("#dashboard/".length).split("?")[0],
+    );
   } catch {
     return "";
   }
 }
 
-export const dashboardHash = (slug: string) => "#dashboard/" + encodeURIComponent(slug);
+export const dashboardHash = (slug: string) =>
+  "#dashboard/" + encodeURIComponent(slug);
 
 // useData reads a dashboard's widget data when it opens, then again every
 // refresh seconds while the page is visible. version reloads it after
 // the dashboard is saved.
-export function useData(id: string | undefined, version: number, refreshSeconds: number) {
+export function useData(
+  id: string | undefined,
+  version: number,
+  refreshSeconds: number,
+) {
   const [data, setData] = useState<Data | null>(null),
     [error, setError] = useState(""),
-    [loading, setLoading] = useState(false);
+    [loading, setLoading] = useState(false),
+    [tick, setTick] = useState(0);
   const seq = useRef(0);
   useEffect(() => {
     setData(null);
@@ -165,13 +181,16 @@ export function useData(id: string | undefined, version: number, refreshSeconds:
       clearInterval(timer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [id, version, refreshSeconds]);
-  return { data, error, loading, setData };
+  }, [id, version, refreshSeconds, tick]);
+  return { data, error, loading, setData, reload: () => setTick((t) => t + 1) };
 }
 
 // preview reads one widget's data before it is saved.
 export const preview = (w: Widget) =>
   api<Data>(
     "/dashboards/data?" +
-      new URLSearchParams({ type: w.type, config: JSON.stringify(w.config ?? {}) }),
+      new URLSearchParams({
+        type: w.type,
+        config: JSON.stringify(w.config ?? {}),
+      }),
   );

@@ -117,7 +117,8 @@ export default function Grid({
       const done = compact(preview, gravity);
       onChange(done);
       const it = done.find((x) => x.i === drag.id);
-      if (it) setSaid(`${labels[drag.id] ?? "Widget"} now at ${describe(it, cols)}`);
+      if (it)
+        setSaid(`${labels[drag.id] ?? "Widget"} now at ${describe(it, cols)}`);
     }
     setPreview(null);
     setDrag(null);
@@ -173,8 +174,24 @@ export default function Grid({
     e.preventDefault();
     const current = (preview ?? held.base).find((x) => x.i === id)!;
     const next = e.shiftKey
-      ? resizeTo(held.base, id, current.w + d[0], current.h + d[1], cols, limits, gravity)
-      : moveTo(held.base, id, current.x + d[0], current.y + d[1], cols, limits, gravity);
+      ? resizeTo(
+          held.base,
+          id,
+          current.w + d[0],
+          current.h + d[1],
+          cols,
+          limits,
+          gravity,
+        )
+      : moveTo(
+          held.base,
+          id,
+          current.x + d[0],
+          current.y + d[1],
+          cols,
+          limits,
+          gravity,
+        );
     setPreview(next);
     const it = next.find((x) => x.i === id)!;
     setSaid(`${name}: ${describe(it, cols)}`);
@@ -185,7 +202,11 @@ export default function Grid({
     <>
       <div
         ref={grid}
-        className={"dg-grid" + (editing ? " editing" : "") + (drag?.moved ? " dragging" : "")}
+        className={
+          "dg-grid" +
+          (editing ? " editing" : "") +
+          (drag?.moved ? " dragging" : "")
+        }
         style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
         onPointerMove={move}
         onPointerUp={end}
@@ -244,8 +265,8 @@ export default function Grid({
         )}
       </div>
       <p id="dg-grip-help" hidden>
-        Press Space to pick up the widget; then arrows move it, Shift and
-        arrows resize it, and Space drops it.
+        Press Space to pick up the widget; then arrows move it, Shift and arrows
+        resize it, and Space drops it.
       </p>
       <p className="sr-only" aria-live="polite">
         {said}

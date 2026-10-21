@@ -152,6 +152,9 @@ import PluginWorkspace from "./modules/marketplace/PluginWorkspace";
 import type { Installed as InstalledPlugin } from "./modules/marketplace/types";
 import Sites, { type Site } from "./modules/websites/Sites";
 import Boards from "./modules/webviews/Boards";
+import DashboardPage from "./modules/dashboard/Dashboard";
+import ManageDashboards from "./modules/dashboard/Manage";
+import { loadPreferences as loadDashboardPreferences } from "./modules/dashboard/model";
 import StatusOverview from "./modules/status/Overview";
 import Monitors from "./modules/status/Monitors";
 import StatusPages from "./modules/status/StatusPages";
@@ -634,6 +637,15 @@ export default function App() {
         kind: page === "Settings" ? "Settings" : pageAreas[page],
       });
   }, [user?.id, page, detail]);
+  // People who chose it start on their dashboard after signing in.
+  useEffect(() => {
+    if (!user || location.hash) return;
+    loadDashboardPreferences()
+      .then((p) => {
+        if (p.startPage === "dashboard" && !location.hash) go("Dashboard");
+      })
+      .catch(() => undefined);
+  }, [user?.id]);
   // openDetail opens a resource's page over its list, remembering where the
   // list was scrolled.
   function openDetail(d: Detail) {
@@ -975,6 +987,9 @@ export default function App() {
     clusters = environments.filter((e) => e.kind === "kubernetes");
   const admin = user.role === "admin";
   const nav: [Page, typeof Server][] = [
+    // Everyone arranges their own dashboards.
+    ["Dashboard", LayoutGrid],
+    ["Manage dashboards", SlidersHorizontal],
     ["Overview", LayoutDashboard],
     ["Resources", Tags],
     ["Environments", Server],
@@ -1264,6 +1279,13 @@ export default function App() {
             </div>
           )}
           <div className="page-layer" hidden={!!detail || !!wiki}>
+            {page === "Dashboard" && (
+              <DashboardPage
+                user={user}
+                refreshSeconds={settings.refreshSeconds}
+              />
+            )}
+            {page === "Manage dashboards" && <ManageDashboards />}
             {page === "Overview" && (
               <Overview
                 user={user}

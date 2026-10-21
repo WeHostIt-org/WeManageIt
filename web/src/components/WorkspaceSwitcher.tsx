@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  LayoutGrid,
   LayoutDashboard,
   Server,
   Workflow,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { workspaceAreas, type WorkspaceArea } from "../lib/workspaces";
 const icons = [
+  LayoutGrid,
   LayoutDashboard,
   Server,
   Workflow,
@@ -25,6 +27,7 @@ const icons = [
   Activity,
 ];
 const descriptions = [
+  "Your dashboards, arranged your way",
   "Health, resources and activity",
   "Servers, containers and deployments",
   "Procedures, actions and schedules",

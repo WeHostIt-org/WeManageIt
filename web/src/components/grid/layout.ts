@@ -16,7 +16,12 @@ export type Breakpoint = "xl" | "lg" | "md" | "sm" | "xs";
 export type Layouts = Partial<Record<Breakpoint, Layout>>;
 export type Limits = Record<string, { minW: number; minH: number }>;
 
-export const breakpoints: { id: Breakpoint; min: number; cols: number; label: string }[] = [
+export const breakpoints: {
+  id: Breakpoint;
+  min: number;
+  cols: number;
+  label: string;
+}[] = [
   { id: "xl", min: 1600, cols: 12, label: "Very wide screens" },
   { id: "lg", min: 1100, cols: 12, label: "Wide screens" },
   { id: "md", min: 800, cols: 8, label: "Tablets and narrow windows" },
@@ -57,7 +62,11 @@ export function clamp(it: Item, cols: number, limits: Limits): Item {
 // compact settles a layout: fixed items keep their place, the others are
 // pushed below anything they overlap and, with gravity, pulled up as far
 // as they go without passing another item.
-export function compact(l: Layout, gravity = true, fixed: string[] = []): Layout {
+export function compact(
+  l: Layout,
+  gravity = true,
+  fixed: string[] = [],
+): Layout {
   const placed: Item[] = [];
   const statics = l.filter((it) => fixed.includes(it.i) && !it.hidden);
   placed.push(...statics);
@@ -70,7 +79,10 @@ export function compact(l: Layout, gravity = true, fixed: string[] = []): Layout
     }
     const it = { ...original };
     if (gravity && !it.locked) {
-      while (it.y > 0 && !placed.some((p) => collides({ ...it, y: it.y - 1 }, p)))
+      while (
+        it.y > 0 &&
+        !placed.some((p) => collides({ ...it, y: it.y - 1 }, p))
+      )
         it.y--;
     }
     for (;;) {
@@ -94,8 +106,13 @@ export function moveTo(
   limits: Limits,
   gravity = true,
 ): Layout {
-  const next = l.map((it) => (it.i === id ? clamp({ ...it, x, y }, cols, limits) : it));
-  return compact(next, gravity, [id, ...next.filter((it) => it.locked).map((it) => it.i)]);
+  const next = l.map((it) =>
+    it.i === id ? clamp({ ...it, x, y }, cols, limits) : it,
+  );
+  return compact(next, gravity, [
+    id,
+    ...next.filter((it) => it.locked).map((it) => it.i),
+  ]);
 }
 
 // resizeTo gives one item a size and settles the rest around it.
@@ -108,8 +125,13 @@ export function resizeTo(
   limits: Limits,
   gravity = true,
 ): Layout {
-  const next = l.map((it) => (it.i === id ? clamp({ ...it, w, h }, cols, limits) : it));
-  return compact(next, gravity, [id, ...next.filter((it) => it.locked).map((it) => it.i)]);
+  const next = l.map((it) =>
+    it.i === id ? clamp({ ...it, w, h }, cols, limits) : it,
+  );
+  return compact(next, gravity, [
+    id,
+    ...next.filter((it) => it.locked).map((it) => it.i),
+  ]);
 }
 
 // place adds an item where it first fits, scanning from the top.
@@ -132,7 +154,12 @@ export function place(
 // derive makes a layout for cols columns from a wider one: positions and
 // widths scale, the order by row and column is kept, and the result is
 // compacted. One column stacks everything in reading order.
-export function derive(from: Layout, fromCols: number, cols: number, limits: Limits): Layout {
+export function derive(
+  from: Layout,
+  fromCols: number,
+  cols: number,
+  limits: Limits,
+): Layout {
   if (cols === 1) {
     let y = 0;
     return sorted(from).map((it) => {
@@ -168,22 +195,34 @@ export function layoutFor(
   const cols = columns(bp);
   const own = layouts[bp];
   if (own && own.length) {
-    let l = own.filter((it) => ids.includes(it.i)).map((it) => clamp(it, cols, limits));
+    let l = own
+      .filter((it) => ids.includes(it.i))
+      .map((it) => clamp(it, cols, limits));
     for (const id of ids)
       if (!l.some((it) => it.i === id)) {
         const base = layouts.lg?.find((it) => it.i === id);
-        l = place(l, { i: id, w: base?.w ?? cols, h: base?.h ?? 4 }, cols, limits);
+        l = place(
+          l,
+          { i: id, w: base?.w ?? cols, h: base?.h ?? 4 },
+          cols,
+          limits,
+        );
       }
     return { layout: l, custom: bp !== "lg" };
   }
   const order: Breakpoint[] = ["xl", "lg", "md", "sm", "xs"];
-  const wider = order
-    .slice(0, order.indexOf(bp))
-    .reverse()
-    .find((b) => b === "lg" || (layouts[b]?.length ?? 0) > 0) ?? "lg";
-  const source = wider === bp ? [] : layoutFor(layouts, wider, ids, limits).layout;
+  const wider =
+    order
+      .slice(0, order.indexOf(bp))
+      .reverse()
+      .find((b) => b === "lg" || (layouts[b]?.length ?? 0) > 0) ?? "lg";
+  const source =
+    wider === bp ? [] : layoutFor(layouts, wider, ids, limits).layout;
   const lgCols = columns(wider);
-  return { layout: lgCols === cols ? source : derive(source, lgCols, cols, limits), custom: false };
+  return {
+    layout: lgCols === cols ? source : derive(source, lgCols, cols, limits),
+    custom: false,
+  };
 }
 
 // describe says where an item is, for screen readers.

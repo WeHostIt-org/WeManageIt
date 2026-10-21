@@ -1,4 +1,5 @@
 export const workspaceAreas = [
+  "Dashboard",
   "Overview",
   "Infrastructure",
   "Automation",
@@ -11,6 +12,8 @@ export const workspaceAreas = [
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 export const pageAreas = {
+  Dashboard: "Dashboard",
+  "Manage dashboards": "Dashboard",
   Overview: "Overview",
   Resources: "Overview",
   Activity: "Overview",
@@ -115,6 +118,8 @@ export function pageFromLocation(): Page {
   if (isLinkOutcome(new URLSearchParams(location.search).get("auth")))
     return "Security";
   if (location.hash.startsWith("#plugin/")) return "Plugin";
+  // A dashboard's link: #dashboard/<slug>.
+  if (location.hash.startsWith("#dashboard/")) return "Dashboard";
   // A monitor's page opens over the Monitors list.
   if (location.hash.startsWith("#monitor/")) return "Monitors";
   // A status page's editor opens over the Status pages list.

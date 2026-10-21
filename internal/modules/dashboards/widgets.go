@@ -172,7 +172,7 @@ func fixed(paths ...string) func(config) []string {
 var specs = []Spec{
 	{Type: "estate-summary", Category: "Overview and attention", Name: "Estate summary",
 		Description: "Servers, alerts, image updates and, for administrators, executions, schedules, certificates and backups, in one strip",
-		MinW:        3, MinH: 3, W: 12, H: 3, Role: "viewer",
+		MinW:        3, MinH: 3, W: 12, H: 5, Role: "viewer",
 		check: func(c config) error {
 			return checkAll(c.allow("cells"), ignore(c.oneOf("cells", "environments", "servers", "alerts", "updates", "attention", "executions", "automation", "schedules", "certificates", "backups")))
 		},
