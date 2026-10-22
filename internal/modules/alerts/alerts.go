@@ -69,11 +69,16 @@ const (
 	UptimePath = "uptime_path"
 	// UptimeCore is WeManageIt's own network degraded or unreachable.
 	UptimeCore = "uptime_core"
-	Test       = "test"
+	// InstanceHealth is a critical failure of Core or its workers: a starved
+	// database pool, a stopped dispatcher, worker groups without live
+	// workers, unserved tags, a nearly full data volume (open until it
+	// clears), or executions a restart interrupted.
+	InstanceHealth = "instance_health"
+	Test           = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

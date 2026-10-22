@@ -116,6 +116,7 @@ import GlobalSearch, {
 } from "./modules/resources/GlobalSearch";
 import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
+import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Security from "./modules/auth/Security";
 import Auth from "./modules/auth/Auth";
@@ -1266,6 +1267,9 @@ export default function App() {
           />
         </header>
         <main>
+          {user.role === "admin" && (
+            <HealthBanner onAlerts={() => go("Alerts")} />
+          )}
           <ErrorBox error={error} />
           {wiki && (
             <Suspense fallback={<p className="muted">Loading the Wiki…</p>}>

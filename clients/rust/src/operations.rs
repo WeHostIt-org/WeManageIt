@@ -8926,6 +8926,24 @@ impl Client {
         self.call("GET", "/api/alerts", query, None).await
     }
 
+    /// Read instance health.
+    ///
+    /// Critical failures of Core and its workers as this Core last checked them (every 30 seconds): the database pool, the execution dispatcher, the data volume, each worker group, and tags no pool runs; with the open Instance health alerts, whether the caller acknowledged each and who did.
+    ///
+    /// `GET /api/health/instance` · requires administrator.
+    pub async fn read_instance_health(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/health/instance", query, None).await
+    }
+
+    /// Acknowledge an instance health alert.
+    ///
+    /// Hides an open Instance health alert from the caller's banner. It stays open, and in Alerts, until its condition clears. 404 when it is resolved or not an Instance health alert. Audited.
+    ///
+    /// `POST /api/health/instance/alerts/{id}/acknowledge` · requires administrator.
+    pub async fn acknowledge_instance_health_alert(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/health/instance/alerts/{id}/acknowledge", &[("id", id)]), &[], None).await
+    }
+
     /// Resolve an alert.
     ///
     /// Closes an open alert and notifies Alerters that send resolutions. A condition that persists opens a new alert at the next check.

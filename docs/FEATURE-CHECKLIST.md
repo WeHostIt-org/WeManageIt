@@ -1372,6 +1372,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Automation workspaces: error handler](WORKSPACES.md#error-handler)
 
 - [x] WMI-1017 — Configure workspace-wide error handlers: an Action of the workspace that runs once for each failed Action or Flow run (not Flow steps, its own failures, items left out or test runs unless included), as the administrator who set it, with the failure's details; recently handled failures listed with their handler runs.
+[Alerting: instance health](ALERTS.md#instance-health)
+
+- [x] WMI-1019 — Report critical instance and worker failures: a starved database pool, a stopped or blocked dispatcher, a nearly full data volume, worker groups with work waiting and no live workers or lost workers, unserved tags and interrupted executions raise Core or worker failure alerts to Alerters and inboxes, with a banner for administrators until each acknowledges it; they resolve when the check passes.
 
 ## Remaining
 
@@ -1582,7 +1585,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_
 
 - [ ] WMI-1012 — Monitor queue delay and worker concurrency.
 - [ ] WMI-1016 — Archive service logs in S3.
-- [ ] WMI-1019 — Report critical instance and worker failures.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/otel); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/error_handling); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/critical_alerts).
 

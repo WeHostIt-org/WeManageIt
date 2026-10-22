@@ -38,6 +38,7 @@ import (
 	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
+	"wemanageit/internal/modules/health"
 	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/imports"
 	"wemanageit/internal/modules/jobs"
@@ -135,6 +136,8 @@ type App struct {
 	OpenTelemetry *opentelemetry.Module
 	// Metrics serves Prometheus metrics and records Core's own.
 	Metrics *metricsmodule.Module
+	// Health raises alerts for critical failures of Core and its workers.
+	Health *health.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -951,6 +954,15 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 			span.End()
 		}
 	}
+	// Critical failures of Core and its workers become Instance health
+	// alerts.
+	healthModule, err := health.New(migrationCtx, db, queue)
+	if err != nil {
+		return nil, err
+	}
+	healthModule.Raise, healthModule.Resolve, healthModule.Notify = alertModule.Raise, alertModule.Resolve, alertModule.Notify
+	healthModule.DataDir = dataDir
+	healthModule.Register(private)
 	workerModule, err := workers.New(migrationCtx, db, vault, queue, actionModule, serviceLogs)
 	if err != nil {
 		return nil, err
@@ -1281,7 +1293,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))), pattern)
-	return &App{Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	return &App{Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 
 // permissionsPolicy turns off the powerful browser features WeManageIt
