@@ -931,6 +931,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
+	serviceLogs.Vault = vault
 	serviceLogs.Register(private)
 	// Traces of requests, executions and outbound HTTP, and service logs,
 	// go to an OpenTelemetry collector when an administrator turns it on.

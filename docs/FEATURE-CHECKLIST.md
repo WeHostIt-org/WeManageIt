@@ -1375,6 +1375,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Alerting: instance health](ALERTS.md#instance-health)
 
 - [x] WMI-1019 — Report critical instance and worker failures: a starved database pool, a stopped or blocked dispatcher, a nearly full data volume, worker groups with work waiting and no live workers or lost workers, unserved tags and interrupted executions raise Core or worker failure alerts to Alerters and inboxes, with a banner for administrators until each acknowledges it; they resolve when the check passes.
+[Workers: archive to S3](WORKERS.md#archive-to-s3)
+
+- [x] WMI-1016 — Archive service logs in S3: each complete hour as gzip-compressed JSON lines in S3-compatible storage, checked with a probe before it is turned on, with the secret key sealed; retention keeps lines not archived yet, failures are shown and caught up.
 
 ## Remaining
 
@@ -1584,7 +1587,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_
 #### Observability
 
 - [ ] WMI-1012 — Monitor queue delay and worker concurrency.
-- [ ] WMI-1016 — Archive service logs in S3.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/otel); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/error_handling); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/critical_alerts).
 
