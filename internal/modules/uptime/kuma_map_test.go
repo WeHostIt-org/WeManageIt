@@ -112,7 +112,7 @@ func TestKumaMonitors1x(t *testing.T) {
 	if s := specOf(t, byName["DNS A"]); s.DNSResolveType != "A" || s.DNSResolveServer != "9.9.9.9" || s.Port != 53 {
 		t.Errorf("dns %+v", s)
 	}
-	if p := byName["Nightly backup"]; p.PushToken != "AbCdEf1234" || p.Input.IntervalSeconds != 86400 {
+	if p := byName["Nightly backup"]; p.PushToken != "AbCdEf1234GhIjKl5678" || p.Input.IntervalSeconds != 86400 {
 		t.Errorf("push %+v", p)
 	}
 	if d := byName["Postgres container"]; d.DockerHost != "1" || specOf(t, d).Container != "postgres" {

@@ -982,7 +982,7 @@
             "oauth_token_url": null,
             "oauth_scopes": null,
             "oauth_auth_method": "client_secret_basic",
-            "pushToken": "AbCdEf1234",
+            "pushToken": "AbCdEf1234GhIjKl5678",
             "databaseConnectionString": null,
             "radiusUsername": null,
             "radiusPassword": null,
