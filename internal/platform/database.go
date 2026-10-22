@@ -27,8 +27,16 @@ const PoolSize = 20
 // forever. It returns nil, nil when another session holds the lock and
 // wait is false. Close the connection to release the lock.
 func LockConn(ctx context.Context, db *pgxpool.Pool, key string, wait bool) (*pgx.Conn, error) {
+	cfg := db.Config().ConnConfig.Copy()
+	// Named after its lock, so pg_stat_activity shows who holds it.
+	if cfg.RuntimeParams == nil {
+		cfg.RuntimeParams = map[string]string{}
+	}
+	if cfg.RuntimeParams["application_name"] == "" {
+		cfg.RuntimeParams["application_name"] = "wemanageit" + key
+	}
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	conn, err := pgx.ConnectConfig(cctx, db.Config().ConnConfig.Copy())
+	conn, err := pgx.ConnectConfig(cctx, cfg)
 	cancel()
 	if err != nil {
 		return nil, err

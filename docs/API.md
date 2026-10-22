@@ -205,7 +205,7 @@ Three unauthenticated endpoints report Core's health:
 | Path | Answers 200 when | Use it for |
 |---|---|---|
 | `/livez` | The process serves HTTP (`{"status":"alive","version":…}`) | Liveness: restart Core only when this fails |
-| `/readyz` | The database answers within 2 seconds, the jobs dispatcher looked for work recently (within three poll intervals, at least 15 seconds), and schedules were polled within a minute | Readiness and startup: send traffic only when this passes |
+| `/readyz` | The database answers within 2 seconds, this Core leads the jobs dispatcher and it looked for work recently (within three poll intervals, at least 15 seconds) without an error, no stopped execution handler has outlived its slot, and schedules were polled within a minute | Readiness and startup: send traffic only when this passes |
 | `/healthz` | The database answers | Earlier deployments; prefer `/readyz` |
 
 `/readyz` answers 503 with `"status":"not ready"` while Core starts or when something is wrong, and lists each check with `ok`, a `detail` (such as how long ago the dispatcher looked for work) and, when it fails, an `action`:
@@ -213,9 +213,11 @@ Three unauthenticated endpoints report Core's health:
 ```json
 {"status":"not ready","version":"1.4.0","checks":{
   "database":{"ok":true,"detail":"answered in 2ms"},
-  "jobs":{"ok":true,"detail":"looked for work 640ms ago"},
+  "jobs":{"ok":true,"detail":"looked for work 640ms ago; 1 running"},
   "schedules":{"ok":false,"detail":"schedules have not been polled yet","action":"Wait a few seconds after Core starts; if it persists, check Core's log for schedule polling errors"}}}
 ```
+
+Administrators get the dispatcher's full state from `GET /api/jobs/health`: `state` (starting, running, standby, failing or stopped), `leader`, `error`, `holder` (the PostgreSQL session holding the lock, in standby), `heartbeat`, `restarts`, `running`, `stuck` (stopped handlers that have not returned) and `repaired` (running executions found with nothing running them, and finished), with `ok`, `problem` and `action`.
 
 The Docker image's `HEALTHCHECK` uses `/readyz`. In Kubernetes:
 

@@ -6476,6 +6476,15 @@ class Operations:
         """
         return self.call("GET", self._path("/api/versions/upgrades/{id}", {"id": id}), query, None)
 
+    def read_jobs_dispatcher_s_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the jobs dispatcher's status.
+
+        Whether this Core leads the dispatcher and is starting executions: state (starting, running, standby, failing or stopped), the session holding its lock in standby, restarts, running executions, stopped handlers that have not returned, and running executions found with nothing running them; ok, problem and action say what is wrong and what to do.
+
+        ``GET /api/jobs/health`` · requires administrator.
+        """
+        return self.call("GET", "/api/jobs/health", query, None)
+
     def read_execution_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read execution settings.
 

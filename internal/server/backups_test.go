@@ -75,6 +75,12 @@ func TestDatabaseBackups(t *testing.T) {
 		}
 	}
 	defer stop()
+	// Restore tells a running Core by the dispatcher's lock; wait for it.
+	for deadline := time.Now().Add(30 * time.Second); !app.Jobs.Health().Leader; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the jobs dispatcher did not start: %+v", app.Jobs.Health())
+		}
+	}
 
 	client := func() *http.Client { jar, _ := cookiejar.New(nil); return &http.Client{Jar: jar} }
 	admin, viewer := client(), client()

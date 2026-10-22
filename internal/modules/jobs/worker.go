@@ -41,6 +41,12 @@ type Module struct {
 	// not returned yet. They still count against the concurrency limit, so
 	// stuck work never piles up beyond it (each may hold a connection).
 	stuck atomic.Int64
+	// StuckHold is how long such a handler keeps its slot; after it, the
+	// handler stops counting so it cannot starve the queue, and readiness
+	// reports it until it returns. Fifteen minutes when zero.
+	StuckHold time.Duration
+	once      sync.Once
+	d         *dispatcher
 }
 
 // ownSlots are kinds counted apart from the shared concurrency limit, up
@@ -87,17 +93,19 @@ func (m *Module) Permitted(ctx context.Context, id string) (bool, error) {
 	return grant != "" && m.Delegated != nil && m.Delegated(ctx, actor, grant), nil
 }
 
-// Run owns the worker lifetime. Only one dispatcher per database/schema may run.
-// An advisory session lock protects startup recovery from a second dispatcher.
-func (m *Module) Run(ctx context.Context) error {
+// lead runs one term as the dispatcher: it takes the lock, recovers what
+// an earlier dispatcher left running, and looks for work every poll until
+// ctx ends or its lock connection fails. Errors reading settings or
+// claiming are reported in Health and retried at the next poll.
+func (m *Module) lead(ctx context.Context) error {
 	// The lock lives on a connection of its own, so it never takes one of
 	// the pool's from the executions it dispatches.
 	conn, err := platform.LockConn(ctx, m.DB, ":wmi.jobs.worker", false)
 	if err != nil {
-		return err
+		return fmt.Errorf("could not open its database connection: %w", err)
 	}
 	if conn == nil {
-		return errors.New("Another jobs worker is already running")
+		return &standbyError{holder: m.lockHolder(ctx)}
 	}
 	defer func() {
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -105,8 +113,9 @@ func (m *Module) Run(ctx context.Context) error {
 		_ = conn.Close(c)
 	}()
 	if err = m.recover(ctx); err != nil {
-		return err
+		return fmt.Errorf("could not recover interrupted executions: %w", err)
 	}
+	m.setHealth(func(h *Health) { h.State, h.Leader, h.Error, h.Holder = "running", true, "", "" })
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	var workers sync.WaitGroup
@@ -116,11 +125,11 @@ func (m *Module) Run(ctx context.Context) error {
 	ticker := time.NewTicker(m.PollInterval)
 	defer ticker.Stop()
 	defer m.beat.Store(0)
+	var checked time.Time
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
-		m.beat.Store(time.Now().UnixNano())
 		// If the lock-owning connection fails, cancel local work and stop dispatching.
 		pingCtx, pingCancel := context.WithTimeout(runCtx, 3*time.Second)
 		err = conn.Ping(pingCtx)
@@ -130,33 +139,16 @@ func (m *Module) Run(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return fmt.Errorf("jobs worker lost database connection: %w", err)
+			return fmt.Errorf("lost its database connection: %w", err)
 		}
-		config, err := m.Configuration(runCtx)
-		if err != nil {
+		if err = m.poll(runCtx, workerID, &workers, &checked); err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return err
-		}
-		if !config.Paused {
-			for i := 0; i < config.Concurrency+4; i++ {
-				id, payload, kind, err := m.claim(runCtx, workerID, config.Concurrency-int(m.stuck.Load()), config.tags())
-				if errors.Is(err, pgx.ErrNoRows) {
-					break
-				}
-				if err != nil {
-					if ctx.Err() != nil {
-						return nil
-					}
-					return err
-				}
-				workers.Add(1)
-				go func() {
-					defer workers.Done()
-					m.execute(runCtx, workerID, id, kind, payload, time.Duration(config.TimeoutMinutes)*time.Minute)
-				}()
-			}
+			m.setHealth(func(h *Health) { h.Error = err.Error() })
+		} else {
+			m.beat.Store(time.Now().UnixNano())
+			m.setHealth(func(h *Health) { h.Error = "" })
 		}
 		select {
 		case <-ctx.Done():
@@ -164,6 +156,48 @@ func (m *Module) Run(ctx context.Context) error {
 		case <-ticker.C:
 		}
 	}
+}
+
+// poll starts the executions that may start now and, every few polls,
+// finishes running executions that nothing runs.
+func (m *Module) poll(ctx context.Context, workerID string, workers *sync.WaitGroup, checked *time.Time) error {
+	if time.Since(*checked) >= m.watchEvery() {
+		if err := m.reconcile(ctx); err != nil {
+			return fmt.Errorf("could not check the running executions: %w", err)
+		}
+		*checked = time.Now()
+	}
+	config, err := m.Configuration(ctx)
+	if err != nil {
+		return fmt.Errorf("could not read the execution settings: %w", err)
+	}
+	if config.Paused {
+		return nil
+	}
+	timeout := time.Duration(config.TimeoutMinutes) * time.Minute
+	for i := 0; i < config.Concurrency+4; i++ {
+		id, payload, kind, err := m.claim(ctx, workerID, config.Concurrency-int(m.stuck.Load()), config.tags())
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("could not start the next execution: %w", err)
+		}
+		// Tracked before the next reconcile, which runs on this goroutine.
+		m.track(id, true)
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			defer m.track(id, false)
+			m.execute(ctx, workerID, id, kind, payload, timeout)
+		}()
+	}
+	return nil
+}
+
+// watchEvery is how often the watchdog checks running executions.
+func (m *Module) watchEvery() time.Duration {
+	return min(max(10*m.PollInterval, 100*time.Millisecond), 10*time.Second)
 }
 func (m *Module) recover(ctx context.Context) error {
 	tx, err := m.DB.Begin(ctx)
@@ -302,15 +336,8 @@ wait:
 				grace.Stop()
 			case <-grace.C:
 				abandoned = true
-				m.stuck.Add(1)
-				result = fmt.Errorf("The execution did not stop within %s of being stopped or timing out, so it was marked failed. Its work may still be running in Core; its resources stay locked, and it keeps its execution slot, until it ends.", m.stopGrace())
-				go func() {
-					<-done
-					m.stuck.Add(-1)
-					c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-					defer cancel()
-					_, _ = m.DB.Exec(c, `DELETE FROM job_leases WHERE job_id=$1`, id)
-				}()
+				result = fmt.Errorf("The execution did not stop within %s of being stopped or timing out, so it was marked failed. Its work may still be running in Core; its resources stay locked until it ends, and it keeps its execution slot for up to %s.", m.stopGrace(), m.stuckHold())
+				m.abandon(id, done)
 			}
 			break wait
 		}
@@ -330,42 +357,54 @@ wait:
 	if parent.Err() != nil {
 		interrupted = true
 	}
-	finishCtx, finishCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer finishCancel()
-	tx, err := m.DB.Begin(finishCtx)
+	state, err := m.save(owner, id, state, interrupted, abandoned, &output)
 	if err != nil {
-		log.Printf("Execution %s final state could not be saved", id)
+		// Left running, it would hold its slot until Core restarts; the
+		// watchdog saves it instead.
+		log.Printf("Execution %s final state could not be saved (%v); the jobs watchdog will record it", id, err)
+		fmt.Fprintln(&output, "\nExecution "+state+".")
+		m.unsave(id, final{state: state, output: output.String(), interrupted: interrupted})
 		return
 	}
-	defer tx.Rollback(finishCtx)
+	if state != "" && m.Finished != nil {
+		go m.Finished(kind, state)
+	}
+}
+
+// save records an execution's final state, and returns it ("" when the
+// execution is no longer this worker's to finish).
+func (m *Module) save(owner, id, state string, interrupted, abandoned bool, output *Output) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return state, err
+	}
+	defer tx.Rollback(ctx)
 	var requested bool
 	var actor string
-	err = tx.QueryRow(finishCtx, `SELECT cancel_requested,actor FROM jobs WHERE id=$1 AND state='running' AND worker_id=$2 FOR UPDATE`, id, owner).Scan(&requested, &actor)
+	err = tx.QueryRow(ctx, `SELECT cancel_requested,actor FROM jobs WHERE id=$1 AND state='running' AND worker_id=$2 FOR UPDATE`, id, owner).Scan(&requested, &actor)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
 	if err != nil {
-		return
+		return state, err
 	}
 	if requested {
 		state = "cancelled"
-		fmt.Fprintln(&output, "Cancellation requested. External engine changes are not rolled back; verify the resource before retrying.")
+		fmt.Fprintln(output, "Cancellation requested. External engine changes are not rolled back; verify the resource before retrying.")
 	}
-	fmt.Fprintln(&output, "\nExecution "+state+".")
-	text := output.String()
-	if _, err = tx.Exec(finishCtx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now(),progress=COALESCE($5::jsonb,progress) WHERE id=$4`, state, m.Vault.Seal(text), interrupted, id, progressJSON(text)); err != nil {
-		return
+	text := output.String() + "\nExecution " + state + ".\n"
+	if _, err = tx.Exec(ctx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now(),progress=COALESCE($5::jsonb,progress) WHERE id=$4`, state, m.Vault.Seal(text), interrupted, id, progressJSON(text)); err != nil {
+		return state, err
 	}
 	if !abandoned {
-		if _, err = tx.Exec(finishCtx, `DELETE FROM job_leases WHERE job_id=$1`, id); err != nil {
-			return
+		if _, err = tx.Exec(ctx, `DELETE FROM job_leases WHERE job_id=$1`, id); err != nil {
+			return state, err
 		}
 	}
-	if err = audit(finishCtx, tx, actor, "job.finished", id, state); err != nil {
-		return
+	if err = audit(ctx, tx, actor, "job.finished", id, state); err != nil {
+		return state, err
 	}
-	if err = tx.Commit(finishCtx); err != nil {
-		log.Printf("Execution %s final state could not be committed", id)
-		return
-	}
-	if m.Finished != nil {
-		go m.Finished(kind, state)
-	}
+	return state, tx.Commit(ctx)
 }
