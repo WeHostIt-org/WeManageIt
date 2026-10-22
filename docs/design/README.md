@@ -20,6 +20,10 @@ The [Websites editor concept](websites/README.md) and its [interactive prototype
 
 [Vulnerability remediation](vulnerability-remediation.md) designs fix candidates for findings (newer images, app and plugin releases, distribution packages) and the patch plans that apply them, with approvals, dry runs, rollback and verification.
 
+## Platform: deployment, hosting and observability
+
+[platform.md](platform.md) plans the remaining Platform items: container platforms and native packages, replicas and high availability, instance administration, declarative configuration and the Kubernetes operator; and Prometheus metrics, queue delay, tracing and OpenTelemetry, log archives, workspace error handlers and critical alerts.
+
 ## Maintenance
 
 Keep editable HTML beside its PNG exports and update them together. Use relative links so the library works after cloning; do not reference temporary files or developer-machine paths. Keep previews separate from production routes and from the actual application screenshots in ../screenshots. Sample data must stay fictional and actions must remain simulated.
