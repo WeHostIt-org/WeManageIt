@@ -887,9 +887,11 @@ func TestBackupSnapshotBrowse(t *testing.T) {
 	if sub := browse("?path=" + url.QueryEscape(tree+"/sub")); len(sub.Entries) != 1 || sub.Entries[0].Name != "nested.txt" {
 		t.Fatalf("sub %+v", sub)
 	}
-	// The snapshot's host is gone: another agent reads it.
+	// The snapshot's host is gone: another agent reads it only when named and confirmed.
 	f.db.Exec(f.ctx, `UPDATE backup_snapshots SET host='lost-host'`)
-	if l := browse("?path=" + url.QueryEscape(tree)); l.Origin || l.Server != "storage-01" || len(l.Entries) != 2 {
+	f.call("GET", "/api/backup-snapshots/"+id+"/browse?path="+url.QueryEscape(tree), nil, 409)
+	f.call("GET", "/api/backup-snapshots/"+id+"/browse?environmentId="+f.server+"&path="+url.QueryEscape(tree), nil, 400)
+	if l := browse("?environmentId=" + f.server + "&confirmServer=storage-01&path=" + url.QueryEscape(tree)); l.Origin || l.Server != "storage-01" || len(l.Entries) != 2 {
 		t.Fatalf("alternate %+v", l)
 	}
 	for _, bad := range []string{"?path=relative", "?path=" + url.QueryEscape("/a/../b"), "?environmentId=nope"} {

@@ -279,6 +279,12 @@ interface Wmi {
 		"  run(command: string, args?: string[], options?: RunOptions): Promise<RunResult>;\n" +
 		comment("Wait for a queued execution to finish and return its final state.", "Waiting needs a second execution worker: with concurrency 1 the queued job cannot start while this Action runs.") +
 		"  waitForJob(id: string, options?: { timeoutSeconds?: number }): Promise<Job>;\n" +
+		comment("Read a connection resource of this run's workspace by name, with its secrets.", "The run's user needs use access to it. Its secret values are hidden in this run's output.") +
+		"  getResource<T = Record<string, unknown>>(name: string): Promise<T>;\n" +
+		comment("Query the workspace's data tables with parameterized SQL ($1, $2 …).", "query returns rows as objects (at most 1000); exec returns the rows affected. One statement per call, 30-second timeout.") +
+		"  datatable: { query<T = Record<string, unknown>>(sql: string, ...params: unknown[]): Promise<T[]>; exec(sql: string, ...params: unknown[]): Promise<number> };\n" +
+		comment("Read and write files in the workspace's object storage, referenced as { s3: key }.", "Files written here can be passed to other steps and runs; the workspace's storage is set under Data & connections.") +
+		"  storage: { write(key: string, data: string | Uint8Array, contentType?: string): Promise<{ s3: string; size: number; contentType: string }>; read(key: string | { s3: string }): Promise<Uint8Array>; readText(key: string | { s3: string }): Promise<string>; list(prefix?: string): Promise<{ objects: { key: string; size: number }[]; next: string }> };\n" +
 		"}\n\n/** Authenticated WeManageIt API client for this run. */\ndeclare const wmi: Wmi;\n" +
 		"/** Arguments for this run: the Action's defaults merged with values supplied when it was started. */\ndeclare const args: Record<string, unknown>;\n")
 
@@ -291,6 +297,7 @@ interface Wmi {
 const base = Deno.env.get("WMI_API_URL") ?? "";
 const token = Deno.env.get("WMI_TOKEN") ?? "";
 const parsedArgs = JSON.parse(Deno.env.get("WMI_ARGS") ?? "{}");
+const workspace = Deno.env.get("WMI_WORKSPACE_ID") ?? "";
 for (const name of ["WMI_TOKEN", "WMI_ARGS", "WMI_API_URL"]) Deno.env.delete(name);
 const routes = ` + string(encoded) + `;
 class WmiError extends Error {
@@ -359,7 +366,43 @@ async function waitForJob(id, options = {}) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
-const wmi = { request, run, waitForJob };
+async function getResource(name) {
+  const resolved = await request("GET", "/api/connection-resources/value?name=" + encodeURIComponent(name));
+  return resolved.value;
+}
+// Workspace storage: files are referenced as { s3: key }.
+const storagePath = (key) => "/api/workspaces/" + encodeURIComponent(workspace) + "/storage/file?key=" + encodeURIComponent(typeof key === "string" ? key : key.s3);
+const storage = {
+  async write(key, data, contentType = "application/octet-stream") {
+    const body = typeof data === "string" ? new TextEncoder().encode(data) : data;
+    const response = await fetch(base + storagePath(key), { method: "PUT", headers: { Authorization: "Bearer " + token, "X-WMI-Request": "1", "Content-Type": contentType }, body });
+    const out = await response.json().catch(() => ({}));
+    if (!response.ok) throw new WmiError(response.status, out.error || response.statusText, "PUT", storagePath(key), out);
+    return out;
+  },
+  async read(key) {
+    const response = await fetch(base + storagePath(key), { headers: { Authorization: "Bearer " + token, "X-WMI-Request": "1" } });
+    if (!response.ok) {
+      const out = await response.json().catch(() => ({}));
+      throw new WmiError(response.status, out.error || response.statusText, "GET", storagePath(key), out);
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  },
+  async readText(key) { return new TextDecoder().decode(await storage.read(key)); },
+  async list(prefix = "") { return request("GET", "/api/workspaces/" + encodeURIComponent(workspace) + "/storage/objects?prefix=" + encodeURIComponent(prefix)); },
+};
+// Data tables: parameterized SQL against the workspace's database.
+const datatable = {
+  async query(sql, ...params) {
+    const out = await request("POST", "/api/workspaces/" + encodeURIComponent(workspace) + "/datatables/query", { sql, params });
+    return out.rows.map((row) => Object.fromEntries(out.columns.map((c, i) => [c.name, row[i]])));
+  },
+  async exec(sql, ...params) {
+    const out = await request("POST", "/api/workspaces/" + encodeURIComponent(workspace) + "/datatables/query", { sql, params });
+    return out.affected;
+  },
+};
+const wmi = { request, run, waitForJob, getResource, storage, datatable };
 for (const [name, [method, path, params, hasBody]] of Object.entries(routes)) {
   wmi[name] = (...values) => {
     let target = path;

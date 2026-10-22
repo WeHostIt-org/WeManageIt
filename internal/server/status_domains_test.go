@@ -28,6 +28,21 @@ func (noDNS) LookupTXT(context.Context, string) ([]string, error) {
 	return nil, errors.New("no such host")
 }
 
+// ownedDNS is noDNS, except that it answers the ownership TXT record for
+// one name with that domain's token, once it is known.
+type ownedDNS struct {
+	noDNS
+	name  string
+	token *string
+}
+
+func (o ownedDNS) LookupTXT(_ context.Context, name string) ([]string, error) {
+	if *o.token != "" && strings.TrimSuffix(name, ".") == "_wemanageit-status."+o.name {
+		return []string{*o.token}, nil
+	}
+	return nil, errors.New("no such host")
+}
+
 // TestStatusDomains covers a status page's custom domain: adding it,
 // the routing proof that verifies it, its certificate name, the page on
 // its own host with nothing else reachable there, the base domain, and
@@ -41,7 +56,9 @@ func TestStatusDomains(t *testing.T) {
 		var d net.Dialer
 		return d.DialContext(ctx, network, addr)
 	}
-	m.Resolver = func(string) uptime.DNSResolver { return noDNS{} }
+	// Routing alone does not verify a name: its TXT record holds the token.
+	var token string
+	m.Resolver = func(string) uptime.DNSResolver { return ownedDNS{name: "status.example.test", token: &token} }
 
 	var page, other struct {
 		ID string `json:"id"`
@@ -59,6 +76,7 @@ func TestStatusDomains(t *testing.T) {
 	if d.Hostname != "status.example.test" || d.State != "pending" || d.TLS != "internal" || len(d.Token) != 32 || d.Auto || d.Certificate != nil {
 		t.Fatalf("added %+v", d)
 	}
+	token = d.Token
 	f.call(f.admin, "POST", "/api/uptime/pages/"+other.ID+"/domains", map[string]any{"hostname": "status.example.test"}, 409)
 	viewer := f.user("status-viewer", "viewer")
 	f.call(viewer, "POST", base, map[string]any{"hostname": "v.example.test"}, 403)
@@ -87,7 +105,7 @@ func TestStatusDomains(t *testing.T) {
 		t.Fatalf("page while pending: %d %.200s", code, body)
 	}
 
-	// The check verifies it through the routing proof, and the
+	// The check verifies it through the routing proof and the TXT record, and the
 	// certificates module learns the name (proxy: this Core serves plain
 	// HTTP).
 	f.decode(f.call(f.admin, "POST", base+"/"+d.ID+"/check", nil, 200), &d)

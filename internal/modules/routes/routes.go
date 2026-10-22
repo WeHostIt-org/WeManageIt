@@ -43,6 +43,23 @@ CREATE TABLE webhook_tokens(id uuid PRIMARY KEY,workspace_id uuid NOT NULL REFER
  digest text NOT NULL UNIQUE,scopes text[] NOT NULL,expires_at timestamptz,last_used timestamptz,created_by text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
 INSERT INTO module_migrations VALUES('routes',1);`
 
+// schemaHardening (version 2) adds timestamped signatures with delivery
+// IDs (existing signed routes keep the legacy body signature, flagged
+// insecure), per-route rate and concurrency limits, and binds webhook
+// tokens to their creator's account. A token is bound only to an account
+// that already existed when it was made, so one whose username was since
+// given to someone else stops working instead of running as them.
+const schemaHardening = `
+ALTER TABLE http_routes ADD COLUMN legacy_signature boolean NOT NULL DEFAULT false;
+UPDATE http_routes SET legacy_signature=true WHERE auth='signature';
+ALTER TABLE http_routes ADD COLUMN rate_limit integer NOT NULL DEFAULT 120 CHECK(rate_limit BETWEEN 0 AND 100000);
+ALTER TABLE http_routes ADD COLUMN max_concurrent integer NOT NULL DEFAULT 10 CHECK(max_concurrent BETWEEN 0 AND 1000);
+CREATE TABLE http_route_deliveries(route_id uuid NOT NULL REFERENCES http_routes(id) ON DELETE CASCADE,delivery text NOT NULL,
+ received_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(route_id,delivery));
+ALTER TABLE webhook_tokens ADD COLUMN created_by_id uuid REFERENCES users(id) ON DELETE CASCADE;
+UPDATE webhook_tokens t SET created_by_id=u.id FROM users u WHERE u.username=t.created_by AND u.created_at<=t.created_at;
+INSERT INTO module_migrations VALUES('routes',2);`
+
 // Route is an HTTP route: a method and path under /r that runs an Action
 // or Flow, or serves static files.
 type Route struct {
@@ -74,14 +91,22 @@ type Route struct {
 	RequestArg string `json:"requestArg"`
 	// RawResponse lets a sync route's result set the response: {status,
 	// headers, body}.
-	RawResponse    bool      `json:"rawResponse"`
-	TimeoutSeconds int       `json:"timeoutSeconds"`
-	Enabled        bool      `json:"enabled"`
-	Version        int       `json:"version"`
-	Owner          string    `json:"owner"`
-	Files          int       `json:"files"`
-	CreatedAt      time.Time `json:"createdAt"`
-	UpdatedAt      time.Time `json:"updatedAt"`
+	RawResponse    bool `json:"rawResponse"`
+	TimeoutSeconds int  `json:"timeoutSeconds"`
+	// LegacySignature (insecure) accepts an HMAC of the body alone, which
+	// can be replayed and leaves the query and path unsigned.
+	LegacySignature bool `json:"legacySignature"`
+	// RateLimit is the requests a minute the route accepts, and
+	// MaxConcurrent the requests it serves at once, per Core replica; 0
+	// is no limit.
+	RateLimit     int       `json:"rateLimit"`
+	MaxConcurrent int       `json:"maxConcurrent"`
+	Enabled       bool      `json:"enabled"`
+	Version       int       `json:"version"`
+	Owner         string    `json:"owner"`
+	Files         int       `json:"files"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
 type RouteInput struct {
@@ -99,8 +124,13 @@ type RouteInput struct {
 	RequestArg     string `json:"requestArg"`
 	RawResponse    bool   `json:"rawResponse"`
 	TimeoutSeconds int    `json:"timeoutSeconds"`
-	Enabled        bool   `json:"enabled"`
-	Version        int    `json:"version"`
+	// LegacySignature, RateLimit and MaxConcurrent keep their saved
+	// values when absent (new routes: false, 120 and 10).
+	LegacySignature *bool `json:"legacySignature,omitempty"`
+	RateLimit       *int  `json:"rateLimit,omitempty"`
+	MaxConcurrent   *int  `json:"maxConcurrent,omitempty"`
+	Enabled         bool  `json:"enabled"`
+	Version         int   `json:"version"`
 }
 
 // Starter starts a run; see actions.Starter.
@@ -121,6 +151,8 @@ type Module struct {
 	Steps func(ctx context.Context, job string) (json.RawMessage, error)
 	// Protect authenticates a signed-in user or API key.
 	Protect func(http.Handler) http.Handler
+
+	limits limiter
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -132,13 +164,15 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.routes.schema'))`); err != nil {
 		return nil, err
 	}
-	var exists bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='routes' AND version=1)`).Scan(&exists); err != nil {
-		return nil, err
-	}
-	if !exists {
-		if _, err = tx.Exec(ctx, schema); err != nil {
+	for i, step := range []string{schema, schemaHardening} {
+		var exists bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='routes' AND version=$1)`, i+1).Scan(&exists); err != nil {
 			return nil, err
+		}
+		if !exists {
+			if _, err = tx.Exec(ctx, step); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -169,13 +203,13 @@ func (m *Module) Register(private, public *http.ServeMux) {
 }
 
 const routeColumns = `r.id,r.workspace_id,r.name,r.description,r.method,r.path,r.kind,COALESCE(r.action_id::text,''),COALESCE(r.flow_id::text,''),r.mode,r.auth,r.secret<>'',
- COALESCE(r.preprocessor_id::text,''),r.request_arg,r.raw_response,r.timeout_seconds,r.enabled,r.version,u.username,
+ COALESCE(r.preprocessor_id::text,''),r.request_arg,r.raw_response,r.timeout_seconds,r.legacy_signature,r.rate_limit,r.max_concurrent,r.enabled,r.version,u.username,
  (SELECT count(*) FROM http_route_files f WHERE f.route_id=r.id),r.created_at,r.updated_at`
 
 func scanRoute(row pgx.Row) (Route, error) {
 	var r Route
 	err := row.Scan(&r.ID, &r.WorkspaceID, &r.Name, &r.Description, &r.Method, &r.Path, &r.Kind, &r.ActionID, &r.FlowID, &r.Mode, &r.Auth, &r.HasSecret,
-		&r.PreprocessorID, &r.RequestArg, &r.RawResponse, &r.TimeoutSeconds, &r.Enabled, &r.Version, &r.Owner, &r.Files, &r.CreatedAt, &r.UpdatedAt)
+		&r.PreprocessorID, &r.RequestArg, &r.RawResponse, &r.TimeoutSeconds, &r.LegacySignature, &r.RateLimit, &r.MaxConcurrent, &r.Enabled, &r.Version, &r.Owner, &r.Files, &r.CreatedAt, &r.UpdatedAt)
 	return r, err
 }
 
@@ -280,6 +314,10 @@ func (in *RouteInput) validate() error {
 		return errors.New("Name the request argument like a script parameter")
 	case in.RequestArg != "" && in.PreprocessorID != "":
 		return errors.New("Use a preprocessor or a request argument, not both")
+	case in.RateLimit != nil && (*in.RateLimit < 0 || *in.RateLimit > 100000):
+		return errors.New("Accept 0–100000 requests a minute (0 is no limit)")
+	case in.MaxConcurrent != nil && (*in.MaxConcurrent < 0 || *in.MaxConcurrent > 1000):
+		return errors.New("Serve 0–1000 requests at once (0 is no limit)")
 	}
 	if in.Kind == "static" {
 		if in.Method != "GET" {
@@ -332,16 +370,18 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	u := platform.CurrentUser(r)
 	values := []any{in.WorkspaceID, in.Name, in.Description, in.Method, in.Path, in.Kind, nullable(in.ActionID), nullable(in.FlowID), in.Mode, in.Auth,
-		nullable(in.PreprocessorID), in.RequestArg, in.RawResponse, in.TimeoutSeconds, in.Enabled, u.ID}
+		nullable(in.PreprocessorID), in.RequestArg, in.RawResponse, in.TimeoutSeconds, in.Enabled, u.ID, in.LegacySignature, in.RateLimit, in.MaxConcurrent}
 	var err error
 	if id == "" {
 		id = platform.ID()
 		_, err = m.DB.Exec(r.Context(), `INSERT INTO http_routes(workspace_id,name,description,method,path,kind,action_id,flow_id,mode,auth,preprocessor_id,request_arg,raw_response,
- timeout_seconds,enabled,owner_id,id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, append(values, id)...)
+ timeout_seconds,enabled,owner_id,legacy_signature,rate_limit,max_concurrent,id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,COALESCE($17::boolean,false),
+ COALESCE($18::integer,120),COALESCE($19::integer,10),$20)`, append(values, id)...)
 	} else {
 		var tag interface{ RowsAffected() int64 }
 		tag, err = m.DB.Exec(r.Context(), `UPDATE http_routes SET workspace_id=$1,name=$2,description=$3,method=$4,path=$5,kind=$6,action_id=$7,flow_id=$8,mode=$9,auth=$10,
- preprocessor_id=$11,request_arg=$12,raw_response=$13,timeout_seconds=$14,enabled=$15,owner_id=$16,version=version+1,updated_at=now() WHERE id::text=$17 AND version=$18`,
+ preprocessor_id=$11,request_arg=$12,raw_response=$13,timeout_seconds=$14,enabled=$15,owner_id=$16,legacy_signature=COALESCE($17::boolean,legacy_signature),
+ rate_limit=COALESCE($18::integer,rate_limit),max_concurrent=COALESCE($19::integer,max_concurrent),version=version+1,updated_at=now() WHERE id::text=$20 AND version=$21`,
 			append(values, id, in.Version)...)
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "The route is missing or changed since you opened it")
@@ -533,7 +573,8 @@ func (m *Module) tokens(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id,workspace_id,name,scopes,expires_at,last_used,created_by,created_at FROM webhook_tokens WHERE $1='' OR workspace_id::text=$1 ORDER BY created_at DESC`,
+	rows, err := m.DB.Query(r.Context(), `SELECT t.id,t.workspace_id,t.name,t.scopes,t.expires_at,t.last_used,COALESCE(u.username,t.created_by||' (unbound)'),t.created_at
+ FROM webhook_tokens t LEFT JOIN users u ON u.id=t.created_by_id WHERE $1='' OR t.workspace_id::text=$1 ORDER BY t.created_at DESC`,
 		r.URL.Query().Get("workspace"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load tokens")
@@ -577,9 +618,11 @@ func (m *Module) createToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	value := secret("wmh_")
-	t := Token{ID: platform.ID(), WorkspaceID: in.WorkspaceID, Name: in.Name, Scopes: in.Scopes, ExpiresAt: in.ExpiresAt, CreatedBy: platform.CurrentUser(r).Username, Token: value}
-	if err := m.DB.QueryRow(r.Context(), `INSERT INTO webhook_tokens(id,workspace_id,name,digest,scopes,expires_at,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING created_at`,
-		t.ID, t.WorkspaceID, t.Name, digest(value), t.Scopes, t.ExpiresAt, t.CreatedBy).Scan(&t.CreatedAt); err != nil {
+	creator := platform.CurrentUser(r)
+	t := Token{ID: platform.ID(), WorkspaceID: in.WorkspaceID, Name: in.Name, Scopes: in.Scopes, ExpiresAt: in.ExpiresAt, CreatedBy: creator.Username, Token: value}
+	// The token runs as its creator's account, bound by ID.
+	if err := m.DB.QueryRow(r.Context(), `INSERT INTO webhook_tokens(id,workspace_id,name,digest,scopes,expires_at,created_by,created_by_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING created_at`,
+		t.ID, t.WorkspaceID, t.Name, digest(value), t.Scopes, t.ExpiresAt, t.CreatedBy, creator.ID).Scan(&t.CreatedAt); err != nil {
 		platform.Error(w, 400, "Could not create the token; check the workspace")
 		return
 	}

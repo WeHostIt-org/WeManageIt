@@ -25,6 +25,9 @@ func newPermFixture(t *testing.T) permFixture {
 		return []Operation{
 			{"GET", "/api/environments", "List servers", "user"},
 			{"POST", "/api/environments", "Add a server", "admin"},
+			{"PUT", "/api/environments/{id}", "Change a server", "admin"},
+			{"PUT", "/api/environments/{id}/security", "Change a server's restrictions", "admin"},
+			{"POST", "/api/backup-policies", "Add a backup policy", "admin"},
 			{"GET", "/api/environments/{id}/health", "Server health", "user"},
 			{"GET", "/api/environments/{id}/containers/{container}/logs", "Container logs", "user"},
 			{"GET", "/api/environments/{id}/containers/{container}/processes", "Container processes", "operator"},
@@ -36,6 +39,14 @@ func newPermFixture(t *testing.T) permFixture {
 			{"GET", "/api/audit", "Read activity", "admin"},
 			{"DELETE", "/api/backups/{name}", "Delete a backup", "admin"},
 			{"POST", "/api/iam/permissions", "Grant a permission", "session-admin"},
+			{"POST", "/api/iam/service-accounts", "Add a service account", "session-admin"},
+			{"PUT", "/api/iam/service-accounts/{id}", "Change a service account", "session-admin"},
+			{"POST", "/api/iam/service-accounts/{id}/keys", "Make a service key", "session-admin"},
+			{"GET", "/api/iam/jwt-issuers", "List trusted issuers", "session-admin"},
+			{"POST", "/api/iam/jwt-issuers", "Trust an issuer", "session-admin"},
+			{"POST", "/api/authentication/identities/move", "Move a sign-in", "session-admin"},
+			{"PUT", "/api/users/{id}/email", "Set an email", "session-admin"},
+			{"PUT", "/api/authentication/mail", "Change mail", "session-admin"},
 		}
 	}
 	ctx := context.Background()
@@ -83,6 +94,9 @@ func newPermFixture(t *testing.T) permFixture {
 	private.HandleFunc("GET /api/me/probe", whoami)
 	private.HandleFunc("GET /api/environments", list("environments"))
 	private.HandleFunc("POST /api/environments", role("admin"))
+	private.HandleFunc("PUT /api/environments/{id}", role("admin"))
+	private.HandleFunc("PUT /api/environments/{id}/security", role("admin"))
+	private.HandleFunc("POST /api/backup-policies", role("admin"))
 	private.HandleFunc("GET /api/environments/{id}/health", whoami)
 	private.HandleFunc("GET /api/environments/{id}/containers/{container}/logs", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := settings.Require(w, r, f.m.DB, func(g settings.General) string { return g.LogsRole }, "Logs"); ok {
@@ -345,7 +359,10 @@ func TestRightsTemplatesAndSeparationOfDuties(t *testing.T) {
 	// Access changes rotated the viewer's session token; sign in afresh.
 	viewer = findCookie(t, p.login(t, "vic", 200), "wmi_session")
 	p.call(t, "POST", "/api/iam/permissions", map[string]any{"principal": "user:" + vID, "kind": "server", "target": "*", "level": "write"}, viewer, 403)
-	p.call(t, "POST", "/api/iam/permissions", map[string]any{"principal": "user:" + aID, "kind": "server", "target": "*", "level": "read"}, viewer, 200)
+	// Nor reach an administrator; other people are theirs to manage.
+	p.call(t, "POST", "/api/iam/permissions", map[string]any{"principal": "user:" + aID, "kind": "server", "target": "*", "level": "read"}, viewer, 403)
+	otherID, _ := p.addUser(t, "olive", "viewer")
+	p.call(t, "POST", "/api/iam/permissions", map[string]any{"principal": "user:" + otherID, "kind": "server", "target": "*", "level": "read"}, viewer, 200)
 	// Separation of duties: deleting backups needs its right, even for
 	// administrators; super administrators keep it.
 	p.call(t, "DELETE", "/api/backups/x", nil, admin2, 200)

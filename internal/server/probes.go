@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/version"
@@ -33,7 +34,7 @@ type Readiness struct {
 
 // probes registers /livez (the process serves HTTP) and /readyz (it can
 // do its work), for container and Kubernetes probes.
-func probes(mux *http.ServeMux, db *pgxpool.Pool, queue *jobs.Module, schedule *schedules.Module) {
+func probes(mux *http.ServeMux, db *pgxpool.Pool, queue *jobs.Module, schedule *schedules.Module, replica *replicas.Module) {
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, map[string]string{"status": "alive", "version": version.Version})
 	})
@@ -57,6 +58,28 @@ func probes(mux *http.ServeMux, db *pgxpool.Pool, queue *jobs.Module, schedule *
 				detail += fmt.Sprintf("; all %d connections were in use", size)
 			}
 			out.Checks["database"] = Check{OK: true, Detail: detail}
+		}
+		// A standby is ready while an active Core takes its forwarded
+		// requests; ?active asks whether this Core is the active one, for
+		// load balancers that send traffic only there.
+		if replica.Role() == platform.RoleStandby {
+			out.Status = "standby"
+			if active := replica.Active(r.Context()); active == "" {
+				out.Checks["active"] = Check{Detail: "no active Core was seen in the last 20 seconds", Action: "A standby takes over within seconds. If none does, check the Cores' logs and that they reach the database"}
+			} else if r.URL.Query().Has("active") {
+				out.Checks["active"] = Check{Detail: "this Core is a standby; the active Core is " + active, Action: "Send traffic to any ready Core: standbys forward it to the active Core"}
+			} else {
+				out.Checks["active"] = Check{OK: true, Detail: "standby; requests are forwarded to " + active}
+			}
+			code := 200
+			for _, c := range out.Checks {
+				if !c.OK {
+					out.Status, code = "not ready", 503
+				}
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			platform.JSON(w, code, out)
+			return
 		}
 		// The dispatcher looks for work every poll interval.
 		limit := max(3*queue.PollInterval, 15*time.Second)

@@ -69,6 +69,8 @@ func (s uptimeSources) wire(m *uptime.Module) {
 	if s.agents != nil {
 		m.Agents = uptime.AgentLink{Online: s.agents.Online, Asleep: s.agents.Asleep, Wake: s.agents.Wake, Call: s.agents.Call}
 		s.agents.Uptime = m.AgentPost
+		// Servers enrolled with a key that has the uptime capability.
+		s.agents.EnableVantage = m.EnableVantage
 	}
 	m.WatcherKinds = alerts.WatcherKinds
 	m.WatcherAlerters = func(ctx context.Context, ids []string) ([]agentprotocol.UptimeAlerter, error) {

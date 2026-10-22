@@ -163,6 +163,14 @@ INSERT INTO module_migrations VALUES('jobs',3);`); err != nil {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='jobs' AND version=6)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaMasks); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -220,7 +228,7 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	// A request raised to administrator by a permission or right carries
 	// its delegation; the worker checks it again before running.
 	delegation, delegated := platform.DelegationFrom(ctx)
-	if u.Role != "admin" || (delegated && delegation.Grant == "") {
+	if u.Role != "admin" || platform.RaisedWithoutGrant(ctx) {
 		return Job{}, errors.New("Only administrators can enqueue executions")
 	}
 	grant := ""

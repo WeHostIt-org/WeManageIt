@@ -11,9 +11,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+	"wemanageit/internal/tracing"
 
 	"github.com/jackc/pgx/v5"
 
@@ -61,10 +63,62 @@ type PromotionInput struct {
 
 // Review is an approval or a rejection.
 type Review struct {
-	Reviewer string    `json:"reviewer"`
-	Approve  bool      `json:"approve"`
-	Comment  string    `json:"comment"`
-	At       time.Time `json:"at"`
+	Reviewer string `json:"reviewer"`
+	// ReviewerID is the reviewer's account: a renamed account reviews
+	// once.
+	ReviewerID string    `json:"reviewerId,omitempty"`
+	Approve    bool      `json:"approve"`
+	Comment    string    `json:"comment"`
+	At         time.Time `json:"at"`
+}
+
+// by reports whether u wrote a review, by account (by username for
+// reviews from before reviewers' IDs were kept).
+func (x Review) by(u platform.User) bool {
+	if x.ReviewerID != "" {
+		return x.ReviewerID == u.ID
+	}
+	return strings.EqualFold(x.Reviewer, u.Username)
+}
+
+// mayRunAs reports whether a promotion may apply as runAs: the requester,
+// or the identity the target workspace's delivery settings name.
+func (m *Module) mayRunAs(ctx context.Context, runAs, requesterID, targetID string) bool {
+	if runAs == requesterID {
+		return true
+	}
+	if targetID == "" {
+		return false
+	}
+	rules, err := m.rules(ctx, targetID)
+	return err == nil && rules.Git.owner != "" && rules.Git.owner == runAs
+}
+
+// authors are who changed a promotion's items in the source since it last
+// matched the target (every version of a new item), from the source's
+// version history.
+func (m *Module) authors(ctx context.Context, p Promotion) []string {
+	out := []string{}
+	for _, it := range p.bundle.Items {
+		var since *time.Time
+		if base := p.base[it.Key()]; base != "" {
+			_ = m.DB.QueryRow(ctx, `SELECT max(created_at) FROM item_versions WHERE workspace_id::text=$1 AND kind=$2 AND name=$3 AND hash=$4`,
+				p.SourceID, it.Kind, it.Name, base).Scan(&since)
+		}
+		rows, err := m.DB.Query(ctx, `SELECT DISTINCT author FROM item_versions WHERE workspace_id::text=$1 AND kind=$2 AND name=$3 AND ($4::timestamptz IS NULL OR created_at>$4)`,
+			p.SourceID, it.Kind, it.Name, since)
+		if err != nil {
+			continue
+		}
+		for rows.Next() {
+			var a string
+			if rows.Scan(&a) == nil && !slices.Contains(out, a) {
+				out = append(out, a)
+			}
+		}
+		rows.Close()
+	}
+	return out
 }
 
 // Promotion is a promotion request.
@@ -148,13 +202,13 @@ func (m *Module) remoteCall(ctx context.Context, r Remote, method, path string, 
 	req.Header.Set("Authorization", "Bearer "+r.Token)
 	req.Header.Set("X-WMI-Request", "1")
 	req.Header.Set("Content-Type", "application/json")
-	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr := tracing.CloneDefault()
 	if r.CA != "" {
 		pool := x509.NewCertPool()
 		pool.AppendCertsFromPEM([]byte(r.CA))
 		tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
-	res, err := (&http.Client{Transport: tr, Timeout: 5 * time.Minute}).Do(req)
+	res, err := (&http.Client{Transport: tracing.Wrap(tr), Timeout: 5 * time.Minute}).Do(req)
 	if err != nil {
 		return fmt.Errorf("%s: %w", r.Name, err)
 	}
@@ -533,14 +587,18 @@ func (m *Module) request(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Nothing differs from the target")
 		return
 	}
+	if p.TargetID != nil {
+		in.TargetID = *p.TargetID
+	}
 	if in.RunAs != "" {
 		if _, err := m.user(r.Context(), in.RunAs); err != nil {
 			platform.Error(w, 400, "Run as an active administrator")
 			return
 		}
-	}
-	if p.TargetID != nil {
-		in.TargetID = *p.TargetID
+		if !m.mayRunAs(r.Context(), in.RunAs, u.ID, in.TargetID) {
+			platform.Error(w, 403, "Run as yourself or the identity the target workspace's delivery settings name")
+			return
+		}
 	}
 	p.ID = platform.ID()
 	raw, _ := json.Marshal(p.bundle)
@@ -688,30 +746,32 @@ func (m *Module) review(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.CurrentUser(r)
-	var creator, status string
-	var raw []byte
-	if m.DB.QueryRow(r.Context(), `SELECT created_by,status,reviews FROM promotions WHERE id::text=$1`, r.PathValue("id")).Scan(&creator, &status, &raw) != nil {
+	p, err := m.scanPromotion(m.DB.QueryRow(r.Context(), `SELECT `+promotionColumns+promotionFrom+` WHERE p.id::text=$1`, r.PathValue("id")))
+	if err != nil {
 		platform.Error(w, 404, "Promotion not found")
 		return
 	}
-	if status != "open" {
-		platform.Error(w, 409, "This promotion is "+status)
+	if p.Status != "open" {
+		platform.Error(w, 409, "This promotion is "+p.Status)
 		return
 	}
-	if creator == u.Username {
+	if p.CreatedBy == u.Username {
 		platform.Error(w, 403, "Someone other than the requester reviews a promotion")
 		return
 	}
-	var reviews []Review
-	_ = json.Unmarshal(raw, &reviews)
+	// The two-person rule also keeps out whoever wrote the changes.
+	if slices.ContainsFunc(m.authors(r.Context(), p), func(a string) bool { return strings.EqualFold(a, u.Username) }) {
+		platform.Error(w, 403, "Someone who did not change the promoted items reviews a promotion")
+		return
+	}
 	kept := []Review{}
-	for _, x := range reviews {
-		if x.Reviewer != u.Username {
+	for _, x := range p.Reviews {
+		if !x.by(u) {
 			kept = append(kept, x)
 		}
 	}
-	kept = append(kept, Review{Reviewer: u.Username, Approve: in.Approve, Comment: strings.TrimSpace(in.Comment), At: time.Now().UTC()})
-	raw, _ = json.Marshal(kept)
+	kept = append(kept, Review{Reviewer: u.Username, ReviewerID: u.ID, Approve: in.Approve, Comment: strings.TrimSpace(in.Comment), At: time.Now().UTC()})
+	raw, _ := json.Marshal(kept)
 	if _, err := m.DB.Exec(r.Context(), `UPDATE promotions SET reviews=$2,version=version+1 WHERE id::text=$1`, r.PathValue("id"), string(raw)); err != nil {
 		platform.Error(w, 500, "Could not save the review: "+err.Error())
 		return
@@ -747,7 +807,15 @@ func (m *Module) refresh(w http.ResponseWriter, r *http.Request) {
 	raw, _ := json.Marshal(p.bundle)
 	items, _ := json.Marshal(p.Items)
 	base, _ := json.Marshal(p.base)
-	_, _ = m.DB.Exec(r.Context(), `UPDATE promotions SET bundle=$2,items=$3,baseline=$4,reviews='[]',version=version+1 WHERE id::text=$1`, old.ID, m.Vault.Seal(string(raw)), items, base)
+	// Whoever refreshes chose what is promoted now, so they become the
+	// requester and cannot review it; runAs stays only when it still
+	// may (see mayRunAs).
+	runAs := any(nil)
+	if old.RunAs != "" && m.mayRunAs(r.Context(), old.RunAs, u.ID, in.TargetID) {
+		runAs = old.RunAs
+	}
+	_, _ = m.DB.Exec(r.Context(), `UPDATE promotions SET bundle=$2,items=$3,baseline=$4,reviews='[]',created_by=$5,run_as=$6,version=version+1 WHERE id::text=$1`,
+		old.ID, m.Vault.Seal(string(raw)), items, base, u.Username, runAs)
 	platform.Audit(m.DB, r, "promotion.refresh", old.ID, "")
 	m.writePromotion(w, r, old.ID)
 }
@@ -803,6 +871,17 @@ func (m *Module) applyPromotion(w http.ResponseWriter, r *http.Request) {
 	}
 	who := u
 	if p.RunAs != "" {
+		var requester string
+		_ = m.DB.QueryRow(r.Context(), `SELECT id::text FROM users WHERE username=$1`, p.CreatedBy).Scan(&requester)
+		target := ""
+		if p.TargetID != nil {
+			target = *p.TargetID
+		}
+		if !m.mayRunAs(r.Context(), p.RunAs, requester, target) {
+			_, _ = m.DB.Exec(r.Context(), `UPDATE promotions SET status='open' WHERE id::text=$1`, p.ID)
+			platform.Error(w, 409, "The identity to run as is no longer the requester or the target's configured identity")
+			return
+		}
 		if who, err = m.user(r.Context(), p.RunAs); err != nil {
 			_, _ = m.DB.Exec(r.Context(), `UPDATE promotions SET status='open' WHERE id::text=$1`, p.ID)
 			platform.Error(w, 409, "The identity to run as is no longer an active administrator")

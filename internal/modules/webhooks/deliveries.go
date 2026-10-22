@@ -115,15 +115,56 @@ func (m *Module) record(ctx context.Context, id, digest, delivery string, event 
 	_, err := m.DB.Exec(ctx, `INSERT INTO webhook_deliveries(trigger_id,digest,delivery,ref,commit_sha,outcome,detail,job_id) VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,'')::uuid) ON CONFLICT(trigger_id,digest) DO UPDATE SET outcome=EXCLUDED.outcome,detail=EXCLUDED.detail,job_id=EXCLUDED.job_id,received_at=now() WHERE webhook_deliveries.outcome<>'accepted'`, id, digest, delivery, event.Ref, event.After, outcome, detail, job)
 	return err
 }
+
+// target is an enabled trigger with its sealed secret, owner and source.
+type target struct {
+	Trigger       Trigger
+	Sealed, Owner string
+	Repo          gitmodule.Repo
+}
+
+// lookupTarget loads a trigger for a delivery; tests replace it.
+var lookupTarget = func(m *Module, ctx context.Context, id string) (target, error) {
+	t, err := scan(m.DB.QueryRow(ctx, `SELECT `+columns+` FROM webhook_triggers WHERE id=$1`, id))
+	if err != nil {
+		return target{}, err
+	}
+	if !t.Enabled {
+		return target{}, errors.New("trigger disabled")
+	}
+	out := target{Trigger: t}
+	if err = m.DB.QueryRow(ctx, `SELECT secret,owner_id FROM webhook_triggers WHERE id=$1`, t.ID).Scan(&out.Sealed, &out.Owner); err != nil {
+		return target{}, err
+	}
+	if out.Repo, err = m.Git.Repository(ctx, t.RepositoryID); err != nil {
+		return target{}, err
+	}
+	return out, nil
+}
+
+// verifyCommit checks a delivery's commit is on the configured branch; tests
+// replace it.
+var verifyCommit = func(m *Module, ctx context.Context, repositoryID, commit string) error {
+	return m.Git.VerifyPushedCommit(ctx, repositoryID, commit)
+}
+
+// authenticate finds the trigger and checks the delivery's signature. An
+// unknown or disabled trigger and a bad signature fail alike, so a caller
+// cannot tell which trigger IDs exist.
+func (m *Module) authenticate(ctx context.Context, id string, body []byte, h http.Header) (target, bool) {
+	tg, err := lookupTarget(m, ctx, id)
+	if err != nil || tg.Sealed == "" {
+		return target{}, false
+	}
+	secret, err := m.Vault.Open(tg.Sealed)
+	if err != nil || !gitmodule.VerifyPushSignature(tg.Repo.Provider, secret, body, h) {
+		return target{}, false
+	}
+	return tg, true
+}
+
 func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	select {
-	case m.slots <- struct{}{}:
-		defer func() { <-m.slots }()
-	default:
-		platform.Error(w, 429, "Webhook intake busy; retry later")
-		return
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	r = r.WithContext(ctx)
@@ -132,26 +173,21 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 413, "Webhook payload exceeds 1 MiB")
 		return
 	}
-	t, err := scan(m.DB.QueryRow(ctx, `SELECT `+columns+` FROM webhook_triggers WHERE id=$1`, r.PathValue("id")))
-	if err != nil || !t.Enabled {
+	// Authenticate before taking an intake slot: unauthenticated senders
+	// must not be able to fill the slots and turn real deliveries away.
+	tg, ok := m.authenticate(ctx, r.PathValue("id"), body, r.Header)
+	if !ok {
 		platform.Error(w, 404, "Trigger unavailable")
 		return
 	}
-	var sealed, owner string
-	if m.DB.QueryRow(ctx, `SELECT secret,owner_id FROM webhook_triggers WHERE id=$1`, t.ID).Scan(&sealed, &owner) != nil {
-		platform.Error(w, 404, "Trigger unavailable")
+	select {
+	case m.slots <- struct{}{}:
+		defer func() { <-m.slots }()
+	default:
+		platform.Error(w, 429, "Webhook intake busy; retry later")
 		return
 	}
-	repo, err := m.Git.Repository(ctx, t.RepositoryID)
-	if err != nil {
-		platform.Error(w, 404, "Source repository unavailable")
-		return
-	}
-	secret, err := m.Vault.Open(sealed)
-	if err != nil || !gitmodule.VerifyPushSignature(repo.Provider, secret, body, r.Header) {
-		platform.Error(w, 401, "Invalid webhook authentication")
-		return
-	}
+	t, sealed, owner, repo := tg.Trigger, tg.Sealed, tg.Owner, tg.Repo
 	var event push
 	if json.Unmarshal(body, &event) != nil || len(event.Ref) > 256 || len(event.After) > 64 {
 		platform.Error(w, 400, "Invalid push payload")
@@ -210,6 +246,19 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 503, "Delivery storage unavailable")
+		return
+	}
+	// The webhook secret proves who sent the delivery, not that the commit
+	// was pushed: only the branch head or one of its ancestors runs.
+	if err := verifyCommit(m, ctx, repo.ID, event.After); err != nil {
+		if errors.Is(err, gitmodule.ErrCommitNotOnBranch) {
+			_ = m.record(ctx, t.ID, digest, delivery, event, "ignored", "Commit is not on the configured branch", "")
+			platform.Error(w, 422, "Commit is not on the configured branch")
+			return
+		}
+		slog.Warn("Webhook commit verification failed", "trigger", t.ID, "error", err)
+		_ = m.record(ctx, t.ID, digest, delivery, event, "blocked", "Could not verify the commit against the configured branch", "")
+		platform.Error(w, 503, "Could not verify the commit; retry delivery later")
 		return
 	}
 	if m.Defer != nil {

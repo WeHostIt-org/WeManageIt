@@ -167,20 +167,68 @@ func Pull(ctx context.Context, e *containers.Engine, image, auth string, out io.
 	return scanner.Err()
 }
 
-// Image is a local image's ID and the release it was built for.
-func Image(ctx context.Context, e *containers.Engine, ref string) (id, version string, err error) {
+// Repository is an image reference without its tag or digest, and Tag its
+// tag (latest when it has none).
+func Repository(image string) string {
+	if i := strings.Index(image, "@"); i >= 0 {
+		image = image[:i]
+	}
+	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+		image = image[:i]
+	}
+	return image
+}
+
+// Tag is an image reference's tag, latest when it has none.
+func Tag(image string) string {
+	if i := strings.Index(image, "@"); i >= 0 {
+		image = image[:i]
+	}
+	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+		return image[i+1:]
+	}
+	return "latest"
+}
+
+// LocalImage is a local image: its ID, the release it was built for, and
+// the registry digests it was pulled by.
+type LocalImage struct {
+	ID, Version string
+	RepoDigests []string
+}
+
+// HasDigest reports whether the image was pulled by digest (sha256:…).
+func (i LocalImage) HasDigest(digest string) bool {
+	for _, d := range i.RepoDigests {
+		if strings.HasSuffix(d, "@"+digest) {
+			return true
+		}
+	}
+	return false
+}
+
+// Image reads a local image.
+func Image(ctx context.Context, e *containers.Engine, ref string) (LocalImage, error) {
 	b, err := e.Call(ctx, "GET", "/images/"+url.PathEscape(ref)+"/json", nil)
 	if err != nil {
-		return "", "", err
+		return LocalImage{}, err
 	}
 	var img struct {
-		ID     string `json:"Id"`
-		Config struct{ Labels map[string]string }
+		ID          string `json:"Id"`
+		RepoDigests []string
+		Config      struct{ Labels map[string]string }
 	}
 	if err = json.Unmarshal(b, &img); err != nil {
-		return "", "", err
+		return LocalImage{}, err
 	}
-	return img.ID, img.Config.Labels[VersionLabel], nil
+	return LocalImage{ID: img.ID, Version: img.Config.Labels[VersionLabel], RepoDigests: img.RepoDigests}, nil
+}
+
+// TagImage tags the local image ref as image (repository:tag), so that the
+// helper, which runs image, uses what was pulled by digest.
+func TagImage(ctx context.Context, e *containers.Engine, ref, image string) error {
+	_, err := e.Call(ctx, "POST", "/images/"+url.PathEscape(ref)+"/tag?repo="+url.QueryEscape(Repository(image))+"&tag="+url.QueryEscape(Tag(image)), nil)
+	return err
 }
 
 // StartHelper starts the helper from imageID (the pulled image) to replace

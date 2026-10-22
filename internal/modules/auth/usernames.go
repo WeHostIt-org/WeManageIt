@@ -161,13 +161,74 @@ func cleanName(s string, max int) string {
 }
 
 // sanitizeUsername fits a claim to the username rules (3–64 characters, no
-// control characters), or returns "" when it cannot.
+// control, direction or invisible characters, no reserved prefix), or
+// returns "" when it cannot.
 func sanitizeUsername(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if hiddenRune(r) {
+			return -1
+		}
+		return r
+	}, s)
 	s = cleanName(s, 64)
-	if len(s) < 3 {
+	if len(s) < 3 || usernameProblem(s) != "" {
 		return ""
 	}
 	return s
+}
+
+// Usernames are unique regardless of case: a trigger refuses a name
+// another account holds in any case, and a unique index backs it where
+// existing names allow one. Older case-only duplicates keep working.
+const usernameSchema = `
+CREATE OR REPLACE FUNCTION wmi_username_unique() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='INSERT' OR NEW.username IS DISTINCT FROM OLD.username THEN
+  IF EXISTS(SELECT 1 FROM users WHERE lower(username)=lower(NEW.username) AND id<>NEW.id) THEN
+   RAISE EXCEPTION 'username % is taken', NEW.username USING ERRCODE='unique_violation';
+  END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS users_username_unique ON users;
+CREATE TRIGGER users_username_unique BEFORE INSERT OR UPDATE OF username ON users FOR EACH ROW EXECUTE FUNCTION wmi_username_unique();
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM users GROUP BY lower(username) HAVING count(*)>1) THEN
+  CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci ON users(lower(username));
+ ELSE
+  CREATE INDEX IF NOT EXISTS users_username_lower ON users(lower(username));
+ END IF;
+END $$;
+`
+
+// reservedUsernamePrefixes are how Core names actors that are not
+// accounts in the audit trail and approvals; no account may look like one.
+var reservedUsernamePrefixes = []string{"scim:", "provider:", "federation", "elevation", "linked-user:"}
+
+// hiddenRune reports characters that change how text displays without
+// showing: format characters (bidi overrides and isolates, zero-width
+// joiners and spaces) and line or paragraph separators.
+func hiddenRune(r rune) bool {
+	return unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r)
+}
+
+// usernameProblem says why a name cannot be a username, or "".
+func usernameProblem(name string) string {
+	if !utf8.ValidString(name) {
+		return "Usernames must be valid text"
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) || hiddenRune(r) {
+			return "Usernames cannot contain control, text-direction or invisible characters"
+		}
+	}
+	lower := strings.ToLower(name)
+	for _, p := range reservedUsernamePrefixes {
+		if strings.HasPrefix(lower, p) {
+			return fmt.Sprintf("Usernames cannot start with %q", p)
+		}
+	}
+	return ""
 }
 
 // generatedUsername is the name accounts were given before claims were
@@ -385,6 +446,9 @@ func (m *Module) renamePreview(w http.ResponseWriter, r *http.Request) {
 // old name; an empty email or display name is filled from the claims too.
 func (m *Module) applyRenames(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	if !m.guardProvider(w, r, r.PathValue("id")) {
 		return
 	}
 	p, _, err := m.provider(r.Context(), r.PathValue("id"))

@@ -41,6 +41,7 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | GET, POST /flows; GET, PUT, DELETE /flows/{id}; GET /flows/{id}/openflow; POST /flows/openflow; POST /flows/check; GET /flows/languages | Admin | [Flows](FLOWS.md) in the OpenFlow format: versioned, checked and resolved on save (400 lists the problems), exported and imported as JSON or YAML |
 | POST /flows/{id}/run; POST /flows/test; POST /flows/{id}/call; GET /flows/{id}/runs; GET /flow-runs/{job} | Admin | Run the saved version or test a definition (202 Job), run and wait for the result or early result, list runs, read a run's steps and results |
 | POST /actions/{id}/call | Admin | Run the deployed version and wait up to 300 seconds: 200 with the result, or 202 with the job while it runs. For a durable workflow, waits for the whole run and returns `workflowRunId` |
+| GET, POST /connection-resources; GET, PUT, DELETE /connection-resources/{id}; POST /connection-resources/{id}/test; GET /connection-resources/value; GET, POST /resource-types; PUT, DELETE /resource-types/{id}; GET, POST /workspaces/{id}/encryption-key | Workspace members by role | [Connection resources](AUTOMATION-RESOURCES.md) and their types; secret values are never returned, and resolution answers only running Actions |
 | GET, POST /apps; GET, PUT, DELETE /apps/{id}; POST /apps/{id}/deploy; POST /apps/{id}/preview; GET /apps/{id}/builds; POST /apps/{id}/backends/{name}/test; POST /apps/types; GET /apps/templates; GET, PUT /apps/settings | Admin | [Apps](APPS.md): files, builds, previews and deploys, typed declarations, local development and anonymous publishing |
 | GET /approvals; GET /approvals/{id}; POST /approvals/{id}/approve; POST /approvals/{id}/reject | User | [Approvals](APPROVALS.md) that workflows and Flows wait for, in your workspaces; answer one when you may |
 | GET, POST /workspaces/{id}/groups; PUT, DELETE /workspaces/{id}/groups/{group} | User | Workspace groups; workspace admins and administrators manage them |
@@ -63,8 +64,7 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | PUT /stacks/{id} | Admin | Change definition; name/environment are immutable |
 | DELETE /stacks/{id} | Admin | Forget definition, preserving workloads |
 | POST /stacks/{id}/{action} | Admin | Queue validate, deploy, start, stop, down; 202 Job + Location |
-| GET /jobs | Admin | History, optional state (one or several, comma-separated) and before cursor; 50 items + nextCursor |
-| GET /jobs/summary | Admin | Queue at a glance: running, waiting, slots, the last 24 hours, dispatcher heartbeat and why each waiting run waits ([JOBS.md](JOBS.md#why-a-run-waits)) |
+| GET /jobs | Admin | History, optional state and before cursor; 50 items + nextCursor |
 | GET /jobs/{id} | Admin | Status, timestamps, actor, interrupted/cancel flags, decrypted bounded output |
 | POST /jobs/{id}/cancel | Admin | Cancel pending work or request cancellation of running work; 409 if terminal |
 | GET, PUT /jobs/settings | Admin | concurrency (1–4), timeoutMinutes (1–120), paused |
@@ -206,19 +206,17 @@ Three unauthenticated endpoints report Core's health:
 | Path | Answers 200 when | Use it for |
 |---|---|---|
 | `/livez` | The process serves HTTP (`{"status":"alive","version":…}`) | Liveness: restart Core only when this fails |
-| `/readyz` | The database answers within 2 seconds, this Core leads the jobs dispatcher and it looked for work recently (within three poll intervals, at least 15 seconds) without an error, no stopped execution handler has outlived its slot, and schedules were polled within a minute | Readiness and startup: send traffic only when this passes |
-| `/healthz` | The database answers | Earlier deployments; prefer `/readyz` |
+| `/readyz` | The database answers within 2 seconds, the jobs dispatcher looked for work recently (within three poll intervals, at least 15 seconds), and schedules were polled within a minute | Readiness and startup: send traffic only when this passes |
+| `/healthz` | The database answers (`{"status":"ok"}`, no version) | Earlier deployments; prefer `/readyz` |
 
 `/readyz` answers 503 with `"status":"not ready"` while Core starts or when something is wrong, and lists each check with `ok`, a `detail` (such as how long ago the dispatcher looked for work) and, when it fails, an `action`:
 
 ```json
 {"status":"not ready","version":"1.4.0","checks":{
   "database":{"ok":true,"detail":"answered in 2ms"},
-  "jobs":{"ok":true,"detail":"looked for work 640ms ago; 1 running"},
+  "jobs":{"ok":true,"detail":"looked for work 640ms ago"},
   "schedules":{"ok":false,"detail":"schedules have not been polled yet","action":"Wait a few seconds after Core starts; if it persists, check Core's log for schedule polling errors"}}}
 ```
-
-Administrators get the dispatcher's full state from `GET /api/jobs/health`: `state` (starting, running, standby, failing or stopped), `leader`, `error`, `holder` (the PostgreSQL session holding the lock, in standby), `heartbeat`, `restarts`, `running`, `stuck` (stopped handlers that have not returned) and `repaired` (running executions found with nothing running them, and finished), with `ok`, `problem` and `action`.
 
 The Docker image's `HEALTHCHECK` uses `/readyz`. In Kubernetes:
 

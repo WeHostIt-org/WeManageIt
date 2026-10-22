@@ -4525,6 +4525,20 @@
     "Status": 200
   },
   {
+    "Name": "approveServerWaitingForApproval",
+    "Method": "POST",
+    "Path": "/api/agents/{id}/approve",
+    "Title": "Approve a server waiting for approval",
+    "Note": "A server enrolled with a key that does not approve servers at once gets no tags and only read requests until approved; approval applies its key's tags. fingerprint is what the server printed at enrolment (at least its first 8 hex digits): required for recovery servers, checked whenever given, 400 when it does not match. 409 for a revoked server. Audited.",
+    "Access": "admin",
+    "Input": "AgentApprove",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "wakeAsynchronousServer",
     "Method": "POST",
     "Path": "/api/agents/{id}/wake",
@@ -5167,7 +5181,7 @@
     "Method": "POST",
     "Path": "/api/websites/sites",
     "Title": "Connect a website",
-    "Note": "repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.",
+    "Note": "repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs; a container that belongs to a Compose project is deployed through the project's saved stack. checkUrl (http or https) is fetched after each release runs and must answer below 400, or the release goes back; empty uses the first domain over HTTPS. Connecting changes nothing in the repository or the running site.",
     "Access": "admin",
     "Input": "WebsiteSiteInput",
     "Output": "IDVersion",
@@ -5524,6 +5538,73 @@
       "id",
       "extraction"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "listWebsitePreviews",
+    "Method": "GET",
+    "Path": "/api/websites/sites/{id}/previews",
+    "Title": "List website previews",
+    "Note": "Members and administrators. The 20 latest previews, newest first. state is building, starting, ready, failed or expired; step says what a building or starting preview is doing; log is its fetch, build and start output; url is set while it is ready.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsitePreview[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewWebsite",
+    "Method": "POST",
+    "Path": "/api/websites/sites/{id}/previews",
+    "Title": "Preview a website",
+    "Note": "Editors, publishers and administrators. source live builds the deployed commit (the branch head before any release); draft builds the draft's base commit with its content, image and code changes. The site's Dockerfile is built on the preview server's agent (the site's server unless the connection names another; it must run the agent with -builds) without registry pushes, build secrets or the site's runtime settings, then run on an internal network with no route out, bounded memory and CPU and no published ports. 200 returns the same source already building or running, with its time extended. 409 when previews are off (no preview domain), the server has no agent, or there is no draft; 429 at 4 previews per site or 20 in all.",
+    "Access": "user",
+    "Input": "WebsitePreviewInput",
+    "Output": "WebsitePreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "stopWebsitePreview",
+    "Method": "DELETE",
+    "Path": "/api/websites/sites/{id}/previews/{preview}",
+    "Title": "Stop a website preview",
+    "Note": "Editors, publishers and administrators. Removes the container and image; the preview's address answers 404 from then on.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "preview"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWebsitePreviewSettings",
+    "Method": "GET",
+    "Path": "/api/websites/preview-settings",
+    "Title": "Read website preview settings",
+    "Note": "domain is the parent of every preview's host (p-\u003crandom\u003e.\u003cdomain\u003e); empty means previews are off. minutes is how long a preview runs once ready.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WebsitePreviewSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateWebsitePreviewSettings",
+    "Method": "PUT",
+    "Path": "/api/websites/preview-settings",
+    "Title": "Update website preview settings",
+    "Note": "domain must be a domain apart from WeManageIt's own address, with a wildcard DNS record (and certificate) pointing at WeManageIt. Only previews answer at its hosts: GET and HEAD, without cookies, under a sandboxing Content-Security-Policy. minutes is 10 to 1440 (default 60).",
+    "Access": "admin",
+    "Input": "WebsitePreviewSettings",
+    "Output": "WebsitePreviewSettings",
+    "Params": [],
     "Status": 200
   },
   {
@@ -6206,7 +6287,7 @@
     "Method": "GET",
     "Path": "/api/uptime/metrics",
     "Title": "Read uptime metrics for Prometheus",
-    "Note": "Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url, monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.",
+    "Note": "Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url (without credentials, query string or fragment), monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.",
     "Access": "user",
     "Input": "",
     "Output": "UptimeMetrics",
@@ -6230,7 +6311,7 @@
     "Method": "POST",
     "Path": "/api/uptime/pages",
     "Title": "Create a status page",
-    "Note": "title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/\u003cslug\u003e: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, analytics {provider google, umami, plausible or matomo, id, url}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).",
+    "Note": "title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/\u003cslug\u003e: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).",
     "Access": "admin",
     "Input": "StatusPageInput",
     "Output": "StatusPage",
@@ -6313,7 +6394,7 @@
     "Method": "GET",
     "Path": "/api/uptime/pages/{id}/domains",
     "Title": "List a status page's domains",
-    "Note": "The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof succeeds, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.",
+    "Note": "The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof and the DNS or TXT ownership proof succeed, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.",
     "Access": "user",
     "Input": "",
     "Output": "StatusDomain[]",
@@ -6327,7 +6408,7 @@
     "Method": "POST",
     "Path": "/api/uptime/pages/{id}/domains",
     "Title": "Add a status page domain",
-    "Note": "hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name) and tls (acme, default for public names; internal, default otherwise; or proxy). Up to 100 per page. The page is served on the name once GET http://\u003chostname\u003e/.well-known/wemanageit-status/\u003ctoken\u003e reaches this Core: run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.",
+    "Note": "hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name), tls (acme, default for public names; internal, default otherwise; or proxy) and sameSite (true to allow a name under Core's own registrable domain, otherwise refused). Up to 100 per page. The page is served on the name once GET http://\u003chostname\u003e/.well-known/wemanageit-status/\u003ctoken\u003e reaches this Core and the name is shown to be yours (DNS pointing at the domain targets, or a TXT record _wemanageit-status.\u003chostname\u003e holding the token): run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.",
     "Access": "admin",
     "Input": "StatusDomainInput",
     "Output": "StatusDomain",
@@ -6665,11 +6746,39 @@
     "Method": "PUT",
     "Path": "/api/uptime/watchers",
     "Title": "Replace the Core-down watchers",
-    "Note": "Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Audited.",
+    "Note": "Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Only trusted uptime vantage points can be watchers. Audited.",
     "Access": "admin",
     "Input": "UptimeWatchersInput",
     "Output": "UptimeWatchers",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "approveOrTrustUptimeVantagePoint",
+    "Method": "PUT",
+    "Path": "/api/uptime/vantage/agents/{id}",
+    "Title": "Approve or trust an uptime vantage point",
+    "Note": "Agents become vantage points only when approved here (or by their install key): enabled gives the server a check plan and counts its results; trusted also sends it monitors' credentials and lets it be a watcher. Disabling drops its trust and its watcher role. Agents' plans are rebuilt. Audited.",
+    "Access": "admin",
+    "Input": "UptimeVantageAgentSettings",
+    "Output": "UptimeVantageAgentSettings",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "dismissUptimeVantageRequest",
+    "Method": "DELETE",
+    "Path": "/api/uptime/vantage/requests/{id}",
+    "Title": "Dismiss an uptime vantage request",
+    "Note": "Forgets that a server's agent posted uptime results without approval; it is listed again if it posts again. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {
@@ -7267,6 +7376,647 @@
     "Input": "AppInput",
     "Output": "App",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listResourceTypes",
+    "Method": "GET",
+    "Path": "/api/resource-types",
+    "Title": "List resource types",
+    "Note": "Workspace members. The built-in types and the workspace's own (workspaceId; the default workspace when absent). Fields with the password format are secret.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ResourceType[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createResourceType",
+    "Method": "POST",
+    "Path": "/api/resource-types",
+    "Title": "Create a resource type",
+    "Note": "Workspace developers and admins. The schema is a JSON Schema object, the subset Action inputs use.",
+    "Access": "user",
+    "Input": "ResourceTypeInput",
+    "Output": "ResourceType",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateResourceType",
+    "Method": "PUT",
+    "Path": "/api/resource-types/{id}",
+    "Title": "Update a resource type",
+    "Note": "Workspace developers and admins. Current version required.",
+    "Access": "user",
+    "Input": "ResourceTypeInput",
+    "Output": "ResourceType",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteResourceType",
+    "Method": "DELETE",
+    "Path": "/api/resource-types/{id}",
+    "Title": "Delete a resource type",
+    "Note": "Workspace developers and admins; only types no resource uses.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listConnectionResources",
+    "Method": "GET",
+    "Path": "/api/connection-resources",
+    "Title": "List connection resources",
+    "Note": "The resources of a workspace (workspaceId) the caller may read, optionally of one type. Secret fields are named in secrets; their values are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createConnectionResource",
+    "Method": "POST",
+    "Path": "/api/connection-resources",
+    "Title": "Create a connection resource",
+    "Note": "Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.",
+    "Access": "user",
+    "Input": "ConnectionResourceInput",
+    "Output": "ConnectionResource",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "resolveConnectionResource",
+    "Method": "GET",
+    "Path": "/api/connection-resources/value",
+    "Title": "Resolve a connection resource",
+    "Note": "For running Actions, with their run token only (wmi.getResource): the resource's fields with secrets decrypted and references followed, as the run's user, who needs use access. The values are hidden in the run's output.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResourceValue",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readConnectionResource",
+    "Method": "GET",
+    "Path": "/api/connection-resources/{id}",
+    "Title": "Read a connection resource",
+    "Note": "Members who may read it. Secret values are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateConnectionResource",
+    "Method": "PUT",
+    "Path": "/api/connection-resources/{id}",
+    "Title": "Update a connection resource",
+    "Note": "Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required.",
+    "Access": "user",
+    "Input": "ConnectionResourceInput",
+    "Output": "ConnectionResource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteConnectionResource",
+    "Method": "DELETE",
+    "Path": "/api/connection-resources/{id}",
+    "Title": "Delete a connection resource",
+    "Note": "Members who may edit it. Moves it to the workspace's trash.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPipelines",
+    "Method": "GET",
+    "Path": "/api/pipelines",
+    "Title": "List pipelines",
+    "Note": "Pipelines of a workspace (workspaceId) the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Pipeline[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createPipeline",
+    "Method": "POST",
+    "Path": "/api/pipelines",
+    "Title": "Create a pipeline",
+    "Note": "Workspace developers and admins. folderId is the folder whose SQL Actions are the models; automatic runs act as whoever saved the pipeline last.",
+    "Access": "user",
+    "Input": "PipelineInput",
+    "Output": "PipelineDetail",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readPipeline",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}",
+    "Title": "Read a pipeline",
+    "Note": "Members who may read it. Its models in dependency order (annotations, reads, upstream, column lineage, freshness, latest rows and columns, built partitions), sources, scripts that are not valid models, and recent runs.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PipelineDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updatePipeline",
+    "Method": "PUT",
+    "Path": "/api/pipelines/{id}",
+    "Title": "Update a pipeline",
+    "Note": "Members who may edit it. Current version required.",
+    "Access": "user",
+    "Input": "PipelineInput",
+    "Output": "PipelineDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deletePipeline",
+    "Method": "DELETE",
+    "Path": "/api/pipelines/{id}",
+    "Title": "Delete a pipeline",
+    "Note": "Members who may edit it. Moves it to the trash; its tables stay.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runPipeline",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/run",
+    "Title": "Run a pipeline",
+    "Note": "Members who may run it. Every model, or models (with downstream, their dependents too); partitions for partitioned models (YYYY-MM-DD, YYYY-MM or key values).",
+    "Access": "user",
+    "Input": "PipelineRunInput",
+    "Output": "PipelineRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "backfillPipeline",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/backfill",
+    "Title": "Backfill a pipeline",
+    "Note": "Members who may run it. Rebuilds a day- or month-partitioned model's partitions from from to to (at most 366) and its downstream models.",
+    "Access": "user",
+    "Input": "PipelineBackfill",
+    "Output": "PipelineRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readPipelineRun",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}/runs/{run}",
+    "Title": "Read a pipeline run",
+    "Note": "Members who may read it. Each model's (and partition's) state, rows, tests, columns and error.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PipelineRun",
+    "Params": [
+      "id",
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listTableVersions",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}/snapshots",
+    "Title": "List table versions",
+    "Note": "Members who may read it. The last five versions of each table model (model filters), with rows and columns.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PipelineSnapshot[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "queryTableVersion",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}/snapshots/rows",
+    "Title": "Query a table version",
+    "Note": "Members who may read it. Rows of model at version (limit, at most 1000), read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rollTableBack",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/rollback",
+    "Title": "Roll a table back",
+    "Note": "Members who may edit it. Publishes an earlier version's rows as the model's table, as a new version.",
+    "Access": "user",
+    "Input": "PipelineRollback",
+    "Output": "PipelineRolledBack",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "queryMeasures",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/metrics",
+    "Title": "Query measures",
+    "Note": "Members who may read it. Measures by dimensions from the pipeline's semantic layer, over one model, read-only.",
+    "Access": "user",
+    "Input": "PipelineMetrics",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkspaceSDataTables",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables",
+    "Title": "Read the workspace's data tables",
+    "Note": "Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTables",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseDataTablesDatabase",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/datatables",
+    "Title": "Choose the data tables database",
+    "Note": "Workspace admins, who must be able to use the PostgreSQL resource: queries use it as them, checked each time. searchPath lists the schemas unqualified names resolve in.",
+    "Access": "user",
+    "Input": "DataTablesInput",
+    "Output": "DataTables",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopUsingDataTables",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/datatables",
+    "Title": "Stop using data tables",
+    "Note": "Workspace admins. The database is not changed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTables",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "queryDataTables",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/datatables/query",
+    "Title": "Query the data tables",
+    "Note": "Developers, workspace admins, and runs (wmi.datatable) of operators and above. One statement with $1… parameters, 30-second timeout, at most 1000 rows; readOnly runs it in a read-only transaction. reads and writes name the tables the SQL text refers to, which are recorded.",
+    "Access": "user",
+    "Input": "DataTablesQuery",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDataTableSchemas",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables/schema",
+    "Title": "List data table schemas",
+    "Note": "Developers and workspace admins. Schemas in the search path and those the database user owns, with tables, views, columns, primary keys and row estimates.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesSchema[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "browseTable",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Browse a table",
+    "Note": "Developers and workspace admins. Read-only; schema and table, optional where/equals, order, descending, limit (100, at most 1000) and offset.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "insertRow",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Insert a row",
+    "Note": "Developers and workspace admins. Returns the row as stored.",
+    "Access": "user",
+    "Input": "DataTablesRow",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateRow",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Update a row",
+    "Note": "Developers and workspace admins. key must match exactly one row (409 otherwise, and nothing changes).",
+    "Access": "user",
+    "Input": "DataTablesRow",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteRow",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Delete a row",
+    "Note": "Developers and workspace admins. key must match exactly one row.",
+    "Access": "user",
+    "Input": "DataTablesRow",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDataTablesSchema",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/datatables/change",
+    "Title": "Change the data tables' schema",
+    "Note": "Developers and workspace admins. Creates schemas and tables, adds, renames and drops columns, renames and drops tables, from checked names and offered types; preview returns the statement without running it.",
+    "Access": "user",
+    "Input": "DataTablesChange",
+    "Output": "DataTablesChanged",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readTablesHistory",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables/assets",
+    "Title": "Read the tables' history",
+    "Note": "Members. How often each table was read and written through WeManageIt, and by which run or person last.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesAsset[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkspaceSObjectStorage",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/storage",
+    "Title": "Read the workspace's object storage",
+    "Note": "Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceStorage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWorkspaceSObjectStorage",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/storage",
+    "Title": "Choose the workspace's object storage",
+    "Note": "Workspace admins, who must be able to use the resource: storage reads and writes run as them, checked each time. prefix places the workspace's files in the bucket.",
+    "Access": "user",
+    "Input": "WorkspaceStorageInput",
+    "Output": "WorkspaceStorage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopUsingObjectStorage",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/storage",
+    "Title": "Stop using object storage",
+    "Note": "Workspace admins. Files stay in the bucket.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceStorage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listStoredFiles",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/storage/objects",
+    "Title": "List stored files",
+    "Note": "Members. Files under prefix in key order (page continues a listing), with the run and person that last wrote each and how often it was read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StorageListing",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadFile",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/storage/file",
+    "Title": "Upload a file",
+    "Note": "Operators, developers, workspace admins and runs. The body is the file (at most 512 MiB) with its Content-Type. Returns the file reference {s3: key} that runs, flows and apps pass on.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StorageFile",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteStoredFile",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/storage/file",
+    "Title": "Delete a stored file",
+    "Note": "Developers and workspace admins.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSecretBackends",
+    "Method": "GET",
+    "Path": "/api/secret-backends",
+    "Title": "List secret backends",
+    "Note": "Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretBackend[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createSecretBackend",
+    "Method": "POST",
+    "Path": "/api/secret-backends",
+    "Title": "Create a secret backend",
+    "Note": "Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:\u003cname\u003e/\u003ckey\u003e).",
+    "Access": "admin",
+    "Input": "SecretBackendInput",
+    "Output": "SecretBackend",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateSecretBackend",
+    "Method": "PUT",
+    "Path": "/api/secret-backends/{id}",
+    "Title": "Update a secret backend",
+    "Note": "Administrators acting as themselves. An empty secret keeps the stored credentials. Current version required.",
+    "Access": "admin",
+    "Input": "SecretBackendInput",
+    "Output": "SecretBackend",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSecretBackend",
+    "Method": "DELETE",
+    "Path": "/api/secret-backends/{id}",
+    "Title": "Delete a secret backend",
+    "Note": "Administrators acting as themselves. Resources that refer to it fail at their next run.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testSecretBackend",
+    "Method": "POST",
+    "Path": "/api/secret-backends/{id}/test",
+    "Title": "Test a secret backend",
+    "Note": "Administrators acting as themselves. Reads one key and says whether that worked, never with the value.",
+    "Access": "admin",
+    "Input": "SecretBackendTest",
+    "Output": "ConnectionResourceTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkspaceKeySStatus",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/encryption-key",
+    "Title": "Read the workspace key's status",
+    "Note": "Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceKeyStatus",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateWorkspaceKey",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/encryption-key",
+    "Title": "Rotate the workspace key",
+    "Note": "Workspace admins (by their own role). Generates a new key, re-encrypts every sealed value of the workspace's resources and trash in one transaction, and discards the old key. key (64 hexadecimal characters) imports a key instead, for administrators only. fingerprint, when given, must be the current key's (409 otherwise).",
+    "Access": "user",
+    "Input": "WorkspaceKeyRotate",
+    "Output": "WorkspaceKeyRotated",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testConnectionResource",
+    "Method": "POST",
+    "Path": "/api/connection-resources/{id}/test",
+    "Title": "Test a connection resource",
+    "Note": "Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResourceTest",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {
@@ -9004,6 +9754,42 @@
     "Status": 200
   },
   {
+    "Name": "readEveryWorkspaceSSettings",
+    "Method": "GET",
+    "Path": "/api/instance/workspaces",
+    "Title": "Read every workspace's settings",
+    "Note": "Every workspace with its colour, trash retention, items, members and workspace admins; the defaults new workspaces start with; and whether the caller is a super administrator, who alone changes them.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstanceWorkspaces",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeSettingsAcrossWorkspaces",
+    "Method": "PUT",
+    "Path": "/api/instance/workspaces",
+    "Title": "Change settings across workspaces",
+    "Note": "Super administrators. In every workspace listed (ids, 1–500), in one transaction: set color and trashDays (1–365) when given, add or re-role addMembers (people who are not administrators), and remove removeMembers (who also leave its groups and stop owning its folders). One audit record per workspace (instance.workspaces.change).",
+    "Access": "admin",
+    "Input": "InstanceWorkspacesChange",
+    "Output": "InstanceWorkspacesChanged",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeDefaultsOfNewWorkspaces",
+    "Method": "PUT",
+    "Path": "/api/instance/workspace-defaults",
+    "Title": "Change the defaults of new workspaces",
+    "Note": "Super administrators. The colour, trash retention and members (with their roles) a new workspace starts with, when its creator leaves them out. Current version required (0 before any were set; 409 otherwise). Audited.",
+    "Access": "admin",
+    "Input": "WorkspaceDefaults",
+    "Output": "InstanceWorkspaces",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "createWorkspace",
     "Method": "POST",
     "Path": "/api/workspaces",
@@ -9287,6 +10073,34 @@
     "Status": 200
   },
   {
+    "Name": "readWorkspaceSErrorHandler",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/error-handler",
+    "Title": "Read a workspace's error handler",
+    "Note": "Workspace administrators and administrators. The Action that runs when an Action or Flow of the workspace fails, whether test runs count, the items left out, who set it and since when, and the last 20 failures it handled with the handler run each started (or why none started).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceErrorHandler",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setWorkspaceSErrorHandler",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/error-handler",
+    "Title": "Set a workspace's error handler",
+    "Note": "Administrators: the handler runs as whoever sets it. actionId must be an Action of the workspace; \"\" removes the handler. skip lists action:\u003cid\u003e and flow:\u003cid\u003e items whose failures are not handled. The handler gets workspace, workspaceId, kind, itemId, item, job, startedBy, startedAt, finishedAt and error (the end of the run's output). Each failed run (not Flow steps or Procedure stages, not the handler's own runs, not test runs unless includeTests) starts it once. Current version required (0 when none is set). Audited.",
+    "Access": "admin",
+    "Input": "WorkspaceErrorHandlerInput",
+    "Output": "WorkspaceErrorHandler",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listFolderAndItemPermissions",
     "Method": "GET",
     "Path": "/api/workspaces/{id}/permissions",
@@ -9326,6 +10140,34 @@
     "Params": [
       "id",
       "permission"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWorkspaceSSharedValues",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/shared-values",
+    "Title": "List a workspace's shared values",
+    "Note": "Members. The shared variables and secrets the workspace's developers may bind in Actions, Flow steps and app tables; never their values.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceSharedValues",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWorkspaceSSharedValues",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/shared-values",
+    "Title": "Choose a workspace's shared values",
+    "Note": "Administrators acting with their own role. Replaces the list; version is the workspace's (409 when it changed).",
+    "Access": "admin",
+    "Input": "WorkspaceSharedValuesInput",
+    "Output": "WorkspaceSharedValues",
+    "Params": [
+      "id"
     ],
     "Status": 200
   },
@@ -9515,6 +10357,138 @@
     "Access": "admin",
     "Input": "",
     "Output": "Telemetry",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readOpenTelemetryExportSettings",
+    "Method": "GET",
+    "Path": "/api/opentelemetry",
+    "Title": "Read OpenTelemetry export settings",
+    "Note": "Whether traces and service logs go to an OpenTelemetry collector (off by default), its OTLP/HTTP endpoint, the names of the headers sent to it (values are never shown), the service name, the sample ratio, and this Core's exported and dropped spans and log records with the last export and error.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OpenTelemetry",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeOpenTelemetryExport",
+    "Method": "PUT",
+    "Path": "/api/opentelemetry",
+    "Title": "Change OpenTelemetry export",
+    "Note": "endpoint is the collector's OTLP/HTTP base address (traces to /v1/traces, logs to /v1/logs, JSON encoding). headers (up to 20) are sealed; an empty value keeps the stored one, and leaving a header out removes it. sampleRatio 0–1 applies to traces Core starts; traces with a sampled traceparent follow their caller. Current version required (409). Audited.",
+    "Access": "admin",
+    "Input": "OpenTelemetryInput",
+    "Output": "OpenTelemetry",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sendTestTraceAndLog",
+    "Method": "POST",
+    "Path": "/api/opentelemetry/test",
+    "Title": "Send a test trace and log",
+    "Note": "Sends a span and a log record now, whatever the sample ratio; 502 with the collector's answer when it refuses, 409 while export is off.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OpenTelemetry",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readPrometheusMetricsSettings",
+    "Method": "GET",
+    "Path": "/api/metrics/settings",
+    "Title": "Read Prometheus metrics settings",
+    "Note": "Whether GET /metrics answers (off by default), whether a scrape token was issued and when, whether scrapes from this machine need no token, the networks scrapes may come from, and this Core's last scrape.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MetricsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changePrometheusMetricsSettings",
+    "Method": "PUT",
+    "Path": "/api/metrics/settings",
+    "Title": "Change Prometheus metrics settings",
+    "Note": "Turning metrics on needs a scrape token or loopback scrapes. networks are CIDR ranges or addresses (at most 32); when set, scrapes from elsewhere are refused even with the token. Current version required (409 otherwise). Audited.",
+    "Access": "admin",
+    "Input": "MetricsSettingsInput",
+    "Output": "MetricsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "issueScrapeToken",
+    "Method": "POST",
+    "Path": "/api/metrics/token",
+    "Title": "Issue a scrape token",
+    "Note": "Returns a new wmm_ token once, replacing any earlier one; scrapers send it as Authorization: Bearer. Only its SHA-256 digest is stored. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MetricsToken",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "revokeScrapeToken",
+    "Method": "DELETE",
+    "Path": "/api/metrics/token",
+    "Title": "Revoke the scrape token",
+    "Note": "Scrapes with the token stop; metrics turn off unless scrapes from this machine are allowed. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MetricsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "previewMetrics",
+    "Method": "GET",
+    "Path": "/api/metrics/preview",
+    "Title": "Preview the metrics",
+    "Note": "Exactly what GET /metrics returns now, in the Prometheus text format.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MetricsText",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "exportInstanceConfiguration",
+    "Method": "GET",
+    "Path": "/api/instance/config",
+    "Title": "Export the instance configuration",
+    "Note": "The instance and worker configuration as a YAML document (apiVersion wemanageit.io/v1, kind Instance): general, executions, serviceLogs and monitoring settings, and every worker group. Secrets and tokens are never in it. format=yaml returns the YAML itself instead of {document}.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstanceConfig",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "planInstanceConfiguration",
+    "Method": "POST",
+    "Path": "/api/instance/config/plan",
+    "Title": "Plan an instance configuration",
+    "Note": "What applying document would change, field by field, without changing anything. Sections left out are not managed; listed worker groups are created or updated, others kept, or deleted with prune. 400 with problems for an invalid document (unknown sections or fields, wrong apiVersion or kind, unnamed or repeated groups).",
+    "Access": "admin",
+    "Input": "InstanceConfigInput",
+    "Output": "InstanceConfigPlan",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "applyInstanceConfiguration",
+    "Method": "POST",
+    "Path": "/api/instance/config/apply",
+    "Title": "Apply an instance configuration",
+    "Note": "Makes the planned changes through the same operations as the UI (validated and audited each), settings first, then worker groups created, updated and (with prune) deleted. 422 with each refused change's error when any failed; the others still apply. Audited as instance.config.apply.",
+    "Access": "admin",
+    "Input": "InstanceConfigInput",
+    "Output": "InstanceConfigPlan",
     "Params": [],
     "Status": 200
   },
@@ -9785,6 +10759,42 @@
     "Status": 200
   },
   {
+    "Name": "readServiceLogArchive",
+    "Method": "GET",
+    "Path": "/api/service-logs/archive",
+    "Title": "Read the service log archive",
+    "Note": "Where service logs are archived (S3-compatible storage), whether a secret key is stored (never shown), the end of the last archived hour, the last run, objects written and the last error.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ServiceLogArchive",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeServiceLogArchive",
+    "Method": "PUT",
+    "Path": "/api/service-logs/archive",
+    "Title": "Change the service log archive",
+    "Note": "Turning it on writes and deletes a probe object first; 400 with the storage's answer when it refuses. An empty secretKey keeps the stored one (sealed); clearSecret removes it. Archiving starts from the oldest line kept. Current version required (409). Audited.",
+    "Access": "admin",
+    "Input": "ServiceLogArchiveInput",
+    "Output": "ServiceLogArchive",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "archiveServiceLogsNow",
+    "Method": "POST",
+    "Path": "/api/service-logs/archive/run",
+    "Title": "Archive service logs now",
+    "Note": "Writes every complete hour not archived yet (up to 48) as \u003cprefix\u003e/service-logs/YYYY/MM/DD/HH.jsonl.gz (UTC, gzip-compressed JSON lines of at, source, level and message). Core also does this every ten minutes. 502 when the storage refuses.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ServiceLogArchive",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listWorkerGroups",
     "Method": "GET",
     "Path": "/api/worker-groups",
@@ -9865,6 +10875,30 @@
     "Status": 200
   },
   {
+    "Name": "readExecutionQueue",
+    "Method": "GET",
+    "Path": "/api/queue",
+    "Title": "Read the execution queue",
+    "Note": "Every pool (Core and each worker group): executions it could start now, how long the oldest has waited, how many it runs and its slots, live and lost workers; executions waiting per tag; tags no pool runs (unserved); and start delays over the last hour (p50, p95 and max seconds, on Core and on workers).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Queue",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readQueueAndConcurrencyHistory",
+    "Method": "GET",
+    "Path": "/api/queue/history",
+    "Title": "Read queue and concurrency history",
+    "Note": "range=1h, 6h, 24h (default), 7d or 30d. Per pool: pending and slots averaged, running at its peak, and the oldest wait per bucket (1, 2, 5, 30 or 120 minutes), from samples kept 30 days; start delay percentiles per bucket, on Core and on workers.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "QueueHistory",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listEventTriggers",
     "Method": "GET",
     "Path": "/api/triggers",
@@ -9910,6 +10944,20 @@
     "Note": "Current version required. A changed source starts over from its newest events.",
     "Access": "admin",
     "Input": "TriggerInput",
+    "Output": "Trigger",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateEventTriggerSToken",
+    "Method": "POST",
+    "Path": "/api/triggers/{id}/token",
+    "Title": "Rotate an event trigger's token",
+    "Note": "Event Grid and SMTP email triggers only. Returns the trigger with its new endpoint or address; the old token stops working at once.",
+    "Access": "admin",
+    "Input": "",
     "Output": "Trigger",
     "Params": [
       "id"
@@ -10077,6 +11125,20 @@
     "Access": "admin",
     "Input": "",
     "Output": "SyncResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateWorkspaceGitWebhookSecret",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/git/secret",
+    "Title": "Rotate the workspace Git webhook secret",
+    "Note": "Returns {secret, path, webhook} once; the old secret stops working at once. 404 until delivery settings are saved.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "WorkspaceGitSecret",
     "Params": [
       "id"
     ],
@@ -10367,6 +11429,18 @@
     "Status": 200
   },
   {
+    "Name": "listCoreSReplicas",
+    "Method": "GET",
+    "Path": "/api/instance/replicas",
+    "Title": "List Core's replicas",
+    "Note": "The Cores sharing this database, active first: each one's ID, the URL the others reach it on, role (active or standby), version, start time and last heartbeat (every 5 seconds; stale after 20). current is the Core that answered, which is the active one, since standbys forward requests to it. Without WMI_HA=on, the one Core is listed as active. See docs/HIGH-AVAILABILITY.md.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ReplicaList",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readCoreSHTTPSCertificate",
     "Method": "GET",
     "Path": "/api/tls",
@@ -10411,6 +11485,18 @@
     "Access": "user",
     "Input": "",
     "Output": "PEMFile",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "rotateLocalCertificateAuthority",
+    "Method": "POST",
+    "Path": "/api/tls/authority/rotate",
+    "Title": "Rotate the local certificate authority",
+    "Note": "stage creates a new authority, name-constrained to Core's names, registered internal names and private names, and trusts it next to the current one (the authority download and agents carry both; agents pick it up within a day). activate issues the served certificate from it and drops the old authority. cancel discards a staged authority. 409 when the version is stale or Core reads certificate files; 400 for an unknown action, staging twice or activating with nothing staged. Audited.",
+    "Access": "admin",
+    "Input": "TLSRotate",
+    "Output": "TLSStatus",
     "Params": [],
     "Status": 200
   },
@@ -10992,7 +12078,7 @@
     "Method": "GET",
     "Path": "/api/backup-snapshots/{id}/browse",
     "Title": "Browse a backup snapshot",
-    "Note": "Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through environmentId's agent, or by default the server that made it while online, else another online agent server (origin false). Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.",
+    "Note": "Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through the server that made it while online, or environmentId's agent; another server (origin false) also needs confirmServer set to its name, since it receives the repository's credentials. Never chosen automatically. Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.",
     "Access": "admin",
     "Input": "",
     "Output": "BackupListing",
@@ -11006,7 +12092,7 @@
     "Method": "POST",
     "Path": "/api/backup-snapshots/{id}/download",
     "Title": "Issue a backup download ticket",
-    "Note": "Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through environmentId's agent or the one browsing would choose. url works once, for the same user, until expiresAt (one minute).",
+    "Note": "Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through the server browsing would use (environmentId, plus confirmServer for a server that did not make the snapshot); the audit entry records whether the stream completed. url works once, for the same user, until expiresAt (one minute).",
     "Access": "admin",
     "Input": "BackupDownloadInput",
     "Output": "BackupDownloadTicket",
@@ -11190,7 +12276,7 @@
     "Method": "POST",
     "Path": "/api/backup-restores/plan",
     "Title": "Plan a backup restore",
-    "Note": "Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server (environmentId, or as browsing chooses). Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.",
+    "Note": "Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server browsing would use (environmentId, plus confirmServer for another server). A plan onto another server has confirm set to that server's name. Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.",
     "Access": "admin",
     "Input": "BackupRestorePlanInput",
     "Output": "BackupRestorePlan",
@@ -11758,10 +12844,24 @@
     "Method": "PUT",
     "Path": "/api/vulnerabilities/plans/{id}/review",
     "Title": "Review a remediation plan",
-    "Note": "Marks a draft (or rejected) plan reviewed, with an optional note. 409 when the policy approves plans in Approvals (patching.approval.mode approvals).",
+    "Note": "Marks a draft (or rejected) plan reviewed, with an optional note. 409 when the policy approves plans in Approvals (patching.approval.mode approvals), and with patching.approval.noSelfApproval when the reviewer set the plan's override or Procedure substitutions.",
     "Access": "admin",
     "Input": "PlanReview",
     "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setRemediationPlanSSubstitutionsAndOverride",
+    "Method": "PUT",
+    "Path": "/api/vulnerabilities/plans/{id}/amendment",
+    "Title": "Set a remediation plan's substitutions and override",
+    "Note": "procedures maps the plan's step numbers (from 0) to Procedures run instead; override is the reason it may run outside the required maintenance windows. Both are approved with the plan: the plan returns to draft (an open approval no longer counts) and is reviewed or approved again, by another administrator with noSelfApproval. Not for stale or automatic plans.",
+    "Access": "admin",
+    "Input": "PlanAmendment",
+    "Output": "RemediationPlan",
     "Params": [
       "id"
     ],
@@ -11826,7 +12926,7 @@
     "Method": "POST",
     "Path": "/api/vulnerabilities/plans/{id}/runs",
     "Title": "Run a remediation plan",
-    "Note": "Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless override gives a reason) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.",
+    "Note": "Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless the plan has an approved override; a request override or procedures other than the plan's is 409) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.",
     "Access": "admin",
     "Input": "RunRequest",
     "Output": "Job",
@@ -12051,6 +13151,32 @@
     "Input": "",
     "Output": "Alert[]",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readInstanceHealth",
+    "Method": "GET",
+    "Path": "/api/health/instance",
+    "Title": "Read instance health",
+    "Note": "Critical failures of Core and its workers as this Core last checked them (every 30 seconds): the database pool, the execution dispatcher, the data volume, each worker group, and tags no pool runs; with the open Instance health alerts, whether the caller acknowledged each and who did.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstanceHealth",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "acknowledgeInstanceHealthAlert",
+    "Method": "POST",
+    "Path": "/api/health/instance/alerts/{id}/acknowledge",
+    "Title": "Acknowledge an instance health alert",
+    "Note": "Hides an open Instance health alert from the caller's banner. It stays open, and in Alerts, until its condition clears. 404 when it is resolved or not an Instance health alert. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstanceHealth",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {

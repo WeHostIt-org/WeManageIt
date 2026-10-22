@@ -65,6 +65,31 @@ func (m *Module) States(ctx context.Context, environmentID string, names []strin
 	return out, nil
 }
 
+// ComposeService reports the Compose project and service a container
+// belongs to; both are empty for a standalone container.
+func (m *Module) ComposeService(ctx context.Context, environmentID, name string) (project, service string, err error) {
+	env, tls, err := m.Environments.Get(ctx, environmentID)
+	if err != nil {
+		return "", "", errors.New("Environment unavailable")
+	}
+	e, err := NewEngine(ctx, env, tls, m.agentTransport())
+	if err != nil {
+		return "", "", err
+	}
+	defer e.Close()
+	b, err := e.Call(ctx, "GET", "/containers/"+url.PathEscape(name)+"/json", nil)
+	if err != nil {
+		return "", "", err
+	}
+	var c struct {
+		Config struct{ Labels map[string]string }
+	}
+	if err = json.Unmarshal(b, &c); err != nil {
+		return "", "", errors.New("Invalid container inspection")
+	}
+	return c.Config.Labels["com.docker.compose.project"], c.Config.Labels["com.docker.compose.service"], nil
+}
+
 // TagImage tags a local image (by ID) with a reference again, as before a
 // rollback to it.
 func (m *Module) TagImage(ctx context.Context, environmentID, imageID, reference string) error {

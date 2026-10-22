@@ -25,9 +25,7 @@ func TestReleaseDeletedIdentity(t *testing.T) {
 	}
 	link := func(c *http.Cookie, claims map[string]any) string {
 		t.Helper()
-		f.m.mu.Lock()
-		f.m.attempts = nil
-		f.m.mu.Unlock()
+		f.m.limits.reset()
 		return idp.follow(t, p.ID, f.call(t, "POST", "/api/me/identities/"+p.ID+"/link", nil, c, 200), claims).Header().Get("Location")
 	}
 	userOf := func(subject string) (id string) {
@@ -138,9 +136,7 @@ func TestMoveFromDeletedAccount(t *testing.T) {
 	where := func(code string) string { return "/?auth=" + code + "&provider=" + p.ID + "#Security" }
 	link := func(c *http.Cookie, sub string, fresh bool) string {
 		t.Helper()
-		f.m.mu.Lock()
-		f.m.attempts = nil
-		f.m.mu.Unlock()
+		f.m.limits.reset()
 		at := time.Now()
 		if !fresh {
 			at = at.Add(-time.Hour)

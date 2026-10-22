@@ -68,8 +68,20 @@ export function missing(
   return out;
 }
 
-// Options for pickers: Shared configuration names or resources by kind.
+// Options for pickers: Shared configuration names, resources by kind, or
+// connection resources of a type (connection:<type>) in the selected
+// automation workspace.
 const cache = new Map<string, Promise<{ id: string; name: string }[]>>();
+let pickerWorkspace = "";
+// pickerWorkspaceId is the automation workspace selected in the sidebar.
+export const pickerWorkspaceId = () =>
+  pickerWorkspace || "00000000-0000-4000-8000-000000000001";
+export function setPickerWorkspace(id: string) {
+  if (id === pickerWorkspace) return;
+  pickerWorkspace = id;
+  for (const k of [...cache.keys()])
+    if (k.startsWith("connection:")) cache.delete(k);
+}
 function options(kind: string) {
   if (!cache.has(kind))
     cache.set(
@@ -78,9 +90,14 @@ function options(kind: string) {
         ? api<{ name: string }[]>("/stack-values").then((l) =>
             l.map((v) => ({ id: v.name, name: v.name })),
           )
-        : api<ResourcePage>(`/resources?kind=${kind}&limit=500`).then((p) =>
-            p.items.map((r) => ({ id: r.id, name: r.name })),
-          ),
+        : kind.startsWith("connection:")
+          ? api<{ name: string }[]>(
+              `/connection-resources?type=${encodeURIComponent(kind.slice(11))}` +
+                (pickerWorkspace ? "&workspaceId=" + pickerWorkspace : ""),
+            ).then((l) => l.map((r) => ({ id: r.name, name: r.name })))
+          : api<ResourcePage>(`/resources?kind=${kind}&limit=500`).then((p) =>
+              p.items.map((r) => ({ id: r.id, name: r.name })),
+            ),
     );
   return cache.get(kind)!;
 }
@@ -108,7 +125,11 @@ function Picker({
       onChange={(e) => onChange(e.target.value)}
     >
       <option value="">
-        {kind === "secret" ? "Choose a shared secret" : "Choose a " + kind}
+        {kind === "secret"
+          ? "Choose a shared secret"
+          : kind.startsWith("connection:")
+            ? "Choose a " + kind.slice(11) + " resource"
+            : "Choose a " + kind}
       </option>
       {(list ?? []).map((o) => (
         <option key={o.id} value={o.id}>
@@ -119,7 +140,61 @@ function Picker({
   );
 }
 
-function Input({
+// FileInput uploads a file into the workspace's storage and passes its
+// reference ({ s3: key }) as the input.
+function FileInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: unknown;
+  onChange: (v: unknown) => void;
+}) {
+  const [state, setState] = useState("");
+  const ref = value as { s3?: string } | undefined;
+  return (
+    <span className="file-input">
+      <input
+        type="file"
+        aria-label={label}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          setState("Uploading…");
+          const key = `uploads/${Date.now()}-${f.name.replace(/[^A-Za-z0-9._-]/g, "_")}`;
+          fetch(
+            `/api/workspaces/${pickerWorkspaceId()}/storage/file?key=${encodeURIComponent(key)}`,
+            {
+              method: "PUT",
+              credentials: "same-origin",
+              headers: {
+                "X-WMI-Request": "1",
+                "Content-Type": f.type || "application/octet-stream",
+              },
+              body: f,
+            },
+          )
+            .then(async (res) => {
+              const out = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(out.error || res.statusText);
+              onChange(out);
+              setState("");
+            })
+            .catch((err: Error) => setState(err.message));
+        }}
+      />
+      <small className="muted">
+        {state ||
+          (ref?.s3
+            ? `Stored as ${ref.s3}`
+            : "Uploaded to the workspace's storage")}
+      </small>
+    </span>
+  );
+}
+
+export function Input({
   name,
   schema,
   value,
@@ -143,6 +218,8 @@ function Input({
           onChange={(v) => onChange(v || undefined)}
         />
       );
+    if (schema.format === "file")
+      return <FileInput label={label} value={value} onChange={onChange} />;
     if (schema.enum?.length)
       return (
         <select
@@ -289,7 +366,7 @@ function Input({
     );
   })();
   if (
-    schema.type === "object" ||
+    (schema.type === "object" && schema.format !== "file") ||
     schema.type === "array" ||
     schema.type === "boolean"
   )

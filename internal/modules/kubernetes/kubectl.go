@@ -64,7 +64,7 @@ var kubectlRefused = map[string]string{
 	"--client-certificate": "credentials", "--client-key": "credentials", "--insecure-skip-tls-verify": "credentials",
 	"--tls-server-name": "credentials", "--cache-dir": "files", "--log-file": "files", "--log-dir": "files",
 	"--profile": "files", "--profile-output": "files", "--from-file": "files", "--from-env-file": "files",
-	"--output-directory": "files", "--template": "files", "--kustomize": "files", "-k": "files",
+	"--output-directory": "files", "--template": "files", "--patch-file": "files", "--env-file": "files", "--kustomize": "files", "-k": "files",
 	"--stdin": "terminal", "--attach": "terminal", "-i": "terminal", "--tty": "terminal", "-t": "terminal", "--watch": "watch", "-w": "watch",
 	"--watch-only": "watch", "--follow": "watch",
 }
@@ -150,16 +150,25 @@ func kubectlArgs(command string) ([]string, error) {
 			continue
 		}
 		name, value, hasValue := strings.Cut(a, "=")
-		if !strings.HasPrefix(a, "--") && len(a) > 2 && !hasValue {
-			// Short flags: -nshop is -n shop; -it is -i -t.
-			if strings.ContainsRune(valueFlags, rune(a[1])) {
-				name, value, hasValue = a[:2], a[2:], true
-			} else {
-				for _, c := range a[1:] {
-					if why := kubectlRefused["-"+string(c)]; why != "" {
-						return nil, errors.New("-" + string(c) + " is refused: " + refusedWhy[why])
-					}
+		if !strings.HasPrefix(a, "--") && len(a) > 2 {
+			// Short flags, as kubectl reads them: -nshop is -n shop, -n=shop
+			// too; -it is -i -t; the first flag that takes a value takes the
+			// rest (-ojson, -Ao=json).
+			short := false
+			for j, c := range a[1:] {
+				if c == '=' {
+					break
 				}
+				if why := kubectlRefused["-"+string(c)]; why != "" {
+					return nil, errors.New("-" + string(c) + " is refused: " + refusedWhy[why])
+				}
+				if strings.ContainsRune(valueFlags, c) {
+					rest := strings.TrimPrefix(a[j+2:], "=")
+					name, value, hasValue, short = "-"+string(c), rest, rest != "", true
+					break
+				}
+			}
+			if !short {
 				continue
 			}
 		}
@@ -181,12 +190,32 @@ func kubectlArgs(command string) ([]string, error) {
 			if !hasValue && i+1 < len(args) {
 				value = args[i+1]
 			}
-			if strings.Contains(value, "-file") {
-				return nil, errors.New("The shell has no files: use -o jsonpath= or go-template= inline")
+			if !outputAllowed(value) {
+				return nil, errors.New("-o takes json, yaml, wide, name, or an inline jsonpath=, jsonpath-as-json=, go-template= or custom-columns=; the shell has no files")
 			}
 		}
 	}
 	return args, nil
+}
+
+// outputFormats are the -o values the shell takes; outputTemplates take an
+// inline template after them. Anything else (the *-file formats,
+// templatefile) would read a file on Core.
+var (
+	outputFormats   = map[string]bool{"json": true, "yaml": true, "wide": true, "name": true}
+	outputTemplates = []string{"jsonpath=", "jsonpath-as-json=", "go-template=", "custom-columns="}
+)
+
+func outputAllowed(value string) bool {
+	if outputFormats[value] {
+		return true
+	}
+	for _, t := range outputTemplates {
+		if strings.HasPrefix(value, t) {
+			return true
+		}
+	}
+	return false
 }
 
 // limited keeps the first n bytes written to it.
@@ -296,6 +325,8 @@ func (m *Module) kubectl(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = wd.dir
+	// Nothing of Core's environment but PATH: kubectl finds its own
+	// configuration (and no kuberc) in the command's private directory.
 	cmd.Env = []string{"HOME=" + wd.dir, "KUBECONFIG=" + kc, "KUBECACHEDIR=" + wd.path("cache"), "PATH=" + os.Getenv("PATH"), "KUBECTL_EXTERNAL_DIFF="}
 	if v := os.Getenv("WMI_FAKE_KUBECTL"); v != "" {
 		cmd.Env = append(cmd.Env, "WMI_FAKE_KUBECTL="+v)

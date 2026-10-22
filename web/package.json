@@ -24,6 +24,9 @@
     "test:images": "node tests/images.mjs",
     "test:automation": "node tests/automation.mjs",
     "test:connections": "node tests/connections.mjs",
+    "test:storage": "node tests/storage.mjs",
+    "test:data-tables": "node tests/data-tables.mjs",
+    "test:pipelines": "node tests/pipelines.mjs",
     "test:resources": "node tests/resources.mjs",
     "test:openapi": "node tests/openapi.mjs",
     "test:checkouts": "node tests/checkouts.mjs",
@@ -51,6 +54,8 @@
     "test:plugins": "node tests/plugins.mjs",
     "test:webviews": "node tests/web-views.mjs",
     "test:dashboard": "node tests/dashboard.mjs",
+    "test:websites": "node tests/websites.mjs",
+    "test:websites-preview": "node tests/websites-preview.mjs",
     "test:tabs": "node tests/tab-strip.mjs"
   },
   "dependencies": {

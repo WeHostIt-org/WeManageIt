@@ -9,6 +9,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { QueuePanel } from "./Queue";
 
 type Worker = {
   id: string;
@@ -173,6 +174,7 @@ export default function Workers() {
         }
       />
       <ErrorBox error={error} />
+      <QueuePanel />
       {groups.length === 0 && (
         <Empty title="No worker groups">
           Core runs untagged work itself. Create a group, give Actions or Flow

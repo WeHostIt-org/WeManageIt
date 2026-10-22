@@ -2,12 +2,16 @@ package plugins
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,8 +23,13 @@ import (
 // What API 3 plugins run outside a page: job handlers as Executions,
 // schedules, a start-up handler, and public hooks.
 
+// plugin_hook_keys holds each connection's hook key (sealed), part of its
+// hook addresses; plugin_environments the servers an administrator chose
+// for a connection's containers (host.go).
 const scheduleSchema = `CREATE TABLE IF NOT EXISTS plugin_schedule_runs(plugin text NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,connection text NOT NULL,
- handler text NOT NULL,last_at timestamptz NOT NULL DEFAULT '-infinity',ok boolean,error text NOT NULL DEFAULT '',PRIMARY KEY(plugin,connection,handler));`
+ handler text NOT NULL,last_at timestamptz NOT NULL DEFAULT '-infinity',ok boolean,error text NOT NULL DEFAULT '',PRIMARY KEY(plugin,connection,handler));
+CREATE TABLE IF NOT EXISTS plugin_hook_keys(plugin text NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,connection text NOT NULL,key text NOT NULL,PRIMARY KEY(plugin,connection));
+CREATE TABLE IF NOT EXISTS plugin_environments(plugin text NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,connection text NOT NULL,environment text NOT NULL,PRIMARY KEY(plugin,connection,environment));`
 
 func (m *Module) registerExtensions(mux *http.ServeMux) {
 	m.registerConnections(mux)
@@ -229,65 +238,135 @@ func (m *Module) background(ctx context.Context, running *sync.Map, p *Installed
 	}()
 }
 
-// hookSlots bounds how many hook calls run at once: hooks are public, so
-// each would otherwise start a handler.
-var hookSlots = make(chan struct{}, 4)
+// hookSlots bounds how many signed webhook calls (events.go) run at once,
+// and hookRuns how many plugin hook calls do: they are separate pools, so
+// a flood at one cannot starve the other. Both are taken only after the
+// request is read and authenticated.
+var (
+	hookSlots = make(chan struct{}, 4)
+	hookRuns  = make(chan struct{}, 4)
+)
+
+// hookLimit limits each address's hook requests, failed ones included.
+var hookLimit = newRateLimit(60, time.Minute, 10000)
 
 // RegisterPublic adds the routes services call: plugin hooks, each
-// authenticated by its plugin.
+// authenticated by its connection's hook key and then by its plugin.
 func (m *Module) RegisterPublic(public *http.ServeMux) {
-	public.HandleFunc("POST /hooks/plugins/{plugin}/{hook}/{conn}", m.hook)
+	public.HandleFunc("POST /hooks/plugins/{plugin}/{hook}/{conn}/{key}", m.hook)
+	// Addresses from before hook keys are refused like unknown ones.
+	public.HandleFunc("POST /hooks/plugins/{plugin}/{hook}/{conn}", func(w http.ResponseWriter, _ *http.Request) { platform.Error(w, 404, "Not found") })
 	// Webhook event sources (API 4): Core checks the secret first.
 	public.HandleFunc("POST /hooks/plugin-events/{plugin}/{source}/{conn}", m.webhook)
 }
 
+// hookKey is a connection's hook key, made on first use.
+func (m *Module) hookKey(ctx context.Context, plugin, conn string) (string, error) {
+	var sealed string
+	if err := m.DB.QueryRow(ctx, `SELECT key FROM plugin_hook_keys WHERE plugin=$1 AND connection=$2`, plugin, conn).Scan(&sealed); err == nil {
+		return m.Vault.Open(sealed)
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	key := hex.EncodeToString(raw)
+	if _, err := m.DB.Exec(ctx, `INSERT INTO plugin_hook_keys(plugin,connection,key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, plugin, conn, m.Vault.Seal(key)); err != nil {
+		return "", err
+	}
+	// Another run may have made it first.
+	if err := m.DB.QueryRow(ctx, `SELECT key FROM plugin_hook_keys WHERE plugin=$1 AND connection=$2`, plugin, conn).Scan(&sealed); err != nil {
+		return "", err
+	}
+	return m.Vault.Open(sealed)
+}
+
+// hookAllowed checks a hook request's key against its connection's, in
+// constant time. A connection that does not exist, is not set up, or has
+// no key yet has no hook.
+func (m *Module) hookAllowed(ctx context.Context, p *Installed, conn, key string) bool {
+	if p.Manifest.Connection.Multiple {
+		if _, configured, err := m.connectionValues(ctx, p, conn); err != nil || !configured {
+			return false
+		}
+	} else if !p.Configured {
+		return false
+	}
+	var sealed string
+	if m.DB.QueryRow(ctx, `SELECT key FROM plugin_hook_keys WHERE plugin=$1 AND connection=$2`, p.ID, conn).Scan(&sealed) != nil {
+		return false
+	}
+	want, err := m.Vault.Open(sealed)
+	return err == nil && len(key) == len(want) && subtle.ConstantTimeCompare([]byte(key), []byte(want)) == 1
+}
+
 func (m *Module) hook(w http.ResponseWriter, r *http.Request) {
-	p, _, err := m.Plugin(r.Context(), r.PathValue("plugin"))
-	if err != nil || p.Manifest.API < 3 {
-		platform.Error(w, 404, "Not found")
+	notFound := func() { platform.Error(w, 404, "Not found") }
+	if !hookLimit.allow(platform.ClientAddress(r)) {
+		w.Header().Set("Retry-After", "60")
+		platform.Error(w, 429, "Too many requests; try again later")
 		return
 	}
-	handler := ""
-	for _, h := range p.Manifest.Hooks {
-		if h.ID == r.PathValue("hook") {
-			handler = h.Handler
+	p, _, err := m.Plugin(r.Context(), r.PathValue("plugin"))
+	if err != nil || p.Manifest.API < 3 {
+		notFound()
+		return
+	}
+	var hook *pluginkit.Hook
+	for i := range p.Manifest.Hooks {
+		if p.Manifest.Hooks[i].ID == r.PathValue("hook") {
+			hook = &p.Manifest.Hooks[i]
 		}
 	}
 	conn := r.PathValue("conn")
 	if conn == "default" {
 		conn = ""
 	}
-	if handler == "" || (conn == "") == p.Manifest.Connection.Multiple {
-		platform.Error(w, 404, "Not found")
+	if hook == nil || (conn == "") == p.Manifest.Connection.Multiple {
+		notFound()
 		return
 	}
-	select {
-	case hookSlots <- struct{}{}:
-		defer func() { <-hookSlots }()
-	default:
-		w.Header().Set("Retry-After", "5")
-		platform.Error(w, 503, "Busy; try again")
-		return
-	}
+	// The body is read and the key checked before a slot is taken, so
+	// unauthenticated requests cannot hold the slots.
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil {
 		platform.Error(w, 413, "Hook bodies are up to 1 MiB")
 		return
 	}
+	if !m.hookAllowed(r.Context(), &p, conn, r.PathValue("key")) {
+		notFound()
+		return
+	}
+	select {
+	case hookRuns <- struct{}{}:
+		defer func() { <-hookRuns }()
+	default:
+		w.Header().Set("Retry-After", "5")
+		platform.Error(w, 503, "Busy; try again")
+		return
+	}
 	headers := map[string]string{}
 	for k, v := range r.Header {
-		if k != "Cookie" {
-			headers[strings.ToLower(k)] = strings.Join(v, ", ")
+		lower := strings.ToLower(k)
+		// The service's own token reaches the handler only when the hook
+		// asks for it.
+		if lower == "cookie" || (lower == "authorization" && !hook.Authorization) {
+			continue
 		}
+		headers[lower] = strings.Join(v, ", ")
 	}
-	ctx := withInvocation(r.Context(), invocation{Connection: conn})
-	res, err := m.Run(ctx, p.ID, handler, map[string]any{"body": string(body), "headers": headers, "address": platform.ClientAddress(r)})
+	ctx := withInvocation(r.Context(), invocation{Connection: conn, Hook: hook})
+	res, err := m.Run(ctx, p.ID, hook.Handler, map[string]any{"body": string(body), "headers": headers, "address": platform.ClientAddress(r)})
 	if err != nil {
-		platform.Error(w, 404, "Not found")
+		log.Printf("Plugin %s: hook %s could not run: %v", p.ID, hook.ID, err)
+		platform.Error(w, 503, "The hook cannot take this request now")
 		return
 	}
 	if res.Error != "" {
-		platform.Error(w, 400, res.Error)
+		// The handler's error stays in Core's log: it may describe more
+		// than the caller should learn.
+		log.Printf("Plugin %s: hook %s failed: %s", p.ID, hook.ID, res.Error)
+		platform.Error(w, 400, "The hook could not process this request")
 		return
 	}
 	// A handler can choose the answer's status.
@@ -301,4 +380,62 @@ func (m *Module) hook(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(res.Result)
+}
+
+// rateLimit allows each key up to n events per window. It tracks at most
+// size keys: when full it forgets finished windows, and then the oldest
+// half, so a flood of addresses never refuses everyone.
+type rateLimit struct {
+	mu     sync.Mutex
+	n      int
+	window time.Duration
+	size   int
+	seen   map[string]*rateWindow
+}
+
+type rateWindow struct {
+	start time.Time
+	count int
+}
+
+func newRateLimit(n int, window time.Duration, size int) *rateLimit {
+	return &rateLimit{n: n, window: window, size: size, seen: map[string]*rateWindow{}}
+}
+
+func (l *rateLimit) allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	w, ok := l.seen[key]
+	if !ok || now.Sub(w.start) >= l.window {
+		if !ok && len(l.seen) >= l.size {
+			l.prune(now)
+		}
+		w = &rateWindow{start: now}
+		l.seen[key] = w
+	}
+	w.count++
+	return w.count <= l.n
+}
+
+func (l *rateLimit) prune(now time.Time) {
+	for k, w := range l.seen {
+		if now.Sub(w.start) >= l.window {
+			delete(l.seen, k)
+		}
+	}
+	if len(l.seen) < l.size {
+		return
+	}
+	starts := make([]time.Time, 0, len(l.seen))
+	for _, w := range l.seen {
+		starts = append(starts, w.start)
+	}
+	slices.SortFunc(starts, func(a, b time.Time) int { return a.Compare(b) })
+	cut := starts[len(starts)/2]
+	for k, w := range l.seen {
+		if !w.start.After(cut) {
+			delete(l.seen, k)
+		}
+	}
 }

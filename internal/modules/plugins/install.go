@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,11 +20,71 @@ import (
 // InstallInput installs or updates a plugin: the offer reviewed (its
 // source, ID and version) and the manifest digest the review showed.
 // Source is a catalog's ID, or upload:<id> for an uploaded bundle.
+//
+// An update that adds grants (pluginkit.Manifest.Grants) lists each in
+// Grants, as the administrator's consent. A plugin's source is part of
+// its identity: replacing one installed from another source needs
+// ReplaceSource, and wipes its connections and stored data.
 type InstallInput struct {
-	Source  string `json:"source"`
-	ID      string `json:"id"`
-	Version string `json:"version"`
-	Digest  string `json:"digest"`
+	Source        string   `json:"source"`
+	ID            string   `json:"id"`
+	Version       string   `json:"version"`
+	Digest        string   `json:"digest"`
+	Grants        []string `json:"grants,omitempty"`
+	ReplaceSource bool     `json:"replaceSource,omitempty"`
+	// AllowDowngrade installs an older version than the one installed.
+	AllowDowngrade bool `json:"allowDowngrade,omitempty"`
+}
+
+// officialPrefix starts the IDs only the official catalog may use.
+const officialPrefix = "wemanageit."
+
+// sameSource says whether two sources are the same for a plugin's
+// identity: the same catalog, or uploads (each has its own upload ID).
+func sameSource(a, b string) bool {
+	if strings.HasPrefix(a, "upload:") && strings.HasPrefix(b, "upload:") {
+		return true
+	}
+	return a == b
+}
+
+// added lists the grants next has that prev did not.
+func added(next, prev []string) []string {
+	out := []string{}
+	for _, g := range next {
+		if !slices.Contains(prev, g) {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// checkUpdate refuses an install over a plugin from another source without
+// ReplaceSource, and one that adds grants the administrator did not
+// consent to, answering with what is needed.
+func (m *Module) checkUpdate(w http.ResponseWriter, r *http.Request, in InstallInput, next *pluginkit.Manifest) bool {
+	prev, _, err := m.Plugin(r.Context(), in.ID)
+	if errors.Is(err, errNotInstalled) {
+		return true
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not read the installed plugin")
+		return false
+	}
+	if !sameSource(prev.Source, in.Source) {
+		if !in.ReplaceSource {
+			platform.JSON(w, 409, map[string]any{"error": fmt.Sprintf("%s is installed from %s. Installing it from another source replaces it: its connections and stored data are wiped. Confirm to replace it.", prev.Manifest.Name, prev.SourceName),
+				"replaceSource": true, "installedFrom": prev.SourceName})
+			return false
+		}
+		// A replacement starts afresh, so everything it may do is new.
+		prev.Manifest = pluginkit.Manifest{}
+	}
+	if missing := added(added(next.Grants(), prev.Manifest.Grants()), in.Grants); len(missing) > 0 {
+		platform.JSON(w, 409, map[string]any{"error": "This version asks for more than the installed one: review and allow " + strings.Join(missing, ", "), "grants": missing})
+		return false
+	}
+	return true
 }
 
 // Upload is a bundle staged for review before it is installed.
@@ -36,6 +97,9 @@ type Upload struct {
 	Size     int                `json:"size"`
 	// Operations are the WeManageIt operations the plugin asks for.
 	Operations []Operation `json:"operations"`
+	// Grants are everything it may do (pluginkit.Manifest.Grants), for
+	// an update's consent.
+	Grants []string `json:"grants"`
 }
 
 type installPayload struct {
@@ -77,11 +141,22 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not stage the plugin")
 		return
 	}
-	platform.JSON(w, 200, Upload{ID: id, Source: "upload:" + id, Manifest: *b.Manifest, Digest: b.Manifest.Digest(), SHA256: sum, Size: len(body), Operations: m.describe(b.Manifest.Operations())})
+	platform.JSON(w, 200, Upload{ID: id, Source: "upload:" + id, Manifest: *b.Manifest, Digest: b.Manifest.Digest(), SHA256: sum, Size: len(body),
+		Operations: m.describe(b.Manifest.Operations()), Grants: b.Manifest.Grants()})
 }
 
-// ownedByOfficial refuses uploads that reuse an official plugin's ID.
+// ownedByOfficial refuses a plugin from anywhere but the official catalog
+// that takes an official plugin's ID: one in the official namespace, which
+// needs no index to check and so holds when the index is not loaded, one
+// installed from the official catalog, or one its index lists.
 func (m *Module) ownedByOfficial(ctx context.Context, id string) error {
+	if strings.HasPrefix(id, officialPrefix) {
+		return fmt.Errorf("IDs starting with %s are reserved for official plugins; install %s from the Marketplace", officialPrefix, id)
+	}
+	var tier string
+	if err := m.DB.QueryRow(ctx, `SELECT tier FROM plugins WHERE id=$1`, id).Scan(&tier); err == nil && tier == TierOfficial {
+		return fmt.Errorf("%s is an official plugin; update it from the Marketplace", id)
+	}
 	c, err := m.catalog(ctx, OfficialID)
 	if err != nil || c.index == nil {
 		return err
@@ -120,6 +195,13 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, err.Error())
 			return
 		}
+		if err = m.ownedByOfficial(r.Context(), man.ID); err != nil {
+			platform.Error(w, 409, err.Error())
+			return
+		}
+		if !m.checkUpdate(w, r, in, &man) {
+			return
+		}
 		p.Tier, p.SourceName = TierLocal, "Uploaded file"
 	} else {
 		offers, _, _, err := m.Offers(r.Context())
@@ -145,12 +227,25 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, err.Error())
 			return
 		}
+		if offer.Source != OfficialID {
+			if err = m.ownedByOfficial(r.Context(), in.ID); err != nil {
+				platform.Error(w, 409, err.Error())
+				return
+			}
+		}
+		if !m.checkUpdate(w, r, in, &offer.Manifest) {
+			return
+		}
 		p.Tier, p.SourceName = offer.Tier, offer.SourceName
 		if offer.entry != nil {
 			base, _ := url.Parse(offer.catalogURL)
 			ref, _ := url.Parse(offer.entry.Bundle)
 			p.Bundle, p.SHA256 = base.ResolveReference(ref).String(), offer.entry.SHA256
 		}
+	}
+	if err := m.downgrade(r.Context(), in.ID, in.Version, in.AllowDowngrade); err != nil {
+		platform.Error(w, 409, err.Error())
+		return
 	}
 	job, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), "plugin.install", "plugin:"+in.ID, "Install "+in.ID+" "+in.Version, p)
 	if err != nil {
@@ -191,6 +286,9 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return err
 	}
+	if strings.HasPrefix(p.ID, officialPrefix) && p.Source != OfficialID {
+		return fmt.Errorf("IDs starting with %s are reserved for official plugins; nothing was installed", officialPrefix)
+	}
 	var packed []byte
 	switch {
 	case strings.HasPrefix(p.Source, "upload:"):
@@ -226,13 +324,45 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 		return err
 	}
 	manifest, _ := json.Marshal(b.Manifest)
-	var previous string
-	_ = m.DB.QueryRow(ctx, `SELECT version FROM plugins WHERE id=$1`, p.ID).Scan(&previous)
-	_, err = m.DB.Exec(ctx, `INSERT INTO plugins(id,version,tier,source,source_name,manifest,digest,bundle,sha256,installed_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-	 ON CONFLICT(id) DO UPDATE SET version=$2,tier=$3,source=$4,source_name=$5,manifest=$6,digest=$7,bundle=$8,sha256=$9,updated_at=now(),revision=plugins.revision+1,tested_at=NULL,test_ok=NULL,test_error=''`,
-		p.ID, p.Version, p.Tier, p.Source, p.SourceName, manifest, p.Digest, packed, pluginkit.SHA256(packed), p.Actor)
+	if err = m.downgrade(ctx, p.ID, p.Version, p.AllowDowngrade); err != nil {
+		return err
+	}
+	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return err
+	}
+	defer tx.Rollback(ctx)
+	var previous, source string
+	_ = tx.QueryRow(ctx, `SELECT version,source FROM plugins WHERE id=$1 FOR UPDATE`, p.ID).Scan(&previous, &source)
+	replaced := previous != "" && !sameSource(source, p.Source)
+	if replaced {
+		if !p.ReplaceSource {
+			return errors.New("The plugin is installed from another source, and replacing it was not confirmed; nothing was installed")
+		}
+		// Another source's plugin is another plugin: nothing the old one
+		// kept carries over.
+		for _, table := range []string{"plugin_store", "plugin_secrets", "plugin_connections", "plugin_event_sources", "plugin_events", "plugin_schedule_runs", "plugin_hook_keys", "plugin_environments"} {
+			if _, err = tx.Exec(ctx, `DELETE FROM `+table+` WHERE plugin=$1`, p.ID); err != nil {
+				return err
+			}
+		}
+		if _, err = tx.Exec(ctx, `DELETE FROM plugin_tokens WHERE plugin_id=$1`, p.ID); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Replacing %s %s from another source: its connections and stored data were wiped.\n", p.ID, previous)
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO plugins(id,version,tier,source,source_name,manifest,digest,bundle,sha256,installed_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+	 ON CONFLICT(id) DO UPDATE SET version=$2,tier=$3,source=$4,source_name=$5,manifest=$6,digest=$7,bundle=$8,sha256=$9,updated_at=now(),revision=plugins.revision+1,tested_at=NULL,test_ok=NULL,test_error='',
+	  connection=CASE WHEN $11 THEN '' ELSE plugins.connection END,installed_by=CASE WHEN $11 THEN $10 ELSE plugins.installed_by END`,
+		p.ID, p.Version, p.Tier, p.Source, p.SourceName, manifest, p.Digest, packed, pluginkit.SHA256(packed), p.Actor, replaced)
+	if err != nil {
+		return err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	if replaced {
+		previous = ""
 	}
 	if strings.HasPrefix(p.Source, "upload:") {
 		_, _ = m.DB.Exec(ctx, `DELETE FROM plugin_uploads WHERE id::text=$1`, strings.TrimPrefix(p.Source, "upload:"))

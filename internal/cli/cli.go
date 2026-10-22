@@ -154,7 +154,7 @@ Plugins (build and sign locally; install on Core):
   plugin check <dir>          Validate plugin.json and the handler files
   plugin pack <dir> [--out FILE]   Write a .wmip bundle and print its sha256
   plugin keygen [--out FILE]  Make a catalog signing key; prints the public key
-  plugin index <dir> --key FILE [--name NAME]
+  plugin index <dir> --key FILE [--name NAME] [--channel NAME] [--days N]
                               Write a signed index.json for the .wmip files in dir
   plugin list
   plugin install <file.wmip|id> [--yes] [--detach]   Shows the review; --yes installs
@@ -164,6 +164,15 @@ Migration (writes Resource Sync TOML to review and apply; changes nothing):
   import komodo <file.toml>... [--map server=environment]... [--out FILE]
   import portainer --url URL [--ca FILE] [--map environment=environment]... [--out FILE]
                               Reads stacks with the token in WMI_PORTAINER_TOKEN
+
+Instance configuration (YAML; see docs/CONFIGURATION.md):
+  instance export [--out FILE]  Write the instance and worker configuration
+  instance plan -f FILE [--prune] [--json]
+                              Show what applying FILE would change
+  instance apply -f FILE [--prune] [--yes]
+                              Apply FILE (shows the plan; --yes applies it)
+  operator [--namespace NS|*] [--interval 30s] [--resync 10m] [--once]
+                              Apply WeManageIt custom resources in Kubernetes (see docs/OPERATOR.md)
 
 Administration (runs on Core with database access):
   admin reset-password <username> [--password-stdin] [--remove-mfa]
@@ -253,6 +262,10 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.plugins(ctx, args[1:])
 	case "promote", "promotions":
 		err = c.promotions(ctx, args[1:])
+	case "instance":
+		err = c.instance(ctx, args[1:])
+	case "operator":
+		err = c.operator(ctx, args[1:])
 	default:
 		err = usageError("unknown command " + args[0] + "; run wmi help")
 	}

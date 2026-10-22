@@ -41,7 +41,7 @@ type WorkspaceInput struct {
 }
 
 const workspaceColumns = `w.id,w.name,w.description,w.color,w.trash_days,w.version,w.created_at,w.created_by,
- (SELECT count(*) FROM actions WHERE workspace_id=w.id)+(SELECT count(*) FROM flows WHERE workspace_id=w.id)+(SELECT count(*) FROM apps WHERE workspace_id=w.id)+(SELECT count(*) FROM procedures WHERE workspace_id=w.id)+(SELECT count(*) FROM schedules WHERE workspace_id=w.id),
+ (SELECT count(*) FROM actions WHERE workspace_id=w.id)+(SELECT count(*) FROM flows WHERE workspace_id=w.id)+(SELECT count(*) FROM apps WHERE workspace_id=w.id)+(SELECT count(*) FROM procedures WHERE workspace_id=w.id)+(SELECT count(*) FROM schedules WHERE workspace_id=w.id)+(SELECT count(*) FROM connection_resources WHERE workspace_id=w.id)+(SELECT count(*) FROM pipelines WHERE workspace_id=w.id),
  (SELECT count(*) FROM workspace_members WHERE workspace_id=w.id)`
 
 func scanWorkspace(row pgx.Row, role string) (Workspace, error) {
@@ -119,14 +119,35 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	// What the request leaves out comes from the instance's defaults
+	// (Settings → Workspaces across the instance), with its default
+	// members.
+	ctx := r.Context()
+	d := m.defaults(ctx, m.DB)
+	if in.Color == "" {
+		in.Color = d.Color
+	}
+	if in.TrashDays == 0 {
+		in.TrashDays = d.TrashDays
+	}
 	if err := in.validate(); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	id := platform.ID()
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO workspaces(id,name,description,color,trash_days,created_by) VALUES($1,$2,$3,$4,$5,$6)`,
-		id, in.Name, in.Description, in.Color, in.TrashDays, platform.CurrentUser(r).Username); err != nil {
+	id, by := platform.ID(), platform.CurrentUser(r).Username
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 503, "Workspace storage unavailable")
+		return
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `INSERT INTO workspaces(id,name,description,color,trash_days,created_by) VALUES($1,$2,$3,$4,$5,$6)`,
+		id, in.Name, in.Description, in.Color, in.TrashDays, by); err != nil {
 		platform.Error(w, 409, "A workspace with this name already exists")
+		return
+	}
+	if err = m.applyDefaults(ctx, tx, id, by, d); err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not create the workspace")
 		return
 	}
 	platform.Audit(m.DB, r, "workspace.create", id, "success")
@@ -195,7 +216,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	var items int
-	if err = tx.QueryRow(r.Context(), `SELECT (SELECT count(*) FROM actions WHERE workspace_id::text=$1)+(SELECT count(*) FROM flows WHERE workspace_id::text=$1)+(SELECT count(*) FROM apps WHERE workspace_id::text=$1)+(SELECT count(*) FROM procedures WHERE workspace_id::text=$1)+(SELECT count(*) FROM schedules WHERE workspace_id::text=$1)`, id).Scan(&items); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT (SELECT count(*) FROM actions WHERE workspace_id::text=$1)+(SELECT count(*) FROM flows WHERE workspace_id::text=$1)+(SELECT count(*) FROM apps WHERE workspace_id::text=$1)+(SELECT count(*) FROM procedures WHERE workspace_id::text=$1)+(SELECT count(*) FROM schedules WHERE workspace_id::text=$1)+(SELECT count(*) FROM connection_resources WHERE workspace_id::text=$1)+(SELECT count(*) FROM pipelines WHERE workspace_id::text=$1)`, id).Scan(&items); err != nil {
 		platform.Error(w, 500, "Could not check the workspace")
 		return
 	}

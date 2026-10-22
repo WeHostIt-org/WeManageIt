@@ -59,6 +59,28 @@ export default function Vantage({ role }: { role: Role }) {
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // setAgent approves, trusts or withdraws a vantage point.
+  const setAgent = (
+    id: string,
+    name: string,
+    enabled: boolean,
+    trusted: boolean,
+  ) => {
+    if (
+      trusted &&
+      !window.confirm(
+        `Trust ${name}? It will receive the credentials of the monitors it checks, and can be a watcher holding copies of Alerters' addresses and tokens. Anyone who controls that server can read them.`,
+      )
+    )
+      return;
+    api(`/uptime/vantage/agents/${id}`, "PUT", { enabled, trusted })
+      .then(load)
+      .catch((e) => setError(message(e)));
+  };
+  const dismiss = (id: string) =>
+    api(`/uptime/vantage/requests/${id}`, "DELETE")
+      .then(load)
+      .catch((e) => setError(message(e)));
   if (!v)
     return (
       <div className="workspace-page st-page">
@@ -66,7 +88,7 @@ export default function Vantage({ role }: { role: Role }) {
         <ErrorBox error={error} />
       </div>
     );
-  const fresh = v.agents.filter((a) => a.state === "fresh").length;
+  const fresh = v.agents.filter((a) => a.enabled && a.state === "fresh").length;
   const counted = v.core.canaries.filter((c) => !c.skipped);
   const canariesUp = counted.filter((c) => c.up).length;
   const alerterName = (id: string) =>
@@ -106,12 +128,68 @@ export default function Vantage({ role }: { role: Role }) {
           </span>
         </p>
       )}
+      {v.core.degraded && v.core.canariesOnly && (
+        <p className="st-note" role="alert">
+          <span>
+            Only WeManageIt's canaries say so; no agent confirms it.{" "}
+            {v.core.capped ? (
+              <>The hold has ended: WeManageIt's own downs count again.</>
+            ) : (
+              v.core.holdUntil && (
+                <>
+                  Its own downs count again{" "}
+                  <Ago at={v.core.holdUntil} prefix="" /> at the latest.
+                </>
+              )
+            )}
+          </span>
+        </p>
+      )}
+      {admin && v.requests.length > 0 && (
+        <Panel
+          title="Waiting for approval"
+          flush
+          meta={String(v.requests.length)}
+        >
+          <ul className="st-list">
+            {v.requests.map((q) => (
+              <li key={q.id}>
+                <span>
+                  <strong>{q.name}</strong>
+                  <small>
+                    Asked to check monitors <Ago at={q.firstAt} />; last{" "}
+                    <Ago at={q.lastAt} />
+                    {q.tags.length ? ` · ${q.tags.join(", ")}` : ""}
+                  </small>
+                </span>
+                <span>
+                  <button
+                    type="button"
+                    onClick={() => setAgent(q.id, q.name, true, false)}
+                  >
+                    Approve
+                  </button>{" "}
+                  <button type="button" onClick={() => dismiss(q.id)}>
+                    Dismiss
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="st-quiet st-pad">
+            These servers' agents run uptime checks but are not vantage points:
+            their results are ignored until you approve them. Approve only
+            servers you control; an approved agent's answers count toward
+            whether monitors are up.
+          </p>
+        </Panel>
+      )}
       <MetricStrip
         label="Vantage points"
         items={[
           {
             label: "Uptime agents",
-            value: v.agents.length,
+            value: v.agents.filter((a) => a.enabled).length,
             detail: `${fresh} fresh`,
           },
           {
@@ -140,9 +218,9 @@ export default function Vantage({ role }: { role: Role }) {
           <Empty title="No agent runs uptime checks yet">
             Start an agent with <code>-uptime</code>, or tick{" "}
             <strong>Run uptime checks</strong> in its install command
-            (Infrastructure → Add environment). Monitors then check from
-            WeManageIt and the agents, and an outage is confirmed before anyone
-            is told.
+            (Infrastructure → Add environment), then approve it here. Monitors
+            then check from WeManageIt and the agents, and an outage is
+            confirmed before anyone is told.
           </Empty>
         ) : (
           <div className="table-scroll">
@@ -157,6 +235,7 @@ export default function Vantage({ role }: { role: Role }) {
                   <th scope="col" className="num">
                     Late results
                   </th>
+                  <th scope="col">Access</th>
                 </tr>
               </thead>
               <tbody>
@@ -212,6 +291,48 @@ export default function Vantage({ role }: { role: Role }) {
                         )}
                       </td>
                       <td className="num">{a.late.toLocaleString()}</td>
+                      <td>
+                        {!a.enabled ? (
+                          <Status tone="warn">Awaiting approval</Status>
+                        ) : a.trusted ? (
+                          <Status tone="neutral">Trusted</Status>
+                        ) : (
+                          "Approved"
+                        )}
+                        {admin && a.state !== "revoked" && (
+                          <span className="st-target">
+                            {!a.enabled ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setAgent(a.id, a.name, true, false)
+                                }
+                              >
+                                Approve
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setAgent(a.id, a.name, true, !a.trusted)
+                                  }
+                                >
+                                  {a.trusted ? "Untrust" : "Trust"}
+                                </button>{" "}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setAgent(a.id, a.name, false, false)
+                                  }
+                                >
+                                  Withdraw
+                                </button>
+                              </>
+                            )}
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
@@ -223,7 +344,9 @@ export default function Vantage({ role }: { role: Role }) {
           Fresh agents posted results in the last 90 seconds. A stale agent is
           connected but sends none; an offline one does not reach WeManageIt.
           Neither counts toward agreement, and their buffered results arrive,
-          marked late, once they reconnect.
+          marked late, once they reconnect. Only approved agents get monitors to
+          check; trusted ones also get the credentials of monitors that have
+          them and can be watchers.
         </p>
       </Panel>
       <div className="workspace-columns st-even">
@@ -272,7 +395,7 @@ export default function Vantage({ role }: { role: Role }) {
               <button
                 type="button"
                 onClick={() => setEditing(true)}
-                disabled={v.agents.length === 0}
+                disabled={!v.agents.some((a) => a.enabled && a.trusted)}
               >
                 Edit watchers
               </button>
@@ -318,7 +441,9 @@ export default function Vantage({ role }: { role: Role }) {
       <Defaults v={v} admin={admin} onSaved={load} />
       {editing && (
         <WatchersEditor
-          agents={v.agents.filter((a) => a.state !== "revoked")}
+          agents={v.agents.filter(
+            (a) => a.state !== "revoked" && a.enabled && a.trusted,
+          )}
           watchers={v.watchers}
           alerters={alerters.filter((a) => kinds.includes(a.kind))}
           kinds={kinds}
@@ -473,10 +598,18 @@ function WatchersEditor({
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <p className="st-quiet">
-          Up to three agents, first to last. Each tells the Alerters you tick
-          when it cannot reach WeManageIt. Only Alerters that are one HTTPS
-          request qualify ({kinds.join(", ")}); their addresses and tokens are
-          copied, sealed, to the watcher. Revoking the agent removes them.
+          Up to three trusted agents, first to last. Each tells the Alerters you
+          tick when it cannot reach WeManageIt. Only Alerters that are one HTTPS
+          request qualify ({kinds.join(", ")}).
+        </p>
+        <p className="st-note" role="note">
+          <span>
+            The Alerters' addresses and tokens are copied, sealed, to the
+            watcher, and anyone who controls that server can send through them.
+            Give watchers Alerters made only for outage notices (a dedicated
+            webhook or topic), not your main channels. Withdrawing or revoking
+            the agent removes them.
+          </span>
         </p>
         <ol className="st-watch-edit">
           {list.map((w, i) => (

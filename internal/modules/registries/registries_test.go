@@ -106,7 +106,8 @@ func TestRegistries(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	m.Register(mux)
-	(&environments.Module{DB: db, Vault: vault}).Register(mux)
+	envModule := &environments.Module{DB: db, Vault: vault}
+	envModule.Register(mux)
 	call := func(method, path string, body any, role string, want int) []byte {
 		t.Helper()
 		b, _ := json.Marshal(body)
@@ -124,8 +125,17 @@ func TestRegistries(t *testing.T) {
 		json.Unmarshal(b, &out)
 		return out
 	}
-	envA := object(call("POST", "/api/environments", map[string]any{"name": "a", "endpoint": "unix:///var/run/docker.sock"}, "admin", 200))["id"].(string)
-	envB := object(call("POST", "/api/environments", map[string]any{"name": "b", "endpoint": "unix:///var/run/docker.sock"}, "admin", 200))["id"].(string)
+	// Connecting a local engine socket over the API needs a super
+	// administrator; the engines are never contacted here.
+	localEngine := func(name string) string {
+		t.Helper()
+		e, err := envModule.Create(ctx, environments.Input{Name: name, Endpoint: "unix:///var/run/docker.sock"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.ID
+	}
+	envA, envB := localEngine("a"), localEngine("b")
 
 	srv, ca, scopes := fakeRegistry(t, true)
 	address := strings.TrimPrefix(srv.URL, "https://")

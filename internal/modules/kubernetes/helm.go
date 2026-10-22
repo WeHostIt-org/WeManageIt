@@ -853,16 +853,16 @@ func (m *Module) systemAudit(ctx context.Context, action, resource, outcome stri
 	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "system", Action: action, Resource: resource, Outcome: outcome, Category: "change", Details: details})
 }
 
-// checkHook verifies a delivery: X-WMI-Token or X-Gitlab-Token equal to
-// the secret, or X-Hub-Signature-256 (GitHub, Gitea, Forgejo) over the body.
+// checkHook verifies a delivery: a token equal to the secret (see
+// hookToken: Authorization: Bearer, X-WMI-Token or X-Gitlab-Token, and
+// ?token= only when no token header is sent), or X-Hub-Signature-256
+// (GitHub, Gitea, Forgejo) over the body.
 func checkHook(secret string, body []byte, h http.Header, query string) bool {
 	if secret == "" {
 		return false
 	}
-	for _, t := range []string{h.Get("X-WMI-Token"), h.Get("X-Gitlab-Token"), query} {
-		if t != "" && subtle.ConstantTimeCompare([]byte(t), []byte(secret)) == 1 {
-			return true
-		}
+	if t := hookToken(h, query, true); t != "" && subtle.ConstantTimeCompare([]byte(t), []byte(secret)) == 1 {
+		return true
 	}
 	sig := firstOf(strings.TrimPrefix(h.Get("X-Hub-Signature-256"), "sha256="), h.Get("X-Gitea-Signature"), h.Get("X-Forgejo-Signature"))
 	if sig == "" {
@@ -901,13 +901,15 @@ func (m *Module) releaseHook(w http.ResponseWriter, r *http.Request) {
 func (m *Module) deliverRelease(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	var sealed string
-	var last *time.Time
-	if err := m.DB.QueryRow(r.Context(), `SELECT hook_secret,last_check FROM kube_helm_sources WHERE id::text=$1`, r.PathValue("id")).Scan(&sealed, &last); err != nil ||
+	if err := m.DB.QueryRow(r.Context(), `SELECT hook_secret FROM kube_helm_sources WHERE id::text=$1`, r.PathValue("id")).Scan(&sealed); err != nil ||
 		!checkHook(m.storedValues(sealed), body, r.Header, r.URL.Query().Get("token")) {
 		platform.Error(w, 404, "Webhook not found")
 		return
 	}
-	if last != nil && m.now().Sub(*last) < 5*time.Second {
+	if claimed, err := m.claimHook(r.Context(), "kube_helm_sources", r.PathValue("id")); err != nil {
+		platform.Error(w, 503, "Webhook storage unavailable")
+		return
+	} else if !claimed {
 		platform.Error(w, 429, "Checked less than 5 seconds ago")
 		return
 	}

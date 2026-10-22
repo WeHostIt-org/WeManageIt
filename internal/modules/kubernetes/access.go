@@ -254,8 +254,13 @@ func (m *Module) Settings(ctx context.Context, env string) ClusterSettings {
 var instanceRoles = map[string]string{"operator": "operator", "viewer": "helpdesk"}
 var levelRoles = map[string]string{"read": "helpdesk", "execute": "operator", "write": "admin"}
 
-// AccessFor works out what a person may do in a cluster.
+// AccessFor works out what a person may do in a cluster. It starts from
+// the person's own role: a request raised to reach the cluster (classify
+// asks only for read) must not make its holder cluster admin.
 func (m *Module) AccessFor(ctx context.Context, u platform.User, env string) Access {
+	if d, ok := platform.DelegationFrom(ctx); ok {
+		u.Role = d.Role
+	}
 	a := Access{Settings: m.Settings(ctx, env), Grants: []Grant{}, username: u.Username, userID: u.ID, userRole: u.Role}
 	if u.Role == "admin" {
 		a.Admin = true

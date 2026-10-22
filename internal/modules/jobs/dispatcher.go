@@ -397,7 +397,11 @@ func (m *Module) finishLost(ctx context.Context, id string, f final, replace boo
 	if err = audit(ctx, tx, actor, "job.finished", id, f.state); err != nil {
 		return false, err
 	}
-	return true, tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	m.forget(ctx, id)
+	return true, nil
 }
 
 // stuckHolding lists, for reasons, the stopped handlers that still take a

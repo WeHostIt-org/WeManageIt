@@ -165,6 +165,9 @@ type Module struct {
 	Guests         func(ctx context.Context, userID string, providers, groups []string) bool
 	IsGuest        func(ctx context.Context, userID string) bool
 	GuestProviders func(ctx context.Context, ids []string) any
+	// Permits checks a grant such as server:<id>:execute for someone
+	// editing through a workspace role; nil refuses them Docker servers.
+	Permits func(ctx context.Context, userID, grant string) bool
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module, a *actions.Module, dir string) (*Module, error) {
@@ -190,6 +193,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !exists {
 		if _, err = tx.Exec(ctx, schemaGuests); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='apps' AND version=3)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaBuildAccess); err != nil {
 			return nil, err
 		}
 	}
@@ -448,6 +459,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	if id == "" && !workspaces.Exists(r.Context(), m.DB, in.WorkspaceID) {
 		platform.Error(w, 400, "Workspace not found")
+		return
+	}
+	if status, err := m.mayChange(r.Context(), id, &in); err != nil {
+		platform.Error(w, status, err.Error())
 		return
 	}
 	u := platform.CurrentUser(r)

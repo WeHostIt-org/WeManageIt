@@ -31,6 +31,8 @@ const upgradeSchema = `CREATE TABLE IF NOT EXISTS version_upgrades(id uuid PRIMA
  started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz);
 CREATE INDEX IF NOT EXISTS version_upgrades_recent ON version_upgrades(kind,started_at DESC);
 ALTER TABLE version_settings ADD COLUMN IF NOT EXISTS auto_check_set boolean NOT NULL DEFAULT false;
+ALTER TABLE version_settings ADD COLUMN IF NOT EXISTS manifest text NOT NULL DEFAULT '';
+ALTER TABLE version_settings ADD COLUMN IF NOT EXISTS manifest_signature text NOT NULL DEFAULT '';
 UPDATE version_settings SET auto_check=true WHERE NOT auto_check_set AND NOT auto_check AND feed<>'';`
 
 // noEnvironment matches only registries that apply everywhere, for Core's
@@ -278,6 +280,11 @@ func (m *Module) upgradeCoreNow(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, eligible.Reason)
 		return
 	}
+	want, err := m.signedImage(r.Context(), "server", o.Latest.Version)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	if !m.claim() {
 		platform.Error(w, 409, "An upgrade is already running")
 		return
@@ -298,7 +305,7 @@ func (m *Module) upgradeCoreNow(w http.ResponseWriter, r *http.Request) {
 		defer m.release()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
-		if err := m.upgradeCore(ctx, u, target, in.Backup); err != nil {
+		if err := m.upgradeCore(ctx, u, target, want, in.Backup); err != nil {
 			m.finish(u.ID, "failed", err.Error())
 		}
 	}()
@@ -308,7 +315,7 @@ func (m *Module) upgradeCoreNow(w http.ResponseWriter, r *http.Request) {
 // upgradeCore backs up the database when asked, pulls the new image and
 // starts the helper, which replaces Core. The new Core records the outcome
 // (reconcile).
-func (m *Module) upgradeCore(ctx context.Context, u Upgrade, t selfupgrade.Target, backup bool) error {
+func (m *Module) upgradeCore(ctx context.Context, u Upgrade, t selfupgrade.Target, want ManifestImage, backup bool) error {
 	out := upgradeLog{m, u.ID}
 	if backup {
 		m.stage(u.ID, "backup")
@@ -327,15 +334,13 @@ func (m *Module) upgradeCore(ctx context.Context, u Upgrade, t selfupgrade.Targe
 		return err
 	}
 	defer e.Close()
-	newID, newVersion, err := m.pull(ctx, e, noEnvironment, t, out)
+	newVersion := u.To
+	if c, ok := Compare(newVersion, m.Current); !ok || c <= 0 {
+		return fmt.Errorf("The signed release %s is not newer than Core's %s", newVersion, m.Current)
+	}
+	newID, err := m.pull(ctx, e, noEnvironment, t, want, newVersion, out)
 	if err != nil {
 		return err
-	}
-	if c, ok := Compare(newVersion, m.Current); ok && c <= 0 {
-		return fmt.Errorf("The registry's %s is version %s, which is not newer than Core's %s; the release may still be publishing", t.Image, newVersion, m.Current)
-	}
-	if newVersion != "" {
-		_, _ = m.DB.Exec(ctx, `UPDATE version_upgrades SET to_version=$2 WHERE id=$1`, u.ID, newVersion)
 	}
 	m.stage(u.ID, "restart")
 	fmt.Fprintf(out, "Starting the upgrade helper; Core restarts as %s.\n", newVersion)
@@ -345,35 +350,50 @@ func (m *Module) upgradeCore(ctx context.Context, u Upgrade, t selfupgrade.Targe
 	return nil
 }
 
-// pull pulls t's image with the credentials that apply, and returns the
-// pulled image's ID and version. It fails when the image is the one t runs.
-func (m *Module) pull(ctx context.Context, e *containers.Engine, environmentID string, t selfupgrade.Target, out upgradeLog) (string, string, error) {
+// pull pulls the release's image by its signed digest from t's repository,
+// with the credentials that apply, checks that it is that digest and that
+// its version label is version, and tags it as t's image for the helper.
+// It returns the pulled image's ID. It fails when the image is the one t
+// runs.
+func (m *Module) pull(ctx context.Context, e *containers.Engine, environmentID string, t selfupgrade.Target, want ManifestImage, version string, out upgradeLog) (string, error) {
 	auth := ""
 	if m.RegistryAuth != nil {
 		header, registry, err := m.RegistryAuth(ctx, environmentID, t.Image)
 		if err != nil {
-			return "", "", err
+			return "", err
 		}
 		if header != "" {
 			auth = header
 			fmt.Fprintf(out, "Using credentials from registry %s.\n", registry)
 		}
 	}
-	fmt.Fprintf(out, "Pulling %s.\n", t.Image)
-	if err := selfupgrade.Pull(ctx, e, t.Image, auth, out); err != nil {
+	// By digest: the registry cannot substitute another image, and Docker
+	// checks the content against the digest.
+	ref := selfupgrade.Repository(t.Image) + "@" + want.Digest
+	fmt.Fprintf(out, "Pulling %s (signed release %s).\n", ref, version)
+	if err := selfupgrade.Pull(ctx, e, ref, auth, out); err != nil {
 		if strings.Contains(err.Error(), "denied") || strings.Contains(err.Error(), "unauthorized") || strings.Contains(err.Error(), "authentication required") {
-			return "", "", fmt.Errorf("%w. Add the registry with a read_registry token under Registries", err)
+			return "", fmt.Errorf("%w. Add the registry with a read_registry token under Registries", err)
 		}
-		return "", "", err
+		return "", err
 	}
-	id, version, err := selfupgrade.Image(ctx, e, t.Image)
+	img, err := selfupgrade.Image(ctx, e, ref)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	if id == t.ImageID {
-		return "", "", fmt.Errorf("The registry's %s is the image that already runs; the release may still be publishing", t.Image)
+	if !img.HasDigest(want.Digest) {
+		return "", fmt.Errorf("The pulled image is not the signed digest %s; the release was not installed", want.Digest)
 	}
-	return id, version, nil
+	if c, ok := Compare(img.Version, version); !ok || c != 0 {
+		return "", fmt.Errorf("The pulled image's version label is %q, not the signed release %s; the release was not installed", img.Version, version)
+	}
+	if img.ID == t.ImageID {
+		return "", fmt.Errorf("The signed release %s is the image that already runs", version)
+	}
+	if err = selfupgrade.TagImage(ctx, e, ref, t.Image); err != nil {
+		return "", fmt.Errorf("Could not tag the pulled image as %s: %w", t.Image, err)
+	}
+	return img.ID, nil
 }
 
 func (m *Module) upgradeAgentsNow(w http.ResponseWriter, r *http.Request) {
@@ -416,6 +436,12 @@ func (m *Module) upgradeAgentsNow(w http.ResponseWriter, r *http.Request) {
 		}
 		selected = append(selected, a)
 	}
+	// Agents upgrade to Core's version, from the signed release for it.
+	want, err := m.signedImage(r.Context(), "agent", m.Current)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	if !m.claim() {
 		platform.Error(w, 409, "An upgrade is already running")
 		return
@@ -440,7 +466,7 @@ func (m *Module) upgradeAgentsNow(w http.ResponseWriter, r *http.Request) {
 		defer m.release()
 		for i, u := range queued {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
-			err := m.upgradeAgent(ctx, u)
+			err := m.upgradeAgent(ctx, u, want)
 			cancel()
 			if err == nil {
 				continue
@@ -474,7 +500,7 @@ var (
 // upgradeAgent pulls the agent's image on its server and starts the helper
 // there, through the agent, then waits until the agent reconnects with the
 // new version and the helper reports it healthy.
-func (m *Module) upgradeAgent(ctx context.Context, u Upgrade) error {
+func (m *Module) upgradeAgent(ctx context.Context, u Upgrade, want ManifestImage) error {
 	out := upgradeLog{m, u.ID}
 	m.stage(u.ID, "pull")
 	env, tls, err := m.Environments.Get(ctx, u.Target)
@@ -502,18 +528,14 @@ func (m *Module) upgradeAgent(ctx context.Context, u Upgrade) error {
 	if ok, reason := selfupgrade.Eligible(t.Image); !ok {
 		return errors.New(reason)
 	}
-	newID, newVersion, err := m.pull(ctx, e, u.Target, t, out)
+	// The signed release is Core's version (signedImage checked it).
+	newVersion := m.Current
+	if c, ok := Compare(newVersion, agentVersion); ok && c <= 0 {
+		return fmt.Errorf("The agent already runs %s, not older than Core's %s", agentVersion, newVersion)
+	}
+	newID, err := m.pull(ctx, e, u.Target, t, want, newVersion, out)
 	if err != nil {
 		return err
-	}
-	if c, ok := Compare(newVersion, m.Current); ok && c > 0 {
-		return fmt.Errorf("The registry's agent image is %s, newer than Core's %s; upgrade Core first", newVersion, m.Current)
-	}
-	if c, ok := Compare(newVersion, agentVersion); ok && c <= 0 {
-		return fmt.Errorf("The registry's agent image is %s, not newer than the agent's %s", newVersion, agentVersion)
-	}
-	if newVersion != "" {
-		_, _ = m.DB.Exec(ctx, `UPDATE version_upgrades SET to_version=$2 WHERE id=$1`, u.ID, newVersion)
 	}
 	m.stage(u.ID, "restart")
 	fmt.Fprintf(out, "Starting the upgrade helper on %s.\n", u.Name)

@@ -9,7 +9,7 @@ GitLab CI builds two images and publishes them to the project's container regist
 
 When the registry address includes the default HTTPS port (`registry.example.org:443`), the release job drops `:443` from the image names, because BuildKit cannot match credentials saved under that spelling. Both are built for `linux/amd64` and `linux/arm64`. Each release is tagged with its full version, such as `1.4.2`, and also `1.4`, `1` and `latest`. Pin a full version or a major version (`:1`) in production. Run agents at the same version as Core.
 
-`GET /healthz`, `wmi version` and `wemanageit-agent -version` report the running version. **Settings → Versions** shows Core's and every agent's version and whether a newer release is out; [Upgrades](UPGRADES.md) describes upgrading Core and then agents one at a time, with a backup and readiness checks. Local builds report `dev`. Branch builds of the binaries report `0.0.0-git.<commit>`.
+`wmi version` and `wemanageit-agent -version` report the running version (`GET /healthz` answers only `{"status":"ok"}`, so anonymous callers do not learn it). **Settings → Versions** shows Core's and every agent's version and whether a newer release is out; [Upgrades](UPGRADES.md) describes upgrading Core and then agents one at a time, with a backup and readiness checks. Local builds report `dev`. Branch builds of the binaries report `0.0.0-git.<commit>`.
 
 ## When a release happens
 
@@ -23,7 +23,7 @@ Every pipeline on the default branch runs the **release** job after the build an
    - **Patch** (1.0.1) for any other change: fixes, updates, refactoring, dependency bumps, or `[patch]`.
    - The largest bump among the commits wins.
 3. Only commits that change shipped files count: the Go server, agent and CLI sources, the web app, `go.mod`/`go.sum`, the Dockerfiles and `.dockerignore`. When a merge only changes documentation, tests, CI, client libraries, integrations or deployment examples, nothing is released. `[skip release]` in a commit message leaves that commit out.
-4. It builds both images natively and smoke-tests them. The server is started against PostgreSQL and must answer `/healthz` with the new version. Then it builds both images for every platform and pushes them.
+4. It builds both images natively and smoke-tests them. The image's `wmi version` must report the new version, and the server is started against PostgreSQL and must answer `/healthz`. Then it builds both images for every platform and pushes them.
 5. It creates the GitLab release `WeManageIt <version>`, which also creates the `v<version>` tag at that commit. The release description has:
    - a summary (the kind of release and what it contains);
    - the image names and tags;
@@ -49,6 +49,7 @@ To decide the bump yourself, run a pipeline on the default branch with the CI/CD
 - The image jobs use Docker-in-Docker (`docker:28-dind`), so the runner must allow privileged containers. arm64 images are built with QEMU emulation, set up by the job (`tonistiigi/binfmt`).
 - The release job publishes with the job token. If your GitLab version or project settings do not let the job token create releases and tags, add a masked CI/CD variable `RELEASE_TOKEN`: a project access token with the `api` scope and the Maintainer role. Protected tags matching `v*` also need that token.
 - Set `IMAGE_PLATFORMS` to change the platforms, for example `linux/amd64` alone for faster releases.
+- The release job signs both images and the release's image digests with cosign (`COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD` in the protected `release` environment). In-app upgrades install only signed digests. See [security/04-release-integrity.md](security/04-release-integrity.md) for the key and the GitLab settings.
 
 ## Using the images
 

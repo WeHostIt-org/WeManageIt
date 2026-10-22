@@ -303,10 +303,14 @@ func TestActionRuntimes(t *testing.T) {
 	}
 	state, output := wait(id(call("POST", "/api/actions/"+python+"/run", map[string]any{"version": 1, "arguments": map[string]any{"dryRun": true}}, 202)))
 	for _, want := range []string{"with Python", "entrypoint [python] cmd [-u /work/main.py] image python:3.13-slim", "file work/action.py: print('report')",
-		`file work/args.json: {"dryRun":true,"target":"staging"}`, "api 200 secret s3cr3t-key"} {
+		`file work/args.json: {"dryRun":true,"target":"staging"}`, "api 200 secret [REDACTED]"} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("%s lacks %q:\n%s", state, want, output)
 		}
+	}
+	// The bound secret reached the run but is masked in its output.
+	if strings.Contains(output, "s3cr3t-key") {
+		t.Fatalf("output shows the secret:\n%s", output)
 	}
 	if state != "succeeded" || len(runner.pulled) != 0 || len(runner.removed) != 1 {
 		t.Fatalf("state %s pulled %v removed %v", state, runner.pulled, runner.removed)

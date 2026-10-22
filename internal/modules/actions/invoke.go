@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sandbox"
 	"wemanageit/internal/sharedvalues"
@@ -160,7 +162,7 @@ func runEnv(p payload, apiURL, token string) []string {
 		order = append(order, p.Schema.Order...)
 	}
 	o, _ := json.Marshal(order)
-	return []string{"WMI_API_URL=" + apiURL, "WMI_TOKEN=" + token, "WMI_ARGS=" + string(args), "WMI_ORDER=" + string(o), "WMI_MAIN=" + main}
+	return []string{"WMI_API_URL=" + apiURL, "WMI_TOKEN=" + token, "WMI_ARGS=" + string(args), "WMI_ORDER=" + string(o), "WMI_MAIN=" + main, "WMI_WORKSPACE_ID=" + p.Workspace}
 }
 
 // containerEnv is runEnv plus a workflow's variables, for containers.
@@ -188,19 +190,74 @@ func (m *Module) inputs(ctx context.Context, p payload) (map[string]any, error) 
 			bindings["V_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))] = ref
 		}
 	}
-	if len(bindings) == 0 {
-		return out, nil
+	if len(bindings) > 0 {
+		if err := m.secretInputsAllowed(ctx, p, bindings); err != nil {
+			return nil, err
+		}
+		values, err := m.shared(ctx, p.Job, bindings)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range p.Schema.Secrets() {
+			if v, ok := values["V_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))]; ok {
+				out[name] = v
+			}
+		}
 	}
+	return m.resources(ctx, p, out)
+}
+
+// resources resolves the connection resources an Action's arguments name
+// ($res:name strings, and inputs that pick a resource), as the run's user,
+// for this run only; the stored run keeps the references.
+func (m *Module) resources(ctx context.Context, p payload, args map[string]any) (map[string]any, error) {
+	if m.Resources == nil {
+		return args, nil
+	}
+	var picked []string
+	if p.Schema != nil {
+		picked = p.Schema.ResourcePickers()
+	}
+	return m.Resources(ctx, m.WorkspaceOf(ctx, p.ActionID), p.UserID, p.Job, args, picked)
+}
+
+// WorkspaceOf is the workspace of an Action, or of the Flow or app an
+// inline script belongs to; the default workspace otherwise.
+func (m *Module) WorkspaceOf(ctx context.Context, owner string) string {
+	var workspace string
+	if m.DB.QueryRow(ctx, `SELECT workspace_id::text FROM actions WHERE id::text=$1
+ UNION ALL SELECT workspace_id::text FROM flows WHERE id::text=$1
+ UNION ALL SELECT workspace_id::text FROM apps WHERE id::text=$1 LIMIT 1`, owner).Scan(&workspace) != nil {
+		return workspaces.DefaultID
+	}
+	return workspace
+}
+
+// shared resolves Shared configuration bindings for a run and hides their
+// values in its output.
+func (m *Module) shared(ctx context.Context, job string, bindings map[string]string) (map[string]string, error) {
 	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, bindings)
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range p.Schema.Secrets() {
-		if v, ok := values["V_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))]; ok {
-			out[name] = v
+	if m.Jobs != nil {
+		for _, v := range values {
+			m.Jobs.Mask(ctx, job, SecretParts(v)...)
 		}
 	}
-	return out, nil
+	return values, nil
+}
+
+// SecretParts are the pieces of a secret worth hiding on their own: the
+// value, and the password of a connection URL.
+func SecretParts(v string) []string {
+	out := []string{v}
+	if u, err := url.Parse(strings.TrimSpace(v)); err == nil && u.User != nil {
+		if pw, ok := u.User.Password(); ok {
+			out = append(out, pw, url.QueryEscape(pw))
+		}
+	}
+	return out
 }
 
 // saveResult stores what a run returned, when it is JSON of a usable size.
@@ -231,6 +288,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return errors.New("Invalid Action payload")
 	}
 	p.Job = jobs.Current(ctx)
+	p.Workspace = m.WorkspaceOf(ctx, p.ActionID)
 	if p.TimeoutSeconds > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, time.Duration(p.TimeoutSeconds)*time.Second)
@@ -257,7 +315,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return err
 	}
 	p.Arguments = inputs
-	prof, err := m.isolation(ctx, p.Settings, rt)
+	prof, allowRun, err := m.isolation(ctx, p.Settings, rt, p.Job)
 	if err != nil {
 		return err
 	}
@@ -286,7 +344,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			return err
 		}
 		defer done()
-		env, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, p.Settings.Env)
+		env, err := m.shared(ctx, p.Job, p.Settings.Env)
 		if err != nil {
 			return err
 		}
@@ -299,11 +357,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		m.saveResult(ctx, p, result, out)
 		return err
 	}
-	return m.runDeno(ctx, p, prof, out)
+	return m.runDeno(ctx, p, prof, allowRun, out)
 }
 
-// runDeno runs a TypeScript Action on Core with Deno.
-func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, out io.Writer) error {
+// runDeno runs a TypeScript Action on Core with Deno; allowRun lets an
+// unsandboxed run start subprocesses.
+func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, allowRun bool, out io.Writer) error {
 	if prof.Mode == "process" {
 		if err := sandbox.Available(); err != nil {
 			return err
@@ -349,6 +408,10 @@ func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, o
 	if err = os.MkdirAll(m.DenoDir, 0700); err != nil {
 		return err
 	}
+	saveVolumes, err := m.mountVolumes(ctx, p, dir, out)
+	if err != nil {
+		return err
+	}
 	lockFlags, err := m.denoDeps(ctx, deno, dir, p, out)
 	if err != nil {
 		return err
@@ -361,6 +424,9 @@ func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, o
 	result := filepath.Join(dir, "result.json")
 	args := append(append([]string{"run", "--quiet", "--no-prompt", "--no-config"}, lockFlags...),
 		sandbox.DenoFlags(prof, dir, apiHost(m.APIBase), denoPermissions)...)
+	if allowRun {
+		args = append(args, sandbox.RunFlag)
+	}
 	args = append(args, "main.ts")
 	command := append([]string{deno}, args...)
 	if prof.Mode == "process" {
@@ -397,6 +463,14 @@ func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, o
 	}
 	if ctx.Err() != nil {
 		return errors.New("Action stopped")
+	}
+	// Volumes keep what a successful run left; a failed run changes nothing.
+	if err == nil {
+		if err = saveVolumes(); err != nil {
+			return err
+		}
+	} else if len(p.Settings.Volumes) > 0 {
+		fmt.Fprintln(out, "The run failed, so its volumes were not saved.")
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {

@@ -1795,6 +1795,35 @@ td > input[type="checkbox"] {
   margin-top: 0.2rem;
 }
 
+/* Settings → Prometheus metrics: access, the token shown once, a preview */
+.metrics-panel .facts {
+  margin-block: 1rem;
+}
+.metrics-panel form {
+  border-top: 1px solid var(--divider);
+  padding-top: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.metrics-panel .metrics-token {
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+}
+.metrics-panel .metrics-token textarea {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+}
+.metrics-panel .metrics-preview {
+  background: var(--canvas);
+  border-radius: 8px;
+  padding: 0.75rem;
+  max-height: 24rem;
+  overflow: auto;
+  font-size: var(--text-detail);
+  white-space: pre;
+}
+
 /* Settings → Encryption: every network path and how it is protected */
 .encryption-head {
   display: flex;
@@ -2244,4 +2273,247 @@ input[type="file"]::file-selector-button:hover {
 }
 .link-conflict p {
   margin: 0;
+}
+
+/* Settings → OpenTelemetry */
+.otel-panel .facts {
+  margin-block: 1rem;
+}
+.otel-panel form {
+  border-top: 1px solid var(--divider);
+  padding-top: 0.75rem;
+}
+.otel-headers {
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.otel-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.otel-header input:first-child {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+}
+.otel-headers .text-button svg {
+  vertical-align: -0.2rem;
+}
+
+/* Workspace settings → Error handler */
+.error-handler h3 svg {
+  vertical-align: -0.2rem;
+  margin-right: 0.375rem;
+}
+.error-handler form {
+  border-top: 1px solid var(--divider);
+  padding-top: 0.75rem;
+  margin-bottom: 1rem;
+}
+.error-handler-skip {
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.error-handler-skip ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 14rem;
+  overflow: auto;
+}
+.error-handler-skip small,
+.error-handler table th small {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+  margin-left: 0.5rem;
+}
+.error-handler table th small {
+  display: block;
+  margin-left: 0;
+}
+
+/* Instance health: the banner on every page and the Alerts panel */
+.health-banner {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  background: var(--panel);
+}
+.health-banner.critical > svg {
+  color: var(--status-bad);
+  flex: none;
+  margin-top: 0.125rem;
+}
+.health-banner.warning > svg {
+  color: var(--status-warn);
+  flex: none;
+  margin-top: 0.125rem;
+}
+.health-banner > div:first-of-type {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.health-banner.critical strong {
+  color: var(--status-bad);
+}
+.health-banner span {
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.health-banner-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .health-banner {
+    flex-wrap: wrap;
+  }
+  .health-banner-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+.instance-health {
+  margin-bottom: 1rem;
+}
+.instance-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.instance-checks li + li {
+  border-top: 1px solid var(--divider);
+  padding-top: 0.75rem;
+}
+.instance-checks p {
+  margin: 0.25rem 0 0;
+}
+
+/* Service logs → Archive to S3 */
+.log-archive h3 svg {
+  vertical-align: -0.2rem;
+  margin-right: 0.375rem;
+}
+.log-archive .facts {
+  margin-block: 0.75rem 1rem;
+}
+.log-archive form {
+  border-top: 1px solid var(--divider);
+  padding-top: 0.75rem;
+}
+
+/* Automation → Workers: the execution queue, now and over a range */
+.queue-panel .metric-strip {
+  margin-bottom: 1rem;
+}
+.queue-panel .queue-unserved {
+  margin: 0 0 1rem;
+}
+.queue-panel table td small,
+.queue-panel table th small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+.queue-panel td.num {
+  font-variant-numeric: tabular-nums;
+}
+.queue-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem 1.5rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--divider);
+}
+.queue-charts figure {
+  margin: 0;
+  min-width: 0;
+}
+.queue-charts figcaption {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  margin-bottom: 0.5rem;
+}
+
+/* Settings → Workspaces across the instance: a table across the whole grid */
+.settings-grid > .instance-workspaces {
+  grid-column: 1 / -1;
+}
+.instance-workspaces table th small,
+.instance-workspaces table td small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+.instance-workspaces td.num {
+  font-variant-numeric: tabular-nums;
+}
+.instance-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  margin-block: 0.75rem;
+}
+.instance-bulk .field {
+  min-width: 12rem;
+  margin: 0;
+}
+.instance-defaults {
+  border-top: 1px solid var(--divider);
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+}
+.instance-defaults .plain-list li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+/* Settings → Configuration as code */
+.settings-grid > .instance-config {
+  grid-column: 1 / -1;
+}
+.instance-config textarea.code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+}
+.config-plan {
+  border-top: 1px solid var(--divider);
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+}
+.config-plan ul {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.config-plan li code {
+  display: block;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+  margin-left: 1rem;
+  overflow-wrap: anywhere;
 }

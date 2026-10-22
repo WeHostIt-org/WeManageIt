@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -36,8 +37,7 @@ func (m *Module) optional(h http.HandlerFunc) http.HandlerFunc {
 				}
 			}
 		}
-		_, err := r.Cookie("wmi_session")
-		if (err == nil || r.Header.Get("Authorization") != "") && m.Protect != nil {
+		if (platform.HasSessionCookie(r) || r.Header.Get("Authorization") != "") && m.Protect != nil {
 			m.Protect(h).ServeHTTP(w, r)
 			return
 		}
@@ -52,9 +52,10 @@ func (m *Module) byPath(ctx context.Context, p string) (App, error) {
 	return scan(m.DB.QueryRow(ctx, `SELECT `+columns+from+` WHERE lower(a.path)=lower($1)`, p))
 }
 
-// access loads the app a request names and checks the caller may use it:
-// workspace members and administrators, or anyone when the app is
-// anonymous and anonymous apps are allowed.
+// access loads the app a request names, with its deployed build's access,
+// settings and tables, and checks the caller may use it: workspace members
+// and administrators, or anyone when the app is anonymous and anonymous
+// apps are allowed.
 func (m *Module) access(w http.ResponseWriter, r *http.Request) (App, platform.User, bool) {
 	a, err := m.byPath(r.Context(), r.PathValue("path"))
 	u := platform.CurrentUser(r)
@@ -62,6 +63,7 @@ func (m *Module) access(w http.ResponseWriter, r *http.Request) (App, platform.U
 		platform.Error(w, 404, "No app here")
 		return a, u, false
 	}
+	m.published(r.Context(), &a)
 	if a.Access == "anonymous" && m.appSettings(r.Context()).Anonymous {
 		return a, u, true
 	}
@@ -188,11 +190,7 @@ func (m *Module) file(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", ct)
 	// The sandboxed document's origin is opaque, so 'self' would match
 	// nothing: name the server's own origin.
-	scheme := "http"
-	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
-		scheme = "https"
-	}
-	self := scheme + "://" + r.Host
+	self := m.appOrigin(r)
 	h.Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads; default-src "+self+" data: blob:; "+
 		"script-src "+self+" 'unsafe-inline' 'unsafe-eval' blob:; style-src "+self+" 'unsafe-inline' https:; img-src "+self+" data: blob: https:; "+
 		"font-src "+self+" data: https:; connect-src https:; frame-ancestors 'self'")
@@ -202,6 +200,33 @@ func (m *Module) file(w http.ResponseWriter, r *http.Request) {
 	h.Set("Access-Control-Allow-Origin", "*")
 	h.Set("Cache-Control", "private, max-age=300")
 	w.Write(data)
+}
+
+// plainHost is a host name or address with an optional port, nothing else.
+var plainHost = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]{1,5})?$|^\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?$`)
+
+// appOrigin is the origin app files' policy allows: Core's configured
+// public URL, so a request's Host header cannot widen what an app may load.
+// Without a public URL (a fresh or local install) it is the request's own
+// host when that is a plain host name.
+func (m *Module) appOrigin(r *http.Request) string {
+	var public string
+	_ = m.DB.QueryRow(r.Context(), `SELECT public_url FROM auth_settings`).Scan(&public)
+	return originFor(public, r)
+}
+
+func originFor(public string, r *http.Request) string {
+	if u, err := url.Parse(strings.TrimSpace(public)); err == nil && (u.Scheme == "http" || u.Scheme == "https") && plainHost.MatchString(u.Host) {
+		return u.Scheme + "://" + strings.ToLower(u.Host)
+	}
+	scheme := "http"
+	if r.TLS != nil || platform.ForwardedHTTPS(r) {
+		scheme = "https"
+	}
+	if plainHost.MatchString(r.Host) {
+		return scheme + "://" + strings.ToLower(r.Host)
+	}
+	return "'none'"
 }
 
 // CallInput calls a backend: its arguments, and a preview build for

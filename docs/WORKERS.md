@@ -20,6 +20,20 @@ wmi-worker --url https://manage.example.org --token wmw_… --name gpu-1 --dir /
 
 Releases build `wmi-worker` for Linux, macOS and Windows (amd64 and arm64) next to `wmi`; `go build ./cmd/worker` builds it from source. Flags fall back to `WMI_URL`, `WMI_WORKER_TOKEN`, `WMI_WORKER_NAME` and `WMI_WORKER_DIR`. `--insecure` skips TLS verification for test installations only. The worker reports its host, OS, architecture and the runtimes it found (Deno, Python, Node, Bun, PowerShell, Bash, Go and others on its PATH). It claims work by tag, streams output, honours cancellation and reports each run's peak memory. A worker that stops sending heartbeats is marked lost after a minute; its running work fails as interrupted and is not retried.
 
+### Configuration file
+
+`--config worker.yaml` (or `WMI_WORKER_CONFIG`) reads the worker's settings from a YAML file. Flags and the environment win over it:
+
+```yaml
+url: https://manage.example.org
+tokenFile: /run/secrets/wmi-worker-token   # or token: wmw_…
+name: gpu-1
+dir: /var/lib/wmi-worker
+caFile: /etc/wmi/core-ca.pem               # Core's authority, when it serves its own certificate
+```
+
+Unknown keys are refused, so a misspelt one is never silently ignored. Give `token` or `tokenFile`, not both; `tokenFile` keeps the token out of the file, for example in a Kubernetes or Docker secret. Worker groups themselves can be declared in the [instance configuration](CONFIGURATION.md).
+
 ## What runs on workers
 
 Actions in Deno and in container runtimes run on workers **natively**: the worker uses the interpreter on its own PATH instead of a container, so install the runtimes your Actions need, for example with the initialization script. PowerShell runs as `pwsh`. Arguments, environment and shared secrets go to the worker inside the run's encrypted package, and the run's API token is valid while it lasts. SQL and SSH runtimes connect out from Core and cannot take a tag. Runs with a process [sandbox](SCRIPT-ISOLATION.md) run inside bubblewrap on Linux workers; other workers, and workers that predate sandboxes, refuse them.
@@ -32,6 +46,19 @@ Native Windows workers run PowerShell, Deno, Python and other Windows interprete
 - **Debounce** on Actions: a run waits this many seconds; a newer run of the same Action replaces a waiting one. It applies to an Action's own runs, not to Flow steps.
 - **Concurrency** (1–32) and **timeout** (1–1440 minutes) on Core; see [Jobs & Executions](JOBS.md).
 
+## Queue and concurrency
+
+**Automation → Workers** opens with **Queue and concurrency**, refreshed every 5 seconds:
+
+- **Waiting now**: executions that could start now, wherever they would run, and how long the oldest has waited. Executions held by a debounce or delay, or waiting for their parent Flow or Procedure step, are not counted until they could start.
+- **Start delay** on Core and on workers: the 95th and 50th percentile wait over the last hour. The wait runs from when an execution could first start (when it was queued, or when its delay ended) to when Core or a worker began running it.
+- **Slots in use**: Core's shared slots (**Execution settings → Concurrency**; Procedure and Flow runs and plugin installs have their own) and the slots of live workers (live workers × runs at once per worker).
+- **Pools**: Core and each worker group, with their tags, what waits for them, the oldest wait, running out of slots, and live and lost workers. A group with no live workers is marked. A pool whose slots are all in use is marked too, because new work waits there.
+- **Unserved tags**: tags with executions waiting that no worker group has and Core does not run. Those executions wait until a group gets the tag.
+- **History** over 1 hour to 30 days: the start delay (p95) on Core and on workers, running against slots, and executions waiting, all pools summed. Core samples every pool each minute and keeps the samples 30 days. When several Cores share a database, one sample per minute is kept.
+
+The API is `GET /api/queue` and `GET /api/queue/history?range=1h|6h|24h|7d|30d` (administrators).
+
 ## SSH hosts
 
 The **SSH** runtime runs a shell script on another host over SSH, from Core. Its secret (Shared configuration) holds `host: host:port`, `user: name`, and `password: …` or a PEM private key; `fingerprint: SHA256:…` pins the host key (without it, any host key is accepted). Arguments are exported as `WMI_ARGS` and as environment variables, and the result is the last line printed as `WMI_RESULT {json}`.
@@ -39,3 +66,18 @@ The **SSH** runtime runs a shell script on another host over SSH, from Core. Its
 ## Service logs
 
 Core's own log and each worker's log go to **Overview → Service logs**: searchable by source, level, text and time, kept 7 days by default (1–365).
+
+### Archive to S3
+
+**Service logs → Archive to S3** keeps service logs beyond their retention in S3-compatible storage (Amazon S3, MinIO, Cloudflare R2, Backblaze B2, Wasabi and others):
+
+- Each complete hour becomes one object, `<prefix>/service-logs/YYYY/MM/DD/HH.jsonl.gz` (UTC). It is gzip-compressed JSON lines with `at`, `source`, `level` and `message`, oldest first. An hour without lines is written too, so gaps in the archive mean gaps in archiving, not quiet hours.
+- Core archives every ten minutes. **Archive now** does it at once. A run writes at most 48 hours, so a long storage outage catches up over several runs. An hour is written only once it is over. Writing it again replaces the object with the same lines.
+- **Test and turn on** first writes and deletes a probe object (`<prefix>/service-logs/.wemanageit-check`). Storage that refuses is reported, and archiving stays off. Archiving starts from the oldest line still kept.
+- While archiving is on, **retention never deletes lines that are not archived yet**. When the storage fails, lines stay in the database until it recovers. The panel shows the error, the hour archived through, the last run and the objects written.
+- The secret key is stored encrypted and never shown. Leave it empty to keep it. Changes are recorded in Activity (`service_logs.archive`).
+- With several Cores on one database, one archives at a time: an advisory lock on a connection of its own, not one of the pool's.
+
+Give the key only `s3:PutObject` and `s3:DeleteObject` on the prefix. The delete is used only for the probe. A bucket lifecycle rule decides how long archives are kept.
+
+The API is `GET`/`PUT /api/service-logs/archive` and `POST /api/service-logs/archive/run` (administrators).

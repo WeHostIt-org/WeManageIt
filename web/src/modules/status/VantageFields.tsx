@@ -17,6 +17,7 @@ export const defaultVantage: Vantage = {
   any: 0,
   tag: "",
   quorum: "",
+  secrets: false,
 };
 
 // VantageFields chooses where a monitor is checked from: WeManageIt, the
@@ -44,15 +45,16 @@ export default function VantageFields({
       </p>,
     );
   const agentOnly = agentOnlyTypes.includes(type);
-  const live = (agents ?? []).filter((a) => a.state !== "revoked");
+  const live = (agents ?? []).filter((a) => a.state !== "revoked" && a.enabled);
   const where: Where = agentOnly ? "agents" : value.where;
   const chosen = value.agents.length > 0;
   return section(
     <>
       <p className="st-quiet st-vantage-intro">
-        Agents started with <code>-uptime</code> check monitors from their own
-        networks. A monitor goes down only when its vantage points agree, so
-        WeManageIt's own network trouble never reads as an outage.
+        Approved uptime agents check monitors from their own networks. A monitor
+        goes down only when its vantage points agree, so WeManageIt's own
+        network trouble never reads as an outage; agents overrule WeManageIt
+        only when at least two of them, a majority, see it up.
         {live.length === 0 &&
           " No agent runs uptime checks yet; until one does, WeManageIt checks alone."}
       </p>
@@ -170,6 +172,30 @@ export default function VantageFields({
                 />
               </Field>
             </div>
+          )}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={value.secrets}
+              onChange={(e) => set({ secrets: e.target.checked })}
+            />
+            <span>
+              Share this monitor's credentials with every agent that checks it
+              <small>
+                Passwords, tokens, headers, bodies and proxy passwords are sent
+                to those servers, and anyone who controls one can read them.
+                Without this, a monitor with credentials is checked only by
+                agents marked trusted on the Vantage points page.
+              </small>
+            </span>
+          </label>
+          {value.secrets && (
+            <p className="st-note" role="note">
+              <span>
+                This monitor's credentials will leave WeManageIt for every agent
+                that checks it. Prefer trusting specific agents instead.
+              </span>
+            </p>
           )}
         </>
       )}

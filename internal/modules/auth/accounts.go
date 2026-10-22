@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"golang.org/x/crypto/bcrypt"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -11,8 +10,7 @@ import (
 )
 
 func (m *Module) registerUser(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limited(ip) {
+	if m.limited(m.limitKey(r)) {
 		platform.Error(w, 429, "Too many attempts; try again later")
 		return
 	}
@@ -159,13 +157,14 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 		return
 	}
 	var u platform.User
-	var keyRole, id, keyAssurance string
-	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id,k.assurance FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id, &keyAssurance)
+	var keyRole, id, keyAssurance, source string
+	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id,k.assurance,k.source FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id, &keyAssurance, &source)
 	if err != nil {
 		platform.Error(w, 401, "API key is expired or revoked")
 		return
 	}
-	capped := roleRank(keyRole) < roleRank(u.Role)
+	// Keys exchanged from a federated JWT are capped even at their account's role.
+	capped := roleRank(keyRole) < roleRank(u.Role) || federatedKey(source)
 	if capped {
 		u.Role = keyRole
 	}

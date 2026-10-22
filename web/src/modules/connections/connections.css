@@ -1,0 +1,433 @@
+/* Connections (Automation): resources and types in a flush table, with the
+   selected one in an inspector beside it. Prefix cn-. */
+.cn-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+  container-type: inline-size;
+}
+.cn-layout.with-inspector {
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+}
+.cn-layout.with-inspector.wide {
+  grid-template-columns: minmax(0, 1fr) minmax(24rem, 34rem);
+}
+@media (max-width: 1100px) {
+  .cn-layout.with-inspector,
+  .cn-layout.with-inspector.wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cn-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.75rem var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
+.cn-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.cn-search svg {
+  color: var(--secondary);
+  flex: none;
+}
+.cn-search input {
+  flex: 1;
+  min-width: 0;
+}
+.cn-filters > select {
+  flex: 0 1 14rem;
+  width: auto;
+  min-width: 10rem;
+}
+.cn-none {
+  margin: 0;
+  padding: 1.25rem var(--panel-pad);
+}
+.cn-layout .table-wrap.flush {
+  border: 0;
+  border-radius: 0 0 12px 12px;
+  overflow-x: auto;
+}
+.cn-layout table th[scope="row"] {
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  background: none;
+}
+.cn-layout table th[scope="row"] small {
+  display: block;
+  margin-top: 0.125rem;
+  font-weight: 400;
+}
+.cn-layout tbody tr.selected {
+  background: var(--selected);
+}
+.cn-stored {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.cn-inspector {
+  position: sticky;
+  top: 1rem;
+}
+@media (max-width: 1100px) {
+  .cn-inspector {
+    position: static;
+  }
+}
+.cn-inspector .facts {
+  margin-bottom: var(--gap);
+}
+.cn-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 0 var(--gap);
+  margin-bottom: var(--gap);
+  border-bottom: 1px solid var(--divider);
+}
+.cn-test .status-text {
+  overflow-wrap: anywhere;
+}
+.cn-form {
+  display: grid;
+  gap: 0.25rem;
+}
+.cn-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0 0.75rem;
+}
+.cn-typed {
+  margin: 0.5rem 0;
+  padding: 0.875rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--divider);
+}
+.cn-typed legend {
+  padding: 0 0.5rem 0 0;
+  font-weight: 650;
+}
+.cn-secret .field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.cn-secret .check {
+  margin-top: 0.375rem;
+}
+.cn-values dd code,
+.cn-form code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.cn-schema {
+  margin: 0.5rem 0;
+  padding: 0.75rem;
+  max-height: 24rem;
+  overflow: auto;
+  background: var(--canvas);
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  white-space: pre-wrap;
+}
+.cn-form .form-actions {
+  flex-wrap: wrap;
+}
+.cn-form .form-actions .danger {
+  margin-right: auto;
+}
+
+.cn-fingerprint {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+
+/* Secret backends (Shared configuration) */
+.cn-backends th[scope="row"] {
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  background: none;
+}
+.cn-backends th[scope="row"] small {
+  display: block;
+  font-weight: 400;
+}
+.cn-backends code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.cn-backend-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-weight: 400;
+}
+.cn-backend-test input {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.cn-backends-panel {
+  margin-top: var(--gap);
+}
+
+/* Storage */
+.cn-storage-files {
+  margin-top: var(--gap);
+}
+.cn-folders {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.75rem var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--text-data);
+}
+.cn-folders span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.cn-folders button {
+  width: auto;
+  min-height: 0;
+  padding: 0.125rem 0.25rem;
+}
+.cn-folders svg {
+  color: var(--secondary);
+}
+.cn-files th[scope="row"] {
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  background: none;
+}
+.cn-files th[scope="row"] small {
+  display: block;
+  font-weight: 400;
+}
+.cn-files .row-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  overflow-wrap: anywhere;
+}
+.cn-files .numeric {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cn-more {
+  padding: 0.75rem var(--panel-pad);
+}
+
+/* Database Studio */
+.cn-studio {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+  margin-top: var(--gap);
+}
+@media (max-width: 900px) {
+  .cn-studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cn-studio-main {
+  min-width: 0;
+}
+.cn-tree nav {
+  padding: 0.5rem 0;
+  max-height: 70vh;
+  overflow: auto;
+}
+.cn-schema-name {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.5rem var(--panel-pad) 0.25rem;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.cn-indent {
+  margin: 0.25rem calc(var(--panel-pad) + 1.25rem);
+}
+.cn-tree-item {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  padding: 0.375rem var(--panel-pad) 0.375rem calc(var(--panel-pad) + 1rem);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--foreground);
+  font-size: var(--text-data);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cn-tree-item:hover {
+  background: var(--panel-raised);
+}
+.cn-tree-item.selected {
+  background: var(--selected);
+  color: var(--cyan);
+}
+.cn-tree-item .kind-tag {
+  margin-left: auto;
+}
+.cn-grid td {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-detail);
+  white-space: nowrap;
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cn-console {
+  display: grid;
+  gap: 0.25rem;
+  padding: var(--panel-pad);
+  border-bottom: 1px solid var(--divider);
+}
+.cn-column-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.cn-column {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+}
+.cn-column > input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.cn-column > select {
+  flex: 0 1 12rem;
+  width: auto;
+}
+
+.cn-more {
+  align-items: center;
+}
+
+/* Pipelines: the graph lays sources and models out in columns by depth. */
+.pl-picker {
+  max-width: 24rem;
+  margin-bottom: var(--gap);
+}
+.pl-graph {
+  position: relative;
+  overflow: auto;
+  min-height: 6rem;
+  padding-bottom: 0.5rem;
+}
+.pl-graph svg {
+  display: block;
+}
+.pl-edge {
+  fill: none;
+  stroke: var(--divider);
+  stroke-width: 1.5;
+}
+.pl-node {
+  position: absolute;
+  display: grid;
+  justify-items: start;
+  justify-content: stretch;
+  align-content: center;
+  gap: 0.125rem;
+  line-height: 1.3;
+  width: 200px;
+  height: 64px;
+  padding: 0.375rem 0.625rem;
+  text-align: left;
+  font-size: var(--text-detail);
+  background: var(--panel-raised);
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+}
+.pl-node.source {
+  background: var(--canvas);
+  border-style: dashed;
+  color: var(--secondary);
+}
+.pl-node.source:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.pl-node.selected {
+  background: var(--selected);
+  border-color: var(--cyan);
+}
+.pl-node-name {
+  font-weight: 600;
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-node-meta {
+  color: var(--secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-node .status-text svg {
+  width: 14px;
+  height: 14px;
+}
+.pl-inspector h3 {
+  margin: 1.25rem 0 0.5rem;
+}
+.pl-run-status {
+  margin: var(--gap) 0 0;
+}
+.pl-lineage + .pl-lineage {
+  margin-left: 0.375rem;
+}
+.pl-test + .pl-test {
+  margin-left: 0.5rem;
+}
+.pl-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  border: 0;
+  padding: 0;
+  margin: 0 0 0.75rem;
+}
+.pl-choices legend {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}

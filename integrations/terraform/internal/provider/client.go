@@ -25,7 +25,9 @@ type apiError struct {
 	Message string
 }
 
-func (e *apiError) Error() string { return fmt.Sprintf("WeManageIt returned %d: %s", e.Status, e.Message) }
+func (e *apiError) Error() string {
+	return fmt.Sprintf("WeManageIt returned %d: %s", e.Status, e.Message)
+}
 
 func notFound(err error) bool {
 	e, ok := err.(*apiError)

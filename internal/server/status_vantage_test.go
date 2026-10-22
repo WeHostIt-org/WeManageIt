@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,10 +29,12 @@ import (
 
 // TestStatusVantage runs agent-verified checks end to end: the full
 // server over TLS with its uptime scheduler, and a real enrolled agent
-// started with -uptime. It covers the agent registering as a vantage
-// point, its plan, results and on-demand probes; consensus (Core's path
-// failing, a verified down, agents-only monitors); late results; the
-// watchers, vantage defaults, canary settings and the install option.
+// started with -uptime. It covers agents asking to be vantage points and
+// an administrator approving and trusting them, their plans (credentials
+// only for trusted agents), results and on-demand probes; consensus (Core's
+// path failing, one agent too few to overrule Core, a verified down,
+// agents-only monitors); late and out-of-plan results; the watchers,
+// vantage defaults, canary settings and the install option.
 func TestStatusVantage(t *testing.T) {
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
@@ -158,39 +161,81 @@ func TestStatusVantage(t *testing.T) {
 		t.Fatalf("install command %q", install.Command)
 	}
 
-	// Without uptime agents, monitors are checked from Core only.
+	// Without uptime agents, monitors are checked from Core only, and the
+	// default agreement is majority.
 	var points uptime.VantagePoints
 	decode(call(viewer, "GET", "/api/uptime/vantage", nil, 200), &points)
-	if len(points.Agents) != 0 || points.Defaults.Any != 2 || points.Defaults.Quorum != "all" {
+	if len(points.Agents) != 0 || points.Defaults.Any != 2 || points.Defaults.Quorum != "majority" {
 		t.Fatalf("vantage before agents %+v", points)
 	}
 
-	// Enroll a real agent with -uptime.
-	var key struct{ Key string }
-	decode(call(admin, "POST", "/api/agent-keys", map[string]any{"name": "uptime", "days": 1, "maxUses": 1, "tags": []string{"eu"}}, 201), &key)
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "key"), []byte(key.Key), 0600)
-	os.WriteFile(filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0600)
-	worker, err := agent.New(agent.Config{Core: srv.URL, Name: "web-01", KeyFile: filepath.Join(dir, "key"), StateFile: filepath.Join(dir, "identity.json"),
-		Socket: filepath.Join(dir, "docker.sock"), CAFile: filepath.Join(dir, "ca.pem"), Uptime: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	agentCtx, stopAgent := context.WithCancel(ctx)
-	agentDone := make(chan error, 1)
-	go func() { agentDone <- worker.Run(agentCtx) }()
-	defer func() { stopAgent(); <-agentDone }()
-	var agentID string
-	waitFor("the agent to register as a vantage point", 20*time.Second, func() bool {
-		decode(call(viewer, "GET", "/api/uptime/vantage", nil, 200), &points)
-		if len(points.Agents) == 1 && points.Agents[0].Online {
-			agentID = points.Agents[0].ID
+	// Enroll real agents with -uptime. Posting results does not make them
+	// vantage points: each waits as a request until an administrator
+	// approves it.
+	enroll := func(name string) string {
+		t.Helper()
+		var key struct{ Key string }
+		decode(call(admin, "POST", "/api/agent-keys", map[string]any{"name": "uptime " + name, "days": 1, "maxUses": 1, "autoApprove": true, "tags": []string{"eu"}}, 201), &key)
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "key"), []byte(key.Key), 0600)
+		os.WriteFile(filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0600)
+		worker, err := agent.New(agent.Config{Core: srv.URL, Name: name, KeyFile: filepath.Join(dir, "key"), StateFile: filepath.Join(dir, "identity.json"),
+			Socket: filepath.Join(dir, "docker.sock"), CAFile: filepath.Join(dir, "ca.pem"), Uptime: true})
+		if err != nil {
+			t.Fatal(err)
 		}
-		return agentID != ""
-	})
-	if points.Agents[0].Name != "web-01" || points.Agents[0].CoreAddress != srv.URL {
-		t.Fatalf("agent %+v", points.Agents[0])
+		agentCtx, stopAgent := context.WithCancel(ctx)
+		agentDone := make(chan error, 1)
+		go func() { agentDone <- worker.Run(agentCtx) }()
+		t.Cleanup(func() { stopAgent(); <-agentDone })
+		id := ""
+		waitFor(name+"'s request to be a vantage point", 30*time.Second, func() bool {
+			decode(call(viewer, "GET", "/api/uptime/vantage", nil, 200), &points)
+			for _, r := range points.Requests {
+				if r.Name == name {
+					id = r.ID
+				}
+			}
+			return id != ""
+		})
+		for _, a := range points.Agents {
+			if a.ID == id {
+				t.Fatalf("%s became a vantage point without approval", name)
+			}
+		}
+		var rows int
+		if err := db.QueryRow(ctx, `SELECT count(*) FROM uptime_agents WHERE environment_id=$1`, id).Scan(&rows); err != nil || rows != 0 {
+			t.Fatalf("an unapproved post created %d rows (%v)", rows, err)
+		}
+		if _, status := m.AgentPost(ctx, id, "results", []byte(`{"plan":0,"results":[]}`)); status != 403 {
+			t.Fatalf("unapproved post: %d", status)
+		}
+		call(viewer, "PUT", "/api/uptime/vantage/agents/"+id, map[string]any{"enabled": true}, 403)
+		call(admin, "PUT", "/api/uptime/vantage/agents/"+id, map[string]any{"enabled": true}, 200)
+		return id
 	}
+	agentByID := func(id string) *uptime.VantageAgent {
+		for i := range points.Agents {
+			if points.Agents[i].ID == id {
+				return &points.Agents[i]
+			}
+		}
+		return nil
+	}
+	agentID := enroll("web-01")
+	waitFor("web-01 to be a vantage point", 20*time.Second, func() bool {
+		decode(call(viewer, "GET", "/api/uptime/vantage", nil, 200), &points)
+		a := agentByID(agentID)
+		return a != nil && a.Online && a.Enabled && len(points.Requests) == 0
+	})
+	if a := agentByID(agentID); a.Name != "web-01" || a.Trusted || a.EnabledBy != "vantage-admin" {
+		t.Fatalf("agent %+v", a)
+	}
+	edgeID := enroll("edge-02")
+	waitFor("both agents to post results", 30*time.Second, func() bool {
+		decode(call(viewer, "GET", "/api/uptime/vantage", nil, 200), &points)
+		return len(points.Agents) == 2 && agentByID(agentID).CoreAddress == srv.URL && agentByID(edgeID).CoreAddress == srv.URL
+	})
 
 	// Validation of vantage settings.
 	newMonitor := func(name string, v map[string]any, typ string, spec map[string]any) string {
@@ -213,10 +258,15 @@ func TestStatusVantage(t *testing.T) {
 	}
 	call(viewer, "POST", "/api/uptime/monitors", map[string]any{"name": "x", "type": "http", "spec": httpSpec}, 403)
 
-	// A monitor checked from Core and the agent: the agent's plan holds it
-	// and its results arrive.
-	both := newMonitor("api", map[string]any{"where": "core+agents", "agents": []string{agentID}, "quorum": "all"}, "http", httpSpec)
+	// A monitor checked from Core and both agents: their plans hold it and
+	// their results arrive. solo is checked from Core and web-01 alone.
+	both := newMonitor("api", map[string]any{"where": "core+agents", "agents": []string{agentID, edgeID}, "quorum": "all"}, "http", httpSpec)
+	solo := newMonitor("solo", map[string]any{"where": "core+agents", "agents": []string{agentID}, "quorum": "all"}, "http", httpSpec)
 	agentsOnly := newMonitor("internal", map[string]any{"where": "agents"}, "http", httpSpec)
+	coreOnly := newMonitor("core only", map[string]any{"where": "core"}, "http", httpSpec)
+	// A monitor with credentials is not sent to untrusted agents.
+	secret := newMonitor("secret", map[string]any{"where": "core+agents", "agents": []string{agentID}}, "http",
+		map[string]any{"url": target.URL, "timeoutMs": 4000, "headers": map[string]string{"Authorization": "Bearer s3cret"}})
 	var mv uptime.MonitorVantage
 	agentPoint := func(id string) *uptime.VantagePoint {
 		decode(call(viewer, "GET", "/api/uptime/monitors/"+id+"/vantage", nil, 200), &mv)
@@ -236,9 +286,16 @@ func TestStatusVantage(t *testing.T) {
 	}
 	waitFor("the agent to run its latest plan", 45*time.Second, func() bool {
 		decode(call(viewer, "GET", "/api/uptime/vantage", nil, 200), &points)
-		a := points.Agents[0]
-		return a.Monitors == 2 && a.RunningPlan == a.Plan && a.Plan >= 1 && a.State == "fresh"
+		a := agentByID(agentID)
+		return a.Monitors == 3 && a.RunningPlan == a.Plan && a.Plan >= 1 && a.State == "fresh"
 	})
+	if a := agentByID(agentID); slices.Contains(a.Names, "secret") {
+		t.Fatalf("an untrusted agent got a monitor with credentials: %v", a.Names)
+	}
+	decode(call(viewer, "GET", "/api/uptime/monitors/"+secret+"/vantage", nil, 200), &mv)
+	if mv.Where != "core+agents" || len(mv.Points) != 1 {
+		t.Fatalf("secret monitor's vantage %+v", mv)
+	}
 
 	// Agents-only monitors are decided by the agents' answers.
 	monitor := func(id string) uptime.Monitor {
@@ -248,58 +305,74 @@ func TestStatusVantage(t *testing.T) {
 	}
 	waitFor("the agents-only monitor to be up", 30*time.Second, func() bool {
 		mon := monitor(agentsOnly)
-		return mon.State.Status == "up" && strings.Contains(mon.State.Message, "Up from web-01")
+		return mon.State.Status == "up" && strings.Contains(mon.State.Message, "Up from ")
 	})
 
-	// Core's path fails while the agent reaches the service: up, with an
-	// uptime_path warning.
+	// Core's path fails while both agents reach the service: up, with an
+	// uptime_path alert at the monitor's own level.
 	coreBlocked.Store(true)
 	call(admin, "POST", "/api/uptime/monitors/"+both+"/check", nil, 200)
 	waitFor("Core's path failing", 30*time.Second, func() bool {
 		mon := monitor(both)
 		return mon.State.Status == "up" && strings.HasPrefix(mon.State.Message, "Core's path failing:")
 	})
-	waitFor("the path warning", 10*time.Second, func() bool {
+	waitFor("the path alert", 10*time.Second, func() bool {
 		alertsMu.Lock()
 		defer alertsMu.Unlock()
 		for _, a := range alertsSeen {
-			if strings.HasPrefix(a, "uptime_path: WeManageIt cannot reach "+target.URL) && strings.Contains(a, "web-01 confirms it is up") {
+			if strings.HasPrefix(a, "uptime_path: WeManageIt cannot reach "+target.URL) && strings.Contains(a, "confirm it is up") {
 				return true
 			}
 		}
 		return false
 	})
 	decode(call(viewer, "GET", "/api/uptime/monitors/"+both+"/vantage", nil, 200), &mv)
-	if mv.Decision == nil || mv.Decision.Note != "path" || mv.Decision.Result != "up" || len(mv.Decision.Agents) != 1 || !mv.Decision.Agents[0].Up {
+	if mv.Decision == nil || mv.Decision.Note != "path" || mv.Decision.Result != "up" || len(mv.Decision.Agents) != 2 || !mv.Decision.Agents[0].Up {
 		t.Fatalf("decision %+v", mv.Decision)
 	}
+	// One agent alone cannot overrule Core: down, disputed.
+	call(admin, "POST", "/api/uptime/monitors/"+solo+"/check", nil, 200)
+	waitFor("a disputed down", 30*time.Second, func() bool {
+		mon := monitor(solo)
+		return mon.State.Status == "down" && strings.Contains(mon.State.Message, "web-01 saw it up")
+	})
 
-	// The service fails for everyone: down, verified by both points.
+	// The service fails for everyone: down, verified by every point.
 	healthy.Store(false)
 	call(admin, "POST", "/api/uptime/monitors/"+both+"/check", nil, 200)
 	waitFor("a verified down", 30*time.Second, func() bool {
 		mon := monitor(both)
-		return mon.State.Status == "down" && strings.Contains(mon.State.Message, "verified by 2 of 2 vantage points: WeManageIt, web-01")
+		return mon.State.Status == "down" && strings.Contains(mon.State.Message, "verified by 3 of 3 vantage points: WeManageIt, ")
 	})
 	waitFor("the agents-only monitor to go down", 60*time.Second, func() bool { return monitor(agentsOnly).State.Status == "down" })
 	healthy.Store(true)
 	coreBlocked.Store(false)
 
-	// Late results from an agent's buffer are stored as such.
-	before := time.Now().Add(-time.Hour).UTC()
-	body, _ := json.Marshal(agentprotocol.UptimeResults{Plan: 1, Results: []agentprotocol.UptimeResult{{Monitor: both, At: before, Up: true, Message: "200 OK", Late: true}}})
+	// Late results from an agent's buffer are stored as such, only for
+	// monitors in its plan and not from before it was approved.
+	before := time.Now().Add(-10 * time.Second).UTC().Truncate(time.Microsecond)
+	beforeApproval := time.Now().Add(-time.Hour).UTC().Truncate(time.Microsecond)
+	body, _ := json.Marshal(agentprotocol.UptimeResults{Plan: 1, Results: []agentprotocol.UptimeResult{
+		{Monitor: both, At: before, Up: true, Message: "200 OK", Late: true},
+		{Monitor: both, At: beforeApproval, Up: true, Message: "backdated", Late: true},
+		{Monitor: coreOnly, At: before, Up: true, Message: "not in its plan", Late: true},
+		{Monitor: secret, At: before, Up: true, Message: "not in its plan"},
+	}})
 	if _, status := m.AgentPost(ctx, agentID, "results", body); status != 200 {
 		t.Fatalf("late results: %d", status)
 	}
-	var late int
+	var late, stray int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM uptime_beats WHERE monitor_id=$1 AND vantage=$2 AND late AND at=$3`, both, agentID, before).Scan(&late); err != nil || late != 1 {
 		t.Fatalf("late beats %d %v", late, err)
+	}
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM uptime_beats WHERE vantage=$1 AND (monitor_id=ANY($2::uuid[]) OR message='backdated')`, agentID, []string{coreOnly, secret}).Scan(&stray); err != nil || stray != 0 {
+		t.Fatalf("results outside the plan or window were kept: %d %v", stray, err)
 	}
 	if _, status := m.AgentPost(ctx, agentID, "nothing", body); status != 404 {
 		t.Fatal("unknown uptime action accepted")
 	}
 
-	// Watchers: uptime agents with plain-HTTPS Alerters only.
+	// Watchers: trusted uptime agents with plain-HTTPS Alerters only.
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	defer receiver.Close()
 	var hook, apprise struct{ ID string }
@@ -311,9 +384,16 @@ func TestStatusVantage(t *testing.T) {
 		{"watchers": []map[string]any{{"agentId": agentID, "alerters": []string{}}}},
 		{"watchers": []map[string]any{{"agentId": platform.ID(), "alerters": []string{hook.ID}}}},
 		{"watchers": []map[string]any{{"agentId": agentID, "alerters": []string{hook.ID}}, {"agentId": agentID, "alerters": []string{hook.ID}}}},
+		// Not trusted yet.
+		{"watchers": []map[string]any{{"agentId": agentID, "alerters": []string{hook.ID}}}},
 	} {
 		call(admin, "PUT", "/api/uptime/watchers", bad, 400)
 	}
+	call(admin, "PUT", "/api/uptime/vantage/agents/"+agentID, map[string]any{"enabled": true, "trusted": true}, 200)
+	waitFor("the trusted agent to get the monitor with credentials", 45*time.Second, func() bool {
+		decode(call(viewer, "GET", "/api/uptime/vantage", nil, 200), &points)
+		return slices.Contains(agentByID(agentID).Names, "secret")
+	})
 	var watchers struct {
 		Watchers []uptime.Watcher
 		Kinds    []string
@@ -324,12 +404,21 @@ func TestStatusVantage(t *testing.T) {
 	}
 	// The watcher's plan carries the Alerter: the plan version moves on and
 	// the agent runs it.
-	plan := points.Agents[0].Plan
+	plan := agentByID(agentID).Plan
 	waitFor("the watcher's plan", 45*time.Second, func() bool {
 		decode(call(viewer, "GET", "/api/uptime/vantage", nil, 200), &points)
-		a := points.Agents[0]
+		a := agentByID(agentID)
 		return a.Watcher == 1 && a.Plan > plan && a.RunningPlan == a.Plan
 	})
+	// Withdrawing an agent drops its trust and its watcher role.
+	call(admin, "PUT", "/api/uptime/vantage/agents/"+edgeID, map[string]any{"enabled": false, "trusted": true}, 200)
+	decode(call(viewer, "GET", "/api/uptime/vantage", nil, 200), &points)
+	if a := agentByID(edgeID); a.Enabled || a.Trusted {
+		t.Fatalf("withdrawn agent %+v", a)
+	}
+	if _, status := m.AgentPost(ctx, edgeID, "results", []byte(`{"plan":0,"results":[]}`)); status != 403 {
+		t.Fatalf("withdrawn agent's post: %d", status)
+	}
 
 	// Defaults and canaries.
 	call(viewer, "PUT", "/api/uptime/vantage", map[string]any{"any": 1, "quorum": "majority"}, 403)

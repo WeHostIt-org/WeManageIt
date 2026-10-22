@@ -112,7 +112,7 @@ func TestKumaMonitors1x(t *testing.T) {
 	if s := specOf(t, byName["DNS A"]); s.DNSResolveType != "A" || s.DNSResolveServer != "9.9.9.9" || s.Port != 53 {
 		t.Errorf("dns %+v", s)
 	}
-	if p := byName["Nightly backup"]; p.PushToken != "AbCdEf1234" || p.Input.IntervalSeconds != 86400 {
+	if p := byName["Nightly backup"]; p.PushToken != "AbCdEf1234GhIjKl5678" || p.Input.IntervalSeconds != 86400 {
 		t.Errorf("push %+v", p)
 	}
 	if d := byName["Postgres container"]; d.DockerHost != "1" || specOf(t, d).Container != "postgres" {
@@ -431,6 +431,13 @@ func TestKumaWindowsAndPages(t *testing.T) {
 	}
 	if !slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, "logo") }) {
 		t.Errorf("no logo note %v", notes)
+	}
+	// Self-hosted analytics need an integrity hash Kuma never has: skipped,
+	// with a note, so the page still imports.
+	selfHosted, notes, reasons := mapKumaPage(kuma.StatusPage{Config: kuma.Object{"slug": "umami", "title": "Umami", "analyticsId": "94db1cb1-74f4-4a40-ad6c-962362670409",
+		"analyticsType": "umami", "analyticsScriptUrl": "https://umami.example.com/script.js"}})
+	if len(reasons) > 0 || selfHosted.Options.Analytics != nil || !slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, "Analytics skipped: add an integrity hash") }) {
+		t.Errorf("self-hosted analytics %+v %v %v", selfHosted.Options.Analytics, notes, reasons)
 	}
 	if _, _, reasons := mapKumaPage(kuma.StatusPage{Config: kuma.Object{"slug": "api", "title": "Reserved"}}); len(reasons) == 0 {
 		t.Error("reserved slug mapped")

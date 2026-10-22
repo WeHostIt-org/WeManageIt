@@ -88,7 +88,7 @@ func startAgent(t *testing.T, configure ...func(*Client, *agents.Module)) (conte
 	}
 	mux := http.NewServeMux()
 	core.Register(mux, mux)
-	r := httptest.NewRequest("POST", "/api/agent-keys", strings.NewReader(`{"Name":"terminal","Days":1,"MaxUses":1}`))
+	r := httptest.NewRequest("POST", "/api/agent-keys", strings.NewReader(`{"Name":"terminal","Days":1,"MaxUses":1,"AutoApprove":true}`))
 	r = r.WithContext(platform.WithUser(ctx, platform.User{Username: "test", Role: "admin"}))
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)

@@ -24,7 +24,7 @@ const DefaultID = "00000000-0000-4000-8000-000000000001"
 
 // Kinds are the item kinds a workspace holds, in display order. New kinds
 // (scripts, flows, apps) join here; tags and search follow automatically.
-var Kinds = []string{"action", "flow", "app", "procedure", "schedule"}
+var Kinds = []string{"action", "flow", "app", "procedure", "schedule", "resource", "pipeline"}
 
 type kindInfo struct {
 	table string
@@ -38,6 +38,10 @@ var kinds = map[string]kindInfo{
 	"app":       {"apps", "app:"},
 	"procedure": {"procedures", "procedure:"},
 	"schedule":  {"schedules", ""},
+	// Connection resources (package connresources) are used, not run.
+	"resource": {"connection_resources", ""},
+	// Pipelines (package pipelines) run as pipeline:<id>.
+	"pipeline": {"pipelines", "pipeline:"},
 }
 
 const schema = `
@@ -98,8 +102,11 @@ type Module struct {
 	Jobs  *jobs.Module
 	// Secure requires HTTPS origins for co-editing WebSockets.
 	Secure bool
-	now    func() time.Time
-	collab *hub
+	// PrepareErrorHandler prepares a run of a workspace's error handler
+	// Action with a failure's arguments.
+	PrepareErrorHandler func(ctx context.Context, actionID string, args map[string]any) (ErrorStarter, error)
+	now                 func() time.Time
+	collab              *hub
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -160,6 +167,22 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='workspaces' AND version=7)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaSharedValues); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='workspaces' AND version=8)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaErrorHandlers); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -198,9 +221,14 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/workspaces/{id}/trash/{entry}/restore", m.restore)
 	mux.HandleFunc("DELETE /api/workspaces/{id}/trash/{entry}", m.purge)
 	mux.HandleFunc("GET /api/actions/{id}/collaborate", m.collaborate)
+	mux.HandleFunc("GET /api/workspaces/{id}/error-handler", m.getErrorHandler)
+	mux.HandleFunc("PUT /api/workspaces/{id}/error-handler", m.putErrorHandler)
+	m.registerInstance(mux)
 	mux.HandleFunc("GET /api/workspaces/{id}/permissions", m.permissions)
 	mux.HandleFunc("POST /api/workspaces/{id}/permissions", m.grant)
 	mux.HandleFunc("DELETE /api/workspaces/{id}/permissions/{permission}", m.revokePermission)
+	mux.HandleFunc("GET /api/workspaces/{id}/shared-values", m.sharedValues)
+	mux.HandleFunc("PUT /api/workspaces/{id}/shared-values", m.setSharedValues)
 }
 
 // Start removes trash entries past their workspace's retention every hour.

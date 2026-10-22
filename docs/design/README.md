@@ -8,6 +8,10 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 
 Start with the [Graphite evolution package](graphite-evolution/README.md) for the expanded six-area design, [Claude implementation prompt](graphite-evolution/CLAUDE-PROMPT.md), [interactive prototype](graphite-evolution/index.html), and [annotated screenshot gallery](graphite-evolution/GALLERY.md). This package records the approved direction and distinguishes current, pending and proposed functionality.
 
+## Automation: Windmill parity
+
+[Automation design notes](automation/README.md) record, one note per section, how the remaining Automation checklist sections (low-code apps, AI, data, storage, resources and the component catalog) are built.
+
 ## Websites editor
 
 The [Websites editor concept](websites/README.md) and its [interactive prototype](websites/index.html) (serve it from the repository root so fonts load) cover the Websites area.
@@ -16,9 +20,17 @@ The [Websites editor concept](websites/README.md) and its [interactive prototype
 
 [status-monitoring.md](status-monitoring.md) designs the built-in replacement for Uptime Kuma: the Status workspace, checks from Core and agents with consensus, public status pages with sanitized templates and CSS, custom domains with automatic certificates, the Docker socket proxy and the Uptime Kuma import, with a feature-by-feature checklist and the phase plan.
 
+## Dashboard workspace
+
+[dashboard-workspace.md](dashboard-workspace.md) designs the customizable **Dashboard** area: a widget catalog covering every module and the plugins, a grid engine with layouts per screen size, themes and widget styles within Graphite, sharing with people and teams, JSON import and export, templates, one batched request and one live stream per dashboard, and the phase plan.
+
 ## Vulnerability remediation
 
 [Vulnerability remediation](vulnerability-remediation.md) designs fix candidates for findings (newer images, app and plugin releases, distribution packages) and the patch plans that apply them, with approvals, dry runs, rollback and verification.
+
+## Platform: deployment, hosting and observability
+
+[platform.md](platform.md) plans the remaining Platform items: container platforms and native packages, replicas and high availability, instance administration, declarative configuration and the Kubernetes operator; and Prometheus metrics, queue delay, tracing and OpenTelemetry, log archives, workspace error handlers and critical alerts.
 
 ## Maintenance
 

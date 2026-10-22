@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/evanw/esbuild/pkg/api"
+	"wemanageit/internal/sandbox"
 )
 
 const (
@@ -34,7 +35,19 @@ var (
 	moduleTag   = regexp.MustCompile(`(?is)<script\b[^>]*\btype=["']module["'][^>]*\bsrc=["']([^"']+)["'][^>]*>\s*</script>`)
 )
 
-// Validate checks an app's source files: relative paths, sizes and counts.
+// configFiles configure Deno or a package manager. Core builds apps with
+// its own settings, so app sources cannot carry them: they could point
+// imports or packages anywhere, or change how the build runs.
+var configFiles = map[string]bool{"deno.json": true, "deno.jsonc": true, "import_map.json": true, ".npmrc": true, ".yarnrc": true,
+	".yarnrc.yml": true, ".pnpmfile.cjs": true, "pnpm-workspace.yaml": true, "bunfig.toml": true}
+
+// packageOverrides are package.json fields that replace or redirect
+// packages; app sources cannot use them.
+var packageOverrides = []string{"overrides", "resolutions", "pnpm", "workspaces", "bundleDependencies", "bundledDependencies"}
+
+// Validate checks an app's source files: relative paths, sizes and counts,
+// no package manager or Deno configuration, and a package.json whose
+// dependencies come from the registry.
 func Validate(files map[string]string) error {
 	if len(files) > MaxFiles {
 		return fmt.Errorf("an app has at most %d files", MaxFiles)
@@ -47,12 +60,74 @@ func Validate(files map[string]string) error {
 		if strings.HasPrefix(p, "node_modules/") || strings.HasPrefix(p, "dist/") {
 			return fmt.Errorf("%q: node_modules and dist are not part of the source", p)
 		}
+		if configFiles[path.Base(p)] {
+			return fmt.Errorf("%q: apps cannot carry Deno or package manager configuration; list packages in package.json", p)
+		}
+		if path.Base(p) == "package.json" {
+			if err := checkPackage(p, content); err != nil {
+				return err
+			}
+		}
 		total += len(content)
 	}
 	if total > MaxSource {
 		return errors.New("an app's source is at most 5 MiB")
 	}
 	return nil
+}
+
+// checkPackage refuses package.json overrides and dependencies from
+// anywhere but the registry: local paths, links, Git and URLs.
+func checkPackage(name, content string) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(content), &raw); err != nil {
+		return fmt.Errorf("%s is not valid JSON", name)
+	}
+	for _, k := range packageOverrides {
+		if _, ok := raw[k]; ok {
+			return fmt.Errorf("%s: %q is not available in apps", name, k)
+		}
+	}
+	for _, field := range []string{"dependencies", "devDependencies", "optionalDependencies", "peerDependencies"} {
+		var deps map[string]string
+		if raw[field] == nil {
+			continue
+		}
+		if err := json.Unmarshal(raw[field], &deps); err != nil {
+			return fmt.Errorf("%s: %s maps package names to versions", name, field)
+		}
+		for pkg, spec := range deps {
+			if !registrySpec(spec) {
+				return fmt.Errorf("%s: %s %q: use a version from the registry, not a path, link, Git repository or URL", name, pkg, spec)
+			}
+		}
+	}
+	return nil
+}
+
+// registrySpec reports whether a dependency is a registry version or
+// range, or an npm: or jsr: alias.
+func registrySpec(spec string) bool {
+	spec = strings.TrimSpace(spec)
+	if strings.HasPrefix(spec, "npm:") || strings.HasPrefix(spec, "jsr:") {
+		rest := spec[4:]
+		return rest != "" && !strings.ContainsAny(rest, ":\\") && !strings.HasPrefix(rest, ".") && !strings.HasPrefix(rest, "/")
+	}
+	return !strings.ContainsAny(spec, ":/\\")
+}
+
+// Packages reports whether an app's package.json lists dependencies, which
+// a build installs and runs.
+func Packages(files map[string]string) bool {
+	var p pkg
+	raw, ok := files["package.json"]
+	if !ok {
+		return false
+	}
+	if json.Unmarshal([]byte(raw), &p) != nil {
+		return true
+	}
+	return len(p.Dependencies)+len(p.DevDependencies) > 0
 }
 
 // Backend is a script in backend/: its file name is its name.
@@ -204,7 +279,16 @@ type Options struct {
 	DenoDir string
 	// Development keeps the output readable, with inline source maps.
 	Development bool
-	Log         io.Writer
+	// Isolated builds someone else's source, as Core does: package code
+	// gets no environment but PATH, the locale and proxies, runs in a
+	// process sandbox where one is available, and the bundle reads no file
+	// outside Dir and DenoDir. Local builds (the CLI) are the person's own.
+	Isolated bool
+	Log      io.Writer
+
+	// sandboxed is set when an Isolated build runs its commands in a
+	// process sandbox.
+	sandboxed bool
 }
 
 // Output is a built app: files by path; index.html loads the rest.
@@ -228,6 +312,13 @@ type pkg struct {
 func Build(ctx context.Context, o Options) (Output, error) {
 	if dir, err := filepath.Abs(o.Dir); err == nil {
 		o.Dir = dir
+	}
+	if o.Isolated {
+		if err := sandbox.Available(); err != nil {
+			o.logf("Building without a process sandbox: %s.", strings.TrimSuffix(err.Error(), "."))
+		} else {
+			o.sandboxed = true
+		}
 	}
 	var p pkg
 	if raw, err := os.ReadFile(filepath.Join(o.Dir, "package.json")); err == nil {
@@ -278,6 +369,9 @@ func Build(ctx context.Context, o Options) (Output, error) {
 		},
 		LogLevel: api.LogLevelSilent,
 		Plugins:  []api.Plugin{wmiPlugin(o.Client), sveltePlugin(svelte), packagePlugin(nodePaths)},
+	}
+	if o.Isolated {
+		opts.Plugins = append([]api.Plugin{confinePlugin(o.Dir, o.DenoDir)}, opts.Plugins...)
 	}
 	if react {
 		opts.JSX, opts.JSXImportSource = api.JSXAutomatic, "react"
@@ -386,17 +480,17 @@ func escape(s string) string {
 }
 
 // install installs package.json's dependencies into node_modules with
-// Deno.
+// Deno. It runs no package scripts (Deno runs lifecycle scripts only with
+// --allow-scripts). It reads package.json, which --no-config would turn
+// off; Validate keeps Deno's own configuration out of app sources.
 func (o Options) install(ctx context.Context) error {
 	if o.Deno == "" {
 		return errors.New("install the packages first (npm install, or deno install)")
 	}
 	o.logf("Installing packages from package.json.")
-	cmd := exec.CommandContext(ctx, o.Deno, "install", "--quiet")
-	cmd.Dir = o.Dir
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
-	if o.DenoDir != "" {
-		cmd.Env = append(cmd.Env, "DENO_DIR="+o.DenoDir)
+	cmd, err := o.command(ctx, true, "install", "--quiet")
+	if err != nil {
+		return err
 	}
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
@@ -411,6 +505,100 @@ func tail(s string, n int) string {
 		return s[len(s)-n:]
 	}
 	return s
+}
+
+// svelteArgs run the Svelte compiler under Deno without configuration
+// files, reading only the app (and Deno's cache) and writing only the app.
+func svelteArgs(dir, denoDir, script, list, out string) []string {
+	read := dir
+	if denoDir != "" {
+		read += "," + denoDir
+	}
+	return []string{"run", "--quiet", "--no-config", "--no-prompt", "--allow-read=" + read, "--allow-write=" + dir, "--allow-env",
+		"--node-modules-dir=manual", script, list, out}
+}
+
+// command is a Deno command in the app's directory, in a process sandbox
+// for sandboxed builds (with the network for installs).
+func (o Options) command(ctx context.Context, network bool, args ...string) (*exec.Cmd, error) {
+	command := append([]string{o.Deno}, args...)
+	if o.sandboxed {
+		deno, err := exec.LookPath(o.Deno)
+		if err == nil {
+			deno, err = filepath.Abs(deno)
+		}
+		if err != nil {
+			return nil, errors.New("Deno is not installed on Core")
+		}
+		prof := sandbox.Profile{Mode: "process", Network: "none"}
+		if network {
+			prof.Network = "full"
+		}
+		extra := map[string]bool{filepath.Dir(deno): false}
+		if o.DenoDir != "" {
+			extra[o.DenoDir] = true
+		}
+		command = sandbox.Wrap(prof, o.Dir, extra, append([]string{deno}, args...), false)
+	}
+	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
+	cmd.Dir, cmd.Env = o.Dir, o.env()
+	return cmd, nil
+}
+
+// buildVars are the variables an isolated build keeps from Core's
+// environment besides PATH and the locale: proxies and the npm registry.
+// (SYSTEMROOT lets Deno reach the network on Windows.)
+var buildVars = map[string]bool{"HTTP_PROXY": true, "HTTPS_PROXY": true, "NO_PROXY": true, "NPM_CONFIG_REGISTRY": true, "SYSTEMROOT": true}
+
+// env is a build command's environment. An isolated build inherits
+// nothing that could hold Core's secrets.
+func (o Options) env() []string {
+	own := []string{"NO_COLOR=1", "DENO_NO_UPDATE_CHECK=1"}
+	if o.DenoDir != "" {
+		own = append(own, "DENO_DIR="+o.DenoDir)
+	}
+	if !o.Isolated {
+		return append(os.Environ(), own...)
+	}
+	host := os.Environ()
+	for _, e := range host {
+		if k, _, _ := strings.Cut(e, "="); buildVars[strings.ToUpper(k)] {
+			own = append(own, e)
+		}
+	}
+	return sandbox.Env(host, o.Dir, own)
+}
+
+// confinePlugin refuses to bundle files outside the app's directory and
+// Deno's cache, such as an absolute import of a file on Core.
+func confinePlugin(dirs ...string) api.Plugin {
+	var roots []string
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		roots = append(roots, d)
+		if real, err := filepath.EvalSymlinks(d); err == nil && real != d {
+			roots = append(roots, real)
+		}
+	}
+	return api.Plugin{Name: "confine", Setup: func(b api.PluginBuild) {
+		b.OnLoad(api.OnLoadOptions{Filter: `.*`, Namespace: "file"}, func(a api.OnLoadArgs) (api.OnLoadResult, error) {
+			if !within(roots, a.Path) {
+				return api.OnLoadResult{}, fmt.Errorf("%s is outside the app", a.Path)
+			}
+			return api.OnLoadResult{}, nil
+		})
+	}}
+}
+
+func within(roots []string, p string) bool {
+	for _, r := range roots {
+		if rel, err := filepath.Rel(r, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return true
+		}
+	}
+	return false
 }
 
 // compileSvelte runs under Deno or Node in the app's directory, where it
@@ -462,17 +650,16 @@ func (o Options) svelte(ctx context.Context) (map[string]string, error) {
 	}
 	var cmd *exec.Cmd
 	switch {
-	case o.Node != "":
+	case o.Node != "" && !o.Isolated:
 		cmd = exec.CommandContext(ctx, o.Node, script, list, out)
+		cmd.Dir, cmd.Env = o.Dir, o.env()
 	case o.Deno != "":
-		cmd = exec.CommandContext(ctx, o.Deno, "run", "--quiet", "--allow-read", "--allow-write", "--allow-env", "--node-modules-dir=manual", script, list, out)
+		var err error
+		if cmd, err = o.command(ctx, false, svelteArgs(o.Dir, o.DenoDir, script, list, out)...); err != nil {
+			return nil, err
+		}
 	default:
 		return nil, errors.New("compiling Svelte needs Deno or Node.js")
-	}
-	cmd.Dir = o.Dir
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
-	if o.DenoDir != "" {
-		cmd.Env = append(cmd.Env, "DENO_DIR="+o.DenoDir)
 	}
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf

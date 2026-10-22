@@ -29,6 +29,17 @@ func (m *Module) Saved(ctx context.Context, environmentID, name string) (string,
 	return definition, true, nil
 }
 
+// Lookup returns the ID of the stack saved for an environment/project, or
+// "" when the project is not saved in WeManageIt.
+func (m *Module) Lookup(ctx context.Context, environmentID, name string) (string, error) {
+	var id string
+	err := m.DB.QueryRow(ctx, `SELECT id FROM stacks WHERE environment_id::text=$1 AND name=$2`, environmentID, name).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
 // SaveDefinition creates or replaces the saved definition for an environment/project.
 func (m *Module) SaveDefinition(ctx context.Context, environmentID, name, definition string, actor platform.User) error {
 	if !ValidProject(name) || len(definition) == 0 || len(definition) > 256*1024 {

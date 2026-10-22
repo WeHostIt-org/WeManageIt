@@ -326,9 +326,11 @@ Plans from before this version have no summary or digest, and run as they did.
 
 An administrator runs a reviewed plan from the plan's **Runs** panel (`POST …/plans/{id}/runs`). A plan that is still a draft, waiting for approval, rejected or out of date does not run.
 
+**Where it runs:** each step records, when the plan is made, the servers (in the plan's scope) and containers that run its images, and the review or approval shows them. A run changes only those that still run them. If the images start running anywhere else in the plan's scope (another server, or another container), the step is stale and the plan has to be made again. See [security/08-remediation-scope.md](security/08-remediation-scope.md).
+
 **When it runs:**
 
-- **Now**: only inside a maintenance window when the policy says *Run only in maintenance windows*, unless the administrator gives a reason to override it. The reason is in the run, its output and the audit log.
+- **Now**: only inside a maintenance window when the policy says *Run only in maintenance windows*, unless the plan has an approved reason to override it. The reason is set on the plan (**Override and Procedure substitutions**), which returns it to draft to be reviewed or approved again; with *Four eyes* someone other than whoever set it approves it. The reason is in the run, its output and the audit log.
 - **In the next window**: the run is scheduled and starts when the window opens. Scheduled runs can be cancelled until then.
 
 Maintenance windows are set under **Policy**: a name, days of the week, a start and end time (an end before the start crosses midnight) and a timezone.
@@ -346,7 +348,7 @@ Maintenance windows are set under **Policy**: a name, days of the week, a start 
    | Deploy the fixed image | Each container or Compose service using the image is redeployed with a fresh pull of its configured tag |
    | Run the build again | The saved build runs, then the workloads are redeployed with its image |
    | Rebuild the image | Redeployed with a fresh pull, for images rebuilt elsewhere |
-   | Any step | A Procedure chosen for the step runs instead, such as a GitOps deployment that changes an image tag. It runs as the run's requester |
+   | Any step | A Procedure chosen for the step runs instead, such as a GitOps deployment that changes an image tag. It runs as the run's requester. Substitutions are set on the plan and approved with it, like the override |
 
    Deployments during a run go through the deployment gate like any other.
 

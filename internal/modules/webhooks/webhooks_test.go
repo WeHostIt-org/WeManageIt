@@ -92,6 +92,10 @@ func setup(t *testing.T, provider string) fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close(); root.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE"); root.Close() })
+	// The fixture repository is not reachable; branch ancestry has its own tests.
+	verify := verifyCommit
+	verifyCommit = func(*Module, context.Context, string, string) error { return nil }
+	t.Cleanup(func() { verifyCommit = verify })
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{8}, 32))
 	queue, err := jobs.New(ctx, db, vault)
 	if err != nil {
@@ -189,7 +193,7 @@ func TestProvidersAcceptanceReplayAndBusy(t *testing.T) {
 		t.Run(provider, func(t *testing.T) {
 			f := setup(t, provider)
 			b := payload(strings.Repeat("a", 40), "main")
-			status(t, f.push(provider, "bad", "wrong", b), 401)
+			status(t, f.push(provider, "bad", "wrong", b), 404)
 			w := f.push(provider, "first", f.secret, b)
 			status(t, w, 202)
 			var j jobs.Job
@@ -247,7 +251,7 @@ func TestFilteringAndSecretLifecycle(t *testing.T) {
 	}
 	f.request(t, "POST", "/api/webhooks/"+f.trigger.ID+"/secret", map[string]int{"version": 1}, 409)
 	f.request(t, "POST", "/api/webhooks/"+f.trigger.ID+"/secret", map[string]int{"version": f.trigger.Version}, 200)
-	status(t, f.push("github", "old", f.secret, b), 401)
+	status(t, f.push("github", "old", f.secret, b), 404)
 	f.user.Role = "viewer"
 	f.request(t, "GET", "/api/webhooks", nil, 403)
 }

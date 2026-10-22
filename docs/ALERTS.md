@@ -18,6 +18,7 @@
 | Swarm degraded or down | warning when a [Docker Swarm](SWARM.md#health) is degraded (a manager server, node or manager node unreachable, a service below its desired tasks, a paused update); critical when it is down (no manager answers, no leader, quorum lost) | The Swarm check, every minute and whenever its page is opened | The Swarm is healthy again |
 | Uptime monitor | critical | An [uptime monitor](STATUS.md#notifications) goes down (after its retries) | It is up again. Reminders while it stays down are info events |
 | Uptime certificate | warning; critical at the shortest warning day or once expired | A monitored certificate or domain registration crosses its first warning day (later days are reminders) | It is renewed |
+| Core or worker failure | critical or warning; see [Instance health](#instance-health) | A check of Core or its workers fails | The check passes again |
 
 Core checks every Docker environment once a minute, four at a time. Containers and stacks alert only on a change from a good state. A container that was already stopped when Core started is not reported; one that stops while Core watches is. Unreachable servers are always reported, but after Core restarts, agents first get a full check-in window to reconnect. Compose containers are covered by their stack, and the stopped backups that container redeploys keep (`wmi-backup-…`) are ignored.
 
@@ -26,6 +27,24 @@ Backup alerts carry **details**: the policy, run and execution, each repository'
 Each condition has at most one open alert. When the level rises (warning to critical), Alerters are notified again; when it falls, they are not. Operators and administrators can resolve an alert by hand. If the problem is still there at the next check, a new alert opens. Resolved alerts are kept for 90 days. Swarm alerts arrive with Swarm support.
 
 Uptime monitors choose their Alerters: an alert about a monitor goes to the Alerters ticked on it, whatever their rules select (each still applies its minimum level and send-resolved setting), and to Alerters by their rules only when the monitor ticks none. See [Status](STATUS.md#notifications).
+
+## Instance health
+
+Core checks itself and its workers every 30 seconds. A failing check raises a **Core or worker failure** alert (type `instance_health`). Alerters deliver it like any other alert, and it reaches people's inboxes. Administrators also see it in a **banner on every page** until they **Acknowledge** it. Acknowledging hides the banner for that administrator only. The alert stays open, and listed in Alerts, until the check passes, and then it resolves on its own. **Alerts → Instance health** lists every failing check with what to do about it.
+
+| Check | Level | Fails when |
+|---|---|---|
+| Database connections | critical | Every pooled database connection has been in use for a minute: Core's work is starved and will stop answering (see `DATABASE_MAX_CONNS`). |
+| Execution dispatcher | critical | The dispatcher is not running two minutes after Core started, or has not looked for work for three poll intervals (at least a minute). No execution starts while it fails. |
+| Data volume | critical below 5% or 1 GiB free; warning below 10% | The volume holding `DATA_DIR` (backups, Core database snapshots, caches) is nearly full. |
+| Worker group *name* | critical | Executions wait for the group, and it has had no live worker for two minutes. |
+| | warning | Some of its workers stopped responding in the last hour; their running executions failed as interrupted. |
+| Executions tagged *tag* | critical | Executions have waited five minutes for a tag that no worker group has and Core does not run. |
+| Executions interrupted | warning, one-time | A restart of Core or the loss of a worker interrupted executions since the last check. They are not retried. |
+
+To be told only about these, give an Alerter the type **Core or worker failure** and the minimum level **critical**.
+
+The API is `GET /api/health/instance` (the checks as this Core last saw them, and the open alerts with who acknowledged them) and `POST /api/health/instance/alerts/{id}/acknowledge` (administrators, audited as `health.acknowledge`).
 
 ## Alerters
 
@@ -113,5 +132,6 @@ Everyone can see alerts. Operators and administrators can resolve them. Only adm
 ## Verification
 
 Go tests cover rule matching (types, levels, allowlists and blocklists for environments, stacks and containers) and container state classification. They also cover opening, escalation and resolution, and delivery to every destination against local HTTP and SMTP servers: message format, ntfy and Gotify priorities and authentication, Telegram's Bot API path, Apprise types, webhook HMAC signatures, and SMTP authentication and headers. Retry, backoff and give-up are tested, as is keeping tokens out of error messages.
+n`internal/server` `TestInstanceHealth` covers the instance health checks on PostgreSQL. A worker group with waiting work and no workers is raised after two minutes; an unserved tag is raised at once once its executions have waited five minutes, and a younger one is not; a stopped dispatcher is raised. It also covers the report, per-administrator acknowledgement (403 for viewers), resolution when the conditions clear (404 when acknowledging a resolved alert), interrupted executions reported once, and the audit record.
 
 The poller tests check that conditions present at startup are not reported, then cover container stop and recovery, stack degradation and escalation, removal, unreachable engines needing two failures, offline agents and usage transitions. Server tests cover the API: validation, write-only secrets, version conflicts, synchronous tests, delivery state, resolution and permissions. Browser checks create a signed webhook Alerter, test it and edit it without re-entering its secret. Live delivery to real services is tracked by ALERT-LIVE.

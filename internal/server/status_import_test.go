@@ -62,7 +62,7 @@ func TestStatusKumaImport(t *testing.T) {
 
 	// A 1.x backup.
 	raw := f.call(f.admin, "POST", "/api/uptime/imports", map[string]string{"source": "backup", "file": string(backup)}, 200)
-	for _, secret := range []string{"probe-pass", "mail-pass", "proxy-pass", "hooks.slack.com", "AbCdEf1234"} {
+	for _, secret := range []string{"probe-pass", "mail-pass", "proxy-pass", "hooks.slack.com", "AbCdEf1234GhIjKl5678"} {
 		if strings.Contains(string(raw), secret) {
 			t.Fatalf("the plan shows %s", secret)
 		}
@@ -153,7 +153,7 @@ func TestStatusKumaImport(t *testing.T) {
 		t.Fatalf("docker %+v", docker)
 	}
 	// Kuma's push token keeps working.
-	res, err := http.Get(f.srv.URL + "/api/push/AbCdEf1234?status=up&msg=OK")
+	res, err := http.Get(f.srv.URL + "/api/push/AbCdEf1234GhIjKl5678?status=up&msg=OK")
 	if err != nil {
 		t.Fatal(err)
 	}

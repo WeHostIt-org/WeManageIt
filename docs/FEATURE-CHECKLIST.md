@@ -12,17 +12,17 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 324 | 0 |
-| Automation | 219 | 114 |
+| Automation | 264 | 69 |
 | Git, GitOps and integrations | 113 | 0 |
 | Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
-| Websites | 17 | 5 |
+| Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
-| Platform | 6 | 17 |
-| **Total** | **889** | **137** |
+| Platform | 23 | 0 |
+| **Total** | **956** | **70** |
 
-Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -761,6 +761,71 @@ Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0809 — Isolate browser-side app code from the viewer's session.
 - [x] WMI-0810 — Style applications with custom CSS and frontend libraries.
 
+#### Connection resources and secrets
+
+[Connection resources](AUTOMATION-RESOURCES.md) · Live check: `CONNRES-LIVE`
+
+- [x] WMI-0912 — Typed connection resources in automation workspaces (PostgreSQL, MySQL, SQL Server, S3, Azure Blob, Google Cloud Storage, AWS, HTTP, SMTP, Redis, MongoDB), with secret fields sealed by a per-workspace key and never returned, workspace roles, folders, item permissions, the catalog and the trash.
+- [x] WMI-0913 — Custom resource types described with JSON Schema (the Action inputs subset; password-format fields are secret), with a field editor and form preview.
+- [x] WMI-0914 — Reuse a resource's credentials across Actions, Flow steps and app backends by name (`$res:name` arguments and resource pickers), and as a SQL Action's connection, resolved as the run's user; resources refer to other resources and to the Shared configuration values allowed for the workspace.
+- [x] WMI-0919 — Resolve resources from scripts: `wmi.getResource` in Deno, the run-token API for other runtimes, and the generated client libraries; refused outside running Actions.
+- [x] WMI-0920 — Hide resolved secret values (resource secrets, secret Shared configuration, secret inputs, environment bindings, SQL connections and SSH hosts) in persisted run output, on Core and on workers.
+- [x] WMI-0921 — A per-workspace encryption key for resource secrets: status by fingerprint, rotation by workspace admins that re-encrypts every sealed value (resources and trash) in one transaction, and key import for administrators.
+- [x] WMI-0922 — HashiCorp Vault (KV version 2) as an external secret backend, with a token or AppRole, namespaces and fields, read by resources as `$secret:<backend>/<key>` for each run and failing closed.
+- [x] WMI-0923 — Azure Key Vault as an external secret backend, with Entra ID client credentials and sovereign-cloud authority hosts.
+- [x] WMI-0924 — AWS Secrets Manager as an external secret backend, signed with Signature Version 4, with JSON fields and custom endpoints.
+- [x] WMI-0925 — Sign in to PostgreSQL and MySQL on RDS/Aurora with AWS IAM: an RDS authentication token (presigned `connect`, 15 minutes) from an aws resource for each connection, over TLS, in SQL Actions and connection tests.
+- [x] WMI-0926 — Sign in to Azure Database for PostgreSQL/MySQL and Azure SQL/SQL Server with Entra ID: an access token from an entra_id resource's client credentials for each connection (SQL Server through its driver's token connector).
+
+#### Data tables
+
+[Data tables](AUTOMATION-DATA-TABLES.md) · Live check: `DATATABLES-LIVE`
+
+- [x] WMI-0867 — Workspace data tables backed by PostgreSQL: a workspace admin chooses one of the workspace's PostgreSQL resources, used as them and checked each time.
+- [x] WMI-0868 — Database credentials managed once, in the connection resource (sealed per workspace, rotatable, from secret backends or cloud identities), never in scripts.
+- [x] WMI-0869 — Query data tables from Actions, Flow steps and app backends with the run's token, as runs of operators and above.
+- [x] WMI-0870 — Parameterized queries through `wmi.datatable.query` and `exec` ($1, $2 …), one statement each with a timeout and a row limit.
+- [x] WMI-0871 — Database Studio: the workspace's schemas, tables and views with columns, keys and row estimates, and rows browsed in key order.
+- [x] WMI-0872 — Insert, edit and delete rows by primary key in Database Studio, changing exactly one row or nothing.
+- [x] WMI-0873 — Create schemas and tables, add, rename and drop columns, and rename and drop tables from forms, each previewed as SQL before it runs.
+- [x] WMI-0874 — Schemas as the workspace's search path, which scopes Database Studio and resolves unqualified names.
+- [x] WMI-0875 — Tables tracked as assets: reads and writes through WeManageIt counted from each statement, with the last run or person.
+
+#### Pipelines
+
+[Pipelines](AUTOMATION-PIPELINES.md) · Live check: `PIPELINES-LIVE`
+
+- [x] WMI-0876 — Pipelines built from a folder's SQL Actions annotated with `@model`, into the workspace's data tables, with scripts that are not models listed with the reason.
+- [x] WMI-0877 — Execution order inferred from the tables each model reads (`FROM`/`JOIN`), with tables no model builds as the pipeline's sources.
+- [x] WMI-0878 — Downstream models run when their inputs change: run with downstream, and runs started when a table a model reads is written through data tables.
+- [x] WMI-0879 — The pipeline graph: sources and models in dependency order, each with its materialization, rows and freshness, and an inspector with tests, contract, lineage and partitions.
+- [x] WMI-0883 — A version of each published table with its row count and columns, the last five kept.
+- [x] WMI-0884 — Earlier versions queried and rolled back, a rollback publishing the old rows as a new version.
+- [x] WMI-0885 — SCD2 models that keep each key's history with `valid_from`, `valid_to` and `is_current`.
+- [x] WMI-0886 — Column-level lineage inferred from the SQL's select list through table aliases.
+- [x] WMI-0887 — Data tests before publishing: unique, not null, accepted values and relationships, with failing row counts in each run.
+- [x] WMI-0888 — Contracts: the columns and types a model publishes, and the columns it requires from the tables it reads, checked before publishing.
+- [x] WMI-0889 — Models partitioned by day, month or key, with the partition passed to the SQL as parameters.
+- [x] WMI-0890 — Backfills of up to 366 day or month partitions, with the downstream models.
+- [x] WMI-0892 — A semantic layer of canonical measures and dimensions, queried by name in a read-only transaction.
+- [x] WMI-0893 — Freshness for each model (fresh, stale or not built yet) from `@freshness`.
+- [x] WMI-0894 — Stale models refreshed automatically, as the person who last saved the pipeline, with their access checked at each run.
+- [x] WMI-0895 — Publication in one transaction with staging, so a failing contract or data test keeps the previous version.
+
+#### Object storage and files
+
+[Workspace storage](AUTOMATION-STORAGE.md) · Live check: `STORAGE-LIVE`
+
+- [x] WMI-0903 — Workspace object storage: a workspace admin chooses one of the workspace's storage resources and a prefix; reads and writes use it as them, checked each time, with the credentials kept on Core.
+- [x] WMI-0904 — Store large files (up to 512 MiB each) in Amazon S3, signed with Signature Version 4, browsed, uploaded, downloaded and deleted under Automation → Storage by workspace role.
+- [x] WMI-0905 — S3-compatible stores such as Cloudflare R2 and MinIO, with custom endpoints and path-style addresses.
+- [x] WMI-0906 — Azure Blob Storage containers, with Shared Key authentication.
+- [x] WMI-0907 — Google Cloud Storage buckets, with a service account key.
+- [x] WMI-0908 — File references (`{"s3": key}`) passed between runs, Flow steps and app backends, with `wmi.storage` read, write and list helpers and the API for other runtimes.
+- [x] WMI-0909 — Binary inputs and outputs: file inputs uploaded from run forms into the workspace's storage and passed as references, and file results shown as downloads.
+- [x] WMI-0910 — Named volumes that persist a folder between runs of Deno Actions on Core: restored before each run and saved after a successful one, up to 1 GiB each.
+- [x] WMI-0911 — Stored files tracked as assets: who and which run last wrote each, how often and by which run it was read.
+
 #### Automation workspaces
 
 [Workspaces](WORKSPACES.md)
@@ -1271,13 +1336,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Websites
 
-[Websites design](design/websites/README.md) · Live check: `WEBSITES-LIVE`
+[Websites](WEBSITES.md) · [Websites design](design/websites/README.md) · Live check: `WEBSITES-LIVE`
 
 - [x] WMI-1169 — Websites is the seventh workspace area, with Content, Assets, Code (administrators), Changes, Releases, Onboarding report and Sites pages and a site picker; hash links name the page. Global search finds the sites a person can open by name, domain or repository.
 - [x] WMI-1170 — Register a site from a saved Git repository with its branch, content and asset directories, server, container and image repository; versioned edits; disconnecting leaves the repository and container untouched, and a repository in use cannot be removed.
 - [x] WMI-1171 — Per-site Editor and Publisher roles; administrators manage members, connections and code. Non-members get 404 on every site route, members below the needed role 403.
 - [x] WMI-1172 — Onboarding report for the branch head: framework, build command, package manager, Dockerfile base images, CI and whether it tags images with the commit, content files, images and deployment target, stored per commit and rebuilt on request.
-- [x] WMI-1173 — Content extraction proposals through the Claude API (administrator settings with a write-only, encrypted key; Claude Opus 5.5 by default). The proposal is read-only advice limited to files that were sent and new files in the content directory; administrators add it to the draft, where it is reviewed and published like any change. Proposals are not rendered: the rendering-equivalence check depends on WMI-1183.
+- [x] WMI-1173 — Content extraction proposals through the Claude API (administrator settings with a write-only, encrypted key; Claude Opus 5.5 by default). The proposal is read-only advice limited to files that were sent and new files in the content directory; administrators add it to the draft, where it is reviewed and published like any change. Proposals are not rendered on their own; added to the draft, Compare pages (WMI-1183) checks that they change nothing visible.
 - [x] WMI-1174 — Consistency findings for placeholder text, overrides in use, empty text, duplicate record IDs and images that do not exist, each opening the field in Content.
 - [x] WMI-1175 — Typed fields inferred from JSON content files, with `wmi.content.json` hints for labels, types, enums, help, record titles and read-only fields; invalid files are reported, not dropped.
 - [x] WMI-1176 — Validated forms for content: record lists with add, remove and reorder, enums and image pickers. Derived values are kept as explicit overrides and reported, not computed.
@@ -1287,9 +1352,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1180 — Administrator Code mode with the shared Monaco editor and per-file diffs in the same draft; a file is changed either in forms or as code.
 - [x] WMI-1184 — Field-level review grouped by file: request, approve or reject with a note; any edit withdraws a request or approval.
 - [x] WMI-1185 — Publish applies the draft to the branch head as one commit by the editor and refuses, never forces, when an edited value changed upstream. It runs in the Websites module and is followed on the release, because executions belong to administrators while publishers are site members.
-- [x] WMI-1186 — Releases wait for CI's image tagged with the commit, replace the site's container with that image, wait for it to run and pass its health check, and record commit, image, digest, approver and outcome. Standalone containers only; Compose services are not redeployed yet.
+- [x] WMI-1186 — Releases wait for CI's image tagged with the commit, replace the site's container with that image, wait for it to run and pass its health check, and record commit, image, digest, approver and outcome.
 - [x] WMI-1187 — Release history with deploy again and go back to an earlier release.
 - [x] WMI-1188 — Failures (no image, failed redeploy or health check, interrupted publish or deploy) are reported on the release, the draft is kept, and the previous image is restored.
+- [x] WMI-1190 — Compose services are redeployed too: the release image is tagged as the service's image reference and the service is deployed from its saved stack, going back to the previous image ID on failure. After the container runs and is healthy, the site's check address (or first domain) must answer below 400 over HTTP, or the release goes back. [Websites](WEBSITES.md#releases)
+- [x] WMI-1182 — Previews of the live commit or the draft are built from the site's own source with its Dockerfile, through the existing agent image build. They run as preview containers with a time-to-live (10–1440 minutes), with no production settings or secrets, on an internal network without a route out, with bounded resources. They are served only at random hosts below an administrator's preview domain: GET and HEAD, no cookies, a sandboxing CSP, and reached through an agent task that answers only for labelled previews. Build steps, output and failures are shown as they happen; interrupted builds are marked failed. [Websites](WEBSITES.md#previews)
+- [x] WMI-1181 — Live and Draft (or any two ready builds) side by side in sandboxed frames, scrolling together and following each other's navigation, with changed regions outlined with old → new values (solid on the draft, dashed on live), device widths, zoom, and a Live/Draft switch on phones. A preview bridge that Core serves on preview hosts and adds to their pages reports only to the WeManageIt address that started the preview. [Websites](WEBSITES.md#side-by-side)
+- [x] WMI-1183 — Preview regions map to content fields through `data-wmi-field="file#pointer"`, with the nearest containing field as a fallback; Find in Content opens a clicked region's field. Compare pages renders each listed route in two builds and compares visible text, images and links, ignoring content hashes and `data-wmi-ignore` regions, so extraction and other refactors can show they changed nothing visible. [Websites](WEBSITES.md#comparing-pages)
+- [x] WMI-1189 — Browser tests for the Websites UI flows. `web/tests/websites.mjs` covers connecting a site with the server's validation, preview settings, members, autosaved content edits, review, approval and publishing, deploying a release again, the editor's limits, and every page at phone width. `web/tests/websites-preview.mjs` covers previews, side by side, outlines, Find in Content and Compare pages. The API, permissions, publishing, releases and extraction stay covered by `TestWebsites` and unit tests. [Websites](WEBSITES.md#tests)
 
 ### Web views
 
@@ -1354,6 +1424,62 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0661 — Custom certificates: upload a PEM chain and key in Settings (chain order, key match, key strength and validity checked; key stored encrypted), or read certificate files that are reloaded when they change. Settings shows the source, names, issuer, expiry and fingerprint with warnings; expiry within 14 days reaches the attention queue.
 - [x] WMI-0662 — Self-signed certificates from a persistent local certificate authority, generated on first start for configured hostnames, regenerated on demand (DNS names, wildcards, IP addresses; 1–825 days) and renewed 30 days before expiry; the authority downloads for trusting on devices.
 - [x] WMI-0665 — Per-environment security restrictions on Docker environments, refusing bind mounts, privileged containers, host namespaces, host devices, added capabilities/security options/sysctls, and terminals for everyone. Enforced on container create and replace, in Core's Docker client for every created container, on Compose deployments (all files, with variables) and on terminals; audited.
+
+#### Observability
+
+[Tracing and OpenTelemetry](TRACING.md)
+
+- [x] WMI-1014 — Trace outbound HTTP requests: client spans for requests through Go's default transport and the registry, Git provider and promotion clients, with redacted URLs and a W3C traceparent sent onward, nested under the request or execution that made them.
+- [x] WMI-1015 — Export traces and logs through OpenTelemetry: OTLP/HTTP JSON export of request, execution and outbound spans and of service logs, with sealed collector headers, parent-based sampling, bounded buffers and a test button.
+[Prometheus metrics](METRICS.md)
+
+- [x] WMI-1013 — Export Prometheus counters/histograms for HTTP requests, job counts/duration, agent connectivity, runtime/process health and backup outcomes; document scrape access controls. Off by default; scrapes need a token shown once (stored as a digest), or come from this machine without forwarding headers when allowed, and only from listed networks when set.
+[Automation workspaces: error handler](WORKSPACES.md#error-handler)
+
+- [x] WMI-1017 — Configure workspace-wide error handlers: an Action of the workspace that runs once for each failed Action or Flow run (not Flow steps, its own failures, items left out or test runs unless included), as the administrator who set it, with the failure's details; recently handled failures listed with their handler runs.
+[Alerting: instance health](ALERTS.md#instance-health)
+
+- [x] WMI-1019 — Report critical instance and worker failures: a starved database pool, a stopped or blocked dispatcher, a nearly full data volume, worker groups with work waiting and no live workers or lost workers, unserved tags and interrupted executions raise Core or worker failure alerts to Alerters and inboxes, with a banner for administrators until each acknowledges it; they resolve when the check passes.
+[Workers: archive to S3](WORKERS.md#archive-to-s3)
+
+- [x] WMI-1016 — Archive service logs in S3: each complete hour as gzip-compressed JSON lines in S3-compatible storage, checked with a probe before it is turned on, with the secret key sealed; retention keeps lines not archived yet, failures are shown and caught up.
+[Workers: queue and concurrency](WORKERS.md#queue-and-concurrency)
+
+- [x] WMI-1012 — Monitor queue delay and worker concurrency: per pool (Core and each worker group) what waits, the oldest wait, slots in use and live workers; unserved tags; start delay percentiles on Core and workers; and a per-minute history kept 30 days.
+#### Instance administration
+
+[Automation workspaces: across the instance](WORKSPACES.md#across-the-instance)
+
+- [x] WMI-1036 — Add instance-superadmin configuration across workspaces: every workspace's settings in one table, changes to many workspaces at once (trash retention, colour, members added, re-roled or removed) by super administrators, and defaults new workspaces start with (colour, retention, members).
+#### Configuration as code
+
+[Configuration as code](CONFIGURATION.md) · [Kubernetes operator](OPERATOR.md) · Live check: `OPERATOR-LIVE`
+
+- [x] WMI-1037 — Declare instance and worker configuration as YAML: general settings, executions, service logs, monitoring and worker groups in one document (sections left out unmanaged, no secrets), exported and planned field by field; and a worker's own settings as a YAML file (`wmi-worker --config`).
+- [x] WMI-1038 — Apply infrastructure configuration through the CLI: `wmi instance export|plan|apply` (with `--prune` and `--yes`), applied through the same validated and audited API operations as the UI.
+- [x] WMI-1039 — Manage declarative configuration with a Kubernetes operator: `WeManageIt` custom resources (Core, API key Secret, configuration) applied by `wmi operator` on change and every resync, with the outcome in their status (CRD, RBAC and Deployment in `deploy/operator`).
+#### Container platforms
+
+[Deploying Core](DEPLOYMENT.md) · Live check: `DEPLOY-LIVE`
+
+- [x] WMI-0668 — Deploy Core on Docker Swarm: a stack with PostgreSQL on an encrypted overlay network, one stop-first Core on labelled managers, the database password as an external secret (`deploy/swarm/stack.yaml`).
+- [x] WMI-0671 — Deploy Core with plain Kubernetes YAML manifests: a recreated single replica as the unprivileged user with a read-only root and HTTPS probes, Service, Ingress and an optional PostgreSQL StatefulSet with a network policy, applied with kustomize (`deploy/kubernetes`).
+- [x] WMI-1031 — Deploy on AWS container infrastructure such as Fargate: a CloudFormation template for an ECS Fargate service with encrypted EFS for `/data`, an HTTPS Application Load Balancer reaching Core over HTTPS, and `DATABASE_URL` from Secrets Manager (`deploy/aws/fargate.yaml`).
+#### Native packages
+
+[Native installation](NATIVE.md) · Live check: `NATIVE-LIVE`
+
+- [x] WMI-0672 — Package supported native server deployment for Linux, Windows and macOS: per-platform archives (amd64 and arm64) with the server, wmi and the web app; settings from `--env-file`; a hardened systemd unit, a Windows service (its own virtual account, restart on failure) and a launchd job. Backup-agent OS/architecture support is tracked separately at WMI-1104.
+#### High availability
+
+[High availability](HIGH-AVAILABILITY.md) · Live check: `HA-LIVE`
+
+- [x] WMI-1034 — Scale server replicas independently of workers: Core runs as several replicas on one database (`WMI_HA=on`), one active and the others hot standbys that forward requests to it, while worker groups scale executions on their own; Settings lists the replicas with their role, version and heartbeat.
+- [x] WMI-1035 — Configure high availability with PostgreSQL replication and failover: a standby takes over within seconds through a PostgreSQL advisory lock when the active Core stops, and an active Core that loses its lock connection on a database failover steps down; multi-host `DATABASE_URL` with `target_session_attrs=read-write`, managed and operator-run PostgreSQL clusters documented; mismatched master keys refused.
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_host); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/infrastructure_as_code); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/high_availability).
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/otel); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/error_handling); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/critical_alerts).
 
 ## Remaining
 
@@ -1448,39 +1574,11 @@ Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/ai
 
 #### Data tables and pipelines
 
-**Data tables and database tooling**
-
-- [ ] WMI-0867 — Configure workspace-scoped PostgreSQL-backed data tables.
-- [ ] WMI-0868 — Manage database credentials centrally.
-- [ ] WMI-0869 — Query data tables from scripts, flows and apps.
-- [ ] WMI-0870 — Use parameterized queries through client helpers.
-- [ ] WMI-0871 — Explore table schemas and data in Database Studio.
-- [ ] WMI-0872 — Edit rows through Database Studio.
-- [ ] WMI-0873 — Manage database schemas through the visual interface.
-- [ ] WMI-0874 — Organize tables with schemas and configurable search paths.
-- [ ] WMI-0875 — Track data-table reads and writes as assets.
-
 **Data pipelines and asset orchestration**
 
-- [ ] WMI-0876 — Build pipelines from annotated scripts in a folder.
-- [ ] WMI-0877 — Infer execution dependencies from asset reads and writes.
-- [ ] WMI-0878 — Trigger downstream consumers when assets are produced.
-- [ ] WMI-0879 — Visualize scripts, datasets and lineage as a pipeline graph.
 - [ ] WMI-0881 — Transform datasets with DuckDB.
 - [ ] WMI-0882 — Materialize DuckLake tables with replace, merge or append behavior.
-- [ ] WMI-0883 — Capture materialization snapshots and row counts.
-- [ ] WMI-0884 — Query earlier table snapshots and roll back data versions.
-- [ ] WMI-0885 — Track historical row versions with SCD2.
-- [ ] WMI-0886 — Infer column-level lineage from SQL.
-- [ ] WMI-0887 — Validate data with uniqueness, null, value and relationship tests.
-- [ ] WMI-0888 — Capture schemas and validate consumer contracts.
-- [ ] WMI-0889 — Partition pipelines by time or key.
-- [ ] WMI-0890 — Backfill ranges of partitions.
 - [ ] WMI-0891 — Share reusable DuckDB macro libraries.
-- [ ] WMI-0892 — Declare canonical measures and dimensions.
-- [ ] WMI-0893 — Display asset freshness.
-- [ ] WMI-0894 — Automatically refresh stale pipeline assets.
-- [ ] WMI-0895 — Roll back materializations when publication data tests fail.
 
 **dbt and external data processing**
 
@@ -1498,62 +1596,12 @@ Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/pi
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_started/scripts_quickstart/dbt); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/sql_to_s3_streaming); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/persistent_storage/structured_databases); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/persistent_storage/key_value_stores).
 
-#### Object storage and files
-
-- [ ] WMI-0903 — Configure workspace object storage.
-- [ ] WMI-0904 — Store large files in Amazon S3.
-- [ ] WMI-0905 — Use S3-compatible stores such as R2 and MinIO.
-- [ ] WMI-0906 — Use Azure Blob Storage.
-- [ ] WMI-0907 — Use Google Cloud Storage.
-- [ ] WMI-0908 — Pass file references between scripts, workflows and apps.
-- [ ] WMI-0909 — Handle binary inputs and outputs.
-- [ ] WMI-0910 — Persist files between jobs with named volumes.
-- [ ] WMI-0911 — Track stored objects as assets.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/persistent_storage/large_data_files); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/files_binary_data); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/volumes).
-
-#### Connection resources and secrets
-
-- [ ] WMI-0912 — Define reusable typed connection resources.
-- [ ] WMI-0913 — Describe custom resource types with JSON Schema.
-- [ ] WMI-0914 — Reuse integration credentials across scripts, flows and apps.
-- [ ] WMI-0919 — Resolve resources and secrets through client libraries.
-- [ ] WMI-0920 — Mask supported secret values in persisted job logs.
-- [ ] WMI-0921 — Configure and rotate workspace encryption keys.
-- [ ] WMI-0922 — Use HashiCorp Vault as an external secret backend.
-- [ ] WMI-0923 — Use Azure Key Vault as an external secret backend.
-- [ ] WMI-0924 — Use AWS Secrets Manager as an external secret backend.
-- [ ] WMI-0925 — Authenticate to RDS/Aurora using AWS IAM.
-- [ ] WMI-0926 — Authenticate to Azure PostgreSQL/MS SQL using Entra ID.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/resources_and_types); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/variables_and_secrets); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_secret_encryption).
-
 #### Component catalog
 
 - [ ] WMI-1041 — Discover reusable community scripts, flows, apps and resource types.
 - [ ] WMI-1043 — Operate a private catalog of approved internal components.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_hub); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/private_hub); [Edition comparison](https://www.windmill.dev/pricing).
-
-### Websites
-
-#### Websites
-
-[Websites design](design/websites/README.md), [PRODUCT.md](../PRODUCT.md)
-
-Sites keep their own framework, components and styling; nothing is converted to a builder format, and WeManageIt never renders a site with its own templates. Reuse the existing Git repositories, image builds, registries, containers, Jobs & Executions, approvals and alerts rather than duplicating them.
-
-- [ ] WMI-1190 — Redeploy Compose services, not only standalone containers, and check the site over HTTP as well as the container's health (extends WMI-1186).
-
-**Preview**
-
-- [ ] WMI-1181 — Show Live and Draft side by side: Live is a preview of the deployed commit and Draft a preview of the draft, both built from the site's own source. Scroll them together, outline changed regions with old → new values, zoom, and switch between them on phones.
-- [ ] WMI-1182 — Build previews with the existing image builds on an agent and run them as short-lived preview containers with a time-to-live, no production secrets and an isolated preview origin without management cookies; show build progress and failures truthfully.
-- [ ] WMI-1183 — Map preview regions to content fields through `data-wmi-field` attributes emitted by the site, and compare rendered routes between two builds so content extraction and other refactors can prove they changed nothing visible.
-
-**Validation**
-
-- [ ] WMI-1189 — Add browser tests for the Websites UI flows (API, permissions, publishing, releases and extraction are covered by `TestWebsites` and unit tests).
 
 ### Status
 
@@ -1562,35 +1610,6 @@ Sites keep their own framework, components and styling; nothing is converted to 
 [Design](design/status-monitoring.md)
 
 - [ ] WMI-1260 — Web Push notifications to people's own browsers (VAPID), chosen from the notification inbox, like Uptime Kuma's Webpush.
-
-### Platform
-
-#### Deployment and hosting
-
-- [ ] WMI-0668 — Deploy Core on Docker Swarm.
-- [ ] WMI-0671 — Deploy Core with plain Kubernetes YAML manifests.
-- [ ] WMI-0672 — Package supported native server deployment for Linux, Windows and macOS; backup-agent OS/architecture support is tracked separately at WMI-1104.
-- [ ] WMI-1031 — Deploy on AWS container infrastructure such as Fargate.
-- [ ] WMI-1034 — Scale server replicas independently of workers.
-- [ ] WMI-1035 — Configure high availability with PostgreSQL replication and failover.
-- [ ] WMI-1036 — Add instance-superadmin configuration across workspaces; single-workspace settings already exist.
-- [ ] WMI-1037 — Declare instance and worker configuration as YAML.
-- [ ] WMI-1038 — Apply infrastructure configuration through the CLI.
-- [ ] WMI-1039 — Manage declarative configuration with a Kubernetes operator.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_host); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/infrastructure_as_code); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/high_availability).
-
-#### Observability
-
-- [ ] WMI-1012 — Monitor queue delay and worker concurrency.
-- [ ] WMI-1013 — Export Prometheus counters/histograms for HTTP requests, job counts/duration, agent connectivity, runtime/process health and backup outcomes; document scrape access controls.
-- [ ] WMI-1014 — Trace outbound HTTP requests.
-- [ ] WMI-1015 — Export traces and logs through OpenTelemetry.
-- [ ] WMI-1016 — Archive service logs in S3.
-- [ ] WMI-1017 — Configure workspace-wide error handlers.
-- [ ] WMI-1019 — Report critical instance and worker failures.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/otel); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/error_handling); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/critical_alerts).
 
 ## Live acceptance
 
@@ -1613,15 +1632,21 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
 - [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
 - [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, kubeconfig files from managed providers, managed clusters connected with EKS, AKS and GKE credentials, and Talos clusters provisioned through a real Sidero Omni.
+- [ ] CONNRES-LIVE — Use connection resources against real services: PostgreSQL and MySQL on RDS/Aurora with AWS IAM tokens, Azure Database for PostgreSQL/MySQL and Azure SQL with Entra ID apps, HashiCorp Vault (token and AppRole, Enterprise namespaces), Azure Key Vault and AWS Secrets Manager, and SQL Actions and app backends on workers resolving them.
 - [ ] CONTAINER-RESTORE-LIVE — Capture real containers (PostgreSQL with exec dumps, paused and stopped services, Compose projects, locally built images) and restore them alongside, in place and on another server, plus container restore tests, on real Docker engines.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
+- [ ] DATATABLES-LIVE — Use data tables on real PostgreSQL servers (managed services such as RDS and Azure, with TLS and cloud identities), with large tables, long-running queries hitting the timeout, and runs on workers.
 - [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
 - [ ] FLEET-LIVE — Run fleet deployments, Git reconciliation and scheduled Edge jobs (container and host access) across real standard and asynchronous agents on intermittent links; enforce policies on real deploys, pulls and Kubernetes clusters; and use group-scoped private registries.
 - [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
 - [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
 - [ ] GI-LIVE — Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.
+- [ ] HA-LIVE — Run two or three Cores with `WMI_HA=on` behind a real load balancer and on Kubernetes (RWX DATA_DIR, PodDisruptionBudget): kill the active Core under load and confirm a standby takes over, agents reconnect and interrupted executions are reported; fail over a Patroni cluster, CloudNativePG and RDS Multi-AZ while Core runs, with a multi-host DATABASE_URL.
 - [ ] HELM-LIVE — Install, upgrade and roll back the Helm chart in real clusters with external PostgreSQL, persistent data and the readiness probes; restore Core from the disaster-recovery runbook on a fresh installation; check the release feed and the installable app over public TLS.
+- [ ] OPERATOR-LIVE — Run the Kubernetes operator in a real cluster against a real Core: install the CRD and RBAC, apply a WeManageIt resource from Git (Argo CD or Flux), change it, watch drift from the UI undone at the resync, a refused change reported in its status, and an operator restart that does not re-apply everything.
+- [ ] DEPLOY-LIVE — Deploy Core from the Docker Swarm stack on a three-manager Swarm, from the plain Kubernetes manifests in a real cluster, and from the Fargate template in a real AWS account with RDS: first run, an update that stops the old Core first, a restart keeping `/data`, and HTTPS through the load balancer or ingress.
+- [ ] NATIVE-LIVE — Install Core from the native archives as a systemd service on Debian or Ubuntu, a Windows service on Windows Server 2022, and a launchd daemon on macOS: first run with PostgreSQL 18, a stop and restart keeping /data, an upgrade by replacing the files, and the service recovering after Core is killed.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] HOSTPKG-LIVE — Detect and apply reviewed OS package updates on real Debian/Ubuntu, RHEL-family, Alpine and SUSE agents inside maintenance windows, including reboots through the agent and post-update verification.
 - [ ] IAM-LIVE — Verify representative real OIDC/SAML providers, LDAPS and SCIM, multiple tenants/providers, group removal and offboarding during active sessions, hardware passkeys, assurance claims, IdP outage, temporary elevation and recovery. Exercise supported Pangolin editions with shared-IdP, import/export ownership modes, role changes at login, network/application permission differences and measured revocation latency. Cross-reference existing authentication acceptance and PANGOLIN-LIVE; document unsupported provider/edition behavior without claiming fixture-only interoperability.
@@ -1641,6 +1666,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
 - [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
 - [ ] PBS-LIVE — The Proxmox Backup Server plugin against real Proxmox Backup Server 3.x and 4.x installations with a scoped API token, including carrying over servers saved by the built-in integration: datastores, namespaces, large snapshot lists, verify, prune and sync job states, tokens without some privileges, fingerprint changes after certificate renewal, and garbage collection while it runs.
+- [ ] PIPELINES-LIVE — Run pipelines on real PostgreSQL servers (managed services such as RDS and Azure) with large tables near the run timeout, month and key partitions with long backfills, automatic refreshes across Core restarts, and runs on workers.
 - [ ] PLUGIN-LIVE — Run the official Mailcow plugin against a real mailcow-dockerized installation (read-write key limited by allowed IPs, large domains, DKIM generation, quarantine release, queue actions, sync jobs) and the Cloudflare plugin against a real account with a scoped token; publish the official catalog from wemanageit-plugins CI to its public GitLab package registry and read it on the Linux Core image; install from an uploaded bundle; update a plugin across WeManageIt upgrades; relay a plugin's requests through a Linux agent started with -plugin-relay to a service bound to its private network, and call a declared operation from a handler on the Linux Core image. Link mailboxes on a real mailcow with a Dovecot master user: check SOGo, Thunderbird and a phone client show and send as them, reconcile after creating folders and after changing rights in SOGo, unlink, and compare the DNS check with real Cloudflare zones. Plugin API 4: deliver a real service's signed webhooks (such as WHMCS hooks) to Core behind its public address and reverse proxy, run a plugin Flow step started by a plugin event trigger on the Linux Core image, and reach a service with a self-signed certificate through a pinned fingerprint.
 - [ ] PODMAN-LIVE — Run containers, Compose stacks, builds, statistics, terminals, moves and backups on real rootful and rootless Podman 4 and 5 hosts, directly and through agents.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
@@ -1652,6 +1678,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
 - [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake, and the input wrappers and results of every runtime inside its default image (including Bun, Nushell and browser automation), on local and agent-managed servers.
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
+- [ ] STORAGE-LIVE — Store, list and read workspace files in real Amazon S3, Cloudflare R2, MinIO, Azure Blob Storage and Google Cloud Storage buckets, including files near 512 MiB, keys with Unicode and spaces, and runs on workers.
 - [ ] SV-LIVE — Verify shared-value rotation/removal, Docker runtime environments, Compose build arguments and BuildKit secret mounts on a real Linux host and upgraded agent.
 - [ ] SWARM-LIVE — Against real Docker Swarms (three managers and several workers, Docker 24–27) through local-socket, TLS and agent-managed manager servers: failover while a manager is down, quorum loss, draining and promoting nodes, services with placement, resources, rolling updates and rollback, `docker stack deploy` with private registries, config and secret rotation on running services, overlay networks across nodes and CSI cluster volumes.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
@@ -1660,7 +1687,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
 - [ ] UPTIME-LIVE — Run monitors of every type against real targets (databases, brokers, game servers, SNMP and RADIUS devices, gRPC services), ICMP from the Core image, a real Chromium and a remote browser, and a load run with thousands of monitors on one Core, recording skipped checks and table sizes.
 - [ ] VOL-LIVE — Verify volume management on real Docker engines and agents, NFS and plugin volume drivers, attaching volumes to running containers, and browsing volume data through a real agent with host management.
-- [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes.
+- [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes. Also on real engines: a Compose service redeployed through its saved stack and rolled back after a failed HTTP check; previews built and run on a real agent (`-builds`) behind a wildcard preview domain and certificate, the agent joining `wmi-previews` from its container, and the preview bridge, outlines and Compare pages on the real site.
 - [ ] WFC-LIVE — Run durable workflows in container runtimes on real local-socket, TLS and agent-managed Docker servers, and with Bun; sleeps of hours and days across Core restarts; and runs with hundreds of parallel tasks under the worker limit.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 

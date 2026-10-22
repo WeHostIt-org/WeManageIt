@@ -55,8 +55,15 @@ const specs: SectionSpec[] = [
         pages: ["Environments"],
       },
       { file: "AGENT-SETUP.md", label: "Agent setup", pages: ["Servers"] },
+      { file: "DEPLOYMENT.md", label: "Deploying Core" },
+      { file: "NATIVE.md", label: "Native installation" },
       { file: "UPGRADES.md", label: "Upgrades" },
       { file: "RELEASES.md", label: "Releases and images" },
+      {
+        file: "HIGH-AVAILABILITY.md",
+        label: "High availability",
+        pages: ["Settings"],
+      },
     ],
   },
   {
@@ -80,11 +87,13 @@ const specs: SectionSpec[] = [
       { file: "ALERTS.md", label: "Alerts", pages: ["Alerts"] },
       { file: "NOTIFICATION-RECIPES.md", label: "Notification recipes" },
       { file: "AUDIT.md", label: "Audit trail", pages: ["Activity"] },
+      { file: "TRACING.md", label: "Tracing and OpenTelemetry" },
       {
         file: "LOGS.md",
         label: "Logs and inspection",
         pages: ["Service logs"],
       },
+      { file: "METRICS.md", label: "Prometheus metrics" },
     ],
   },
   {
@@ -146,6 +155,26 @@ const specs: SectionSpec[] = [
       { file: "APPROVALS.md", label: "Approvals", pages: ["Approvals"] },
       { file: "HTTP-ROUTES.md", label: "HTTP routes", pages: ["HTTP routes"] },
       { file: "APPS.md", label: "Apps", pages: ["Apps"] },
+      {
+        file: "AUTOMATION-RESOURCES.md",
+        label: "Connection resources",
+        pages: ["Connections"],
+      },
+      {
+        file: "AUTOMATION-STORAGE.md",
+        label: "Workspace storage",
+        pages: ["Storage"],
+      },
+      {
+        file: "AUTOMATION-DATA-TABLES.md",
+        label: "Data tables",
+        pages: ["Data tables"],
+      },
+      {
+        file: "AUTOMATION-PIPELINES.md",
+        label: "Pipelines",
+        pages: ["Pipelines"],
+      },
       { file: "JOBS.md", label: "Jobs and executions", pages: ["Executions"] },
       { file: "WORKERS.md", label: "Workers", pages: ["Workers"] },
       {
@@ -224,6 +253,25 @@ const specs: SectionSpec[] = [
     ],
   },
   {
+    title: "Websites",
+    entries: [
+      {
+        file: "WEBSITES.md",
+        label: "Websites",
+        pages: [
+          "Sites",
+          "Content",
+          "Assets",
+          "Code",
+          "Preview",
+          "Changes",
+          "Releases",
+          "Onboarding report",
+        ],
+      },
+    ],
+  },
+  {
     title: "Web views",
     entries: [
       {
@@ -261,6 +309,8 @@ const specs: SectionSpec[] = [
       { file: "API-INTEGRATION.md", label: "API integration", pages: ["API"] },
       { file: "API.md", label: "Management API" },
       { file: "CLI.md", label: "Command-line client" },
+      { file: "CONFIGURATION.md", label: "Configuration as code" },
+      { file: "OPERATOR.md", label: "Kubernetes operator" },
       { file: "CLIENTS.md", label: "Client libraries" },
       { file: "MCP.md", label: "MCP for AI tools" },
     ],

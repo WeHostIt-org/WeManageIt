@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"wemanageit/internal/tracing"
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
@@ -27,7 +28,7 @@ const maxPages = 10
 func (m *Module) client(ca string) *http.Client {
 	transport := m.Transport
 	if transport == nil {
-		t := http.DefaultTransport.(*http.Transport).Clone()
+		t := tracing.CloneDefault()
 		if ca != "" {
 			pool, _ := x509.SystemCertPool()
 			if pool == nil {
@@ -36,7 +37,7 @@ func (m *Module) client(ca string) *http.Client {
 			pool.AppendCertsFromPEM([]byte(ca))
 			t.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 		}
-		transport = t
+		transport = tracing.Wrap(t)
 	}
 	return &http.Client{Transport: transport, Timeout: 30 * time.Second}
 }

@@ -69,11 +69,16 @@ const (
 	UptimePath = "uptime_path"
 	// UptimeCore is WeManageIt's own network degraded or unreachable.
 	UptimeCore = "uptime_core"
-	Test       = "test"
+	// InstanceHealth is a critical failure of Core or its workers: a starved
+	// database pool, a stopped dispatcher, worker groups without live
+	// workers, unserved tags, a nearly full data volume (open until it
+	// clears), or executions a restart interrupted.
+	InstanceHealth = "instance_health"
+	Test           = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -586,7 +591,30 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read alerts")
 		return
 	}
-	platform.JSON(w, 200, out)
+	platform.JSON(w, 200, scoped(out, platform.Reaching(r, "read")))
+}
+
+// permissionKinds maps alert resource kinds to permission kinds.
+var permissionKinds = map[string]string{"environment": "server", "stack": "stack", "swarm": "swarm", "monitor": "uptime-monitor"}
+
+// scoped keeps the alerts about resources reach allows: the server an
+// alert names, and the stack, swarm or monitor it is about. Alerts about
+// no resource (Core itself) stay.
+func scoped(list []Alert, reach platform.Reach) []Alert {
+	if platform.Everything(reach) {
+		return list
+	}
+	out := []Alert{}
+	for _, a := range list {
+		if a.EnvironmentID != "" && !reach("server", a.EnvironmentID) {
+			continue
+		}
+		if kind, ok := permissionKinds[a.ResourceKind]; ok && a.ResourceID != "" && !reach(kind, a.ResourceID) {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {
@@ -703,6 +731,60 @@ func field(d *Destination, name string) (get func() bool, clear func(), keep fun
 		return func() bool { return d.Password != "" }, func() { d.Password = "" }, func(o Destination) { d.Password = o.Password }
 	}
 	return func() bool { return false }, func() {}, func(Destination) {}
+}
+
+// hostField names registered-kind settings that pick where a notification
+// goes even when they are not URLs (a host, a region, an instance).
+var hostField = regexp.MustCompile(`(?i)host|server|domain|endpoint|region|instance|site|url|tenant|subdomain`)
+
+// destinationChanged reports whether an update sends to another host than
+// old: the address (the saved one when a write-only address is left
+// empty), the SMTP host, or a registered kind's URL and host settings.
+func destinationChanged(kind string, old, in Destination) bool {
+	if k := kindOf(kind); k != nil {
+		for _, f := range k.Fields {
+			if f.Type == "secret" {
+				continue
+			}
+			o, n := old.Fields[f.Key], in.Fields[f.Key]
+			switch {
+			case f.Type == "url" && o != "" && n != "":
+				if !platform.SameHost(o, n) {
+					return true
+				}
+			case f.Type == "url" || hostField.MatchString(f.Key):
+				if !strings.EqualFold(strings.TrimSpace(o), strings.TrimSpace(n)) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if kind == "email" {
+		return !strings.EqualFold(strings.TrimSuffix(strings.TrimSpace(old.Host), "."), strings.TrimSuffix(strings.TrimSpace(in.Host), "."))
+	}
+	address := in.URL
+	if address == "" && slices.Contains(secrets(kind), "url") {
+		address = old.URL
+	}
+	return !platform.SameHost(old.URL, address)
+}
+
+// keptAcrossHosts lists the saved secrets an update would keep (left
+// empty) although it sends to another host: they must be entered again.
+func keptAcrossHosts(kind string, old, in Destination) []string {
+	if !destinationChanged(kind, old, in) {
+		return nil
+	}
+	var kept []string
+	for _, name := range secrets(kind) {
+		set, _, _ := field(&in, name)
+		saved, _, _ := field(&old, name)
+		if !set() && saved() {
+			kept = append(kept, strings.TrimPrefix(name, "fields."))
+		}
+	}
+	return kept
 }
 
 // redact clears secret fields and lists the ones that are set.
@@ -861,6 +943,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			_ = json.Unmarshal([]byte(raw), &old)
 		}
 		if kind == in.Kind {
+			// Saved secrets go only where they were entered for: a new
+			// destination host needs them entered again.
+			if kept := keptAcrossHosts(in.Kind, old, in.Destination); len(kept) > 0 {
+				platform.Error(w, 400, "The destination's address changed, so its saved secrets are not sent there: re-enter "+strings.Join(kept, ", ")+", or keep the old address")
+				return
+			}
 			for _, name := range secrets(in.Kind) {
 				set, _, keep := field(&in.Destination, name)
 				if !set() {

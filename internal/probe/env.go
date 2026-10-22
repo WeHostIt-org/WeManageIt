@@ -72,16 +72,30 @@ func (s *Spec) network(base string) string {
 	return base
 }
 
-// dial connects to address directly (proxies are HTTP-only).
+// dial connects to address directly (proxies are HTTP-only), as ctx's guard
+// allows.
 func (e *Env) dial(ctx context.Context, network, address string) (net.Conn, error) {
+	g := guardOf(ctx)
 	if e != nil && e.Dial != nil {
-		return e.Dial(ctx, network, address)
+		c, err := e.Dial(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		return g.checkConn(c)
 	}
-	d := net.Dialer{}
+	d := net.Dialer{Control: g.control}
 	if e != nil && e.Resolver != nil {
 		d.Resolver = e.Resolver
 	}
 	return d.DialContext(ctx, network, address)
+}
+
+// roots are the CAs to trust: nil is the system's.
+func (e *Env) roots() *x509.CertPool {
+	if e != nil {
+		return e.Roots
+	}
+	return nil
 }
 
 func (e *Env) resolver() *net.Resolver {

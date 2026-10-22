@@ -12,9 +12,14 @@ import { SectionTitle, Field, ErrorBox, Badge } from "../../components/ui";
 import { MailServer } from "./MailServer";
 import { Versions } from "./Versions";
 import { Telemetry } from "./Telemetry";
+import { OpenTelemetry } from "./OpenTelemetry";
+import { Metrics } from "./Metrics";
+import { InstanceWorkspaces } from "./InstanceWorkspaces";
+import { InstanceConfig } from "./InstanceConfig";
 import { ResetMFA } from "./ResetMFA";
 import { HTTPS } from "./HTTPS";
 import { Encryption } from "./Encryption";
+import { Replicas } from "./Replicas";
 export default function Settings({
   settings,
   onSaved,
@@ -313,8 +318,13 @@ export default function Settings({
         )}
         {admin && <Encryption />}
         {admin && <HTTPS />}
+        {admin && <Replicas />}
         {admin && <MailServer />}
         {admin && <Versions />}
+        {admin && <OpenTelemetry />}
+        {admin && <Metrics />}
+        {admin && <InstanceWorkspaces />}
+        {admin && <InstanceConfig />}
         {admin && <Telemetry />}
         <section className="panel">
           <h3>

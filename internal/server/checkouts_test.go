@@ -151,7 +151,7 @@ func TestCheckouts(t *testing.T) {
 
 	// Enroll a real agent with checkouts enabled.
 	var key struct{ Key string }
-	json.Unmarshal(call(admin, "POST", "/api/agent-keys", map[string]any{"name": "builders", "days": 1, "maxUses": 1, "tags": []string{"build"}}, 201), &key)
+	json.Unmarshal(call(admin, "POST", "/api/agent-keys", map[string]any{"name": "builders", "days": 1, "maxUses": 1, "autoApprove": true, "tags": []string{"build"}}, 201), &key)
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "key"), []byte(key.Key), 0600)
 	os.WriteFile(filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0600)

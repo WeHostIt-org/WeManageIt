@@ -82,8 +82,12 @@ func (m *Module) load(w http.ResponseWriter, r *http.Request) (Approval, bool) {
 
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	if a, ok := m.load(w, r); ok {
-		if u, err := m.URLs(r.Context(), a.Kind, a.RunID, a.Key); err == nil {
-			a.URLs = &u
+		// Links carry the run's token; an approval that needs a signed-in
+		// answer does not hand them out.
+		if a.tokenAnswers() {
+			if u, err := m.URLs(r.Context(), a.Kind, a.RunID, a.Key); err == nil {
+				a.URLs = &u
+			}
 		}
 		platform.JSON(w, 200, a)
 	}

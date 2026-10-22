@@ -1,14 +1,17 @@
 package backuppolicies
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"mime"
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"wemanageit/internal/agentprotocol"
@@ -27,11 +30,13 @@ const ticketLifetime = time.Minute
 
 // DownloadInput asks for a download of Path in a snapshot: a file, or, with
 // Archive, a directory as a ZIP archive, through EnvironmentID's agent (by
-// default as browsing chooses).
+// default the server that made the snapshot; another one needs
+// ConfirmServer, its name).
 type DownloadInput struct {
 	Path          string `json:"path"`
 	Archive       bool   `json:"archive"`
 	EnvironmentID string `json:"environmentId"`
+	ConfirmServer string `json:"confirmServer"`
 }
 
 // DownloadTicket is a single-use URL for the download, valid until
@@ -92,6 +97,10 @@ func (m *Module) downloadTicket(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, code, err.Error())
 		return
 	}
+	if err := confirmServer(server, host, in.ConfirmServer); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		platform.Error(w, 500, "Could not issue a download")
@@ -138,31 +147,135 @@ func (m *Module) download(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := downloadName(dir, snapshot, archive)
-	out := &lazyDownload{w: w, name: name, contentType: "application/octet-stream"}
+	out := &lazyDownload{w: w, rc: http.NewResponseController(w), name: name, contentType: "application/octet-stream"}
 	if archive {
 		out.contentType = "application/zip"
 	}
+	// A download can take longer than the server's write timeout: the
+	// deadline moves on while it streams.
+	stop := out.keepAlive(downloadExtendEvery)
 	err = m.agent(r.Context(), env, "download", agentprotocol.Backup{Name: "download", Destinations: []agentprotocol.BackupDestination{dest},
 		Download: &agentprotocol.BackupDownload{Snapshot: snapshot, Path: dir, Archive: archive}}, out)
-	outcome := "success"
+	stop()
+	// The download succeeded only if the agent finished and every byte
+	// reached the client.
+	err = downloadOutcome(err, out.writeErr(), r.Context().Err())
+	outcome, details := "success", map[string]any{"bytes": out.bytes, "environmentId": env}
 	if err != nil {
-		outcome = "failed"
+		outcome, details["error"] = "failed", err.Error()
 	}
-	platform.Audit(m.DB, r, "backup.snapshot.download", dest.Name+"/"+snapshot[:min(8, len(snapshot))]+":"+dir, outcome)
-	if err != nil && !out.started {
-		platform.Error(w, 502, "Could not download: "+err.Error())
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 3*time.Second)
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "backup.snapshot.download", dest.Name+"/"+snapshot[:min(8, len(snapshot))]+":"+dir, outcome, details))
+	cancel()
+	if err != nil {
+		if !out.started {
+			platform.Error(w, 502, "Could not download: "+err.Error())
+			return
+		}
+		// Part of the file went out with 200: break the connection so the
+		// browser reports a failed download instead of saving a truncated
+		// file as complete.
+		panic(http.ErrAbortHandler)
 	}
 }
 
+// downloadOutcome is why a download failed, or nil when the agent finished
+// and the client received everything.
+func downloadOutcome(agentErr, writeErr, ctxErr error) error {
+	switch {
+	case agentErr != nil:
+		return agentErr
+	case writeErr != nil:
+		return errors.New("Sending to the browser failed: " + writeErr.Error())
+	case ctxErr != nil:
+		return errors.New("The browser stopped the download: " + ctxErr.Error())
+	}
+	return nil
+}
+
+// downloadWriteWindow is how long one write to the client may take; the
+// write deadline moves on every downloadExtendEvery while a download
+// streams, and before each write.
+const (
+	downloadWriteWindow = 2 * time.Minute
+	downloadExtendEvery = 15 * time.Second
+)
+
 // lazyDownload sends the download's headers with its first bytes, so a
-// failure before any arrive can still answer with an error.
+// failure before any arrive can still answer with an error. It keeps the
+// first write error and moves the write deadline on while it streams.
 type lazyDownload struct {
 	w                 http.ResponseWriter
+	rc                *http.ResponseController
 	name, contentType string
-	started           bool
+
+	mu       sync.Mutex
+	started  bool
+	bytes    int64
+	err      error
+	extended time.Time
+}
+
+// extend moves the response's write deadline downloadWriteWindow past now;
+// l.mu is held.
+func (l *lazyDownload) extend(now time.Time) {
+	if l.rc == nil {
+		return
+	}
+	// Writers that cannot set deadlines have no server write timeout to
+	// extend either.
+	_ = l.rc.SetWriteDeadline(now.Add(downloadWriteWindow))
+	l.extended = now
+}
+
+// keepAlive extends the write deadline now and every interval until the
+// returned stop is called, so pauses in the agent's stream (a large
+// directory being zipped) do not hit the server's write timeout.
+func (l *lazyDownload) keepAlive(interval time.Duration) (stop func()) {
+	l.mu.Lock()
+	l.extend(time.Now())
+	l.mu.Unlock()
+	done := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case now := <-t.C:
+				l.mu.Lock()
+				if l.err == nil {
+					l.extend(now)
+				}
+				l.mu.Unlock()
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		<-finished
+	}
+}
+
+// writeErr is the first error writing to the client.
+func (l *lazyDownload) writeErr() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.err
 }
 
 func (l *lazyDownload) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.err != nil {
+		return 0, l.err
+	}
+	if now := time.Now(); now.Sub(l.extended) >= downloadExtendEvery {
+		l.extend(now)
+	}
 	if !l.started {
 		l.started = true
 		h := l.w.Header()
@@ -173,8 +286,14 @@ func (l *lazyDownload) Write(p []byte) (int, error) {
 		l.w.WriteHeader(200)
 	}
 	n, err := l.w.Write(p)
-	if f, ok := l.w.(http.Flusher); ok {
-		f.Flush()
+	l.bytes += int64(n)
+	if err == nil && l.rc != nil {
+		if ferr := l.rc.Flush(); ferr != nil && !errors.Is(ferr, http.ErrNotSupported) {
+			err = ferr
+		}
+	}
+	if err != nil {
+		l.err = err
 	}
 	return n, err
 }

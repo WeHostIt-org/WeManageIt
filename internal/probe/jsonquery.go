@@ -8,10 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/dlclark/regexp2/v2"
 	"github.com/dop251/goja"
 )
 
@@ -86,18 +89,143 @@ const jsonataGlue = `(function (expr, input) {
 // jsonataTimeout bounds one evaluation.
 const jsonataTimeout = time.Second
 
+const (
+	// jsonataMaxInput bounds the document a query runs over, like
+	// httpBodyLimit does for HTTP responses.
+	jsonataMaxInput = 1 << 20
+	// jsonataMaxExpr bounds the expression.
+	jsonataMaxExpr = 10000
+	// jsMaxString is the longest string the builtins that build one from a
+	// short call (repeat, padStart, padEnd, concat, join) may make.
+	jsMaxString = 1 << 20
+	// jsonataMaxStuck is how many abandoned evaluations (still running past
+	// their deadline, in native code the interrupt cannot stop) may pile up
+	// before new ones are refused.
+	jsonataMaxStuck = 4
+	// jsonataGrace is how long an interrupted evaluation gets to stop before
+	// it is abandoned.
+	jsonataGrace = 100 * time.Millisecond
+)
+
+// jsonataStuck counts abandoned evaluations that are still running.
+var jsonataStuck atomic.Int32
+
+func init() {
+	// goja runs regular expressions RE2 cannot with regexp2, which
+	// backtracks and does not see interrupts: bound each match instead.
+	if regexp2.DefaultMatchTimeout > jsonataTimeout {
+		regexp2.DefaultMatchTimeout = jsonataTimeout
+	}
+}
+
+// jsStringLimit replaces the builtins that build a long string from a short
+// call, in native code the interrupt cannot stop, with versions that refuse
+// results over max characters. JSONata's $pad and $join use
+// Array.prototype.join.
+const jsStringLimit = `(function (max, primLen) {
+	var repeat = String.prototype.repeat, padStart = String.prototype.padStart,
+		padEnd = String.prototype.padEnd, concat = String.prototype.concat,
+		join = Array.prototype.join, seen = [];
+	function tooLong(what) { throw new RangeError(what + " would make a string longer than " + max + " characters"); }
+	function def(proto, name, fn) {
+		Object.defineProperty(proto, name, {value: fn, writable: true, configurable: true, enumerable: false});
+	}
+	def(String.prototype, "repeat", function (n) {
+		var s = String(this);
+		if (s.length * Number(n) > max) tooLong("repeat");
+		return repeat.call(s, n);
+	});
+	def(String.prototype, "padStart", function (n, fill) {
+		if (Number(n) > max) tooLong("padStart");
+		return padStart.call(this, n, fill);
+	});
+	def(String.prototype, "padEnd", function (n, fill) {
+		if (Number(n) > max) tooLong("padEnd");
+		return padEnd.call(this, n, fill);
+	});
+	def(String.prototype, "concat", function () {
+		var s = String(this), len = s.length, parts = [];
+		for (var i = 0; i < arguments.length; i++) {
+			parts.push(String(arguments[i]));
+			len += parts[i].length;
+			if (len > max) tooLong("concat");
+		}
+		return concat.apply(s, parts);
+	});
+	def(Array.prototype, "join", function (sep) {
+		var o = Object(this), n = Number(o.length);
+		n = n > 0 ? Math.floor(n) : 0;
+		sep = sep === undefined ? "," : String(sep);
+		if (n > max || (n > 1 && (n - 1) * sep.length > max)) tooLong("join");
+		if (seen.indexOf(o) >= 0) return "";
+		var total = primLen(o, n);
+		if (total >= 0) {
+			if (total + (n > 1 ? (n - 1) * sep.length : 0) > max) tooLong("join");
+			return join.call(o, sep);
+		}
+		seen.push(o);
+		try {
+			var parts = [], len = 0;
+			for (var i = 0; i < n; i++) {
+				var v = o[i], s = v === undefined || v === null ? "" : String(v);
+				len += s.length + (i > 0 ? sep.length : 0);
+				if (len > max) tooLong("join");
+				parts.push(s);
+			}
+			return join.call(parts, sep);
+		} finally {
+			seen.pop();
+		}
+	});
+})`
+
+// jsPrimLen is jsStringLimit's primLen(o, n): at least the length the first
+// n items of o make as strings, or -1 when one is an object (whose string
+// the slow path works out). It runs natively, so join's check costs little
+// on large arrays such as $pad's new Array(n + 1).
+func jsPrimLen(vm *goja.Runtime) func(goja.FunctionCall) goja.Value {
+	return func(call goja.FunctionCall) goja.Value {
+		o := call.Argument(0).ToObject(vm)
+		n := call.Argument(1).ToInteger()
+		var total int64
+		for i := int64(0); i < n; i++ {
+			v := o.Get(strconv.FormatInt(i, 10))
+			if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
+				continue
+			}
+			if _, isObj := v.(*goja.Object); isObj {
+				return vm.ToValue(-1)
+			}
+			// UTF-8 bytes, never fewer than UTF-16 units.
+			total += int64(len(v.String()))
+		}
+		return vm.ToValue(total)
+	}
+}
+
 var jsonataProgs struct {
-	once       sync.Once
-	lib, glue  *goja.Program
-	compileErr error
+	once             sync.Once
+	limit, lib, glue *goja.Program
+	compileErr       error
+}
+
+type jsonataOut struct {
+	result  string
+	defined bool
+	err     error
 }
 
 // evalJSONata evaluates a JSONata expression over body. defined is false
-// when the expression matched nothing.
+// when the expression matched nothing. The evaluation runs on its own
+// goroutine so the deadline returns even when it is stuck in native code;
+// it is then interrupted and left to finish.
 func evalJSONata(ctx context.Context, expr string, body []byte) (result string, defined bool, err error) {
 	p := &jsonataProgs
 	p.once.Do(func() {
-		p.lib, p.compileErr = goja.Compile("jsonata.min.js", jsonataSource, false)
+		p.limit, p.compileErr = goja.Compile("limit.js", jsStringLimit, false)
+		if p.compileErr == nil {
+			p.lib, p.compileErr = goja.Compile("jsonata.min.js", jsonataSource, false)
+		}
 		if p.compileErr == nil {
 			p.glue, p.compileErr = goja.Compile("glue.js", jsonataGlue, false)
 		}
@@ -105,16 +233,73 @@ func evalJSONata(ctx context.Context, expr string, body []byte) (result string, 
 	if p.compileErr != nil {
 		return "", false, p.compileErr
 	}
-	vm := goja.New()
+	if len(expr) > jsonataMaxExpr {
+		return "", false, fmt.Errorf("the expression is longer than %d characters", jsonataMaxExpr)
+	}
+	if len(body) > jsonataMaxInput {
+		return "", false, fmt.Errorf("the input is larger than %d KiB", jsonataMaxInput>>10)
+	}
+	if jsonataStuck.Load() >= jsonataMaxStuck {
+		return "", false, errors.New("too many earlier evaluations are still running")
+	}
 	limit := jsonataTimeout
 	if d, has := ctx.Deadline(); has && time.Until(d) < limit {
 		limit = max(time.Until(d), time.Millisecond)
 	}
-	timer := time.AfterFunc(limit, func() { vm.Interrupt("timeout") })
+	vm := goja.New()
+	done := make(chan jsonataOut, 1)
+	go func() {
+		defer func() {
+			if v := recover(); v != nil {
+				done <- jsonataOut{err: fmt.Errorf("evaluation failed: %v", v)}
+			}
+		}()
+		r, d, err := runJSONata(vm, expr, body)
+		done <- jsonataOut{r, d, err}
+	}()
+	timer := time.NewTimer(limit)
 	defer timer.Stop()
-	stop := context.AfterFunc(ctx, func() { vm.Interrupt("canceled") })
-	defer stop()
+	why := "timeout"
+	select {
+	case out := <-done:
+		return out.result, out.defined, out.err
+	case <-timer.C:
+	case <-ctx.Done():
+		why = "canceled"
+	}
+	vm.Interrupt(why)
+	grace := time.NewTimer(jsonataGrace)
+	defer grace.Stop()
+	select {
+	case out := <-done:
+		return out.result, out.defined, out.err
+	case <-grace.C:
+	}
+	jsonataStuck.Add(1)
+	go func() {
+		<-done
+		jsonataStuck.Add(-1)
+	}()
+	if why == "timeout" {
+		return "", false, fmt.Errorf("evaluation took longer than %s", jsonataTimeout)
+	}
+	return "", false, errors.New("evaluation canceled")
+}
 
+// runJSONata loads JSONata into a fresh vm and evaluates expr over body.
+func runJSONata(vm *goja.Runtime, expr string, body []byte) (string, bool, error) {
+	p := &jsonataProgs
+	lv, err := vm.RunProgram(p.limit)
+	if err != nil {
+		return "", false, jsonataErr(err)
+	}
+	lf, isFn := goja.AssertFunction(lv)
+	if !isFn {
+		return "", false, errors.New("JSONata did not load")
+	}
+	if _, err = lf(goja.Undefined(), vm.ToValue(jsMaxString), vm.ToValue(jsPrimLen(vm))); err != nil {
+		return "", false, jsonataErr(err)
+	}
 	if _, err := vm.RunProgram(p.lib); err != nil {
 		return "", false, jsonataErr(err)
 	}

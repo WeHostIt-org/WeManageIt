@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -76,7 +77,7 @@ func (m *Module) ClaimRemote(ctx context.Context, worker string, tags []string, 
 // OutputRemote records a running remote execution's output; cancel
 // reports that someone asked to stop it.
 func (m *Module) OutputRemote(ctx context.Context, id, worker, output string) (cancel bool, err error) {
-	output = tail(output)
+	output = tail(m.MaskText(ctx, id, output))
 	err = m.DB.QueryRow(ctx, `UPDATE jobs SET output=$1,progress=COALESCE($4::jsonb,progress) WHERE id::text=$2 AND state='running' AND remote AND worker_id::text=$3 RETURNING cancel_requested`,
 		m.Vault.Seal(output), id, worker, progressJSON(output)).Scan(&cancel)
 	if err != nil {
@@ -106,15 +107,17 @@ func (m *Module) FinishRemote(ctx context.Context, id, worker, state, output str
 	defer tx.Rollback(ctx)
 	var requested bool
 	var actor, kind string
-	if err = tx.QueryRow(ctx, `SELECT cancel_requested,actor,kind FROM jobs WHERE id::text=$1 AND state='running' AND remote AND worker_id::text=$2 FOR UPDATE`, id, worker).
-		Scan(&requested, &actor, &kind); err != nil {
+	var started *time.Time
+	if err = tx.QueryRow(ctx, `SELECT cancel_requested,actor,kind,started_at FROM jobs WHERE id::text=$1 AND state='running' AND remote AND worker_id::text=$2 FOR UPDATE`, id, worker).
+		Scan(&requested, &actor, &kind, &started); err != nil {
 		return errors.New("This execution is not running on this worker")
 	}
 	if requested {
 		state = "cancelled"
 		output += "\nCancellation requested. External changes are not rolled back; verify before retrying."
 	}
-	output = tail(strings.TrimRight(output, "\n") + "\n\nExecution " + state + ".")
+	output = tail(m.MaskText(ctx, id, strings.TrimRight(output, "\n")+"\n\nExecution "+state+"."))
+	defer m.forget(ctx, id)
 	if _, err = tx.Exec(ctx, `UPDATE jobs SET state=$2,output=$3,finished_at=now(),progress=COALESCE($4::jsonb,progress),peak_memory=COALESCE($5,peak_memory) WHERE id::text=$1`,
 		id, state, m.Vault.Seal(output), progressJSON(output), peak); err != nil {
 		return err
@@ -128,9 +131,11 @@ func (m *Module) FinishRemote(ctx context.Context, id, worker, state, output str
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
-	if m.Finished != nil {
-		go m.Finished(kind, state)
+	took := time.Duration(-1)
+	if started != nil {
+		took = time.Since(*started)
 	}
+	m.ended(kind, state, took, true)
 	return nil
 }
 

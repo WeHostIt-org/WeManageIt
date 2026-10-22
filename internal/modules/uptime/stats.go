@@ -351,6 +351,12 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	for _, d := range days {
 		warn = max(warn, int(d))
 	}
+	// In resource mode the overview covers the monitors the person may read.
+	reach := platform.Reaching(r, "read")
+	var scope []string
+	if !platform.Everything(reach) {
+		scope = []string{}
+	}
 	for rows.Next() {
 		var a Attention
 		var active, certExpiry bool
@@ -359,6 +365,12 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 			rows.Close()
 			platform.Error(w, 500, "Could not load monitors")
 			return
+		}
+		if scope != nil {
+			if !reach("uptime-monitor", a.MonitorID) {
+				continue
+			}
+			scope = append(scope, a.MonitorID)
 		}
 		if !active {
 			a.Status = "paused"
@@ -377,9 +389,11 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	var up, down *int64
-	_ = m.DB.QueryRow(ctx, `SELECT sum(up),sum(down) FROM uptime_stats s JOIN uptime_monitors m ON m.id=s.monitor_id AND m.active WHERE period='m' AND bucket>now()-interval '24 hours'`).Scan(&up, &down)
+	_ = m.DB.QueryRow(ctx, `SELECT sum(up),sum(down) FROM uptime_stats s JOIN uptime_monitors m ON m.id=s.monitor_id AND m.active WHERE period='m' AND bucket>now()-interval '24 hours'
+ AND ($1::text[] IS NULL OR m.id::text=ANY($1))`, scope).Scan(&up, &down)
 	o.Uptime24h = ratio(up, down)
 	o.Maintenance, _ = m.windowStatus(ctx, 7*24*time.Hour)
+	o.Maintenance = scopedWindows(o.Maintenance, reach)
 	platform.JSON(w, 200, o)
 }
 

@@ -9,9 +9,11 @@ package audit
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -34,6 +36,12 @@ CREATE TABLE audit_destinations(id uuid PRIMARY KEY,name text NOT NULL,kind text
 CREATE UNIQUE INDEX audit_destinations_name ON audit_destinations(lower(name));
 INSERT INTO module_migrations VALUES('audit',1);`
 
+// schemaV2 keys the anchor and tracks which redaction rules stored entries
+// have been through.
+const schemaV2 = `
+ALTER TABLE audit_settings ADD COLUMN anchor_mac text NOT NULL DEFAULT '',ADD COLUMN redaction_version integer NOT NULL DEFAULT 0;
+INSERT INTO module_migrations VALUES('audit',2);`
+
 // Operation is an API operation, to name what a request called.
 type Operation struct{ Method, Path, Title string }
 
@@ -43,6 +51,7 @@ type Module struct {
 	// Operations lists the API catalog, to record each request's operation.
 	Operations func() []Operation
 	key        []byte
+	signer     ed25519.PrivateKey
 	started    time.Time
 	wake       chan struct{}
 	ops        func() []Operation
@@ -72,10 +81,29 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	key := vault.Derive("audit-chain")
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='audit' AND version=2)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaV2); err != nil {
+			return nil, err
+		}
+		// The anchor in place now is trusted once; from here on only the
+		// master key can move it.
+		var seq int64
+		var digest string
+		if err = tx.QueryRow(ctx, `SELECT anchor_seq,anchor_digest FROM audit_settings`).Scan(&seq, &digest); err != nil {
+			return nil, err
+		}
+		if _, err = tx.Exec(ctx, `UPDATE audit_settings SET anchor_mac=$1`, anchorMAC(key, seq, digest)); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	m := &Module{DB: db, Vault: vault, key: vault.Derive("audit-chain"), started: time.Now(), wake: make(chan struct{}, 1), client: &http.Client{Timeout: 15 * time.Second}}
+	m := &Module{DB: db, Vault: vault, key: key, signer: ed25519.NewKeyFromSeed(vault.Derive("audit-head-signing")), started: time.Now(), wake: make(chan struct{}, 1), client: &http.Client{Timeout: 15 * time.Second}}
 	m.ops = sync.OnceValue(func() []Operation {
 		if m.Operations == nil {
 			return nil
@@ -99,16 +127,25 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/audit/destinations/{id}/test", m.testDestination)
 }
 
-// Run marks requests cut off by a restart, then seals new entries, forwards
-// them and applies retention until ctx ends.
+// TakeOver sets the time before which requests still marked started
+// were cut off: when a standby becomes the active Core, the moment it
+// took over. Call it before Run.
+func (m *Module) TakeOver(at time.Time) { m.started = at }
+
+// Run marks requests cut off by a restart, brings stored entries up to the
+// current redaction rules, then seals new entries, forwards them, exports
+// signed chain heads and applies retention until ctx ends.
 func (m *Module) Run(ctx context.Context) {
 	_, _ = m.DB.Exec(ctx, `UPDATE audit SET outcome='interrupted' WHERE outcome='started' AND created_at<$1`, m.started)
+	if _, err := m.Reredact(ctx); err != nil {
+		log.Printf("Audit: stored entries were not re-redacted: %v", err)
+	}
 	seal := time.NewTicker(2 * time.Second)
 	defer seal.Stop()
 	forward := time.NewTicker(5 * time.Second)
 	defer forward.Stop()
-	prune := time.NewTicker(time.Hour)
-	defer prune.Stop()
+	hourly := time.NewTicker(time.Hour)
+	defer hourly.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -119,8 +156,12 @@ func (m *Module) Run(ctx context.Context) {
 			_, _ = m.Seal(ctx)
 		case <-forward.C:
 			m.Forward(ctx)
-		case <-prune.C:
+		case <-hourly.C:
 			_, _ = m.Prune(ctx)
+			_, _ = m.Interrupt(ctx)
+			if _, err := m.Checkpoint(ctx); err != nil {
+				log.Printf("Audit: the chain head was not exported: %v", err)
+			}
 		}
 	}
 }

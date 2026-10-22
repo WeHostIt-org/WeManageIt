@@ -27,6 +27,13 @@ type Module struct {
 	// Finished, when set, is called after an execution ends with its kind
 	// and final state (succeeded, failed or cancelled).
 	Finished func(kind, state string)
+	// Trace, when set, starts a span for an execution Core runs; the
+	// function it returns ends the span with the final state.
+	Trace func(ctx context.Context, kind, id string) (context.Context, func(state string))
+	// Observe, when set, is called after an execution ends with its kind,
+	// final state, how long it ran (negative when it never started) and
+	// whether a worker ran it, for metrics.
+	Observe func(kind, state string, took time.Duration, remote bool)
 	// Delegated confirms, when an execution starts, that its actor still
 	// holds the permission or right that let them queue it.
 	Delegated func(ctx context.Context, actorID, grant string) bool
@@ -47,6 +54,8 @@ type Module struct {
 	StuckHold time.Duration
 	once      sync.Once
 	d         *dispatcher
+	// masks are the values hidden in each running execution's output.
+	masks masks
 }
 
 // ownSlots are kinds counted apart from the shared concurrency limit, up
@@ -276,8 +285,15 @@ func (m *Module) claim(ctx context.Context, owner string, limit int, tags []stri
 	return
 }
 func (m *Module) execute(parent context.Context, owner, id, kind, encrypted string, timeout time.Duration) {
+	began := time.Now()
 	ctx, cancel := context.WithTimeout(WithCurrent(parent, id), timeout)
 	defer cancel()
+	traced := "failed"
+	if m.Trace != nil {
+		var end func(string)
+		ctx, end = m.Trace(ctx, kind, id)
+		defer func() { end(traced) }()
+	}
 	var output Output
 	fmt.Fprintln(&output, "Execution started. You may leave this page.")
 	done := make(chan error, 1)
@@ -318,7 +334,7 @@ wait:
 		case <-ticker.C:
 			checkCtx, checkCancel := context.WithTimeout(context.Background(), 3*time.Second)
 			var requested bool
-			text := output.String()
+			text := m.MaskText(checkCtx, id, output.String())
 			err := m.DB.QueryRow(checkCtx, `UPDATE jobs SET output=$1,progress=COALESCE($4::jsonb,progress) WHERE id=$2 AND state='running' AND worker_id=$3 RETURNING cancel_requested`,
 				m.Vault.Seal(text), id, owner, progressJSON(text)).Scan(&requested)
 			checkCancel()
@@ -358,16 +374,29 @@ wait:
 		interrupted = true
 	}
 	state, err := m.save(owner, id, state, interrupted, abandoned, &output)
+	if state != "" {
+		traced = state
+	}
 	if err != nil {
 		// Left running, it would hold its slot until Core restarts; the
 		// watchdog saves it instead.
 		log.Printf("Execution %s final state could not be saved (%v); the jobs watchdog will record it", id, err)
 		fmt.Fprintln(&output, "\nExecution "+state+".")
-		m.unsave(id, final{state: state, output: output.String(), interrupted: interrupted})
+		m.unsave(id, final{state: state, output: m.MaskText(context.Background(), id, output.String()), interrupted: interrupted})
 		return
 	}
-	if state != "" && m.Finished != nil {
+	if state != "" {
+		m.ended(kind, state, time.Since(began), false)
+	}
+}
+
+// ended tells Finished and Observe that an execution ended.
+func (m *Module) ended(kind, state string, took time.Duration, remote bool) {
+	if m.Finished != nil {
 		go m.Finished(kind, state)
+	}
+	if m.Observe != nil {
+		m.Observe(kind, state, took, remote)
 	}
 }
 
@@ -394,7 +423,7 @@ func (m *Module) save(owner, id, state string, interrupted, abandoned bool, outp
 		state = "cancelled"
 		fmt.Fprintln(output, "Cancellation requested. External engine changes are not rolled back; verify the resource before retrying.")
 	}
-	text := output.String() + "\nExecution " + state + ".\n"
+	text := m.MaskText(ctx, id, output.String()+"\nExecution "+state+".\n")
 	if _, err = tx.Exec(ctx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now(),progress=COALESCE($5::jsonb,progress) WHERE id=$4`, state, m.Vault.Seal(text), interrupted, id, progressJSON(text)); err != nil {
 		return state, err
 	}
@@ -406,5 +435,9 @@ func (m *Module) save(owner, id, state string, interrupted, abandoned bool, outp
 	if err = audit(ctx, tx, actor, "job.finished", id, state); err != nil {
 		return state, err
 	}
-	return state, tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return state, err
+	}
+	m.forget(ctx, id)
+	return state, nil
 }

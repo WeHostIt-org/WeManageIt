@@ -3023,6 +3023,16 @@ class Operations:
         """
         return self.call("POST", self._path("/api/agents/{id}/revoke", {"id": id}), None, None)
 
+    def approve_server_waiting_for_approval(self, id: str, body: Any) -> Any:
+        """Approve a server waiting for approval.
+
+        A server enrolled with a key that does not approve servers at once gets no tags and only read requests until approved; approval applies its key's tags. fingerprint is what the server printed at enrolment (at least its first 8 hex digits): required for recovery servers, checked whenever given, 400 when it does not match. 409 for a revoked server. Audited.
+
+        ``POST /api/agents/{id}/approve`` · requires administrator.
+        Body schema: ``AgentApprove`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/agents/{id}/approve", {"id": id}), None, body)
+
     def wake_asynchronous_server(self, id: str) -> Any:
         """Wake an asynchronous server.
 
@@ -3466,7 +3476,7 @@ class Operations:
     def connect_website(self, body: Any) -> Any:
         """Connect a website.
 
-        repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.
+        repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs; a container that belongs to a Compose project is deployed through the project's saved stack. checkUrl (http or https) is fetched after each release runs and must answer below 400, or the release goes back; empty uses the first domain over HTTPS. Connecting changes nothing in the repository or the running site.
 
         ``POST /api/websites/sites`` · requires administrator.
         Body schema: ``WebsiteSiteInput`` in the OpenAPI contract.
@@ -3707,6 +3717,54 @@ class Operations:
         ``POST /api/websites/sites/{id}/extractions/{extraction}/apply`` · requires administrator.
         """
         return self.call("POST", self._path("/api/websites/sites/{id}/extractions/{extraction}/apply", {"id": id, "extraction": extraction}), None, None)
+
+    def list_website_previews(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List website previews.
+
+        Members and administrators. The 20 latest previews, newest first. state is building, starting, ready, failed or expired; step says what a building or starting preview is doing; log is its fetch, build and start output; url is set while it is ready.
+
+        ``GET /api/websites/sites/{id}/previews`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/websites/sites/{id}/previews", {"id": id}), query, None)
+
+    def preview_website(self, id: str, body: Any) -> Any:
+        """Preview a website.
+
+        Editors, publishers and administrators. source live builds the deployed commit (the branch head before any release); draft builds the draft's base commit with its content, image and code changes. The site's Dockerfile is built on the preview server's agent (the site's server unless the connection names another; it must run the agent with -builds) without registry pushes, build secrets or the site's runtime settings, then run on an internal network with no route out, bounded memory and CPU and no published ports. 200 returns the same source already building or running, with its time extended. 409 when previews are off (no preview domain), the server has no agent, or there is no draft; 429 at 4 previews per site or 20 in all.
+
+        ``POST /api/websites/sites/{id}/previews`` · requires any role.
+        Body schema: ``WebsitePreviewInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/websites/sites/{id}/previews", {"id": id}), None, body)
+
+    def stop_website_preview(self, id: str, preview: str) -> Any:
+        """Stop a website preview.
+
+        Editors, publishers and administrators. Removes the container and image; the preview's address answers 404 from then on.
+
+        ``DELETE /api/websites/sites/{id}/previews/{preview}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/websites/sites/{id}/previews/{preview}", {"id": id, "preview": preview}), None, None)
+
+    def read_website_preview_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read website preview settings.
+
+        domain is the parent of every preview's host (p-<random>.<domain>); empty means previews are off. minutes is how long a preview runs once ready.
+
+        ``GET /api/websites/preview-settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/websites/preview-settings", query, None)
+
+    def update_website_preview_settings(self, body: Any) -> Any:
+        """Update website preview settings.
+
+        domain must be a domain apart from WeManageIt's own address, with a wildcard DNS record (and certificate) pointing at WeManageIt. Only previews answer at its hosts: GET and HEAD, without cookies, under a sandboxing Content-Security-Policy. minutes is 10 to 1440 (default 60).
+
+        ``PUT /api/websites/preview-settings`` · requires administrator.
+        Body schema: ``WebsitePreviewSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/websites/preview-settings", None, body)
 
     def read_websites_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Websites settings.
@@ -4195,7 +4253,7 @@ class Operations:
     def read_uptime_metrics_for_prometheus(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read uptime metrics for Prometheus.
 
-        Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url, monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.
+        Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url (without credentials, query string or fragment), monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.
 
         ``GET /api/uptime/metrics`` · requires any role.
         """
@@ -4213,7 +4271,7 @@ class Operations:
     def create_status_page(self, body: Any) -> Any:
         """Create a status page.
 
-        title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, analytics {provider google, umami, plausible or matomo, id, url}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
+        title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
 
         ``POST /api/uptime/pages`` · requires administrator.
         Body schema: ``StatusPageInput`` in the OpenAPI contract.
@@ -4270,7 +4328,7 @@ class Operations:
     def list_status_page_s_domains(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a status page's domains.
 
-        The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof succeeds, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.
+        The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof and the DNS or TXT ownership proof succeed, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.
 
         ``GET /api/uptime/pages/{id}/domains`` · requires any role.
         """
@@ -4279,7 +4337,7 @@ class Operations:
     def add_status_page_domain(self, id: str, body: Any) -> Any:
         """Add a status page domain.
 
-        hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name) and tls (acme, default for public names; internal, default otherwise; or proxy). Up to 100 per page. The page is served on the name once GET http://<hostname>/.well-known/wemanageit-status/<token> reaches this Core: run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.
+        hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name), tls (acme, default for public names; internal, default otherwise; or proxy) and sameSite (true to allow a name under Core's own registrable domain, otherwise refused). Up to 100 per page. The page is served on the name once GET http://<hostname>/.well-known/wemanageit-status/<token> reaches this Core and the name is shown to be yours (DNS pointing at the domain targets, or a TXT record _wemanageit-status.<hostname> holding the token): run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.
 
         ``POST /api/uptime/pages/{id}/domains`` · requires administrator.
         Body schema: ``StatusDomainInput`` in the OpenAPI contract.
@@ -4512,12 +4570,31 @@ class Operations:
     def replace_core_down_watchers(self, body: Any) -> Any:
         """Replace the Core-down watchers.
 
-        Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Audited.
+        Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Only trusted uptime vantage points can be watchers. Audited.
 
         ``PUT /api/uptime/watchers`` · requires administrator.
         Body schema: ``UptimeWatchersInput`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/uptime/watchers", None, body)
+
+    def approve_or_trust_uptime_vantage_point(self, id: str, body: Any) -> Any:
+        """Approve or trust an uptime vantage point.
+
+        Agents become vantage points only when approved here (or by their install key): enabled gives the server a check plan and counts its results; trusted also sends it monitors' credentials and lets it be a watcher. Disabling drops its trust and its watcher role. Agents' plans are rebuilt. Audited.
+
+        ``PUT /api/uptime/vantage/agents/{id}`` · requires administrator.
+        Body schema: ``UptimeVantageAgentSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/uptime/vantage/agents/{id}", {"id": id}), None, body)
+
+    def dismiss_uptime_vantage_request(self, id: str) -> Any:
+        """Dismiss an uptime vantage request.
+
+        Forgets that a server's agent posted uptime results without approval; it is listed again if it posts again. Audited.
+
+        ``DELETE /api/uptime/vantage/requests/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/uptime/vantage/requests/{id}", {"id": id}), None, None)
 
     def update_status_settings(self, body: Any) -> Any:
         """Update Status settings.
@@ -4949,6 +5026,452 @@ class Operations:
         Body schema: ``AppInput`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/apps", None, body)
+
+    def list_resource_types(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List resource types.
+
+        Workspace members. The built-in types and the workspace's own (workspaceId; the default workspace when absent). Fields with the password format are secret.
+
+        ``GET /api/resource-types`` · requires any role.
+        """
+        return self.call("GET", "/api/resource-types", query, None)
+
+    def create_resource_type(self, body: Any) -> Any:
+        """Create a resource type.
+
+        Workspace developers and admins. The schema is a JSON Schema object, the subset Action inputs use.
+
+        ``POST /api/resource-types`` · requires any role.
+        Body schema: ``ResourceTypeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/resource-types", None, body)
+
+    def update_resource_type(self, id: str, body: Any) -> Any:
+        """Update a resource type.
+
+        Workspace developers and admins. Current version required.
+
+        ``PUT /api/resource-types/{id}`` · requires any role.
+        Body schema: ``ResourceTypeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/resource-types/{id}", {"id": id}), None, body)
+
+    def delete_resource_type(self, id: str) -> Any:
+        """Delete a resource type.
+
+        Workspace developers and admins; only types no resource uses.
+
+        ``DELETE /api/resource-types/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/resource-types/{id}", {"id": id}), None, None)
+
+    def list_connection_resources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List connection resources.
+
+        The resources of a workspace (workspaceId) the caller may read, optionally of one type. Secret fields are named in secrets; their values are never returned.
+
+        ``GET /api/connection-resources`` · requires any role.
+        """
+        return self.call("GET", "/api/connection-resources", query, None)
+
+    def create_connection_resource(self, body: Any) -> Any:
+        """Create a connection resource.
+
+        Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.
+
+        ``POST /api/connection-resources`` · requires any role.
+        Body schema: ``ConnectionResourceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/connection-resources", None, body)
+
+    def resolve_connection_resource(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Resolve a connection resource.
+
+        For running Actions, with their run token only (wmi.getResource): the resource's fields with secrets decrypted and references followed, as the run's user, who needs use access. The values are hidden in the run's output.
+
+        ``GET /api/connection-resources/value`` · requires any role.
+        """
+        return self.call("GET", "/api/connection-resources/value", query, None)
+
+    def read_connection_resource(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a connection resource.
+
+        Members who may read it. Secret values are never returned.
+
+        ``GET /api/connection-resources/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/connection-resources/{id}", {"id": id}), query, None)
+
+    def update_connection_resource(self, id: str, body: Any) -> Any:
+        """Update a connection resource.
+
+        Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required.
+
+        ``PUT /api/connection-resources/{id}`` · requires any role.
+        Body schema: ``ConnectionResourceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/connection-resources/{id}", {"id": id}), None, body)
+
+    def delete_connection_resource(self, id: str) -> Any:
+        """Delete a connection resource.
+
+        Members who may edit it. Moves it to the workspace's trash.
+
+        ``DELETE /api/connection-resources/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/connection-resources/{id}", {"id": id}), None, None)
+
+    def list_pipelines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List pipelines.
+
+        Pipelines of a workspace (workspaceId) the caller may read.
+
+        ``GET /api/pipelines`` · requires any role.
+        """
+        return self.call("GET", "/api/pipelines", query, None)
+
+    def create_pipeline(self, body: Any) -> Any:
+        """Create a pipeline.
+
+        Workspace developers and admins. folderId is the folder whose SQL Actions are the models; automatic runs act as whoever saved the pipeline last.
+
+        ``POST /api/pipelines`` · requires any role.
+        Body schema: ``PipelineInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/pipelines", None, body)
+
+    def read_pipeline(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a pipeline.
+
+        Members who may read it. Its models in dependency order (annotations, reads, upstream, column lineage, freshness, latest rows and columns, built partitions), sources, scripts that are not valid models, and recent runs.
+
+        ``GET /api/pipelines/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/pipelines/{id}", {"id": id}), query, None)
+
+    def update_pipeline(self, id: str, body: Any) -> Any:
+        """Update a pipeline.
+
+        Members who may edit it. Current version required.
+
+        ``PUT /api/pipelines/{id}`` · requires any role.
+        Body schema: ``PipelineInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/pipelines/{id}", {"id": id}), None, body)
+
+    def delete_pipeline(self, id: str) -> Any:
+        """Delete a pipeline.
+
+        Members who may edit it. Moves it to the trash; its tables stay.
+
+        ``DELETE /api/pipelines/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/pipelines/{id}", {"id": id}), None, None)
+
+    def run_pipeline(self, id: str, body: Any) -> Any:
+        """Run a pipeline.
+
+        Members who may run it. Every model, or models (with downstream, their dependents too); partitions for partitioned models (YYYY-MM-DD, YYYY-MM or key values).
+
+        ``POST /api/pipelines/{id}/run`` · requires any role.
+        Body schema: ``PipelineRunInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pipelines/{id}/run", {"id": id}), None, body)
+
+    def backfill_pipeline(self, id: str, body: Any) -> Any:
+        """Backfill a pipeline.
+
+        Members who may run it. Rebuilds a day- or month-partitioned model's partitions from from to to (at most 366) and its downstream models.
+
+        ``POST /api/pipelines/{id}/backfill`` · requires any role.
+        Body schema: ``PipelineBackfill`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/pipelines/{id}/backfill", {"id": id}), None, body)
+
+    def read_pipeline_run(self, id: str, run: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a pipeline run.
+
+        Members who may read it. Each model's (and partition's) state, rows, tests, columns and error.
+
+        ``GET /api/pipelines/{id}/runs/{run}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/pipelines/{id}/runs/{run}", {"id": id, "run": run}), query, None)
+
+    def list_table_versions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List table versions.
+
+        Members who may read it. The last five versions of each table model (model filters), with rows and columns.
+
+        ``GET /api/pipelines/{id}/snapshots`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/pipelines/{id}/snapshots", {"id": id}), query, None)
+
+    def query_table_version(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Query a table version.
+
+        Members who may read it. Rows of model at version (limit, at most 1000), read-only.
+
+        ``GET /api/pipelines/{id}/snapshots/rows`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/pipelines/{id}/snapshots/rows", {"id": id}), query, None)
+
+    def roll_table_back(self, id: str, body: Any) -> Any:
+        """Roll a table back.
+
+        Members who may edit it. Publishes an earlier version's rows as the model's table, as a new version.
+
+        ``POST /api/pipelines/{id}/rollback`` · requires any role.
+        Body schema: ``PipelineRollback`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pipelines/{id}/rollback", {"id": id}), None, body)
+
+    def query_measures(self, id: str, body: Any) -> Any:
+        """Query measures.
+
+        Members who may read it. Measures by dimensions from the pipeline's semantic layer, over one model, read-only.
+
+        ``POST /api/pipelines/{id}/metrics`` · requires any role.
+        Body schema: ``PipelineMetrics`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/pipelines/{id}/metrics", {"id": id}), None, body)
+
+    def read_workspace_s_data_tables(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the workspace's data tables.
+
+        Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now.
+
+        ``GET /api/workspaces/{id}/datatables`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/datatables", {"id": id}), query, None)
+
+    def choose_data_tables_database(self, id: str, body: Any) -> Any:
+        """Choose the data tables database.
+
+        Workspace admins, who must be able to use the PostgreSQL resource: queries use it as them, checked each time. searchPath lists the schemas unqualified names resolve in.
+
+        ``PUT /api/workspaces/{id}/datatables`` · requires any role.
+        Body schema: ``DataTablesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/workspaces/{id}/datatables", {"id": id}), None, body)
+
+    def stop_using_data_tables(self, id: str) -> Any:
+        """Stop using data tables.
+
+        Workspace admins. The database is not changed.
+
+        ``DELETE /api/workspaces/{id}/datatables`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/workspaces/{id}/datatables", {"id": id}), None, None)
+
+    def query_data_tables(self, id: str, body: Any) -> Any:
+        """Query the data tables.
+
+        Developers, workspace admins, and runs (wmi.datatable) of operators and above. One statement with $1… parameters, 30-second timeout, at most 1000 rows; readOnly runs it in a read-only transaction. reads and writes name the tables the SQL text refers to, which are recorded.
+
+        ``POST /api/workspaces/{id}/datatables/query`` · requires any role.
+        Body schema: ``DataTablesQuery`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/workspaces/{id}/datatables/query", {"id": id}), None, body)
+
+    def list_data_table_schemas(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List data table schemas.
+
+        Developers and workspace admins. Schemas in the search path and those the database user owns, with tables, views, columns, primary keys and row estimates.
+
+        ``GET /api/workspaces/{id}/datatables/schema`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/datatables/schema", {"id": id}), query, None)
+
+    def browse_table(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Browse a table.
+
+        Developers and workspace admins. Read-only; schema and table, optional where/equals, order, descending, limit (100, at most 1000) and offset.
+
+        ``GET /api/workspaces/{id}/datatables/rows`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/datatables/rows", {"id": id}), query, None)
+
+    def insert_row(self, id: str, body: Any) -> Any:
+        """Insert a row.
+
+        Developers and workspace admins. Returns the row as stored.
+
+        ``POST /api/workspaces/{id}/datatables/rows`` · requires any role.
+        Body schema: ``DataTablesRow`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/workspaces/{id}/datatables/rows", {"id": id}), None, body)
+
+    def update_row(self, id: str, body: Any) -> Any:
+        """Update a row.
+
+        Developers and workspace admins. key must match exactly one row (409 otherwise, and nothing changes).
+
+        ``PUT /api/workspaces/{id}/datatables/rows`` · requires any role.
+        Body schema: ``DataTablesRow`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/workspaces/{id}/datatables/rows", {"id": id}), None, body)
+
+    def delete_row(self, id: str, body: Any) -> Any:
+        """Delete a row.
+
+        Developers and workspace admins. key must match exactly one row.
+
+        ``DELETE /api/workspaces/{id}/datatables/rows`` · requires any role.
+        Body schema: ``DataTablesRow`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/workspaces/{id}/datatables/rows", {"id": id}), None, body)
+
+    def change_data_tables_schema(self, id: str, body: Any) -> Any:
+        """Change the data tables' schema.
+
+        Developers and workspace admins. Creates schemas and tables, adds, renames and drops columns, renames and drops tables, from checked names and offered types; preview returns the statement without running it.
+
+        ``POST /api/workspaces/{id}/datatables/change`` · requires any role.
+        Body schema: ``DataTablesChange`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/workspaces/{id}/datatables/change", {"id": id}), None, body)
+
+    def read_tables_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the tables' history.
+
+        Members. How often each table was read and written through WeManageIt, and by which run or person last.
+
+        ``GET /api/workspaces/{id}/datatables/assets`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/datatables/assets", {"id": id}), query, None)
+
+    def read_workspace_s_object_storage(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the workspace's object storage.
+
+        Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now.
+
+        ``GET /api/workspaces/{id}/storage`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/storage", {"id": id}), query, None)
+
+    def choose_workspace_s_object_storage(self, id: str, body: Any) -> Any:
+        """Choose the workspace's object storage.
+
+        Workspace admins, who must be able to use the resource: storage reads and writes run as them, checked each time. prefix places the workspace's files in the bucket.
+
+        ``PUT /api/workspaces/{id}/storage`` · requires any role.
+        Body schema: ``WorkspaceStorageInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/workspaces/{id}/storage", {"id": id}), None, body)
+
+    def stop_using_object_storage(self, id: str) -> Any:
+        """Stop using object storage.
+
+        Workspace admins. Files stay in the bucket.
+
+        ``DELETE /api/workspaces/{id}/storage`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/workspaces/{id}/storage", {"id": id}), None, None)
+
+    def list_stored_files(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List stored files.
+
+        Members. Files under prefix in key order (page continues a listing), with the run and person that last wrote each and how often it was read.
+
+        ``GET /api/workspaces/{id}/storage/objects`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/storage/objects", {"id": id}), query, None)
+
+    def upload_file(self, id: str) -> Any:
+        """Upload a file.
+
+        Operators, developers, workspace admins and runs. The body is the file (at most 512 MiB) with its Content-Type. Returns the file reference {s3: key} that runs, flows and apps pass on.
+
+        ``PUT /api/workspaces/{id}/storage/file`` · requires any role.
+        """
+        return self.call("PUT", self._path("/api/workspaces/{id}/storage/file", {"id": id}), None, None)
+
+    def delete_stored_file(self, id: str) -> Any:
+        """Delete a stored file.
+
+        Developers and workspace admins.
+
+        ``DELETE /api/workspaces/{id}/storage/file`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/workspaces/{id}/storage/file", {"id": id}), None, None)
+
+    def list_secret_backends(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List secret backends.
+
+        Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).
+
+        ``GET /api/secret-backends`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-backends", query, None)
+
+    def create_secret_backend(self, body: Any) -> Any:
+        """Create a secret backend.
+
+        Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>).
+
+        ``POST /api/secret-backends`` · requires administrator.
+        Body schema: ``SecretBackendInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secret-backends", None, body)
+
+    def update_secret_backend(self, id: str, body: Any) -> Any:
+        """Update a secret backend.
+
+        Administrators acting as themselves. An empty secret keeps the stored credentials. Current version required.
+
+        ``PUT /api/secret-backends/{id}`` · requires administrator.
+        Body schema: ``SecretBackendInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/secret-backends/{id}", {"id": id}), None, body)
+
+    def delete_secret_backend(self, id: str) -> Any:
+        """Delete a secret backend.
+
+        Administrators acting as themselves. Resources that refer to it fail at their next run.
+
+        ``DELETE /api/secret-backends/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/secret-backends/{id}", {"id": id}), None, None)
+
+    def test_secret_backend(self, id: str, body: Any) -> Any:
+        """Test a secret backend.
+
+        Administrators acting as themselves. Reads one key and says whether that worked, never with the value.
+
+        ``POST /api/secret-backends/{id}/test`` · requires administrator.
+        Body schema: ``SecretBackendTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secret-backends/{id}/test", {"id": id}), None, body)
+
+    def read_workspace_key_s_status(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the workspace key's status.
+
+        Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key.
+
+        ``GET /api/workspaces/{id}/encryption-key`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/encryption-key", {"id": id}), query, None)
+
+    def rotate_workspace_key(self, id: str, body: Any) -> Any:
+        """Rotate the workspace key.
+
+        Workspace admins (by their own role). Generates a new key, re-encrypts every sealed value of the workspace's resources and trash in one transaction, and discards the old key. key (64 hexadecimal characters) imports a key instead, for administrators only. fingerprint, when given, must be the current key's (409 otherwise).
+
+        ``POST /api/workspaces/{id}/encryption-key`` · requires any role.
+        Body schema: ``WorkspaceKeyRotate`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/workspaces/{id}/encryption-key", {"id": id}), None, body)
+
+    def test_connection_resource(self, id: str) -> Any:
+        """Test a connection resource.
+
+        Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values.
+
+        ``POST /api/connection-resources/{id}/test`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/connection-resources/{id}/test", {"id": id}), None, None)
 
     def read_app_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read app settings.
@@ -6185,6 +6708,35 @@ class Operations:
         """
         return self.call("GET", "/api/workspaces", query, None)
 
+    def read_every_workspace_s_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read every workspace's settings.
+
+        Every workspace with its colour, trash retention, items, members and workspace admins; the defaults new workspaces start with; and whether the caller is a super administrator, who alone changes them.
+
+        ``GET /api/instance/workspaces`` · requires administrator.
+        """
+        return self.call("GET", "/api/instance/workspaces", query, None)
+
+    def change_settings_across_workspaces(self, body: Any) -> Any:
+        """Change settings across workspaces.
+
+        Super administrators. In every workspace listed (ids, 1–500), in one transaction: set color and trashDays (1–365) when given, add or re-role addMembers (people who are not administrators), and remove removeMembers (who also leave its groups and stop owning its folders). One audit record per workspace (instance.workspaces.change).
+
+        ``PUT /api/instance/workspaces`` · requires administrator.
+        Body schema: ``InstanceWorkspacesChange`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/instance/workspaces", None, body)
+
+    def change_defaults_of_new_workspaces(self, body: Any) -> Any:
+        """Change the defaults of new workspaces.
+
+        Super administrators. The colour, trash retention and members (with their roles) a new workspace starts with, when its creator leaves them out. Current version required (0 before any were set; 409 otherwise). Audited.
+
+        ``PUT /api/instance/workspace-defaults`` · requires administrator.
+        Body schema: ``WorkspaceDefaults`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/instance/workspace-defaults", None, body)
+
     def create_workspace(self, body: Any) -> Any:
         """Create a workspace.
 
@@ -6372,6 +6924,25 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/workspaces/{id}/items/{kind}/{item}/folder", {"id": id, "kind": kind, "item": item}), None, body)
 
+    def read_workspace_s_error_handler(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a workspace's error handler.
+
+        Workspace administrators and administrators. The Action that runs when an Action or Flow of the workspace fails, whether test runs count, the items left out, who set it and since when, and the last 20 failures it handled with the handler run each started (or why none started).
+
+        ``GET /api/workspaces/{id}/error-handler`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/error-handler", {"id": id}), query, None)
+
+    def set_workspace_s_error_handler(self, id: str, body: Any) -> Any:
+        """Set a workspace's error handler.
+
+        Administrators: the handler runs as whoever sets it. actionId must be an Action of the workspace; "" removes the handler. skip lists action:<id> and flow:<id> items whose failures are not handled. The handler gets workspace, workspaceId, kind, itemId, item, job, startedBy, startedAt, finishedAt and error (the end of the run's output). Each failed run (not Flow steps or Procedure stages, not the handler's own runs, not test runs unless includeTests) starts it once. Current version required (0 when none is set). Audited.
+
+        ``PUT /api/workspaces/{id}/error-handler`` · requires administrator.
+        Body schema: ``WorkspaceErrorHandlerInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/workspaces/{id}/error-handler", {"id": id}), None, body)
+
     def list_folder_and_item_permissions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List folder and item permissions.
 
@@ -6399,6 +6970,25 @@ class Operations:
         ``DELETE /api/workspaces/{id}/permissions/{permission}`` · requires any role.
         """
         return self.call("DELETE", self._path("/api/workspaces/{id}/permissions/{permission}", {"id": id, "permission": permission}), None, None)
+
+    def list_workspace_s_shared_values(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a workspace's shared values.
+
+        Members. The shared variables and secrets the workspace's developers may bind in Actions, Flow steps and app tables; never their values.
+
+        ``GET /api/workspaces/{id}/shared-values`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/workspaces/{id}/shared-values", {"id": id}), query, None)
+
+    def choose_workspace_s_shared_values(self, id: str, body: Any) -> Any:
+        """Choose a workspace's shared values.
+
+        Administrators acting with their own role. Replaces the list; version is the workspace's (409 when it changed).
+
+        ``PUT /api/workspaces/{id}/shared-values`` · requires administrator.
+        Body schema: ``WorkspaceSharedValuesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/workspaces/{id}/shared-values", {"id": id}), None, body)
 
     def move_item_to_another_workspace(self, id: str, kind: str, item: str, body: Any) -> Any:
         """Move an item to another workspace.
@@ -6528,6 +7118,109 @@ class Operations:
         ``POST /api/telemetry/send`` · requires administrator.
         """
         return self.call("POST", "/api/telemetry/send", None, None)
+
+    def read_open_telemetry_export_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read OpenTelemetry export settings.
+
+        Whether traces and service logs go to an OpenTelemetry collector (off by default), its OTLP/HTTP endpoint, the names of the headers sent to it (values are never shown), the service name, the sample ratio, and this Core's exported and dropped spans and log records with the last export and error.
+
+        ``GET /api/opentelemetry`` · requires administrator.
+        """
+        return self.call("GET", "/api/opentelemetry", query, None)
+
+    def change_open_telemetry_export(self, body: Any) -> Any:
+        """Change OpenTelemetry export.
+
+        endpoint is the collector's OTLP/HTTP base address (traces to /v1/traces, logs to /v1/logs, JSON encoding). headers (up to 20) are sealed; an empty value keeps the stored one, and leaving a header out removes it. sampleRatio 0–1 applies to traces Core starts; traces with a sampled traceparent follow their caller. Current version required (409). Audited.
+
+        ``PUT /api/opentelemetry`` · requires administrator.
+        Body schema: ``OpenTelemetryInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/opentelemetry", None, body)
+
+    def send_test_trace_and_log(self) -> Any:
+        """Send a test trace and log.
+
+        Sends a span and a log record now, whatever the sample ratio; 502 with the collector's answer when it refuses, 409 while export is off.
+
+        ``POST /api/opentelemetry/test`` · requires administrator.
+        """
+        return self.call("POST", "/api/opentelemetry/test", None, None)
+
+    def read_prometheus_metrics_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Prometheus metrics settings.
+
+        Whether GET /metrics answers (off by default), whether a scrape token was issued and when, whether scrapes from this machine need no token, the networks scrapes may come from, and this Core's last scrape.
+
+        ``GET /api/metrics/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/metrics/settings", query, None)
+
+    def change_prometheus_metrics_settings(self, body: Any) -> Any:
+        """Change Prometheus metrics settings.
+
+        Turning metrics on needs a scrape token or loopback scrapes. networks are CIDR ranges or addresses (at most 32); when set, scrapes from elsewhere are refused even with the token. Current version required (409 otherwise). Audited.
+
+        ``PUT /api/metrics/settings`` · requires administrator.
+        Body schema: ``MetricsSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/metrics/settings", None, body)
+
+    def issue_scrape_token(self) -> Any:
+        """Issue a scrape token.
+
+        Returns a new wmm_ token once, replacing any earlier one; scrapers send it as Authorization: Bearer. Only its SHA-256 digest is stored. Audited.
+
+        ``POST /api/metrics/token`` · requires administrator.
+        """
+        return self.call("POST", "/api/metrics/token", None, None)
+
+    def revoke_scrape_token(self) -> Any:
+        """Revoke the scrape token.
+
+        Scrapes with the token stop; metrics turn off unless scrapes from this machine are allowed. Audited.
+
+        ``DELETE /api/metrics/token`` · requires administrator.
+        """
+        return self.call("DELETE", "/api/metrics/token", None, None)
+
+    def preview_metrics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview the metrics.
+
+        Exactly what GET /metrics returns now, in the Prometheus text format.
+
+        ``GET /api/metrics/preview`` · requires administrator.
+        """
+        return self.call("GET", "/api/metrics/preview", query, None)
+
+    def export_instance_configuration(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export the instance configuration.
+
+        The instance and worker configuration as a YAML document (apiVersion wemanageit.io/v1, kind Instance): general, executions, serviceLogs and monitoring settings, and every worker group. Secrets and tokens are never in it. format=yaml returns the YAML itself instead of {document}.
+
+        ``GET /api/instance/config`` · requires administrator.
+        """
+        return self.call("GET", "/api/instance/config", query, None)
+
+    def plan_instance_configuration(self, body: Any) -> Any:
+        """Plan an instance configuration.
+
+        What applying document would change, field by field, without changing anything. Sections left out are not managed; listed worker groups are created or updated, others kept, or deleted with prune. 400 with problems for an invalid document (unknown sections or fields, wrong apiVersion or kind, unnamed or repeated groups).
+
+        ``POST /api/instance/config/plan`` · requires administrator.
+        Body schema: ``InstanceConfigInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/instance/config/plan", None, body)
+
+    def apply_instance_configuration(self, body: Any) -> Any:
+        """Apply an instance configuration.
+
+        Makes the planned changes through the same operations as the UI (validated and audited each), settings first, then worker groups created, updated and (with prune) deleted. 422 with each refused change's error when any failed; the others still apply. Audited as instance.config.apply.
+
+        ``POST /api/instance/config/apply`` · requires administrator.
+        Body schema: ``InstanceConfigInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/instance/config/apply", None, body)
 
     def read_versions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read versions.
@@ -6723,6 +7416,34 @@ class Operations:
         """
         return self.call("PUT", "/api/service-logs/settings", None, body)
 
+    def read_service_log_archive(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the service log archive.
+
+        Where service logs are archived (S3-compatible storage), whether a secret key is stored (never shown), the end of the last archived hour, the last run, objects written and the last error.
+
+        ``GET /api/service-logs/archive`` · requires administrator.
+        """
+        return self.call("GET", "/api/service-logs/archive", query, None)
+
+    def change_service_log_archive(self, body: Any) -> Any:
+        """Change the service log archive.
+
+        Turning it on writes and deletes a probe object first; 400 with the storage's answer when it refuses. An empty secretKey keeps the stored one (sealed); clearSecret removes it. Archiving starts from the oldest line kept. Current version required (409). Audited.
+
+        ``PUT /api/service-logs/archive`` · requires administrator.
+        Body schema: ``ServiceLogArchiveInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/service-logs/archive", None, body)
+
+    def archive_service_logs_now(self) -> Any:
+        """Archive service logs now.
+
+        Writes every complete hour not archived yet (up to 48) as <prefix>/service-logs/YYYY/MM/DD/HH.jsonl.gz (UTC, gzip-compressed JSON lines of at, source, level and message). Core also does this every ten minutes. 502 when the storage refuses.
+
+        ``POST /api/service-logs/archive/run`` · requires administrator.
+        """
+        return self.call("POST", "/api/service-logs/archive/run", None, None)
+
     def list_worker_groups(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List worker groups.
 
@@ -6780,6 +7501,24 @@ class Operations:
         """
         return self.call("GET", self._path("/api/worker-groups/{name}/events", {"name": name}), query, None)
 
+    def read_execution_queue(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the execution queue.
+
+        Every pool (Core and each worker group): executions it could start now, how long the oldest has waited, how many it runs and its slots, live and lost workers; executions waiting per tag; tags no pool runs (unserved); and start delays over the last hour (p50, p95 and max seconds, on Core and on workers).
+
+        ``GET /api/queue`` · requires administrator.
+        """
+        return self.call("GET", "/api/queue", query, None)
+
+    def read_queue_and_concurrency_history(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read queue and concurrency history.
+
+        range=1h, 6h, 24h (default), 7d or 30d. Per pool: pending and slots averaged, running at its peak, and the oldest wait per bucket (1, 2, 5, 30 or 120 minutes), from samples kept 30 days; start delay percentiles per bucket, on Core and on workers.
+
+        ``GET /api/queue/history`` · requires administrator.
+        """
+        return self.call("GET", "/api/queue/history", query, None)
+
     def list_event_triggers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List event triggers.
 
@@ -6817,6 +7556,15 @@ class Operations:
         Body schema: ``TriggerInput`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/triggers/{id}", {"id": id}), None, body)
+
+    def rotate_event_trigger_s_token(self, id: str) -> Any:
+        """Rotate an event trigger's token.
+
+        Event Grid and SMTP email triggers only. Returns the trigger with its new endpoint or address; the old token stops working at once.
+
+        ``POST /api/triggers/{id}/token`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/triggers/{id}/token", {"id": id}), None, None)
 
     def delete_event_trigger(self, id: str, body: Any) -> Any:
         """Delete an event trigger.
@@ -6927,6 +7675,15 @@ class Operations:
         ``GET /api/workspaces/{id}/git/plan`` · requires administrator.
         """
         return self.call("GET", self._path("/api/workspaces/{id}/git/plan", {"id": id}), query, None)
+
+    def rotate_workspace_git_webhook_secret(self, id: str) -> Any:
+        """Rotate the workspace Git webhook secret.
+
+        Returns {secret, path, webhook} once; the old secret stops working at once. 404 until delivery settings are saved.
+
+        ``POST /api/workspaces/{id}/git/secret`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/workspaces/{id}/git/secret", {"id": id}), None, None)
 
     def fork_workspace(self, id: str, body: Any) -> Any:
         """Fork a workspace.
@@ -7120,6 +7877,15 @@ class Operations:
         """
         return self.call("GET", "/api/settings", query, None)
 
+    def list_core_s_replicas(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Core's replicas.
+
+        The Cores sharing this database, active first: each one's ID, the URL the others reach it on, role (active or standby), version, start time and last heartbeat (every 5 seconds; stale after 20). current is the Core that answered, which is the active one, since standbys forward requests to it. Without WMI_HA=on, the one Core is listed as active. See docs/HIGH-AVAILABILITY.md.
+
+        ``GET /api/instance/replicas`` · requires administrator.
+        """
+        return self.call("GET", "/api/instance/replicas", query, None)
+
     def read_core_s_h_t_t_p_s_certificate(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Core's HTTPS certificate.
 
@@ -7157,6 +7923,16 @@ class Operations:
         ``GET /api/tls/authority`` · requires any role.
         """
         return self.call("GET", "/api/tls/authority", query, None)
+
+    def rotate_local_certificate_authority(self, body: Any) -> Any:
+        """Rotate the local certificate authority.
+
+        stage creates a new authority, name-constrained to Core's names, registered internal names and private names, and trusts it next to the current one (the authority download and agents carry both; agents pick it up within a day). activate issues the served certificate from it and drops the old authority. cancel discards a staged authority. 409 when the version is stale or Core reads certificate files; 400 for an unknown action, staging twice or activating with nothing staged. Audited.
+
+        ``POST /api/tls/authority/rotate`` · requires administrator.
+        Body schema: ``TLSRotate`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/tls/authority/rotate", None, body)
 
     def set_automatic_certificates(self, body: Any) -> Any:
         """Set automatic certificates.
@@ -7589,7 +8365,7 @@ class Operations:
     def browse_backup_snapshot(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Browse a backup snapshot.
 
-        Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through environmentId's agent, or by default the server that made it while online, else another online agent server (origin false). Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.
+        Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through the server that made it while online, or environmentId's agent; another server (origin false) also needs confirmServer set to its name, since it receives the repository's credentials. Never chosen automatically. Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.
 
         ``GET /api/backup-snapshots/{id}/browse`` · requires administrator.
         """
@@ -7598,7 +8374,7 @@ class Operations:
     def issue_backup_download_ticket(self, id: str, body: Any) -> Any:
         """Issue a backup download ticket.
 
-        Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through environmentId's agent or the one browsing would choose. url works once, for the same user, until expiresAt (one minute).
+        Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through the server browsing would use (environmentId, plus confirmServer for a server that did not make the snapshot); the audit entry records whether the stream completed. url works once, for the same user, until expiresAt (one minute).
 
         ``POST /api/backup-snapshots/{id}/download`` · requires administrator.
         Body schema: ``BackupDownloadInput`` in the OpenAPI contract.
@@ -7735,7 +8511,7 @@ class Operations:
     def plan_backup_restore(self, body: Any) -> Any:
         """Plan a backup restore.
 
-        Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server (environmentId, or as browsing chooses). Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.
+        Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server browsing would use (environmentId, plus confirmServer for another server). A plan onto another server has confirm set to that server's name. Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.
 
         ``POST /api/backup-restores/plan`` · requires administrator.
         Body schema: ``BackupRestorePlanInput`` in the OpenAPI contract.
@@ -8158,12 +8934,22 @@ class Operations:
     def review_remediation_plan(self, id: str, body: Any) -> Any:
         """Review a remediation plan.
 
-        Marks a draft (or rejected) plan reviewed, with an optional note. 409 when the policy approves plans in Approvals (patching.approval.mode approvals).
+        Marks a draft (or rejected) plan reviewed, with an optional note. 409 when the policy approves plans in Approvals (patching.approval.mode approvals), and with patching.approval.noSelfApproval when the reviewer set the plan's override or Procedure substitutions.
 
         ``PUT /api/vulnerabilities/plans/{id}/review`` · requires administrator.
         Body schema: ``PlanReview`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/vulnerabilities/plans/{id}/review", {"id": id}), None, body)
+
+    def set_remediation_plan_s_substitutions_and_override(self, id: str, body: Any) -> Any:
+        """Set a remediation plan's substitutions and override.
+
+        procedures maps the plan's step numbers (from 0) to Procedures run instead; override is the reason it may run outside the required maintenance windows. Both are approved with the plan: the plan returns to draft (an open approval no longer counts) and is reviewed or approved again, by another administrator with noSelfApproval. Not for stale or automatic plans.
+
+        ``PUT /api/vulnerabilities/plans/{id}/amendment`` · requires administrator.
+        Body schema: ``PlanAmendment`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/vulnerabilities/plans/{id}/amendment", {"id": id}), None, body)
 
     def dry_run_remediation_plan(self, id: str) -> Any:
         """Dry-run a remediation plan.
@@ -8203,7 +8989,7 @@ class Operations:
     def run_remediation_plan(self, id: str, body: Any) -> Any:
         """Run a remediation plan.
 
-        Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless override gives a reason) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.
+        Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless the plan has an approved override; a request override or procedures other than the plan's is 409) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.
 
         ``POST /api/vulnerabilities/plans/{id}/runs`` · requires administrator.
         Body schema: ``RunRequest`` in the OpenAPI contract.
@@ -8363,6 +9149,24 @@ class Operations:
         ``GET /api/alerts`` · requires any role.
         """
         return self.call("GET", "/api/alerts", query, None)
+
+    def read_instance_health(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read instance health.
+
+        Critical failures of Core and its workers as this Core last checked them (every 30 seconds): the database pool, the execution dispatcher, the data volume, each worker group, and tags no pool runs; with the open Instance health alerts, whether the caller acknowledged each and who did.
+
+        ``GET /api/health/instance`` · requires administrator.
+        """
+        return self.call("GET", "/api/health/instance", query, None)
+
+    def acknowledge_instance_health_alert(self, id: str) -> Any:
+        """Acknowledge an instance health alert.
+
+        Hides an open Instance health alert from the caller's banner. It stays open, and in Alerts, until its condition clears. 404 when it is resolved or not an Instance health alert. Audited.
+
+        ``POST /api/health/instance/alerts/{id}/acknowledge`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/health/instance/alerts/{id}/acknowledge", {"id": id}), None, None)
 
     def resolve_alert(self, id: str) -> Any:
         """Resolve an alert.

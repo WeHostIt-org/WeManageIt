@@ -29,8 +29,10 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/checkouts"
+	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/dashboards"
+	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
@@ -38,23 +40,30 @@ import (
 	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/gitops"
+	"wemanageit/internal/modules/health"
 	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/imports"
+	"wemanageit/internal/modules/instanceconfig"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/mcp"
+	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/opentelemetry"
+	"wemanageit/internal/modules/pipelines"
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/registries"
+	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/storage"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
 	"wemanageit/internal/modules/terminals"
@@ -70,9 +79,11 @@ import (
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
+	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -115,6 +126,8 @@ type App struct {
 	Plugins    *plugins.Module
 	Workspaces *workspaces.Module
 	Flows      *flows.Module
+	// Pipelines builds data models into workspaces' data tables.
+	Pipelines *pipelines.Module
 	// ServiceLogs keeps Core's and workers' logs; Workers supervises
 	// remote workers.
 	ServiceLogs *servicelogs.Module
@@ -127,9 +140,36 @@ type App struct {
 	Builders *builders.Module
 	// Certificates holds the certificate Core serves over HTTPS.
 	Certificates *certificates.Module
+	// OpenTelemetry exports traces and service logs to a collector.
+	OpenTelemetry *opentelemetry.Module
+	// Metrics serves Prometheus metrics and records Core's own.
+	Metrics *metricsmodule.Module
+	// Health raises alerts for critical failures of Core and its workers.
+	Health *health.Module
+
+	// Replicas registers this Core among those sharing the database.
+	Replicas *replicas.Module
+
+	leader []func(ctx context.Context) error
+}
+
+// Options change how New builds Core.
+type Options struct {
+	// HighAvailability is for a Core that shares its database with other
+	// Cores (see platform.Lead): the background work that runs on one
+	// Core at a time waits for StartLeader, and a master key that differs
+	// from the database's is an error.
+	HighAvailability bool
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
+	return NewWithOptions(db, vault, setupToken, webDir, secure, Options{})
+}
+
+// NewWithOptions is New with options.
+func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool, opts Options) (*App, error) {
+	// leader is the background work only the active Core runs.
+	var leader []func(ctx context.Context) error
 	migrationCtx, cancelMigration := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancelMigration()
 	queue, err := jobs.New(migrationCtx, db, vault)
@@ -138,6 +178,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	public := http.NewServeMux()
 	private := http.NewServeMux()
+	metricsModule, err := metricsmodule.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	metricsModule.Register(private, public)
+	queue.Observe = metricsModule.Execution
 	a, err := auth.New(migrationCtx, db, vault, setupToken, secure)
 	if err != nil {
 		return nil, err
@@ -252,6 +298,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	terminalModule.Register(private)
 	a.Terminals = terminalModule.Owned
 	a.Terminal = terminalModule.Lookup
+	// Terminals, attached browsers, consoles and agent terminal sockets
+	// share one registry, re-checked with the person's current access.
+	live := platform.NewRegistry()
+	live.Permits = a.LivePermits
+	terminalModule.Live, kubernetesModule.Live, agentModule.Live = live, live, live
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig}
 	// Projects deployed with their repository's files on Core's own engine.
 	if dir := os.Getenv("DATA_DIR"); dir != "" {
@@ -319,7 +370,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	registryModule.Groups = fleetModule.GroupsOf
 	stackModule.Policy = fleetModule.ComposePolicy
-	fleetModule.Start(context.Background())
+	leader = append(leader, func(ctx context.Context) error { fleetModule.Start(ctx); return nil })
 	kubernetesModule.GitID = func(ctx context.Context, repository string) (string, error) {
 		if r, err := gitModule.Repository(ctx, repository); err == nil {
 			return r.ID, nil
@@ -352,7 +403,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		_, sha, err := gitModule.Head(ctx, id)
 		return sha, err
 	}
-	kubernetesModule.Start(context.Background())
+	leader = append(leader, func(ctx context.Context) error { kubernetesModule.Start(ctx); return nil })
 	templateModule, err := templates.New(migrationCtx, db, vault, queue, stackModule, fleetModule)
 	if err != nil {
 		return nil, err
@@ -482,11 +533,22 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	websiteModule.Vault = vault
-	websiteModule.Deployer = websites.Deployer{RemoteDigest: registryModule.RemoteDigest, Redeploy: containerModule.RedeployImage, WaitRunning: containerModule.WaitRunning, Remove: containerModule.RemoveNow}
+	websiteModule.Deployer = websites.Deployer{RemoteDigest: registryModule.RemoteDigest, Redeploy: containerModule.RedeployImage, WaitRunning: containerModule.WaitRunning, Remove: containerModule.RemoveNow,
+		Compose: containerModule.ComposeService, RedeployService: composeRedeploy(containerModule, stackModule, queue)}
+	websiteModule.Previewer = websites.Previewer{Agent: func(ctx context.Context, id string) (string, error) {
+		e, _, err := env.Get(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		agent, _ := strings.CutPrefix(e.Endpoint, "agent://")
+		if agent == e.Endpoint {
+			return "", nil
+		}
+		return agent, nil
+	}, Build: agentModule.Build, RegistryConfig: registryModule.DockerConfig, Start: containerModule.StartPreview, State: containerModule.PreviewState,
+		Remove: containerModule.RemovePreview, Relay: agentModule.Preview}
 	websiteModule.Register(private)
-	if err = websiteModule.Start(context.Background()); err != nil {
-		return nil, err
-	}
+	leader = append(leader, websiteModule.Start)
 	buildModule, err := builds.New(migrationCtx, db, vault, queue, gitModule, env)
 	if err != nil {
 		return nil, err
@@ -674,6 +736,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	policyModule.Agent = agentModule.Backup
+	policyModule.RunEnded = metricsModule.BackupRun
 	policyModule.Online = agentModule.Online
 	policyModule.RecentSignIn = a.Recent
 	policyModule.Notify = func(ctx context.Context, n backuppolicies.Notice) {
@@ -895,7 +958,39 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	if err != nil {
 		return nil, err
 	}
+	serviceLogs.Vault = vault
 	serviceLogs.Register(private)
+	// Traces of requests, executions and outbound HTTP, and service logs,
+	// go to an OpenTelemetry collector when an administrator turns it on.
+	otelModule, err := opentelemetry.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	otelModule.Register(private)
+	serviceLogs.Export = func(l servicelogs.Line) {
+		otelModule.Tracer.Log(context.Background(), l.At, l.Level, l.Source, l.Message)
+	}
+	queue.Trace = func(ctx context.Context, kind, id string) (context.Context, func(string)) {
+		ctx, span := otelModule.Tracer.Start(ctx, "execution "+kind, tracing.Internal)
+		span.Set("wmi.execution.id", id)
+		span.Set("wmi.execution.kind", kind)
+		return ctx, func(state string) {
+			span.Set("wmi.execution.state", state)
+			if state != "succeeded" {
+				span.Fail("Execution " + state)
+			}
+			span.End()
+		}
+	}
+	// Critical failures of Core and its workers become Instance health
+	// alerts.
+	healthModule, err := health.New(migrationCtx, db, queue)
+	if err != nil {
+		return nil, err
+	}
+	healthModule.Raise, healthModule.Resolve, healthModule.Notify = alertModule.Raise, alertModule.Resolve, alertModule.Notify
+	healthModule.DataDir = dataDir
+	healthModule.Register(private)
 	workerModule, err := workers.New(migrationCtx, db, vault, queue, actionModule, serviceLogs)
 	if err != nil {
 		return nil, err
@@ -965,6 +1060,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	// Executions queued through a permission or right are checked again
 	// when they start.
 	queue.Delegated = a.Permits
+	actionModule.Permits, appModule.Permits = a.Permits, a.Permits
 	resourceModule, err := resources.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
@@ -996,6 +1092,17 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	workspaceModule.Secure = secure
+	// A workspace's error handler is an Action run like a Schedule's.
+	workspaceModule.PrepareErrorHandler = func(ctx context.Context, actionID string, args map[string]any) (workspaces.ErrorStarter, error) {
+		start, _, err := actionModule.PrepareScheduled(ctx, actionID, args, true)
+		if err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context, tx pgx.Tx, u platform.User) (string, error) {
+			job, _, err := start(ctx, tx, u, true)
+			return job, err
+		}, nil
+	}
 	workspaceModule.Register(private)
 	actionModule.Saved = workspaceModule.Saved
 	// Procedures run Actions as steps.
@@ -1003,6 +1110,38 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	actionModule.Deleted = workspaceModule.Deleted
 	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash, flowModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash, workspaces.Trash
 	appModule.Trash = workspaces.Trash
+	// Connection resources are workspace items; Actions, Flow steps and
+	// app backends resolve them as the run's user.
+	connModule, err := connresources.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	connModule.Trash = workspaces.Trash
+	connModule.Register(private)
+	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
+	// Each workspace's object storage is one of its resources.
+	storageModule, err := storage.New(migrationCtx, db, connModule)
+	if err != nil {
+		return nil, err
+	}
+	storageModule.Register(private)
+	actionModule.Volumes = storageModule.Volumes
+	// Data tables are a workspace's PostgreSQL resource.
+	dataModule, err := datatables.New(migrationCtx, db, connModule, queue)
+	if err != nil {
+		return nil, err
+	}
+	dataModule.Register(private)
+	// Pipelines build models into the data tables.
+	pipelineModule, err := pipelines.New(migrationCtx, db, vault, queue, dataModule)
+	if err != nil {
+		return nil, err
+	}
+	pipelineModule.Trash = workspaces.Trash
+	pipelineModule.Register(private)
+	dataModule.Written = pipelineModule.SourcesWritten
+	// Stale pipeline assets refresh on the active Core only.
+	leader = append(leader, func(ctx context.Context) error { pipelineModule.Start(ctx); return nil })
 	// Approvals pause durable workflows and Flows; their groups are
 	// workspace groups.
 	approvalModule, err := approvals.New(migrationCtx, db, vault)
@@ -1021,6 +1160,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
 	// Remediation plans can wait for an approval too.
 	vulnModule.OpenApproval, approvalModule.Resolved = approvalModule.Open, vulnModule.ApprovalResolved
+	approvalModule.Separated = a.Separated
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
 		out := []resources.WaitingApproval{}
@@ -1081,6 +1221,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	importModule.CreateUser = a.ImportUser
 	importModule.Recent = a.Recent
 	importModule.Register(private)
+	// The instance and worker configuration as YAML, applied through the
+	// same API as the UI.
+	(&instanceconfig.Module{DB: db, API: private}).Register(private)
 	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Guard: automationModule.Locked}
 	moveModule.StackCompose = func(ctx context.Context, id, action string, out io.Writer) error {
 		p, err := stackModule.PrepareProcedure(ctx, id, action)
@@ -1114,7 +1257,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	deliveryModule.API, deliveryModule.Git, deliveryModule.Base = guarded, gitModule, actionModule.PublicURL
 	deliveryModule.PrepareAction = actionModule.PrepareScheduled
 	deliveryModule.Register(private, public)
-	(&mcp.Module{API: guarded, Delivery: deliveryModule}).Register(private)
+	// MCP tool calls go through authorization and the audit trail, as the
+	// same calls made directly do.
+	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule}).Register(private)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})
@@ -1153,19 +1298,27 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	dashboardModule.API = Security(a.Protect(recorded))
 	dashboardModule.Register(private)
 	public.Handle("/api/", a.Protect(recorded))
-	probes(public, db, queue, scheduleModule)
+	replicaModule, err := replicas.New(migrationCtx, db, vault, opts.HighAvailability)
+	if err != nil {
+		return nil, err
+	}
+	replicaModule.Trust = certificateModule.Own
+	replicaModule.Register(private)
+	probes(public, db, queue, scheduleModule, replicaModule)
 	versionModule, err := versions.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
 	}
 	versionModule.Jobs, versionModule.Environments, versionModule.RegistryAuth = queue, env, registryModule.EngineAuth
 	versionModule.Register(private)
+	// The health check needs no sign-in, so it says only whether Core is
+	// up: the version (which tells what to attack) is for signed-in users.
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
-			platform.Error(w, 503, "Database unavailable")
+			platform.JSON(w, 503, map[string]string{"status": "unavailable"})
 			return
 		}
-		platform.JSON(w, 200, map[string]string{"status": "ok", "version": version.Version})
+		platform.JSON(w, 200, map[string]string{"status": "ok"})
 	})
 	files := http.FileServer(http.Dir(webDir))
 	public.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -1189,9 +1342,51 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	// Status domains reach only their status pages (see uptime.StatusHosts).
-	return &App{Handler: uptimeModule.StatusHosts(auditModule.Outer(Security(public))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	// Requests are counted by the route that answers them.
+	pattern := func(r *http.Request) string {
+		mux := public
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			mux = private
+		}
+		_, pattern := mux.Handler(r)
+		return pattern
+	}
+	// Requests are traced by the route that answers them; static files are
+	// not.
+	route := func(r *http.Request) string {
+		if p := pattern(r); p != "/" {
+			return p
+		}
+		return ""
+	}
+	// Status domains reach only their status pages (see uptime.StatusHosts),
+	// and preview hosts only their previews (websites.PreviewHosts).
+	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
+	app := &App{leader: leader, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}
+	if !opts.HighAvailability {
+		if err := app.StartLeader(context.Background()); err != nil {
+			return nil, err
+		}
+	}
+	return app, nil
 }
+
+// StartLeader starts the background work only the active Core runs; it
+// stops when ctx ends (see Wait).
+func (a *App) StartLeader(ctx context.Context) error {
+	for _, start := range a.leader {
+		if err := start(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// permissionsPolicy turns off the powerful browser features WeManageIt
+// does not use.
+const permissionsPolicy = "accelerometer=(), ambient-light-sensor=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), " +
+	"magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()"
+
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -1202,6 +1397,15 @@ func Security(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Frame-Options", frames)
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		// No feature a page could use to reach the person's devices; web
+		// views' frames inherit it. Passkeys (publickey-credentials) stay.
+		w.Header().Set("Permissions-Policy", permissionsPolicy)
+		// The app shell keeps windows it opens, and windows that open it,
+		// from holding a reference to it. Apps' pages are framed and opened
+		// by WeManageIt itself and keep the default.
+		if !strings.HasPrefix(r.URL.Path, "/apps/") && !strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		}
 		// Web views frame other sites' pages, in sandboxed iframes; their
 		// icons are stored as data: URIs, so images stay same-origin.
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https: http:; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")

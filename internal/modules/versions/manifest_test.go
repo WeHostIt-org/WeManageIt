@@ -1,0 +1,108 @@
+package versions
+
+import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
+	"strings"
+	"testing"
+)
+
+const testDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+func signed(t *testing.T, payload string) (pub []byte, manifest, signature string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	sum := sha256.Sum256([]byte(payload))
+	sig, err := ecdsa.SignASN1(rand.Reader, key, sum[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}), base64.StdEncoding.EncodeToString([]byte(payload)), base64.StdEncoding.EncodeToString(sig)
+}
+
+func TestVerifyManifest(t *testing.T) {
+	payload := `{"version":"1.4.0","images":{"server":{"repository":"r/server","digest":"` + testDigest + `"}}}`
+	pub, manifest, signature := signed(t, payload)
+	key, err := parseKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := "Notes\n\n<!-- " + manifestMarker + manifest + " -->\n<!-- " + signatureMarker + signature + " -->\n"
+	gotManifest, gotSignature := extractManifest(notes)
+	if gotManifest != manifest || gotSignature != signature {
+		t.Fatalf("extract: %q %q", gotManifest, gotSignature)
+	}
+	m, err := verifyManifest(key, gotManifest, gotSignature)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Version != "1.4.0" || m.Images["server"].Digest != testDigest {
+		t.Fatalf("manifest: %+v", m)
+	}
+
+	// Another payload under the same signature.
+	forged := base64.StdEncoding.EncodeToString([]byte(strings.Replace(payload, "1.4.0", "1.5.0", 1)))
+	if _, err := verifyManifest(key, forged, signature); err == nil {
+		t.Fatal("a changed manifest verified")
+	}
+	// Another key.
+	otherPub, _, _ := signed(t, payload)
+	other, _ := parseKey(otherPub)
+	if _, err := verifyManifest(other, manifest, signature); err == nil {
+		t.Fatal("verified with another key")
+	}
+	// Unsigned releases.
+	if _, err := verifyManifest(key, "", ""); err == nil {
+		t.Fatal("an unsigned release verified")
+	}
+}
+
+func TestVerifyManifestChecksContent(t *testing.T) {
+	for _, payload := range []string{
+		`{"version":"","images":{}}`,
+		`{"version":"0.0.0-git.abc","images":{}}`,
+		`{"version":"1.0.0","images":{"server":{"digest":"sha256:abc"}}}`,
+		`{"version":"1.0.0","images":{"server":{"digest":"latest"}}}`,
+	} {
+		pub, manifest, signature := signed(t, payload)
+		key, _ := parseKey(pub)
+		if _, err := verifyManifest(key, manifest, signature); err == nil {
+			t.Errorf("%s verified", payload)
+		}
+	}
+}
+
+func TestEd25519Key(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(pub)
+	key, err := parseKey(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte(`{"version":"2.0.0","images":{"agent":{"digest":"` + testDigest + `"}}}`)
+	sig := ed25519.Sign(priv, payload)
+	if _, err := verifyManifest(key, base64.StdEncoding.EncodeToString(payload), base64.StdEncoding.EncodeToString(sig)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNoKey(t *testing.T) {
+	// The placeholder file has no PEM block.
+	if _, err := parseKey([]byte("no key yet\n")); err != errNoKey {
+		t.Fatalf("got %v", err)
+	}
+	t.Setenv(ReleaseKeyEnv, "")
+	if _, err := parseKey(releaseKeyPEM); err != nil && err != errNoKey {
+		t.Fatalf("built-in key: %v", err)
+	}
+}

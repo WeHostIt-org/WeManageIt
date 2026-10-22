@@ -43,6 +43,16 @@ type AuthSettings struct {
 	// without a signupMode turns direct sign-up on or off.
 	Registration bool `json:"registration"`
 	Approval     bool `json:"approval"`
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For Core
+	// believes (CIDRs, addresses, "private" or "cloudflare"), so sign-in
+	// limits and the audit trail see clients rather than the proxy.
+	// Omitted on save, they stay as they are.
+	TrustedProxies []string `json:"trustedProxies"`
+	// EnvironmentProxies are the ones TRUSTED_PROXIES adds (read-only).
+	EnvironmentProxies []string `json:"environmentProxies,omitempty"`
+	// ProxyWarning says this request came through a reverse proxy Core
+	// does not trust (read-only).
+	ProxyWarning string `json:"proxyWarning,omitempty"`
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToken string, secure bool) (*Module, error) {
@@ -54,7 +64,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema+samlSchema+signupSchema+releaseSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema+samlSchema+signupSchema+releaseSchema+limitsSchema+usernameSchema); err != nil {
 		return nil, err
 	}
 	if err = seedRoles(ctx, tx); err != nil {
@@ -63,7 +73,10 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, SetupToken: setupToken, SecureCookie: secure}, nil
+	hostCookies.Store(secure)
+	m := &Module{DB: db, Vault: vault, SetupToken: setupToken, SecureCookie: secure}
+	m.refreshProxies(ctx, true)
+	return m, nil
 }
 func randomToken() string {
 	b := make([]byte, 32)
@@ -73,7 +86,7 @@ func randomToken() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 func (m *Module) settings(ctx context.Context) (s AuthSettings, err error) {
-	err = m.DB.QueryRow(ctx, `SELECT public_url,signup_mode,approval FROM auth_settings`).Scan(&s.PublicURL, &s.SignupMode, &s.Approval)
+	err = m.DB.QueryRow(ctx, `SELECT public_url,signup_mode,approval,trusted_proxies FROM auth_settings`).Scan(&s.PublicURL, &s.SignupMode, &s.Approval, &s.TrustedProxies)
 	s.Registration = directSignup(s.SignupMode)
 	return
 }
@@ -82,8 +95,8 @@ func (m *Module) recent(w http.ResponseWriter, r *http.Request) bool {
 		platform.Error(w, 403, "Use a browser session for account security changes")
 		return false
 	}
-	cookie, err := r.Cookie("wmi_session")
-	if err != nil {
+	session := cookieValue(r, platform.SessionCookie)
+	if session == "" {
 		platform.Error(w, 403, "Sign in again to change account security")
 		return false
 	}
@@ -97,7 +110,7 @@ func (m *Module) recent(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	var valid bool
-	err = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=$1 AND user_id=$2 AND authenticated_at>now()-interval '5 minutes' AND expires_at>now())`, digest(cookie.Value), platform.CurrentUser(r).ID).Scan(&valid)
+	err := m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=$1 AND user_id=$2 AND authenticated_at>now()-interval '5 minutes' AND expires_at>now())`, digest(session), platform.CurrentUser(r).ID).Scan(&valid)
 	if err != nil || !valid {
 		stepUpRequired(w, r, "Confirm it's you to continue: verify with your second factor or password")
 		return false
@@ -141,14 +154,7 @@ func (m *Module) cookie(w http.ResponseWriter, name, value string, age int, lax 
 	if lax {
 		mode = http.SameSiteLaxMode
 	}
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: age, HttpOnly: true, Secure: m.SecureCookie, SameSite: mode})
-}
-func cookieValue(r *http.Request, name string) string {
-	c, err := r.Cookie(name)
-	if err != nil {
-		return ""
-	}
-	return c.Value
+	m.setCookie(w, name, value, age, mode)
 }
 func (m *Module) currentUser(ctx context.Context, id string) (u platform.User, err error) {
 	err = m.DB.QueryRow(ctx, `SELECT id,username,role FROM users WHERE id=$1 AND status='active' AND (expires_at IS NULL OR expires_at>now())`, id).Scan(&u.ID, &u.Username, &u.Role)
@@ -402,7 +408,40 @@ func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load authentication settings")
 		return
 	}
-	platform.JSON(w, 200, s)
+	platform.JSON(w, 200, m.withProxyInfo(r, s))
+}
+
+// withProxyInfo adds the environment's trusted proxies and any warning
+// about this request's proxy, for administrators.
+func (m *Module) withProxyInfo(r *http.Request, s AuthSettings) AuthSettings {
+	m.refreshProxies(r.Context(), false)
+	s.EnvironmentProxies = platform.EnvTrustedProxies()
+	s.ProxyWarning = platform.ProxyWarning(r)
+	if err := platform.TrustedProxiesError(); err != nil {
+		s.ProxyWarning = strings.TrimSpace("TRUSTED_PROXIES is ignored: " + err.Error() + ". " + s.ProxyWarning)
+	}
+	return s
+}
+
+// validProxies checks a trusted proxy list and returns it trimmed.
+func validProxies(list []string) ([]string, error) {
+	if len(list) > 100 {
+		return nil, errors.New("List at most 100 trusted proxies")
+	}
+	out := []string{}
+	for _, p := range list {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		if len(p) > 64 {
+			return nil, errors.New("Enter each trusted proxy as an address or CIDR")
+		}
+		out = append(out, p)
+	}
+	if _, err := platform.ParseTrustedProxies(out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
@@ -425,11 +464,18 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var old string
 	var previous AuthSettings
-	if err = tx.QueryRow(r.Context(), `SELECT public_url,signup_mode,approval FROM auth_settings FOR UPDATE`).Scan(&old, &previous.SignupMode, &previous.Approval); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT public_url,signup_mode,approval,trusted_proxies FROM auth_settings FOR UPDATE`).Scan(&old, &previous.SignupMode, &previous.Approval, &previous.TrustedProxies); err != nil {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}
 	previous.Registration = directSignup(previous.SignupMode)
+	s.EnvironmentProxies, s.ProxyWarning = nil, ""
+	if s.TrustedProxies == nil {
+		s.TrustedProxies = previous.TrustedProxies
+	} else if s.TrustedProxies, err = validProxies(s.TrustedProxies); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	if s.SignupMode == "" {
 		s.SignupMode = legacyMode(previous.SignupMode, s.Registration)
 	} else if err = validSignupMode(s.SignupMode); err != nil {
@@ -448,7 +494,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err = tx.Exec(r.Context(), `UPDATE auth_settings SET public_url=$1,registration=$2,approval=$3,signup_mode=$4`, s.PublicURL, s.Registration, s.Approval, s.SignupMode); err != nil {
+	if _, err = tx.Exec(r.Context(), `UPDATE auth_settings SET public_url=$1,registration=$2,approval=$3,signup_mode=$4,trusted_proxies=$5`, s.PublicURL, s.Registration, s.Approval, s.SignupMode, s.TrustedProxies); err != nil {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}
@@ -461,5 +507,6 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save settings")
 		return
 	}
-	platform.JSON(w, 200, s)
+	m.refreshProxies(r.Context(), true)
+	platform.JSON(w, 200, m.withProxyInfo(r, s))
 }

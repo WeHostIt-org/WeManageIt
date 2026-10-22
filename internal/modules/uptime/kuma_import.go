@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -172,6 +173,35 @@ func (m *Module) registerImport(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/uptime/export", m.export)
 }
 
+// minKumaPushToken is the shortest Kuma push token an import keeps; shorter
+// ones get a new token.
+const minKumaPushToken = 20
+
+// maxKumaUpload bounds a Kuma import request: a backup file can be large,
+// beyond platform.Decode's 2 MiB.
+const maxKumaUpload = 64 << 20
+
+// decodeLarge is platform.Decode with a larger body limit: one JSON object,
+// no unknown fields.
+func decodeLarge(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			platform.Error(w, 413, fmt.Sprintf("The import is larger than %d MiB", limit>>20))
+			return false
+		}
+		platform.Error(w, 400, "Invalid request body")
+		return false
+	}
+	if err := d.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		platform.Error(w, 400, "Expected one JSON object")
+		return false
+	}
+	return true
+}
+
 func (m *Module) kumaClient() *http.Client {
 	if m.KumaClient != nil {
 		return m.KumaClient
@@ -200,8 +230,7 @@ func (m *Module) readKuma(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in KumaSource
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
-	if !platform.Decode(w, r, &in) {
+	if !decodeLarge(w, r, &in, maxKumaUpload) {
 		return
 	}
 	limit := 3 * time.Minute
@@ -570,7 +599,10 @@ func (m *Module) planImport(ctx context.Context, user platform.User, s storedImp
 			detail += " · " + target.Hostname
 		}
 		it := ImportItem{Key: key, Kind: "monitor", Name: in.Name, Detail: detail, Notes: km.Notes, Reasons: km.Reasons, ExistingID: find("monitor", in.Name).id}
-		if km.PushToken != "" {
+		switch {
+		case km.PushToken != "" && len(km.PushToken) < minKumaPushToken:
+			it.Notes = append(it.Notes, fmt.Sprintf("Its push token is shorter than %d characters and could be guessed, so it gets a new one: the service that pushes must use the new URL.", minKumaPushToken))
+		case km.PushToken != "":
 			it.Notes = append(it.Notes, "Its push token is kept, so push clients only change their host.")
 		}
 		if n := len(inv.Beats[o.ID()]); n > 0 {

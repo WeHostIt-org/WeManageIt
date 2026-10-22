@@ -48,8 +48,15 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 	admin := platform.CurrentUser(r).Role == "admin"
 	needle := strings.ToLower(q)
 	out := Results{Results: []Result{}, Unreachable: []string{}}
-	rows, err := m.DB.Query(r.Context(), catalog+`SELECT kind,id,name,context,tags,description,links FROM catalog`+filter+
-		` ORDER BY (lower(name)=lower($6)) DESC,(name ILIKE $7) DESC,lower(name),kind LIMIT $5`, "", admin, "", like(q), perGroup+1, q, escape(q)+"%")
+	scope, err := m.scope(r, admin)
+	if err != nil {
+		platform.Error(w, 500, "Search failed")
+		return
+	}
+	// Services and containers belong to the server they run on.
+	servers := platform.Reaching(r, "read")
+	rows, err := m.DB.Query(r.Context(), catalog+`SELECT kind,id,name,context,tags,description,links FROM catalog`+filter("$8")+
+		` ORDER BY (lower(name)=lower($6)) DESC,(name ILIKE $7) DESC,lower(name),kind LIMIT $5`, "", admin, "", like(q), perGroup+1, q, escape(q)+"%", scope)
 	if err != nil {
 		platform.Error(w, 500, "Search failed")
 		return
@@ -81,6 +88,9 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 		if stacks, err := m.Services(r.Context()); err == nil {
 			found = nil
 			for _, s := range stacks {
+				if !servers("server", s.EnvironmentID) {
+					continue
+				}
 				for _, svc := range s.Services {
 					if strings.Contains(strings.ToLower(svc.Name), needle) || strings.Contains(strings.ToLower(svc.Image), needle) {
 						found = append(found, Result{Kind: "service", ID: s.ID + "/" + svc.Name, Name: svc.Name, Context: s.Name, Detail: svc.Image, EnvironmentID: s.EnvironmentID, StackID: s.ID})
@@ -92,7 +102,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if m.Containers != nil {
-		found = m.containers(r.Context(), needle, &out)
+		found = m.containers(r.Context(), needle, servers, &out)
 		out.add(found)
 	}
 	platform.JSON(w, 200, out)
@@ -126,7 +136,7 @@ func why(r Resource, needle string) string {
 	return ""
 }
 
-func (m *Module) containers(ctx context.Context, needle string, out *Results) []Result {
+func (m *Module) containers(ctx context.Context, needle string, reach platform.Reach, out *Results) []Result {
 	rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM environments WHERE kind<>'kubernetes' ORDER BY name`)
 	if err != nil {
 		return nil
@@ -135,7 +145,7 @@ func (m *Module) containers(ctx context.Context, needle string, out *Results) []
 	var envs []environment
 	for rows.Next() {
 		var e environment
-		if rows.Scan(&e.id, &e.name) == nil {
+		if rows.Scan(&e.id, &e.name) == nil && reach("server", e.id) {
 			envs = append(envs, e)
 		}
 	}

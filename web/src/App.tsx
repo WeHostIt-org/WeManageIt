@@ -19,6 +19,7 @@ import {
   ClipboardCheck,
   GitPullRequest,
   Rocket,
+  MonitorPlay,
   LayoutDashboard,
   LayoutGrid,
   FolderTree,
@@ -42,6 +43,10 @@ import {
   Zap,
   PackageOpen,
   Waypoints,
+  Plug,
+  Archive,
+  Table2,
+  GitFork,
   Store,
   Puzzle,
   UserCog,
@@ -115,6 +120,7 @@ import GlobalSearch, {
 } from "./modules/resources/GlobalSearch";
 import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
+import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Security from "./modules/auth/Security";
 import Auth from "./modules/auth/Auth";
@@ -170,6 +176,7 @@ import WebViewsBoundary from "./modules/webviews/Boundary";
 import Content from "./modules/websites/Content";
 import Changes from "./modules/websites/Changes";
 import Releases from "./modules/websites/Releases";
+import PreviewPage from "./modules/websites/Preview";
 import Assets from "./modules/websites/Assets";
 import Code from "./modules/websites/Code";
 import SiteReport from "./modules/websites/Report";
@@ -179,6 +186,12 @@ import Procedures from "./modules/procedures/Procedures";
 import Actions from "./modules/actions/Actions";
 import DependencySettings from "./modules/actions/DependencySettings";
 import Flows from "./modules/flows/Flows";
+import Connections from "./modules/connections/Connections";
+import SecretBackends from "./modules/connections/SecretBackends";
+import StoragePage from "./modules/connections/Storage";
+import DataTables from "./modules/connections/DataTables";
+import Pipelines from "./modules/connections/Pipelines";
+import { setPickerWorkspace } from "./modules/actions/SchemaForm";
 import Schedules from "./modules/schedules/Schedules";
 import Approvals from "./modules/approvals/Approvals";
 import Apps from "./modules/apps/Apps";
@@ -1047,6 +1060,7 @@ export default function App() {
           ["Content", FileText],
           ["Assets", Image],
           ...(admin ? ([["Code", FileCode2]] as [Page, typeof Server][]) : []),
+          ["Preview", MonitorPlay],
           ["Changes", GitPullRequest],
           ["Releases", Rocket],
           ["Onboarding report", ClipboardCheck],
@@ -1076,6 +1090,10 @@ export default function App() {
     ...(admin || automation.length > 0
       ? ([
           ["Approvals", BadgeCheck],
+          ["Connections", Plug],
+          ["Storage", Archive],
+          ["Data tables", Table2],
+          ["Pipelines", GitFork],
           ["Folders", FolderTree],
           ["Trash", Trash2],
           ["Workspace settings", SlidersHorizontal],
@@ -1083,6 +1101,8 @@ export default function App() {
       : []),
   ];
   const workspace = automation.find((w) => w.id === workspaceId) ?? null;
+  // Resource pickers in run forms list the selected workspace's resources.
+  setPickerWorkspace(workspaceId);
   const allNav: typeof nav = [
     ...nav,
     ...(admin
@@ -1263,6 +1283,9 @@ export default function App() {
           />
         </header>
         <main>
+          {user.role === "admin" && (
+            <HealthBanner onAlerts={() => go("Alerts")} />
+          )}
           <ErrorBox error={error} />
           {wiki && (
             <Suspense fallback={<p className="muted">Loading the Wiki…</p>}>
@@ -1402,6 +1425,18 @@ export default function App() {
                   go(editors[item.kind]);
                 }}
               />
+            )}
+            {page === "Storage" && workspace && (
+              <StoragePage workspace={workspace} />
+            )}
+            {page === "Pipelines" && workspace && (
+              <Pipelines workspace={workspace} />
+            )}
+            {page === "Data tables" && workspace && (
+              <DataTables workspace={workspace} />
+            )}
+            {page === "Connections" && workspace && (
+              <Connections workspace={workspace} />
             )}
             {page === "Folders" && workspace && (
               <WorkspaceFolders
@@ -1582,6 +1617,20 @@ export default function App() {
                   />
                 ) : null;
               })()}
+            {page === "Preview" &&
+              (() => {
+                const site = sites.find((s) => s.id === siteId);
+                return site ? (
+                  <PreviewPage
+                    key={site.id}
+                    site={site}
+                    onContent={(file) => {
+                      setContentFile(file);
+                      go("Content");
+                    }}
+                  />
+                ) : null;
+              })()}
             {page === "Assets" &&
               (() => {
                 const site = sites.find((s) => s.id === siteId);
@@ -1680,6 +1729,7 @@ export default function App() {
                   description="Manage variables and secrets used by containers, Compose stacks, and builds."
                 />
                 <SharedValues />
+                <SecretBackends />
               </>
             )}
             {page === "Image updates" && <ImageUpdates admin={admin} />}

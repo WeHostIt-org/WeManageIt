@@ -22,6 +22,9 @@ import (
 )
 
 type Module struct {
+	// RunEnded, when set, is told each backup run's final status
+	// (succeeded, partial, failed or cancelled), for metrics.
+	RunEnded func(status string)
 	// Online reports whether a server's agent is connected.
 	Online func(ctx context.Context, id string) bool
 	// Inventory lists a server's containers and volumes as Docker reports
