@@ -16,6 +16,11 @@
 set -eu
 
 dir=${1:-release}
+# Before anything is downloaded: under set -u a missing one would otherwise
+# only fail once the images are being signed.
+: "${VERSION:?must be exported (the release job exports it from release/release.env)}"
+: "${SERVER_IMAGE:?must be exported}"
+: "${AGENT_IMAGE:?must be exported}"
 COSIGN_VERSION=2.6.5
 pub=internal/modules/versions/release-signing.pub
 
