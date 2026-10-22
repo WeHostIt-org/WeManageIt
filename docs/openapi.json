@@ -23448,6 +23448,232 @@
         },
         "type": "object"
       },
+      "JobSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "additionalProperties": false,
+            "properties": {
+              "cancelled": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "p95Seconds": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "succeeded": {
+                "type": "integer"
+              },
+              "successRate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "dispatcher": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "error": {
+                "type": "string"
+              },
+              "heartbeat": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "holder": {
+                "type": "string"
+              },
+              "leader": {
+                "type": "boolean"
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "problem": {
+                "type": "string"
+              },
+              "repaired": {
+                "type": "integer"
+              },
+              "restarts": {
+                "type": "integer"
+              },
+              "running": {
+                "type": "integer"
+              },
+              "since": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "stuck": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "holding": {
+                          "type": "boolean"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "since": {
+                          "format": "date-time",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "kinds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "oldestPendingAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running": {
+            "type": "integer"
+          },
+          "slots": {
+            "additionalProperties": false,
+            "properties": {
+              "busy": {
+                "type": "integer"
+              },
+              "stuck": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unresolved": {
+            "type": "integer"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "link": {
+                      "type": "string"
+                    },
+                    "linkLabel": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "KubeContext": {
         "additionalProperties": false,
         "properties": {
@@ -139989,16 +140215,11 @@
             }
           },
           {
+            "description": "One state, or several separated by commas: pending, running, succeeded, failed, cancelled.",
             "in": "query",
             "name": "state",
             "schema": {
-              "enum": [
-                "pending",
-                "running",
-                "succeeded",
-                "failed",
-                "cancelled"
-              ],
+              "pattern": "^(pending|running|succeeded|failed|cancelled)(,(pending|running|succeeded|failed|cancelled))*$",
               "type": "string"
             }
           },
@@ -140688,6 +140909,128 @@
           }
         ],
         "summary": "Save execution settings",
+        "tags": [
+          "jobs"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/jobs/summary": {
+      "get": {
+        "description": "Running and pending counts, shared slot use, the last 24 hours (outcomes, success rate, 95th percentile duration), unresolved failures, the dispatcher's status (as GET /api/jobs/health), why each of the first 25 pending executions in line waits, and the kinds, people and tags of the last 30 days.",
+        "operationId": "get_api_jobs_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobSummary"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Summarize the execution queue",
         "tags": [
           "jobs"
         ],

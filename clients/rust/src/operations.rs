@@ -6772,6 +6772,15 @@ impl Client {
         self.call("GET", "/api/jobs/health", query, None).await
     }
 
+    /// Summarize the execution queue.
+    ///
+    /// Running and pending counts, shared slot use, the last 24 hours (outcomes, success rate, 95th percentile duration), unresolved failures, the dispatcher's status (as GET /api/jobs/health), why each of the first 25 pending executions in line waits, and the kinds, people and tags of the last 30 days.
+    ///
+    /// `GET /api/jobs/summary` · requires administrator.
+    pub async fn summarize_execution_queue(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/jobs/summary", query, None).await
+    }
+
     /// Read execution settings.
     ///
     /// `GET /api/jobs/settings` · requires administrator.

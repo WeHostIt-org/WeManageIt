@@ -315,6 +315,7 @@ export type JobDispatcher = { action: string; error: string; heartbeat: string |
 export type JobPage = { items: Job[]; nextCursor: number; searched: number; };
 export type JobResolve = { note?: string; resolved?: boolean; };
 export type JobSettings = { concurrency?: number; coreTags?: string[] | null; paused?: boolean; problemRetentionDays?: number | null; retentionDays?: number; timeoutMinutes?: number; };
+export type JobSummary = { day: { cancelled: number; failed: number; p95Seconds: number | null; succeeded: number; successRate: number | null; }; dispatcher: { action: string; error: string; heartbeat: string | null; holder: string; leader: boolean; ok: boolean; problem: string; repaired: number; restarts: number; running: number; since: string; state: string; stuck: ({ holding: boolean; id: string; label: string; since: string; })[] | null; }; kinds: string[] | null; oldestPendingAt: string | null; paused: boolean; pending: number; people: string[] | null; running: number; slots: { busy: number; stuck: number; total: number; }; tags: string[] | null; unresolved: number; waiting: Record<string, { code: string; link: string; linkLabel: string; reason: string; }> | null; };
 export type KubeContext = { auth: string; cluster: string; current: boolean; name: string; namespace: string; problem: string; server: string; user: string; };
 export type KubeconfigImport = { context?: string; kubeconfig: string; name?: string; tags?: string[]; };
 export type KubeconfigInput = { kubeconfig: string; };
@@ -4906,6 +4907,12 @@ export interface Operations {
    */
   readJobsDispatcherSStatus(query?: Query): Promise<JobDispatcher>;
   /**
+   * Summarize the execution queue.
+   * Running and pending counts, shared slot use, the last 24 hours (outcomes, success rate, 95th percentile duration), unresolved failures, the dispatcher's status (as GET /api/jobs/health), why each of the first 25 pending executions in line waits, and the kinds, people and tags of the last 30 days.
+   * `GET /api/jobs/summary` · requires administrator.
+   */
+  summarizeExecutionQueue(query?: Query): Promise<JobSummary>;
+  /**
    * Read execution settings.
    * `GET /api/jobs/settings` · requires administrator.
    */
@@ -6969,6 +6976,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   suggestValuesForAccessRules: ["GET","/api/authentication/providers/{id}/access-hints",["id"],false],
+  summarizeExecutionQueue: ["GET","/api/jobs/summary",[],false],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
   syncGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/{sync}/sync",["id","sync"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],

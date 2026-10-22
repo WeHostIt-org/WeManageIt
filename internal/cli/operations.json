@@ -9453,6 +9453,18 @@
     "Status": 200
   },
   {
+    "Name": "summarizeExecutionQueue",
+    "Method": "GET",
+    "Path": "/api/jobs/summary",
+    "Title": "Summarize the execution queue",
+    "Note": "Running and pending counts, shared slot use, the last 24 hours (outcomes, success rate, 95th percentile duration), unresolved failures, the dispatcher's status (as GET /api/jobs/health), why each of the first 25 pending executions in line waits, and the kinds, people and tags of the last 30 days.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "JobSummary",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readExecutionSettings",
     "Method": "GET",
     "Path": "/api/jobs/settings",
