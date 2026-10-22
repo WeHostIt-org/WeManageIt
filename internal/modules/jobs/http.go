@@ -17,6 +17,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/jobs/{id}/details", m.details)
 	mux.HandleFunc("POST /api/jobs/{id}/resolve", m.resolve)
 	mux.HandleFunc("GET /api/jobs/health", m.health)
+	mux.HandleFunc("GET /api/jobs/summary", m.summary)
 	mux.HandleFunc("GET /api/jobs/settings", m.settings)
 	mux.HandleFunc("PUT /api/jobs/settings", m.settings)
 	mux.HandleFunc("POST /api/jobs/prune", m.pruneNow)

@@ -120,7 +120,8 @@ export function pageFromLocation(): Page {
   // A status page's editor opens over the Status pages list.
   if (location.hash.startsWith("#page/")) return "Status pages";
   try {
-    const value = decodeURIComponent(location.hash.slice(1));
+    // A page may keep its own state after "?", as Executions keeps filters.
+    const value = decodeURIComponent(location.hash.slice(1).split("?")[0]);
     // Proxmox Backup Server moved to a plugin; Backups says where it went.
     if (value === "Proxmox Backup Server") return "Backups";
     if (value === "Settings" || Object.hasOwn(pageAreas, value))

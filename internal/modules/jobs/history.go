@@ -16,7 +16,8 @@ import (
 // maxSearched bounds how many executions a content search decrypts.
 const maxSearched = 2000
 
-// history lists executions, newest first, with filters: state, kind,
+// history lists executions, newest first, with filters: state (one or
+// several, comma-separated), kind,
 // resource (a runnable such as action:<id>), tag, actor, resolved, a
 // date range (from, to: RFC 3339) and a content search (q) over labels
 // and decrypted output.
@@ -25,12 +26,17 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	state := q.Get("state")
-	switch state {
-	case "", "pending", "running", "succeeded", "failed", "cancelled":
-	default:
-		platform.Error(w, 400, "Invalid execution state")
-		return
+	// state is one state or several, comma-separated.
+	states := []string{}
+	for _, s := range strings.Split(q.Get("state"), ",") {
+		switch s {
+		case "":
+		case "pending", "running", "succeeded", "failed", "cancelled":
+			states = append(states, s)
+		default:
+			platform.Error(w, 400, "Invalid execution state")
+			return
+		}
 	}
 	before := int64(0)
 	if raw := q.Get("before"); raw != "" {
@@ -65,10 +71,10 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 	if search != "" {
 		scan = maxSearched
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+`,output FROM jobs WHERE ($1='' OR state=$1) AND ($2::bigint=0 OR sequence<$2)
+	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+`,output FROM jobs WHERE (cardinality($1::text[])=0 OR state=ANY($1)) AND ($2::bigint=0 OR sequence<$2)
  AND ($3='' OR kind=$3) AND ($4='' OR resource=$4) AND ($5='-' OR tag=$5) AND ($6='' OR actor=$6)
  AND ($7='' OR ($7='true')=(resolved_at IS NOT NULL)) AND ($8::timestamptz IS NULL OR created_at>=$8) AND ($9::timestamptz IS NULL OR created_at<$9)
- ORDER BY sequence DESC LIMIT $10`, state, before, q.Get("kind"), q.Get("resource"), tagFilter(q), q.Get("actor"), resolved, from, to, scan)
+ ORDER BY sequence DESC LIMIT $10`, states, before, q.Get("kind"), q.Get("resource"), tagFilter(q), q.Get("actor"), resolved, from, to, scan)
 	if err != nil {
 		platform.Error(w, 500, "Could not load executions")
 		return

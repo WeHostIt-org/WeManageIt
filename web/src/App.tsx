@@ -1350,7 +1350,21 @@ export default function App() {
             {page === "Settings" && (
               <Settings settings={settings} onSaved={setSettings} user={user} />
             )}
-            {page === "Executions" && admin && <Executions />}
+            {page === "Executions" && admin && (
+              <Executions
+                username={user.username}
+                onOpenSource={(s) => {
+                  if (s.kind === "action") setOpenAction(s.id);
+                  go(
+                    s.kind === "action"
+                      ? "Actions"
+                      : s.kind === "flow"
+                        ? "Flows"
+                        : "Procedures",
+                  );
+                }}
+              />
+            )}
             {page === "Workspace home" && (
               <WorkspaceHome
                 workspace={workspace}

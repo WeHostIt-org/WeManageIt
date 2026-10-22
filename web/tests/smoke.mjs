@@ -488,15 +488,10 @@ try {
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
 
   await go(page, "Executions");
-  await page
-    .locator("summary")
-    .filter({ hasText: "Execution settings" })
-    .click();
-  await page.getByLabel("Pause the queue; let running jobs finish").check();
-  await page.getByRole("button", { name: "Save execution settings" }).click();
+  await page.getByRole("button", { name: "Pause queue", exact: true }).click();
   await page
     .getByText(
-      "Execution settings saved. Running jobs keep their existing time limit.",
+      "Queue paused. Running work finishes; nothing new starts until you resume it.",
     )
     .waitFor();
   await go(page, "Git repositories");
@@ -812,35 +807,25 @@ try {
   // Leaving/reloading the page must not cancel accepted work.
   await page.reload();
   await go(page, "Executions");
-  await page.getByRole("cell", { name: "pending", exact: true }).waitFor();
-  await page
-    .getByRole("button", { name: "View execution", exact: true })
-    .first()
-    .click();
-  await page
+  // The paused queue is the reason the run waits.
+  await page.getByText("Executions are paused.").first().waitFor();
+  await page.locator("tbody .row-link").first().click();
+  const run = page.locator('[aria-label="Run"]');
+  await run.getByText("Waiting", { exact: true }).waitFor();
+  await run
     .getByRole("button", { name: "Cancel execution", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Confirm cancellation", exact: true })
     .click();
+  await run.getByText("Cancelled", { exact: true }).waitFor();
+  await run.getByRole("button", { name: "Close run", exact: true }).click();
+  await page.getByRole("button", { name: "Resume queue", exact: true }).click();
   await page
-    .getByRole("dialog")
-    .getByText("cancelled", { exact: true })
-    .waitFor();
-  await page.getByRole("button", { name: "Close dialog", exact: true }).click();
-  await page
-    .locator("summary")
-    .filter({ hasText: "Execution settings" })
-    .click();
-  await page.getByLabel("Pause the queue; let running jobs finish").uncheck();
-  await page.getByRole("button", { name: "Save execution settings" }).click();
-  await page
-    .getByText(
-      "Execution settings saved. Running jobs keep their existing time limit.",
-    )
+    .getByText("Queue resumed. Waiting work starts as slots free up.")
     .waitFor();
   await page
-    .getByRole("cell", { name: "cancelled", exact: true })
+    .getByRole("cell", { name: "Cancelled", exact: true })
     .first()
     .waitFor();
   if (process.env.WMI_SCREENSHOT_DIR)

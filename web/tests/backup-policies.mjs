@@ -2632,15 +2632,12 @@ try {
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Executions", exact: true })
     .click();
-  await page
-    .locator("summary")
-    .filter({ hasText: "Execution settings" })
-    .click();
+  await page.getByRole("button", { name: "Queue settings" }).click();
   await page.getByLabel("Keep successful runs (days)").fill("14");
   await page
     .getByLabel("Keep failed, cancelled and interrupted runs (days)")
     .fill("0");
-  await page.getByRole("button", { name: "Save execution settings" }).click();
+  await page.getByRole("button", { name: "Save queue settings" }).click();
   await expect(page.getByText("Execution settings saved.")).toBeVisible();
   const jobSettings = await page.evaluate(() =>
     fetch("/api/jobs/settings", { headers: { "X-WMI-Request": "1" } }).then(
@@ -2649,10 +2646,12 @@ try {
   );
   assert.equal(jobSettings.retentionDays, 14);
   assert.equal(jobSettings.problemRetentionDays, 0);
+  await page.getByRole("button", { name: "Queue settings" }).click();
   await page.getByRole("button", { name: "Prune now" }).click();
   await expect(
     page.getByText(/Pruned \d+ finished run\(s\) past their retention\./),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
 
   // Versions: Core's, the newest release, and each agent's.
   let versionChecked = false;
