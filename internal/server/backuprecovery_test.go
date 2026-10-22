@@ -897,12 +897,14 @@ func TestBackupSnapshotBrowse(t *testing.T) {
 	for _, bad := range []string{"?path=relative", "?path=" + url.QueryEscape("/a/../b"), "?environmentId=nope"} {
 		f.call("GET", "/api/backup-snapshots/"+id+"/browse"+bad, nil, 400)
 	}
-	f.call("GET", "/api/backup-snapshots/"+id+"/browse?path="+url.QueryEscape(tree+"/missing"), nil, 404)
-	f.call("GET", "/api/backup-snapshots/"+id+"/browse?path="+url.QueryEscape(tree+"/config.yml"), nil, 404)
-	// No server online: nothing can read it.
+	alternate := "?environmentId=" + f.server + "&confirmServer=storage-01&path="
+	f.call("GET", "/api/backup-snapshots/"+id+"/browse"+alternate+url.QueryEscape(tree+"/missing"), nil, 404)
+	f.call("GET", "/api/backup-snapshots/"+id+"/browse"+alternate+url.QueryEscape(tree+"/config.yml"), nil, 404)
+	// The snapshot's server is offline: another is never chosen for it.
+	f.db.Exec(f.ctx, `UPDATE backup_snapshots SET host='storage-01'`)
 	f.stopAgent()
 	f.db.Exec(f.ctx, `UPDATE agents SET last_seen=now()-interval '5 minutes'`)
-	if msg := string(f.call("GET", "/api/backup-snapshots/"+id+"/browse", nil, 409)); !strings.Contains(msg, "No server with the agent is online") {
+	if msg := string(f.call("GET", "/api/backup-snapshots/"+id+"/browse", nil, 409)); !strings.Contains(msg, "storage-01 made this snapshot and is offline") {
 		t.Fatal(msg)
 	}
 	f.startAgent()
