@@ -175,7 +175,7 @@ func TestStatusVantage(t *testing.T) {
 	enroll := func(name string) string {
 		t.Helper()
 		var key struct{ Key string }
-		decode(call(admin, "POST", "/api/agent-keys", map[string]any{"name": "uptime " + name, "days": 1, "maxUses": 1, "tags": []string{"eu"}}, 201), &key)
+		decode(call(admin, "POST", "/api/agent-keys", map[string]any{"name": "uptime " + name, "days": 1, "maxUses": 1, "autoApprove": true, "tags": []string{"eu"}}, 201), &key)
 		dir := t.TempDir()
 		os.WriteFile(filepath.Join(dir, "key"), []byte(key.Key), 0600)
 		os.WriteFile(filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0600)
