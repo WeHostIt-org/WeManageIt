@@ -48,15 +48,15 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 	admin := platform.CurrentUser(r).Role == "admin"
 	needle := strings.ToLower(q)
 	out := Results{Results: []Result{}, Unreachable: []string{}}
-	scope, err := m.scope(r, admin)
+	scope, readable, err := m.scope(r, admin)
 	if err != nil {
 		platform.Error(w, 500, "Search failed")
 		return
 	}
 	// Services and containers belong to the server they run on.
 	servers := platform.Reaching(r, "read")
-	rows, err := m.DB.Query(r.Context(), catalog+`SELECT kind,id,name,context,tags,description,links FROM catalog`+filter("$8")+
-		` ORDER BY (lower(name)=lower($6)) DESC,(name ILIKE $7) DESC,lower(name),kind LIMIT $5`, "", admin, "", like(q), perGroup+1, q, escape(q)+"%", scope)
+	rows, err := m.DB.Query(r.Context(), catalogFor("$9")+`SELECT kind,id,name,context,tags,description,links FROM catalog`+filter("$8")+
+		` ORDER BY (lower(name)=lower($6)) DESC,(name ILIKE $7) DESC,lower(name),kind LIMIT $5`, "", admin, "", like(q), perGroup+1, q, escape(q)+"%", scope, readable)
 	if err != nil {
 		platform.Error(w, 500, "Search failed")
 		return
