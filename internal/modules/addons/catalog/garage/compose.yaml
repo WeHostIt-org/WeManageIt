@@ -1,0 +1,34 @@
+services:
+  garage:
+    image: dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020
+    restart: unless-stopped
+    configs:
+      - source: garage
+        target: /etc/garage.toml
+    ports:
+      - "${BIND_ADDRESS}:${S3_PORT}:3900"
+      - "127.0.0.1:3903:3903"
+    volumes:
+      - meta:/var/lib/garage/meta
+      - data:/var/lib/garage/data
+configs:
+  garage:
+    content: |
+      metadata_dir = "/var/lib/garage/meta"
+      data_dir = "/var/lib/garage/data"
+      db_engine = "lmdb"
+      replication_factor = 1
+      rpc_bind_addr = "[::]:3901"
+      rpc_public_addr = "127.0.0.1:3901"
+      rpc_secret = "${RPC_SECRET}"
+
+      [s3_api]
+      s3_region = "garage"
+      api_bind_addr = "[::]:3900"
+
+      [admin]
+      api_bind_addr = "[::]:3903"
+      admin_token = "${ADMIN_TOKEN}"
+volumes:
+  meta:
+  data:

@@ -1,0 +1,40 @@
+{
+  "id": "ollama",
+  "name": "Ollama",
+  "category": "ai",
+  "summary": "Runs open-weight language models locally behind a small HTTP API.",
+  "improves": "Local AI models for future AI features, so prompts and infrastructure data never leave your servers.",
+  "upstream": "https://ollama.com/",
+  "source": "https://github.com/ollama/ollama",
+  "license": "MIT",
+  "version": "0.40.8",
+  "heavy": true,
+  "optIn": true,
+  "footprint": {
+    "cpu": "4+ vCPU or a GPU",
+    "memory": "8–16 GB",
+    "disk": "5–50 GB of models",
+    "note": "8–16 GB covers 7–8B models; larger models need more. A GPU makes it practical: add an NVIDIA device reservation to the stack after installing."
+  },
+  "integration": {
+    "state": "planned",
+    "summary": "Not used by Core yet. Reserved for future AI features; there is no design for them yet.",
+    "usedBy": [
+      {"feature": "Future AI features (no design yet)", "state": "planned"}
+    ]
+  },
+  "connect": [
+    "Pull a model: docker exec <container> ollama pull llama3.1:8b",
+    "API: http://<server>:${PORT}/api"
+  ],
+  "note": "The API has no authentication. It listens on ${BIND_ADDRESS}; keep it on a private address.",
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on; use a private address.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "Port", "type": "number", "default": "11434", "required": true},
+    {"name": "KEEP_ALIVE", "label": "Keep models loaded for", "type": "select", "default": "5m", "options": [
+      {"label": "5 minutes", "value": "5m"},
+      {"label": "1 hour", "value": "1h"},
+      {"label": "Always", "value": "-1"}
+    ]}
+  ]
+}

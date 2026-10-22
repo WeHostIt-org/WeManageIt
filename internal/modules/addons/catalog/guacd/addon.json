@@ -1,0 +1,33 @@
+{
+  "id": "guacd",
+  "name": "guacd",
+  "category": "access",
+  "summary": "Apache Guacamole's proxy daemon: it speaks RDP, VNC and SSH to machines and the Guacamole protocol to browsers.",
+  "improves": "A browser RDP and VNC gateway for remote access, shared by the Guacamole and Authentik RAC plugins.",
+  "upstream": "https://guacamole.apache.org/",
+  "source": "https://github.com/apache/guacamole-server",
+  "license": "Apache-2.0",
+  "version": "1.6.0",
+  "footprint": {
+    "cpu": "0.25–0.5 vCPU per desktop",
+    "memory": "50–150 MB per desktop",
+    "disk": "None (session recordings if you enable them)",
+    "note": "About 50 MB and 0.25 vCPU idle. Run it on a server that can reach the desktops."
+  },
+  "integration": {
+    "state": "planned",
+    "summary": "Core integration planned: the Guacamole and Authentik RAC plugins will use an installed guacd instead of shipping their own. Their designs are in progress.",
+    "usedBy": [
+      {"feature": "Guacamole plugin: browser remote desktop", "state": "planned"},
+      {"feature": "Authentik RAC plugin: remote access through Authentik outposts", "state": "planned"}
+    ]
+  },
+  "connect": [
+    "guacd address for a Guacamole web app or Authentik RAC outpost: <server>:${PORT}"
+  ],
+  "note": "guacd has no authentication of its own: anyone who reaches the port can open connections to any address. Keep it on a private address.",
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on; use a private address only.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "Port", "type": "number", "default": "4822", "required": true}
+  ]
+}

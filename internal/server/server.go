@@ -15,6 +15,7 @@ import (
 	"time"
 	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
+	"wemanageit/internal/modules/addons"
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
 	apimodule "wemanageit/internal/modules/api"
@@ -412,6 +413,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	templateModule.KubeGate = kubernetesModule.TemplateGate
 	templateModule.Delete = kubernetesModule.Delete
 	templateModule.Register(private)
+	// Core add-ons deploy through the templates module, as stacks.
+	addonModule, err := addons.New(db, templateModule, stackModule)
+	if err != nil {
+		return nil, errors.New("add-on catalog: " + err.Error())
+	}
+	addonModule.Containers = containerModule.List
+	addonModule.Register(private)
 	automationModule, err := automation.New(migrationCtx, db, queue, gitModule, syncModule)
 	if err != nil {
 		return nil, err
