@@ -219,6 +219,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/actions/{id}/collaborate", m.collaborate)
 	mux.HandleFunc("GET /api/workspaces/{id}/error-handler", m.getErrorHandler)
 	mux.HandleFunc("PUT /api/workspaces/{id}/error-handler", m.putErrorHandler)
+	m.registerInstance(mux)
 	mux.HandleFunc("GET /api/workspaces/{id}/permissions", m.permissions)
 	mux.HandleFunc("POST /api/workspaces/{id}/permissions", m.grant)
 	mux.HandleFunc("DELETE /api/workspaces/{id}/permissions/{permission}", m.revokePermission)

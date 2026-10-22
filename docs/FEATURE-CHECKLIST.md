@@ -1381,6 +1381,11 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Workers: queue and concurrency](WORKERS.md#queue-and-concurrency)
 
 - [x] WMI-1012 — Monitor queue delay and worker concurrency: per pool (Core and each worker group) what waits, the oldest wait, slots in use and live workers; unserved tags; start delay percentiles on Core and workers; and a per-minute history kept 30 days.
+#### Instance administration
+
+[Automation workspaces: across the instance](WORKSPACES.md#across-the-instance)
+
+- [x] WMI-1036 — Add instance-superadmin configuration across workspaces: every workspace's settings in one table, changes to many workspaces at once (trash retention, colour, members added, re-roled or removed) by super administrators, and defaults new workspaces start with (colour, retention, members).
 
 ## Remaining
 
@@ -1580,7 +1585,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 - [ ] WMI-1031 — Deploy on AWS container infrastructure such as Fargate.
 - [ ] WMI-1034 — Scale server replicas independently of workers.
 - [ ] WMI-1035 — Configure high availability with PostgreSQL replication and failover.
-- [ ] WMI-1036 — Add instance-superadmin configuration across workspaces; single-workspace settings already exist.
 - [ ] WMI-1037 — Declare instance and worker configuration as YAML.
 - [ ] WMI-1038 — Apply infrastructure configuration through the CLI.
 - [ ] WMI-1039 — Manage declarative configuration with a Kubernetes operator.
