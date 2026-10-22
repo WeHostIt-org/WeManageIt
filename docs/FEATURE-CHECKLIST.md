@@ -19,8 +19,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
-| Platform | 6 | 17 |
-| **Total** | **889** | **137** |
+| Platform | 8 | 15 |
+| **Total** | **891** | **135** |
 
 Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1360,6 +1360,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0662 — Self-signed certificates from a persistent local certificate authority, generated on first start for configured hostnames, regenerated on demand (DNS names, wildcards, IP addresses; 1–825 days) and renewed 30 days before expiry; the authority downloads for trusting on devices.
 - [x] WMI-0665 — Per-environment security restrictions on Docker environments, refusing bind mounts, privileged containers, host namespaces, host devices, added capabilities/security options/sysctls, and terminals for everyone. Enforced on container create and replace, in Core's Docker client for every created container, on Compose deployments (all files, with variables) and on terminals; audited.
 
+#### Observability
+
+[Tracing and OpenTelemetry](TRACING.md)
+
+- [x] WMI-1014 — Trace outbound HTTP requests: client spans for requests through Go's default transport and the registry, Git provider and promotion clients, with redacted URLs and a W3C traceparent sent onward, nested under the request or execution that made them.
+- [x] WMI-1015 — Export traces and logs through OpenTelemetry: OTLP/HTTP JSON export of request, execution and outbound spans and of service logs, with sealed collector headers, parent-based sampling, bounded buffers and a test button.
+
 ## Remaining
 
 ### Automation
@@ -1569,8 +1576,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_
 
 - [ ] WMI-1012 — Monitor queue delay and worker concurrency.
 - [ ] WMI-1013 — Export Prometheus counters/histograms for HTTP requests, job counts/duration, agent connectivity, runtime/process health and backup outcomes; document scrape access controls.
-- [ ] WMI-1014 — Trace outbound HTTP requests.
-- [ ] WMI-1015 — Export traces and logs through OpenTelemetry.
 - [ ] WMI-1016 — Archive service logs in S3.
 - [ ] WMI-1017 — Configure workspace-wide error handlers.
 - [ ] WMI-1019 — Report critical instance and worker failures.

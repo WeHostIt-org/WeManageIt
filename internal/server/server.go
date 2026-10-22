@@ -45,6 +45,7 @@ import (
 	"wemanageit/internal/modules/mcp"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/opentelemetry"
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
@@ -70,6 +71,7 @@ import (
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
+	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
 
@@ -127,6 +129,8 @@ type App struct {
 	Builders *builders.Module
 	// Certificates holds the certificate Core serves over HTTPS.
 	Certificates *certificates.Module
+	// OpenTelemetry exports traces and service logs to a collector.
+	OpenTelemetry *opentelemetry.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -914,6 +918,28 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	serviceLogs.Register(private)
+	// Traces of requests, executions and outbound HTTP, and service logs,
+	// go to an OpenTelemetry collector when an administrator turns it on.
+	otelModule, err := opentelemetry.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	otelModule.Register(private)
+	serviceLogs.Export = func(l servicelogs.Line) {
+		otelModule.Tracer.Log(context.Background(), l.At, l.Level, l.Source, l.Message)
+	}
+	queue.Trace = func(ctx context.Context, kind, id string) (context.Context, func(string)) {
+		ctx, span := otelModule.Tracer.Start(ctx, "execution "+kind, tracing.Internal)
+		span.Set("wmi.execution.id", id)
+		span.Set("wmi.execution.kind", kind)
+		return ctx, func(state string) {
+			span.Set("wmi.execution.state", state)
+			if state != "succeeded" {
+				span.Fail("Execution " + state)
+			}
+			span.End()
+		}
+	}
 	workerModule, err := workers.New(migrationCtx, db, vault, queue, actionModule, serviceLogs)
 	if err != nil {
 		return nil, err
@@ -1213,9 +1239,22 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
+	// Requests are traced by the route that answers them; static files are
+	// not.
+	route := func(r *http.Request) string {
+		mux := public
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			mux = private
+		}
+		_, pattern := mux.Handler(r)
+		if pattern == "/" {
+			return ""
+		}
+		return pattern
+	}
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
-	return &App{Handler: websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	return &App{Handler: tracing.Middleware(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))), route), OpenTelemetry: otelModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 
 // permissionsPolicy turns off the powerful browser features WeManageIt

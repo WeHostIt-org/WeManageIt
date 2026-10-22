@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"wemanageit/internal/tracing"
 
 	"github.com/jackc/pgx/v5"
 
@@ -201,13 +202,13 @@ func (m *Module) remoteCall(ctx context.Context, r Remote, method, path string, 
 	req.Header.Set("Authorization", "Bearer "+r.Token)
 	req.Header.Set("X-WMI-Request", "1")
 	req.Header.Set("Content-Type", "application/json")
-	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr := tracing.CloneDefault()
 	if r.CA != "" {
 		pool := x509.NewCertPool()
 		pool.AppendCertsFromPEM([]byte(r.CA))
 		tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
-	res, err := (&http.Client{Transport: tr, Timeout: 5 * time.Minute}).Do(req)
+	res, err := (&http.Client{Transport: tracing.Wrap(tr), Timeout: 5 * time.Minute}).Do(req)
 	if err != nil {
 		return fmt.Errorf("%s: %w", r.Name, err)
 	}

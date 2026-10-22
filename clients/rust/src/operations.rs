@@ -6918,6 +6918,35 @@ impl Client {
         self.call("POST", "/api/telemetry/send", &[], None).await
     }
 
+    /// Read OpenTelemetry export settings.
+    ///
+    /// Whether traces and service logs go to an OpenTelemetry collector (off by default), its OTLP/HTTP endpoint, the names of the headers sent to it (values are never shown), the service name, the sample ratio, and this Core's exported and dropped spans and log records with the last export and error.
+    ///
+    /// `GET /api/opentelemetry` · requires administrator.
+    pub async fn read_open_telemetry_export_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/opentelemetry", query, None).await
+    }
+
+    /// Change OpenTelemetry export.
+    ///
+    /// endpoint is the collector's OTLP/HTTP base address (traces to /v1/traces, logs to /v1/logs, JSON encoding). headers (up to 20) are sealed; an empty value keeps the stored one, and leaving a header out removes it. sampleRatio 0–1 applies to traces Core starts; traces with a sampled traceparent follow their caller. Current version required (409). Audited.
+    ///
+    /// `PUT /api/opentelemetry` · requires administrator.
+    ///
+    /// Body schema: `OpenTelemetryInput` in the OpenAPI contract.
+    pub async fn change_open_telemetry_export<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/opentelemetry", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Send a test trace and log.
+    ///
+    /// Sends a span and a log record now, whatever the sample ratio; 502 with the collector's answer when it refuses, 409 while export is off.
+    ///
+    /// `POST /api/opentelemetry/test` · requires administrator.
+    pub async fn send_test_trace_and_log(&self) -> Result<Value> {
+        self.call("POST", "/api/opentelemetry/test", &[], None).await
+    }
+
     /// Read versions.
     ///
     /// Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).

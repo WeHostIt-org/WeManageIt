@@ -27,6 +27,9 @@ type Module struct {
 	// Finished, when set, is called after an execution ends with its kind
 	// and final state (succeeded, failed or cancelled).
 	Finished func(kind, state string)
+	// Trace, when set, starts a span for an execution Core runs; the
+	// function it returns ends the span with the final state.
+	Trace func(ctx context.Context, kind, id string) (context.Context, func(state string))
 	// Delegated confirms, when an execution starts, that its actor still
 	// holds the permission or right that let them queue it.
 	Delegated func(ctx context.Context, actorID, grant string) bool
@@ -278,6 +281,12 @@ func (m *Module) claim(ctx context.Context, owner string, limit int, tags []stri
 func (m *Module) execute(parent context.Context, owner, id, kind, encrypted string, timeout time.Duration) {
 	ctx, cancel := context.WithTimeout(WithCurrent(parent, id), timeout)
 	defer cancel()
+	traced := "failed"
+	if m.Trace != nil {
+		var end func(string)
+		ctx, end = m.Trace(ctx, kind, id)
+		defer func() { end(traced) }()
+	}
 	var output Output
 	fmt.Fprintln(&output, "Execution started. You may leave this page.")
 	done := make(chan error, 1)
@@ -358,6 +367,9 @@ wait:
 		interrupted = true
 	}
 	state, err := m.save(owner, id, state, interrupted, abandoned, &output)
+	if state != "" {
+		traced = state
+	}
 	if err != nil {
 		// Left running, it would hold its slot until Core restarts; the
 		// watchdog saves it instead.
