@@ -652,7 +652,9 @@ var listRoutes = map[string]listRoute{
 	"GET /api/apps":             {"app", "id"},
 	"GET /api/schedules":        {"schedule", "id"},
 	"GET /api/resources":        {"*", "id"},
-	"GET /api/search":           {"*", "id"},
+	// GET /api/search is not a list route: the search module applies the
+	// caller's scope inside its queries, before counts and limits, and a
+	// buffered filter afterwards would get "more" and facets wrong.
 }
 
 // catalogKinds maps the resource catalog's kinds to permission kinds.

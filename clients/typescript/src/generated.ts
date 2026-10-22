@@ -619,6 +619,9 @@ export type RunLinkInput = { hours?: number; };
 export type RunRequest = { override?: string; procedures?: Record<string, string> | null; when: string; };
 export type SBOMDocument = Record<string, unknown>;
 export type SBOMImport = { content: string; name: string; };
+export type SavedSearch = { createdAt: string; id: string; mine: boolean; name: string; pinned: boolean; query: string; scope: string; sharedWith: string[] | null; updatedAt: string; version: number; };
+export type SavedSearchInput = { name?: string; pinned?: boolean; query?: string; scope?: string; sharedWith?: string[] | null; version?: number; };
+export type SavedSearchList = { items: ({ createdAt: string; id: string; mine: boolean; name: string; pinned: boolean; query: string; scope: string; sharedWith: string[] | null; updatedAt: string; version: number; })[] | null; };
 export type Schedule = { actionId: string; args: Record<string, unknown> | null; checkActionId: string; enabled: boolean; errorHandlerId: string; expression: string; failures: number; flowId: string; folderId: string | null; id: string; kind: string; missedPolicy: string; name: string; nextRun: string; owner: string; pollState: unknown; primary: boolean; procedureId: string; recoveryHandlerId: string; runAt: string | null; timezone: string; version: number; workspaceId: string; };
 export type ScheduleInput = { actionId?: string; args?: Record<string, unknown>; checkActionId?: string; enabled?: boolean; errorHandlerId?: string; expression?: string; flowId?: string; kind?: "cron" | "once"; missedPolicy: "skip" | "once"; name: string; primary?: boolean; procedureId?: string; recoveryHandlerId?: string; runAt?: string; timezone?: string; version?: number; };
 export type SchedulePreview = { expression: string; timezone: string; };
@@ -626,7 +629,14 @@ export type ScimConnector = { createdBy?: string; deprovision?: string; enabled?
 export type ScimReport = { drift: string[] | null; groups: number; users: Record<string, number> | null; };
 export type ScimToken = { token: string; };
 export type ScriptIsolation = { allowRun?: boolean; default?: { cpus?: number; hosts?: string[] | null; memoryMb?: number; mode?: string; network?: string; pids?: number; readOnlyRoot?: boolean; readPaths?: string[] | null; runtime?: string; user?: string; writePaths?: string[] | null; }; process?: string; required?: boolean; };
-export type SearchResults = { results: ({ context: string; detail: string; environmentId: string; id: string; kind: string; name: string; stackId: string; })[] | null; truncated: boolean; unreachable: string[] | null; };
+export type SearchCommands = { commands: ({ body: unknown; confirm: string; id: string; keywords: string[] | null; method: string; page: string; path: string; target: { id: string; name: string; type: string; } | null; title: string; })[] | null; };
+export type SearchPage = { facets: Record<string, ({ count: number; label: string; value: string; })[] | null> | null; hits: ({ context: ({ id: string; name: string; type: string; })[] | null; detail: string; highlight: (number[] | null)[] | null; id: string; name: string; nav: { container: string; environmentId: string; link: string; plugin: string; stackId: string; tab: string; workspaceId: string; }; source: string; type: string; })[] | null; nextCursor: string; rebuilding: boolean; total: number; };
+export type SearchRecentInput = { id?: string; type?: string; };
+export type SearchResults = { commands: ({ body: unknown; confirm: string; id: string; keywords: string[] | null; method: string; page: string; path: string; target: { id: string; name: string; type: string; } | null; title: string; })[] | null; groups: ({ hits: ({ context: ({ id: string; name: string; type: string; })[] | null; detail: string; highlight: (number[] | null)[] | null; id: string; name: string; nav: { container: string; environmentId: string; link: string; plugin: string; stackId: string; tab: string; workspaceId: string; }; source: string; type: string; })[] | null; icon: string; label: string; more: boolean; type: string; })[] | null; rebuilding: boolean; };
+export type SearchSettings = { auditQueryText?: boolean; };
+export type SearchStatus = { blind: number; documents: number; generation: number; indexes: ({ name: string; ready: boolean; table: string; })[] | null; lag: number; lastError: string; lastReconcile: string | null; mismatches: number; outbox: number; rebuildDone: string | null; rebuildStarted: string | null; rebuilding: boolean; trigram: boolean; types: Record<string, number> | null; warning: string; };
+export type SearchSuggestions = { values: ({ count: number; label: string; value: string; })[] | null; };
+export type SearchTypes = { common: ({ facet: boolean; kind: string; label: string; name: string; ref: string; })[] | null; sources: string[] | null; types: ({ fields: ({ facet: boolean; kind: string; label: string; name: string; ref: string; })[] | null; icon: string; label: string; name: string; source: string; } | null)[] | null; };
 export type Secret = { path: string; secret: string; };
 export type SecretBackend = { config: { accessKeyId: string; address: string; authorityHost: string; clientId: string; endpoint: string; mount: string; namespace: string; region: string; roleId: string; tenantId: string; vaultUrl: string; }; hasSecret: boolean; id: string; kind: string; name: string; updatedAt: string; updatedBy: string; version: number; workspaces: string[] | null; };
 export type SecretBackendInput = { config?: { accessKeyId?: string; address?: string; authorityHost?: string; clientId?: string; endpoint?: string; mount?: string; namespace?: string; region?: string; roleId?: string; tenantId?: string; vaultUrl?: string; }; kind: string; name: string; secret?: string; version?: number; workspaces?: string[] | null; };
@@ -726,6 +736,7 @@ export type TerminalInput = { cols?: number; container?: string; environmentId: 
 export type TerminalResult = { exitCode: number | null; output: string; timedOut: boolean; };
 export type TerminalSession = { attached: number; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; id: string; lastActivity: string; name: string; owner: string; ownerId: string; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; };
 export type TerminalSettings = { containerEnabled: boolean; defaultShell: string; idleMinutes: number; serverEnabled: boolean; };
+export type TextSearchPage = { histogram: { counts: number[] | null; from: string; step: string; } | null; items: ({ at: string; fields: Record<string, string> | null; id: string; level: string; line: string; link: string; live: boolean; matches: (number[] | null)[] | null; server: { id: string; name: string; type: string; } | null; source: string; title: string; })[] | null; nextCursor: string; notes: string[] | null; partial: boolean; };
 export type Thresholds = { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; };
 export type TimelineEntry = { at: string; detail: string; jobId: string; jobState: string; name: string; outcome: string; runState: string; scheduleId: string; target: string; upcoming: boolean; };
 export type Timestamp = string;
@@ -6797,11 +6808,94 @@ export interface Operations {
    */
   updateResourceDetails(kind: string, id: string, body: ResourceDetails): Promise<ResourceDetails>;
   /**
-   * Search the workspace.
-   * q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), websites the caller can open by name, domain or repository (kind website), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
+   * Search everything.
+   * q of 1–200 characters in the search query language (docs/SEARCH.md); kinds limits it to types (comma-separated). Up to 8 matches per type from the caller's scope, ranked, with matching commands; a one-character query searches the caller's recent items. Results never include what the caller cannot open, and more is computed in their scope. While the index is first built, answers come from the previous search.
    * `GET /api/search` · requires any role.
    */
-  searchWorkspace(query?: Query): Promise<SearchResults>;
+  searchEverything(query?: Query): Promise<SearchResults>;
+  /**
+   * Search resources.
+   * q, kinds, cursor, limit (1–100, default 25) and facets=1 for facet counts. Totals and facets count only what is in the caller's scope; a reference facet (server, workspace) names only what the caller can see.
+   * `GET /api/search/results` · requires any role.
+   */
+  searchResources(query?: Query): Promise<SearchPage>;
+  /**
+   * Search logs, executions, audit and alert history.
+   * q with in: (logs, executions, scripts, audit, alerts, incidents; several are merged by time), from and to (RFC 3339, a date or relative such as -24h; the last 24 hours by default), cursor, limit (1–500, default 100), histogram=1. Newest first. Time-boxed to 3 seconds: partial is set when time ran out, and nextCursor continues. A source the caller may not search is reported as unknown. Executions and scripts are matched by whole words.
+   * `GET /api/search/text` · requires any role.
+   */
+  searchLogsExecutionsAuditAndAlertHistory(query?: Query): Promise<TextSearchPage>;
+  /**
+   * List searchable types and fields.
+   * Types, their fields, and the text sources (in:) the caller may search.
+   * `GET /api/search/types` · requires any role.
+   */
+  listSearchableTypesAndFields(query?: Query): Promise<SearchTypes>;
+  /**
+   * Suggest field values.
+   * field and prefix; up to 20 values from the caller's scope.
+   * `GET /api/search/suggest` · requires any role.
+   */
+  suggestFieldValues(query?: Query): Promise<SearchSuggestions>;
+  /**
+   * List commands.
+   * Commands the caller may run, for the command palette; type and id add the commands on that result. Running one calls its own endpoint, with its own checks, step-up and approvals.
+   * `GET /api/search/commands` · requires any role.
+   */
+  listCommands(query?: Query): Promise<SearchCommands>;
+  /**
+   * List saved searches.
+   * The caller's saved searches and those shared with their groups and workspaces. Results are always computed as the person viewing them.
+   * `GET /api/search/saved` · requires any role.
+   */
+  listSavedSearches(query?: Query): Promise<SavedSearchList>;
+  /**
+   * Save a search.
+   * name, query, scope (all, entities, records or logs), pinned, sharedWith (group:<id> or workspace:<id> the caller belongs to; not individuals, not Everyone).
+   * `POST /api/search/saved` · requires any role.
+   */
+  saveSearch(body: SavedSearchInput): Promise<SavedSearch>;
+  /**
+   * Update a saved search.
+   * Owner only. version must match (409 otherwise).
+   * `PUT /api/search/saved/{id}` · requires any role.
+   */
+  updateSavedSearch(id: string, body: SavedSearchInput): Promise<SavedSearch>;
+  /**
+   * Delete a saved search.
+   * Owner only.
+   * `DELETE /api/search/saved/{id}` · requires any role.
+   */
+  deleteSavedSearch(id: string): Promise<OK>;
+  /**
+   * Record an opened result.
+   * type and id of a result the caller opened; ranks the caller's own results. Results the caller cannot see are ignored.
+   * `POST /api/search/recent` · requires any role.
+   */
+  recordOpenedResult(body: SearchRecentInput): Promise<OK>;
+  /**
+   * Search index status.
+   * Generation, rebuild progress, documents per type, queued changes and their lag, the indexes search builds on other tables, and whether pg_trgm is available (with a warning when it is not).
+   * `GET /api/search/status` · requires administrator.
+   */
+  searchIndexStatus(query?: Query): Promise<SearchStatus>;
+  /**
+   * Rebuild the search index.
+   * Rebuilds every type on the active Core; search keeps answering from the current index. At most once an hour.
+   * `POST /api/search/rebuild` · requires administrator.
+   */
+  rebuildSearchIndex(): Promise<Job>;
+  /**
+   * Read search settings.
+   * auditQueryText: whether search queries are recorded in the audit trail (redacted).
+   * `GET /api/search/settings` · requires administrator.
+   */
+  readSearchSettings(query?: Query): Promise<SearchSettings>;
+  /**
+   * Save search settings.
+   * `PUT /api/search/settings` · requires administrator.
+   */
+  saveSearchSettings(body: SearchSettings): Promise<SearchSettings>;
   /**
    * Read the dashboard summary.
    * Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
@@ -7048,6 +7142,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteResourceType: ["DELETE","/api/resource-types/{id}",["id"],false],
   deleteRow: ["DELETE","/api/workspaces/{id}/datatables/rows",["id"],true],
   deleteSBOM: ["DELETE","/api/vulnerabilities/artifacts/{id}",["id"],false],
+  deleteSavedSearch: ["DELETE","/api/search/saved/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
   deleteSecretBackend: ["DELETE","/api/secret-backends/{id}",["id"],false],
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
@@ -7159,6 +7254,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCatalogs: ["GET","/api/templates/catalogs",[],false],
   listChartVersions: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}",["repo","chart"],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
+  listCommands: ["GET","/api/search/commands",[],false],
   listConnectionResources: ["GET","/api/connection-resources",[],false],
   listContainerGroups: ["GET","/api/aci/connections/{id}/groups",["id"],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
@@ -7264,7 +7360,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRoleMappings: ["GET","/api/authentication/mappings",[],false],
   listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
+  listSavedSearches: ["GET","/api/search/saved",[],false],
   listSchedules: ["GET","/api/schedules",[],false],
+  listSearchableTypesAndFields: ["GET","/api/search/types",[],false],
   listSecretBackends: ["GET","/api/secret-backends",[],false],
   listSecurityPolicyChanges: ["GET","/api/authentication/policy/history",[],false],
   listSentReports: ["GET","/api/vulnerabilities/reports",[],false],
@@ -7491,6 +7589,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readScheduleHistory: ["GET","/api/schedules/{id}/history",["id"],false],
   readScheduleTimeline: ["GET","/api/schedules/timeline",[],false],
   readScriptIsolation: ["GET","/api/actions/isolation",[],false],
+  readSearchSettings: ["GET","/api/search/settings",[],false],
   readSecret: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],false],
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
@@ -7551,7 +7650,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readYourDashboardPreferences: ["GET","/api/dashboards/preferences",[],false],
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
   readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
+  rebuildSearchIndex: ["POST","/api/search/rebuild",[],false],
   reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
+  recordOpenedResult: ["POST","/api/search/recent",[],true],
   redeployItemVersion: ["POST","/api/item-versions/{id}/redeploy",["id"],true],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
@@ -7671,6 +7772,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
   saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
+  saveSearch: ["POST","/api/search/saved",[],true],
+  saveSearchSettings: ["PUT","/api/search/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],
@@ -7685,8 +7788,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   scaleSwarmService: ["POST","/api/swarms/{id}/services/{service}/scale",["id","service"],true],
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
   scanServer: ["POST","/api/vulnerabilities/scan",[],true],
+  searchEverything: ["GET","/api/search",[],false],
   searchHelmCharts: ["GET","/api/kubernetes/helm/charts",[],false],
-  searchWorkspace: ["GET","/api/search",[],false],
+  searchIndexStatus: ["GET","/api/search/status",[],false],
+  searchLogsExecutionsAuditAndAlertHistory: ["GET","/api/search/text",[],false],
+  searchResources: ["GET","/api/search/results",[],false],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendTelemetryReportNow: ["POST","/api/telemetry/send",[],false],
@@ -7720,6 +7826,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
+  suggestFieldValues: ["GET","/api/search/suggest",[],false],
   suggestValuesForAccessRules: ["GET","/api/authentication/providers/{id}/access-hints",["id"],false],
   summarizeExecutionQueue: ["GET","/api/jobs/summary",[],false],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
@@ -7791,6 +7898,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateResourceType: ["PUT","/api/resource-types/{id}",["id"],true],
   updateRow: ["PUT","/api/workspaces/{id}/datatables/rows",["id"],true],
+  updateSavedSearch: ["PUT","/api/search/saved/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateSecretBackend: ["PUT","/api/secret-backends/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],

@@ -9350,14 +9350,143 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/resources/{kind}/{id}", {"kind": kind, "id": id}), None, body)
 
-    def search_workspace(self, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """Search the workspace.
+    def search_everything(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search everything.
 
-        q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), websites the caller can open by name, domain or repository (kind website), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
+        q of 1–200 characters in the search query language (docs/SEARCH.md); kinds limits it to types (comma-separated). Up to 8 matches per type from the caller's scope, ranked, with matching commands; a one-character query searches the caller's recent items. Results never include what the caller cannot open, and more is computed in their scope. While the index is first built, answers come from the previous search.
 
         ``GET /api/search`` · requires any role.
         """
         return self.call("GET", "/api/search", query, None)
+
+    def search_resources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search resources.
+
+        q, kinds, cursor, limit (1–100, default 25) and facets=1 for facet counts. Totals and facets count only what is in the caller's scope; a reference facet (server, workspace) names only what the caller can see.
+
+        ``GET /api/search/results`` · requires any role.
+        """
+        return self.call("GET", "/api/search/results", query, None)
+
+    def search_logs_executions_audit_and_alert_history(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search logs, executions, audit and alert history.
+
+        q with in: (logs, executions, scripts, audit, alerts, incidents; several are merged by time), from and to (RFC 3339, a date or relative such as -24h; the last 24 hours by default), cursor, limit (1–500, default 100), histogram=1. Newest first. Time-boxed to 3 seconds: partial is set when time ran out, and nextCursor continues. A source the caller may not search is reported as unknown. Executions and scripts are matched by whole words.
+
+        ``GET /api/search/text`` · requires any role.
+        """
+        return self.call("GET", "/api/search/text", query, None)
+
+    def list_searchable_types_and_fields(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List searchable types and fields.
+
+        Types, their fields, and the text sources (in:) the caller may search.
+
+        ``GET /api/search/types`` · requires any role.
+        """
+        return self.call("GET", "/api/search/types", query, None)
+
+    def suggest_field_values(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Suggest field values.
+
+        field and prefix; up to 20 values from the caller's scope.
+
+        ``GET /api/search/suggest`` · requires any role.
+        """
+        return self.call("GET", "/api/search/suggest", query, None)
+
+    def list_commands(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List commands.
+
+        Commands the caller may run, for the command palette; type and id add the commands on that result. Running one calls its own endpoint, with its own checks, step-up and approvals.
+
+        ``GET /api/search/commands`` · requires any role.
+        """
+        return self.call("GET", "/api/search/commands", query, None)
+
+    def list_saved_searches(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List saved searches.
+
+        The caller's saved searches and those shared with their groups and workspaces. Results are always computed as the person viewing them.
+
+        ``GET /api/search/saved`` · requires any role.
+        """
+        return self.call("GET", "/api/search/saved", query, None)
+
+    def save_search(self, body: Any) -> Any:
+        """Save a search.
+
+        name, query, scope (all, entities, records or logs), pinned, sharedWith (group:<id> or workspace:<id> the caller belongs to; not individuals, not Everyone).
+
+        ``POST /api/search/saved`` · requires any role.
+        Body schema: ``SavedSearchInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/search/saved", None, body)
+
+    def update_saved_search(self, id: str, body: Any) -> Any:
+        """Update a saved search.
+
+        Owner only. version must match (409 otherwise).
+
+        ``PUT /api/search/saved/{id}`` · requires any role.
+        Body schema: ``SavedSearchInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/search/saved/{id}", {"id": id}), None, body)
+
+    def delete_saved_search(self, id: str) -> Any:
+        """Delete a saved search.
+
+        Owner only.
+
+        ``DELETE /api/search/saved/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/search/saved/{id}", {"id": id}), None, None)
+
+    def record_opened_result(self, body: Any) -> Any:
+        """Record an opened result.
+
+        type and id of a result the caller opened; ranks the caller's own results. Results the caller cannot see are ignored.
+
+        ``POST /api/search/recent`` · requires any role.
+        Body schema: ``SearchRecentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/search/recent", None, body)
+
+    def search_index_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search index status.
+
+        Generation, rebuild progress, documents per type, queued changes and their lag, the indexes search builds on other tables, and whether pg_trgm is available (with a warning when it is not).
+
+        ``GET /api/search/status`` · requires administrator.
+        """
+        return self.call("GET", "/api/search/status", query, None)
+
+    def rebuild_search_index(self) -> Any:
+        """Rebuild the search index.
+
+        Rebuilds every type on the active Core; search keeps answering from the current index. At most once an hour.
+
+        ``POST /api/search/rebuild`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/search/rebuild", None, None)
+
+    def read_search_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read search settings.
+
+        auditQueryText: whether search queries are recorded in the audit trail (redacted).
+
+        ``GET /api/search/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/search/settings", query, None)
+
+    def save_search_settings(self, body: Any) -> Any:
+        """Save search settings.
+
+        ``PUT /api/search/settings`` · requires administrator.
+        Body schema: ``SearchSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/search/settings", None, body)
 
     def read_dashboard_summary(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the dashboard summary.

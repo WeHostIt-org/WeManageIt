@@ -60,6 +60,7 @@ import (
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/schedules"
+	"wemanageit/internal/modules/search"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
@@ -132,6 +133,8 @@ type App struct {
 	// remote workers.
 	ServiceLogs *servicelogs.Module
 	Workers     *workers.Module
+	// Search keeps the search index (on the active Core) and answers it.
+	Search *search.Module
 	// Triggers start runs from events and messages.
 	Triggers *triggers.Module
 	// Delivery versions, synchronizes, forks and promotes definitions.
@@ -1087,6 +1090,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return s.Policies, s.Attention, s.Failing, err
 	}
 	resourceModule.Register(private)
+	// Search: one index of everything, every query scoped to the caller.
+	searchModule, err := search.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	searchModule.Containers = containerModule.List
+	searchModule.Services = stackModule.Services
+	searchModule.ContainerLogs = containerModule.TailLines
+	searchModule.CanRun = a.Can
+	searchModule.Live = a.LivePermits
+	searchModule.Legacy = resourceModule.Search
+	searchModule.Start()
+	searchModule.RegisterRoutes(private)
+	auditModule.QueryFilter = searchModule.AuditQuery
+	// The index is kept on the active Core.
+	leader = append(leader, func(ctx context.Context) error { go searchModule.Run(ctx); return nil })
 	// Workspaces extend the Action, Procedure and Schedule tables, so they
 	// start after those modules.
 	workspaceModule, err := workspaces.New(migrationCtx, db, vault, queue)
@@ -1289,7 +1308,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	resourceModule.CoreCertificate = certificateModule.Expiry
 	resourceModule.Unencrypted = encryptionModule.Unencrypted
 	// Every API operation is recorded before it runs (see the audit module).
-	recorded := auditModule.Inner(guarded)
+	recorded := auditModule.Inner(searchModule.Watch(guarded))
 	(&apimodule.Module{Handler: Security(a.Protect(recorded)), Secure: secure}).Register(private)
 	// Dashboards read their widgets' data in process, through the same
 	// authentication, authorization and filtering as the API.
@@ -1364,7 +1383,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
-	app := &App{leader: leader, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}
+	app := &App{leader: leader, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop
