@@ -782,6 +782,8 @@ export type WorkerToken = { token: string; };
 export type WorkflowRun = { actionId: string; actor: string; createdAt: string; error: string; finishedAt: string | null; id: string; name: string; replayJob: string | null; replays: number; result: unknown; state: string; tasks: ({ approvalId: string; error: string; finishedAt: string | null; jobId: string | null; kind: string; name: string; replay: number; result: unknown; seq: number; startedAt: string; state: string; wakeAt: string | null; })[] | null; test: boolean; updatedAt: string; version: number; };
 export type WorkflowUpdate = { dueAt?: string | null; note?: string; ownerId?: string | null; resetDue?: boolean; state?: string; };
 export type Workspace = { color: string; createdAt: string; createdBy: string; default: boolean; description: string; id: string; items: number; members: number; name: string; role: string; trashDays: number; version: number; };
+export type WorkspaceErrorHandler = { action: string; actionId: string; includeTests: boolean; owner: string; recent: ({ at: string; handlerJob: string; item: string; itemId: string; jobId: string; kind: string; problem: string; state: string; })[] | null; since: string | null; skip: string[] | null; version: number; };
+export type WorkspaceErrorHandlerInput = { actionId?: string; includeTests?: boolean; skip?: string[] | null; version?: number; };
 export type WorkspaceFolder = { canManage: boolean; createdAt: string; createdBy: string; description: string; id: string; items: number; name: string; owners: ({ id: string; username: string; })[] | null; restricted: boolean; version: number; workspaceId: string; };
 export type WorkspaceFolderAssignment = { folderId?: string | null; };
 export type WorkspaceFolderInput = { description?: string; name: string; owners?: string[] | null; restricted?: boolean; version?: number; };
@@ -4821,6 +4823,18 @@ export interface Operations {
    */
   putItemInFolder(id: string, kind: string, item: string, body: WorkspaceFolderAssignment): Promise<OK>;
   /**
+   * Read a workspace's error handler.
+   * Workspace administrators and administrators. The Action that runs when an Action or Flow of the workspace fails, whether test runs count, the items left out, who set it and since when, and the last 20 failures it handled with the handler run each started (or why none started).
+   * `GET /api/workspaces/{id}/error-handler` · requires any role.
+   */
+  readWorkspaceSErrorHandler(id: string, query?: Query): Promise<WorkspaceErrorHandler>;
+  /**
+   * Set a workspace's error handler.
+   * Administrators: the handler runs as whoever sets it. actionId must be an Action of the workspace; "" removes the handler. skip lists action:<id> and flow:<id> items whose failures are not handled. The handler gets workspace, workspaceId, kind, itemId, item, job, startedBy, startedAt, finishedAt and error (the end of the run's output). Each failed run (not Flow steps or Procedure stages, not the handler's own runs, not test runs unless includeTests) starts it once. Current version required (0 when none is set). Audited.
+   * `PUT /api/workspaces/{id}/error-handler` · requires administrator.
+   */
+  setWorkspaceSErrorHandler(id: string, body: WorkspaceErrorHandlerInput): Promise<WorkspaceErrorHandler>;
+  /**
    * List folder and item permissions.
    * Members. target limits it to one folder or item.
    * `GET /api/workspaces/{id}/permissions` · requires any role.
@@ -6927,6 +6941,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceItem: ["GET","/api/workspaces/{id}/items/{kind}/{item}",["id","kind","item"],false],
   readWorkspaceRun: ["GET","/api/workspaces/{id}/runs/{job}",["id","job"],false],
   readWorkspaceSDeliverySettings: ["GET","/api/workspaces/{id}/delivery",["id"],false],
+  readWorkspaceSErrorHandler: ["GET","/api/workspaces/{id}/error-handler",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
   readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
@@ -7084,6 +7099,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setSecurityRestrictions: ["PUT","/api/environments/{id}/security",["id"],true],
   setServerSWebAddress: ["PUT","/api/environments/{id}/web-address",["id"],true],
   setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
+  setWorkspaceSErrorHandler: ["PUT","/api/workspaces/{id}/error-handler",["id"],true],
   shareFolderOrItem: ["POST","/api/workspaces/{id}/permissions",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],

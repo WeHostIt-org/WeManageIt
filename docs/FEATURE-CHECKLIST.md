@@ -1369,6 +1369,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Prometheus metrics](METRICS.md)
 
 - [x] WMI-1013 — Export Prometheus counters/histograms for HTTP requests, job counts/duration, agent connectivity, runtime/process health and backup outcomes; document scrape access controls. Off by default; scrapes need a token shown once (stored as a digest), or come from this machine without forwarding headers when allowed, and only from listed networks when set.
+[Automation workspaces: error handler](WORKSPACES.md#error-handler)
+
+- [x] WMI-1017 — Configure workspace-wide error handlers: an Action of the workspace that runs once for each failed Action or Flow run (not Flow steps, its own failures, items left out or test runs unless included), as the administrator who set it, with the failure's details; recently handled failures listed with their handler runs.
 
 ## Remaining
 
@@ -1579,7 +1582,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_
 
 - [ ] WMI-1012 — Monitor queue delay and worker concurrency.
 - [ ] WMI-1016 — Archive service logs in S3.
-- [ ] WMI-1017 — Configure workspace-wide error handlers.
 - [ ] WMI-1019 — Report critical instance and worker failures.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/otel); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/error_handling); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/critical_alerts).

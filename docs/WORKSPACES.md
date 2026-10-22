@@ -119,6 +119,30 @@ Core relays the edits (Yjs updates) over a WebSocket and keeps them in memory wh
 
 Each workspace has a name (1–80 characters, no slash), a description, a colour, and how long deleted items are kept. Workspace admins change them; administrators create and delete workspaces. A workspace can only be deleted when it is empty, and its folders, members, invitations and trash go with it.
 
+## Error handler
+
+**Workspace settings → Error handler** names an Action of the workspace that runs whenever one of the workspace's Actions or Flows fails. It gets these arguments, and keeps those it declares:
+
+| Argument | Value |
+|---|---|
+| `workspace`, `workspaceId` | The workspace's name and ID. |
+| `kind`, `item`, `itemId` | `action` or `flow`, and the item's name and ID. |
+| `job` | The failed run's execution ID. |
+| `startedBy`, `startedAt`, `finishedAt` | Who started the run, and when it started and ended. |
+| `error` | The end of the run's output (up to 4,000 characters), where the error is. |
+
+A handler can post to a chat, open a ticket or retry, for example.
+
+- Each failed run starts the handler **once**, even when several Cores share the database. Failures are found within about five seconds. A run that failed before the handler was set, or more than an hour before Core noticed it, is not handled.
+- **Flow steps and Procedure stages** are handled through the run that started them, not one by one. The **handler's own failures never start it again**.
+- **Test runs** from the Action and Flow editors are left out, unless **Also handle failed test runs** is on. Then only test runs that fail after it was turned on are handled.
+- **Leave out** items whose failures should not start the handler.
+- Schedules keep their own error and recovery handlers (see [Schedules](SCHEDULES.md)). A failed scheduled run starts both.
+
+The handler runs **as the administrator who set it**, like a Schedule. Only administrators set or turn off the handler. Workspace admins see it and what it handled. When that administrator can no longer run Actions (their role changed or their account was disabled), failures are still listed, with the reason the handler did not start. Set the handler again to fix it.
+
+**Recently handled** lists the last 20 failures with the handler run each started and its state. Handled failures are kept 30 days. Setting, changing and removing the handler are recorded in Activity (`workspace.error_handler.set`, `workspace.error_handler.clear`).
+
 ## API
 
 See [API.md](API.md#automation-workspaces).
@@ -143,6 +167,13 @@ See [API.md](API.md#automation-workspaces).
   - the trash: name clashes, Schedules restored disabled after their Procedure, purging and retention
   - deleting workspaces
   - the co-editing relay: seeding, late joiners, presence, save and delete notices, and compaction
+- `internal/server` `TestWorkspaceErrorHandler` runs a handler with real Deno, once per failed Action and Flow run. It also checks that these do not start it:
+  - failures from before the handler was set
+  - items left out, Actions of other workspaces, and test runs (until they are included)
+  - a second sweep of the same failure
+  - a demoted owner (the reason is recorded instead)
+
+  It also checks the handler's arguments and access: administrators set it, outsiders get 404.
 - `web/tests/automation-workspaces.mjs` drives the real server in the browser:
   - creating a workspace, Actions scoped to it, folders, filters and search
   - an invitation accepted by a read-only viewer
