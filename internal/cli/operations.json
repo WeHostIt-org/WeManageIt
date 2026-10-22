@@ -10102,6 +10102,30 @@
     "Status": 200
   },
   {
+    "Name": "readExecutionQueue",
+    "Method": "GET",
+    "Path": "/api/queue",
+    "Title": "Read the execution queue",
+    "Note": "Every pool (Core and each worker group): executions it could start now, how long the oldest has waited, how many it runs and its slots, live and lost workers; executions waiting per tag; tags no pool runs (unserved); and start delays over the last hour (p50, p95 and max seconds, on Core and on workers).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Queue",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readQueueAndConcurrencyHistory",
+    "Method": "GET",
+    "Path": "/api/queue/history",
+    "Title": "Read queue and concurrency history",
+    "Note": "range=1h, 6h, 24h (default), 7d or 30d. Per pool: pending and slots averaged, running at its peak, and the oldest wait per bucket (1, 2, 5, 30 or 120 minutes), from samples kept 30 days; start delay percentiles per bucket, on Core and on workers.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "QueueHistory",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listEventTriggers",
     "Method": "GET",
     "Path": "/api/triggers",

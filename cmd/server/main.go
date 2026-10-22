@@ -152,6 +152,9 @@ func main() {
 	// Critical failures of Core and its workers raise Instance health alerts.
 	healthDone := make(chan struct{})
 	go func() { defer close(healthDone); app.Health.Run(workerCtx) }()
+	// Queue and concurrency samples, each minute, for Workers → Queue.
+	samplesDone := make(chan struct{})
+	go func() { defer close(samplesDone); app.Workers.RunSamples(workerCtx) }()
 	retentionDone := make(chan struct{})
 	go func() { defer close(retentionDone); app.Jobs.RunRetention(workerCtx) }()
 	// Event triggers; WMI_SMTP_ADDR (such as :2525) receives their email.
@@ -294,6 +297,7 @@ func main() {
 	<-workflowsDone
 	<-supervisionDone
 	<-healthDone
+	<-samplesDone
 	<-retentionDone
 	<-triggersDone
 	<-deliveryDone

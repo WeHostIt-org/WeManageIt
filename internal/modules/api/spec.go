@@ -1077,6 +1077,8 @@ var catalog = []route{
 	{"DELETE", "/api/worker-groups/{name}", "Delete a worker group", "Version", "OK", "admin", 200, "Its workers stop being able to claim work."},
 	{"POST", "/api/worker-groups/{name}/token", "Issue a worker group token", "", "WorkerToken", "admin", 200, "Shown once; replaces the previous token."},
 	{"GET", "/api/worker-groups/{name}/events", "Read a worker group's events", "", "WorkerEvent[]", "admin", 200, "Starts, losses, scaling and script results, newest first."},
+	{"GET", "/api/queue", "Read the execution queue", "", "Queue", "admin", 200, "Every pool (Core and each worker group): executions it could start now, how long the oldest has waited, how many it runs and its slots, live and lost workers; executions waiting per tag; tags no pool runs (unserved); and start delays over the last hour (p50, p95 and max seconds, on Core and on workers)."},
+	{"GET", "/api/queue/history", "Read queue and concurrency history", "", "QueueHistory", "admin", 200, "range=1h, 6h, 24h (default), 7d or 30d. Per pool: pending and slots averaged, running at its peak, and the oldest wait per bucket (1, 2, 5, 30 or 120 minutes), from samples kept 30 days; start delay percentiles per bucket, on Core and on workers."},
 	{"GET", "/api/triggers", "List event triggers", "", "Trigger[]", "admin", 200, "workspace limits the list. Each shows its status, last error and event count."},
 	{"POST", "/api/triggers", "Create an event trigger", "TriggerInput", "Trigger", "admin", 200, "Kinds: email (smtp or imap), websocket, postgres, mqtt, kafka, nats, amqp, sqs, pubsub, eventgrid, nextcloud, gdrive, gcalendar, plugin (config plugin, event and optionally connection: an installed API 4 plugin event). See docs/TRIGGERS.md for each kind's config."},
 	{"GET", "/api/triggers/{id}", "Read an event trigger", "", "Trigger", "admin", 200, "SMTP triggers show their address and Event Grid triggers their endpoint, each with its token."},
@@ -1600,7 +1602,7 @@ func schemas() schema {
 	for k, v := range map[string]schema{
 		"JobDetails": typed(jobs.Details{}), "JobResolve": typed(jobs.ResolveInput{}), "RunLink": typed(delivery.Link{}), "RunLinkInput": fields("hours:int"), "Revoked": fields("revoked:int"),
 		"FlowRestart": required(typed(flows.RestartInput{}), "from"), "ServiceLogLine": typed(servicelogs.Line{}), "Names": array(schema{"type": "string"}),
-		"ServiceLogSettings": typed(servicelogs.Settings{}), "ServiceLogArchive": typed(servicelogs.Archive{}), "ServiceLogArchiveInput": typed(servicelogs.ArchiveInput{}), "WorkerGroup": typed(workers.Group{}), "WorkerToken": fields("token"), "WorkerEvent": typed(workers.Event{}),
+		"ServiceLogSettings": typed(servicelogs.Settings{}), "ServiceLogArchive": typed(servicelogs.Archive{}), "ServiceLogArchiveInput": typed(servicelogs.ArchiveInput{}), "WorkerGroup": typed(workers.Group{}), "WorkerToken": fields("token"), "WorkerEvent": typed(workers.Event{}), "Queue": typed(workers.Queue{}), "QueueHistory": typed(workers.QueueHistory{}),
 		"WorkspaceGitSecret": fields("secret path webhook"), "Trigger": typed(triggers.Trigger{}), "TriggerInput": required(fields("workspaceId name description kind config:object secret actionId flowId argument enabled:bool version:int"), "name", "kind"),
 		"ItemVersion": typed(delivery.Version{}), "ItemDiff": fields("diff from:object to:object"), "Message": fields("message"),
 		"DeliveryRules": typed(delivery.Rules{}), "DefinitionBundle": typed(definitions.Bundle{}), "DefinitionImport": typed(delivery.ImportInput{}),

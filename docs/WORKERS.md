@@ -32,6 +32,19 @@ Native Windows workers run PowerShell, Deno, Python and other Windows interprete
 - **Debounce** on Actions: a run waits this many seconds; a newer run of the same Action replaces a waiting one. It applies to an Action's own runs, not to Flow steps.
 - **Concurrency** (1–32) and **timeout** (1–1440 minutes) on Core; see [Jobs & Executions](JOBS.md).
 
+## Queue and concurrency
+
+**Automation → Workers** opens with **Queue and concurrency**, refreshed every 5 seconds:
+
+- **Waiting now**: executions that could start now, wherever they would run, and how long the oldest has waited. Executions held by a debounce or delay, or waiting for their parent Flow or Procedure step, are not counted until they could start.
+- **Start delay** on Core and on workers: the 95th and 50th percentile wait over the last hour. The wait runs from when an execution could first start (when it was queued, or when its delay ended) to when Core or a worker began running it.
+- **Slots in use**: Core's shared slots (**Execution settings → Concurrency**; Procedure and Flow runs and plugin installs have their own) and the slots of live workers (live workers × runs at once per worker).
+- **Pools**: Core and each worker group, with their tags, what waits for them, the oldest wait, running out of slots, and live and lost workers. A group with no live workers is marked. A pool whose slots are all in use is marked too, because new work waits there.
+- **Unserved tags**: tags with executions waiting that no worker group has and Core does not run. Those executions wait until a group gets the tag.
+- **History** over 1 hour to 30 days: the start delay (p95) on Core and on workers, running against slots, and executions waiting, all pools summed. Core samples every pool each minute and keeps the samples 30 days. When several Cores share a database, one sample per minute is kept.
+
+The API is `GET /api/queue` and `GET /api/queue/history?range=1h|6h|24h|7d|30d` (administrators).
+
 ## SSH hosts
 
 The **SSH** runtime runs a shell script on another host over SSH, from Core. Its secret (Shared configuration) holds `host: host:port`, `user: name`, and `password: …` or a PEM private key; `fingerprint: SHA256:…` pins the host key (without it, any host key is accepted). Arguments are exported as `WMI_ARGS` and as environment variables, and the result is the last line printed as `WMI_RESULT {json}`.

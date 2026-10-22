@@ -1378,6 +1378,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Workers: archive to S3](WORKERS.md#archive-to-s3)
 
 - [x] WMI-1016 — Archive service logs in S3: each complete hour as gzip-compressed JSON lines in S3-compatible storage, checked with a probe before it is turned on, with the secret key sealed; retention keeps lines not archived yet, failures are shown and caught up.
+[Workers: queue and concurrency](WORKERS.md#queue-and-concurrency)
+
+- [x] WMI-1012 — Monitor queue delay and worker concurrency: per pool (Core and each worker group) what waits, the oldest wait, slots in use and live workers; unserved tags; start delay percentiles on Core and workers; and a per-minute history kept 30 days.
 
 ## Remaining
 
@@ -1586,7 +1589,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_
 
 #### Observability
 
-- [ ] WMI-1012 — Monitor queue delay and worker concurrency.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/otel); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/error_handling); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/critical_alerts).
 
