@@ -140,9 +140,17 @@ func TestWebsites(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{12}, 32))
-	websites.SetPreviewTimings(5*time.Second, 200*time.Millisecond)
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	// Core waits for StartLeader, so the timings are set before the
+	// background work that reads them starts.
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{HighAvailability: true})
 	if err != nil {
+		t.Fatal(err)
+	}
+	app.Websites.Timings = websites.Timings{ImageWait: time.Second, ImagePoll: 50 * time.Millisecond, HealthWait: time.Second,
+		PreviewStartWait: 5 * time.Second, PreviewSweep: 200 * time.Millisecond}
+	leaderCtx, stopLeader := context.WithCancel(context.Background())
+	defer stopLeader()
+	if err = app.StartLeader(leaderCtx); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(app)
@@ -220,7 +228,6 @@ func TestWebsites(t *testing.T) {
 			return "sha256:" + strings.Repeat("cd", 32), nil
 		},
 	}
-	websites.SetTimings(time.Second, 50*time.Millisecond, time.Second)
 	client := func() *http.Client {
 		jar, _ := cookiejar.New(nil)
 		return &http.Client{Jar: jar}

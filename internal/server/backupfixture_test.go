@@ -143,6 +143,7 @@ func newBackupFixture(t *testing.T, configure ...func(*agent.Config)) *backupFix
 		stopWorker()
 		<-workerDone
 		f.srv.Close()
+		f.app.Close()
 		f.db.Close()
 		rootDB.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
 		rootDB.Close()

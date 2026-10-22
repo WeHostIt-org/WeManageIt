@@ -151,6 +151,8 @@ type App struct {
 	Replicas *replicas.Module
 
 	leader []func(ctx context.Context) error
+	// stopLeader ends the background work New started, for Close.
+	stopLeader context.CancelFunc
 }
 
 // Options change how New builds Core.
@@ -1364,11 +1366,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
 	app := &App{leader: leader, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}
 	if !opts.HighAvailability {
-		if err := app.StartLeader(context.Background()); err != nil {
+		ctx, stop := context.WithCancel(context.Background())
+		app.stopLeader = stop
+		if err := app.StartLeader(ctx); err != nil {
+			stop()
 			return nil, err
 		}
 	}
 	return app, nil
+}
+
+// Close stops the background work New started without HighAvailability;
+// work started with StartLeader stops with its own context.
+func (a *App) Close() {
+	if a.stopLeader != nil {
+		a.stopLeader()
+	}
 }
 
 // StartLeader starts the background work only the active Core runs; it

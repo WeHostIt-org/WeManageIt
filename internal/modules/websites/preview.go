@@ -107,18 +107,8 @@ type Previewer struct {
 	Relay func(ctx context.Context, agentID, preview, container, method, path string, header http.Header) (*http.Response, error)
 }
 
-var (
-	// previewBuildTimeout bounds fetching, building and starting a preview;
-	// previewStartWait bounds how long it has to answer once started.
-	previewBuildTimeout = 30 * time.Minute
-	previewStartWait    = 90 * time.Second
-	// previewSweep is how often expired previews are removed.
-	previewSweep = 30 * time.Second
-)
-
-// SetPreviewTimings changes how long previews have to start and how often
-// expired ones are removed; tests shorten them.
-func SetPreviewTimings(start, sweep time.Duration) { previewStartWait, previewSweep = start, sweep }
+// previewBuildTimeout bounds fetching, building and starting a preview.
+const previewBuildTimeout = 30 * time.Minute
 
 const (
 	// maxPreviewsPerSite and maxPreviews bound previews building or running.
@@ -489,7 +479,7 @@ func (m *Module) runPreview(ctx context.Context, id string, s Site, src previewS
 		return
 	}
 	m.previewStep(id, PreviewStarting, "Waiting for the site to answer")
-	deadline := time.Now().Add(previewStartWait)
+	deadline := time.Now().Add(m.timings().PreviewStartWait)
 	for {
 		res, err := m.Previewer.Relay(ctx, agent, id, container, "GET", "/", http.Header{})
 		if err == nil {
@@ -505,12 +495,12 @@ func (m *Module) runPreview(ctx context.Context, id string, s Site, src previewS
 			}
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
-			fail(fmt.Errorf("The site did not answer on port %d within %s: %v. Check the port in the site's connection", port, previewStartWait, err))
+			fail(fmt.Errorf("The site did not answer on port %d within %s: %v. Check the port in the site's connection", port, m.timings().PreviewStartWait, err))
 			return
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(min(2*time.Second, previewStartWait/10)):
+		case <-time.After(min(2*time.Second, m.timings().PreviewStartWait/10)):
 		}
 	}
 	_, _ = m.DB.Exec(context.Background(), `UPDATE website_previews SET state='ready',step='',ready_at=now(),expires_at=now()+$2::interval,updated_at=now() WHERE id=$1 AND state='starting'`, id, ttl.String())
@@ -695,7 +685,7 @@ func (m *Module) startPreviews(ctx context.Context) error {
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(previewSweep):
+			case <-time.After(m.timings().PreviewSweep):
 				m.sweepPreviews(ctx)
 			}
 		}
