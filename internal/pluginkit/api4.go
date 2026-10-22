@@ -72,6 +72,12 @@ type Webhook struct {
 	Handler string `json:"handler"`
 	Verify  string `json:"verify"`
 	Header  string `json:"header,omitempty"`
+	// API 6: the signature's prefix (such as "v1=") and encoding (hex or
+	// base64) for hmac-sha256; for timestamped-hmac-sha256 the header's
+	// format, "t={t},v1={sig}" by default, over "{t}.{body}".
+	Prefix   string `json:"prefix,omitempty"`
+	Encoding string `json:"encoding,omitempty"`
+	Format   string `json:"format,omitempty"`
 }
 
 // FlowStep is a step type for Flows: Handler (read or write) runs with the
@@ -101,7 +107,7 @@ var OutputTypes = []string{"string", "number", "boolean", "object", "list"}
 var AlertLevels = []string{"info", "warning", "critical"}
 
 // Verifications are the ways Core authenticates a webhook.
-var Verifications = []string{"hmac-sha256", "token", "query"}
+var Verifications = []string{"hmac-sha256", "token", "query", "timestamped-hmac-sha256"}
 
 var headerPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 
@@ -273,16 +279,17 @@ func (m *Manifest) api4Problems(handler func(where, name, mode string), fields f
 				handler(w+" webhook", s.Webhook.Handler, "")
 			}
 			if !contains(Verifications, s.Webhook.Verify) {
-				bad("%s webhook: verify is hmac-sha256, token or query", w)
+				bad("%s webhook: verify is hmac-sha256, token, query or timestamped-hmac-sha256", w)
 			}
 			switch {
 			case s.Webhook.Header != "" && !headerPattern.MatchString(s.Webhook.Header):
 				bad("%s webhook: header is a header name, such as X-Signature", w)
-			case s.Webhook.Verify == "hmac-sha256" && s.Webhook.Header == "":
-				bad("%s webhook: hmac-sha256 needs the header that carries the signature", w)
+			case (s.Webhook.Verify == "hmac-sha256" || s.Webhook.Verify == "timestamped-hmac-sha256") && s.Webhook.Header == "":
+				bad("%s webhook: %s needs the header that carries the signature", w, s.Webhook.Verify)
 			case s.Webhook.Verify == "query" && s.Webhook.Header != "":
 				bad("%s webhook: query verification takes no header", w)
 			}
+			m.webhookProblems6(w, s.Webhook, bad)
 		}
 	}
 	if len(steps) > 50 {

@@ -83,6 +83,15 @@ type Contributes struct {
 	// Images are the images the plugin's own deployment runs, so a catalog
 	// version that runs other images can fix their findings (API 5).
 	Images []PluginImage `json:"images,omitempty"`
+	// API 6 (see api6.go): assets and relations for the inventory, search
+	// types, connection fields Core data sources may use, provisioners for
+	// Core's editors, import providers, and compliance facts and checks.
+	Assets                *AssetsContribution    `json:"assets,omitempty"`
+	Search                []SearchType           `json:"search,omitempty"`
+	DatasourceCredentials []DatasourceCredential `json:"datasourceCredentials,omitempty"`
+	Provisioners          []Provisioner          `json:"provisioners,omitempty"`
+	Imports               []ImportProvider       `json:"imports,omitempty"`
+	Compliance            *Compliance            `json:"compliance,omitempty"`
 }
 
 // App is an application a plugin manages. Core matches it to Compose
@@ -208,6 +217,7 @@ func (m *Manifest) Grants() []string {
 			out = append(out, "hook:"+h.ID+":actAs:"+h.ActAs)
 		}
 	}
+	out = append(out, m.grants6()...)
 	sort.Strings(out)
 	return out
 }
