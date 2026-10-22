@@ -10,6 +10,8 @@ Plugins come from three places:
 
 Everything here is for administrators.
 
+The Marketplace also lists **Core add-ons** in a section of their own: services such as VictoriaMetrics or ntfy that WeManageIt deploys and uses itself. They are not plugins; see [Core add-ons](ADDONS.md).
+
 ## The Marketplace
 
 **Integrations → Marketplace** lists what can be installed:
