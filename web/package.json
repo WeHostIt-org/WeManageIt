@@ -52,6 +52,7 @@
     "test:schedule-runnables": "node tests/schedule-runnables.mjs",
     "test:apps": "node tests/apps.mjs",
     "test:plugins": "node tests/plugins.mjs",
+    "test:addons": "node tests/addons.mjs",
     "test:webviews": "node tests/web-views.mjs",
     "test:dashboard": "node tests/dashboard.mjs",
     "test:websites": "node tests/websites.mjs",
