@@ -376,6 +376,9 @@ release:
         exit 0
       fi
     - . release/release.env
+    # Sourcing only sets shell variables; export the ones child processes
+    # (scripts/release-sign.sh) read. Not `set -a`: see RELEASE_REASON above.
+    - export VERSION VERSION_MINOR VERSION_MAJOR PREVIOUS_VERSION BUMP
     # Log in under both spellings of the registry address.
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$REGISTRY"
     - if [ "$REGISTRY" != "$CI_REGISTRY" ]; then echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"; fi
