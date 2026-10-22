@@ -228,7 +228,7 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	// A request raised to administrator by a permission or right carries
 	// its delegation; the worker checks it again before running.
 	delegation, delegated := platform.DelegationFrom(ctx)
-	if u.Role != "admin" || (delegated && delegation.Grant == "") {
+	if u.Role != "admin" || platform.RaisedWithoutGrant(ctx) {
 		return Job{}, errors.New("Only administrators can enqueue executions")
 	}
 	grant := ""
