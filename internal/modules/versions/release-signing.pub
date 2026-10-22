@@ -1,3 +1,4 @@
-The public half of the release signing key (cosign.pub, PEM) goes here.
-Until it does, in-app upgrades are refused. Create the key pair with
-`cosign generate-key-pair` and follow docs/security/04-release-integrity.md.
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExFd0/dMt93mwN2Vbab0QzHgeKT/0
+YOy6MUiKVs75lsF+XgQ/Q96KEzsB1zQM2JGtv2X5F9h4EqYBrGa0odKNqQ==
+-----END PUBLIC KEY-----
