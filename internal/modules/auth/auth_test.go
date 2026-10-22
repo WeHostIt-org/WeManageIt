@@ -63,6 +63,16 @@ func fixture(t *testing.T) authFixture {
 			platform.JSON(w, 200, true)
 		}
 	})
+	// Checks a recent sign-in once per item, as an import of several
+	// accounts did.
+	private.HandleFunc("POST /api/recent-probe", func(w http.ResponseWriter, r *http.Request) {
+		for range 3 {
+			if !m.Recent(w, r) {
+				return
+			}
+		}
+		platform.JSON(w, 200, true)
+	})
 	public.Handle("/api/", m.Protect(private))
 	f := authFixture{m: m, handler: public}
 	w := f.call(t, "POST", "/api/auth/setup", map[string]string{"username": "administrator", "password": testPassword, "setupToken": "setup-secret"}, nil, 200)
