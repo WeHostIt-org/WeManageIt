@@ -224,6 +224,7 @@ const specs: SectionSpec[] = [
           "Content",
           "Assets",
           "Code",
+          "Preview",
           "Changes",
           "Releases",
           "Onboarding report",

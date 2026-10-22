@@ -30,6 +30,10 @@ type Module struct {
 	trees treeCache
 	// Deployer runs releases on the site's container.
 	Deployer Deployer
+	// Previewer builds and runs previews; domains caches where they are
+	// served.
+	Previewer Previewer
+	domains   previewDomains
 	// running counts publishes in progress, for Wait.
 	running sync.WaitGroup
 	// Vault seals the Claude API key; AIClient calls the Claude API, nil
@@ -60,9 +64,16 @@ type Site struct {
 	Image string `json:"image"`
 	// CheckURL is fetched after a release runs, to check that the site
 	// answers; empty uses the first domain over HTTPS.
-	CheckURL  string    `json:"checkUrl"`
-	Version   int       `json:"version"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	CheckURL string `json:"checkUrl"`
+	// PreviewEnvironmentID is the server previews build and run on (one
+	// with the agent); empty uses the site's server.
+	PreviewEnvironmentID string `json:"previewEnvironmentId"`
+	// PreviewDockerfile builds previews, relative to the repository root;
+	// PreviewPort is the port the built image serves the site on.
+	PreviewDockerfile string    `json:"previewDockerfile"`
+	PreviewPort       int       `json:"previewPort"`
+	Version           int       `json:"version"`
+	UpdatedAt         time.Time `json:"updatedAt"`
 	// Role is the caller's: admin, publisher or editor.
 	Role string `json:"role"`
 }
@@ -106,7 +117,7 @@ const draftSchema = `CREATE TABLE website_drafts(site_id uuid PRIMARY KEY REFERE
  requested_by uuid REFERENCES users(id) ON DELETE SET NULL,approved_by uuid REFERENCES users(id) ON DELETE SET NULL);`
 
 // migrations are applied in order; each runs once.
-var migrations = []string{schema, draftSchema, releaseSchema, deploySchema, assetSchema, codeSchema, reportSchema, extractionSchema, checkSchema}
+var migrations = []string{schema, draftSchema, releaseSchema, deploySchema, assetSchema, codeSchema, reportSchema, extractionSchema, checkSchema, previewSchema}
 
 func New(ctx context.Context, db *pgxpool.Pool, g *git.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -166,18 +177,23 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/websites/sites/{id}/extractions", m.extractions)
 	mux.HandleFunc("POST /api/websites/sites/{id}/extractions", m.startExtraction)
 	mux.HandleFunc("POST /api/websites/sites/{id}/extractions/{extraction}/apply", m.applyExtraction)
+	mux.HandleFunc("GET /api/websites/sites/{id}/previews", m.previews)
+	mux.HandleFunc("POST /api/websites/sites/{id}/previews", m.startPreview)
+	mux.HandleFunc("DELETE /api/websites/sites/{id}/previews/{preview}", m.stopPreview)
+	mux.HandleFunc("GET /api/websites/preview-settings", m.getPreviewSettings)
+	mux.HandleFunc("PUT /api/websites/preview-settings", m.putPreviewSettings)
 	mux.HandleFunc("GET /api/websites/settings", m.settings)
 	mux.HandleFunc("PUT /api/websites/settings", m.saveSettings)
 }
 
 const fields = `s.id,s.name,s.domains,s.repository_id,r.name,s.branch,s.content_dir,s.asset_dirs,COALESCE(s.environment_id::text,''),COALESCE(e.name,''),
- s.container,s.image,s.check_url,s.version,s.updated_at`
+ s.container,s.image,s.check_url,COALESCE(s.preview_environment_id::text,''),s.preview_dockerfile,s.preview_port,s.version,s.updated_at`
 const from = ` FROM website_sites s JOIN git_repositories r ON r.id=s.repository_id LEFT JOIN environments e ON e.id=s.environment_id`
 const columns = fields + from
 
 func scan(row pgx.Row) (Site, error) {
 	var s Site
-	err := row.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.CheckURL, &s.Version, &s.UpdatedAt)
+	err := row.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.CheckURL, &s.PreviewEnvironmentID, &s.PreviewDockerfile, &s.PreviewPort, &s.Version, &s.UpdatedAt)
 	return s, err
 }
 
@@ -251,7 +267,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	out := []Site{}
 	for rows.Next() {
 		var s Site
-		if err := rows.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.CheckURL, &s.Version, &s.UpdatedAt, &s.Role); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.CheckURL, &s.PreviewEnvironmentID, &s.PreviewDockerfile, &s.PreviewPort, &s.Version, &s.UpdatedAt, &s.Role); err != nil {
 			platform.Error(w, 500, "Could not load sites")
 			return
 		}
@@ -274,7 +290,7 @@ func (m *Module) Search(ctx context.Context, u platform.User, q string, limit in
 	out := []Site{}
 	for rows.Next() {
 		var s Site
-		if err := rows.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.CheckURL, &s.Version, &s.UpdatedAt, &s.Role); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.CheckURL, &s.PreviewEnvironmentID, &s.PreviewDockerfile, &s.PreviewPort, &s.Version, &s.UpdatedAt, &s.Role); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -360,21 +376,37 @@ func validate(s *Site) error {
 			return errors.New("Use an http:// or https:// address for the site check, without a user name or password")
 		}
 	}
+	s.PreviewDockerfile = strings.Trim(strings.TrimSpace(s.PreviewDockerfile), "/")
+	if s.PreviewDockerfile == "" {
+		s.PreviewDockerfile = "Dockerfile"
+	}
+	if !git.ValidPath(s.PreviewDockerfile) || strings.Contains(s.PreviewDockerfile, "..") || len(s.PreviewDockerfile) > 200 {
+		return errors.New("Use the Dockerfile's path in the repository, such as Dockerfile")
+	}
+	if s.PreviewPort == 0 {
+		s.PreviewPort = 80
+	}
+	if s.PreviewPort < 1 || s.PreviewPort > 65535 {
+		return errors.New("Use the port the site's image serves it on, from 1 to 65535")
+	}
 	return nil
 }
 
 type input struct {
-	Name          string   `json:"name"`
-	Domains       []string `json:"domains"`
-	RepositoryID  string   `json:"repositoryId"`
-	Branch        string   `json:"branch"`
-	ContentDir    string   `json:"contentDir"`
-	AssetDirs     []string `json:"assetDirs"`
-	EnvironmentID string   `json:"environmentId"`
-	Container     string   `json:"container"`
-	Image         string   `json:"image"`
-	CheckURL      string   `json:"checkUrl"`
-	Version       int      `json:"version"`
+	Name                 string   `json:"name"`
+	Domains              []string `json:"domains"`
+	RepositoryID         string   `json:"repositoryId"`
+	Branch               string   `json:"branch"`
+	ContentDir           string   `json:"contentDir"`
+	AssetDirs            []string `json:"assetDirs"`
+	EnvironmentID        string   `json:"environmentId"`
+	Container            string   `json:"container"`
+	Image                string   `json:"image"`
+	CheckURL             string   `json:"checkUrl"`
+	PreviewEnvironmentID string   `json:"previewEnvironmentId"`
+	PreviewDockerfile    string   `json:"previewDockerfile"`
+	PreviewPort          int      `json:"previewPort"`
+	Version              int      `json:"version"`
 }
 
 func (m *Module) save(w http.ResponseWriter, r *http.Request) {
@@ -385,7 +417,8 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	s := Site{Name: in.Name, Domains: in.Domains, RepositoryID: in.RepositoryID, Branch: in.Branch, ContentDir: in.ContentDir, AssetDirs: in.AssetDirs, EnvironmentID: in.EnvironmentID, Container: in.Container, Image: in.Image, CheckURL: in.CheckURL}
+	s := Site{Name: in.Name, Domains: in.Domains, RepositoryID: in.RepositoryID, Branch: in.Branch, ContentDir: in.ContentDir, AssetDirs: in.AssetDirs, EnvironmentID: in.EnvironmentID, Container: in.Container, Image: in.Image, CheckURL: in.CheckURL,
+		PreviewEnvironmentID: in.PreviewEnvironmentID, PreviewDockerfile: in.PreviewDockerfile, PreviewPort: in.PreviewPort}
 	if err := validate(&s); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -403,15 +436,26 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		}
 		env = s.EnvironmentID
 	}
+	var previewEnv any
+	if s.PreviewEnvironmentID != "" {
+		var ok bool
+		if m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1)`, s.PreviewEnvironmentID).Scan(&ok); !ok {
+			platform.Error(w, 400, "Choose a server for previews")
+			return
+		}
+		previewEnv = s.PreviewEnvironmentID
+	}
 	id, version := r.PathValue("id"), 1
 	var err error
 	if id == "" {
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO website_sites(id,name,domains,repository_id,branch,content_dir,asset_dirs,environment_id,container,image,check_url,created_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, s.Name, s.Domains, s.RepositoryID, s.Branch, s.ContentDir, s.AssetDirs, env, s.Container, s.Image, s.CheckURL, platform.CurrentUser(r).ID)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO website_sites(id,name,domains,repository_id,branch,content_dir,asset_dirs,environment_id,container,image,check_url,preview_environment_id,preview_dockerfile,preview_port,created_by)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, id, s.Name, s.Domains, s.RepositoryID, s.Branch, s.ContentDir, s.AssetDirs, env, s.Container, s.Image, s.CheckURL,
+			previewEnv, s.PreviewDockerfile, s.PreviewPort, platform.CurrentUser(r).ID)
 	} else {
 		res, e := m.DB.Exec(r.Context(), `UPDATE website_sites SET name=$2,domains=$3,repository_id=$4,branch=$5,content_dir=$6,asset_dirs=$7,environment_id=$8,container=$9,image=$10,check_url=$12,
- version=version+1,updated_at=now() WHERE id::text=$1 AND version=$11`, id, s.Name, s.Domains, s.RepositoryID, s.Branch, s.ContentDir, s.AssetDirs, env, s.Container, s.Image, in.Version, s.CheckURL)
+ preview_environment_id=$13,preview_dockerfile=$14,preview_port=$15,version=version+1,updated_at=now() WHERE id::text=$1 AND version=$11`,
+			id, s.Name, s.Domains, s.RepositoryID, s.Branch, s.ContentDir, s.AssetDirs, env, s.Container, s.Image, in.Version, s.CheckURL, previewEnv, s.PreviewDockerfile, s.PreviewPort)
 		err = e
 		if err == nil && res.RowsAffected() == 0 {
 			if _, e := m.Get(r.Context(), id); e != nil {

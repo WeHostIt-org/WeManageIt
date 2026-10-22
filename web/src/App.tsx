@@ -19,6 +19,7 @@ import {
   ClipboardCheck,
   GitPullRequest,
   Rocket,
+  MonitorPlay,
   LayoutDashboard,
   LayoutGrid,
   FolderTree,
@@ -167,6 +168,7 @@ import WebViewsBoundary from "./modules/webviews/Boundary";
 import Content from "./modules/websites/Content";
 import Changes from "./modules/websites/Changes";
 import Releases from "./modules/websites/Releases";
+import PreviewPage from "./modules/websites/Preview";
 import Assets from "./modules/websites/Assets";
 import Code from "./modules/websites/Code";
 import SiteReport from "./modules/websites/Report";
@@ -1032,6 +1034,7 @@ export default function App() {
           ["Content", FileText],
           ["Assets", Image],
           ...(admin ? ([["Code", FileCode2]] as [Page, typeof Server][]) : []),
+          ["Preview", MonitorPlay],
           ["Changes", GitPullRequest],
           ["Releases", Rocket],
           ["Onboarding report", ClipboardCheck],
@@ -1545,6 +1548,11 @@ export default function App() {
                     onContent={() => go("Content")}
                   />
                 ) : null;
+              })()}
+            {page === "Preview" &&
+              (() => {
+                const site = sites.find((s) => s.id === siteId);
+                return site ? <PreviewPage key={site.id} site={site} /> : null;
               })()}
             {page === "Assets" &&
               (() => {

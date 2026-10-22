@@ -469,6 +469,16 @@ func (m *Module) Relay(ctx context.Context, id, method, target string, header ht
 	return res, err
 }
 
+// Preview relays a GET or HEAD to a website preview container on a
+// server: the agent answers only for a container labelled as that preview.
+func (m *Module) Preview(ctx context.Context, id, preview, container, method, path string, header http.Header) (*http.Response, error) {
+	res, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.PreviewTask, Method: method, Path: path, Action: preview, Project: container, Header: header})
+	if err != nil && strings.Contains(err.Error(), "Unknown agent operation") {
+		return nil, errors.New("This server's agent predates website previews; upgrade it")
+	}
+	return res, err
+}
+
 func (m *Module) ComposeV2(ctx context.Context, id, action, project, definition string, options []byte, out io.Writer) error {
 	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "compose-v2", Action: action, Project: project, Definition: definition, Body: options})
 	if err != nil {
