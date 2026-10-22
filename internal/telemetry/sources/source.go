@@ -98,7 +98,11 @@ type Request struct {
 	To      time.Time
 	// Scope limits WeManageIt's own data; external kinds ignore it.
 	Scope promql.Scope
-	AdHoc []AdHocFilter
+	// LogScope limits WeManageIt's logs (it also needs the logs permission).
+	LogScope promql.Scope
+	// Vars are dashboard variables, for kinds that resolve macros.
+	Dashboard string
+	AdHoc     []AdHocFilter
 	// User is who asks, for audit and in-process API reads.
 	UserID string
 }
