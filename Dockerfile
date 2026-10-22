@@ -119,42 +119,11 @@ RUN apk add --no-cache ca-certificates git deno tini tzdata su-exec bubblewrap~0
  && adduser -S -D -u 10001 -G wmi -h /home/wmi -s /sbin/nologin wmi \
  && install -d -o wmi -g wmi -m 0700 /data
 # Core runs as wmi (uid and gid 10001), never as root. Started as root (the
-# Compose file, in-app upgrades), this hands /data to wmi when it still
-# belongs to root from an older image, adds wmi to the group of the
-# mounted Docker socket (or DOCKER_GID), and drops to wmi. Started as
-# another user (Kubernetes, `--user`), it runs Core directly.
-# WMI_RUN_AS_ROOT=true keeps root, for engines whose socket a group cannot
-# open. See docs/security/04-release-integrity.md.
-COPY --chmod=0755 <<'EOF' /usr/local/bin/wmi-entrypoint
-#!/bin/sh
-set -eu
-if [ "$(id -u)" != 0 ] || [ "${WMI_RUN_AS_ROOT:-}" = true ]; then
-	exec "$@"
-fi
-data=${DATA_DIR:-/data}
-if [ -d "$data" ] && [ "$(stat -c %u "$data")" != 10001 ]; then
-	echo "Giving $data to the wmi user (uid 10001); Core no longer runs as root." >&2
-	chown -R 10001:10001 "$data"
-fi
-join() {
-	case " $(id -G wmi) " in *" $1 "*) return ;; esac
-	name=$(awk -F: -v gid="$1" '$3 == gid { print $1; exit }' /etc/group)
-	if [ -z "$name" ]; then
-		name=docker$1
-		addgroup -g "$1" "$name"
-	fi
-	addgroup wmi "$name"
-}
-for socket in ${DOCKER_SOCKET:-} /var/run/docker.sock /run/docker.sock /var/run/podman.sock /run/podman/podman.sock; do
-	if [ -S "$socket" ]; then
-		join "$(stat -c %g "$socket")"
-	fi
-done
-if [ -n "${DOCKER_GID:-}" ]; then
-	join "$DOCKER_GID"
-fi
-exec su-exec wmi "$@"
-EOF
+# Compose file, in-app upgrades), the entrypoint hands /data to wmi, gives wmi
+# private copies of secret files it cannot read, joins the Docker socket's
+# group and drops to wmi; see scripts/wmi-entrypoint.sh and
+# docs/security/04-release-integrity.md.
+COPY --chmod=0755 scripts/wmi-entrypoint.sh /usr/local/bin/wmi-entrypoint
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx

@@ -3,7 +3,9 @@ package platform
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"io/fs"
 	"log"
 	"net"
 	"net/url"
@@ -112,7 +114,7 @@ func DatabaseURL() (string, error) {
 	}
 	password, err := os.ReadFile(file)
 	if err != nil {
-		return "", errors.New("Provide DATABASE_URL or a readable DATABASE_PASSWORD_FILE")
+		return "", passwordFileError(file, err)
 	}
 	socket := strings.HasPrefix(host, "/")
 	mode := os.Getenv("DATABASE_SSLMODE")
@@ -137,6 +139,19 @@ func DatabaseURL() (string, error) {
 	}
 	u.RawQuery = q.Encode()
 	return u.String(), nil
+}
+
+// passwordFileError says which password file could not be read and how to
+// fix it. Started as root, the image's entrypoint gives Core a copy it can
+// read (scripts/wmi-entrypoint.sh); started as another user (Kubernetes,
+// `--user`, Compose `user:`), the file itself must be readable by that user.
+func passwordFileError(file string, err error) error {
+	if errors.Is(err, fs.ErrPermission) {
+		uid, gid := os.Getuid(), os.Getgid()
+		return fmt.Errorf("Core runs as uid %d, which may not read DATABASE_PASSWORD_FILE %s. Make the file readable by that user (for a Compose secret, chown %d:%d the file on the host), set WMI_RUN_AS_ROOT=true, or provide DATABASE_URL",
+			uid, file, uid, gid)
+	}
+	return fmt.Errorf("Provide DATABASE_URL or a readable DATABASE_PASSWORD_FILE: %w", err)
 }
 
 // DatabaseLink describes how Core reaches PostgreSQL right now.

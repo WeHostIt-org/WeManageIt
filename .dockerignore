@@ -7,6 +7,8 @@
 !web/
 !README.md
 !docs/*.md
+# The server image's entrypoint.
+!scripts/wmi-entrypoint.sh
 web/node_modules
 web/dist
 web/tests

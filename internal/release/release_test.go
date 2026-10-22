@@ -33,6 +33,8 @@ func TestClassify(t *testing.T) {
 		{"Add tests", "", []string{"internal/server/volumes_test.go", "web/tests/volumes.mjs"}, Other, None},
 		{"Add the release pipeline", "", []string{".gitlab-ci.yml", "cmd/release/main.go", "internal/release/release.go"}, Other, None},
 		{"Fix the server image", "", []string{"Dockerfile"}, Fix, Patch},
+		{"Fix the entrypoint", "", []string{"scripts/wmi-entrypoint.sh"}, Fix, Patch},
+		{"Fix the smoke test", "", []string{"scripts/smoke-image.sh"}, Other, None},
 		{"Add a page", "", []string{"web/src/App.tsx"}, Feature, Minor},
 	} {
 		kind, bump := Classify(Commit{Subject: c.subject, Body: c.body, Files: c.files})
