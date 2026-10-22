@@ -5,7 +5,8 @@
 // positions, in the order pg_dump uses. Restore reads the same script, so a
 // snapshot also loads with `gunzip -c file | psql`. Only the objects Core
 // creates are covered (tables, sequences, constraints and indexes); a schema
-// with views, functions or triggers is refused rather than copied partly.
+// with views, functions or triggers is refused rather than copied partly,
+// except the few Core installs again on every start (see recreated).
 package backup
 
 import (
@@ -57,24 +58,38 @@ func ident(name string) string { return pgx.Identifier{name}.Sanitize() }
 
 func literal(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
+// recreated are the functions and triggers Core installs again on every
+// start (the auth module's case-insensitive usernames). Snapshots leave
+// them out; Core puts them back when it starts after a restore.
+var recreated = map[string]bool{
+	"function wmi_username_unique":  true,
+	"trigger users_username_unique": true,
+}
+
 // unsupported reports objects in the schema that a snapshot would not carry.
 func unsupported(ctx context.Context, tx pgx.Tx) error {
-	var kind, name string
-	err := tx.QueryRow(ctx, `SELECT kind,name FROM (
+	rows, err := tx.Query(ctx, `SELECT kind,name FROM (
  SELECT 'view' AS kind,c.relname::text AS name FROM pg_class c WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind IN ('v','m','f','p')
  UNION ALL SELECT 'function',p.proname::text FROM pg_proc p WHERE p.pronamespace=current_schema()::regnamespace
  UNION ALL SELECT 'trigger',t.tgname::text FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace=current_schema()::regnamespace AND NOT t.tgisinternal
  UNION ALL SELECT 'type',t.typname::text FROM pg_type t WHERE t.typnamespace=current_schema()::regnamespace AND t.typtype IN ('e','d','c') AND t.typrelid=0
  UNION ALL SELECT 'generated column',c.relname||'.'||a.attname FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
   WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped AND (a.attidentity<>'' OR a.attgenerated<>'')
-) o ORDER BY 1,2 LIMIT 1`).Scan(&kind, &name)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
+) o ORDER BY 1,2`)
 	if err != nil {
 		return err
 	}
-	return fmt.Errorf("the schema contains a %s (%s), which snapshots do not cover", kind, name)
+	defer rows.Close()
+	for rows.Next() {
+		var kind, name string
+		if err = rows.Scan(&kind, &name); err != nil {
+			return err
+		}
+		if !recreated[kind+" "+name] {
+			return fmt.Errorf("the schema contains a %s (%s), which snapshots do not cover", kind, name)
+		}
+	}
+	return rows.Err()
 }
 
 func tables(ctx context.Context, tx pgx.Tx) ([]table, error) {
