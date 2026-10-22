@@ -33455,6 +33455,30 @@
         },
         "type": "object"
       },
+      "ListedUser": {
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mfa": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "LocalImage": {
         "additionalProperties": false,
         "properties": {
@@ -203503,7 +203527,7 @@
     },
     "/api/users": {
       "get": {
-        "description": "",
+        "description": "Each account with its email, display name (the directory's name when it comes from one) and whether it has an authenticator or passkey.",
         "operationId": "get_api_users",
         "parameters": [],
         "responses": {
@@ -203512,7 +203536,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/User"
+                    "$ref": "#/components/schemas/ListedUser"
                   },
                   "type": "array"
                 }
