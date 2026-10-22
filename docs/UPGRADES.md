@@ -58,6 +58,10 @@ Counts are ranges (0, 1, 2–5, 6–20, 21–100, 100+), never exact numbers. Th
 
 If the new version does not become ready: stop it, restore `pre-upgrade.sql.gz` with the previous image (`docker compose run --rm --entrypoint wmi app admin database restore pre-upgrade.sql.gz --yes`), and start the previous version.
 
+### Upgrade notes
+
+- **1.19.0 stopped with "Provide DATABASE_URL or a readable DATABASE_PASSWORD_FILE".** 1.19.0 runs Core as the `wmi` user (uid 10001) instead of root. Compose's `db_password` file secret keeps the host file's owner and mode, usually root and 0600, so Core could no longer read it. The next release fixes this with no manual steps: started as root, the image's entrypoint gives Core a private copy of each secret file it cannot read and logs one line naming the variable. It never changes the host file, which the `db` container also reads. Pull the new image and run `docker compose up -d app` (an in-app upgrade cannot start while Core is down). Until then, `WMI_RUN_AS_ROOT=true` in the `app` service's environment, or `chown 10001:10001 .secrets/db_password` on the host, also gets 1.19.0 running. If you start Core directly as another user (`user:`, `--user`, Kubernetes), the files must stay readable by that user. See [security/04-release-integrity.md](security/04-release-integrity.md).
+
 ## Upgrading agents by hand (rolling)
 
 Upgrade agents one server at a time, so only one server is ever between versions:

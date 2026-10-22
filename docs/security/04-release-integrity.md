@@ -88,13 +88,37 @@ publishing an image or a release.
   `Dockerfile.agent`: Alpine 3.24, docker 28 CLI, Go 1.26 and Node 24. Update the tag and
   the digest together.
 - **Core no longer runs as root.** The image has a `wmi` user (uid and gid 10001), and
-  `/data` belongs to it. The entrypoint (`/usr/local/bin/wmi-entrypoint`, under tini)
-  depends on how the container starts:
+  `/data` belongs to it. The entrypoint (`/usr/local/bin/wmi-entrypoint`, under tini, from
+  `scripts/wmi-entrypoint.sh`) depends on how the container starts:
   - **Started as root** (Compose, `docker run`, in-app upgrades), the entrypoint:
     1. hands `/data` to wmi once, if it still belongs to root from an older image;
-    2. adds wmi to the group of the mounted Docker or Podman socket, or of `DOCKER_GID`;
-    3. switches to wmi with su-exec.
+    2. gives wmi a private copy of each secret file it cannot read (see below);
+    3. adds wmi to the group of the mounted Docker or Podman socket, or of `DOCKER_GID`;
+    4. switches to wmi with su-exec.
   - **Started as another user** (Kubernetes, `--user`), it runs Core directly.
+
+  *Secret files.* A Compose file secret (`secrets: db_password: file: ./.secrets/db_password`
+  in `compose.yaml`) is a bind mount that keeps the host file's owner and mode, usually root
+  and 0600, which wmi cannot read. 1.19.0 then stopped with *Provide DATABASE_URL or a
+  readable DATABASE_PASSWORD_FILE*. Now, for each variable that names a file Core or the
+  `wmi` CLI reads (`DATABASE_PASSWORD_FILE`, or `/run/secrets/db_password` when neither it
+  nor `DATABASE_URL` is set; `DATABASE_SSLROOTCERT`, `MASTER_KEY_FILE`, `TLS_CERT_FILE`,
+  `TLS_KEY_FILE`, `WMI_CA_FILE` and `WMI_ENV_FILE`), the entrypoint checks as wmi whether
+  the file is readable. If it is not, the entrypoint:
+  - copies the file to `/dev/shm/wmi-secrets/<VARIABLE>` (a tmpfs, so the copy never reaches
+    a disk; `/run/wmi-secrets` when `/dev/shm` is not a tmpfs). The directory is 0700 and the
+    copy 0400, both owned by 10001;
+  - points the variable at the copy;
+  - logs one line naming the variable and the file, never the contents.
+
+  The original is never chmod-ed or chown-ed: the `db` container reads the same file as the
+  postgres user, and a read-only mount or a Docker secret cannot be changed anyway. A copy
+  does not follow later changes to the original. Core otherwise reloads `TLS_CERT_FILE` and
+  `TLS_KEY_FILE` when they change, so for those, make the files readable by 10001
+  (`chown 10001:10001`, or a group and mode that let it read them) and no copy is made. When
+  Core runs as another user from the start, the entrypoint cannot help. An unreadable
+  password file then fails with an error that names the file and the fix: make it readable
+  by Core's uid, set `WMI_RUN_AS_ROOT=true`, or provide `DATABASE_URL`.
 
   Core and everything it starts (git, deno, docker, helm, kubectl, trivy) run as wmi. Only
   tini, as PID 1, stays root. `WMI_RUN_AS_ROOT=true` keeps the old behaviour, for engines
@@ -108,8 +132,8 @@ publishing an image or a release.
 - **`compose.yaml`:**
   - `app`:
     - `cap_drop: [ALL]`, adding back only CHOWN, DAC_OVERRIDE, FOWNER, SETGID and SETUID,
-      which the start script needs to hand over `/data` and switch users. Core itself runs
-      with no capabilities.
+      which the start script needs to hand over `/data`, read and copy root's secret files,
+      and switch users. Core itself runs with no capabilities.
     - `DOCKER_GID` (optional) and `no-new-privileges`.
   - `db`: `no-new-privileges`.
 
@@ -120,7 +144,9 @@ publishing an image or a release.
   group_add: ["<gid of the docker group: getent group docker | cut -d: -f3>"]
   ```
 
-  In that case `/data` must already belong to 10001. You can then drop `cap_add`.
+  In that case `/data` and the secret files (`./.secrets/db_password`) must already be
+  readable by 10001, for example with `chown 10001:10001 .secrets/db_password`. You can then
+  drop `cap_add`.
 - **`compose.agent.yaml`:** `no-new-privileges`. The agent stays root: it uses the Docker
   socket, and the host when asked. Dropping capabilities would break host management and
   OS updates.

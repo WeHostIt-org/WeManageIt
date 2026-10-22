@@ -2,9 +2,11 @@ package platform
 
 import (
 	"context"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +50,33 @@ func TestDatabaseURL(t *testing.T) {
 		if p, _ := u.User.Password(); p != "s3cret" {
 			t.Errorf("password %q", p)
 		}
+	}
+}
+
+// TestDatabasePasswordFileErrors checks that a missing or unreadable
+// password file is named, and that an unreadable one says how to fix it.
+func TestDatabasePasswordFileErrors(t *testing.T) {
+	t.Setenv("DATABASE_URL", "")
+	missing := filepath.Join(t.TempDir(), "missing")
+	t.Setenv("DATABASE_PASSWORD_FILE", missing)
+	if _, err := DatabaseURL(); err == nil || !strings.Contains(err.Error(), missing) {
+		t.Errorf("missing file: %v", err)
+	}
+	err := passwordFileError("/run/secrets/db_password", &fs.PathError{Op: "open", Path: "/run/secrets/db_password", Err: fs.ErrPermission})
+	for _, want := range []string{"/run/secrets/db_password", "chown", "WMI_RUN_AS_ROOT=true", "DATABASE_URL"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("unreadable file: %q lacks %q", err, want)
+		}
+	}
+	// A real unreadable file, where permissions apply (not to root).
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		return
+	}
+	locked := filepath.Join(t.TempDir(), "db_password")
+	os.WriteFile(locked, []byte("s3cret"), 0)
+	t.Setenv("DATABASE_PASSWORD_FILE", locked)
+	if _, err := DatabaseURL(); err == nil || !strings.Contains(err.Error(), locked) || !strings.Contains(err.Error(), "WMI_RUN_AS_ROOT") {
+		t.Errorf("unreadable file: %v", err)
 	}
 }
 

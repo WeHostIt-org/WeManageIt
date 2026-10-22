@@ -22,8 +22,8 @@ Every pipeline on the default branch runs the **release** job after the build an
    - **Minor** (1.1.0) when a commit adds a feature: a subject starting with Add, Implement, Introduce, Support, Enable or Allow, a `feat:` prefix, or `[minor]`.
    - **Patch** (1.0.1) for any other change: fixes, updates, refactoring, dependency bumps, or `[patch]`.
    - The largest bump among the commits wins.
-3. Only commits that change shipped files count: the Go server, agent and CLI sources, the web app, `go.mod`/`go.sum`, the Dockerfiles and `.dockerignore`. When a merge only changes documentation, tests, CI, client libraries, integrations or deployment examples, nothing is released. `[skip release]` in a commit message leaves that commit out.
-4. It builds both images natively and smoke-tests them. The image's `wmi version` must report the new version, and the server is started against PostgreSQL and must answer `/healthz`. Then it builds both images for every platform and pushes them.
+3. Only commits that change shipped files count: the Go server, agent and CLI sources, the web app, `go.mod`/`go.sum`, the Dockerfiles, `.dockerignore` and the server image's entrypoint (`scripts/wmi-entrypoint.sh`). When a merge only changes documentation, tests, CI, client libraries, integrations or deployment examples, nothing is released. `[skip release]` in a commit message leaves that commit out.
+4. It builds both images natively and smoke-tests them. The image's `wmi version` must report the new version, and the server is started against PostgreSQL and must answer `/healthz`. The server starts as Compose starts it: from a password file owned by root with mode 0600, which Core, running as uid 10001, must read through the entrypoint's private copy while the original stays unchanged. Then it builds both images for every platform and pushes them.
 5. It creates the GitLab release `WeManageIt <version>`, which also creates the `v<version>` tag at that commit. The release description has:
    - a summary (the kind of release and what it contains);
    - the image names and tags;

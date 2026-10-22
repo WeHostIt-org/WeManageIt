@@ -58,7 +58,8 @@ services:
       # - apparmor=unconfined
       # - systempaths=unconfined
     # Core itself has no capabilities. These only let the image's start
-    # script hand /data to wmi, join the socket's group and switch to wmi.
+    # script hand /data to wmi, copy root's secret files for wmi, join the
+    # socket's group and switch to wmi.
     # (Instead of DOCKER_GID, `group_add: ["<gid>"]` with `user: "10001"`
     # starts Core as wmi directly; then /data must already belong to it.)
     cap_drop:

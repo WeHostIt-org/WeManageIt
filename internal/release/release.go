@@ -160,7 +160,7 @@ func Shipped(files []string) bool {
 			strings.HasPrefix(f, "internal/") && !strings.HasPrefix(f, "internal/release/"),
 			strings.HasPrefix(f, "web/src/"), strings.HasPrefix(f, "web/public/"),
 			f == "web/index.html", f == "web/package.json", f == "web/package-lock.json", f == "web/vite.config.ts",
-			f == "go.mod", f == "go.sum", f == "Dockerfile", f == "Dockerfile.agent", f == ".dockerignore":
+			f == "go.mod", f == "go.sum", f == "Dockerfile", f == "Dockerfile.agent", f == ".dockerignore", f == "scripts/wmi-entrypoint.sh":
 			return true
 		}
 	}

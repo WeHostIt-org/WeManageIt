@@ -56,7 +56,19 @@ server)
     docker exec "$name-db" pg_isready -U wmi -d wemanageit > /dev/null 2>&1 && break
     sleep 1
   done
-  docker run -d --name "$name-server" --network "$name" -e DATABASE_URL="postgres://wmi:smoke@$name-db:5432/wemanageit?sslmode=disable" "$image" > /dev/null
+  # Start Core the way compose.yaml does, from a password file that belongs
+  # to root with mode 0600, as a Compose file secret bind-mounted from the
+  # host does: the entrypoint must give the wmi user a copy it can read. (A
+  # bind mount would not reach the Docker-in-Docker daemon, so the file is
+  # copied in before the container starts; docker cp makes it root's.)
+  secret=$(mktemp)
+  printf 'smoke\n' > "$secret"
+  chmod 0600 "$secret"
+  docker create --name "$name-server" --network "$name" -e DATABASE_HOST="$name-db:5432" -e DATABASE_SSLMODE=disable \
+    -e DATABASE_PASSWORD_FILE=/run/db_password "$image" > /dev/null
+  docker cp "$secret" "$name-server:/run/db_password"
+  rm -f "$secret"
+  docker start "$name-server" > /dev/null
   health=""
   for i in $(seq 60); do
     health=$(docker exec "$name-server" wget -q -O - http://127.0.0.1:8080/healthz 2>/dev/null || true)
@@ -74,6 +86,24 @@ server)
   case $health in *'"version"'*) echo "healthz reveals the version" >&2; exit 1 ;; esac
   docker exec "$name-server" wget -q -O - http://127.0.0.1:8080/ | grep -q '<div id="root">' && echo "web app served"
   docker logs "$name-server" 2>&1 | grep -q 'setup token' && echo "setup token issued"
+  # Core read a private copy, the original was left as it was, and Core runs
+  # as wmi.
+  if ! docker logs "$name-server" 2>&1 | grep -q 'cannot read DATABASE_PASSWORD_FILE (/run/db_password); Core reads a private copy'; then
+    echo "the entrypoint did not copy the root-owned password file for wmi" >&2
+    exit 1
+  fi
+  echo "password file copied for wmi"
+  perms=$(docker exec "$name-server" stat -c '%u %a' /run/db_password)
+  if [ "$perms" != "0 600" ]; then
+    echo "the original password file is now $perms, want 0 600" >&2
+    exit 1
+  fi
+  core_uid=$(docker exec "$name-server" sh -c 'stat -c %u /proc/$(pgrep -x wemanageit | head -n 1)')
+  if [ "$core_uid" != 10001 ]; then
+    echo "Core runs as uid $core_uid, want 10001" >&2
+    exit 1
+  fi
+  echo "Core runs as wmi"
   ;;
 *)
   echo "usage: $0 server|agent IMAGE [VERSION]" >&2
