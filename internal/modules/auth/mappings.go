@@ -1468,6 +1468,12 @@ type IdentityInfo struct {
 	GroupsState string `json:"groupsState"`
 	Stale       bool   `json:"stale"`
 	Denied      bool   `json:"denied"`
+	// Subject is the provider's ID for the person, shown to administrators
+	// only (releasing the sign-in asks them to type it).
+	Subject string `json:"subject,omitempty"`
+	// Releasable is set when the account is deleted, offboarded or
+	// disabled, so an administrator can release this sign-in.
+	Releasable bool `json:"releasable"`
 }
 
 // WorkspaceAccess is an automation workspace membership and its source.
@@ -1510,13 +1516,17 @@ func (m *Module) userAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.Identities = []IdentityInfo{}
-	rows, err := m.DB.Query(ctx, `SELECT p.id,p.name,p.kind,p.policy,i.groups,i.groups_at,i.last_login,i.groups_state,i.claims FROM auth_identities i JOIN auth_providers p ON p.id=i.provider_id WHERE i.user_id=$1 ORDER BY p.name`, a.ID)
+	rows, err := m.DB.Query(ctx, `SELECT p.id,p.name,p.kind,p.policy,i.groups,i.groups_at,i.last_login,i.groups_state,i.claims,i.subject FROM auth_identities i JOIN auth_providers p ON p.id=i.provider_id WHERE i.user_id=$1 ORDER BY p.name`, a.ID)
 	if err == nil {
 		for rows.Next() {
 			var x IdentityInfo
 			var raw []byte
 			var sealed string
-			if rows.Scan(&x.ProviderID, &x.Provider, &x.Kind, &raw, &x.Groups, &x.GroupsAt, &x.LastLogin, &x.GroupsState, &sealed) == nil {
+			if rows.Scan(&x.ProviderID, &x.Provider, &x.Kind, &raw, &x.Groups, &x.GroupsAt, &x.LastLogin, &x.GroupsState, &sealed, &x.Subject) == nil {
+				if a.Scope != "admin" {
+					x.Subject = ""
+				}
+				x.Releasable = a.Scope == "admin" && heldBy(a.Status, a.Offboarded)
 				var pol ProviderPolicy
 				_ = json.Unmarshal(raw, &pol)
 				x.Matched = []string{}

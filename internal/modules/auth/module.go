@@ -54,7 +54,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, setupToke
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema+samlSchema+signupSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+resetSchema+profileSchema+identitySchema+policySchema+lifecycleSchema+assuranceSchema+privilegeSchema+permissionSchema+serviceSchema+federationSchema+scimSchema+samlSchema+signupSchema+releaseSchema); err != nil {
 		return nil, err
 	}
 	if err = seedRoles(ctx, tx); err != nil {
@@ -265,6 +265,7 @@ func (m *Module) RegisterSecurity(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/me/identities/conflict", m.myLinkConflict)
 	private.HandleFunc("POST /api/me/identities/conflict/move", m.moveMyConflict)
 	private.HandleFunc("POST /api/authentication/identities/move", m.adminMoveIdentity)
+	private.HandleFunc("POST /api/authentication/users/{id}/identities/{provider}/release", m.releaseIdentity)
 	private.HandleFunc("POST /api/me/directory/{id}/link", m.linkDirectory)
 	private.HandleFunc("DELETE /api/me/identities/{id}", m.unlinkProvider)
 	private.HandleFunc("GET /api/authentication/settings", m.getSettings)

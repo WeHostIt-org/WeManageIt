@@ -73,6 +73,10 @@ type Access = {
     groupsAt: string | null;
     lastLogin: string | null;
     matched: string[];
+    // Administrators only: the provider's ID for the person, and whether
+    // the account's state lets them release the sign-in.
+    subject?: string;
+    releasable: boolean;
   }[];
   workspaces: { id: string; name: string; role: string; via: string }[];
   sessions: Session[];
@@ -169,7 +173,11 @@ export default function Identity() {
     [workspaces, setWorkspaces] = useState<WorkspaceRef[]>([]),
     [me, setMe] = useState(""),
     [settings, setSettings] = useState<SignInSettings | null>(null),
-    [open, setOpen] = useState(""),
+    // ?user=<id> opens an account directly, as the link from a refused
+    // provider link does.
+    [open, setOpen] = useState(
+      () => new URLSearchParams(location.search).get("user") ?? "",
+    ),
     [provider, setProvider] = useState(
       () => new URLSearchParams(location.search).get("provider") ?? "",
     ),
@@ -204,7 +212,7 @@ export default function Identity() {
       setNotice("Test sign-in finished. The result is under Last test.");
     if (q.get("auth") === "test-failed")
       setNotice("The test sign-in failed. The reason is under Last test.");
-    if (q.get("auth"))
+    if (q.get("auth") || q.get("user"))
       history.replaceState(null, "", location.pathname + location.hash);
   }, []);
   if (open)
@@ -388,6 +396,9 @@ function UserAccess({
     [confirm, setConfirm] = useState<"role" | "sessions" | null>(null),
     [change, setChange] = useState<StateChange | null>(null),
     [reason, setReason] = useState(""),
+    [releasing, setReleasing] = useState<Access["identities"][number] | null>(
+      null,
+    ),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
@@ -514,7 +525,7 @@ function UserAccess({
             }
           />
           <div className="identity-columns">
-            <Panel title="Sign-in identities" meta={`${a.identities.length}`}>
+            <Panel title="Linked sign-ins" meta={`${a.identities.length}`}>
               {a.identities.length === 0 ? (
                 <p className="muted">
                   Local account only: no provider identity is linked.
@@ -543,6 +554,14 @@ function UserAccess({
                             ? i.matched.join("; ")
                             : "No rule matches",
                         ],
+                        [
+                          "Subject",
+                          i.subject ? (
+                            <code className="identity-subject">
+                              {i.subject}
+                            </code>
+                          ) : undefined,
+                        ],
                       ]}
                     />
                     {i.groups.length > 0 && (
@@ -556,6 +575,25 @@ function UserAccess({
                           </li>
                         ))}
                       </ul>
+                    )}
+                    {i.releasable && (
+                      <div className="identity-release">
+                        <p className="muted">
+                          This account is {statusWords(a).toLowerCase()}, so its{" "}
+                          {i.provider} sign-in can be released and linked to the
+                          account the person uses now.
+                        </p>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setReason("");
+                            setReleasing(i);
+                          }}
+                        >
+                          Release linked sign-in
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))
@@ -758,6 +796,27 @@ function UserAccess({
           </div>
         </Modal>
       )}
+      {releasing && a && (
+        <ReleaseSignIn
+          account={a.username}
+          identity={releasing}
+          reason={reason}
+          onReason={setReason}
+          busy={busy}
+          onClose={() => setReleasing(null)}
+          onRelease={(typed) =>
+            void act(async () => {
+              await api(
+                `/authentication/users/${id}/identities/${releasing.providerId}/release`,
+                "POST",
+                { reason, ...typed },
+              );
+              setReleasing(null);
+              return `The ${releasing.provider} sign-in of ${a.username} was released. The person can now link it under Account & security.`;
+            })
+          }
+        />
+      )}
       {confirm && a && (
         <Modal
           title={
@@ -801,6 +860,103 @@ function UserAccess({
         </Modal>
       )}
     </>
+  );
+}
+
+/** Releasing a deleted, offboarded or disabled account's provider sign-in,
+ * confirmed by typing the provider and subject, with a reason. */
+function ReleaseSignIn({
+  account,
+  identity,
+  reason,
+  onReason,
+  busy,
+  onClose,
+  onRelease,
+}: {
+  account: string;
+  identity: Access["identities"][number];
+  reason: string;
+  onReason: (r: string) => void;
+  busy: boolean;
+  onClose: () => void;
+  onRelease: (typed: {
+    confirmProvider: string;
+    confirmSubject: string;
+  }) => void;
+}) {
+  const [provider, setProvider] = useState(""),
+    [subject, setSubject] = useState("");
+  const subjectValue = identity.subject ?? "";
+  const ready =
+    reason.trim() !== "" &&
+    provider.trim().toLowerCase() === identity.provider.toLowerCase() &&
+    subject.trim() === subjectValue;
+  return (
+    <Modal
+      title={`Release ${account}'s ${identity.provider} sign-in?`}
+      onClose={onClose}
+    >
+      <form
+        className="release-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready)
+            onRelease({ confirmProvider: provider, confirmSubject: subject });
+        }}
+      >
+        <p>
+          The link between <strong>{account}</strong> and this{" "}
+          {identity.provider} sign-in is removed, along with the access it
+          granted. The account and its history stay.
+        </p>
+        <p>
+          Afterwards the sign-in creates no account on its own. It reaches
+          WeManageIt again only when someone links it under Account &amp;
+          security, or accepts an invitation with it. The release is audited and
+          alerts administrators.
+        </p>
+        <Field
+          label="Reason"
+          hint="Kept in the audit log, for example: duplicate created at first sign-in."
+        >
+          <input
+            required
+            maxLength={300}
+            value={reason}
+            onChange={(e) => onReason(e.target.value)}
+          />
+        </Field>
+        <Field label={`Type ${identity.provider} to confirm the provider`}>
+          <input
+            autoComplete="off"
+            spellCheck={false}
+            value={provider}
+            onChange={(e) => setProvider(e.target.value)}
+          />
+        </Field>
+        <p className="muted release-subject">
+          Subject: <code>{subjectValue}</code>
+        </p>
+        <Field label="Type the subject to confirm">
+          <input
+            className="mono"
+            autoComplete="off"
+            spellCheck={false}
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+          />
+        </Field>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="danger" disabled={busy || !ready}>
+            Release sign-in
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
