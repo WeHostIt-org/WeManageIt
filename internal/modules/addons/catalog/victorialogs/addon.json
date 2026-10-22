@@ -1,0 +1,41 @@
+{
+  "id": "victorialogs",
+  "name": "VictoriaLogs",
+  "category": "observability",
+  "summary": "A log database with full-text search (LogsQL) that compresses logs 10–30× and runs as one small binary.",
+  "improves": "Log search at scale: a lightweight alternative to Elasticsearch or OpenSearch for service and container logs.",
+  "upstream": "https://docs.victoriametrics.com/victorialogs/",
+  "source": "https://github.com/VictoriaMetrics/VictoriaLogs",
+  "license": "Apache-2.0",
+  "version": "1.53.0",
+  "footprint": {
+    "cpu": "0.5 vCPU",
+    "memory": "200–500 MB",
+    "disk": "1–3 GB per 50 million lines after compression",
+    "note": "Single node."
+  },
+  "integration": {
+    "state": "partial",
+    "summary": "Core can send its own logs here today through OpenTelemetry export. The observability and search designs plan VictoriaLogs as the optional log backend.",
+    "design": "docs/design/observability-workspace.md",
+    "usedBy": [
+      {"feature": "Settings › OpenTelemetry: export Core's own logs over OTLP/HTTP", "state": "available"},
+      {"feature": "Observability workspace and Search: log store and LogsQL queries", "state": "planned"}
+    ]
+  },
+  "connect": [
+    "OpenTelemetry endpoint for Core's logs (Settings › OpenTelemetry, logs on, traces off): http://<server>:${PORT}/insert/opentelemetry",
+    "Query UI and LogsQL API: http://<server>:${PORT}/select/vmui"
+  ],
+  "note": "The HTTP API has no authentication. It listens on ${BIND_ADDRESS}; keep it on a private address.",
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on. Use the server's private address so Core can reach it; 0.0.0.0 publishes it everywhere.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "HTTP port", "type": "number", "default": "9428", "required": true},
+    {"name": "RETENTION", "label": "Keep logs for", "type": "select", "default": "30d", "options": [
+      {"label": "7 days", "value": "7d"},
+      {"label": "30 days", "value": "30d"},
+      {"label": "90 days", "value": "90d"},
+      {"label": "1 year", "value": "1y"}
+    ]}
+  ]
+}

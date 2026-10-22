@@ -9306,6 +9306,61 @@
     "Status": 200
   },
   {
+    "Name": "listCoreAddOns",
+    "Method": "GET",
+    "Path": "/api/addons",
+    "Title": "List Core add-ons",
+    "Note": "The add-on catalog (version changes with any entry): optional services WeManageIt deploys and uses itself, unlike plugins, which manage an outside product. Each entry has what it improves, its footprint, upstream links, images pinned by digest, its Compose definition and parameters, integration (state available, partial, planned or none; usedBy lists the Core features that consume it; design is the repository path of a planned integration's design), and its installations. status is not-installed or the most pressing installation status: unhealthy, installing, pending, installed or running, from the deployment's execution and its stack's containers (read from each server for at most 5 seconds).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AddonList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "getCoreAddOn",
+    "Method": "GET",
+    "Path": "/api/addons/{id}",
+    "Title": "Get a Core add-on",
+    "Note": "One catalog entry with its installations and their status.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "Addon",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "installCoreAddOn",
+    "Method": "POST",
+    "Path": "/api/addons/{id}/install",
+    "Title": "Install a Core add-on",
+    "Note": "Deploys the add-on's pinned Compose definition as a stack named name (default wmi-\u003cid\u003e) on a Docker environment, as an application deployment: values are checked against the parameters and sealed, enforced governance policies check the rendered definition, and the deploy runs as an execution. Generated secrets left empty are generated (hex) and never returned; entered ones need 16 characters without $, quotes or backslashes. Values are redacted in the audit trail. 409 when a stack of that name exists.",
+    "Access": "admin",
+    "Input": "AddonInstallInput",
+    "Output": "AddonInstallation",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "uninstallCoreAddOn",
+    "Method": "DELETE",
+    "Path": "/api/addons/{id}/installations/{installation}",
+    "Title": "Uninstall a Core add-on",
+    "Note": "Takes the stack down (Compose down; volumes are kept) and forgets it, or withdraws a pending deployment. jobId is the execution taking it down.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AddonUninstall",
+    "Params": [
+      "id",
+      "installation"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listContainerRegistries",
     "Method": "GET",
     "Path": "/api/registries",

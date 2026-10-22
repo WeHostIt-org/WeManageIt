@@ -1,0 +1,40 @@
+{
+  "id": "victoriatraces",
+  "name": "VictoriaTraces",
+  "category": "observability",
+  "summary": "Trace storage that accepts OpenTelemetry spans and answers Jaeger-compatible queries. Built on VictoriaLogs.",
+  "improves": "Trace storage: keep Core's own request traces and, later, traces from your services, without Jaeger's Cassandra or Elasticsearch.",
+  "upstream": "https://docs.victoriametrics.com/victoriatraces/",
+  "source": "https://github.com/VictoriaMetrics/VictoriaTraces",
+  "license": "Apache-2.0",
+  "version": "0.12.0",
+  "footprint": {
+    "cpu": "0.5 vCPU",
+    "memory": "200–500 MB",
+    "disk": "Grows with span volume; a few GB per week for a small fleet at 10% sampling",
+    "note": "Pre-1.0 upstream. Jaeger v2 with Badger storage is the alternative if you need a stable release."
+  },
+  "integration": {
+    "state": "partial",
+    "summary": "Core can send its own traces here today through OpenTelemetry export. The observability design plans it as the optional trace store, behind a flag.",
+    "design": "docs/design/observability-workspace.md",
+    "usedBy": [
+      {"feature": "Settings › OpenTelemetry: export Core's own traces over OTLP/HTTP", "state": "available"},
+      {"feature": "Observability workspace: trace search and trace view", "state": "planned"}
+    ]
+  },
+  "connect": [
+    "OpenTelemetry endpoint for Core's traces (Settings › OpenTelemetry, traces on, logs off): http://<server>:${PORT}/insert/opentelemetry",
+    "Jaeger query API for Grafana or Jaeger UI: http://<server>:${PORT}/select/jaeger"
+  ],
+  "note": "The HTTP API has no authentication. It listens on ${BIND_ADDRESS}; keep it on a private address.",
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on. Use the server's private address so Core can reach it; 0.0.0.0 publishes it everywhere.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "HTTP port", "type": "number", "default": "10428", "required": true},
+    {"name": "RETENTION", "label": "Keep traces for", "type": "select", "default": "7d", "options": [
+      {"label": "3 days", "value": "3d"},
+      {"label": "7 days", "value": "7d"},
+      {"label": "30 days", "value": "30d"}
+    ]}
+  ]
+}
