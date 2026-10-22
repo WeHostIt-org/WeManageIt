@@ -1,0 +1,116 @@
+# WeManageIt Core and PostgreSQL on Docker Swarm. See docs/DEPLOYMENT.md.
+#
+#   printf '%s' "$(openssl rand -hex 24)" | docker secret create wemanageit_db_password -
+#   docker stack deploy -c deploy/swarm/stack.yaml wemanageit
+#
+# Core runs one replica: its execution dispatcher holds a database lock, so
+# a second Core waits rather than running work twice. Both services are
+# pinned to manager nodes labelled wemanageit.data=true, where their
+# volumes live; label one manager:
+#
+#   docker node update --label-add wemanageit.data=true <manager>
+#
+# Core manages the Swarm it runs on through the manager's Docker socket.
+# Leave the socket mount out to manage only remote engines and agents.
+services:
+  app:
+    image: ${WEMANAGEIT_IMAGE:-registry.wehostit.org/wehostit_staff/wemanageit/server:1}
+    environment:
+      DATABASE_HOST: db:5432
+      DATABASE_PASSWORD_FILE: /run/secrets/wemanageit_db_password
+      # Core serves HTTPS on 8080 with its own certificate for
+      # TLS_HOSTNAMES, or one from Let's Encrypt for TLS_ACME_DOMAINS
+      # (published on 443). TLS=off only behind an HTTPS proxy, with
+      # SECURE_COOKIES=true. See docs/TLS.md.
+      TLS: ${TLS:-on}
+      TLS_HOSTNAMES: ${TLS_HOSTNAMES:-}
+      TLS_ACME_DOMAINS: ${TLS_ACME_DOMAINS:-}
+      TLS_ACME_EMAIL: ${TLS_ACME_EMAIL:-}
+      SECURE_COOKIES: ${SECURE_COOKIES:-}
+      DOCKER_GID: ${DOCKER_GID:-}
+    secrets:
+      - wemanageit_db_password
+    ports:
+      # host mode keeps the client's address (the routing mesh would
+      # replace it with the ingress network's).
+      - target: 8080
+        published: 9387
+        protocol: tcp
+        mode: host
+    volumes:
+      - app-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/readyz || wget -q -O /dev/null http://127.0.0.1:8081/readyz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    deploy:
+      replicas: 1
+      update_config:
+        # Stop the old Core before starting the new one: one dispatcher.
+        order: stop-first
+        failure_action: rollback
+        monitor: 60s
+      rollback_config:
+        order: stop-first
+      restart_policy:
+        condition: any
+        delay: 5s
+      placement:
+        constraints:
+          - node.role == manager
+          - node.labels.wemanageit.data == true
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 256M
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: wmi
+      POSTGRES_DB: wemanageit
+      POSTGRES_PASSWORD_FILE: /run/secrets/wemanageit_db_password
+    secrets:
+      - wemanageit_db_password
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wmi -d wemanageit"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      replicas: 1
+      update_config:
+        order: stop-first
+      placement:
+        constraints:
+          - node.role == manager
+          - node.labels.wemanageit.data == true
+networks:
+  backend:
+    driver: overlay
+    # Swarm encrypts this network's traffic between nodes (IPsec).
+    driver_opts:
+      encrypted: "true"
+volumes:
+  app-data:
+  postgres-data:
+secrets:
+  wemanageit_db_password:
+    external: true
