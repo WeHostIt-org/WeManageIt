@@ -1386,6 +1386,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Automation workspaces: across the instance](WORKSPACES.md#across-the-instance)
 
 - [x] WMI-1036 — Add instance-superadmin configuration across workspaces: every workspace's settings in one table, changes to many workspaces at once (trash retention, colour, members added, re-roled or removed) by super administrators, and defaults new workspaces start with (colour, retention, members).
+#### Configuration as code
+
+[Configuration as code](CONFIGURATION.md)
+
+- [x] WMI-1037 — Declare instance and worker configuration as YAML: general settings, executions, service logs, monitoring and worker groups in one document (sections left out unmanaged, no secrets), exported and planned field by field; and a worker's own settings as a YAML file (`wmi-worker --config`).
+- [x] WMI-1038 — Apply infrastructure configuration through the CLI: `wmi instance export|plan|apply` (with `--prune` and `--yes`), applied through the same validated and audited API operations as the UI.
 
 ## Remaining
 
@@ -1585,8 +1591,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 - [ ] WMI-1031 — Deploy on AWS container infrastructure such as Fargate.
 - [ ] WMI-1034 — Scale server replicas independently of workers.
 - [ ] WMI-1035 — Configure high availability with PostgreSQL replication and failover.
-- [ ] WMI-1037 — Declare instance and worker configuration as YAML.
-- [ ] WMI-1038 — Apply infrastructure configuration through the CLI.
 - [ ] WMI-1039 — Manage declarative configuration with a Kubernetes operator.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_host); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/infrastructure_as_code); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/high_availability).

@@ -15,6 +15,7 @@ import { Telemetry } from "./Telemetry";
 import { OpenTelemetry } from "./OpenTelemetry";
 import { Metrics } from "./Metrics";
 import { InstanceWorkspaces } from "./InstanceWorkspaces";
+import { InstanceConfig } from "./InstanceConfig";
 import { ResetMFA } from "./ResetMFA";
 import { HTTPS } from "./HTTPS";
 import { Encryption } from "./Encryption";
@@ -321,6 +322,7 @@ export default function Settings({
         {admin && <OpenTelemetry />}
         {admin && <Metrics />}
         {admin && <InstanceWorkspaces />}
+        {admin && <InstanceConfig />}
         {admin && <Telemetry />}
         <section className="panel">
           <h3>

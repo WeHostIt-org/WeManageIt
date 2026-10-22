@@ -165,6 +165,13 @@ Migration (writes Resource Sync TOML to review and apply; changes nothing):
   import portainer --url URL [--ca FILE] [--map environment=environment]... [--out FILE]
                               Reads stacks with the token in WMI_PORTAINER_TOKEN
 
+Instance configuration (YAML; see docs/CONFIGURATION.md):
+  instance export [--out FILE]  Write the instance and worker configuration
+  instance plan -f FILE [--prune] [--json]
+                              Show what applying FILE would change
+  instance apply -f FILE [--prune] [--yes]
+                              Apply FILE (shows the plan; --yes applies it)
+
 Administration (runs on Core with database access):
   admin reset-password <username> [--password-stdin] [--remove-mfa]
   admin promote <username>    Make a user an active administrator
@@ -253,6 +260,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.plugins(ctx, args[1:])
 	case "promote", "promotions":
 		err = c.promotions(ctx, args[1:])
+	case "instance":
+		err = c.instance(ctx, args[1:])
 	default:
 		err = usageError("unknown command " + args[0] + "; run wmi help")
 	}

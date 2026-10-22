@@ -154,6 +154,10 @@ WMI_PORTAINER_TOKEN=ptr_… wmi import portainer --url https://portainer.example
 
 `--map` names the WeManageIt environment for a Komodo server or Portainer environment. The report on standard error lists what needs a manual step. See [Client libraries and integrations](CLIENTS.md#migrating-from-komodo-or-portainer).
 
+## Instance configuration
+
+`wmi instance export|plan|apply` manages the instance and worker configuration as one YAML document: general settings, executions, service logs, monitoring and worker groups. `apply` shows the plan and changes nothing without `--yes`; `--prune` also deletes worker groups the file does not list. See [Configuration as code](CONFIGURATION.md).
+
 ## Administration on Core
 
 These commands recover access when nobody can sign in. They read `DATABASE_URL`, or the Docker Compose defaults (`DATABASE_PASSWORD_FILE`, `DATABASE_HOST`), so in the default installation they work as-is inside the Core container:

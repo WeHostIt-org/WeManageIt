@@ -41,6 +41,7 @@ import (
 	"wemanageit/internal/modules/health"
 	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/imports"
+	"wemanageit/internal/modules/instanceconfig"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/mcp"
@@ -1162,6 +1163,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	importModule.CreateUser = a.ImportUser
 	importModule.Recent = a.Recent
 	importModule.Register(private)
+	// The instance and worker configuration as YAML, applied through the
+	// same API as the UI.
+	(&instanceconfig.Module{DB: db, API: private}).Register(private)
 	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Guard: automationModule.Locked}
 	moveModule.StackCompose = func(ctx context.Context, id, action string, out io.Writer) error {
 		p, err := stackModule.PrepareProcedure(ctx, id, action)

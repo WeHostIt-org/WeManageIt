@@ -20,6 +20,20 @@ wmi-worker --url https://manage.example.org --token wmw_… --name gpu-1 --dir /
 
 Releases build `wmi-worker` for Linux, macOS and Windows (amd64 and arm64) next to `wmi`; `go build ./cmd/worker` builds it from source. Flags fall back to `WMI_URL`, `WMI_WORKER_TOKEN`, `WMI_WORKER_NAME` and `WMI_WORKER_DIR`. `--insecure` skips TLS verification for test installations only. The worker reports its host, OS, architecture and the runtimes it found (Deno, Python, Node, Bun, PowerShell, Bash, Go and others on its PATH). It claims work by tag, streams output, honours cancellation and reports each run's peak memory. A worker that stops sending heartbeats is marked lost after a minute; its running work fails as interrupted and is not retried.
 
+### Configuration file
+
+`--config worker.yaml` (or `WMI_WORKER_CONFIG`) reads the worker's settings from a YAML file. Flags and the environment win over it:
+
+```yaml
+url: https://manage.example.org
+tokenFile: /run/secrets/wmi-worker-token   # or token: wmw_…
+name: gpu-1
+dir: /var/lib/wmi-worker
+caFile: /etc/wmi/core-ca.pem               # Core's authority, when it serves its own certificate
+```
+
+Unknown keys are refused, so a misspelt one is never silently ignored. Give `token` or `tokenFile`, not both; `tokenFile` keeps the token out of the file, for example in a Kubernetes or Docker secret. Worker groups themselves can be declared in the [instance configuration](CONFIGURATION.md).
+
 ## What runs on workers
 
 Actions in Deno and in container runtimes run on workers **natively**: the worker uses the interpreter on its own PATH instead of a container, so install the runtimes your Actions need, for example with the initialization script. PowerShell runs as `pwsh`. Arguments, environment and shared secrets go to the worker inside the run's encrypted package, and the run's API token is valid while it lasts. SQL and SSH runtimes connect out from Core and cannot take a tag. Runs with a process [sandbox](SCRIPT-ISOLATION.md) run inside bubblewrap on Linux workers; other workers, and workers that predate sandboxes, refuse them.
