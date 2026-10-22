@@ -1,0 +1,23 @@
+# An example WeManageIt resource. Create the API key Secret first:
+#   kubectl create secret generic wemanageit-api-key --from-literal=key=wmk_…
+apiVersion: wemanageit.io/v1
+kind: WeManageIt
+metadata:
+  name: production
+spec:
+  core:
+    url: https://wemanageit.wemanageit.svc:8080
+    apiKeySecretRef: {name: wemanageit-api-key, key: key}
+    # caSecretRef: {name: wemanageit-ca, key: ca.pem}
+  prune: false
+  config:
+    executions:
+      concurrency: 4
+      timeoutMinutes: 60
+    serviceLogs:
+      retentionDays: 14
+    workerGroups:
+      - name: gpu
+        description: GPU nodes
+        tags: [gpu]
+        concurrency: 2

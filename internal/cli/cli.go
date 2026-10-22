@@ -171,6 +171,8 @@ Instance configuration (YAML; see docs/CONFIGURATION.md):
                               Show what applying FILE would change
   instance apply -f FILE [--prune] [--yes]
                               Apply FILE (shows the plan; --yes applies it)
+  operator [--namespace NS|*] [--interval 30s] [--resync 10m] [--once]
+                              Apply WeManageIt custom resources in Kubernetes (see docs/OPERATOR.md)
 
 Administration (runs on Core with database access):
   admin reset-password <username> [--password-stdin] [--remove-mfa]
@@ -262,6 +264,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.promotions(ctx, args[1:])
 	case "instance":
 		err = c.instance(ctx, args[1:])
+	case "operator":
+		err = c.operator(ctx, args[1:])
 	default:
 		err = usageError("unknown command " + args[0] + "; run wmi help")
 	}

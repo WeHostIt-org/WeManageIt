@@ -76,3 +76,7 @@ Applying is recorded in Activity as `instance.config.apply`, beside the record o
 ## Workers
 
 A worker's own settings can be a YAML file too: `wmi-worker --config worker.yaml`, or `WMI_WORKER_CONFIG`. See [Workers](WORKERS.md#configuration-file).
+
+## Kubernetes
+
+In Kubernetes, the same configuration can be a `WeManageIt` custom resource that the operator applies and keeps applied. See [Kubernetes operator](OPERATOR.md).

@@ -19,10 +19,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Websites | 17 | 5 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
-| Platform | 8 | 15 |
-| **Total** | **891** | **135** |
+| Platform | 9 | 14 |
+| **Total** | **892** | **134** |
 
-Also: 66 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -1388,10 +1388,11 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1036 — Add instance-superadmin configuration across workspaces: every workspace's settings in one table, changes to many workspaces at once (trash retention, colour, members added, re-roled or removed) by super administrators, and defaults new workspaces start with (colour, retention, members).
 #### Configuration as code
 
-[Configuration as code](CONFIGURATION.md)
+[Configuration as code](CONFIGURATION.md) · [Kubernetes operator](OPERATOR.md) · Live check: `OPERATOR-LIVE`
 
 - [x] WMI-1037 — Declare instance and worker configuration as YAML: general settings, executions, service logs, monitoring and worker groups in one document (sections left out unmanaged, no secrets), exported and planned field by field; and a worker's own settings as a YAML file (`wmi-worker --config`).
 - [x] WMI-1038 — Apply infrastructure configuration through the CLI: `wmi instance export|plan|apply` (with `--prune` and `--yes`), applied through the same validated and audited API operations as the UI.
+- [x] WMI-1039 — Manage declarative configuration with a Kubernetes operator: `WeManageIt` custom resources (Core, API key Secret, configuration) applied by `wmi operator` on change and every resync, with the outcome in their status (CRD, RBAC and Deployment in `deploy/operator`).
 
 ## Remaining
 
@@ -1591,7 +1592,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 - [ ] WMI-1031 — Deploy on AWS container infrastructure such as Fargate.
 - [ ] WMI-1034 — Scale server replicas independently of workers.
 - [ ] WMI-1035 — Configure high availability with PostgreSQL replication and failover.
-- [ ] WMI-1039 — Manage declarative configuration with a Kubernetes operator.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_host); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/infrastructure_as_code); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/high_availability).
 
@@ -1630,6 +1630,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
 - [ ] GI-LIVE — Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.
 - [ ] HELM-LIVE — Install, upgrade and roll back the Helm chart in real clusters with external PostgreSQL, persistent data and the readiness probes; restore Core from the disaster-recovery runbook on a fresh installation; check the release feed and the installable app over public TLS.
+- [ ] OPERATOR-LIVE — Run the Kubernetes operator in a real cluster against a real Core: install the CRD and RBAC, apply a WeManageIt resource from Git (Argo CD or Flux), change it, watch drift from the UI undone at the resync, a refused change reported in its status, and an operator restart that does not re-apply everything.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] HOSTPKG-LIVE — Detect and apply reviewed OS package updates on real Debian/Ubuntu, RHEL-family, Alpine and SUSE agents inside maintenance windows, including reboots through the agent and post-update verification.
 - [ ] IAM-LIVE — Verify representative real OIDC/SAML providers, LDAPS and SCIM, multiple tenants/providers, group removal and offboarding during active sessions, hardware passkeys, assurance claims, IdP outage, temporary elevation and recovery. Exercise supported Pangolin editions with shared-IdP, import/export ownership modes, role changes at login, network/application permission differences and measured revocation latency. Cross-reference existing authentication acceptance and PANGOLIN-LIVE; document unsupported provider/edition behavior without claiming fixture-only interoperability.
