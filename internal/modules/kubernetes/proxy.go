@@ -69,11 +69,32 @@ func (m *Module) proxy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// A WebSocket (exec, attach, port-forward, watch) opened with the
+	// browser's session cookie must come from Core's own pages, as Core's
+	// other sockets must; kubectl authenticates with a bearer key and sends
+	// no Origin.
+	if websocketUpgrade(r) && !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		// The Kubernetes API carries its options in the query, so only the
+		// origin is checked here.
+		bare := r.WithContext(r.Context())
+		u := *r.URL
+		u.RawQuery = ""
+		bare.URL = &u
+		if err := platform.WebSocketOrigin(bare, m.Secure); err != nil {
+			platform.Error(w, 403, err.Error())
+			return
+		}
+	}
 	a, ok := m.proxyChecks(w, r, e)
 	if !ok {
 		return
 	}
 	m.serveProxy(w, r, e, c, a, "/"+r.PathValue("path"), "proxy")
+}
+
+// websocketUpgrade reports whether r asks to switch to a WebSocket.
+func websocketUpgrade(r *http.Request) bool {
+	return strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || strings.Contains(strings.ToLower(r.Header.Get("Connection")), "upgrade")
 }
 
 // serveProxy sends one request to the cluster as the person.

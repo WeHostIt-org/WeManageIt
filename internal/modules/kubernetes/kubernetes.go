@@ -44,6 +44,9 @@ type Module struct {
 	Policy func(ctx context.Context, environmentID string, objects []map[string]any) ([]string, error)
 	// Secure requires https WebSocket origins.
 	Secure bool
+	// Live holds open consoles so they close when access goes; nil uses
+	// platform.Live.
+	Live *platform.Registry
 	// Vault seals repository passwords, release values and webhook secrets.
 	Vault *platform.Vault
 	// HTTP fetches chart repositories; HelmBin is the helm program.

@@ -767,6 +767,9 @@ func (m *Module) saveMapping(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
+	if !m.guardMappingProvider(w, r, `SELECT $1::text`, bodyField(r, "providerId")) {
+		return
+	}
 	var in MappingInput
 	if !platform.Decode(w, r, &in) {
 		return
@@ -861,6 +864,10 @@ func (m *Module) approveMapping(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
+	// Only rules that grant administrator wait for approval.
+	if !m.guardAdministrators(w, r, "", true) {
+		return
+	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Could not approve the rule")
@@ -895,6 +902,9 @@ func (m *Module) approveMapping(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) removeMapping(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	if !m.guardMappingProvider(w, r, `SELECT provider_id::text FROM auth_role_mappings WHERE id::text=$1`, r.PathValue("id")) {
 		return
 	}
 	tx, err := m.DB.Begin(r.Context())
@@ -954,6 +964,9 @@ func (m *Module) restoreMappings(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
+	if !m.guardMappingProvider(w, r, `SELECT provider_id::text FROM auth_mapping_versions WHERE id::text=$1`, r.PathValue("id")) {
+		return
+	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Could not restore")
@@ -972,6 +985,16 @@ func (m *Module) restoreMappings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the version")
 		return
 	}
+	adminGroups := map[string]bool{}
+	if rows, err := tx.Query(r.Context(), `SELECT id::text FROM iam_groups WHERE role='admin'`); err == nil {
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				adminGroups[id] = true
+			}
+		}
+		rows.Close()
+	}
 	if _, err = tx.Exec(r.Context(), `DELETE FROM auth_role_mappings WHERE provider_id=$1`, provider); err != nil {
 		platform.Error(w, 500, "Could not restore")
 		return
@@ -980,7 +1003,9 @@ func (m *Module) restoreMappings(w http.ResponseWriter, r *http.Request) {
 	pending := 0
 	for _, rule := range rules {
 		status := rule.Status
-		if rule.Target == "instance" && rule.Effect == "allow" && rule.Role == "admin" {
+		// Rules granting administrator, directly or through a group that
+		// grants it, need approval again.
+		if rule.Effect == "allow" && ((rule.Target == "instance" && rule.Role == "admin") || adminGroups[strings.TrimPrefix(rule.Target, "group:")]) {
 			status = "pending"
 			pending++
 		}
@@ -1203,6 +1228,9 @@ func (m *Module) applyWith(ctx context.Context, tx pgx.Tx, userID string, p Prov
 // with recorded, complete groups, and reports what changed.
 func (m *Module) reconcileMappings(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	if !m.guardProvider(w, r, r.PathValue("id")) {
 		return
 	}
 	providerID := r.PathValue("id")
@@ -1711,7 +1739,7 @@ func (m *Module) revokeMySession(w http.ResponseWriter, r *http.Request) {
 
 // revokeUserSessions signs a user out everywhere.
 func (m *Module) revokeUserSessions(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) || !m.guardAdministrators(w, r, r.PathValue("id"), false) {
 		return
 	}
 	id := r.PathValue("id")

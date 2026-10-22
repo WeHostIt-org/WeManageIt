@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/backupenv"
 	"wemanageit/internal/platform"
 )
 
@@ -713,6 +714,12 @@ func baseEnv() []string {
 // directory, which cleanup removes.
 func (c *Client) resticEnv(d agentprotocol.BackupDestination) (env []string, cleanup func(), err error) {
 	cleanup = func() {}
+	// Core checks a repository's variables too; the agent does not trust
+	// it to: only the backend's own variables, and no rclone options that
+	// run programs or touch files here.
+	if err := backupenv.Check(d.Repository, d.Env); err != nil {
+		return nil, cleanup, err
+	}
 	env = baseEnv()
 	if c.config.Rclone != "" {
 		// restic starts rclone from PATH.

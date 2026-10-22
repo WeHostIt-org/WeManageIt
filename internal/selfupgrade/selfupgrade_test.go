@@ -19,6 +19,27 @@ func TestEligible(t *testing.T) {
 	}
 }
 
+func TestRepositoryAndTag(t *testing.T) {
+	for image, want := range map[string][2]string{
+		"registry.wehostit.org/wehostit_staff/wemanageit/server:latest": {"registry.wehostit.org/wehostit_staff/wemanageit/server", "latest"},
+		"registry.wehostit.org/wehostit_staff/wemanageit/server":        {"registry.wehostit.org/wehostit_staff/wemanageit/server", "latest"},
+		"localhost:5000/wemanageit/agent":                               {"localhost:5000/wemanageit/agent", "latest"},
+		"localhost:5000/wemanageit/agent:edge":                          {"localhost:5000/wemanageit/agent", "edge"},
+		"wemanageit/server@sha256:0123":                                 {"wemanageit/server", "latest"},
+	} {
+		if got := Repository(image); got != want[0] {
+			t.Errorf("Repository(%q) = %q", image, got)
+		}
+		if got := Tag(image); got != want[1] {
+			t.Errorf("Tag(%q) = %q", image, got)
+		}
+	}
+	img := LocalImage{RepoDigests: []string{"registry.example.org/wmi/server@sha256:aa"}}
+	if !img.HasDigest("sha256:aa") || img.HasDigest("sha256:a") || img.HasDigest("sha256:bb") {
+		t.Error("HasDigest")
+	}
+}
+
 func TestParseMountinfo(t *testing.T) {
 	id := "3f4e1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7"
 	docker := "1500 1490 0:120 / / rw,relatime master:1 - overlay overlay rw\n" +

@@ -6,6 +6,7 @@
 package sandbox
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -16,6 +17,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Profile configures a sandbox. The zero value is no sandbox.
@@ -180,12 +183,14 @@ func (p Profile) Describe() string {
 // DenoFlags are Deno's permission flags for a run in dir: the environment
 // variables the wrapper reads, the network the profile allows (plus the
 // WeManageIt API host, so the client keeps working, unless the network is
-// off), and the working directory with the profile's paths. A sandboxed
-// script cannot start subprocesses.
+// off), and the working directory with the profile's paths. The flags
+// never let a run start subprocesses: --allow-run escapes Deno's
+// permissions (a subprocess reads /proc and the host's files). Callers add
+// RunFlag for unsandboxed runs by instance administrators only.
 func DenoFlags(p Profile, dir, apiHost string, env string) []string {
 	flags := []string{"--allow-env=" + env}
 	if !p.Active() {
-		return append(flags, "--allow-net", "--allow-run", "--allow-read="+dir, "--allow-write="+dir)
+		return append(flags, "--allow-net", "--allow-read="+dir, "--allow-write="+dir)
 	}
 	switch p.Network {
 	case "full":
@@ -208,6 +213,10 @@ func DenoFlags(p Profile, dir, apiHost string, env string) []string {
 	return flags
 }
 
+// RunFlag lets a Deno run start subprocesses. Only unsandboxed runs by an
+// instance administrator get it, unless the instance turns it off.
+const RunFlag = "--allow-run"
+
 // systemPaths are bound read-only into process sandboxes: programs,
 // libraries, certificates and name resolution, not the rest of /etc.
 var systemPaths = []string{"/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc/ssl", "/etc/ca-certificates", "/etc/pki",
@@ -218,10 +227,36 @@ func Available() error {
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("Process sandboxes need Linux; this host runs %s. Use a container sandbox, or run the Action on a Linux worker", runtime.GOOS)
 	}
-	if _, err := exec.LookPath("bwrap"); err != nil {
+	bwrap, err := exec.LookPath("bwrap")
+	if err != nil {
 		return errors.New("Process sandboxes need bubblewrap (bwrap); install it, for example apt install bubblewrap or apk add bubblewrap")
 	}
-	return nil
+	probeOnce.Do(func() { probeErr = probe(bwrap) })
+	return probeErr
+}
+
+var (
+	probeOnce sync.Once
+	probeErr  error
+)
+
+// probe runs bubblewrap once with the namespaces Wrap asks for. Installed
+// is not enough: a container's seccomp or AppArmor profile, masked /proc,
+// or a host that forbids unprivileged user namespaces stops it.
+func probe(bwrap string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bwrap, "--die-with-parent", "--new-session", "--unshare-user-try", "--unshare-pid", "--unshare-ipc", "--unshare-uts",
+		"--unshare-cgroup-try", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--", bwrap, "--version")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	reason := strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
+	if reason == "" {
+		reason = err.Error()
+	}
+	return fmt.Errorf("Process sandboxes need user namespaces, which bubblewrap cannot create here (%s). In a container, allow them as docs/security/04-release-integrity.md describes, or use a container sandbox", strings.TrimPrefix(reason, "bwrap: "))
 }
 
 // Wrap runs command inside a bubblewrap process sandbox: new user, PID,

@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -77,6 +76,9 @@ func (m *Module) getMail(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) saveMail(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	if !m.guardSuperAdmin(w, r, "Mail delivers administrators' reset links; only super administrators change it") {
 		return
 	}
 	var in struct {
@@ -153,35 +155,14 @@ func (m *Module) send(ctx context.Context, s MailServer, to, subject, body strin
 	return m.SendMail(ctx, s, to, subject, body)
 }
 
-// limitedFor allows max attempts per key within window.
-func (m *Module) limitedFor(key string, max int, window time.Duration) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.attempts == nil {
-		m.attempts = map[string][]time.Time{}
-	}
-	now := time.Now()
-	kept := m.attempts[key][:0]
-	for _, t := range m.attempts[key] {
-		if now.Sub(t) < window {
-			kept = append(kept, t)
-		}
-	}
-	if len(kept) >= max || len(m.attempts) > 10000 {
-		m.attempts[key] = kept
-		return true
-	}
-	m.attempts[key] = append(kept, now)
-	return false
-}
-
 const resetAnswer = "If an account with a local password matches, a reset link is on its way to its email address."
 
 // requestReset emails a single-use reset link to a local account found by
-// username or email. The answer is the same whether or not one matched.
+// username or email. The answer is the same, and as quick, whether or not
+// one matched: the lookup and the mail happen after answering.
 func (m *Module) requestReset(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limitedFor("reset-request:"+ip, 5, 15*time.Minute) {
+	ip := m.clientIP(r)
+	if m.limitedFor("reset-request:"+platform.AddressBucket(ip), 5, 15*time.Minute) {
 		platform.Error(w, 429, "Too many reset requests. Try again in 15 minutes.")
 		return
 	}
@@ -207,47 +188,95 @@ func (m *Module) requestReset(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 503, "Password reset by email is not set up. Ask an administrator to reset your password.")
 		return
 	}
-	var id, username, email string
-	err = m.DB.QueryRow(ctx, `SELECT u.id::text,u.username,u.email FROM users u WHERE (u.username=$1 OR (u.email<>'' AND lower(u.email)=lower($1)))
- AND u.status='active' AND u.password_hash<>'' AND u.email<>'' AND NOT EXISTS(SELECT 1 FROM auth_directory_users d WHERE d.user_id=u.id)`, in.Account).Scan(&id, &username, &email)
-	if err == nil {
-		// At most three links an hour per account.
-		var recent int
-		_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM auth_password_resets WHERE user_id::text=$1 AND created_at>now()-interval '1 hour'`, id).Scan(&recent)
-		if recent < 3 {
-			token := randomToken()
-			tx, terr := m.DB.Begin(ctx)
-			if terr == nil {
-				defer tx.Rollback(ctx)
-				// A new link replaces the account's earlier ones.
-				_, terr = tx.Exec(ctx, `UPDATE auth_password_resets SET used_at=now() WHERE user_id::text=$1 AND used_at IS NULL`, id)
-				if terr == nil {
-					_, terr = tx.Exec(ctx, `INSERT INTO auth_password_resets(digest,user_id,expires_at,ip) VALUES($1,$2,now()+$3::interval,$4)`, digest(token), id, "30 minutes", ip)
-				}
-				if terr == nil {
-					terr = tx.Commit(ctx)
-				}
-			}
-			if terr == nil {
-				link := strings.TrimRight(settings.PublicURL, "/") + "/?reset=" + token
-				body := "Someone asked to reset the WeManageIt password of " + username + ".\n\nTo choose a new password, open this link within 30 minutes. It works once:\n\n" + link +
-					"\n\nResetting signs out every session of the account. If you did not ask for this, ignore this message; your password stays the same."
-				if serr := m.send(context.WithoutCancel(ctx), mailer, email, "Reset your WeManageIt password", body); serr != nil {
-					platform.Audit(m.DB, r, "auth.reset.request", id, "failed")
-				} else {
-					platform.Audit(m.DB, r, "auth.reset.request", id, "success")
-				}
-			}
-		}
-	}
+	// The request may end once answered; the work continues without it.
+	entry := platform.AuditEntry{Action: "auth.reset.request", Address: ip}
+	bg := context.WithoutCancel(ctx)
+	m.background.Add(1)
+	go func() {
+		defer m.background.Done()
+		m.sendReset(bg, settings, mailer, in.Account, ip, entry)
+	}()
 	platform.JSON(w, 202, map[string]string{"message": resetAnswer})
+}
+
+var errAmbiguousAccount = errors.New("the name is one account's username and another's email address")
+
+// resetAccount finds the local account a reset request names: its
+// username first (case-insensitively), else its email address. A name
+// that is one account's username and another's address is refused.
+func resetAccount(ctx context.Context, q querier, account string) (id, username, email string, err error) {
+	const local = ` AND u.status='active' AND u.password_hash<>'' AND u.email<>'' AND NOT EXISTS(SELECT 1 FROM auth_directory_users d WHERE d.user_id=u.id)`
+	var byName, byEmail string
+	_ = q.QueryRow(ctx, `SELECT u.id::text FROM users u WHERE lower(u.username)=lower($1) ORDER BY u.username=$1 DESC LIMIT 1`, account).Scan(&byName)
+	_ = q.QueryRow(ctx, `SELECT u.id::text FROM users u WHERE u.email<>'' AND lower(u.email)=lower($1) LIMIT 1`, account).Scan(&byEmail)
+	target := byName
+	switch {
+	case byName != "" && byEmail != "" && byName != byEmail:
+		return "", "", "", errAmbiguousAccount
+	case target == "":
+		target = byEmail
+	}
+	if target == "" {
+		return "", "", "", pgx.ErrNoRows
+	}
+	err = q.QueryRow(ctx, `SELECT u.id::text,u.username,u.email FROM users u WHERE u.id::text=$1`+local, target).Scan(&id, &username, &email)
+	if err == nil && scimManaged(ctx, q, id) {
+		return "", "", "", pgx.ErrNoRows
+	}
+	return
+}
+
+// sendReset does a reset request's work after the answer: it finds the
+// account, stores a link (at most three an hour per account) and mails it.
+func (m *Module) sendReset(ctx context.Context, settings AuthSettings, mailer MailServer, account, ip string, entry platform.AuditEntry) {
+	audit := func(resource, outcome string) {
+		e := entry
+		e.Resource, e.Outcome = resource, outcome
+		_ = platform.WriteAudit(ctx, m.DB, e)
+	}
+	id, username, email, err := resetAccount(ctx, m.DB, account)
+	if err != nil {
+		if errors.Is(err, errAmbiguousAccount) {
+			audit("", "refused: the name is one account's username and another's email address")
+		}
+		return
+	}
+	var recent int
+	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM auth_password_resets WHERE user_id::text=$1 AND created_at>now()-interval '1 hour'`, id).Scan(&recent)
+	if recent >= 3 {
+		return
+	}
+	token := randomToken()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return
+	}
+	defer tx.Rollback(ctx)
+	// A new link replaces the account's earlier ones.
+	_, err = tx.Exec(ctx, `UPDATE auth_password_resets SET used_at=now() WHERE user_id::text=$1 AND used_at IS NULL`, id)
+	if err == nil {
+		_, err = tx.Exec(ctx, `INSERT INTO auth_password_resets(digest,user_id,expires_at,ip) VALUES($1,$2,now()+$3::interval,$4)`, digest(token), id, "30 minutes", ip)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		return
+	}
+	link := strings.TrimRight(settings.PublicURL, "/") + "/?reset=" + token
+	body := "Someone asked to reset the WeManageIt password of " + username + ".\n\nTo choose a new password, open this link within 30 minutes. It works once:\n\n" + link +
+		"\n\nResetting signs out every session of the account. If you did not ask for this, ignore this message; your password stays the same."
+	if serr := m.send(ctx, mailer, email, "Reset your WeManageIt password", body); serr != nil {
+		audit(id, "failed")
+	} else {
+		audit(id, "success")
+	}
 }
 
 // confirmReset sets a new password with a reset link's token, once, and
 // signs out every session of the account.
 func (m *Module) confirmReset(w http.ResponseWriter, r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if m.limitedFor("reset-confirm:"+ip, 10, 15*time.Minute) {
+	if m.limitedFor("reset-confirm:"+m.limitKey(r), 10, 15*time.Minute) {
 		platform.Error(w, 429, "Too many attempts. Try again in 15 minutes.")
 		return
 	}
@@ -277,6 +306,9 @@ func (m *Module) confirmReset(w http.ResponseWriter, r *http.Request) {
 	var id string
 	err = tx.QueryRow(ctx, `UPDATE auth_password_resets p SET used_at=now() FROM users u WHERE p.digest=$1 AND p.used_at IS NULL AND p.expires_at>now()
  AND u.id=p.user_id AND u.status='active' AND u.password_hash<>'' RETURNING u.id::text`, digest(in.Token)).Scan(&id)
+	if err == nil && scimManaged(ctx, tx, id) {
+		err = pgx.ErrNoRows
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Audit(m.DB, r, "auth.reset.confirm", "", "failed")
 		platform.Error(w, 400, "This reset link is invalid, used or expired. Ask for a new one.")
@@ -372,6 +404,9 @@ func (m *Module) setEmail(w http.ResponseWriter, r *http.Request) {
 // setUserEmail lets an administrator set anyone's email.
 func (m *Module) setUserEmail(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
+		return
+	}
+	if !m.guardAdministrators(w, r, r.PathValue("id"), false) {
 		return
 	}
 	var in struct {

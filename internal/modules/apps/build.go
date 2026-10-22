@@ -37,8 +37,18 @@ type buildPayload struct {
 // keepBuilds is how many builds an app keeps, besides its deployed one.
 const keepBuilds = 10
 
-// queue records a build and queues its execution.
+// errDelegatedPackages refuses a build that installs packages for someone
+// who is not an instance administrator.
+var errDelegatedPackages = errors.New("This app installs npm packages, whose code runs on Core while it builds; only an instance administrator can deploy or preview it")
+
+// queue records a build and queues its execution. Package code runs during
+// the build, so only instance administrators, not people with delegated
+// administration, build apps with packages.
 func (m *Module) queue(w http.ResponseWriter, r *http.Request, a App, files Files, preview bool) {
+	if _, delegated := platform.DelegationFrom(r.Context()); delegated && appbuild.Packages(files) {
+		platform.Error(w, 403, errDelegatedPackages.Error())
+		return
+	}
 	u := platform.CurrentUser(r)
 	b := buildPayload{AppID: a.ID, BuildID: platform.ID(), WorkspaceID: a.WorkspaceID, Name: a.Name, Version: a.Version, Preview: preview,
 		Files: files, Settings: a.Settings, Tables: tableNames(a.Tables), Publisher: u.ID}
@@ -57,8 +67,12 @@ func (m *Module) queue(w http.ResponseWriter, r *http.Request, a App, files File
 		jobs.Accepted(w, j, err)
 		return
 	}
-	if _, err = tx.Exec(r.Context(), `INSERT INTO app_builds(id,app_id,version,preview,job_id,created_by) VALUES($1,$2,$3,$4,$5,$6)`,
-		b.BuildID, a.ID, a.Version, preview, j.ID, u.Username); err != nil {
+	// The build keeps who may use the app and its tables; serving follows
+	// the deployed build's (see published).
+	settings, _ := json.Marshal(a.Settings)
+	tables, _ := json.Marshal(a.Tables)
+	if _, err = tx.Exec(r.Context(), `INSERT INTO app_builds(id,app_id,version,preview,job_id,created_by,access,settings,tables) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		b.BuildID, a.ID, a.Version, preview, j.ID, u.Username, a.Access, settings, tables); err != nil {
 		platform.Error(w, 500, "Could not record the build")
 		return
 	}
@@ -138,6 +152,14 @@ func (m *Module) build(ctx context.Context, raw json.RawMessage, out io.Writer) 
 		fmt.Fprintln(out, err.Error())
 		return errors.New("The build failed")
 	}
+	// Sources saved before these checks existed are checked again, and the
+	// actor is checked again when they run (a delegation may have ended).
+	if err := appbuild.Validate(b.Files); err != nil {
+		return fail(err)
+	}
+	if appbuild.Packages(b.Files) && m.delegatedBuild(ctx) {
+		return fail(errDelegatedPackages)
+	}
 	dir, err := os.MkdirTemp(m.Dir, "build-")
 	if err != nil {
 		return fail(err)
@@ -152,7 +174,7 @@ func (m *Module) build(ctx context.Context, raw json.RawMessage, out io.Writer) 
 	for i, be := range list {
 		names[i] = be.Name
 	}
-	built, err := appbuild.Build(ctx, appbuild.Options{Dir: dir, Name: b.Name, Client: appbuild.Client(names), Deno: m.Actions.Deno, DenoDir: m.Actions.DenoDir, Log: out})
+	built, err := appbuild.Build(ctx, appbuild.Options{Dir: dir, Name: b.Name, Client: appbuild.Client(names), Deno: m.Actions.Deno, DenoDir: m.Actions.DenoDir, Isolated: true, Log: out})
 	if err != nil {
 		return fail(err)
 	}
@@ -205,6 +227,14 @@ func (m *Module) build(ctx context.Context, raw json.RawMessage, out io.Writer) 
 		fmt.Fprintln(out, "Deployed.")
 	}
 	return nil
+}
+
+// delegatedBuild reports whether the running build's actor is not an
+// instance administrator, or cannot be read.
+func (m *Module) delegatedBuild(ctx context.Context) bool {
+	var delegated bool
+	err := m.DB.QueryRow(ctx, `SELECT j.delegation<>'' OR u.role IS DISTINCT FROM 'admin' FROM jobs j LEFT JOIN users u ON u.id=j.actor_id WHERE j.id::text=$1`, jobs.Current(ctx)).Scan(&delegated)
+	return err != nil || delegated
 }
 
 func short(s string, n int) string {

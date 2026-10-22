@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -166,12 +167,50 @@ type PanelInput struct {
 	Args       map[string]any `json:"args"`
 }
 
+// panelArg is a container panel's argument name; panelContainer a
+// container's name.
+var (
+	panelArg       = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,39}$`)
+	panelContainer = regexp.MustCompile(`^/?[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+)
+
+// checkPanelArgs keeps a container panel's arguments to a few short
+// scalars, with the container named as containers are.
+func checkPanelArgs(args map[string]any) error {
+	if len(args) > 20 {
+		return errors.New("A panel takes up to 20 arguments")
+	}
+	for k, v := range args {
+		if !panelArg.MatchString(k) {
+			return fmt.Errorf("%q is not a panel argument", k)
+		}
+		switch x := v.(type) {
+		case string:
+			if len(x) > 512 || (k == "container" && !panelContainer.MatchString(x)) {
+				return fmt.Errorf("%s is not valid", k)
+			}
+		case float64, bool, nil:
+		default:
+			return fmt.Errorf("%s must be text, a number or true or false", k)
+		}
+	}
+	return nil
+}
+
 // containerPanel draws a plugin's panel for one container. Anyone who may
-// read the server's containers may read it; the panel's actions are
+// read the server's containers may read it: it runs for them, so its read
+// handler cannot change anything (host.go), and the panel's actions are
 // handler calls, which need an administrator.
 func (m *Module) containerPanel(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin", "operator", "viewer") {
+		return
+	}
 	var in PanelInput
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if err := checkPanelArgs(in.Args); err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
 	env := r.PathValue("id")
@@ -217,6 +256,10 @@ func (m *Module) panel(w http.ResponseWriter, r *http.Request, p *Installed, sou
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return
+	}
+	if u.Role != "admin" {
+		// The handler's logs are for administrators.
+		res.Logs = ""
 	}
 	platform.JSON(w, 200, res)
 }

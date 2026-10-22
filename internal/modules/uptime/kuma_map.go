@@ -614,7 +614,13 @@ func mapKumaPage(p kuma.StatusPage) (PageInput, []string, []string) {
 					url = base
 				}
 			}
-			in.Options.Analytics = &Analytics{Provider: provider, ID: id, URL: url}
+			if provider != "google" && url != "" {
+				// A self-hosted script needs an integrity (SRI) hash, which
+				// Kuma never has: leave analytics off rather than fail the page.
+				notes = append(notes, "Analytics skipped: add an integrity hash for "+url+" in the page's settings to turn it on.")
+			} else {
+				in.Options.Analytics = &Analytics{Provider: provider, ID: id, URL: url}
+			}
 		}
 	}
 	if utf8.RuneCountInString(in.Description) > 5000 {

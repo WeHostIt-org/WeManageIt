@@ -12,7 +12,12 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { PolicyMore, RunsPanel } from "./Remediation";
+import {
+  PlanAmendment,
+  PolicyMore,
+  RunsPanel,
+  StepPlaces,
+} from "./Remediation";
 import {
   PatchingPolicy,
   PlanReview,
@@ -727,6 +732,14 @@ export function Plans({
                 )}
                 <p>{item.detail}</p>
                 <StepDetail item={item} />
+                <StepPlaces item={item} />
+                {open.procedures?.[String(i)] && (
+                  <p>
+                    <Badge tone="warn">Procedure</Badge> Runs the Procedure{" "}
+                    <span className="mono">{open.procedures[String(i)]}</span>{" "}
+                    instead of this action.
+                  </p>
+                )}
                 {item.command && (
                   <pre className="log-output">{item.command}</pre>
                 )}
@@ -774,6 +787,15 @@ export function Plans({
                 .catch((e) => setError(message(e)))
             }
           />
+          {role === "admin" && !open.auto && open.status !== "stale" && (
+            <PlanAmendment
+              plan={open}
+              onChanged={(p) => {
+                setOpen(p);
+                void load();
+              }}
+            />
+          )}
           <RunsPanel plan={open} admin={role === "admin"} onJob={onJob} />
           {open.status === "pending" ||
           open.status === "stale" ||

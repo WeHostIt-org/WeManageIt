@@ -158,15 +158,20 @@ func (m *Module) invite(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	var userID, role string
-	var member bool
-	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.role,EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id::text=$2 AND user_id=u.id)
- FROM users u WHERE u.username=$1 AND u.status='active'`, in.Username, id).Scan(&userID, &role, &member)
+	var member, guest bool
+	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.role,EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id::text=$2 AND user_id=u.id),u.kind='guest'
+ FROM users u WHERE u.username=$1 AND u.status='active'`, in.Username, id).Scan(&userID, &role, &member, &guest)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		platform.Error(w, 404, "No active account has this user name")
 		return
 	case err != nil:
 		platform.Error(w, 500, "Could not look up the account")
+		return
+	case guest:
+		// Guests sign in to use the apps that admit them; membership
+		// would give them the workspace's items.
+		platform.Error(w, 409, "Guest accounts cannot join workspaces")
 		return
 	case role == "admin":
 		platform.Error(w, 409, "Administrators already have every workspace")

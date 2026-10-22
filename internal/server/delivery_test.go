@@ -307,13 +307,19 @@ func TestDelivery(t *testing.T) {
 	if len(p.Items) != 3 || p.Items[0].Kind != "action" || p.Items[2].Kind != "route" {
 		t.Fatalf("the route should bring its flow and action: %+v", p.Items)
 	}
-	json.Unmarshal(call(admin, "POST", "/api/promotions", map[string]any{"sourceId": dev, "items": []map[string]string{{"kind": "route", "name": "hello"}},
+	// A promotion runs as its requester or the target's configured identity
+	// (whoever saved its delivery settings), never another administrator.
+	call(admin, "POST", "/api/promotions", map[string]any{"sourceId": dev, "items": []map[string]string{{"kind": "route", "name": "hello"}},
+		"message": "Ship hello", "runAs": userID["ops"]}, 403)
+	json.Unmarshal(call(ops, "POST", "/api/promotions", map[string]any{"sourceId": dev, "items": []map[string]string{{"kind": "route", "name": "hello"}},
 		"message": "Ship hello", "runAs": userID["ops"]}, 200), &p)
 	if len(p.Gates) != 1 || !strings.Contains(p.Gates[0], "approval") {
 		t.Fatalf("gates %v", p.Gates)
 	}
 	call(admin, "POST", "/api/promotions/"+p.ID+"/apply", map[string]any{}, 409)
+	// Whoever wrote the promoted changes does not review them.
 	call(admin, "POST", "/api/promotions/"+p.ID+"/review", map[string]any{"approve": true}, 403)
+	call(ops, "POST", "/api/promotions/"+p.ID+"/review", map[string]any{"approve": true}, 403)
 	json.Unmarshal(call(lead, "POST", "/api/promotions/"+p.ID+"/review", map[string]any{"approve": true, "comment": "LGTM"}, 200), &p)
 	if len(p.Gates) != 0 {
 		var rv string

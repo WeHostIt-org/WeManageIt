@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,8 +74,21 @@ type PlanItem struct {
 	Packages []PackageChange `json:"packages,omitempty"`
 	// Inputs is a digest of what the step was planned from; a run skips it
 	// as stale when that changed.
-	Inputs   string        `json:"inputs,omitempty"`
+	Inputs string `json:"inputs,omitempty"`
+	// Places are the servers and containers the step was planned for, and
+	// approved with: a run changes only these, and is stale when the step's
+	// images run anywhere else in the plan's scope. Plans made before they
+	// were recorded have none (null) and are stale.
+	Places   []PlanPlace   `json:"places"`
 	Findings []PlanFinding `json:"findings"`
+}
+
+// PlanPlace is a server a step changes, with the containers on it that run
+// the step's images (none for a server's packages).
+type PlanPlace struct {
+	EnvironmentID string   `json:"environmentId"`
+	Environment   string   `json:"environment"`
+	Containers    []string `json:"containers"`
 }
 
 // Plan is a remediation plan, reviewed by an administrator before use.
@@ -97,6 +111,19 @@ type Plan struct {
 	DryRun     *DryRun     `json:"dryRun"`
 	ApprovalID string      `json:"approvalId"`
 	Auto       string      `json:"auto"`
+	// Procedures (step numbers from 0 to Procedures run instead) and
+	// Override (the reason to run outside the maintenance windows) are part
+	// of what is approved: AmendedBy set them, which returns the plan to
+	// draft, and with NoSelfApproval someone else approves them.
+	Procedures map[string]string `json:"procedures"`
+	Override   string            `json:"override"`
+	AmendedBy  string            `json:"amendedBy"`
+}
+
+// PlanAmendment sets a plan's Procedure substitutions and override reason.
+type PlanAmendment struct {
+	Procedures map[string]string `json:"procedures"`
+	Override   string            `json:"override"`
 }
 
 // PlanRequest generates a plan.
@@ -410,15 +437,18 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 	return items, nil
 }
 
-const planColumns = `id::text,name,status,filter,items,created_by,created_at,reviewed_by,reviewed_at,review_note,version,summary,dry_run,COALESCE(approval_id::text,''),auto`
+const planColumns = `id::text,name,status,filter,items,created_by,created_at,reviewed_by,reviewed_at,review_note,version,summary,dry_run,COALESCE(approval_id::text,''),auto,procedures,override,amended_by`
 
 func scanPlan(row pgx.Row) (Plan, error) {
 	var p Plan
-	var filter, items, summary, dry []byte
-	err := row.Scan(&p.ID, &p.Name, &p.Status, &filter, &items, &p.CreatedBy, &p.CreatedAt, &p.ReviewedBy, &p.ReviewedAt, &p.ReviewNote, &p.Version, &summary, &dry, &p.ApprovalID, &p.Auto)
+	var filter, items, summary, dry, procedures []byte
+	err := row.Scan(&p.ID, &p.Name, &p.Status, &filter, &items, &p.CreatedBy, &p.CreatedAt, &p.ReviewedBy, &p.ReviewedAt, &p.ReviewNote, &p.Version, &summary, &dry, &p.ApprovalID, &p.Auto,
+		&procedures, &p.Override, &p.AmendedBy)
 	_ = json.Unmarshal(filter, &p.Filter)
 	_ = json.Unmarshal(items, &p.Items)
 	_ = json.Unmarshal(summary, &p.Summary)
+	p.Procedures = map[string]string{}
+	_ = json.Unmarshal(procedures, &p.Procedures)
 	if len(dry) > 0 {
 		_ = json.Unmarshal(dry, &p.DryRun)
 	}
@@ -507,8 +537,9 @@ func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "No open finding matches; there is nothing to plan")
 		return
 	}
-	for i := range items {
-		items[i].Inputs = m.itemInputs(r.Context(), items[i])
+	if err = m.pinPlaces(r.Context(), items, in.Filter.Environment); err != nil {
+		platform.Error(w, 500, "Could not generate the plan")
+		return
 	}
 	filter, _ := json.Marshal(in.Filter)
 	raw, _ := json.Marshal(items)
@@ -539,22 +570,191 @@ func (m *Module) reviewPlan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Notes are limited to 2000 characters")
 		return
 	}
-	if g, err := m.governance(r.Context()); err == nil && g.Patching.Approval.Mode == "approvals" {
+	g, err := m.governance(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not load the policy")
+		return
+	}
+	if g.Patching.Approval.Mode == "approvals" {
 		platform.Error(w, 409, "Plans are approved in Approvals; request an approval instead")
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `UPDATE vuln_plans SET status='reviewed',reviewed_by=$2,reviewed_at=now(),review_note=$3 WHERE id::text=$1 AND status IN ('draft','rejected')`,
-		r.PathValue("id"), platform.CurrentUser(r).Username, strings.TrimSpace(in.Note))
+	u := platform.CurrentUser(r)
+	// Four eyes: whoever set an override or substitutions does not approve
+	// them.
+	fourEyes := ""
+	if g.Patching.Approval.NoSelfApproval {
+		fourEyes = u.Username
+	}
+	tag, err := m.DB.Exec(r.Context(), `UPDATE vuln_plans SET status='reviewed',reviewed_by=$2,reviewed_at=now(),review_note=$3 WHERE id::text=$1 AND status IN ('draft','rejected')
+ AND ($4='' OR amended_by<>$4 OR (override='' AND procedures='{}'::jsonb))`,
+		r.PathValue("id"), u.Username, strings.TrimSpace(in.Note), fourEyes)
 	if err != nil {
 		platform.Error(w, 500, "Could not review the plan")
 		return
 	}
 	if tag.RowsAffected() == 0 {
+		if p, err := scanPlan(m.DB.QueryRow(r.Context(), `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id"))); err == nil && fourEyes != "" &&
+			p.AmendedBy == u.Username && (p.Override != "" || len(p.Procedures) > 0) && (p.Status == "draft" || p.Status == "rejected") {
+			platform.Error(w, 409, "You set this plan's override or Procedure substitutions; another administrator reviews them")
+			return
+		}
 		platform.Error(w, 409, "The plan was reviewed already or deleted")
 		return
 	}
 	platform.Audit(m.DB, r, "vulnerability.plan.review", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// amendPlan sets a plan's Procedure substitutions and override reason.
+// They are part of what is approved, so the plan returns to draft and is
+// reviewed or approved again.
+func (m *Module) amendPlan(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in PlanAmendment
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	in.Override = strings.TrimSpace(in.Override)
+	if len(in.Override) > 500 {
+		platform.Error(w, 400, "Override reasons are limited to 500 characters")
+		return
+	}
+	plan, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id")))
+	if err != nil {
+		platform.Error(w, 404, "Plan not found")
+		return
+	}
+	if plan.Status == "stale" || plan.Auto != "" {
+		platform.Error(w, 409, "Make the plan again; stale and automatic plans are not changed")
+		return
+	}
+	if in.Procedures == nil {
+		in.Procedures = map[string]string{}
+	}
+	for step, procedure := range in.Procedures {
+		var ok bool
+		i, err := strconv.Atoi(step)
+		if err != nil || i < 0 || i >= len(plan.Items) || strconv.Itoa(i) != step ||
+			m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM procedures WHERE id::text=$1)`, procedure).Scan(&ok) != nil || !ok {
+			platform.Error(w, 400, "Procedures map the plan's step numbers (from 0) to existing Procedures")
+			return
+		}
+	}
+	procedures, _ := json.Marshal(in.Procedures)
+	tag, err := m.DB.Exec(ctx, `UPDATE vuln_plans SET procedures=$2,override=$3,amended_by=$4,status='draft',approval_id=NULL,reviewed_by='',reviewed_at=NULL,review_note=''
+ WHERE id::text=$1 AND status IN ('draft','pending','reviewed','rejected')`, plan.ID, procedures, in.Override, platform.CurrentUser(r).Username)
+	if err != nil || tag.RowsAffected() == 0 {
+		platform.Error(w, 409, "The plan changed; load it again")
+		return
+	}
+	platform.Audit(m.DB, r, "vulnerability.plan.amend", plan.ID, "success")
+	p, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, plan.ID))
+	if err != nil {
+		platform.Error(w, 500, "Could not load the plan")
+		return
+	}
+	platform.JSON(w, 200, p)
+}
+
+// pinPlaces records, on each step, the servers and containers in scope (one
+// server, or every server when empty) that run its images now, and then
+// what it was planned from.
+func (m *Module) pinPlaces(ctx context.Context, items []PlanItem, scope string) error {
+	for i := range items {
+		places, err := m.currentPlaces(ctx, items[i], scope)
+		if err != nil {
+			return err
+		}
+		items[i].Places = places
+		items[i].Inputs = m.itemInputs(ctx, items[i])
+	}
+	return nil
+}
+
+// currentPlaces lists the servers in scope that run a step's images now:
+// for images, with the containers that use them.
+func (m *Module) currentPlaces(ctx context.Context, item PlanItem, scope string) ([]PlanPlace, error) {
+	artifacts := item.Artifacts
+	if len(artifacts) == 0 {
+		artifacts = []string{item.ArtifactID}
+	}
+	rows, err := m.DB.Query(ctx, `SELECT l.environment_id::text,e.name,l.kind,l.resource FROM vuln_links l JOIN environments e ON e.id=l.environment_id
+ WHERE l.artifact_id::text=ANY($1) AND ($2='' OR l.environment_id::text=$2) ORDER BY e.name,l.environment_id,l.resource`, artifacts, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PlanPlace{}
+	for rows.Next() {
+		var env, name, kind, resource string
+		if err = rows.Scan(&env, &name, &kind, &resource); err != nil {
+			return nil, err
+		}
+		if len(out) == 0 || out[len(out)-1].EnvironmentID != env {
+			out = append(out, PlanPlace{EnvironmentID: env, Environment: name, Containers: []string{}})
+		}
+		p := &out[len(out)-1]
+		if kind == "container" && !slices.Contains(p.Containers, resource) {
+			p.Containers = append(p.Containers, resource)
+		}
+	}
+	return out, rows.Err()
+}
+
+// within keeps what a step was approved for of where its images run now:
+// the pinned servers, and on them the pinned containers.
+func within(pinned, current []PlanPlace) []PlanPlace {
+	out := []PlanPlace{}
+	for _, c := range current {
+		i := slices.IndexFunc(pinned, func(p PlanPlace) bool { return p.EnvironmentID == c.EnvironmentID })
+		if i < 0 {
+			continue
+		}
+		p := PlanPlace{EnvironmentID: c.EnvironmentID, Environment: c.Environment, Containers: []string{}}
+		for _, name := range c.Containers {
+			if slices.Contains(pinned[i].Containers, name) {
+				p.Containers = append(p.Containers, name)
+			}
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// unplanned lists where a step's images run now that it was not approved
+// for: other servers, or other containers on its servers.
+func unplanned(pinned, current []PlanPlace) []string {
+	out := []string{}
+	for _, c := range current {
+		i := slices.IndexFunc(pinned, func(p PlanPlace) bool { return p.EnvironmentID == c.EnvironmentID })
+		if i < 0 {
+			out = append(out, "the server "+c.Environment)
+			continue
+		}
+		for _, name := range c.Containers {
+			if !slices.Contains(pinned[i].Containers, name) {
+				out = append(out, name+" on "+c.Environment)
+			}
+		}
+	}
+	return out
+}
+
+// placeNames describes pinned places for people: server (containers).
+func placeNames(places []PlanPlace) string {
+	out := []string{}
+	for _, p := range places {
+		s := p.Environment
+		if len(p.Containers) > 0 {
+			s += " (" + strings.Join(p.Containers, ", ") + ")"
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, "; ")
 }
 
 func (m *Module) removePlan(w http.ResponseWriter, r *http.Request) {

@@ -160,11 +160,15 @@ func TestWorkers(t *testing.T) {
 	if !strings.HasPrefix(tok.Token, "wmw_") {
 		t.Fatalf("token %q", tok.Token)
 	}
+	// Workers keep their own secrets here, not in the user's configuration.
+	secrets := t.TempDir()
+	t.Setenv("WMI_WORKER_SECRET_FILE", filepath.Join(secrets, "default.secret"))
 	wctx, stopW := context.WithCancel(ctx)
 	wdone := make(chan error, 1)
 	var wlog bytes.Buffer
 	go func() {
-		wdone <- worker.New(worker.Options{URL: srv.URL, Token: tok.Token, Name: "w1", Heartbeat: 200 * time.Millisecond, Poll: 100 * time.Millisecond, Log: &wlog}).Run(wctx)
+		wdone <- worker.New(worker.Options{URL: srv.URL, Token: tok.Token, Name: "w1", Heartbeat: 200 * time.Millisecond, Poll: 100 * time.Millisecond, Log: &wlog,
+			SecretFile: filepath.Join(secrets, "w1.secret")}).Run(wctx)
 	}()
 	defer func() {
 		stopW()
@@ -282,7 +286,8 @@ func TestWorkers(t *testing.T) {
 	<-wdone
 	wdone <- nil
 	call("PUT", "/api/jobs/settings", map[string]any{"concurrency": 2, "timeoutMinutes": 30, "paused": false}, 200)
-	ghost := worker.New(worker.Options{URL: srv.URL, Token: tok.Token, Name: "ghost", Heartbeat: time.Hour, Poll: 50 * time.Millisecond, Log: io.Discard})
+	ghost := worker.New(worker.Options{URL: srv.URL, Token: tok.Token, Name: "ghost", Heartbeat: time.Hour, Poll: 50 * time.Millisecond, Log: io.Discard,
+		SecretFile: filepath.Join(secrets, "ghost.secret")})
 	gctx, stopGhost := context.WithCancel(ctx)
 	go ghost.Run(gctx)
 	lost := run(slowID, slowV, nil)

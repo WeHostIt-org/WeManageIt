@@ -436,10 +436,10 @@ Each run reports its peak memory, and scripts can report progress with `WMI_PROG
 
 ## Sandbox and security
 
-Actions are administrator-only, and so are their run tokens. A [sandbox](SCRIPT-ISOLATION.md) can limit the network, filesystem and resources of a run, per Action or by default. Without one, Deno runs with:
+Actions are administrator-only, and so are their run tokens. A [sandbox](SCRIPT-ISOLATION.md) can limit the network, filesystem and resources of a run, per Action or by default. Runs by people who are not instance administrators (delegated workspace developers and operators) always need one. Without one, an administrator's Deno run gets:
 
 - `--allow-net`: outbound network, including the WeManageIt API;
-- `--allow-run`: commands are permitted;
+- `--allow-run`: commands are permitted, unless the instance's isolation settings set `allowRun: false` (sandboxed and delegated runs never get it);
 - `--allow-env` limited to the variables the runtime reads (`WMI_API_URL`, `WMI_TOKEN`, `WMI_ARGS`, `WMI_ORDER`, `WMI_MAIN` and `WMI_RESULT`);
 - read and write access only to the run's temporary directory, which is deleted afterwards;
 - no FFI, system-information or prompt permissions.

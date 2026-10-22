@@ -41,7 +41,9 @@ const planLifetime = time.Hour
 // (Destination original, overwriting as Overwrite says: never,
 // if-changed, if-newer or always) or into Target, an empty or new
 // directory (Destination directory), through EnvironmentID's agent (by
-// default as browsing chooses: the original server, or a replacement).
+// default the original server). Another server than the one that made the
+// snapshot needs ConfirmServer, its name: it receives the repository's
+// credentials.
 type RestorePlanInput struct {
 	SnapshotID    string   `json:"snapshotId"`
 	Paths         []string `json:"paths"`
@@ -49,12 +51,15 @@ type RestorePlanInput struct {
 	Target        string   `json:"target"`
 	Overwrite     string   `json:"overwrite"`
 	EnvironmentID string   `json:"environmentId"`
+	ConfirmServer string   `json:"confirmServer"`
 }
 
 // RestorePlan is a restore to review before running it: what it restores
 // where, through which server, and what that does at the destination.
-// Running it needs Digest, and for an original-location restore Confirm
-// typed back; the run plans again and stops if anything changed.
+// Running it needs Digest, and Confirm typed back: the server's name for a
+// restore onto a server that did not make the snapshot, else the
+// snapshot's short ID for an original-location restore. The run plans
+// again and stops if anything changed.
 type RestorePlan struct {
 	ID            string                          `json:"id"`
 	SnapshotID    string                          `json:"snapshotId"`
@@ -197,6 +202,10 @@ func (m *Module) planRestore(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, code, err.Error())
 		return
 	}
+	if err := confirmServer(server, host, in.ConfirmServer); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	dest, _, err := m.destination(r.Context(), *repositoryID)
 	if err != nil {
 		platform.Error(w, 500, err.Error())
@@ -218,9 +227,7 @@ func (m *Module) planRestore(w http.ResponseWriter, r *http.Request) {
 	if p.Sources == nil {
 		p.Sources = []agentprotocol.BackupRestoreSource{}
 	}
-	if spec.Destination == "original" {
-		p.Confirm = snapshot[:min(8, len(snapshot))]
-	}
+	p.Confirm = planConfirm(spec, p.Server, p.Origin)
 	if p.Paths == nil {
 		p.Paths = []string{}
 	}
@@ -269,14 +276,34 @@ func (m *Module) loadPlan(ctx context.Context, id string) (RestorePlan, planSpec
 	if p.Paths == nil {
 		p.Paths = []string{}
 	}
-	if spec.Destination == "original" {
-		p.Confirm = spec.Snapshot[:min(8, len(spec.Snapshot))]
-	}
 	if job != nil {
 		p.JobID = *job
 	}
 	p.Origin = p.Server == host
+	p.Confirm = planConfirm(spec, p.Server, p.Origin)
 	return p, spec, repositoryID, nil
+}
+
+// planConfirm is what running a plan needs typed back: the server's name
+// when it did not make the snapshot (a cross-server restore hands it the
+// repository's credentials and writes the snapshot's data there), else the
+// snapshot's short ID to restore over the original location, else nothing.
+func planConfirm(spec planSpec, server string, origin bool) string {
+	switch {
+	case !origin:
+		return server
+	case spec.Destination == "original":
+		return spec.Snapshot[:min(8, len(spec.Snapshot))]
+	}
+	return ""
+}
+
+// confirmMessage says what Confirm a plan needs and why.
+func (p RestorePlan) confirmMessage() string {
+	if !p.Origin {
+		return "Type " + p.Confirm + " to confirm restoring onto " + p.Server + ", which did not make this snapshot"
+	}
+	return "Type " + p.Confirm + " to confirm restoring over the original location"
 }
 
 func (m *Module) getPlan(w http.ResponseWriter, r *http.Request) {
@@ -316,7 +343,7 @@ func (m *Module) runPlan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "This is not the plan that was reviewed; review it again")
 		return
 	case p.Confirm != "" && in.Confirm != p.Confirm:
-		platform.Error(w, 400, "Type "+p.Confirm+" to confirm restoring over the original location")
+		platform.Error(w, 400, p.confirmMessage())
 		return
 	}
 	where := p.Target
@@ -434,7 +461,7 @@ func (m *Module) RunPlanNow(ctx context.Context, id, digest, confirm string, out
 	case digest != p.Digest:
 		return p, errors.New("This is not the restore plan that was reviewed; review it again")
 	case p.Confirm != "" && confirm != p.Confirm:
-		return p, errors.New("Restoring over the original location needs its confirmation " + p.Confirm)
+		return p, errors.New(p.confirmMessage())
 	}
 	tag, err := m.DB.Exec(ctx, `UPDATE backup_restore_plans SET status='queued' WHERE id::text=$1 AND status='planned'`, p.ID)
 	if err != nil || tag.RowsAffected() != 1 {

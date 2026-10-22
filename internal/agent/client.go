@@ -41,6 +41,13 @@ type Config struct {
 	// fingerprint: the agent downloads it from Core once and trusts it, so
 	// a Core with its own authority needs no CA file.
 	CAFingerprint string
+	// SystemRoots also trusts the system's authorities for Core when a
+	// private one is pinned (-ca, -ca-fingerprint or Core's CA from
+	// enrolment); without it the pinned authority replaces them.
+	SystemRoots bool
+	// RequireSignedTasks refuses unsigned tasks from the start; by default
+	// the agent requires signatures once it has seen one signed task.
+	RequireSignedTasks bool
 	// Terminal allows host shells; container exec needs only the Docker socket.
 	Terminal bool
 	// Async checks in every CheckinInterval with a snapshot instead of holding a
@@ -98,6 +105,9 @@ type Config struct {
 type storedIdentity struct {
 	Core string
 	agentprotocol.Identity
+	// SignedTasks is set once Core has sent a validly signed task; from
+	// then on unsigned tasks are refused.
+	SignedTasks bool `json:",omitempty"`
 }
 type Client struct {
 	config    Config
@@ -129,6 +139,15 @@ type Client struct {
 	coreMu  sync.Mutex
 	coreOK  time.Time
 	coreErr string
+	// signedTasks requires task signatures (see storedIdentity); seen holds
+	// the IDs of tasks accepted, until their deadline, so none runs twice;
+	// artifacts the digests of accepted tasks' artifacts by task ID.
+	taskMu      sync.Mutex
+	signedTasks bool
+	seen        map[string]time.Time
+	artifacts   map[string]string
+	// trusted is when Core's authority and task key were last refreshed.
+	trusted time.Time
 }
 
 // coreState reports when Core last answered and the last failure.
@@ -180,6 +199,7 @@ func New(config Config) (*Client, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
+	c.seen, c.artifacts = map[string]time.Time{}, map[string]string{}
 	if config.Uptime {
 		c.uptime = newUptime(c)
 	}
@@ -198,7 +218,7 @@ func New(config Config) (*Client, error) {
 		if _, err = privateKey(saved.Identity); err != nil {
 			return nil, err
 		}
-		c.identity = saved.Identity
+		c.identity, c.signedTasks = saved.Identity, saved.SignedTasks
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
@@ -214,16 +234,28 @@ func New(config Config) (*Client, error) {
 	return c, nil
 }
 
-// roots are the authorities trusted for Core: the system's, -ca, the CA
-// fetched with -ca-fingerprint and the one stored with the identity.
+// roots are the authorities trusted for Core: -ca, the CA fetched with
+// -ca-fingerprint and the one stored with the identity when any is set
+// (pinned: the system's authorities are then not trusted, unless
+// -system-roots), otherwise the system's.
 func (c *Client) roots() *x509.CertPool {
+	c.mu.RLock()
+	extra := [][]byte{c.caFile, []byte(c.pinnedCA), []byte(c.identity.CoreCA)}
+	c.mu.RUnlock()
+	pinned := x509.NewCertPool()
+	found := false
+	for _, pem := range extra {
+		if len(pem) > 0 && pinned.AppendCertsFromPEM(pem) {
+			found = true
+		}
+	}
+	if found && !c.config.SystemRoots {
+		return pinned
+	}
 	pool, err := x509.SystemCertPool()
 	if err != nil {
 		pool = x509.NewCertPool()
 	}
-	c.mu.RLock()
-	extra := [][]byte{c.caFile, []byte(c.pinnedCA), []byte(c.identity.CoreCA)}
-	c.mu.RUnlock()
 	for _, pem := range extra {
 		if len(pem) > 0 {
 			pool.AppendCertsFromPEM(pem)
@@ -358,12 +390,44 @@ func (c *Client) save(identity agentprotocol.Identity) error {
 	if identity.CoreCA == "" {
 		identity.CoreCA = c.pinnedCA
 	}
+	// The task key is pinned: the first one received stays, whatever a
+	// later answer says.
+	if pinned := c.identity.TaskKey; pinned != "" {
+		if identity.TaskKey != pinned && identity.TaskKey != "" {
+			log.Print("Core sent a different task key; keeping the pinned one (re-enrol the server to change it)")
+		}
+		identity.TaskKey = pinned
+	}
 	c.mu.RUnlock()
+	if err := c.writeState(identity); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.identity = identity
+	c.mu.Unlock()
+	// The uptime plan is sealed with a key derived from the identity key.
+	if c.uptime != nil {
+		c.uptime.reseal()
+	}
+	// New connections present the new certificate (mutual TLS).
+	if c.http != nil {
+		if t, ok := c.http.Transport.(*http.Transport); ok {
+			t.CloseIdleConnections()
+		}
+	}
+	return nil
+}
+// writeState replaces the identity file atomically with identity and
+// whether signed tasks are required.
+func (c *Client) writeState(identity agentprotocol.Identity) error {
+	c.taskMu.Lock()
+	signed := c.signedTasks
+	c.taskMu.Unlock()
 	dir := filepath.Dir(c.config.StateFile)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	raw, err := json.Marshal(storedIdentity{c.config.Core, identity})
+	raw, err := json.Marshal(storedIdentity{c.config.Core, identity, signed})
 	if err != nil {
 		return err
 	}
@@ -386,24 +450,120 @@ func (c *Client) save(identity agentprotocol.Identity) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	if err = os.Rename(temp, c.config.StateFile); err != nil {
-		return err
+	return os.Rename(temp, c.config.StateFile)
+}
+
+// acceptTask decides whether to run a task from Core. With a pinned task
+// key, a signed task must verify (for this agent, unchanged, before its
+// deadline); once one has, or with -require-signed-tasks, unsigned tasks
+// are refused too. Before the key is pinned (an agent enrolled with an
+// older Core, until its next renewal) tasks are accepted as before. A task
+// ID runs at most once.
+func (c *Client) acceptTask(task agentprotocol.Task) error {
+	c.mu.RLock()
+	id, encoded := c.identity.ID, c.identity.TaskKey
+	c.mu.RUnlock()
+	now := time.Now()
+	c.taskMu.Lock()
+	for tid, deadline := range c.seen {
+		if now.After(deadline) {
+			delete(c.seen, tid)
+		}
 	}
-	c.mu.Lock()
-	c.identity = identity
-	c.mu.Unlock()
-	// The uptime plan is sealed with a key derived from the identity key.
-	if c.uptime != nil {
-		c.uptime.reseal()
+	_, dup := c.seen[task.ID]
+	required := c.signedTasks || c.config.RequireSignedTasks
+	wasSigned := c.signedTasks
+	c.taskMu.Unlock()
+	if dup || task.ID == "" {
+		return errors.New("task was already accepted once")
 	}
-	// New connections present the new certificate (mutual TLS).
-	if c.http != nil {
-		if t, ok := c.http.Transport.(*http.Transport); ok {
-			t.CloseIdleConnections()
+	verified := false
+	if encoded == "" {
+		if required {
+			return errors.New("signed tasks are required but no task key is pinned; re-enrol the server")
+		}
+	} else {
+		pub, _ := base64.StdEncoding.DecodeString(encoded)
+		err := agentprotocol.VerifyTask(id, task, ed25519.PublicKey(pub), now)
+		switch {
+		case err == nil:
+			verified = true
+		case errors.Is(err, agentprotocol.ErrUnsignedTask) && !required:
+			// Verify-if-present phase: Core predates task signatures.
+		default:
+			return err
+		}
+	}
+	deadline := task.Deadline
+	if deadline.IsZero() || deadline.Sub(now) > 25*time.Hour {
+		deadline = now.Add(25 * time.Hour)
+	}
+	c.taskMu.Lock()
+	c.seen[task.ID] = deadline
+	if task.ArtifactSHA256 != "" {
+		c.artifacts[task.ID] = task.ArtifactSHA256
+	}
+	c.signedTasks = c.signedTasks || verified
+	c.taskMu.Unlock()
+	if verified && !wasSigned {
+		c.mu.RLock()
+		identity := c.identity
+		c.mu.RUnlock()
+		if err := c.writeState(identity); err != nil {
+			log.Printf("Could not record that Core signs tasks: %v", err)
+		} else {
+			log.Print("Core signs its tasks; unsigned tasks are refused from now on")
 		}
 	}
 	return nil
 }
+
+// refuse tells Core a task was not run.
+func (c *Client) refuse(ctx context.Context, task agentprotocol.Task, err error) {
+	log.Printf("Refused %s task %s: %v", task.Kind, task.ID, err)
+	out := &resultWriter{c: c, ctx: ctx, id: task.ID, status: 403, header: http.Header{}}
+	_ = out.send(nil, true, fmt.Errorf("The agent refused this task: %w", err))
+}
+
+// refreshTrust asks Core, once a day, for the authority to trust for its
+// HTTPS (which changes when the local authority is rotated) and, if none is
+// pinned yet, its task key. Cores without the operation are left alone.
+func (c *Client) refreshTrust(ctx context.Context) {
+	c.taskMu.Lock()
+	due := time.Since(c.trusted) > 24*time.Hour
+	if due {
+		c.trusted = time.Now()
+	}
+	c.taskMu.Unlock()
+	if !due {
+		return
+	}
+	var answer agentprotocol.Identity
+	if _, err := c.post(ctx, "trust", struct{}{}, &answer, true); err != nil {
+		return
+	}
+	c.mu.RLock()
+	identity := c.identity
+	c.mu.RUnlock()
+	changed := false
+	if answer.CoreCA != "" && answer.CoreCA != identity.CoreCA && c.caFile == nil {
+		identity.CoreCA, changed = answer.CoreCA, true
+	}
+	if identity.TaskKey == "" && answer.TaskKey != "" {
+		identity.TaskKey, changed = answer.TaskKey, true
+	}
+	if !changed {
+		return
+	}
+	if err := c.writeState(identity); err != nil {
+		log.Printf("Could not save Core's trust: %v", err)
+		return
+	}
+	c.mu.Lock()
+	c.identity = identity
+	c.mu.Unlock()
+}
+
 func (c *Client) post(ctx context.Context, path string, in, out any, signed bool) (int, error) {
 	body, err := json.Marshal(in)
 	if err != nil {
@@ -457,6 +617,10 @@ func (c *Client) enroll(ctx context.Context) error {
 	if err = c.save(identity); err != nil {
 		return fmt.Errorf("enrolled but could not persist identity: %w; revoke this server in Core before enrolling again", err)
 	}
+	// The administrator compares this with the fingerprint Core shows
+	// before approving the server.
+	sum := sha256.Sum256(key.Public().(ed25519.PublicKey))
+	log.Printf("Identity fingerprint: %s (Core shows it while the server waits for approval)", hex.EncodeToString(sum[:]))
 	return nil
 }
 func (c *Client) renew(ctx context.Context) error {
@@ -515,6 +679,7 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 		if err := c.renew(ctx); err != nil {
 			log.Printf("Certificate renewal: %v", err)
 		}
+		c.refreshTrust(ctx)
 		select {
 		case slots <- struct{}{}:
 		case <-ctx.Done():
@@ -546,6 +711,11 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 		if task.Kind == agentprotocol.SleepTask {
 			<-slots
 			return nil
+		}
+		if err := c.acceptTask(task); err != nil {
+			<-slots
+			go c.refuse(ctx, task, err)
+			continue
 		}
 		// Terminals are long-lived; they must not hold one of the operation slots.
 		if task.Kind == "terminal" {
@@ -608,6 +778,11 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	}
 	ctx, cancel := context.WithDeadline(parent, deadline)
 	defer cancel()
+	defer func() {
+		c.taskMu.Lock()
+		delete(c.artifacts, task.ID)
+		c.taskMu.Unlock()
+	}()
 	// No replay after reconnect. Losing the Core lease cancels the local client;
 	// an engine mutation already accepted by Docker may still finish.
 	go func() {

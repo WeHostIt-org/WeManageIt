@@ -2644,6 +2644,15 @@
         },
         "type": "object"
       },
+      "AgentApprove": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AgentInput": {
         "additionalProperties": false,
         "properties": {
@@ -5772,6 +5781,9 @@
               }
             ]
           },
+          "signingKey": {
+            "type": "string"
+          },
           "unsealed": {
             "type": "integer"
           },
@@ -5787,6 +5799,22 @@
           "approval": {
             "type": "boolean"
           },
+          "environmentProxies": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proxyWarning": {
+            "type": "string"
+          },
           "publicURL": {
             "type": "string"
           },
@@ -5795,6 +5823,19 @@
           },
           "signupMode": {
             "type": "string"
+          },
+          "trustedProxies": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -6624,6 +6665,9 @@
         "properties": {
           "archive": {
             "type": "boolean"
+          },
+          "confirmServer": {
+            "type": "string"
           },
           "environmentId": {
             "type": "string"
@@ -11079,6 +11123,9 @@
       "BackupRestorePlanInput": {
         "additionalProperties": false,
         "properties": {
+          "confirmServer": {
+            "type": "string"
+          },
           "destination": {
             "type": "string"
           },
@@ -14794,6 +14841,9 @@
                       "type": "string"
                     },
                     "by": {
+                      "type": "string"
+                    },
+                    "byId": {
                       "type": "string"
                     },
                     "note": {
@@ -20533,6 +20583,12 @@
           "kind": {
             "type": "string"
           },
+          "legacySignature": {
+            "type": "boolean"
+          },
+          "maxConcurrent": {
+            "type": "integer"
+          },
           "method": {
             "type": "string"
           },
@@ -20550,6 +20606,9 @@
           },
           "preprocessorId": {
             "type": "string"
+          },
+          "rateLimit": {
+            "type": "integer"
           },
           "rawResponse": {
             "type": "boolean"
@@ -20594,6 +20653,26 @@
           "kind": {
             "type": "string"
           },
+          "legacySignature": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxConcurrent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "method": {
             "type": "string"
           },
@@ -20608,6 +20687,16 @@
           },
           "preprocessorId": {
             "type": "string"
+          },
+          "rateLimit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "rawResponse": {
             "type": "boolean"
@@ -23362,6 +23451,12 @@
                         }
                       ]
                     },
+                    "namespaceId": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": "string"
+                    },
                     "refs": {
                       "anyOf": [
                         {
@@ -23376,6 +23471,12 @@
                       ]
                     },
                     "repository": {
+                      "type": "string"
+                    },
+                    "repositoryId": {
+                      "type": "string"
+                    },
+                    "repositoryOwnerId": {
                       "type": "string"
                     },
                     "requireProtectedRef": {
@@ -32969,8 +33070,22 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "channel": {
+                      "type": "string"
+                    },
                     "error": {
                       "type": "string"
+                    },
+                    "expires": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "fetchedAt": {
                       "anyOf": [
@@ -32997,6 +33112,9 @@
                     },
                     "publicKey": {
                       "type": "string"
+                    },
+                    "serial": {
+                      "type": "integer"
                     },
                     "tier": {
                       "type": "string"
@@ -33538,8 +33656,27 @@
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
+                                  "actAs": {
+                                    "type": "string"
+                                  },
+                                  "authorization": {
+                                    "type": "boolean"
+                                  },
                                   "handler": {
                                     "type": "string"
+                                  },
+                                  "host": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   },
                                   "id": {
                                     "type": "string"
@@ -34780,8 +34917,27 @@
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
+                                  "actAs": {
+                                    "type": "string"
+                                  },
+                                  "authorization": {
+                                    "type": "boolean"
+                                  },
                                   "handler": {
                                     "type": "string"
+                                  },
+                                  "host": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   },
                                   "id": {
                                     "type": "string"
@@ -36853,6 +37009,28 @@
         },
         "type": "object"
       },
+      "PlanAmendment": {
+        "additionalProperties": false,
+        "properties": {
+          "override": {
+            "type": "string"
+          },
+          "procedures": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "PlanApproval": {
         "additionalProperties": false,
         "properties": {
@@ -37452,8 +37630,27 @@
                     "items": {
                       "additionalProperties": false,
                       "properties": {
+                        "actAs": {
+                          "type": "string"
+                        },
+                        "authorization": {
+                          "type": "boolean"
+                        },
                         "handler": {
                           "type": "string"
+                        },
+                        "host": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "id": {
                           "type": "string"
@@ -38196,8 +38393,22 @@
       "PluginCatalog": {
         "additionalProperties": false,
         "properties": {
+          "channel": {
+            "type": "string"
+          },
           "error": {
             "type": "string"
+          },
+          "expires": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fetchedAt": {
             "anyOf": [
@@ -38224,6 +38435,9 @@
           },
           "publicKey": {
             "type": "string"
+          },
+          "serial": {
+            "type": "integer"
           },
           "tier": {
             "type": "string"
@@ -38440,11 +38654,30 @@
       "PluginInstallInput": {
         "additionalProperties": false,
         "properties": {
+          "allowDowngrade": {
+            "type": "boolean"
+          },
           "digest": {
             "type": "string"
           },
+          "grants": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string"
+          },
+          "replaceSource": {
+            "type": "boolean"
           },
           "source": {
             "type": "string"
@@ -38858,6 +39091,19 @@
         "properties": {
           "digest": {
             "type": "string"
+          },
+          "grants": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -39358,8 +39604,27 @@
                     "items": {
                       "additionalProperties": false,
                       "properties": {
+                        "actAs": {
+                          "type": "string"
+                        },
+                        "authorization": {
+                          "type": "boolean"
+                        },
                         "handler": {
                           "type": "string"
+                        },
+                        "host": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "id": {
                           "type": "string"
@@ -40567,6 +40832,9 @@
                       "type": "string"
                     },
                     "reviewer": {
+                      "type": "string"
+                    },
+                    "reviewerId": {
                       "type": "string"
                     }
                   },
@@ -43404,6 +43672,9 @@
       "RemediationPlan": {
         "additionalProperties": false,
         "properties": {
+          "amendedBy": {
+            "type": "string"
+          },
           "approvalId": {
             "type": "string"
           },
@@ -43842,6 +44113,41 @@
                         }
                       ]
                     },
+                    "places": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "containers": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "environment": {
+                                "type": "string"
+                              },
+                              "environmentId": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "plugin": {
                       "anyOf": [
                         {
@@ -43894,6 +44200,22 @@
           },
           "name": {
             "type": "string"
+          },
+          "override": {
+            "type": "string"
+          },
+          "procedures": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reviewNote": {
             "type": "string"
@@ -46054,6 +46376,9 @@
       "ScriptIsolation": {
         "additionalProperties": false,
         "properties": {
+          "allowRun": {
+            "type": "boolean"
+          },
           "default": {
             "additionalProperties": false,
             "properties": {
@@ -48037,6 +48362,9 @@
           "hostname": {
             "type": "string"
           },
+          "sameSite": {
+            "type": "boolean"
+          },
           "tls": {
             "type": "string"
           }
@@ -48175,6 +48503,9 @@
                       "id": {
                         "type": "string"
                       },
+                      "integrity": {
+                        "type": "string"
+                      },
                       "provider": {
                         "type": "string"
                       },
@@ -48205,6 +48536,9 @@
                 "type": "integer"
               },
               "showCertExpiry": {
+                "type": "boolean"
+              },
+              "showDetails": {
                 "type": "boolean"
               },
               "showPoweredBy": {
@@ -48354,6 +48688,9 @@
                       "id": {
                         "type": "string"
                       },
+                      "integrity": {
+                        "type": "string"
+                      },
                       "provider": {
                         "type": "string"
                       },
@@ -48384,6 +48721,9 @@
                 "type": "integer"
               },
               "showCertExpiry": {
+                "type": "boolean"
+              },
+              "showDetails": {
                 "type": "boolean"
               },
               "showPoweredBy": {
@@ -52201,6 +52541,27 @@
         ],
         "type": "object"
       },
+      "TLSRotate": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "stage",
+              "activate",
+              "cancel"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "version"
+        ],
+        "type": "object"
+      },
       "TLSStatus": {
         "additionalProperties": false,
         "properties": {
@@ -52370,6 +52731,9 @@
               }
             ]
           },
+          "authorityConstrained": {
+            "type": "boolean"
+          },
           "certFile": {
             "type": "string"
           },
@@ -52459,6 +52823,79 @@
           },
           "keyFile": {
             "type": "string"
+          },
+          "nextAuthority": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "chain": {
+                    "type": "integer"
+                  },
+                  "dnsNames": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "fingerprint": {
+                    "type": "string"
+                  },
+                  "ipAddresses": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "issuer": {
+                    "type": "string"
+                  },
+                  "notAfter": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "notBefore": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "selfSigned": {
+                    "type": "boolean"
+                  },
+                  "subject": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextAuthorityAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "plainHttp": {
             "anyOf": [
@@ -52876,6 +53313,9 @@
             "type": "string"
           },
           "owner": {
+            "type": "string"
+          },
+          "ownerId": {
             "type": "string"
           },
           "shell": {
@@ -54504,6 +54944,9 @@
               "quorum": {
                 "type": "string"
               },
+              "secrets": {
+                "type": "boolean"
+              },
               "tag": {
                 "type": "string"
               },
@@ -54698,6 +55141,9 @@
                   },
                   "quorum": {
                     "type": "string"
+                  },
+                  "secrets": {
+                    "type": "boolean"
                   },
                   "tag": {
                     "type": "string"
@@ -54921,6 +55367,9 @@
               },
               "quorum": {
                 "type": "string"
+              },
+              "secrets": {
+                "type": "boolean"
               },
               "tag": {
                 "type": "string"
@@ -55379,6 +55828,18 @@
         },
         "type": "object"
       },
+      "UptimeVantageAgentSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "trusted": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "UptimeVantageDefaults": {
         "additionalProperties": false,
         "properties": {
@@ -55404,6 +55865,23 @@
                   "additionalProperties": false,
                   "properties": {
                     "coreAddress": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "enabledAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "enabledBy": {
                       "type": "string"
                     },
                     "id": {
@@ -55491,6 +55969,9 @@
                         }
                       ]
                     },
+                    "trusted": {
+                      "type": "boolean"
+                    },
                     "watcher": {
                       "type": "integer"
                     }
@@ -55542,6 +56023,12 @@
                   }
                 ]
               },
+              "canariesOnly": {
+                "type": "boolean"
+              },
+              "capped": {
+                "type": "boolean"
+              },
               "checks": {
                 "type": "integer"
               },
@@ -55561,6 +56048,17 @@
               },
               "failing": {
                 "type": "integer"
+              },
+              "holdUntil": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "since": {
                 "anyOf": [
@@ -55590,6 +56088,52 @@
               }
             },
             "type": "object"
+          },
+          "requests": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "firstAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "lastAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "posts": {
+                      "type": "integer"
+                    },
+                    "tags": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "scheduler": {
             "type": "boolean"
@@ -60648,6 +61192,21 @@
         ],
         "type": "object"
       },
+      "WorkspaceGitSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "webhook": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "WorkspaceGroup": {
         "additionalProperties": false,
         "properties": {
@@ -61396,6 +61955,54 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "WorkspaceSharedValues": {
+        "additionalProperties": false,
+        "properties": {
+          "names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "WorkspaceSharedValuesInput": {
+        "additionalProperties": false,
+        "properties": {
+          "names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "names",
+          "version"
+        ],
         "type": "object"
       },
       "WorkspaceTrashEntry": {
@@ -68863,6 +69470,158 @@
           }
         ],
         "summary": "Update server name and tags",
+        "tags": [
+          "agents"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/agents/{id}/approve": {
+      "post": {
+        "description": "A server enrolled with a key that does not approve servers at once gets no tags and only read requests until approved; approval applies its key's tags. fingerprint is what the server printed at enrolment (at least its first 8 hex digits): required for recovery servers, checked whenever given, 400 when it does not match. 409 for a revoked server. Audited.",
+        "operationId": "post_api_agents_id_approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Approve a server waiting for approval",
         "tags": [
           "agents"
         ],
@@ -92790,7 +93549,7 @@
     },
     "/api/backup-restores/plan": {
       "post": {
-        "description": "Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server (environmentId, or as browsing chooses). Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.",
+        "description": "Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server browsing would use (environmentId, plus confirmServer for another server). A plan onto another server has confirm set to that server's name. Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.",
         "operationId": "post_api_backup_restores_plan",
         "parameters": [
           {
@@ -93499,7 +94258,7 @@
     },
     "/api/backup-snapshots/{id}/browse": {
       "get": {
-        "description": "Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through environmentId's agent, or by default the server that made it while online, else another online agent server (origin false). Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.",
+        "description": "Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through the server that made it while online, or environmentId's agent; another server (origin false) also needs confirmServer set to its name, since it receives the repository's credentials. Never chosen automatically. Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.",
         "operationId": "get_api_backup_snapshots_id_browse",
         "parameters": [
           {
@@ -93791,7 +94550,7 @@
     },
     "/api/backup-snapshots/{id}/download": {
       "post": {
-        "description": "Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through environmentId's agent or the one browsing would choose. url works once, for the same user, until expiresAt (one minute).",
+        "description": "Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through the server browsing would use (environmentId, plus confirmServer for a server that did not make the snapshot); the audit entry records whether the stream completed. url works once, for the same user, until expiresAt (one minute).",
         "operationId": "post_api_backup_snapshots_id_download",
         "parameters": [
           {
@@ -179759,6 +180518,149 @@
         "x-access": "user"
       }
     },
+    "/api/tls/authority/rotate": {
+      "post": {
+        "description": "stage creates a new authority, name-constrained to Core's names, registered internal names and private names, and trusts it next to the current one (the authority download and agents carry both; agents pick it up within a day). activate issues the served certificate from it and drops the old authority. cancel discards a staged authority. 409 when the version is stale or Core reads certificate files; 400 for an unknown action, staging twice or activating with nothing staged. Audited.",
+        "operationId": "post_api_tls_authority_rotate",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TLSRotate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TLSStatus"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Rotate the local certificate authority",
+        "tags": [
+          "tls"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/tls/certificate": {
       "put": {
         "description": "PEM certificate (server certificate first, then intermediates in order) and its unencrypted PEM key: RSA of at least 2048 bits, ECDSA or Ed25519. Expired or not yet valid certificates are refused. Served to new connections at once. 409 when the version is stale or Core reads certificate files. Audited.",
@@ -180737,6 +181639,148 @@
           }
         ],
         "summary": "Update an event trigger",
+        "tags": [
+          "triggers"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/triggers/{id}/token": {
+      "post": {
+        "description": "Event Grid and SMTP email triggers only. Returns the trigger with its new endpoint or address; the old token stops working at once.",
+        "operationId": "post_api_triggers_id_token",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trigger"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Rotate an event trigger's token",
         "tags": [
           "triggers"
         ],
@@ -183810,7 +184854,7 @@
     },
     "/api/uptime/metrics": {
       "get": {
-        "description": "Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url, monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.",
+        "description": "Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url (without credentials, query string or fragment), monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.",
         "operationId": "get_api_uptime_metrics",
         "parameters": [],
         "responses": {
@@ -186111,7 +187155,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/\u003cslug\u003e: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, analytics {provider google, umami, plausible or matomo, id, url}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).",
+        "description": "title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/\u003cslug\u003e: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).",
         "operationId": "post_api_uptime_pages",
         "parameters": [
           {
@@ -187993,7 +189037,7 @@
     },
     "/api/uptime/pages/{id}/domains": {
       "get": {
-        "description": "The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof succeeds, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.",
+        "description": "The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof and the DNS or TXT ownership proof succeed, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.",
         "operationId": "get_api_uptime_pages_id_domains",
         "parameters": [
           {
@@ -188126,7 +189170,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name) and tls (acme, default for public names; internal, default otherwise; or proxy). Up to 100 per page. The page is served on the name once GET http://\u003chostname\u003e/.well-known/wemanageit-status/\u003ctoken\u003e reaches this Core: run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.",
+        "description": "hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name), tls (acme, default for public names; internal, default otherwise; or proxy) and sameSite (true to allow a name under Core's own registrable domain, otherwise refused). Up to 100 per page. The page is served on the name once GET http://\u003chostname\u003e/.well-known/wemanageit-status/\u003ctoken\u003e reaches this Core and the name is shown to be yours (DNS pointing at the domain targets, or a TXT record _wemanageit-status.\u003chostname\u003e holding the token): run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.",
         "operationId": "post_api_uptime_pages_id_domains",
         "parameters": [
           {
@@ -190504,6 +191548,300 @@
         "x-access": "admin"
       }
     },
+    "/api/uptime/vantage/agents/{id}": {
+      "put": {
+        "description": "Agents become vantage points only when approved here (or by their install key): enabled gives the server a check plan and counts its results; trusted also sends it monitors' credentials and lets it be a watcher. Disabling drops its trust and its watcher role. Agents' plans are rebuilt. Audited.",
+        "operationId": "put_api_uptime_vantage_agents_id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UptimeVantageAgentSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UptimeVantageAgentSettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Approve or trust an uptime vantage point",
+        "tags": [
+          "uptime"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/uptime/vantage/requests/{id}": {
+      "delete": {
+        "description": "Forgets that a server's agent posted uptime results without approval; it is listed again if it posts again. Audited.",
+        "operationId": "delete_api_uptime_vantage_requests_id_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Dismiss an uptime vantage request",
+        "tags": [
+          "uptime"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/uptime/watchers": {
       "get": {
         "description": "Watchers in priority order with the Alerters they may send through, and the Alerter kinds watchers may use.",
@@ -190626,7 +191964,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Audited.",
+        "description": "Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Only trusted uptime vantage points can be watchers. Audited.",
         "operationId": "put_api_uptime_watchers",
         "parameters": [
           {
@@ -195739,6 +197077,158 @@
         "x-access": "user"
       }
     },
+    "/api/vulnerabilities/plans/{id}/amendment": {
+      "put": {
+        "description": "procedures maps the plan's step numbers (from 0) to Procedures run instead; override is the reason it may run outside the required maintenance windows. Both are approved with the plan: the plan returns to draft (an open approval no longer counts) and is reviewed or approved again, by another administrator with noSelfApproval. Not for stale or automatic plans.",
+        "operationId": "put_api_vulnerabilities_plans_id_amendment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanAmendment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationPlan"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Set a remediation plan's substitutions and override",
+        "tags": [
+          "vulnerabilities"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/vulnerabilities/plans/{id}/approval": {
       "post": {
         "description": "With patching.approval.mode approvals: opens an approval of kind remediation in Approvals, in the policy's workspace (the default workspace when unset), answerable only by signed-in administrators who are members (of the policy's groups when set; not the requester with noSelfApproval), waiting expiresHours. Its description is the plan's summary and dry run. The plan is pending until it is answered: approved makes it reviewed, rejected rejected, expired draft again. 409 in review mode or when the plan is not a draft or rejected.",
@@ -196033,7 +197523,7 @@
     },
     "/api/vulnerabilities/plans/{id}/review": {
       "put": {
-        "description": "Marks a draft (or rejected) plan reviewed, with an optional note. 409 when the policy approves plans in Approvals (patching.approval.mode approvals).",
+        "description": "Marks a draft (or rejected) plan reviewed, with an optional note. 409 when the policy approves plans in Approvals (patching.approval.mode approvals), and with patching.approval.noSelfApproval when the reviewer set the plan's override or Procedure substitutions.",
         "operationId": "put_api_vulnerabilities_plans_id_review",
         "parameters": [
           {
@@ -196185,7 +197675,7 @@
     },
     "/api/vulnerabilities/plans/{id}/runs": {
       "post": {
-        "description": "Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless override gives a reason) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.",
+        "description": "Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless the plan has an approved override; a request override or procedures other than the plan's is 409) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.",
         "operationId": "post_api_vulnerabilities_plans_id_runs",
         "parameters": [
           {
@@ -208873,6 +210363,148 @@
         "x-access": "admin"
       }
     },
+    "/api/workspaces/{id}/git/secret": {
+      "post": {
+        "description": "Returns {secret, path, webhook} once; the old secret stops working at once. 404 until delivery settings are saved.",
+        "operationId": "post_api_workspaces_id_git_secret",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceGitSecret"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Rotate the workspace Git webhook secret",
+        "tags": [
+          "workspaces"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/workspaces/{id}/groups": {
       "get": {
         "description": "Members and administrators.",
@@ -211435,6 +213067,288 @@
           "workspaces"
         ],
         "x-access": "user"
+      }
+    },
+    "/api/workspaces/{id}/shared-values": {
+      "get": {
+        "description": "Members. The shared variables and secrets the workspace's developers may bind in Actions, Flow steps and app tables; never their values.",
+        "operationId": "get_api_workspaces_id_shared_values",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceSharedValues"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List a workspace's shared values",
+        "tags": [
+          "workspaces"
+        ],
+        "x-access": "user"
+      },
+      "put": {
+        "description": "Administrators acting with their own role. Replaces the list; version is the workspace's (409 when it changed).",
+        "operationId": "put_api_workspaces_id_shared_values",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceSharedValuesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceSharedValues"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Choose a workspace's shared values",
+        "tags": [
+          "workspaces"
+        ],
+        "x-access": "admin"
       }
     },
     "/api/workspaces/{id}/trash": {

@@ -25,6 +25,7 @@ import (
 
 const schema = `CREATE TABLE IF NOT EXISTS plugin_catalogs(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL UNIQUE,public_key text NOT NULL,
  tier text NOT NULL DEFAULT 'community',official boolean NOT NULL DEFAULT false,token text NOT NULL DEFAULT '',token_type text NOT NULL DEFAULT '',index_json jsonb,fetched_at timestamptz,last_error text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE plugin_catalogs ADD COLUMN IF NOT EXISTS serial bigint NOT NULL DEFAULT 0,ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS plugins(id text PRIMARY KEY,version text NOT NULL,tier text NOT NULL,source text NOT NULL,source_name text NOT NULL,
  manifest jsonb NOT NULL,digest text NOT NULL,bundle bytea NOT NULL,sha256 text NOT NULL,installed_by text NOT NULL,installed_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(),connection text NOT NULL DEFAULT '',tested_at timestamptz,test_ok boolean,test_error text NOT NULL DEFAULT '',
@@ -56,8 +57,10 @@ type Module struct {
 	HTTP *http.Client
 	// OfficialURL and OfficialKey locate and verify the official catalog.
 	OfficialURL, OfficialKey string
-	// ReadTimeout and WriteTimeout bound a handler run.
+	// ReadTimeout and WriteTimeout bound a handler run, and MemoryMB its
+	// V8 heap (0 is 512 MB).
 	ReadTimeout, WriteTimeout time.Duration
+	MemoryMB                  int
 	// Operations lists the API operations plugins may be granted; APIBase
 	// is the address handlers call the API at.
 	Operations func() []Operation
@@ -84,7 +87,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, Deno: func() string { return "deno" },
-		HTTP: &http.Client{Timeout: 30 * time.Second}, ReadTimeout: 30 * time.Second, WriteTimeout: 120 * time.Second,
+		HTTP: &http.Client{Timeout: 30 * time.Second, CheckRedirect: redirect}, ReadTimeout: 30 * time.Second, WriteTimeout: 120 * time.Second,
 		OfficialURL: DefaultOfficialURL, OfficialKey: DefaultOfficialKey}, nil
 }
 

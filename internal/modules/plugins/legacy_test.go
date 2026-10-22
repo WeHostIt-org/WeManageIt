@@ -97,9 +97,9 @@ func TestLegacyPBS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := installBundle(t, m, b)
-	// Only an official plugin reads what was kept; the catalog makes it one.
-	db.Exec(ctx, `UPDATE plugins SET tier='official' WHERE id=$1`, p.ID)
+	// Only an official plugin reads what was kept, and only the official
+	// catalog installs IDs in its namespace.
+	installOfficial(t, m, b)
 	var log bytes.Buffer
 	m.afterInstall(ctx, b.Manifest, "admin", &log)
 	m.afterInstall(ctx, b.Manifest, "admin", &log)

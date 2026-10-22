@@ -18,10 +18,20 @@
 #                    on the default branch with it set).
 #   RELEASE_TOKEN    project access token (api scope, Maintainer), only needed
 #                    when the job token may not create releases and tags.
+#   COSIGN_PRIVATE_KEY, COSIGN_PASSWORD
+#                    the release signing key (scripts/release-sign.sh).
 #   IMAGE_PLATFORMS  defaults to linux/amd64,linux/arm64.
 #
+# RELEASE_TOKEN and the COSIGN_* variables belong to the protected `release`
+# environment, so only the release job on a protected branch sees them; see
+# docs/security/04-release-integrity.md for the GitLab settings this file
+# relies on.
+#
 # Image jobs use Docker-in-Docker, so the runner must allow privileged
-# containers.
+# containers. They run only on protected branches (by hand on others).
+#
+# npm installs run with --ignore-scripts: a dependency's install script
+# never runs in CI or in the image build.
 #
 # Security scanning customization:
 # SAST: https://docs.gitlab.com/user/application_security/sast/#available-cicd-variables
@@ -78,7 +88,7 @@ web-build:
   image: node:24-alpine
   script:
     - cd web
-    - npm ci
+    - npm ci --ignore-scripts
     - npm run test:openapi
     - npm run build
   artifacts:
@@ -196,7 +206,7 @@ typescript-client:
   image: node:24-alpine
   script:
     - cd clients/typescript
-    - npm ci
+    - npm ci --ignore-scripts
     - npm test
 
 rust-client:
@@ -236,6 +246,29 @@ terraform-provider:
     - go vet ./...
     - go build ./...
 
+# Known vulnerabilities in the Go modules and the npm packages. Allowed to
+# fail until the current findings are triaged; see
+# docs/security/04-release-integrity.md.
+govulncheck:
+  stage: test
+  dependencies: []
+  image: golang:1.26
+  allow_failure: true
+  script:
+    - go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
+    - $(go env GOPATH)/bin/govulncheck ./...
+
+npm-audit:
+  stage: test
+  dependencies: []
+  image: node:24-alpine
+  allow_failure: true
+  script:
+    # Reads the lock files only; nothing is installed.
+    - status=0
+    - for dir in web clients/typescript; do (cd "$dir" && npm audit --omit=dev --audit-level=high) || status=1; done
+    - exit $status
+
 ansible-collection:
   stage: test
   # Uses no other job's artifacts.
@@ -250,10 +283,12 @@ ansible-collection:
 
 # Images ---------------------------------------------------------------------
 
+# Pinned by digest (docker:28 and docker:28-dind are the same image); update
+# both together.
 .docker:
-  image: docker:28
+  image: docker:28@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac
   services:
-    - name: docker:28-dind
+    - name: docker:28-dind@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac
       alias: docker
   variables:
     # TLS between the job and its own dind service needs a /certs volume in
@@ -280,7 +315,12 @@ images:
       docker build --file "$file" --build-arg VERSION="0.0.0-git.$CI_COMMIT_SHORT_SHA" --tag "wmi-$IMAGE:ci" .
     - sh scripts/smoke-image.sh "$IMAGE" "wmi-$IMAGE:ci"
   rules:
+    # Privileged Docker-in-Docker: automatically on protected branches,
+    # by hand elsewhere.
+    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"
     - if: $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
 
 # Release --------------------------------------------------------------------
 
@@ -290,6 +330,11 @@ release:
   # One release at a time; a release for an older commit that runs after a
   # newer one is skipped by the planner.
   resource_group: release
+  # RELEASE_TOKEN and the signing key are scoped to this protected
+  # environment.
+  environment:
+    name: release
+    deployment_tier: production
   dependencies: [release-tool]
   variables:
     GIT_DEPTH: 0
@@ -320,7 +365,7 @@ release:
     - if [ "$REGISTRY" != "$CI_REGISTRY" ]; then echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"; fi
     # Emulation for the other architectures' package installs; Go and the
     # web app cross-compile without it.
-    - docker run --privileged --rm tonistiigi/binfmt --install all
+    - docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install all
     - docker buildx create --use --name wmi --driver docker-container
     - |
       for image in server agent; do
@@ -372,6 +417,9 @@ release:
           sleep 30
         done
       done
+    # Sign both images and add their signed digests to the release notes,
+    # which in-app upgrades require.
+    - sh scripts/release-sign.sh release
     - ./dist/release publish -dir release
   artifacts:
     name: release
@@ -380,10 +428,12 @@ release:
       - release/RELEASE_NOTES.md
       - release/CHANGELOG.md
       - release/release.env
+      - release/manifest.json
+      - release/manifest.sig
     reports:
       dotenv: release/release.env
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"
 
 # Scans the released images on the default branch.
 container_scanning:

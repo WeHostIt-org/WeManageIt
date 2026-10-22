@@ -223,14 +223,23 @@ func (m *Module) saveIncident(w http.ResponseWriter, r *http.Request) {
 	pinned := in.Pinned == nil || *in.Pinned
 	u := platform.CurrentUser(r)
 	if creating {
+		if unreached(w, r, in.MonitorIDs, in.PageIDs) {
+			return
+		}
 		id = platform.ID()
 		_, err = tx.Exec(ctx, `INSERT INTO uptime_incidents(id,title,style,state,pinned,page_ids,monitor_ids,resolved_at,created_by)
  VALUES($1,$2,$3,$4,$5,$6::uuid[],$7::uuid[],CASE WHEN $4='resolved' THEN now() END,NULLIF($8,'')::uuid)`,
 			id, in.Title, in.Style, in.State, pinned, in.PageIDs, in.MonitorIDs, u.ID)
 	} else {
 		var prev string
-		if !uuidPattern.MatchString(id) || tx.QueryRow(ctx, `SELECT state FROM uptime_incidents WHERE id=$1 AND version=$2 FOR UPDATE`, id, in.Version).Scan(&prev) != nil {
+		var pages, monitors []string
+		if !uuidPattern.MatchString(id) || tx.QueryRow(ctx, `SELECT state,page_ids::text[],monitor_ids::text[] FROM uptime_incidents WHERE id=$1 AND version=$2 FOR UPDATE`, id, in.Version).Scan(&prev, &pages, &monitors) != nil {
 			platform.Error(w, 409, "This incident changed or was deleted since you opened it; reload and try again")
+			return
+		}
+		// The pages and monitors it had and will have must all be the
+		// person's.
+		if unreached(w, r, append(monitors, in.MonitorIDs...), append(pages, in.PageIDs...)) {
 			return
 		}
 		_, err = tx.Exec(ctx, `UPDATE uptime_incidents SET title=$2,style=$3,state=$4,pinned=$5,page_ids=$6::uuid[],monitor_ids=$7::uuid[],
@@ -266,7 +275,14 @@ func (m *Module) removeIncident(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	var pages []string
+	var pages, monitors []string
+	if err := m.DB.QueryRow(r.Context(), `SELECT page_ids::text[],monitor_ids::text[] FROM uptime_incidents WHERE id::text=$1`, id).Scan(&pages, &monitors); err != nil {
+		platform.Error(w, 404, "Incident not found")
+		return
+	}
+	if unreached(w, r, monitors, pages) {
+		return
+	}
 	if err := m.DB.QueryRow(r.Context(), `DELETE FROM uptime_incidents WHERE id::text=$1 RETURNING page_ids::text[]`, id).Scan(&pages); err != nil {
 		platform.Error(w, 404, "Incident not found")
 		return

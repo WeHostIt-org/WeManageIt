@@ -484,7 +484,8 @@ func (m *Module) forwardOne(ctx context.Context, id string) (int, error) {
 				return 0, err
 			}
 			auditTo = *e.Seq
-			if len(d.Categories) == 0 || contains(d.Categories, e.Category) {
+			// Signed chain heads go everywhere the trail goes.
+			if len(d.Categories) == 0 || contains(d.Categories, e.Category) || e.Action == "audit.head" {
 				batch = append(batch, fromEvent(e))
 			}
 		}

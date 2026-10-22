@@ -321,7 +321,45 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load image updates")
 		return
 	}
-	platform.JSON(w, 200, out)
+	platform.JSON(w, 200, out.scoped(platform.Reaching(r, "read")))
+}
+
+// scoped keeps what concerns the servers reach allows; events that name
+// no server are about the check as a whole and stay.
+func (o Overview) scoped(reach platform.Reach) Overview {
+	if platform.Everything(reach) {
+		return o
+	}
+	images := []Status{}
+	o.Risky = 0
+	for _, s := range o.Images {
+		if reach("server", s.EnvironmentID) {
+			images = append(images, s)
+			if s.Pinning.Risk != "" {
+				o.Risky++
+			}
+		}
+	}
+	policies := []Policy{}
+	for _, p := range o.Policies {
+		if reach("server", p.EnvironmentID) {
+			policies = append(policies, p)
+		}
+	}
+	events := []Event{}
+	for _, e := range o.Events {
+		if e.EnvironmentID == "" || reach("server", e.EnvironmentID) {
+			events = append(events, e)
+		}
+	}
+	decisions := []Decision{}
+	for _, d := range o.Decisions {
+		if reach("server", d.EnvironmentID) {
+			decisions = append(decisions, d)
+		}
+	}
+	o.Images, o.Policies, o.Events, o.Decisions = images, policies, events, decisions
+	return o
 }
 
 func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {

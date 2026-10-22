@@ -63,8 +63,7 @@ JSON over same-origin HTTP. Prefix: `/api`. All mutating requests need `X-WMI-Re
 | PUT /stacks/{id} | Admin | Change definition; name/environment are immutable |
 | DELETE /stacks/{id} | Admin | Forget definition, preserving workloads |
 | POST /stacks/{id}/{action} | Admin | Queue validate, deploy, start, stop, down; 202 Job + Location |
-| GET /jobs | Admin | History, optional state (one or several, comma-separated) and before cursor; 50 items + nextCursor |
-| GET /jobs/summary | Admin | Queue at a glance: running, waiting, slots, the last 24 hours, dispatcher heartbeat and why each waiting run waits ([JOBS.md](JOBS.md#why-a-run-waits)) |
+| GET /jobs | Admin | History, optional state and before cursor; 50 items + nextCursor |
 | GET /jobs/{id} | Admin | Status, timestamps, actor, interrupted/cancel flags, decrypted bounded output |
 | POST /jobs/{id}/cancel | Admin | Cancel pending work or request cancellation of running work; 409 if terminal |
 | GET, PUT /jobs/settings | Admin | concurrency (1–4), timeoutMinutes (1–120), paused |
@@ -206,19 +205,17 @@ Three unauthenticated endpoints report Core's health:
 | Path | Answers 200 when | Use it for |
 |---|---|---|
 | `/livez` | The process serves HTTP (`{"status":"alive","version":…}`) | Liveness: restart Core only when this fails |
-| `/readyz` | The database answers within 2 seconds, this Core leads the jobs dispatcher and it looked for work recently (within three poll intervals, at least 15 seconds) without an error, no stopped execution handler has outlived its slot, and schedules were polled within a minute | Readiness and startup: send traffic only when this passes |
-| `/healthz` | The database answers | Earlier deployments; prefer `/readyz` |
+| `/readyz` | The database answers within 2 seconds, the jobs dispatcher looked for work recently (within three poll intervals, at least 15 seconds), and schedules were polled within a minute | Readiness and startup: send traffic only when this passes |
+| `/healthz` | The database answers (`{"status":"ok"}`, no version) | Earlier deployments; prefer `/readyz` |
 
 `/readyz` answers 503 with `"status":"not ready"` while Core starts or when something is wrong, and lists each check with `ok`, a `detail` (such as how long ago the dispatcher looked for work) and, when it fails, an `action`:
 
 ```json
 {"status":"not ready","version":"1.4.0","checks":{
   "database":{"ok":true,"detail":"answered in 2ms"},
-  "jobs":{"ok":true,"detail":"looked for work 640ms ago; 1 running"},
+  "jobs":{"ok":true,"detail":"looked for work 640ms ago"},
   "schedules":{"ok":false,"detail":"schedules have not been polled yet","action":"Wait a few seconds after Core starts; if it persists, check Core's log for schedule polling errors"}}}
 ```
-
-Administrators get the dispatcher's full state from `GET /api/jobs/health`: `state` (starting, running, standby, failing or stopped), `leader`, `error`, `holder` (the PostgreSQL session holding the lock, in standby), `heartbeat`, `restarts`, `running`, `stuck` (stopped handlers that have not returned) and `repaired` (running executions found with nothing running them, and finished), with `ok`, `problem` and `action`.
 
 The Docker image's `HEALTHCHECK` uses `/readyz`. In Kubernetes:
 

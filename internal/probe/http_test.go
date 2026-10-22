@@ -655,7 +655,7 @@ func TestKeyword(t *testing.T) {
 		msg     string
 	}{
 		{"Operational", false, true, `200 OK, keyword "Operational" found`},
-		{"operational", false, false, `keyword "operational" not found in "<html> <body>All systems Operational and a very lo..."`},
+		{"operational", false, false, `keyword "operational" not found`},
 		{"Down", true, true, `200 OK, keyword "Down" not found`},
 		{"Operational", true, false, `keyword "Operational" found`},
 	}

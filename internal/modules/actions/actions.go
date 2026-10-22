@@ -58,6 +58,9 @@ type Module struct {
 	Approvals   *approvals.Module
 	PrepareFlow func(ctx context.Context, workspaceID, ref string, input map[string]any) (jobs.Prepared, error)
 	Pull        func(ctx context.Context, environmentID, image string, out io.Writer) error
+	// Permits checks a grant such as server:<id>:execute for someone
+	// editing through a workspace role; nil refuses them Docker servers.
+	Permits func(ctx context.Context, userID, grant string) bool
 
 	versionOnce sync.Once
 	version     string

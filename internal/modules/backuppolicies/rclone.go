@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/ssh"
+
+	"wemanageit/internal/backupenv"
 )
 
 // rcloneKey is rclone's fixed key for "obscured" configuration values.
@@ -192,6 +194,12 @@ func rcloneDestination(config map[string]any, d *destination) error {
 	d.env[remote+"TYPE"] = backend
 	for k, v := range options {
 		d.env[remote+strings.ToUpper(k)] = v
+	}
+	// Options that run programs (ssh, *_command, …) or touch files on the
+	// server are refused; the write-only ones are checked with the rest of
+	// the variables (checkRepositoryEnv), and the agent checks again.
+	if err := backupenv.Check(d.url, d.env); err != nil {
+		return err
 	}
 	d.build = func(env map[string]string) {
 		for k, v := range env {

@@ -13,26 +13,50 @@ import (
 // lifetimes, gives the session a new token after the person's access
 // changed, adds an active temporary elevation to the role, holds a session
 // below its role's required assurance to self-service, and asks for a
-// step-up on configured sensitive operations.
-func (m *Module) authSession(w http.ResponseWriter, r *http.Request, token string) (*http.Request, bool) {
+// step-up on configured sensitive operations. legacy says the token came
+// in the cookie's pre-__Host- name, which only an older session may use,
+// once.
+func (m *Module) authSession(w http.ResponseWriter, r *http.Request, token string, legacy bool) (*http.Request, bool) {
 	ctx := r.Context()
 	policy := m.securityPolicy(ctx)
 	var u platform.User
-	var sessionID string
+	var sessionID, provider string
 	var amr []string
-	var fresh, idle, rotate, current bool
+	var fresh, idle, rotate, current, hostCookie bool
 	var elevated, kind string
-	// Last activity is recorded at most once a minute.
+	var expires time.Time
+	// Last activity is recorded at most once a minute. Freshness for
+	// step-up operations is the sign-in itself: an earlier step-up for
+	// something else does not count (a proof bound to the operation does).
 	err := m.DB.QueryRow(ctx, `WITH seen AS (UPDATE sessions SET last_seen=now() WHERE token_hash=$1 AND last_seen<now()-interval '1 minute' AND ($2=0 OR last_seen>now()-make_interval(mins=>$2)) RETURNING user_id),
  active AS (UPDATE users SET last_seen_at=now() WHERE id IN (SELECT user_id FROM seen))
- SELECT u.id,u.username,u.role,s.id,s.amr,s.authenticated_at>now()-interval '5 minutes' OR COALESCE(s.step_up_at>now()-interval '5 minutes',false),
+ SELECT u.id,u.username,u.role,s.id,s.amr,s.authenticated_at>now()-interval '5 minutes',
  $2>0 AND s.last_seen<now()-make_interval(mins=>$2),s.privilege_epoch<>u.privilege_epoch,
- COALESCE((SELECT e.role FROM auth_elevations e WHERE e.user_id=u.id AND e.state='active' AND e.expires_at>now() ORDER BY e.role='admin' DESC LIMIT 1),''),s.token_hash=$1,u.kind
+ COALESCE((SELECT e.role FROM auth_elevations e WHERE e.user_id=u.id AND e.state='active' AND e.expires_at>now() ORDER BY e.role='admin' DESC LIMIT 1),''),s.token_hash=$1,u.kind,
+ s.host_cookie,COALESCE(s.provider_id::text,''),s.expires_at
  FROM users u JOIN sessions s ON s.user_id=u.id WHERE (s.token_hash=$1 OR (s.previous_hash=$1 AND s.rotated_at>now()-interval '1 minute')) AND s.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`,
-		digest(token), policy.IdleMinutes).Scan(&u.ID, &u.Username, &u.Role, &sessionID, &amr, &fresh, &idle, &rotate, &elevated, &current, &kind)
+		digest(token), policy.IdleMinutes).Scan(&u.ID, &u.Username, &u.Role, &sessionID, &amr, &fresh, &idle, &rotate, &elevated, &current, &kind, &hostCookie, &provider, &expires)
 	if err != nil {
 		platform.Error(w, 401, "Session expired. Please sign in.")
 		return r, false
+	}
+	if legacy {
+		// The old cookie name works once, for a session issued before
+		// __Host- names: it moves to the new name. A session issued (or
+		// already moved) under the new name never answers to the old one,
+		// so a cookie planted by a sibling subdomain is useless.
+		if hostCookie || !current {
+			http.SetCookie(w, &http.Cookie{Name: platform.SessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+			platform.Error(w, 401, "Session expired. Please sign in.")
+			return r, false
+		}
+		tag, err := m.DB.Exec(ctx, `UPDATE sessions SET host_cookie=true WHERE token_hash=$1 AND NOT host_cookie`, digest(token))
+		if err != nil || tag.RowsAffected() != 1 {
+			platform.Error(w, 401, "Session expired. Please sign in.")
+			return r, false
+		}
+		m.setSession(w, token, int(time.Until(expires).Seconds()))
+		http.SetCookie(w, &http.Cookie{Name: platform.SessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 	}
 	// Guests reach apps and their own account only.
 	if kind == "guest" {
@@ -50,17 +74,31 @@ func (m *Module) authSession(w http.ResponseWriter, r *http.Request, token strin
 	// A request still carrying the token replaced a moment ago (parallel
 	// requests from the same browser) is let through without rotating again.
 	if rotate && current {
-		// Access changed since this token was issued: replace it, so a
-		// token captured before the change is useless afterwards.
+		// Access changed since this token was issued (a role change or
+		// an elevation): the new access may need a provider this session
+		// did not sign in with. Such a session ends.
+		via := provider
+		if via == "" {
+			via = "session"
+		}
+		msg, err := m.enforced(ctx, u.ID, via)
+		if err != nil {
+			platform.Error(w, 503, "Could not check the sign-in policy; try again")
+			return r, false
+		}
+		if msg != "" {
+			_, _ = m.DB.Exec(ctx, `DELETE FROM sessions WHERE token_hash=$1`, digest(token))
+			_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "auth.session.end", Resource: u.ID, Outcome: "refused: SSO enforcement after an access change", Address: platform.ClientIP(r)})
+			m.setSession(w, "", -1)
+			platform.Error(w, 401, msg)
+			return r, false
+		}
+		// Replace the token, so one captured before the change is useless
+		// afterwards.
 		next := randomToken()
 		tag, err := m.DB.Exec(ctx, `UPDATE sessions SET previous_hash=token_hash,rotated_at=now(),token_hash=$2,privilege_epoch=(SELECT privilege_epoch FROM users WHERE id=sessions.user_id) WHERE token_hash=$1`, digest(token), digest(next))
 		if err == nil && tag.RowsAffected() == 1 {
-			var left time.Duration
-			var expires time.Time
-			if m.DB.QueryRow(ctx, `SELECT expires_at FROM sessions WHERE token_hash=$1`, digest(next)).Scan(&expires) == nil {
-				left = time.Until(expires)
-			}
-			http.SetCookie(w, &http.Cookie{Name: "wmi_session", Value: next, Path: "/", HttpOnly: true, Secure: m.SecureCookie, SameSite: http.SameSiteStrictMode, MaxAge: int(left.Seconds())})
+			m.setSession(w, next, int(time.Until(expires).Seconds()))
 			r.Header.Set("Cookie", replaceCookie(r.Header.Get("Cookie"), next))
 		}
 	}
@@ -94,8 +132,8 @@ type sessionKey struct{}
 func replaceCookie(header, token string) string {
 	parts := strings.Split(header, ";")
 	for i, p := range parts {
-		if name, _, ok := strings.Cut(strings.TrimSpace(p), "="); ok && name == "wmi_session" {
-			parts[i] = " wmi_session=" + token
+		if name, _, ok := strings.Cut(strings.TrimSpace(p), "="); ok && (name == platform.SessionCookie || name == platform.HostCookiePrefix+platform.SessionCookie) {
+			parts[i] = " " + name + "=" + token
 		}
 	}
 	return strings.TrimSpace(strings.Join(parts, ";"))

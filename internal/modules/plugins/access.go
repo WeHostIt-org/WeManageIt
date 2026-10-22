@@ -43,9 +43,13 @@ type Relayer interface {
 	Relay(ctx context.Context, id, method, target string, header http.Header, body []byte) (*http.Response, error)
 }
 
-// reserved are paths no plugin may be granted: managing plugins, and the
-// relay, which every token reaches anyway.
-var reserved = []string{"/api/plugins", "/api/marketplace", "/api/plugin-runtime"}
+// reserved are paths no plugin may be granted: managing plugins, the
+// relay (which every token reaches anyway), and what would let a plugin
+// take Core itself or its secrets: upgrades, settings, registry
+// credentials, Actions isolation, and backup downloads (any path ending
+// in /download, below).
+var reserved = []string{"/api/plugins", "/api/marketplace", "/api/plugin-runtime", "/api/versions", "/api/settings", "/api/registries",
+	"/api/actions/isolation", "/api/backup-downloads"}
 
 const relayPath = "/api/plugin-runtime/relay"
 
@@ -93,6 +97,9 @@ func (m *Module) describe(names []string) []Operation {
 }
 
 func grantsReserved(path string) bool {
+	if strings.HasSuffix(path, "/download") || strings.Contains(path, "/download/") {
+		return true
+	}
 	for _, p := range reserved {
 		if path == p || strings.HasPrefix(path, p+"/") {
 			return true
@@ -137,8 +144,11 @@ type grant struct {
 	Core map[string]any
 	// Host is the API's host, added to the handler's network access.
 	Host string
-	// Direct are the hosts the handler reaches itself.
+	// Direct are the hosts the handler reaches itself, as host:port.
 	Direct []string
+	// Named says a direct host is one the connection names, which may be
+	// on a private network, rather than one the manifest names.
+	Named  bool
 	revoke func()
 }
 
@@ -159,7 +169,16 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 			continue
 		}
 		if r.Via == "" {
-			g.Direct = append(g.Direct, r.Host)
+			// Deno is given host:port: the port the address names, else
+			// that of its scheme, else 443.
+			http := false
+			for _, f := range mf.Connection.Fields {
+				if v := strings.TrimSpace(values[f.ID]); f.Type == "url" && pluginkit.URLHost(v) == r.Host {
+					g.Named = true
+					http = http || strings.HasPrefix(strings.ToLower(v), "http://")
+				}
+			}
+			g.Direct = append(g.Direct, hostPort(r.Host, http))
 			continue
 		}
 		agent, err := m.agentFor(ctx, r.Via)
@@ -172,6 +191,12 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	if err != nil {
 		return g, err
 	}
+	user := platform.ContextUser(ctx)
+	if inv, _ := invocationFrom(ctx); inv.Hook != nil && user.ID == "" {
+		// A hook acting for nobody gets no credentials: no ctx.wmi, and no
+		// relayed or pinned hosts.
+		return g, nil
+	}
 	if len(ops) == 0 && len(relay) == 0 {
 		return g, nil
 	}
@@ -179,7 +204,6 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	if m.APIBase != nil {
 		base = strings.TrimRight(m.APIBase(), "/")
 	}
-	user := platform.ContextUser(ctx)
 	if base == "" || pluginkit.URLHost(base) == "" {
 		return g, errors.New("WeManageIt's own address is not set, so plugins cannot reach it")
 	}
@@ -209,7 +233,7 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 		hosts = append(hosts, h)
 	}
 	g.Core = map[string]any{"base": base, "token": token, "operations": byName, "relay": hosts}
-	g.Host = pluginkit.URLHost(base)
+	g.Host = hostPort(pluginkit.URLHost(base), strings.HasPrefix(base, "http://"))
 	g.revoke = func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -237,7 +261,7 @@ WHERE t.digest=$1 AND t.expires_at>now() AND u.status='active'`, tokenDigest(tok
 	var ops []Operation
 	_ = json.Unmarshal(raw, &ops)
 	for _, op := range ops {
-		if op.Method == r.Method && pathMatches(op.Path, r.URL.Path) {
+		if op.Method == r.Method && pathMatches(op.Path, r.URL.Path) && !grantsReserved(r.URL.Path) {
 			return u, 0, ""
 		}
 	}

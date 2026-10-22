@@ -353,7 +353,50 @@ func (m *Module) maintenance(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, st)
 	}
-	platform.JSON(w, 200, out)
+	platform.JSON(w, 200, scopedWindows(out, platform.Reaching(r, "read")))
+}
+
+// scopedWindows keeps the windows that silence a monitor reach allows,
+// showing only those monitors.
+func scopedWindows(list []WindowStatus, reach platform.Reach) []WindowStatus {
+	if platform.Everything(reach) {
+		return list
+	}
+	out := []WindowStatus{}
+	for _, w := range list {
+		ids := []string{}
+		for _, id := range w.MonitorIDs {
+			if reach("uptime-monitor", id) {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) > 0 {
+			w.MonitorIDs = ids
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// unreached refuses, with a 403, a change that touches monitors the person
+// may not run (pausing, silencing) or status pages they may not change. It
+// applies in resource mode to non-administrators (see platform.Reaching).
+func unreached(w http.ResponseWriter, r *http.Request, monitors, pages []string) bool {
+	run := platform.Reaching(r, "execute")
+	for _, id := range monitors {
+		if !run("uptime-monitor", id) {
+			platform.Error(w, 403, "You do not have execute access to every monitor this names")
+			return true
+		}
+	}
+	change := platform.Reaching(r, "write")
+	for _, id := range pages {
+		if !change("status-page", id) {
+			platform.Error(w, 403, "You do not have write access to every status page this names")
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Module) saveMaintenance(w http.ResponseWriter, r *http.Request) {
@@ -370,6 +413,18 @@ func (m *Module) saveMaintenance(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	id := r.PathValue("id")
+	// The window's monitors, before and after, must all be the person's to
+	// silence.
+	touched := slices.Clone(in.MonitorIDs)
+	if id != "" {
+		var before []string
+		if err := m.DB.QueryRow(ctx, `SELECT monitor_ids::text[] FROM uptime_maintenance WHERE id::text=$1`, id).Scan(&before); err == nil {
+			touched = append(touched, before...)
+		}
+	}
+	if unreached(w, r, touched, nil) {
+		return
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the window")
@@ -414,6 +469,14 @@ func (m *Module) removeMaintenance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	var before []string
+	if err := m.DB.QueryRow(r.Context(), `SELECT monitor_ids::text[] FROM uptime_maintenance WHERE id::text=$1`, id).Scan(&before); err != nil {
+		platform.Error(w, 404, "Window not found")
+		return
+	}
+	if unreached(w, r, before, nil) {
+		return
+	}
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM uptime_maintenance WHERE id::text=$1`, id)
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 404, "Window not found")

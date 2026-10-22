@@ -422,9 +422,9 @@ func (c *grpcClient) unary(ctx context.Context, g *GRPC) Result {
 	case !found && c.s.InvertKeyword:
 		r.Up, r.Message = true, fmt.Sprintf("keyword %q not found", c.s.Keyword)
 	case found:
-		r.Message = fmt.Sprintf("keyword %q found in %s", c.s.Keyword, shown)
+		r.Message = fmt.Sprintf("keyword %q found", c.s.Keyword)
 	default:
-		r.Message = fmt.Sprintf("keyword %q not found in %s", c.s.Keyword, shown)
+		r.Message = fmt.Sprintf("keyword %q not found", c.s.Keyword)
 	}
 	r.NoRetry = !r.Up && c.s.RetryOnlyOnStatusCodeFailure
 	return r

@@ -1,15 +1,19 @@
 package platform
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type Vault struct {
@@ -57,6 +61,40 @@ func LoadKey(dir string) ([]byte, error) {
 	_, err = f.Write(b)
 	return b, err
 }
+
+// MasterKey loads the master key from MASTER_KEY_FILE when it is set (a
+// Docker or Kubernetes secret, or a file on another volume than the
+// database snapshots), and otherwise from dataDir/master.key, created on
+// first start.
+func MasterKey(dataDir string) ([]byte, error) {
+	if path := os.Getenv("MASTER_KEY_FILE"); path != "" {
+		return LoadKeyFile(path)
+	}
+	return LoadKey(dataDir)
+}
+
+// LoadKeyFile reads an existing master key: 32 raw bytes, or 64 hex digits
+// or 44 base64 characters with an optional trailing newline. It never
+// creates the file, so a missing secret fails startup instead of quietly
+// starting with a new key that cannot open the stored secrets.
+func LoadKeyFile(path string) ([]byte, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("MASTER_KEY_FILE: %w", err)
+	}
+	if len(b) == 32 {
+		return b, nil
+	}
+	text := strings.TrimSpace(string(b))
+	if k, err := hex.DecodeString(text); err == nil && len(k) == 32 {
+		return k, nil
+	}
+	if k, err := base64.StdEncoding.DecodeString(text); err == nil && len(k) == 32 {
+		return k, nil
+	}
+	return nil, errors.New("MASTER_KEY_FILE must hold a 32-byte key: raw, 64 hex digits or base64")
+}
+
 func (v *Vault) Seal(s string) string {
 	n := make([]byte, v.aead.NonceSize())
 	if _, err := rand.Read(n); err != nil {
@@ -65,6 +103,9 @@ func (v *Vault) Seal(s string) string {
 	return base64.StdEncoding.EncodeToString(v.aead.Seal(n, n, []byte(s), nil))
 }
 func (v *Vault) Open(s string) (string, error) {
+	if strings.HasPrefix(s, sealedV2) {
+		return "", errors.New("value is bound to a purpose; open it with OpenFor")
+	}
 	b, err := base64.StdEncoding.DecodeString(s)
 	if err != nil || len(b) < v.aead.NonceSize() {
 		return "", errors.New("invalid encrypted value")
@@ -72,4 +113,47 @@ func (v *Vault) Open(s string) (string, error) {
 	n := v.aead.NonceSize()
 	p, err := v.aead.Open(nil, b[:n], b[n:], nil)
 	return string(p), err
+}
+
+// sealedV2 prefixes values sealed with SealFor. Base64 never contains a
+// colon, so older values (Seal) are told apart by its absence.
+const sealedV2 = "v2:"
+
+// associated binds a sealed value to what it is for and the row it is
+// stored in.
+func associated(purpose, id string) []byte {
+	return bytes.Join([][]byte{[]byte("wemanageit:sealed"), []byte(purpose), []byte(id)}, []byte{0})
+}
+
+// SealFor seals s for one purpose (such as "agents.ca") and row ID, as GCM
+// associated data: a sealed value copied into another column or row, or
+// swapped between rows in a database the attacker can write, no longer
+// opens.
+func (v *Vault) SealFor(purpose, id, s string) string {
+	n := make([]byte, v.aead.NonceSize())
+	if _, err := rand.Read(n); err != nil {
+		panic(err)
+	}
+	return sealedV2 + base64.StdEncoding.EncodeToString(v.aead.Seal(n, n, []byte(s), associated(purpose, id)))
+}
+
+// OpenFor opens a value sealed by SealFor for the same purpose and ID. It
+// also opens a value sealed by Seal (no associated data) and reports it as
+// legacy, so the caller re-seals it with SealFor: that is the migration,
+// row by row, as values are read.
+func (v *Vault) OpenFor(purpose, id, s string) (plain string, legacy bool, err error) {
+	if !strings.HasPrefix(s, sealedV2) {
+		plain, err = v.Open(s)
+		return plain, err == nil, err
+	}
+	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(s, sealedV2))
+	n := v.aead.NonceSize()
+	if err != nil || len(b) < n {
+		return "", false, errors.New("invalid encrypted value")
+	}
+	p, err := v.aead.Open(nil, b[:n], b[n:], associated(purpose, id))
+	if err != nil {
+		return "", false, errors.New("encrypted value does not belong here (wrong purpose or row) or the master key changed")
+	}
+	return string(p), false, nil
 }

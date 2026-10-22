@@ -3151,6 +3151,17 @@ impl Client {
         self.call("POST", &crate::path("/api/agents/{id}/revoke", &[("id", id)]), &[], None).await
     }
 
+    /// Approve a server waiting for approval.
+    ///
+    /// A server enrolled with a key that does not approve servers at once gets no tags and only read requests until approved; approval applies its key's tags. fingerprint is what the server printed at enrolment (at least its first 8 hex digits): required for recovery servers, checked whenever given, 400 when it does not match. 409 for a revoked server. Audited.
+    ///
+    /// `POST /api/agents/{id}/approve` · requires administrator.
+    ///
+    /// Body schema: `AgentApprove` in the OpenAPI contract.
+    pub async fn approve_server_waiting_for_approval<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/agents/{id}/approve", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Wake an asynchronous server.
     ///
     /// Asks an asynchronous (Edge Async) server to stay connected after its next check-in; next is when that check-in is expected. Executions wake servers automatically.
@@ -4368,7 +4379,7 @@ impl Client {
 
     /// Read uptime metrics for Prometheus.
     ///
-    /// Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url, monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.
+    /// Prometheus text format with Uptime Kuma's metric names: monitor_status (0 down, 1 up, 2 pending, 3 maintenance), monitor_response_time (ms), monitor_cert_days_remaining and monitor_cert_is_valid, labelled with monitor_id, monitor_name, monitor_type, monitor_url (without credentials, query string or fragment), monitor_hostname and monitor_port. Paused monitors are left out. Scrape with an API key as a bearer token.
     ///
     /// `GET /api/uptime/metrics` · requires any role.
     pub async fn read_uptime_metrics_for_prometheus(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -4386,7 +4397,7 @@ impl Client {
 
     /// Create a status page.
     ///
-    /// title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, analytics {provider google, umami, plausible or matomo, id, url}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
+    /// title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
     ///
     /// `POST /api/uptime/pages` · requires administrator.
     ///
@@ -4446,7 +4457,7 @@ impl Client {
 
     /// List a status page's domains.
     ///
-    /// The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof succeeds, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.
+    /// The page's custom domains and its base domain name (auto), each with its state (pending until the routing proof and the DNS or TXT ownership proof succeed, verified, or failed when a verified domain stops answering), certificate mode (tls acme, internal or proxy), token, the last check (what the system resolver, 1.1.1.1 and 8.8.8.8 see, whether that points at this Core or Cloudflare's proxy, the routing proof, the optional TXT record and advice in plain words) and, once verified, the certificate's state.
     ///
     /// `GET /api/uptime/pages/{id}/domains` · requires any role.
     pub async fn list_status_page_s_domains(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -4455,7 +4466,7 @@ impl Client {
 
     /// Add a status page domain.
     ///
-    /// hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name) and tls (acme, default for public names; internal, default otherwise; or proxy). Up to 100 per page. The page is served on the name once GET http://<hostname>/.well-known/wemanageit-status/<token> reaches this Core: run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.
+    /// hostname (a DNS name with at least one dot, IDNA allowed; no wildcards, IP addresses or Core's own names; one page per name), tls (acme, default for public names; internal, default otherwise; or proxy) and sameSite (true to allow a name under Core's own registrable domain, otherwise refused). Up to 100 per page. The page is served on the name once GET http://<hostname>/.well-known/wemanageit-status/<token> reaches this Core and the name is shown to be yours (DNS pointing at the domain targets, or a TXT record _wemanageit-status.<hostname> holding the token): run a check, or wait for the next (every 10 minutes while pending, daily once verified). Needs write on the page.
     ///
     /// `POST /api/uptime/pages/{id}/domains` · requires administrator.
     ///
@@ -4698,13 +4709,33 @@ impl Client {
 
     /// Replace the Core-down watchers.
     ///
-    /// Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Audited.
+    /// Up to 3 agents that run uptime checks, in priority order, each with 1–10 enabled Alerters of plain HTTPS kinds (webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty, Opsgenie). Their destinations are added, sealed, to the watchers' plans. An empty list removes every watcher. Only trusted uptime vantage points can be watchers. Audited.
     ///
     /// `PUT /api/uptime/watchers` · requires administrator.
     ///
     /// Body schema: `UptimeWatchersInput` in the OpenAPI contract.
     pub async fn replace_core_down_watchers<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/uptime/watchers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve or trust an uptime vantage point.
+    ///
+    /// Agents become vantage points only when approved here (or by their install key): enabled gives the server a check plan and counts its results; trusted also sends it monitors' credentials and lets it be a watcher. Disabling drops its trust and its watcher role. Agents' plans are rebuilt. Audited.
+    ///
+    /// `PUT /api/uptime/vantage/agents/{id}` · requires administrator.
+    ///
+    /// Body schema: `UptimeVantageAgentSettings` in the OpenAPI contract.
+    pub async fn approve_or_trust_uptime_vantage_point<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/uptime/vantage/agents/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Dismiss an uptime vantage request.
+    ///
+    /// Forgets that a server's agent posted uptime results without approval; it is listed again if it posts again. Audited.
+    ///
+    /// `DELETE /api/uptime/vantage/requests/{id}` · requires administrator.
+    pub async fn dismiss_uptime_vantage_request(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/uptime/vantage/requests/{id}", &[("id", id)]), &[], None).await
     }
 
     /// Update Status settings.
@@ -6685,6 +6716,26 @@ impl Client {
         self.call("DELETE", &crate::path("/api/workspaces/{id}/permissions/{permission}", &[("id", id), ("permission", permission)]), &[], None).await
     }
 
+    /// List a workspace's shared values.
+    ///
+    /// Members. The shared variables and secrets the workspace's developers may bind in Actions, Flow steps and app tables; never their values.
+    ///
+    /// `GET /api/workspaces/{id}/shared-values` · requires any role.
+    pub async fn list_workspace_s_shared_values(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/shared-values", &[("id", id)]), query, None).await
+    }
+
+    /// Choose a workspace's shared values.
+    ///
+    /// Administrators acting with their own role. Replaces the list; version is the workspace's (409 when it changed).
+    ///
+    /// `PUT /api/workspaces/{id}/shared-values` · requires administrator.
+    ///
+    /// Body schema: `WorkspaceSharedValuesInput` in the OpenAPI contract.
+    pub async fn choose_workspace_s_shared_values<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/shared-values", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Move an item to another workspace.
     ///
     /// Leaves its folder behind. A Procedure takes its Schedules along; a Schedule moves with its Procedure (409). 409 when a name is taken in the destination.
@@ -7119,6 +7170,15 @@ impl Client {
         self.call("PUT", &crate::path("/api/triggers/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Rotate an event trigger's token.
+    ///
+    /// Event Grid and SMTP email triggers only. Returns the trigger with its new endpoint or address; the old token stops working at once.
+    ///
+    /// `POST /api/triggers/{id}/token` · requires administrator.
+    pub async fn rotate_event_trigger_s_token(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/triggers/{id}/token", &[("id", id)]), &[], None).await
+    }
+
     /// Delete an event trigger.
     ///
     /// PostgreSQL triggers also drop their replication slot.
@@ -7231,6 +7291,15 @@ impl Client {
     /// `GET /api/workspaces/{id}/git/plan` · requires administrator.
     pub async fn preview_git_pull(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/workspaces/{id}/git/plan", &[("id", id)]), query, None).await
+    }
+
+    /// Rotate the workspace Git webhook secret.
+    ///
+    /// Returns {secret, path, webhook} once; the old secret stops working at once. 404 until delivery settings are saved.
+    ///
+    /// `POST /api/workspaces/{id}/git/secret` · requires administrator.
+    pub async fn rotate_workspace_git_webhook_secret(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/git/secret", &[("id", id)]), &[], None).await
     }
 
     /// Fork a workspace.
@@ -7471,6 +7540,17 @@ impl Client {
     /// `GET /api/tls/authority` · requires any role.
     pub async fn download_local_certificate_authority(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/tls/authority", query, None).await
+    }
+
+    /// Rotate the local certificate authority.
+    ///
+    /// stage creates a new authority, name-constrained to Core's names, registered internal names and private names, and trusts it next to the current one (the authority download and agents carry both; agents pick it up within a day). activate issues the served certificate from it and drops the old authority. cancel discards a staged authority. 409 when the version is stale or Core reads certificate files; 400 for an unknown action, staging twice or activating with nothing staged. Audited.
+    ///
+    /// `POST /api/tls/authority/rotate` · requires administrator.
+    ///
+    /// Body schema: `TLSRotate` in the OpenAPI contract.
+    pub async fn rotate_local_certificate_authority<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/tls/authority/rotate", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Set automatic certificates.
@@ -7928,7 +8008,7 @@ impl Client {
 
     /// Browse a backup snapshot.
     ///
-    /// Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through environmentId's agent, or by default the server that made it while online, else another online agent server (origin false). Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.
+    /// Lists the directory path (default /, as restic names snapshot paths) of a catalog snapshot through the server that made it while online, or environmentId's agent; another server (origin false) also needs confirmServer set to its name, since it receives the repository's credentials. Never chosen automatically. Entries carry type, size, mode, modification time, owner and link target; at most 5000 (truncated). 404 when the snapshot has no such directory; 409 when its repository was removed or no agent is online. The repository is not locked or changed.
     ///
     /// `GET /api/backup-snapshots/{id}/browse` · requires administrator.
     pub async fn browse_backup_snapshot(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -7937,7 +8017,7 @@ impl Client {
 
     /// Issue a backup download ticket.
     ///
-    /// Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through environmentId's agent or the one browsing would choose. url works once, for the same user, until expiresAt (one minute).
+    /// Issues a ticket for path (absolute, without .. parts) in the snapshot: a file, or with archive a directory as ZIP, through the server browsing would use (environmentId, plus confirmServer for a server that did not make the snapshot); the audit entry records whether the stream completed. url works once, for the same user, until expiresAt (one minute).
     ///
     /// `POST /api/backup-snapshots/{id}/download` · requires administrator.
     ///
@@ -8081,7 +8161,7 @@ impl Client {
 
     /// Plan a backup restore.
     ///
-    /// Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server (environmentId, or as browsing chooses). Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.
+    /// Plans restoring a catalog snapshot, or paths of it, to the original location (destination original, overwrite never, if-changed, if-newer or always) or into an empty or new directory (destination directory, target) with a dry run on the server browsing would use (environmentId, plus confirmServer for another server). A plan onto another server has confirm set to that server's name. Nothing is written. The plan lists what is new, overwritten and unchanged; it expires after an hour.
     ///
     /// `POST /api/backup-restores/plan` · requires administrator.
     ///
@@ -8524,13 +8604,24 @@ impl Client {
 
     /// Review a remediation plan.
     ///
-    /// Marks a draft (or rejected) plan reviewed, with an optional note. 409 when the policy approves plans in Approvals (patching.approval.mode approvals).
+    /// Marks a draft (or rejected) plan reviewed, with an optional note. 409 when the policy approves plans in Approvals (patching.approval.mode approvals), and with patching.approval.noSelfApproval when the reviewer set the plan's override or Procedure substitutions.
     ///
     /// `PUT /api/vulnerabilities/plans/{id}/review` · requires administrator.
     ///
     /// Body schema: `PlanReview` in the OpenAPI contract.
     pub async fn review_remediation_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/vulnerabilities/plans/{id}/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Set a remediation plan's substitutions and override.
+    ///
+    /// procedures maps the plan's step numbers (from 0) to Procedures run instead; override is the reason it may run outside the required maintenance windows. Both are approved with the plan: the plan returns to draft (an open approval no longer counts) and is reviewed or approved again, by another administrator with noSelfApproval. Not for stale or automatic plans.
+    ///
+    /// `PUT /api/vulnerabilities/plans/{id}/amendment` · requires administrator.
+    ///
+    /// Body schema: `PlanAmendment` in the OpenAPI contract.
+    pub async fn set_remediation_plan_s_substitutions_and_override<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/vulnerabilities/plans/{id}/amendment", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Dry-run a remediation plan.
@@ -8570,7 +8661,7 @@ impl Client {
 
     /// Run a remediation plan.
     ///
-    /// Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless override gives a reason) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.
+    /// Runs a reviewed plan: when now (202 Job; 409 outside the maintenance windows when they are required, unless the plan has an approved override; a request override or procedures other than the plan's is 409) or window (200 with the scheduled run, started when the next window opens). Each step needs a recent backup of its servers (backup gate), runs package upgrades through the agent (-os-updates), builds and redeploys, or a Procedure mapped to its step number, then checks the workloads are healthy, rolls images back when they are not, rescans and marks the findings that are gone verified. The first step is a canary; the rest run in batches and stop after the failure limit.
     ///
     /// `POST /api/vulnerabilities/plans/{id}/runs` · requires administrator.
     ///

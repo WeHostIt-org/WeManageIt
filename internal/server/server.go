@@ -252,6 +252,11 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	terminalModule.Register(private)
 	a.Terminals = terminalModule.Owned
 	a.Terminal = terminalModule.Lookup
+	// Terminals, attached browsers, consoles and agent terminal sockets
+	// share one registry, re-checked with the person's current access.
+	live := platform.NewRegistry()
+	live.Permits = a.LivePermits
+	terminalModule.Live, kubernetesModule.Live, agentModule.Live = live, live, live
 	stackModule := &stacks.Module{DB: db, Vault: vault, Environments: env, Jobs: queue, RegistryConfig: registryModule.DockerConfig}
 	// Projects deployed with their repository's files on Core's own engine.
 	if dir := os.Getenv("DATA_DIR"); dir != "" {
@@ -965,6 +970,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	// Executions queued through a permission or right are checked again
 	// when they start.
 	queue.Delegated = a.Permits
+	actionModule.Permits, appModule.Permits = a.Permits, a.Permits
 	resourceModule, err := resources.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
@@ -1021,6 +1027,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
 	// Remediation plans can wait for an approval too.
 	vulnModule.OpenApproval, approvalModule.Resolved = approvalModule.Open, vulnModule.ApprovalResolved
+	approvalModule.Separated = a.Separated
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
 		out := []resources.WaitingApproval{}
@@ -1114,7 +1121,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	deliveryModule.API, deliveryModule.Git, deliveryModule.Base = guarded, gitModule, actionModule.PublicURL
 	deliveryModule.PrepareAction = actionModule.PrepareScheduled
 	deliveryModule.Register(private, public)
-	(&mcp.Module{API: guarded, Delivery: deliveryModule}).Register(private)
+	// MCP tool calls go through authorization and the audit trail, as the
+	// same calls made directly do.
+	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule}).Register(private)
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})
@@ -1160,12 +1169,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	versionModule.Jobs, versionModule.Environments, versionModule.RegistryAuth = queue, env, registryModule.EngineAuth
 	versionModule.Register(private)
+	// The health check needs no sign-in, so it says only whether Core is
+	// up: the version (which tells what to attack) is for signed-in users.
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
-			platform.Error(w, 503, "Database unavailable")
+			platform.JSON(w, 503, map[string]string{"status": "unavailable"})
 			return
 		}
-		platform.JSON(w, 200, map[string]string{"status": "ok", "version": version.Version})
+		platform.JSON(w, 200, map[string]string{"status": "ok"})
 	})
 	files := http.FileServer(http.Dir(webDir))
 	public.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -1192,6 +1203,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	// Status domains reach only their status pages (see uptime.StatusHosts).
 	return &App{Handler: uptimeModule.StatusHosts(auditModule.Outer(Security(public))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
+
+// permissionsPolicy turns off the powerful browser features WeManageIt
+// does not use.
+const permissionsPolicy = "accelerometer=(), ambient-light-sensor=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), " +
+	"magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()"
+
 func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -1202,6 +1219,15 @@ func Security(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Frame-Options", frames)
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		// No feature a page could use to reach the person's devices; web
+		// views' frames inherit it. Passkeys (publickey-credentials) stay.
+		w.Header().Set("Permissions-Policy", permissionsPolicy)
+		// The app shell keeps windows it opens, and windows that open it,
+		// from holding a reference to it. Apps' pages are framed and opened
+		// by WeManageIt itself and keep the default.
+		if !strings.HasPrefix(r.URL.Path, "/apps/") && !strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		}
 		// Web views frame other sites' pages, in sandboxed iframes; their
 		// icons are stored as data: URIs, so images stay same-origin.
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https: http:; frame-ancestors "+ancestors+"; base-uri 'self'; form-action 'self'")

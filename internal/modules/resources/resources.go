@@ -154,9 +154,43 @@ func escape(s string) string {
 func like(s string) string { return "%" + escape(s) + "%" }
 
 // filter is the WHERE clause shared by the catalog list and search: $1 kind,
-// $2 administrator, $3 tag, $4 search pattern.
-const filter = ` WHERE ($1='' OR kind=$1) AND ($2::boolean OR kind='environment') AND ($3='' OR tags @> ARRAY[$3]::text[])
- AND ($4='' OR name ILIKE $4 OR description ILIKE $4 OR context ILIKE $4 OR array_to_string(tags,' ') ILIKE $4 OR links::text ILIKE $4)`
+// $2 administrator, $3 tag, $4 search pattern, and scope the parameter
+// holding the entries (kind/id) the person may read, NULL for all.
+func filter(scope string) string {
+	return ` WHERE ($1='' OR kind=$1) AND ($2::boolean OR kind='environment') AND ($3='' OR tags @> ARRAY[$3]::text[])
+ AND ($4='' OR name ILIKE $4 OR description ILIKE $4 OR context ILIKE $4 OR array_to_string(tags,' ') ILIKE $4 OR links::text ILIKE $4)
+ AND (` + scope + `::text[] IS NULL OR kind||'/'||id=ANY(` + scope + `))`
+}
+
+// permissionKinds maps catalog kinds to the permission kinds that scope
+// them in resource mode; other kinds keep the role's access.
+var permissionKinds = map[string]string{"environment": "server", "stack": "stack", "repository": "repository", "checkout": "checkout", "build": "build", "procedure": "procedure", "registry": "registry"}
+
+// scope lists the catalog entries (kind/id) the person may read, or nil
+// when their role's view is not narrowed (outside resource mode, and for
+// administrators).
+func (m *Module) scope(r *http.Request, admin bool) ([]string, error) {
+	reach := platform.Reaching(r, "read")
+	if platform.Everything(reach) {
+		return nil, nil
+	}
+	rows, err := m.DB.Query(r.Context(), catalog+`SELECT kind,id FROM base WHERE $1::boolean OR kind='environment'`, admin)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var kind, id string
+		if err := rows.Scan(&kind, &id); err != nil {
+			return nil, err
+		}
+		if p, ok := permissionKinds[kind]; !ok || reach(p, id) {
+			out = append(out, kind+"/"+id)
+		}
+	}
+	return out, rows.Err()
+}
 
 func scan(rows pgx.Rows) (Resource, error) {
 	var r Resource
@@ -193,13 +227,18 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		pattern = like(text)
 	}
 	admin := platform.CurrentUser(r).Role == "admin"
+	scope, err := m.scope(r, admin)
+	if err != nil {
+		platform.Error(w, 500, "Could not load resources")
+		return
+	}
 	order := map[string]string{"name": "lower(name)", "kind": "kind", "context": "lower(context)"}[sort]
 	direction := " ASC"
 	if desc {
 		direction = " DESC"
 	}
-	rows, err := m.DB.Query(r.Context(), catalog+`SELECT kind,id,name,context,tags,description,links FROM catalog`+filter+
-		` ORDER BY `+order+direction+`,lower(name)`+direction+`,id LIMIT $5 OFFSET $6`, kind, admin, tag, pattern, limit, offset)
+	rows, err := m.DB.Query(r.Context(), catalog+`SELECT kind,id,name,context,tags,description,links FROM catalog`+filter("$7")+
+		` ORDER BY `+order+direction+`,lower(name)`+direction+`,id LIMIT $5 OFFSET $6`, kind, admin, tag, pattern, limit, offset, scope)
 	if err != nil {
 		platform.Error(w, 500, "Could not load resources")
 		return
@@ -221,9 +260,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	}
 	// Kind counts for the current tag and text, and every tag in use.
 	if err = m.DB.QueryRow(r.Context(), catalog+`SELECT COALESCE(jsonb_object_agg(kind,n),'{}'),COALESCE(sum(n) FILTER (WHERE $1='' OR kind=$1),0)::int,
- COALESCE((SELECT array_agg(DISTINCT t ORDER BY t) FROM catalog, unnest(tags) t WHERE $2::boolean OR kind='environment'),'{}')
- FROM (SELECT kind,count(*) n FROM catalog`+strings.Replace(filter, "($1='' OR kind=$1) AND ", "", 1)+` GROUP BY kind) k`,
-		kind, admin, tag, pattern).Scan(&out.Kinds, &out.Total, &out.Tags); err != nil {
+ COALESCE((SELECT array_agg(DISTINCT t ORDER BY t) FROM catalog, unnest(tags) t WHERE ($2::boolean OR kind='environment') AND ($5::text[] IS NULL OR kind||'/'||id=ANY($5))),'{}')
+ FROM (SELECT kind,count(*) n FROM catalog`+strings.Replace(filter("$5"), "($1='' OR kind=$1) AND ", "", 1)+` GROUP BY kind) k`,
+		kind, admin, tag, pattern, scope).Scan(&out.Kinds, &out.Total, &out.Tags); err != nil {
 		platform.Error(w, 500, "Could not count resources")
 		return
 	}

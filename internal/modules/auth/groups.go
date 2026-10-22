@@ -651,3 +651,36 @@ func (m *Module) guardAdministrators(w http.ResponseWriter, r *http.Request, tar
 	}
 	return false
 }
+
+// guardSuperAdmin lets only a super administrator acting as themselves
+// (not through a delegated right) continue.
+func (m *Module) guardSuperAdmin(w http.ResponseWriter, r *http.Request, message string) bool {
+	if !delegated(r) && m.isSuperAdmin(r.Context(), platform.CurrentUser(r).ID) {
+		return true
+	}
+	platform.Error(w, 403, message)
+	return false
+}
+
+// guardProvider protects a sign-in provider that signs in administrators:
+// changing it, its rules, or running its sync, renames or migrations can
+// hand an administrator account to someone else, so only super
+// administrators do it.
+func (m *Module) guardProvider(w http.ResponseWriter, r *http.Request, providerID string) bool {
+	var reaches bool
+	if err := m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM auth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider_id::text=$1 AND (u.role='admin' OR u.super_admin))`, providerID).Scan(&reaches); err == nil && !reaches {
+		return true
+	}
+	return m.guardSuperAdmin(w, r, "This provider signs in administrators; only super administrators change it or apply its rules")
+}
+
+// guardConnector protects a SCIM connector that provisions administrators
+// or groups granting administrator: its token and settings control them.
+func (m *Module) guardConnector(w http.ResponseWriter, r *http.Request, connectorID string) bool {
+	var reaches bool
+	if err := m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM auth_scim_users s JOIN users u ON u.id=s.user_id WHERE s.connector_id::text=$1 AND (u.role='admin' OR u.super_admin))
+ OR EXISTS(SELECT 1 FROM iam_groups WHERE source='scim:'||$1 AND role='admin')`, connectorID).Scan(&reaches); err == nil && !reaches {
+		return true
+	}
+	return m.guardSuperAdmin(w, r, "This connector provisions administrators; only super administrators change it or its token")
+}

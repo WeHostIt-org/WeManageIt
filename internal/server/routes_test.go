@@ -14,10 +14,12 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
 
@@ -140,7 +142,7 @@ func TestHTTPRoutes(t *testing.T) {
 	echo := action("echo", "export function main(name: string, id: string = \"none\", page: string = \"1\") {\n  return { hello: name, id, page };\n}\n")
 	pre := action("pre", "export function main(request: { headers: Record<string, string>; params: Record<string, string> }) {\n  return { name: request.headers[\"x-user\"], id: request.params.id };\n}\n")
 	whole := action("whole", "export function main(req: { method: string; query: Record<string, string> }) {\n  return req.method + \" \" + req.query.q;\n}\n")
-	raws := action("raw", "export function main() {\n  return { status: 201, headers: { \"x-made\": \"yes\" }, body: \"made\" };\n}\n")
+	raws := action("raw", "export function main() {\n  return { status: 201, headers: { \"x-made\": \"yes\", \"content-type\": \"text/html\", \"service-worker-allowed\": \"/\", \"content-security-policy\": \"default-src *\", \"x-frame-options\": \"ALLOWALL\" }, body: \"<script>navigator.serviceWorker.register('/r/sw')</script>\" };\n}\n")
 	streamer := action("streamer", "export function main() {\n  console.log(\"thinking\");\n  console.log('WMI_EVENT {\"type\":\"token\",\"text\":\"Hel\"}');\n  console.log('WMI_EVENT {\"type\":\"tool\",\"name\":\"search\"}');\n  return { done: true };\n}\n")
 	flow := id(call(admin, "POST", "/api/flows", map[string]any{"name": "sum", "definition": map[string]any{
 		"schema": map[string]any{"type": "object", "properties": map[string]any{"a": map[string]any{"type": "number"}}, "required": []string{"a"}},
@@ -180,31 +182,89 @@ func TestHTTPRoutes(t *testing.T) {
 	}
 	route(map[string]any{"name": "raw", "method": "GET", "path": "/raw", "actionId": raws, "mode": "sync", "auth": "none", "rawResponse": true}, 200)
 	res, body := send(anonymous, "GET", "/r/raw", nil, nil)
-	if res.StatusCode != 201 || res.Header.Get("X-Made") != "yes" || string(body) != "made" {
+	if res.StatusCode != 201 || res.Header.Get("X-Made") != "yes" || !strings.HasPrefix(string(body), "<script>") || res.Header.Get("Content-Type") != "text/html" {
 		t.Fatalf("raw response %d %v %s", res.StatusCode, res.Header, body)
 	}
+	// It stays sandboxed, without the headers it may not set.
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.HasPrefix(csp, "sandbox ") || strings.Contains(csp, "allow-same-origin") || !strings.Contains(csp, "form-action 'none'") ||
+		res.Header.Get("X-Content-Type-Options") != "nosniff" || res.Header.Get("Service-Worker-Allowed") != "" || res.Header.Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Fatalf("raw response escaped its sandbox: %v", res.Header)
+	}
 
-	// A signed, asynchronous route.
+	// A signed, asynchronous route: timestamp, delivery, method, path,
+	// query and body are signed, and each delivery is accepted once.
 	hook := route(map[string]any{"name": "signed", "method": "POST", "path": "/signed", "actionId": echo, "mode": "async", "auth": "signature"}, 200)
 	var sec struct{ Secret string }
 	json.Unmarshal(call(admin, "POST", "/api/http-routes/"+hook+"/secret", nil, 200), &sec)
 	payload := []byte(`{"name":"Linus"}`)
-	mac := hmac.New(sha256.New, []byte(sec.Secret))
-	mac.Write(payload)
+	hmacHex := func(data string) string {
+		mac := hmac.New(sha256.New, []byte(sec.Secret))
+		mac.Write([]byte(data))
+		return hex.EncodeToString(mac.Sum(nil))
+	}
+	signedHeaders := func(uri, delivery string, at time.Time, body []byte) map[string]string {
+		ts := strconv.FormatInt(at.Unix(), 10)
+		return map[string]string{"X-WMI-Timestamp": ts, "X-WMI-Delivery": delivery, "X-WMI-Signature": "sha256=" + hmacHex(ts+"."+delivery+".POST."+uri+"."+string(body))}
+	}
 	if r, _ := send(anonymous, "POST", "/r/signed", payload, map[string]string{"X-Hub-Signature-256": "sha256=00"}); r.StatusCode != 401 {
 		t.Fatalf("bad signature: %d", r.StatusCode)
 	}
-	res, body = send(anonymous, "POST", "/r/signed", payload, map[string]string{"X-Hub-Signature-256": "sha256=" + hex.EncodeToString(mac.Sum(nil))})
+	// A body signature alone is refused on a new route.
+	if r, _ := send(anonymous, "POST", "/r/signed", payload, map[string]string{"X-Hub-Signature-256": "sha256=" + hmacHex(string(payload))}); r.StatusCode != 401 {
+		t.Fatalf("body-only signature on a strict route: %d", r.StatusCode)
+	}
+	if r, _ := send(anonymous, "POST", "/r/signed", payload, signedHeaders("/r/signed", "old", time.Now().Add(-10*time.Minute), payload)); r.StatusCode != 401 {
+		t.Fatalf("stale signature: %d", r.StatusCode)
+	}
+	// Unsigned query values cannot be added.
+	if r, _ := send(anonymous, "POST", "/r/signed?page=9", payload, signedHeaders("/r/signed", "q-1", time.Now(), payload)); r.StatusCode != 401 {
+		t.Fatalf("unsigned query: %d", r.StatusCode)
+	}
+	delivery := signedHeaders("/r/signed?page=3", "delivery-1", time.Now(), payload)
+	res, body = send(anonymous, "POST", "/r/signed?page=3", payload, delivery)
 	var acc struct{ JobID string }
 	json.Unmarshal(body, &acc)
 	if res.StatusCode != 202 || acc.JobID == "" || jobState(acc.JobID) != "succeeded" {
 		t.Fatalf("signed route %d %s", res.StatusCode, body)
 	}
+	if r, b := send(anonymous, "POST", "/r/signed?page=3", payload, delivery); r.StatusCode != 409 {
+		t.Fatalf("replayed delivery: %d %s", r.StatusCode, b)
+	}
+	// A legacy route, flagged insecure, still takes a body signature.
+	call(admin, "PUT", "/api/http-routes/"+hook, map[string]any{"name": "signed", "method": "POST", "path": "/signed", "actionId": echo, "mode": "async", "auth": "signature",
+		"enabled": true, "version": 1, "legacySignature": true}, 200)
+	if r, b := send(anonymous, "POST", "/r/signed", payload, map[string]string{"X-Hub-Signature-256": "sha256=" + hmacHex(string(payload))}); r.StatusCode != 202 {
+		t.Fatalf("legacy signature: %d %s", r.StatusCode, b)
+	}
 
-	// Signed-in users only.
+	// Signed-in users: runs go as the caller, who needs run access.
 	route(map[string]any{"name": "mine", "method": "POST", "path": "/mine", "actionId": echo, "mode": "sync", "auth": "user"}, 200)
 	call(anonymous, "POST", "/r/mine", map[string]any{"name": "x"}, 401)
 	call(admin, "POST", "/r/mine", map[string]any{"name": "me"}, 200)
+	opJar, _ := cookiejar.New(nil)
+	operator := &http.Client{Jar: opJar}
+	call(admin, "POST", "/api/users", map[string]string{"username": "route-op", "password": "route-op-password", "role": "operator"}, 201)
+	call(operator, "POST", "/api/auth/login", map[string]string{"username": "route-op", "password": "route-op-password"}, 200)
+	call(operator, "POST", "/r/mine", map[string]any{"name": "op"}, 403)
+	if _, err = db.Exec(ctx, `INSERT INTO workspace_members(workspace_id,user_id,role,added_by) SELECT $1,id,'viewer','test' FROM users WHERE username='route-op'`, workspaces.DefaultID); err != nil {
+		t.Fatal(err)
+	}
+	call(operator, "POST", "/r/mine", map[string]any{"name": "op"}, 403)
+	db.Exec(ctx, `UPDATE workspace_members SET role='operator' WHERE user_id=(SELECT id FROM users WHERE username='route-op')`)
+	json.Unmarshal(call(operator, "POST", "/r/mine", map[string]any{"name": "op"}, 200), &got)
+	var actor, grant string
+	db.QueryRow(ctx, `SELECT actor,delegation FROM jobs WHERE actor='route-op' ORDER BY sequence DESC LIMIT 1`).Scan(&actor, &grant)
+	if got["hello"] != "op" || actor != "route-op" || grant != "action:"+echo+":execute" {
+		t.Fatalf("signed-in route ran as %q with %q: %v", actor, grant, got)
+	}
+
+	// Rate limits per route.
+	route(map[string]any{"name": "limited", "method": "GET", "path": "/limited", "kind": "static", "auth": "none", "rateLimit": 2}, 200)
+	for i, want := range []int{404, 404, 429} {
+		if r, _ := send(anonymous, "GET", "/r/limited/x", nil, nil); r.StatusCode != want || (want == 429 && r.Header.Get("Retry-After") == "") {
+			t.Fatalf("limited request %d: %d", i, r.StatusCode)
+		}
+	}
 
 	// Streaming: output, structured events and the result.
 	route(map[string]any{"name": "stream", "method": "GET", "path": "/stream", "actionId": streamer, "mode": "stream", "auth": "none"}, 200)
@@ -267,6 +327,18 @@ func TestHTTPRoutes(t *testing.T) {
 	if len(tokens) != 3 || tokens[0].LastUsed == nil {
 		t.Fatalf("tokens %+v", tokens)
 	}
+	// Tokens run as their creator's account: a rename keeps them, and a
+	// new account given the old username does not inherit them.
+	db.Exec(ctx, `UPDATE users SET username='route-admin-renamed' WHERE username='route-admin'`)
+	db.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status) VALUES($1,'route-admin','x','admin','active')`, platform.ID())
+	call(anonymous, "POST", "/hooks/actions/"+echo+"/wait", map[string]any{"name": "Ken"}, 200, bearer(other))
+	db.QueryRow(ctx, `SELECT actor FROM jobs WHERE kind='action.run' ORDER BY sequence DESC LIMIT 1`).Scan(&actor)
+	if actor != "route-admin-renamed" {
+		t.Fatalf("token ran as %q", actor)
+	}
+	// A token not bound to an account runs as no one.
+	db.Exec(ctx, `UPDATE webhook_tokens SET created_by_id=NULL WHERE digest=$1`, hex.EncodeToString(func() []byte { s := sha256.Sum256([]byte(other)); return s[:] }()))
+	call(anonymous, "POST", "/hooks/actions/"+echo+"/wait", map[string]any{"name": "Ken"}, 503, bearer(other))
 	call(admin, "DELETE", "/api/webhook-tokens/"+tokens[0].ID, nil, 200)
 	call(anonymous, "POST", "/hooks/flows/"+flow, map[string]any{"a": 1}, 401, bearer(all))
 }

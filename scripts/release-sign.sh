@@ -1,0 +1,97 @@
+#!/bin/sh
+# Signs a release's images in the release job, after they are pushed:
+#   - signs the server and agent image indexes in the registry with cosign
+#     (cosign verify --key cosign.pub --insecure-ignore-tlog=true IMAGE@DIGEST);
+#   - writes a manifest naming each image's digest, signs it, and appends the
+#     digests, the manifest and its signature to the release notes. In-app
+#     upgrades only install an image whose digest a manifest signed with this
+#     key names (internal/modules/versions/manifest.go).
+#
+#   VERSION=1.4.0 SERVER_IMAGE=... AGENT_IMAGE=... sh scripts/release-sign.sh release
+#
+# COSIGN_PRIVATE_KEY (the key's contents, or a file variable's path) and
+# COSIGN_PASSWORD come from the protected release environment. Its public
+# half must be internal/modules/versions/release-signing.pub. See
+# docs/security/04-release-integrity.md.
+set -eu
+
+dir=${1:-release}
+COSIGN_VERSION=2.6.5
+pub=internal/modules/versions/release-signing.pub
+
+if [ -z "${COSIGN_PRIVATE_KEY:-}" ]; then
+	echo "COSIGN_PRIVATE_KEY is not set: releases are signed with the key in the release environment. See docs/security/04-release-integrity.md." >&2
+	exit 1
+fi
+key=env://COSIGN_PRIVATE_KEY
+[ -f "$COSIGN_PRIVATE_KEY" ] && key=$COSIGN_PRIVATE_KEY
+
+case "$(uname -m)" in
+x86_64) arch=amd64 sum=c3b4f5410e608af03a5eb0aaac84a4313d8da131248e08ff1759ac70c79d1644 ;;
+aarch64) arch=arm64 sum=426193b4c5da4d4d643e822f48fe0cc8a476ca1782a272704831f5a0cef716d7 ;;
+*) echo "no cosign build for $(uname -m)" >&2; exit 1 ;;
+esac
+bin=$(mktemp -d)
+wget -qO "$bin/cosign" "https://github.com/sigstore/cosign/releases/download/v$COSIGN_VERSION/cosign-linux-$arch"
+echo "$sum  $bin/cosign" | sha256sum -c -
+chmod 0755 "$bin/cosign"
+cosign() { "$bin/cosign" "$@"; }
+export COSIGN_YES=true
+
+# The key must be the one Core checks releases with.
+cosign public-key --key "$key" >"$bin/cosign.pub"
+if ! grep -q 'BEGIN PUBLIC KEY' "$pub" || [ "$(grep -v '^$' "$bin/cosign.pub")" != "$(sed -n '/BEGIN PUBLIC KEY/,/END PUBLIC KEY/p' "$pub")" ]; then
+	echo "COSIGN_PRIVATE_KEY does not match $pub; commit its public half (cosign public-key) there." >&2
+	exit 1
+fi
+
+# The digest of a pushed multi-platform index: the hash of its raw manifest
+# or, failing that, the digest buildx reports. Either must name an index
+# (with "manifests") in the registry, so a platform manifest's digest or a
+# hash of altered bytes is never signed.
+digest_of() {
+	raw=sha256:$(docker buildx imagetools inspect --raw "$1" | sha256sum | cut -d' ' -f1)
+	reported=$(docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | grep -o '"digest": *"sha256:[0-9a-f]\{64\}"' | head -1 | grep -o 'sha256:[0-9a-f]\{64\}' || true)
+	for d in $raw $reported; do
+		if docker buildx imagetools inspect --raw "${1%:*}@$d" 2>/dev/null | grep -q '"manifests"'; then
+			echo "$d"
+			return
+		fi
+	done
+	echo "cannot read the index digest of $1" >&2
+	exit 1
+}
+server=$(digest_of "$SERVER_IMAGE:$VERSION")
+agent=$(digest_of "$AGENT_IMAGE:$VERSION")
+
+# Signatures in the registry, next to the images. They are not uploaded to
+# the public transparency log, which would publish the registry's names.
+for ref in "$SERVER_IMAGE@$server" "$AGENT_IMAGE@$agent"; do
+	cosign sign --key "$key" --tlog-upload=false "$ref"
+	cosign verify --key "$bin/cosign.pub" --insecure-ignore-tlog=true "$ref" >/dev/null
+done
+
+printf '{"version":"%s","images":{"server":{"repository":"%s","digest":"%s"},"agent":{"repository":"%s","digest":"%s"}}}' \
+	"$VERSION" "$SERVER_IMAGE" "$server" "$AGENT_IMAGE" "$agent" >"$dir/manifest.json"
+cosign sign-blob --key "$key" --tlog-upload=false --output-signature "$dir/manifest.sig" "$dir/manifest.json" >/dev/null
+cosign verify-blob --key "$bin/cosign.pub" --insecure-ignore-tlog=true --signature "$dir/manifest.sig" "$dir/manifest.json"
+manifest=$(base64 <"$dir/manifest.json" | tr -d '\n')
+signature=$(tr -d '\n' <"$dir/manifest.sig")
+
+cat >>"$dir/RELEASE_NOTES.md" <<EOF
+
+### Image digests
+
+Both images are signed with the WeManageIt release key (\`internal/modules/versions/release-signing.pub\`):
+
+- \`$SERVER_IMAGE@$server\`
+- \`$AGENT_IMAGE@$agent\`
+
+\`\`\`
+cosign verify --key release-signing.pub --insecure-ignore-tlog=true $SERVER_IMAGE@$server
+\`\`\`
+
+<!-- wemanageit-release-manifest:$manifest -->
+<!-- wemanageit-release-signature:$signature -->
+EOF
+echo "Signed $SERVER_IMAGE@$server and $AGENT_IMAGE@$agent."

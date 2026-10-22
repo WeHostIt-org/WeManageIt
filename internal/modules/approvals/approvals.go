@@ -71,6 +71,10 @@ type Approval struct {
 	// URLs are its links, for those who can see it.
 	URLs      *URLs `json:"urls,omitempty"`
 	startedID string
+	// approvers are who belonged to Groups when it opened (snapshot is
+	// false for approvals from before they were kept).
+	approvers []string
+	snapshot  bool
 }
 
 // Result is what a run receives once an approval is resolved.
@@ -126,6 +130,10 @@ type Module struct {
 	// Resolved is told when an approval is answered, for kinds that do
 	// not poll (remediation plans).
 	Resolved func(ctx context.Context, a Approval)
+	// Separated reports whether someone may use a right separated from
+	// administration (always, while duties are not separated); nil does
+	// not check.
+	Separated func(ctx context.Context, userID, right string) bool
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -158,6 +166,17 @@ INSERT INTO module_migrations VALUES('approvals',2);`); err != nil {
 			return nil, err
 		}
 	}
+	// Version 3: an approval keeps who belonged to its groups when it
+	// opened; NULL for earlier approvals, which check the groups live.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='approvals' AND version=3)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, `ALTER TABLE approvals ADD COLUMN approvers uuid[];
+INSERT INTO module_migrations VALUES('approvals',3);`); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -168,13 +187,14 @@ INSERT INTO module_migrations VALUES('approvals',2);`); err != nil {
 // expired.
 const columns = `id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,
  COALESCE(started_by::text,''),started_by_name,CASE WHEN state='waiting' AND expires_at<now() THEN 'expired' ELSE state END,
- response,message,responder,created_at,expires_at,resolved_at,roles`
+ response,message,responder,created_at,expires_at,resolved_at,roles,approvers IS NOT NULL,COALESCE(approvers::text[],'{}')`
 
 func scan(row pgx.Row) (Approval, error) {
 	var a Approval
 	var form, resp []byte
 	err := row.Scan(&a.ID, &a.WorkspaceID, &a.Kind, &a.RunID, &a.Key, &a.SourceID, &a.SourceName, &a.Title, &a.Description, &form, &a.RequireAuth,
-		&a.DisallowSelf, &a.Groups, &a.startedID, &a.StartedBy, &a.State, &resp, &a.Message, &a.Responder, &a.CreatedAt, &a.ExpiresAt, &a.ResolvedAt, &a.Roles)
+		&a.DisallowSelf, &a.Groups, &a.startedID, &a.StartedBy, &a.State, &resp, &a.Message, &a.Responder, &a.CreatedAt, &a.ExpiresAt, &a.ResolvedAt, &a.Roles,
+		&a.snapshot, &a.approvers)
 	if len(form) > 0 && string(form) != "null" {
 		a.Form = form
 	}
@@ -233,8 +253,12 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	if q.StartedBy.ID != "" {
 		started = q.StartedBy.ID
 	}
-	_, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,now()+make_interval(secs => $16),$17) ON CONFLICT (kind,run_id,key) DO NOTHING`,
+	// Who may answer is decided now: joining a group later does not make
+	// someone an approver of an approval already waiting.
+	_, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles,approvers)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,now()+make_interval(secs => $16),$17,
+ ARRAY(SELECT DISTINCT unnest(g.members) FROM workspace_groups g WHERE g.workspace_id=$2 AND lower(g.name)=ANY(SELECT lower(x) FROM unnest($13::text[]) x)))
+ ON CONFLICT (kind,run_id,key) DO NOTHING`,
 		platform.ID(), q.WorkspaceID, q.Kind, q.RunID, q.Key, q.SourceID, q.SourceName, q.Title, q.Description, form, q.RequireAuth, q.DisallowSelf,
 		q.Groups, started, q.StartedBy.Username, q.Timeout.Seconds(), q.Roles)
 	if err != nil {
@@ -366,13 +390,30 @@ func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool,
 	if len(a.Roles) > 0 && !slices.Contains(a.Roles, u.Role) {
 		return false, "Only " + strings.Join(a.Roles, " or ") + " users may respond"
 	}
+	// Approving a remediation plan runs it, so it needs the separated
+	// right like reviewing one does (see auth's separation of duties).
+	if a.Kind == "remediation" && m.Separated != nil && !m.Separated(ctx, u.ID, "remediation.approve") {
+		return false, "This needs the Remediation approval right, which is separated from administration"
+	}
 	if a.DisallowSelf && u.ID == a.startedID {
 		return false, "You started this run; someone else must approve it"
 	}
-	if len(a.Groups) > 0 && !workspaces.InGroups(ctx, m.DB, a.WorkspaceID, u.ID, a.Groups) {
-		return false, "Only members of " + strings.Join(a.Groups, ", ") + " may respond"
+	if len(a.Groups) > 0 {
+		member := slices.Contains(a.approvers, u.ID)
+		if !a.snapshot {
+			member = workspaces.InGroups(ctx, m.DB, a.WorkspaceID, u.ID, a.Groups)
+		}
+		if !member {
+			return false, "Only members of " + strings.Join(a.Groups, ", ") + " when it opened may respond"
+		}
 	}
 	return true, ""
+}
+
+// tokenAnswers reports whether an approval's resume link may answer it,
+// so its links may be shown.
+func (a Approval) tokenAnswers() bool {
+	return !a.RequireAuth && !a.DisallowSelf && len(a.Groups) == 0
 }
 
 var (

@@ -240,9 +240,7 @@ func TestCIWorkloadFederation(t *testing.T) {
 	exchange := func(token string, status int) map[string]any {
 		t.Helper()
 		// Exchanges share the sign-in rate limit; this test makes many.
-		f.m.mu.Lock()
-		f.m.attempts = nil
-		f.m.mu.Unlock()
+		f.m.limits.reset()
 		w := f.call(t, "POST", "/api/auth/federation/token", map[string]any{"token": token}, nil, status)
 		if status != 200 {
 			return nil

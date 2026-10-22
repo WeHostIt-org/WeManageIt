@@ -41,6 +41,7 @@ server)
   run git "$image" --version
   run deno "$image" --version
   run trivy "$image" --version
+  run bwrap "$image" --version
   run sh "$image" -c 'test -f /app/web/index.html && echo "web app ok"'
   name=wmi-smoke-$$
   docker network create "$name" > /dev/null
@@ -68,9 +69,9 @@ server)
   *'"status":"ok"'*) ;;
   *) echo "server did not become healthy" >&2; exit 1 ;;
   esac
-  if [ -n "$want" ]; then
-    case $health in *"\"version\":\"$want\""*) ;; *) echo "healthz reports the wrong version" >&2; exit 1 ;; esac
-  fi
+  # /healthz no longer reports the version to anonymous callers; the
+  # image's own `wmi version` was checked above.
+  case $health in *'"version"'*) echo "healthz reveals the version" >&2; exit 1 ;; esac
   docker exec "$name-server" wget -q -O - http://127.0.0.1:8080/ | grep -q '<div id="root">' && echo "web app served"
   docker logs "$name-server" 2>&1 | grep -q 'setup token' && echo "setup token issued"
   ;;

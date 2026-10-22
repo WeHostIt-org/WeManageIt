@@ -710,19 +710,18 @@ export function PatchingPolicy({
                 }
               />
             </Field>
-            <label className="check">
-              <input
-                type="checkbox"
-                disabled={!admin}
-                checked={p.approval.noSelfApproval}
-                onChange={(e) =>
-                  setApproval({ noSelfApproval: e.target.checked })
-                }
-              />
-              Nobody approves their own plan
-            </label>
           </>
         )}
+        <label className="check">
+          <input
+            type="checkbox"
+            disabled={!admin}
+            checked={p.approval.noSelfApproval}
+            onChange={(e) => setApproval({ noSelfApproval: e.target.checked })}
+          />
+          Four eyes: nobody approves their own plan (in Approvals), or an
+          override or Procedure substitutions they set
+        </label>
       </div>
       <h4>Automatic plans</h4>
       <p className="muted">

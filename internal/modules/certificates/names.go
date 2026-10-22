@@ -3,6 +3,8 @@ package certificates
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
 	"net/url"
 	"slices"
 	"strings"
@@ -125,6 +127,8 @@ func (m *Module) NameState(host string) NameState {
 		if c := m.issueFor(host); c != nil && c.Leaf != nil {
 			t := c.Leaf.NotAfter
 			st.NotAfter, st.Issuer = &t, c.Leaf.Issuer.CommonName
+		} else if ca := m.authorityCert(); ca != nil && !permittedBy(ca, host) {
+			st.State, st.Error = "unavailable", "The local authority's name constraints do not include this name; rotate the authority under Settings → HTTPS to add it"
 		} else {
 			st.State, st.Error = "unavailable", "Core has no local authority to issue from (it serves an uploaded certificate or files)"
 		}
@@ -166,6 +170,25 @@ func (m *Module) CoreNames() []string {
 	}
 	m.acme.mu.RUnlock()
 	return out
+}
+
+// authorityCert is the current local authority, or nil.
+func (m *Module) authorityCert() *x509.Certificate {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var caPEM string
+	if m.DB.QueryRow(ctx, `SELECT ca_certificate FROM core_tls`).Scan(&caPEM) != nil {
+		return nil
+	}
+	b, _ := pem.Decode([]byte(caPEM))
+	if b == nil {
+		return nil
+	}
+	ca, err := x509.ParseCertificate(b.Bytes)
+	if err != nil {
+		return nil
+	}
+	return ca
 }
 
 // ServesTLS says whether Core terminates TLS itself.

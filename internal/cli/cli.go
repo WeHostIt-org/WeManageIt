@@ -154,7 +154,7 @@ Plugins (build and sign locally; install on Core):
   plugin check <dir>          Validate plugin.json and the handler files
   plugin pack <dir> [--out FILE]   Write a .wmip bundle and print its sha256
   plugin keygen [--out FILE]  Make a catalog signing key; prints the public key
-  plugin index <dir> --key FILE [--name NAME]
+  plugin index <dir> --key FILE [--name NAME] [--channel NAME] [--days N]
                               Write a signed index.json for the .wmip files in dir
   plugin list
   plugin install <file.wmip|id> [--yes] [--detach]   Shows the review; --yes installs

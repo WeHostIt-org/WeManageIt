@@ -28,6 +28,9 @@ type Route = {
   requestArg: string;
   rawResponse: boolean;
   timeoutSeconds: number;
+  legacySignature: boolean;
+  rateLimit: number;
+  maxConcurrent: number;
   enabled: boolean;
   version: number;
   owner: string;
@@ -83,7 +86,7 @@ function example(r: Route) {
     r.auth === "token"
       ? ` -H "Authorization: Bearer <webhook token>"`
       : r.auth === "signature"
-        ? ` -H "X-WMI-Signature: <hex HMAC-SHA256 of the body>"`
+        ? ` -H "X-WMI-Timestamp: <unix seconds>" -H "X-WMI-Delivery: <unique ID>" -H "X-WMI-Signature: sha256=<hex HMAC-SHA256 of timestamp.delivery.METHOD.path?query.body>"`
         : r.auth === "user"
           ? ` -H "Authorization: Bearer <API key>"`
           : "";
@@ -133,6 +136,9 @@ function Editor({
     requestArg: route?.requestArg || "request",
     rawResponse: route?.rawResponse ?? false,
     timeoutSeconds: route?.timeoutSeconds ?? 60,
+    legacySignature: route?.legacySignature ?? false,
+    rateLimit: route?.rateLimit ?? 120,
+    maxConcurrent: route?.maxConcurrent ?? 10,
     enabled: route?.enabled ?? true,
   });
   const [error, setError] = useState(""),
@@ -171,6 +177,9 @@ function Editor({
             v.kind === "run" && v.input === "request" ? v.requestArg : "",
           rawResponse: v.rawResponse,
           timeoutSeconds: v.timeoutSeconds,
+          legacySignature: v.auth === "signature" && v.legacySignature,
+          rateLimit: v.rateLimit,
+          maxConcurrent: v.maxConcurrent,
           enabled: v.enabled,
           version: route?.version ?? 0,
         },
@@ -375,6 +384,60 @@ function Editor({
               ))}
           </select>
         </Field>
+        {v.auth === "none" && v.kind === "run" && v.mode !== "async" && (
+          <p className="notice" role="alert">
+            Anyone on the internet can call this route, run its{" "}
+            {v.target.startsWith("flow:") ? "Flow" : "Action"} as you and{" "}
+            {v.mode === "stream"
+              ? "read its whole output as it streams"
+              : "read its result"}
+            . Use it only for runs that are safe to expose, and keep the rate
+            and concurrency limits low.
+          </p>
+        )}
+        {v.auth === "signature" && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={v.legacySignature}
+              onChange={(e) => set({ legacySignature: e.target.checked })}
+            />{" "}
+            Legacy body signature (insecure): also accept an HMAC of the body
+            alone, which can be replayed and leaves the query and path unsigned
+          </label>
+        )}
+        {v.auth === "signature" && v.legacySignature && (
+          <p className="notice" role="alert">
+            Captured requests to this route can be replayed. Move senders to
+            timestamped signatures, then turn this off.
+          </p>
+        )}
+        <div className="route-path">
+          <Field
+            label="Requests a minute"
+            hint="Per Core replica; 0 is no limit."
+          >
+            <input
+              type="number"
+              min={0}
+              max={100000}
+              value={v.rateLimit}
+              onChange={(e) => set({ rateLimit: Number(e.target.value) })}
+            />
+          </Field>
+          <Field
+            label="Requests at once"
+            hint="Per Core replica; 0 is no limit."
+          >
+            <input
+              type="number"
+              min={0}
+              max={1000}
+              value={v.maxConcurrent}
+              onChange={(e) => set({ maxConcurrent: Number(e.target.value) })}
+            />
+          </Field>
+        </div>
         <label className="check">
           <input
             type="checkbox"
@@ -384,7 +447,9 @@ function Editor({
           Enabled
         </label>
         <p className="muted">
-          Runs go as you, the route's owner, while you are an administrator.
+          {v.auth === "user"
+            ? "Runs go as the signed-in caller, who needs run access to the Action or Flow."
+            : "Runs go as you, the route's owner, while you are an administrator."}
         </p>
         <div className="form-actions">
           <button type="button" className="button" onClick={close}>
@@ -758,6 +823,14 @@ export default function Routes({ workspace }: { workspace?: string }) {
                       ? " · no secret yet"
                       : ""}
                   </p>
+                  {r.auth === "signature" && r.legacySignature && (
+                    <Badge tone="warn">Legacy signature (insecure)</Badge>
+                  )}
+                  {r.auth === "none" &&
+                    r.kind === "run" &&
+                    r.mode !== "async" && (
+                      <Badge tone="warn">Public, returns results</Badge>
+                    )}
                 </div>
                 <div>
                   <small>ARGUMENTS</small>
@@ -848,8 +921,11 @@ export default function Routes({ workspace }: { workspace?: string }) {
           onClose={() => setSecret(null)}
         >
           <p>
-            Shown once. Sign each request body with HMAC-SHA256 and send the hex
-            digest in X-WMI-Signature (or X-Hub-Signature-256).
+            Shown once. Send X-WMI-Timestamp (unix seconds, within 5 minutes),
+            X-WMI-Delivery (an ID unique to each delivery) and X-WMI-Signature:
+            sha256= and the hex HMAC-SHA256 of timestamp.delivery.METHOD.
+            path?query.body, where path?query is the request URI, such as
+            /r/orders/7?page=2. Each delivery is accepted once.
           </p>
           <Copyable label="Secret" text={secret.secret} />
         </Modal>

@@ -13,6 +13,33 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/tls/generate", m.regenerate)
 	mux.HandleFunc("GET /api/tls/authority", m.authority)
 	mux.HandleFunc("PUT /api/tls/acme", m.setACME)
+	mux.HandleFunc("POST /api/tls/authority/rotate", m.rotate)
+}
+
+// rotate stages, activates or cancels a new local authority (Rotate).
+func (m *Module) rotate(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct {
+		Action  string `json:"action"`
+		Version int    `json:"version"`
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	action := "tls.authority.rotate"
+	if in.Action == RotateStage || in.Action == RotateActivate || in.Action == RotateCancel {
+		action += "." + in.Action
+	}
+	s, err := m.Rotate(r.Context(), in.Action, in.Version, platform.CurrentUser(r).Username)
+	if err != nil {
+		platform.Audit(m.DB, r, action, "core", "failure")
+		m.fail(w, err)
+		return
+	}
+	platform.Audit(m.DB, r, action, "core", "success")
+	platform.JSON(w, 200, s)
 }
 
 func (m *Module) status(w http.ResponseWriter, r *http.Request) {
