@@ -62,6 +62,11 @@ type Module struct {
 	// background tracks work finished after answering, such as reset mail.
 	background sync.WaitGroup
 }
+
+// Settle waits for the work finished after answering a request, such as
+// sending reset mail.
+func (m *Module) Settle() { m.background.Wait() }
+
 type credentials struct {
 	Username   string `json:"username"`
 	Password   string `json:"password"`

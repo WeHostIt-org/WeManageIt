@@ -154,7 +154,7 @@ func newBackupFixture(t *testing.T, configure ...func(*agent.Config)) *backupFix
 	f.call("POST", "/api/auth/setup", map[string]string{"username": "backup-admin", "password": "backup-long-password", "setupToken": "setup"}, 200)
 
 	var key struct{ Key string }
-	json.Unmarshal(f.call("POST", "/api/agent-keys", map[string]any{"name": "backups", "days": 1, "maxUses": 1, "tags": []string{"storage"}}, 201), &key)
+	json.Unmarshal(f.call("POST", "/api/agent-keys", map[string]any{"name": "backups", "days": 1, "maxUses": 1, "autoApprove": true, "tags": []string{"storage"}}, 201), &key)
 	os.WriteFile(filepath.Join(f.dir, "key"), []byte(key.Key), 0600)
 	os.WriteFile(filepath.Join(f.dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw}), 0600)
 	config := agent.Config{Core: f.srv.URL, Name: "storage-01", KeyFile: filepath.Join(f.dir, "key"), StateFile: filepath.Join(f.dir, "agent", "identity.json"),

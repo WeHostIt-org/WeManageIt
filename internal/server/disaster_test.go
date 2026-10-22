@@ -149,7 +149,7 @@ func TestDisasterRecoveryDrill(t *testing.T) {
 	// 6. Lost host: a replacement server enrolls and restores the lost
 	// server's latest snapshot.
 	var enrollment struct{ Key string }
-	json.Unmarshal(f.call("POST", "/api/agent-keys", map[string]any{"name": "replacement", "days": 1, "maxUses": 1, "tags": []string{}}, 201), &enrollment)
+	json.Unmarshal(f.call("POST", "/api/agent-keys", map[string]any{"name": "replacement", "days": 1, "maxUses": 1, "autoApprove": true, "tags": []string{}}, 201), &enrollment)
 	keyFile := filepath.Join(f.dir, "replacement-key")
 	os.WriteFile(keyFile, []byte(enrollment.Key), 0600)
 	replacementConfig := f.agentConfig

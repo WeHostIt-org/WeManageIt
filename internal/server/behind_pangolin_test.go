@@ -178,7 +178,7 @@ func TestBehindPangolin(t *testing.T) {
 	defer provider.Close()
 	var settings map[string]any
 	json.Unmarshal(f.call("GET", "/api/authentication/settings", nil, 200), &settings)
-	settings["publicUrl"] = "https://manage.example.org"
+	settings["publicURL"] = "https://manage.example.org"
 	f.call("PUT", "/api/authentication/settings", settings, 200)
 	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: provider.Certificate().Raw}))
 	var p struct{ ID string }

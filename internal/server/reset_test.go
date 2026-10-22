@@ -154,6 +154,8 @@ func TestPasswordReset(t *testing.T) {
 		f.db.Exec(f.ctx, `INSERT INTO auth_password_resets(digest,user_id,expires_at,used_at) VALUES($1,$2,now(),now())`, d, user)
 	}
 	as(anonymous, "POST", "/api/auth/password-reset", map[string]string{"account": "reset-user"}, 202)
+	// Reset mail is sent after the answer.
+	f.app.Auth.Settle()
 	if m := mails(); len(m) != 0 {
 		t.Fatalf("a fourth link within the hour was sent: %v", m)
 	}
@@ -165,6 +167,8 @@ func TestPasswordReset(t *testing.T) {
 	if string(unknown) != string(known) {
 		t.Fatalf("answers differ: %s / %s", unknown, known)
 	}
+	// Reset mail is sent after the answer.
+	f.app.Auth.Settle()
 	m := mails()
 	if len(m) != 1 || !strings.Contains(m[0], "RCPT TO:<reset@example.com>") || !strings.Contains(m[0], "https://wmi.example.org/?reset=") {
 		t.Fatalf("reset mail %v", m)
@@ -183,6 +187,8 @@ func TestPasswordReset(t *testing.T) {
 
 	// An expired link fails.
 	as(anonymous, "POST", "/api/auth/password-reset", map[string]string{"account": "reset-user"}, 202)
+	// Reset mail is sent after the answer.
+	f.app.Auth.Settle()
 	m = mails()
 	expired := regexp.MustCompile(`\?reset=([A-Za-z0-9_-]+)`).FindStringSubmatch(m[len(m)-1])[1]
 	f.db.Exec(f.ctx, `UPDATE auth_password_resets SET expires_at=now()-interval '1 minute'`)

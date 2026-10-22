@@ -161,7 +161,7 @@ func TestBackupPolicies(t *testing.T) {
 	call(viewer, "POST", "/api/auth/login", map[string]string{"username": "backup-viewer", "password": "backup-viewer-password"}, 200)
 
 	var key struct{ Key string }
-	json.Unmarshal(call(admin, "POST", "/api/agent-keys", map[string]any{"name": "backups", "days": 1, "maxUses": 1, "tags": []string{"storage"}}, 201), &key)
+	json.Unmarshal(call(admin, "POST", "/api/agent-keys", map[string]any{"name": "backups", "days": 1, "maxUses": 1, "autoApprove": true, "tags": []string{"storage"}}, 201), &key)
 	os.WriteFile(filepath.Join(dir, "key"), []byte(key.Key), 0600)
 	os.WriteFile(filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0600)
 	worker, err := agent.New(agent.Config{Core: srv.URL, Name: "storage-01", KeyFile: filepath.Join(dir, "key"), StateFile: filepath.Join(dir, "agent", "identity.json"), Socket: socket, CAFile: filepath.Join(dir, "ca.pem"), Backups: true, BackupCommands: true, Restic: restic})
