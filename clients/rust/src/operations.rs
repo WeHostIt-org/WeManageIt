@@ -7465,6 +7465,84 @@ impl Client {
         self.call("POST", "/api/opentelemetry/test", &[], None).await
     }
 
+    /// Read Prometheus metrics settings.
+    ///
+    /// Whether GET /metrics answers (off by default), whether a scrape token was issued and when, whether scrapes from this machine need no token, the networks scrapes may come from, and this Core's last scrape.
+    ///
+    /// `GET /api/metrics/settings` · requires administrator.
+    pub async fn read_prometheus_metrics_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/metrics/settings", query, None).await
+    }
+
+    /// Change Prometheus metrics settings.
+    ///
+    /// Turning metrics on needs a scrape token or loopback scrapes. networks are CIDR ranges or addresses (at most 32); when set, scrapes from elsewhere are refused even with the token. Current version required (409 otherwise). Audited.
+    ///
+    /// `PUT /api/metrics/settings` · requires administrator.
+    ///
+    /// Body schema: `MetricsSettingsInput` in the OpenAPI contract.
+    pub async fn change_prometheus_metrics_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/metrics/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Issue a scrape token.
+    ///
+    /// Returns a new wmm_ token once, replacing any earlier one; scrapers send it as Authorization: Bearer. Only its SHA-256 digest is stored. Audited.
+    ///
+    /// `POST /api/metrics/token` · requires administrator.
+    pub async fn issue_scrape_token(&self) -> Result<Value> {
+        self.call("POST", "/api/metrics/token", &[], None).await
+    }
+
+    /// Revoke the scrape token.
+    ///
+    /// Scrapes with the token stop; metrics turn off unless scrapes from this machine are allowed. Audited.
+    ///
+    /// `DELETE /api/metrics/token` · requires administrator.
+    pub async fn revoke_scrape_token(&self) -> Result<Value> {
+        self.call("DELETE", "/api/metrics/token", &[], None).await
+    }
+
+    /// Preview the metrics.
+    ///
+    /// Exactly what GET /metrics returns now, in the Prometheus text format.
+    ///
+    /// `GET /api/metrics/preview` · requires administrator.
+    pub async fn preview_metrics(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/metrics/preview", query, None).await
+    }
+
+    /// Export the instance configuration.
+    ///
+    /// The instance and worker configuration as a YAML document (apiVersion wemanageit.io/v1, kind Instance): general, executions, serviceLogs and monitoring settings, and every worker group. Secrets and tokens are never in it. format=yaml returns the YAML itself instead of {document}.
+    ///
+    /// `GET /api/instance/config` · requires administrator.
+    pub async fn export_instance_configuration(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/instance/config", query, None).await
+    }
+
+    /// Plan an instance configuration.
+    ///
+    /// What applying document would change, field by field, without changing anything. Sections left out are not managed; listed worker groups are created or updated, others kept, or deleted with prune. 400 with problems for an invalid document (unknown sections or fields, wrong apiVersion or kind, unnamed or repeated groups).
+    ///
+    /// `POST /api/instance/config/plan` · requires administrator.
+    ///
+    /// Body schema: `InstanceConfigInput` in the OpenAPI contract.
+    pub async fn plan_instance_configuration<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/instance/config/plan", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply an instance configuration.
+    ///
+    /// Makes the planned changes through the same operations as the UI (validated and audited each), settings first, then worker groups created, updated and (with prune) deleted. 422 with each refused change's error when any failed; the others still apply. Audited as instance.config.apply.
+    ///
+    /// `POST /api/instance/config/apply` · requires administrator.
+    ///
+    /// Body schema: `InstanceConfigInput` in the OpenAPI contract.
+    pub async fn apply_instance_configuration<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/instance/config/apply", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read versions.
     ///
     /// Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).

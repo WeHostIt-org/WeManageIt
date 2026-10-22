@@ -7147,6 +7147,81 @@ class Operations:
         """
         return self.call("POST", "/api/opentelemetry/test", None, None)
 
+    def read_prometheus_metrics_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Prometheus metrics settings.
+
+        Whether GET /metrics answers (off by default), whether a scrape token was issued and when, whether scrapes from this machine need no token, the networks scrapes may come from, and this Core's last scrape.
+
+        ``GET /api/metrics/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/metrics/settings", query, None)
+
+    def change_prometheus_metrics_settings(self, body: Any) -> Any:
+        """Change Prometheus metrics settings.
+
+        Turning metrics on needs a scrape token or loopback scrapes. networks are CIDR ranges or addresses (at most 32); when set, scrapes from elsewhere are refused even with the token. Current version required (409 otherwise). Audited.
+
+        ``PUT /api/metrics/settings`` · requires administrator.
+        Body schema: ``MetricsSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/metrics/settings", None, body)
+
+    def issue_scrape_token(self) -> Any:
+        """Issue a scrape token.
+
+        Returns a new wmm_ token once, replacing any earlier one; scrapers send it as Authorization: Bearer. Only its SHA-256 digest is stored. Audited.
+
+        ``POST /api/metrics/token`` · requires administrator.
+        """
+        return self.call("POST", "/api/metrics/token", None, None)
+
+    def revoke_scrape_token(self) -> Any:
+        """Revoke the scrape token.
+
+        Scrapes with the token stop; metrics turn off unless scrapes from this machine are allowed. Audited.
+
+        ``DELETE /api/metrics/token`` · requires administrator.
+        """
+        return self.call("DELETE", "/api/metrics/token", None, None)
+
+    def preview_metrics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview the metrics.
+
+        Exactly what GET /metrics returns now, in the Prometheus text format.
+
+        ``GET /api/metrics/preview`` · requires administrator.
+        """
+        return self.call("GET", "/api/metrics/preview", query, None)
+
+    def export_instance_configuration(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export the instance configuration.
+
+        The instance and worker configuration as a YAML document (apiVersion wemanageit.io/v1, kind Instance): general, executions, serviceLogs and monitoring settings, and every worker group. Secrets and tokens are never in it. format=yaml returns the YAML itself instead of {document}.
+
+        ``GET /api/instance/config`` · requires administrator.
+        """
+        return self.call("GET", "/api/instance/config", query, None)
+
+    def plan_instance_configuration(self, body: Any) -> Any:
+        """Plan an instance configuration.
+
+        What applying document would change, field by field, without changing anything. Sections left out are not managed; listed worker groups are created or updated, others kept, or deleted with prune. 400 with problems for an invalid document (unknown sections or fields, wrong apiVersion or kind, unnamed or repeated groups).
+
+        ``POST /api/instance/config/plan`` · requires administrator.
+        Body schema: ``InstanceConfigInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/instance/config/plan", None, body)
+
+    def apply_instance_configuration(self, body: Any) -> Any:
+        """Apply an instance configuration.
+
+        Makes the planned changes through the same operations as the UI (validated and audited each), settings first, then worker groups created, updated and (with prune) deleted. 422 with each refused change's error when any failed; the others still apply. Audited as instance.config.apply.
+
+        ``POST /api/instance/config/apply`` · requires administrator.
+        Body schema: ``InstanceConfigInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/instance/config/apply", None, body)
+
     def read_versions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read versions.
 

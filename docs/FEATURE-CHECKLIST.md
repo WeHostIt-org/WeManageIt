@@ -16,11 +16,11 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Git, GitOps and integrations | 113 | 0 |
 | Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
-| Websites | 17 | 5 |
+| Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
-| Platform | 9 | 14 |
-| **Total** | **892** | **134** |
+| Platform | 23 | 0 |
+| **Total** | **956** | **70** |
 
 Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
 
@@ -1477,6 +1477,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1034 — Scale server replicas independently of workers: Core runs as several replicas on one database (`WMI_HA=on`), one active and the others hot standbys that forward requests to it, while worker groups scale executions on their own; Settings lists the replicas with their role, version and heartbeat.
 - [x] WMI-1035 — Configure high availability with PostgreSQL replication and failover: a standby takes over within seconds through a PostgreSQL advisory lock when the active Core stops, and an active Core that loses its lock connection on a database failover steps down; multi-host `DATABASE_URL` with `target_session_attrs=read-write`, managed and operator-run PostgreSQL clusters documented; mismatched master keys refused.
 
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_host); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/infrastructure_as_code); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/high_availability).
+
+Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/otel); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/error_handling); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/critical_alerts).
+
 ## Remaining
 
 ### Automation
@@ -1606,18 +1610,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 [Design](design/status-monitoring.md)
 
 - [ ] WMI-1260 — Web Push notifications to people's own browsers (VAPID), chosen from the notification inbox, like Uptime Kuma's Webpush.
-
-### Platform
-
-#### Deployment and hosting
-
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_host); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/infrastructure_as_code); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/high_availability).
-
-#### Observability
-
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/guides/otel); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/error_handling); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/critical_alerts).
 
 ## Live acceptance
 
