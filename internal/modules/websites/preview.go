@@ -77,6 +77,8 @@ type Preview struct {
 	CreatedAt   time.Time  `json:"createdAt"`
 	ReadyAt     *time.Time `json:"readyAt"`
 	ExpiresAt   time.Time  `json:"expiresAt"`
+	// server is the ID of the server it runs on.
+	server string
 }
 
 // PreviewSettings is where previews are served and how long they run.
@@ -193,12 +195,12 @@ func (m *Module) putPreviewSettings(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, in)
 }
 
-const previewColumns = `p.id::text,p.source,p.commit,p.draft_version,p.state,p.step,p.log,p.error,p.host,COALESCE(e.name,''),p.created_by,p.created_at,p.ready_at,p.expires_at`
+const previewColumns = `p.id::text,p.source,p.commit,p.draft_version,p.state,p.step,p.log,p.error,p.host,COALESCE(e.name,''),p.created_by,p.created_at,p.ready_at,p.expires_at,COALESCE(p.environment_id::text,'')`
 
 func scanPreview(row pgx.Row, scheme string) (Preview, error) {
 	var p Preview
 	var host string
-	err := row.Scan(&p.ID, &p.Source, &p.Commit, &p.DraftVersion, &p.State, &p.Step, &p.Log, &p.Error, &host, &p.Environment, &p.CreatedBy, &p.CreatedAt, &p.ReadyAt, &p.ExpiresAt)
+	err := row.Scan(&p.ID, &p.Source, &p.Commit, &p.DraftVersion, &p.State, &p.Step, &p.Log, &p.Error, &host, &p.Environment, &p.CreatedBy, &p.CreatedAt, &p.ReadyAt, &p.ExpiresAt, &p.server)
 	if p.State == PreviewReady {
 		p.URL = scheme + "://" + host + "/"
 	}
@@ -226,12 +228,17 @@ func (m *Module) previews(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	// Site membership does not reveal the server previews run on.
+	reach := platform.Reaching(r, "read")
 	out := []Preview{}
 	for rows.Next() {
 		p, err := scanPreview(rows, requestScheme(r))
 		if err != nil {
 			platform.Error(w, 500, "Could not load previews")
 			return
+		}
+		if p.server != "" && !reach("server", p.server) {
+			p.Environment = ""
 		}
 		out = append(out, p)
 	}
@@ -378,6 +385,9 @@ func (m *Module) respondPreview(w http.ResponseWriter, r *http.Request, id strin
 	if err != nil {
 		platform.Error(w, 500, "Could not load the preview")
 		return
+	}
+	if p.server != "" && !platform.Reaching(r, "read")("server", p.server) {
+		p.Environment = ""
 	}
 	platform.JSON(w, status, p)
 }

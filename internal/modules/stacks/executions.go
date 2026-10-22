@@ -98,7 +98,23 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	}
 	// Lock by endpoint/project so recreating a saved stack cannot bypass the lock.
 	j, err := m.Jobs.Enqueue(r.Context(), platform.CurrentUser(r), prepared.Kind, prepared.Resource, prepared.Label, prepared.Payload)
+	if err == nil {
+		j = m.withoutHiddenServer(r, r.PathValue("id"), j)
+	}
 	jobs.Accepted(w, j, err)
+}
+
+// withoutHiddenServer removes the server from an accepted stack execution
+// (the label names it, the resource holds its endpoint) for someone who may
+// run the stack but not read its server.
+func (m *Module) withoutHiddenServer(r *http.Request, stack string, j jobs.Job) jobs.Job {
+	var env string
+	if m.DB.QueryRow(r.Context(), `SELECT environment_id::text FROM stacks WHERE id::text=$1`, stack).Scan(&env) == nil && platform.Reaching(r, "read")("server", env) {
+		return j
+	}
+	j.Label, _, _ = strings.Cut(j.Label, " · ")
+	j.Resource = ""
+	return j
 }
 func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Writer) (result error) {
 	var in execution

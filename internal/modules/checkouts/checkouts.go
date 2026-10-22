@@ -154,12 +154,17 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	// A permission on a checkout does not reveal the server it is on.
+	servers := platform.Reaching(r, "read")
 	out := []Checkout{}
 	for rows.Next() {
 		c, err := m.scan(rows)
 		if err != nil {
 			platform.Error(w, 500, err.Error())
 			return
+		}
+		if c.EnvironmentID != "" && !servers("server", c.EnvironmentID) {
+			c.EnvironmentID, c.Server = "", ""
 		}
 		out = append(out, c)
 	}
