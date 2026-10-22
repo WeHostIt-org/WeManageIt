@@ -1366,6 +1366,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 - [x] WMI-1014 — Trace outbound HTTP requests: client spans for requests through Go's default transport and the registry, Git provider and promotion clients, with redacted URLs and a W3C traceparent sent onward, nested under the request or execution that made them.
 - [x] WMI-1015 — Export traces and logs through OpenTelemetry: OTLP/HTTP JSON export of request, execution and outbound spans and of service logs, with sealed collector headers, parent-based sampling, bounded buffers and a test button.
+[Prometheus metrics](METRICS.md)
+
+- [x] WMI-1013 — Export Prometheus counters/histograms for HTTP requests, job counts/duration, agent connectivity, runtime/process health and backup outcomes; document scrape access controls. Off by default; scrapes need a token shown once (stored as a digest), or come from this machine without forwarding headers when allowed, and only from listed networks when set.
 
 ## Remaining
 
@@ -1575,7 +1578,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_
 #### Observability
 
 - [ ] WMI-1012 — Monitor queue delay and worker concurrency.
-- [ ] WMI-1013 — Export Prometheus counters/histograms for HTTP requests, job counts/duration, agent connectivity, runtime/process health and backup outcomes; document scrape access controls.
 - [ ] WMI-1016 — Archive service logs in S3.
 - [ ] WMI-1017 — Configure workspace-wide error handlers.
 - [ ] WMI-1019 — Report critical instance and worker failures.

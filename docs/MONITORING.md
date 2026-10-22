@@ -2,6 +2,8 @@
 
 The **Monitoring** screen shows CPU, memory and disk usage for agent-managed servers. It includes multi-server history charts and per-server warning/critical thresholds. Source product names identify requirements; this is not Komodo wire compatibility.
 
+Core's own health (requests, executions, agents, workers, backups, its database pool and runtime) is exported for Prometheus; see [Prometheus metrics](METRICS.md).
+
 Not to be confused with [Status](STATUS.md), the uptime monitoring workspace, which checks whether services (websites, ports, databases, containers and more) answer, and keeps their uptime history.
 
 ## What is collected

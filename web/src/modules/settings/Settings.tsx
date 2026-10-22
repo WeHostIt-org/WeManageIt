@@ -13,6 +13,7 @@ import { MailServer } from "./MailServer";
 import { Versions } from "./Versions";
 import { Telemetry } from "./Telemetry";
 import { OpenTelemetry } from "./OpenTelemetry";
+import { Metrics } from "./Metrics";
 import { ResetMFA } from "./ResetMFA";
 import { HTTPS } from "./HTTPS";
 import { Encryption } from "./Encryption";
@@ -317,6 +318,7 @@ export default function Settings({
         {admin && <MailServer />}
         {admin && <Versions />}
         {admin && <OpenTelemetry />}
+        {admin && <Metrics />}
         {admin && <Telemetry />}
         <section className="panel">
           <h3>

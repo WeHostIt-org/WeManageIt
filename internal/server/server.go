@@ -43,6 +43,7 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/mcp"
+	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/opentelemetry"
@@ -131,6 +132,8 @@ type App struct {
 	Certificates *certificates.Module
 	// OpenTelemetry exports traces and service logs to a collector.
 	OpenTelemetry *opentelemetry.Module
+	// Metrics serves Prometheus metrics and records Core's own.
+	Metrics *metricsmodule.Module
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
@@ -142,6 +145,12 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	public := http.NewServeMux()
 	private := http.NewServeMux()
+	metricsModule, err := metricsmodule.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	metricsModule.Register(private, public)
+	queue.Observe = metricsModule.Execution
 	a, err := auth.New(migrationCtx, db, vault, setupToken, secure)
 	if err != nil {
 		return nil, err
@@ -696,6 +705,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	policyModule.Agent = agentModule.Backup
+	policyModule.RunEnded = metricsModule.BackupRun
 	policyModule.Online = agentModule.Online
 	policyModule.RecentSignIn = a.Recent
 	policyModule.Notify = func(ctx context.Context, n backuppolicies.Notice) {
@@ -1239,22 +1249,27 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	// Requests are traced by the route that answers them; static files are
-	// not.
-	route := func(r *http.Request) string {
+	// Requests are counted by the route that answers them.
+	pattern := func(r *http.Request) string {
 		mux := public
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			mux = private
 		}
 		_, pattern := mux.Handler(r)
-		if pattern == "/" {
-			return ""
-		}
 		return pattern
+	}
+	// Requests are traced by the route that answers them; static files are
+	// not.
+	route := func(r *http.Request) string {
+		if p := pattern(r); p != "/" {
+			return p
+		}
+		return ""
 	}
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
-	return &App{Handler: tracing.Middleware(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))), route), OpenTelemetry: otelModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	handler := metricsModule.Instrument(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))), pattern)
+	return &App{Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 
 // permissionsPolicy turns off the powerful browser features WeManageIt
