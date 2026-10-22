@@ -924,3 +924,270 @@
     height: 320px;
   }
 }
+
+/* Preview: Live and Draft built from the site's own source. */
+.pv-lanes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap, 1rem);
+  margin-bottom: var(--gap, 1rem);
+}
+@media (max-width: 1100px) {
+  .pv-lanes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pv-lane .rpanel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+.pv-meta {
+  margin: 0;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.pv-meta code {
+  font-size: inherit;
+}
+.pv-empty {
+  margin: 0;
+  max-width: 60ch;
+}
+.pv-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 1px solid var(--divider);
+  display: grid;
+  gap: 0.5rem;
+}
+.pv-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-data);
+  color: var(--secondary);
+}
+.pv-steps li.done {
+  color: var(--foreground);
+}
+.pv-steps li.current {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.pv-steps li.current svg {
+  color: var(--cyan);
+}
+.pv-steps li.failed {
+  color: var(--status-bad);
+  font-weight: 600;
+}
+.pv-ready {
+  display: grid;
+  gap: 0.375rem;
+}
+.pv-url {
+  color: var(--cyan);
+  font-size: var(--text-data);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pv-ready p {
+  margin: 0;
+}
+.pv-log summary {
+  cursor: pointer;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.pv-log .release-log {
+  max-height: 18rem;
+  overflow: auto;
+}
+.pv-actions {
+  align-items: center;
+  margin-top: auto;
+}
+.pv-actions a.button.primary {
+  background: var(--action);
+  color: #07181d;
+  border-color: transparent;
+  font-weight: 650;
+}
+.pv-actions a.button.primary:hover {
+  background: #52def2;
+}
+.pv-history {
+  margin-bottom: var(--gap, 1rem);
+}
+.pv-history th[scope="row"] {
+  font-weight: 600;
+}
+
+/* Side by side: two sandboxed previews, scaled to a device width. */
+.cmp {
+  margin-bottom: var(--gap, 1rem);
+}
+.cmp-builds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.cmp-pick,
+.cmp-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.cmp-pick select {
+  max-width: 16rem;
+}
+.cmp-body {
+  display: grid;
+  gap: 0.875rem;
+}
+.cmp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem 1rem;
+}
+.cmp-path {
+  display: flex;
+  gap: 0.5rem;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.cmp-path input {
+  flex: 1;
+  min-width: 0;
+}
+.cmp .segmented button[aria-pressed="true"],
+.cmp-picking {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  background: var(--selected);
+}
+.cmp-hint,
+.cmp-picked {
+  margin: 0;
+}
+.cmp-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+}
+.cmp-frames {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+@media (max-width: 900px) {
+  .cmp-frames {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cmp-path {
+    flex-basis: 100%;
+  }
+  .cmp-builds,
+  .cmp-pick {
+    width: 100%;
+  }
+  .cmp-pick select {
+    flex: 1;
+    max-width: none;
+    min-width: 0;
+  }
+}
+.cmp-switch {
+  justify-self: start;
+}
+.cmp-routes .button-row {
+  flex-wrap: wrap;
+}
+.cmp-frame {
+  margin: 0;
+  min-width: 0;
+}
+.cmp-frame[hidden] {
+  display: none;
+}
+.cmp-frame figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.375rem;
+  font-size: var(--text-detail);
+}
+.cmp-frame-label {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmp-viewport {
+  position: relative;
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: #fff;
+}
+.cmp-viewport iframe {
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+  background: #fff;
+}
+.cmp-notes p {
+  margin: 0;
+}
+.cmp-elsewhere ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  font-size: var(--text-data);
+}
+.cmp-routes {
+  border-top: 1px solid var(--divider);
+  padding-top: 1rem;
+}
+.cmp-routes h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1.0625rem;
+}
+.cmp-routes-form {
+  display: grid;
+  gap: 0.625rem;
+  max-width: 40rem;
+  margin-top: 0.75rem;
+}
+.cmp-results {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+.cmp-results li {
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--divider);
+}
+.cmp-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1rem;
+}
+.cmp-diff .del {
+  color: var(--status-bad);
+}
+.cmp-diff .add {
+  color: var(--status-good);
+}

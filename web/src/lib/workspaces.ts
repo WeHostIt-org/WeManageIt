@@ -76,6 +76,7 @@ export const pageAreas = {
   Content: "Websites",
   Assets: "Websites",
   Code: "Websites",
+  Preview: "Websites",
   "Onboarding report": "Websites",
   Changes: "Websites",
   Releases: "Websites",

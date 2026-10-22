@@ -910,6 +910,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.packages(out)
 	case "http":
 		err = c.relay(ctx, task, out)
+	case agentprotocol.PreviewTask:
+		err = c.previewHTTP(ctx, task, out)
 	case agentprotocol.UptimePlanTask, agentprotocol.UptimeProbeTask:
 		err = c.uptimeTask(ctx, task, out)
 	case "host":

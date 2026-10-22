@@ -1,6 +1,7 @@
 package server
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -139,6 +140,7 @@ func TestWebsites(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{12}, 32))
+	websites.SetPreviewTimings(5*time.Second, 200*time.Millisecond)
 	app, err := New(db, vault, "setup", t.TempDir(), false)
 	if err != nil {
 		t.Fatal(err)
@@ -158,6 +160,16 @@ func TestWebsites(t *testing.T) {
 	var deployMu sync.Mutex
 	ciPushed, healthy, running := true, true, "registry.example.com/wehostit/public_website:before"
 	var deployed, removed []string
+	// The site answers its check address with siteStatus; composed makes
+	// the container a Compose service, deployed through its stack.
+	siteStatus, composed := 200, false
+	var services []string
+	siteCheck := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		deployMu.Lock()
+		defer deployMu.Unlock()
+		w.WriteHeader(siteStatus)
+	}))
+	defer siteCheck.Close()
 	app.Websites.Deployer = websites.Deployer{
 		RemoteDigest: func(ctx context.Context, env, image string) (string, error) {
 			deployMu.Lock()
@@ -189,6 +201,23 @@ func TestWebsites(t *testing.T) {
 			defer deployMu.Unlock()
 			removed = append(removed, name)
 			return nil
+		},
+		Compose: func(ctx context.Context, env, name string) (string, string, error) {
+			deployMu.Lock()
+			defer deployMu.Unlock()
+			if composed {
+				return "wehostit", "web", nil
+			}
+			return "", "", nil
+		},
+		// The stand-in site is on loopback, which the default guarded check
+		// refuses; the test trusts its own client.
+		HTTP: siteCheck.Client(),
+		RedeployService: func(ctx context.Context, env, project, service, name, image string, out io.Writer) (string, error) {
+			deployMu.Lock()
+			defer deployMu.Unlock()
+			services = append(services, project+"/"+service+"="+image)
+			return "sha256:" + strings.Repeat("cd", 32), nil
 		},
 	}
 	websites.SetTimings(time.Second, 50*time.Millisecond, time.Second)
@@ -237,7 +266,7 @@ func TestWebsites(t *testing.T) {
 
 	// Connecting a site validates its fields and references.
 	input := map[string]any{"name": "WeHostIt", "domains": []string{"wehostit.org", "WWW.wehostit.org", "wehostit.org"}, "repositoryId": repo, "contentDir": "/src/content/", "assetDirs": []string{"public"},
-		"environmentId": env, "container": "public_website", "image": "registry.example.com/wehostit/public_website"}
+		"environmentId": env, "container": "public_website", "image": "registry.example.com/wehostit/public_website", "checkUrl": siteCheck.URL + "/"}
 	for _, bad := range []map[string]any{
 		{"name": "", "repositoryId": repo, "contentDir": "src/content"},
 		{"name": "Site", "repositoryId": platform.ID(), "contentDir": "src/content"},
@@ -247,6 +276,8 @@ func TestWebsites(t *testing.T) {
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "environmentId": env, "image": "registry.example.com/site:latest"},
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "environmentId": platform.ID()},
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "branch": "bad..branch"},
+		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "ftp://wehostit.org/"},
+		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "https://user:pass@wehostit.org/"},
 	} {
 		call(admin, "POST", "/api/websites/sites", bad, 400)
 	}
@@ -541,9 +572,49 @@ func TestWebsites(t *testing.T) {
 	ciPushed = true
 	deployMu.Unlock()
 	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
-	if rel = waitRelease(first.ID); rel.State != "live" {
+	if rel = waitRelease(first.ID); rel.State != "live" || !strings.Contains(rel.Log, siteCheck.URL+"/ answered 200") {
 		t.Fatalf("redeployed %+v", rel)
 	}
+
+	// A container that runs but whose site does not answer is replaced by
+	// the version before too.
+	deployMu.Lock()
+	siteStatus, deployed = 503, nil
+	deployMu.Unlock()
+	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
+	if rel = waitRelease(first.ID); rel.State != "failed" || !strings.Contains(rel.Error, "answered 503") || !strings.Contains(rel.Error, "runs again") {
+		t.Fatalf("site check %+v", rel)
+	}
+	deployMu.Lock()
+	if len(deployed) != 2 || deployed[0] != "public_website="+image {
+		t.Fatalf("site check deployed %v", deployed)
+	}
+
+	// A Compose service is deployed through its stack, and goes back to
+	// the image ID it ran before when the site does not answer.
+	composed, deployed = true, nil
+	deployMu.Unlock()
+	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
+	if rel = waitRelease(first.ID); rel.State != "failed" || !strings.Contains(rel.Error, "cdcdcdcdcdcd runs again") {
+		t.Fatalf("compose site check %+v", rel)
+	}
+	deployMu.Lock()
+	previousID := "sha256:" + strings.Repeat("cd", 32)
+	if len(deployed) != 0 || strings.Join(services, ",") != "wehostit/web="+image+",wehostit/web="+previousID {
+		t.Fatalf("compose deployed %v %v", deployed, services)
+	}
+	siteStatus, services = 200, nil
+	deployMu.Unlock()
+	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
+	if rel = waitRelease(first.ID); rel.State != "live" || !strings.Contains(rel.Log, "public_website is service web of Compose project wehostit") {
+		t.Fatalf("compose release %+v", rel)
+	}
+	deployMu.Lock()
+	if strings.Join(services, ",") != "wehostit/web="+image {
+		t.Fatalf("compose services %v", services)
+	}
+	composed = false
+	deployMu.Unlock()
 
 	// Images: listed with the content naming them, served inert, and
 	// replaced or added through the draft.
@@ -942,6 +1013,180 @@ func TestWebsites(t *testing.T) {
 	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site+"/draft", nil, 200), &review)
 	if review.ReviewState != "editing" || !strings.Contains(review.ReviewNote, "interrupted") {
 		t.Fatalf("draft after restart %+v", review)
+	}
+
+	// Previews: the draft is built on the agent from the site's own source
+	// with the draft written over it, run as a container, and served only
+	// at its own host below the preview domain.
+	type previewView struct {
+		ID, Source, Commit, State, Step, Log, Error, URL string
+	}
+	var previewMu sync.Mutex
+	var built map[string]string
+	var containersRun, stopped []string
+	buildFails := false
+	app.Websites.Previewer = websites.Previewer{
+		Agent: func(ctx context.Context, id string) (string, error) { return "agent-" + id[:8], nil },
+		Build: func(ctx context.Context, agent string, spec, dockerConfig []byte, archive string, out io.Writer) error {
+			previewMu.Lock()
+			defer previewMu.Unlock()
+			if buildFails {
+				io.WriteString(out, "Step 3/5 : RUN npm run build\nerror: vite exited with 1\n")
+				return errors.New("exit status 1")
+			}
+			f, err := os.Open(archive)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			built = map[string]string{"spec": string(spec)}
+			r := tar.NewReader(f)
+			for h, err := r.Next(); err == nil; h, err = r.Next() {
+				b, _ := io.ReadAll(r)
+				built[h.Name] = string(b)
+			}
+			return nil
+		},
+		Start: func(ctx context.Context, env, name, image, preview string, port int) error {
+			previewMu.Lock()
+			defer previewMu.Unlock()
+			containersRun = append(containersRun, name+"="+image)
+			return nil
+		},
+		State: func(ctx context.Context, env, name string) (bool, string, error) { return true, "", nil },
+		Remove: func(ctx context.Context, env, name, image string) error {
+			previewMu.Lock()
+			defer previewMu.Unlock()
+			stopped = append(stopped, name)
+			return nil
+		},
+		Relay: func(ctx context.Context, agent, preview, container, method, path string, header http.Header) (*http.Response, error) {
+			h := http.Header{"Content-Type": {"text/html"}, "Set-Cookie": {"site=1"}, "Access-Control-Allow-Origin": {"*"}}
+			body := "<html>" + container + " " + path + " cookie=" + header.Get("Cookie") + " auth=" + header.Get("Authorization") + "</html>"
+			return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(strings.NewReader(body))}, nil
+		},
+	}
+	previews := "/api/websites/sites/" + site + "/previews"
+	waitPreview := func(id string) previewView {
+		t.Helper()
+		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+			var list []previewView
+			json.Unmarshal(call(editor, "GET", previews, nil, 200), &list)
+			for _, p := range list {
+				if p.ID == id && p.State != "building" && p.State != "starting" {
+					return p
+				}
+			}
+		}
+		t.Fatalf("preview did not finish: %s", call(editor, "GET", previews, nil, 200))
+		return previewView{}
+	}
+	call(editor, "POST", previews, map[string]string{"source": "draft"}, 409)
+	call(editor, "PUT", "/api/websites/preview-settings", map[string]any{"domain": "preview.example.test"}, 403)
+	coreHost, _ := url.Parse(srv.URL)
+	for _, bad := range []map[string]any{{"domain": coreHost.Hostname()}, {"domain": "not a domain"}, {"domain": "preview.example.test", "minutes": 5}} {
+		call(admin, "PUT", "/api/websites/preview-settings", bad, 400)
+	}
+	call(admin, "PUT", "/api/websites/preview-settings", map[string]any{"domain": "Preview.Example.Test.", "minutes": 30}, 200)
+	call(outsider, "POST", previews, map[string]string{"source": "draft"}, 404)
+	call(editor, "POST", previews, map[string]string{"source": "staging"}, 400)
+	var preview previewView
+	json.Unmarshal(call(editor, "POST", previews, map[string]string{"source": "draft"}, 202), &preview)
+	if preview = waitPreview(preview.ID); preview.State != "ready" || !strings.HasPrefix(preview.URL, "http://p-") || !strings.HasSuffix(preview.URL, ".preview.example.test/") ||
+		!strings.Contains(preview.Log, "The site answered 200") {
+		t.Fatalf("draft preview %+v", preview)
+	}
+	previewMu.Lock()
+	if !strings.Contains(built["src/content/home.json"], "Game servers") || built["package.json"] == "" || !strings.Contains(built["spec"], `"dockerfile":"Dockerfile"`) || strings.Contains(built["spec"], `"push":true`) ||
+		len(containersRun) != 1 || !strings.HasPrefix(containersRun[0], "wmi-preview-") || !strings.Contains(containersRun[0], "=wmi-preview/") {
+		t.Fatalf("built %v running %v", built["spec"], containersRun)
+	}
+	previewMu.Unlock()
+	// The same draft reuses its preview.
+	var again previewView
+	json.Unmarshal(call(editor, "POST", previews, map[string]string{"source": "draft"}, 200), &again)
+	if again.ID != preview.ID {
+		t.Fatalf("reused %+v", again)
+	}
+	onHost := func(host, method, path string, want int) (string, http.Header) {
+		t.Helper()
+		req, _ := http.NewRequestWithContext(ctx, method, srv.URL+path, nil)
+		req.Host = host
+		req.Header.Set("Cookie", "wmi_session=secret")
+		req.Header.Set("Authorization", "Bearer secret")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		if res.StatusCode != want {
+			t.Fatalf("%s %s%s: %d %s", method, host, path, res.StatusCode, b)
+		}
+		return string(b), res.Header
+	}
+	previewHost := strings.TrimSuffix(strings.TrimPrefix(preview.URL, "http://"), "/")
+	page, header := onHost(previewHost, "GET", "/games?id=ark", 200)
+	if !strings.Contains(page, " /games?id=ark cookie= auth=</html>") || header.Get("Set-Cookie") != "" || header.Get("Access-Control-Allow-Origin") != "" ||
+		!strings.Contains(header.Get("Content-Security-Policy"), "sandbox allow-scripts") || strings.Contains(header.Get("Content-Security-Policy"), "allow-same-origin") ||
+		!strings.Contains(header.Get("Content-Security-Policy"), "frame-ancestors "+srv.URL) || header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("preview answer %s %v", page, header)
+	}
+	// HTML pages carry the preview bridge, which is served on the preview
+	// host itself and posts only to the WeManageIt address that started it.
+	if !strings.Contains(page, `<script src="/.well-known/wemanageit-preview/bridge.js" data-wmi-bridge></script>`) {
+		t.Fatalf("no bridge in %s", page)
+	}
+	bridge, bridgeHeader := onHost(previewHost, "GET", "/.well-known/wemanageit-preview/bridge.js", 200)
+	if !strings.Contains(bridge, `const PARENT = "`+srv.URL+`";`) || !strings.HasPrefix(bridgeHeader.Get("Content-Type"), "text/javascript") || bridgeHeader.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("bridge %v %.300s", bridgeHeader, bridge)
+	}
+	// Nothing of WeManageIt answers on a preview host: its API path goes to
+	// the site, and other methods are refused.
+	if page, _ = onHost(previewHost, "GET", "/api/websites/sites", 200); !strings.Contains(page, "/api/websites/sites cookie=") {
+		t.Fatalf("API on the preview host %s", page)
+	}
+	onHost(previewHost, "POST", "/", 405)
+	onHost("p-aaaaaaaaaaaaaaaaaaaaaaaa.preview.example.test", "GET", "/", 404)
+	// Other hosts below the preview domain still reach WeManageIt.
+	onHost("www.preview.example.test", "GET", "/api/websites/preview-settings", 401)
+	// The live commit builds without the draft.
+	json.Unmarshal(call(publisher, "POST", previews, map[string]string{"source": "live"}, 202), &preview)
+	live := waitPreview(preview.ID)
+	previewMu.Lock()
+	if live.State != "ready" || live.Source != "live" || len(live.Commit) != 40 || built["src/content/home.json"] != "" {
+		t.Fatalf("live preview %+v %v", live, built)
+	}
+	// A failed build says so, with the build's output.
+	buildFails = true
+	previewMu.Unlock()
+	call(admin, "PUT", codeFile+"src/content/home.json", map[string]string{"content": "{\"title\": \"Changed\"}\n"}, 200)
+	json.Unmarshal(call(editor, "POST", previews, map[string]string{"source": "draft"}, 202), &preview)
+	if preview = waitPreview(preview.ID); preview.State != "failed" || !strings.Contains(preview.Error, "The build failed: exit status 1") || !strings.Contains(preview.Log, "vite exited with 1") || preview.URL != "" {
+		t.Fatalf("failed preview %+v", preview)
+	}
+	previewMu.Lock()
+	buildFails = false
+	previewMu.Unlock()
+	// Stopping a preview removes its container; its host then answers 404.
+	call(outsider, "DELETE", previews+"/"+live.ID, nil, 404)
+	call(editor, "DELETE", previews+"/"+live.ID, nil, 200)
+	onHost(strings.TrimSuffix(strings.TrimPrefix(live.URL, "http://"), "/"), "GET", "/", 404)
+	// Expired previews are removed by the sweep.
+	if _, err = db.Exec(ctx, `UPDATE website_previews SET expires_at=now()-interval '1 second' WHERE id=$1`, again.ID); err != nil {
+		t.Fatal(err)
+	}
+	onHost(previewHost, "GET", "/", 404)
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		previewMu.Lock()
+		n := len(stopped)
+		previewMu.Unlock()
+		if n >= 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expired preview not removed: %v", stopped)
+		}
 	}
 
 	// Only administrators change connections, with version checks.

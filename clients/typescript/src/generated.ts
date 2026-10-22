@@ -763,14 +763,17 @@ export type WebsiteImageFile = string;
 export type WebsiteMember = { role: string; userId: string; username?: string; };
 export type WebsiteMembersInput = { members: WebsiteMember[]; };
 export type WebsiteOperation = { base?: unknown; op: string; path: string; pointer: string; value?: unknown; };
+export type WebsitePreview = { commit: string; createdAt: string; createdBy: string; draftVersion: number; environment: string; error: string; expiresAt: string; id: string; log: string; readyAt: string | null; source: string; state: string; step: string; url: string; };
+export type WebsitePreviewInput = { source: string; };
+export type WebsitePreviewSettings = { domain?: string; minutes?: number; };
 export type WebsitePublishInput = { message: string; version: number; };
 export type WebsitePublished = { release: string; };
 export type WebsiteRebaseInput = { version: number; };
 export type WebsiteRelease = { approvedBy: string; author: string; changes: ({ after: unknown; before: unknown; changed: boolean; op: string; path: string; pointer: string; })[] | null; commit: string; createdAt: string; deployedAt: string | null; digest: string; error: string; id: string; image: string; log: string; message: string; state: string; updatedAt: string; };
 export type WebsiteReport = { baseImages: string[] | null; build: string; ci: string; commit: string; commitTags: boolean; contentFiles: number; deployment: string; dockerfile: boolean; findings: ({ detail: string; file: string; path: string; pointer: string; severity: string; title: string; })[] | null; framework: string; generatedAt: string; images: number; packageManager: string; schema: boolean; };
 export type WebsiteReviewInput = { action: string; note?: string; version: number; };
-export type WebsiteSite = { assetDirs: string[] | null; branch: string; container: string; contentDir: string; domains: string[] | null; environment: string; environmentId: string; id: string; image: string; name: string; repository: string; repositoryId: string; role: string; updatedAt: string; version: number; };
-export type WebsiteSiteInput = { assetDirs?: string[]; branch?: string; container?: string; contentDir?: string; domains?: string[]; environmentId?: string; image?: string; name: string; repositoryId: string; version?: number; };
+export type WebsiteSite = { assetDirs: string[] | null; branch: string; checkUrl: string; container: string; contentDir: string; domains: string[] | null; environment: string; environmentId: string; id: string; image: string; name: string; previewDockerfile: string; previewEnvironmentId: string; previewPort: number; repository: string; repositoryId: string; role: string; updatedAt: string; version: number; };
+export type WebsiteSiteInput = { assetDirs?: string[]; branch?: string; checkUrl?: string; container?: string; contentDir?: string; domains?: string[]; environmentId?: string; image?: string; name: string; previewDockerfile?: string; previewEnvironmentId?: string; previewPort?: number; repositoryId: string; version?: number; };
 export type WorkerEvent = { at: string; id: number; kind: string; message: string; };
 export type WorkerGroup = { autoscale?: { actionId?: string; cooldownSeconds?: number; enabled?: boolean; max?: number; min?: number; }; concurrency?: number; createdAt?: string; dedicated?: string; description?: string; hasToken?: boolean; initScript?: string; name?: string; pending?: number; periodicMinutes?: number; periodicScript?: string; running?: number; tags?: string[] | null; version?: number; workers?: ({ alive?: boolean; arch?: string; hostname?: string; id?: string; lastSeen?: string; name?: string; os?: string; running?: number; runtimes?: string[] | null; startedAt?: string; version?: string; })[] | null; };
 export type WorkerToken = { token: string; };
@@ -3007,7 +3010,7 @@ export interface Operations {
   listWebsites(query?: Query): Promise<WebsiteSite[]>;
   /**
    * Connect a website.
-   * repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs. Connecting changes nothing in the repository or the running site.
+   * repositoryId is a saved Git repository; branch defaults to the repository's. contentDir holds the site's content files (default src/content); assetDirs its images (default public). environmentId, container (a container or Compose service) and image (the repository CI pushes, tagged by commit, without a tag) describe where the site runs; a container that belongs to a Compose project is deployed through the project's saved stack. checkUrl (http or https) is fetched after each release runs and must answer below 400, or the release goes back; empty uses the first domain over HTTPS. Connecting changes nothing in the repository or the running site.
    * `POST /api/websites/sites` · requires administrator.
    */
   connectWebsite(body: WebsiteSiteInput): Promise<IDVersion>;
@@ -3161,6 +3164,36 @@ export interface Operations {
    * `POST /api/websites/sites/{id}/extractions/{extraction}/apply` · requires administrator.
    */
   addProposalToWebsiteDraft(id: string, extraction: string): Promise<WebsiteDraft>;
+  /**
+   * List website previews.
+   * Members and administrators. The 20 latest previews, newest first. state is building, starting, ready, failed or expired; step says what a building or starting preview is doing; log is its fetch, build and start output; url is set while it is ready.
+   * `GET /api/websites/sites/{id}/previews` · requires any role.
+   */
+  listWebsitePreviews(id: string, query?: Query): Promise<WebsitePreview[]>;
+  /**
+   * Preview a website.
+   * Editors, publishers and administrators. source live builds the deployed commit (the branch head before any release); draft builds the draft's base commit with its content, image and code changes. The site's Dockerfile is built on the preview server's agent (the site's server unless the connection names another; it must run the agent with -builds) without registry pushes, build secrets or the site's runtime settings, then run on an internal network with no route out, bounded memory and CPU and no published ports. 200 returns the same source already building or running, with its time extended. 409 when previews are off (no preview domain), the server has no agent, or there is no draft; 429 at 4 previews per site or 20 in all.
+   * `POST /api/websites/sites/{id}/previews` · requires any role.
+   */
+  previewWebsite(id: string, body: WebsitePreviewInput): Promise<Job>;
+  /**
+   * Stop a website preview.
+   * Editors, publishers and administrators. Removes the container and image; the preview's address answers 404 from then on.
+   * `DELETE /api/websites/sites/{id}/previews/{preview}` · requires any role.
+   */
+  stopWebsitePreview(id: string, preview: string): Promise<OK>;
+  /**
+   * Read website preview settings.
+   * domain is the parent of every preview's host (p-<random>.<domain>); empty means previews are off. minutes is how long a preview runs once ready.
+   * `GET /api/websites/preview-settings` · requires administrator.
+   */
+  readWebsitePreviewSettings(query?: Query): Promise<WebsitePreviewSettings>;
+  /**
+   * Update website preview settings.
+   * domain must be a domain apart from WeManageIt's own address, with a wildcard DNS record (and certificate) pointing at WeManageIt. Only previews answer at its hosts: GET and HEAD, without cookies, under a sandboxing Content-Security-Policy. minutes is 10 to 1440 (default 60).
+   * `PUT /api/websites/preview-settings` · requires administrator.
+   */
+  updateWebsitePreviewSettings(body: WebsitePreviewSettings): Promise<WebsitePreviewSettings>;
   /**
    * Read Websites settings.
    * Content extraction through the Claude API: whether it is on, the model, the API address and whether an API key is set. The key is never returned.
@@ -6648,6 +6681,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
   listWebsiteImages: ["GET","/api/websites/sites/{id}/assets",["id"],false],
   listWebsiteMembers: ["GET","/api/websites/sites/{id}/members",["id"],false],
+  listWebsitePreviews: ["GET","/api/websites/sites/{id}/previews",["id"],false],
   listWebsiteReleases: ["GET","/api/websites/sites/{id}/releases",["id"],false],
   listWebsiteRepositoryFiles: ["GET","/api/websites/sites/{id}/code",["id"],false],
   listWebsites: ["GET","/api/websites/sites",[],false],
@@ -6699,6 +6733,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   previewStatusPageDesign: ["POST","/api/uptime/pages/{id}/design/preview",["id"],true],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
+  previewWebsite: ["POST","/api/websites/sites/{id}/previews",["id"],true],
   proposeContentFilesWithAI: ["POST","/api/websites/sites/{id}/extractions",["id"],false],
   provisionTalosClusterWithOmni: ["POST","/api/kubernetes/omni/clusters",[],true],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
@@ -6857,6 +6892,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWebsiteDraft: ["GET","/api/websites/sites/{id}/draft",["id"],false],
   readWebsiteImage: ["GET","/api/websites/sites/{id}/assets/file",["id"],false],
   readWebsiteOnboardingReport: ["GET","/api/websites/sites/{id}/report",["id"],false],
+  readWebsitePreviewSettings: ["GET","/api/websites/preview-settings",[],false],
   readWebsiteRepositoryFile: ["GET","/api/websites/sites/{id}/code/file",["id"],false],
   readWebsitesSettings: ["GET","/api/websites/settings",[],false],
   readWhatNeedsAttention: ["GET","/api/attention",[],false],
@@ -7030,6 +7066,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
+  stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
   suggestValuesForAccessRules: ["GET","/api/authentication/providers/{id}/access-hints",["id"],false],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
   syncGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/{sync}/sync",["id","sync"],false],
@@ -7103,6 +7140,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateVantageDefaults: ["PUT","/api/uptime/vantage",[],true],
   updateWebViewBoard: ["PUT","/api/web-views/boards/{id}",["id"],true],
   updateWebsite: ["PUT","/api/websites/sites/{id}",["id"],true],
+  updateWebsitePreviewSettings: ["PUT","/api/websites/preview-settings",[],true],
   updateWebsitesSettings: ["PUT","/api/websites/settings",[],true],
   updateWithFreshImagesNow: ["POST","/api/image-updates/apply",[],true],
   updateWorkerGroup: ["PUT","/api/worker-groups/{name}",["name"],true],

@@ -1271,13 +1271,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Websites
 
-[Websites design](design/websites/README.md) · Live check: `WEBSITES-LIVE`
+[Websites](WEBSITES.md) · [Websites design](design/websites/README.md) · Live check: `WEBSITES-LIVE`
 
 - [x] WMI-1169 — Websites is the seventh workspace area, with Content, Assets, Code (administrators), Changes, Releases, Onboarding report and Sites pages and a site picker; hash links name the page. Global search finds the sites a person can open by name, domain or repository.
 - [x] WMI-1170 — Register a site from a saved Git repository with its branch, content and asset directories, server, container and image repository; versioned edits; disconnecting leaves the repository and container untouched, and a repository in use cannot be removed.
 - [x] WMI-1171 — Per-site Editor and Publisher roles; administrators manage members, connections and code. Non-members get 404 on every site route, members below the needed role 403.
 - [x] WMI-1172 — Onboarding report for the branch head: framework, build command, package manager, Dockerfile base images, CI and whether it tags images with the commit, content files, images and deployment target, stored per commit and rebuilt on request.
-- [x] WMI-1173 — Content extraction proposals through the Claude API (administrator settings with a write-only, encrypted key; Claude Opus 5.5 by default). The proposal is read-only advice limited to files that were sent and new files in the content directory; administrators add it to the draft, where it is reviewed and published like any change. Proposals are not rendered: the rendering-equivalence check depends on WMI-1183.
+- [x] WMI-1173 — Content extraction proposals through the Claude API (administrator settings with a write-only, encrypted key; Claude Opus 5.5 by default). The proposal is read-only advice limited to files that were sent and new files in the content directory; administrators add it to the draft, where it is reviewed and published like any change. Proposals are not rendered on their own; added to the draft, Compare pages (WMI-1183) checks that they change nothing visible.
 - [x] WMI-1174 — Consistency findings for placeholder text, overrides in use, empty text, duplicate record IDs and images that do not exist, each opening the field in Content.
 - [x] WMI-1175 — Typed fields inferred from JSON content files, with `wmi.content.json` hints for labels, types, enums, help, record titles and read-only fields; invalid files are reported, not dropped.
 - [x] WMI-1176 — Validated forms for content: record lists with add, remove and reorder, enums and image pickers. Derived values are kept as explicit overrides and reported, not computed.
@@ -1287,9 +1287,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1180 — Administrator Code mode with the shared Monaco editor and per-file diffs in the same draft; a file is changed either in forms or as code.
 - [x] WMI-1184 — Field-level review grouped by file: request, approve or reject with a note; any edit withdraws a request or approval.
 - [x] WMI-1185 — Publish applies the draft to the branch head as one commit by the editor and refuses, never forces, when an edited value changed upstream. It runs in the Websites module and is followed on the release, because executions belong to administrators while publishers are site members.
-- [x] WMI-1186 — Releases wait for CI's image tagged with the commit, replace the site's container with that image, wait for it to run and pass its health check, and record commit, image, digest, approver and outcome. Standalone containers only; Compose services are not redeployed yet.
+- [x] WMI-1186 — Releases wait for CI's image tagged with the commit, replace the site's container with that image, wait for it to run and pass its health check, and record commit, image, digest, approver and outcome.
 - [x] WMI-1187 — Release history with deploy again and go back to an earlier release.
 - [x] WMI-1188 — Failures (no image, failed redeploy or health check, interrupted publish or deploy) are reported on the release, the draft is kept, and the previous image is restored.
+- [x] WMI-1190 — Compose services are redeployed too: the release image is tagged as the service's image reference and the service is deployed from its saved stack, going back to the previous image ID on failure. After the container runs and is healthy, the site's check address (or first domain) must answer below 400 over HTTP, or the release goes back. [Websites](WEBSITES.md#releases)
+- [x] WMI-1182 — Previews of the live commit or the draft are built from the site's own source with its Dockerfile, through the existing agent image build. They run as preview containers with a time-to-live (10–1440 minutes), with no production settings or secrets, on an internal network without a route out, with bounded resources. They are served only at random hosts below an administrator's preview domain: GET and HEAD, no cookies, a sandboxing CSP, and reached through an agent task that answers only for labelled previews. Build steps, output and failures are shown as they happen; interrupted builds are marked failed. [Websites](WEBSITES.md#previews)
+- [x] WMI-1181 — Live and Draft (or any two ready builds) side by side in sandboxed frames, scrolling together and following each other's navigation, with changed regions outlined with old → new values (solid on the draft, dashed on live), device widths, zoom, and a Live/Draft switch on phones. A preview bridge that Core serves on preview hosts and adds to their pages reports only to the WeManageIt address that started the preview. [Websites](WEBSITES.md#side-by-side)
+- [x] WMI-1183 — Preview regions map to content fields through `data-wmi-field="file#pointer"`, with the nearest containing field as a fallback; Find in Content opens a clicked region's field. Compare pages renders each listed route in two builds and compares visible text, images and links, ignoring content hashes and `data-wmi-ignore` regions, so extraction and other refactors can show they changed nothing visible. [Websites](WEBSITES.md#comparing-pages)
+- [x] WMI-1189 — Browser tests for the Websites UI flows. `web/tests/websites.mjs` covers connecting a site with the server's validation, preview settings, members, autosaved content edits, review, approval and publishing, deploying a release again, the editor's limits, and every page at phone width. `web/tests/websites-preview.mjs` covers previews, side by side, outlines, Find in Content and Compare pages. The API, permissions, publishing, releases and extraction stay covered by `TestWebsites` and unit tests. [Websites](WEBSITES.md#tests)
 
 ### Web views
 
@@ -1535,26 +1540,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_hub); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/private_hub); [Edition comparison](https://www.windmill.dev/pricing).
 
-### Websites
-
-#### Websites
-
-[Websites design](design/websites/README.md), [PRODUCT.md](../PRODUCT.md)
-
-Sites keep their own framework, components and styling; nothing is converted to a builder format, and WeManageIt never renders a site with its own templates. Reuse the existing Git repositories, image builds, registries, containers, Jobs & Executions, approvals and alerts rather than duplicating them.
-
-- [ ] WMI-1190 — Redeploy Compose services, not only standalone containers, and check the site over HTTP as well as the container's health (extends WMI-1186).
-
-**Preview**
-
-- [ ] WMI-1181 — Show Live and Draft side by side: Live is a preview of the deployed commit and Draft a preview of the draft, both built from the site's own source. Scroll them together, outline changed regions with old → new values, zoom, and switch between them on phones.
-- [ ] WMI-1182 — Build previews with the existing image builds on an agent and run them as short-lived preview containers with a time-to-live, no production secrets and an isolated preview origin without management cookies; show build progress and failures truthfully.
-- [ ] WMI-1183 — Map preview regions to content fields through `data-wmi-field` attributes emitted by the site, and compare rendered routes between two builds so content extraction and other refactors can prove they changed nothing visible.
-
-**Validation**
-
-- [ ] WMI-1189 — Add browser tests for the Websites UI flows (API, permissions, publishing, releases and extraction are covered by `TestWebsites` and unit tests).
-
 ### Status
 
 #### Uptime monitoring
@@ -1660,7 +1645,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
 - [ ] UPTIME-LIVE — Run monitors of every type against real targets (databases, brokers, game servers, SNMP and RADIUS devices, gRPC services), ICMP from the Core image, a real Chromium and a remote browser, and a load run with thousands of monitors on one Core, recording skipped checks and table sizes.
 - [ ] VOL-LIVE — Verify volume management on real Docker engines and agents, NFS and plugin volume drivers, attaching volumes to running containers, and browsing volume data through a real agent with host management.
-- [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes.
+- [ ] WEBSITES-LIVE — Onboard WeHostIt's public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes. Also on real engines: a Compose service redeployed through its saved stack and rolled back after a failed HTTP check; previews built and run on a real agent (`-builds`) behind a wildcard preview domain and certificate, the agent joining `wmi-previews` from its container, and the preview bridge, outlines and Compare pages on the real site.
 - [ ] WFC-LIVE — Run durable workflows in container runtimes on real local-socket, TLS and agent-managed Docker servers, and with Bun; sleeps of hours and days across Core restarts; and runs with hundreds of parallel tasks under the worker limit.
 - [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 

@@ -487,7 +487,20 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	websiteModule.Vault = vault
-	websiteModule.Deployer = websites.Deployer{RemoteDigest: registryModule.RemoteDigest, Redeploy: containerModule.RedeployImage, WaitRunning: containerModule.WaitRunning, Remove: containerModule.RemoveNow}
+	websiteModule.Deployer = websites.Deployer{RemoteDigest: registryModule.RemoteDigest, Redeploy: containerModule.RedeployImage, WaitRunning: containerModule.WaitRunning, Remove: containerModule.RemoveNow,
+		Compose: containerModule.ComposeService, RedeployService: composeRedeploy(containerModule, stackModule, queue)}
+	websiteModule.Previewer = websites.Previewer{Agent: func(ctx context.Context, id string) (string, error) {
+		e, _, err := env.Get(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		agent, _ := strings.CutPrefix(e.Endpoint, "agent://")
+		if agent == e.Endpoint {
+			return "", nil
+		}
+		return agent, nil
+	}, Build: agentModule.Build, RegistryConfig: registryModule.DockerConfig, Start: containerModule.StartPreview, State: containerModule.PreviewState,
+		Remove: containerModule.RemovePreview, Relay: agentModule.Preview}
 	websiteModule.Register(private)
 	if err = websiteModule.Start(context.Background()); err != nil {
 		return nil, err
@@ -1200,8 +1213,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		}
 		files.ServeHTTP(w, r)
 	})
-	// Status domains reach only their status pages (see uptime.StatusHosts).
-	return &App{Handler: uptimeModule.StatusHosts(auditModule.Outer(Security(public))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	// Status domains reach only their status pages (see uptime.StatusHosts),
+	// and preview hosts only their previews (websites.PreviewHosts).
+	return &App{Handler: websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))), Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
 }
 
 // permissionsPolicy turns off the powerful browser features WeManageIt

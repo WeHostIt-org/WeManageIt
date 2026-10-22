@@ -224,6 +224,25 @@ const specs: SectionSpec[] = [
     ],
   },
   {
+    title: "Websites",
+    entries: [
+      {
+        file: "WEBSITES.md",
+        label: "Websites",
+        pages: [
+          "Sites",
+          "Content",
+          "Assets",
+          "Code",
+          "Preview",
+          "Changes",
+          "Releases",
+          "Onboarding report",
+        ],
+      },
+    ],
+  },
+  {
     title: "Web views",
     entries: [
       {

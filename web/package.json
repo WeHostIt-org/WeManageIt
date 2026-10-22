@@ -51,6 +51,8 @@
     "test:plugins": "node tests/plugins.mjs",
     "test:webviews": "node tests/web-views.mjs",
     "test:dashboard": "node tests/dashboard.mjs",
+    "test:websites": "node tests/websites.mjs",
+    "test:websites-preview": "node tests/websites-preview.mjs",
     "test:tabs": "node tests/tab-strip.mjs"
   },
   "dependencies": {
