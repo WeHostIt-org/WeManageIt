@@ -1,0 +1,27 @@
+# Hand-written Prometheus rule file for the importer tests.
+groups:
+  - name: node
+    interval: 30s
+    rules:
+      - record: instance:node_cpu_utilisation:rate5m
+        expr: 1 - avg without (cpu) (rate(node_cpu_seconds_total{mode="idle"}[5m]))
+        labels:
+          source: recording
+      - alert: NodeHighCPU
+        expr: instance:node_cpu_utilisation:rate5m > 0.9
+        for: 10m
+        keep_firing_for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU on {{ $labels.instance }} is above 90%"
+          runbook_url: https://runbooks.example.test/node-cpu
+  - name: api
+    limit: 10
+    query_offset: 1m
+    rules:
+      - alert: APIDown
+        expr: up{job="api"} == 0
+        for: 1m
+        labels:
+          severity: critical
