@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -56,7 +57,10 @@ type Site struct {
 	// Container is the container or Compose service that runs the site.
 	Container string `json:"container"`
 	// Image is the image repository CI pushes, tagged by commit.
-	Image     string    `json:"image"`
+	Image string `json:"image"`
+	// CheckURL is fetched after a release runs, to check that the site
+	// answers; empty uses the first domain over HTTPS.
+	CheckURL  string    `json:"checkUrl"`
 	Version   int       `json:"version"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Role is the caller's: admin, publisher or editor.
@@ -102,7 +106,7 @@ const draftSchema = `CREATE TABLE website_drafts(site_id uuid PRIMARY KEY REFERE
  requested_by uuid REFERENCES users(id) ON DELETE SET NULL,approved_by uuid REFERENCES users(id) ON DELETE SET NULL);`
 
 // migrations are applied in order; each runs once.
-var migrations = []string{schema, draftSchema, releaseSchema, deploySchema, assetSchema, codeSchema, reportSchema, extractionSchema}
+var migrations = []string{schema, draftSchema, releaseSchema, deploySchema, assetSchema, codeSchema, reportSchema, extractionSchema, checkSchema}
 
 func New(ctx context.Context, db *pgxpool.Pool, g *git.Module) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -167,13 +171,13 @@ func (m *Module) Register(mux *http.ServeMux) {
 }
 
 const fields = `s.id,s.name,s.domains,s.repository_id,r.name,s.branch,s.content_dir,s.asset_dirs,COALESCE(s.environment_id::text,''),COALESCE(e.name,''),
- s.container,s.image,s.version,s.updated_at`
+ s.container,s.image,s.check_url,s.version,s.updated_at`
 const from = ` FROM website_sites s JOIN git_repositories r ON r.id=s.repository_id LEFT JOIN environments e ON e.id=s.environment_id`
 const columns = fields + from
 
 func scan(row pgx.Row) (Site, error) {
 	var s Site
-	err := row.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.Version, &s.UpdatedAt)
+	err := row.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.CheckURL, &s.Version, &s.UpdatedAt)
 	return s, err
 }
 
@@ -247,7 +251,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	out := []Site{}
 	for rows.Next() {
 		var s Site
-		if err := rows.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.Version, &s.UpdatedAt, &s.Role); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.CheckURL, &s.Version, &s.UpdatedAt, &s.Role); err != nil {
 			platform.Error(w, 500, "Could not load sites")
 			return
 		}
@@ -270,7 +274,7 @@ func (m *Module) Search(ctx context.Context, u platform.User, q string, limit in
 	out := []Site{}
 	for rows.Next() {
 		var s Site
-		if err := rows.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.Version, &s.UpdatedAt, &s.Role); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Domains, &s.RepositoryID, &s.Repository, &s.Branch, &s.ContentDir, &s.AssetDirs, &s.EnvironmentID, &s.Environment, &s.Container, &s.Image, &s.CheckURL, &s.Version, &s.UpdatedAt, &s.Role); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -349,6 +353,13 @@ func validate(s *Site) error {
 	if s.Image != "" && (len(s.Image) > 255 || !imagePattern.MatchString(s.Image)) {
 		return errors.New("Use the image repository without a tag, such as registry.example.com/team/site")
 	}
+	s.CheckURL = strings.TrimSpace(s.CheckURL)
+	if s.CheckURL != "" {
+		u, err := url.Parse(s.CheckURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.Fragment != "" || len(s.CheckURL) > 2048 {
+			return errors.New("Use an http:// or https:// address for the site check, without a user name or password")
+		}
+	}
 	return nil
 }
 
@@ -362,6 +373,7 @@ type input struct {
 	EnvironmentID string   `json:"environmentId"`
 	Container     string   `json:"container"`
 	Image         string   `json:"image"`
+	CheckURL      string   `json:"checkUrl"`
 	Version       int      `json:"version"`
 }
 
@@ -373,7 +385,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	s := Site{Name: in.Name, Domains: in.Domains, RepositoryID: in.RepositoryID, Branch: in.Branch, ContentDir: in.ContentDir, AssetDirs: in.AssetDirs, EnvironmentID: in.EnvironmentID, Container: in.Container, Image: in.Image}
+	s := Site{Name: in.Name, Domains: in.Domains, RepositoryID: in.RepositoryID, Branch: in.Branch, ContentDir: in.ContentDir, AssetDirs: in.AssetDirs, EnvironmentID: in.EnvironmentID, Container: in.Container, Image: in.Image, CheckURL: in.CheckURL}
 	if err := validate(&s); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -395,11 +407,11 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if id == "" {
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO website_sites(id,name,domains,repository_id,branch,content_dir,asset_dirs,environment_id,container,image,created_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id, s.Name, s.Domains, s.RepositoryID, s.Branch, s.ContentDir, s.AssetDirs, env, s.Container, s.Image, platform.CurrentUser(r).ID)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO website_sites(id,name,domains,repository_id,branch,content_dir,asset_dirs,environment_id,container,image,check_url,created_by)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, s.Name, s.Domains, s.RepositoryID, s.Branch, s.ContentDir, s.AssetDirs, env, s.Container, s.Image, s.CheckURL, platform.CurrentUser(r).ID)
 	} else {
-		res, e := m.DB.Exec(r.Context(), `UPDATE website_sites SET name=$2,domains=$3,repository_id=$4,branch=$5,content_dir=$6,asset_dirs=$7,environment_id=$8,container=$9,image=$10,
- version=version+1,updated_at=now() WHERE id::text=$1 AND version=$11`, id, s.Name, s.Domains, s.RepositoryID, s.Branch, s.ContentDir, s.AssetDirs, env, s.Container, s.Image, in.Version)
+		res, e := m.DB.Exec(r.Context(), `UPDATE website_sites SET name=$2,domains=$3,repository_id=$4,branch=$5,content_dir=$6,asset_dirs=$7,environment_id=$8,container=$9,image=$10,check_url=$12,
+ version=version+1,updated_at=now() WHERE id::text=$1 AND version=$11`, id, s.Name, s.Domains, s.RepositoryID, s.Branch, s.ContentDir, s.AssetDirs, env, s.Container, s.Image, in.Version, s.CheckURL)
 		err = e
 		if err == nil && res.RowsAffected() == 0 {
 			if _, e := m.Get(r.Context(), id); e != nil {

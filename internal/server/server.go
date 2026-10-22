@@ -481,7 +481,8 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		return nil, err
 	}
 	websiteModule.Vault = vault
-	websiteModule.Deployer = websites.Deployer{RemoteDigest: registryModule.RemoteDigest, Redeploy: containerModule.RedeployImage, WaitRunning: containerModule.WaitRunning, Remove: containerModule.RemoveNow}
+	websiteModule.Deployer = websites.Deployer{RemoteDigest: registryModule.RemoteDigest, Redeploy: containerModule.RedeployImage, WaitRunning: containerModule.WaitRunning, Remove: containerModule.RemoveNow,
+		Compose: containerModule.ComposeService, RedeployService: composeRedeploy(containerModule, stackModule, queue)}
 	websiteModule.Register(private)
 	if err = websiteModule.Start(context.Background()); err != nil {
 		return nil, err

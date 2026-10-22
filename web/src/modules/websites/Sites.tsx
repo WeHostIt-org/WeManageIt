@@ -25,6 +25,7 @@ export type Site = {
   environment: string;
   container: string;
   image: string;
+  checkUrl: string;
   version: number;
   updatedAt: string;
   role: SiteRole;
@@ -57,6 +58,7 @@ const blank = (repositoryId = ""): Site => ({
   environment: "",
   container: "",
   image: "",
+  checkUrl: "",
   version: 0,
   updatedAt: "",
   role: "admin",
@@ -113,6 +115,7 @@ function SiteForm({
         environmentId: form.environmentId,
         container: form.environmentId ? form.container : "",
         image: form.environmentId ? form.image : "",
+        checkUrl: form.checkUrl,
         version: form.version,
       };
       const saved = await api<{ id: string }>(
@@ -233,7 +236,7 @@ function SiteForm({
           </Field>
           <Field
             label="Container or Compose service"
-            hint="The container that serves the site."
+            hint="The container that serves the site. For a Compose service, its container, such as site-web-1; the project must be saved under Stacks."
           >
             <input
               disabled={!form.environmentId}
@@ -252,6 +255,22 @@ function SiteForm({
               value={form.image}
               onChange={(e) => set({ image: e.target.value })}
               placeholder="registry.example.com/team/site"
+            />
+          </Field>
+          <Field
+            label="Check address"
+            hint="Fetched after each release starts; it must answer below 400 or the release goes back. Empty uses the first domain over HTTPS."
+          >
+            <input
+              className="mono"
+              type="url"
+              value={form.checkUrl}
+              onChange={(e) => set({ checkUrl: e.target.value })}
+              placeholder={
+                lines(domains)[0]
+                  ? "https://" + lines(domains)[0] + "/"
+                  : "https://example.com/health"
+              }
             />
           </Field>
         </div>
@@ -580,6 +599,13 @@ export default function Sites({
               <dt>Image</dt>
               <dd className="mono-inline">
                 {site.image ? site.image + ":<commit>" : "Not set"}
+              </dd>
+              <dt>Check</dt>
+              <dd className="mono-inline">
+                {site.checkUrl ||
+                  (site.domains[0]
+                    ? "https://" + site.domains[0] + "/"
+                    : "Not checked over HTTP")}
               </dd>
             </dl>
           </section>

@@ -2,9 +2,12 @@ package websites
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"wemanageit/internal/platform"
@@ -21,6 +24,9 @@ const (
 
 const deploySchema = `ALTER TABLE website_releases ADD COLUMN digest text NOT NULL DEFAULT '';
 ALTER TABLE website_releases ADD COLUMN deployed_at timestamptz;`
+
+// checkSchema adds the address releases are checked at over HTTP.
+const checkSchema = `ALTER TABLE website_sites ADD COLUMN check_url text NOT NULL DEFAULT '';`
 
 var (
 	// imageWait bounds how long a release waits for CI's image.
@@ -49,6 +55,107 @@ type Deployer struct {
 	WaitRunning func(ctx context.Context, environmentID, name string, timeout time.Duration) error
 	// Remove removes a stopped container, keeping its volumes.
 	Remove func(ctx context.Context, environmentID, name string) error
+	// Compose reports the Compose project and service a container belongs
+	// to; both are empty for a standalone container.
+	Compose func(ctx context.Context, environmentID, name string) (project, service string, err error)
+	// RedeployService runs a Compose service, whose container is name, with
+	// another image: pulled unless it is an image ID, tagged as the image
+	// reference the service's definition names, then deployed from the
+	// project's saved stack. It returns the image ID the service ran before.
+	RedeployService func(ctx context.Context, environmentID, project, service, name, image string, out io.Writer) (previous string, err error)
+	// HTTP fetches the site's address after a release runs; nil uses a
+	// client with a 10-second timeout.
+	HTTP *http.Client
+}
+
+// checkURL is the address a release is checked at: the site's check
+// address, or its first domain over HTTPS; "" without either.
+func checkURL(s Site) string {
+	if s.CheckURL != "" {
+		return s.CheckURL
+	}
+	if len(s.Domains) > 0 {
+		return "https://" + s.Domains[0] + "/"
+	}
+	return ""
+}
+
+// checkSite fetches the site's address until it answers with a status
+// below 400, for up to the health wait.
+func (m *Module) checkSite(ctx context.Context, s Site, out io.Writer) error {
+	target := checkURL(s)
+	if target == "" {
+		fmt.Fprintln(out, "The site has no domain or check address, so it was not checked over HTTP.")
+		return nil
+	}
+	fmt.Fprintf(out, "Checking %s.\n", target)
+	deadline := time.Now().Add(healthWait)
+	for {
+		// Each attempt gets its own guarded client (tests set their own).
+		client, guard := m.Deployer.HTTP, (*siteGuard)(nil)
+		if client == nil {
+			client, guard = guardedSiteClient()
+		}
+		req, err := http.NewRequestWithContext(ctx, "GET", target, nil)
+		if err != nil {
+			return fmt.Errorf("%s is not a valid address", target)
+		}
+		req.Header.Set("User-Agent", "WeManageIt site check")
+		res, err := client.Do(req)
+		if err == nil {
+			// Only the status is used; the body is never kept or shown.
+			_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
+			res.Body.Close()
+			if res.StatusCode < 400 {
+				fmt.Fprintf(out, "%s answered %d.\n", target, res.StatusCode)
+				return nil
+			}
+			err = fmt.Errorf("%s answered %d", target, res.StatusCode)
+		} else {
+			err = fmt.Errorf("%s did not answer (%s)", target, siteCheckError(err, guard))
+		}
+		if guard != nil && guard.lastErr != nil {
+			// A refused address does not change by waiting.
+			return err
+		}
+		if !time.Now().Before(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(min(2*time.Second, time.Until(deadline))):
+		}
+	}
+}
+
+// siteCheckError says why a site check failed without the addresses it
+// resolved to or other network details, since site members read release
+// logs.
+func siteCheckError(err error, guard *siteGuard) string {
+	var ne net.Error
+	switch {
+	case guard != nil && guard.lastErr != nil:
+		return guard.lastErr.Error()
+	case errors.As(err, &ne) && ne.Timeout():
+		return "it timed out"
+	case strings.Contains(err.Error(), "redirect"):
+		return "too many redirects, or a redirect away from http"
+	case strings.Contains(err.Error(), "certificate") || strings.Contains(err.Error(), "tls:"):
+		return "its HTTPS certificate was not accepted"
+	case strings.Contains(err.Error(), "no such host"):
+		return "its name does not resolve"
+	default:
+		return "the connection failed"
+	}
+}
+
+// shortImage shortens an image ID for messages; references are unchanged.
+func shortImage(image string) string {
+	if id, ok := strings.CutPrefix(image, "sha256:"); ok && len(id) > 12 {
+		return id[:12]
+	}
+	return image
 }
 
 // tags are the image tags CI may push for a commit: GitLab's short SHA
@@ -155,21 +262,64 @@ func (m *Module) deploy(ctx context.Context, release string) {
 	}
 	fmt.Fprintf(out, "Found %s (%s).\n", image, digest)
 	m.setRelease(release, ReleaseDeploying, image, digest, "")
-	backup, previous, err := m.Deployer.Redeploy(ctx, s.EnvironmentID, s.Container, image, out)
-	if err != nil {
-		fail("Deploying %s to %s did not complete: %v. The container's previous version was kept.", image, s.Container, err)
-		return
-	}
-	if m.Deployer.WaitRunning != nil {
-		if err = m.Deployer.WaitRunning(ctx, s.EnvironmentID, s.Container, healthWait); err != nil {
-			fmt.Fprintf(out, "%v. Going back to %s.\n", err, previous)
-			if _, _, rollback := m.Deployer.Redeploy(context.WithoutCancel(ctx), s.EnvironmentID, s.Container, previous, out); rollback != nil {
-				fail("The new version did not run (%v) and going back to %s failed too (%v). The container needs attention; the release before is kept as %s.", err, previous, rollback, backup)
-				return
-			}
-			fail("The new version did not run (%v); %s runs again. The commit stays on the branch.", err, previous)
+	project, service := "", ""
+	if m.Deployer.Compose != nil {
+		if project, service, err = m.Deployer.Compose(ctx, s.EnvironmentID, s.Container); err != nil {
+			fail("Could not inspect %s: %v. Nothing was changed.", s.Container, err)
 			return
 		}
+	}
+	var backup, previous string
+	var restore func(context.Context) error
+	if project != "" {
+		if m.Deployer.RedeployService == nil {
+			fail("%s is service %s of Compose project %s, and Compose services cannot be deployed here.", s.Container, service, project)
+			return
+		}
+		fmt.Fprintf(out, "%s is service %s of Compose project %s.\n", s.Container, service, project)
+		if previous, err = m.Deployer.RedeployService(ctx, s.EnvironmentID, project, service, s.Container, image, out); err != nil {
+			if previous == "" {
+				fail("Deploying %s to service %s of %s did not start: %v. Nothing was changed.", image, service, project, err)
+				return
+			}
+			fail("Deploying %s to service %s of %s did not complete: %v. Check the service; the image it ran before is %s.", image, service, project, err, shortImage(previous))
+			return
+		}
+		restore = func(ctx context.Context) error {
+			_, err := m.Deployer.RedeployService(ctx, s.EnvironmentID, project, service, s.Container, previous, out)
+			return err
+		}
+	} else {
+		if backup, previous, err = m.Deployer.Redeploy(ctx, s.EnvironmentID, s.Container, image, out); err != nil {
+			fail("Deploying %s to %s did not complete: %v. The container's previous version was kept.", image, s.Container, err)
+			return
+		}
+		restore = func(ctx context.Context) error {
+			_, _, err := m.Deployer.Redeploy(ctx, s.EnvironmentID, s.Container, previous, out)
+			return err
+		}
+	}
+	// The new version must run, pass its health check and answer over HTTP.
+	err = nil
+	if m.Deployer.WaitRunning != nil {
+		err = m.Deployer.WaitRunning(ctx, s.EnvironmentID, s.Container, healthWait)
+	}
+	if err == nil {
+		err = m.checkSite(ctx, s, out)
+	}
+	if err != nil {
+		was := shortImage(previous)
+		fmt.Fprintf(out, "%v. Going back to %s.\n", err, was)
+		if rollback := restore(context.WithoutCancel(ctx)); rollback != nil {
+			kept := "the release before is kept as " + backup
+			if backup == "" {
+				kept = "its previous image is " + was
+			}
+			fail("The new version failed its checks (%v) and going back to %s failed too (%v). The container needs attention; %s.", err, was, rollback, kept)
+			return
+		}
+		fail("The new version failed its checks (%v); %s runs again. The commit stays on the branch.", err, was)
+		return
 	}
 	if m.Deployer.Remove != nil && backup != "" {
 		if err := m.Deployer.Remove(ctx, s.EnvironmentID, backup); err != nil {
