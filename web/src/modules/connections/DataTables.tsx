@@ -108,7 +108,13 @@ const cell = (v: unknown) =>
       ? JSON.stringify(v)
       : String(v);
 
-export function ResultTable({ result, label }: { result: Result; label: string }) {
+export function ResultTable({
+  result,
+  label,
+}: {
+  result: Result;
+  label: string;
+}) {
   if (result.columns.length === 0)
     return (
       <p className="muted cn-none">
