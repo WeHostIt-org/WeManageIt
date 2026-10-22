@@ -134,6 +134,22 @@ cli-build:
   artifacts:
     paths: [dist/cli/]
 
+# Core for native installation (docs/NATIVE.md): one archive per platform,
+# each in its own job so no job's artifacts grow past the size limit.
+server-package:
+  stage: build
+  image: golang:1.26
+  needs: [web-build]
+  parallel:
+    matrix:
+      - TARGETS: [linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64, windows/arm64]
+  script:
+    - apt-get update -qq && apt-get install -y -qq zip >/dev/null
+    - VERSION=0.0.0-git.$CI_COMMIT_SHORT_SHA OUT=dist/server sh scripts/package-server.sh
+  artifacts:
+    paths: [dist/server/]
+    expire_in: 1 week
+
 # The release planner, for the release job (which runs in a Docker image).
 release-tool:
   stage: build

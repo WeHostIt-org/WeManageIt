@@ -1400,6 +1400,11 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0668 — Deploy Core on Docker Swarm: a stack with PostgreSQL on an encrypted overlay network, one stop-first Core on labelled managers, the database password as an external secret (`deploy/swarm/stack.yaml`).
 - [x] WMI-0671 — Deploy Core with plain Kubernetes YAML manifests: a recreated single replica as the unprivileged user with a read-only root and HTTPS probes, Service, Ingress and an optional PostgreSQL StatefulSet with a network policy, applied with kustomize (`deploy/kubernetes`).
 - [x] WMI-1031 — Deploy on AWS container infrastructure such as Fargate: a CloudFormation template for an ECS Fargate service with encrypted EFS for `/data`, an HTTPS Application Load Balancer reaching Core over HTTPS, and `DATABASE_URL` from Secrets Manager (`deploy/aws/fargate.yaml`).
+#### Native packages
+
+[Native installation](NATIVE.md) · Live check: `NATIVE-LIVE`
+
+- [x] WMI-0672 — Package supported native server deployment for Linux, Windows and macOS: per-platform archives (amd64 and arm64) with the server, wmi and the web app; settings from `--env-file`; a hardened systemd unit, a Windows service (its own virtual account, restart on failure) and a launchd job. Backup-agent OS/architecture support is tracked separately at WMI-1104.
 
 ## Remaining
 
@@ -1593,7 +1598,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 
 #### Deployment and hosting
 
-- [ ] WMI-0672 — Package supported native server deployment for Linux, Windows and macOS; backup-agent OS/architecture support is tracked separately at WMI-1104.
 - [ ] WMI-1034 — Scale server replicas independently of workers.
 - [ ] WMI-1035 — Configure high availability with PostgreSQL replication and failover.
 
@@ -1636,6 +1640,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] HELM-LIVE — Install, upgrade and roll back the Helm chart in real clusters with external PostgreSQL, persistent data and the readiness probes; restore Core from the disaster-recovery runbook on a fresh installation; check the release feed and the installable app over public TLS.
 - [ ] OPERATOR-LIVE — Run the Kubernetes operator in a real cluster against a real Core: install the CRD and RBAC, apply a WeManageIt resource from Git (Argo CD or Flux), change it, watch drift from the UI undone at the resync, a refused change reported in its status, and an operator restart that does not re-apply everything.
 - [ ] DEPLOY-LIVE — Deploy Core from the Docker Swarm stack on a three-manager Swarm, from the plain Kubernetes manifests in a real cluster, and from the Fargate template in a real AWS account with RDS: first run, an update that stops the old Core first, a restart keeping `/data`, and HTTPS through the load balancer or ingress.
+- [ ] NATIVE-LIVE — Install Core from the native archives as a systemd service on Debian or Ubuntu, a Windows service on Windows Server 2022, and a launchd daemon on macOS: first run with PostgreSQL 18, a stop and restart keeping /data, an upgrade by replacing the files, and the service recovering after Core is killed.
 - [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
 - [ ] HOSTPKG-LIVE — Detect and apply reviewed OS package updates on real Debian/Ubuntu, RHEL-family, Alpine and SUSE agents inside maintenance windows, including reboots through the agent and post-update verification.
 - [ ] IAM-LIVE — Verify representative real OIDC/SAML providers, LDAPS and SCIM, multiple tenants/providers, group removal and offboarding during active sessions, hardware passkeys, assurance claims, IdP outage, temporary elevation and recovery. Exercise supported Pangolin editions with shared-IdP, import/export ownership modes, role changes at login, network/application permission differences and measured revocation latency. Cross-reference existing authentication acceptance and PANGOLIN-LIVE; document unsupported provider/edition behavior without claiming fixture-only interoperability.

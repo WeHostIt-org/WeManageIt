@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  WeManageIt Core as a launchd daemon. See docs/NATIVE.md#macos.
+
+    sudo cp org.wehostit.wemanageit.plist /Library/LaunchDaemons/
+    sudo launchctl bootstrap system /Library/LaunchDaemons/org.wehostit.wemanageit.plist
+
+  It runs as the _wemanageit user (created as described in NATIVE.md) and
+  reads its settings from /usr/local/etc/wemanageit/core.env.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>org.wehostit.wemanageit</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/local/wemanageit/wemanageit</string>
+		<string>--env-file</string>
+		<string>/usr/local/etc/wemanageit/core.env</string>
+	</array>
+	<key>UserName</key>
+	<string>_wemanageit</string>
+	<key>GroupName</key>
+	<string>_wemanageit</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>DATA_DIR</key>
+		<string>/usr/local/var/wemanageit</string>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>/usr/local/var/wemanageit</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ThrottleInterval</key>
+	<integer>5</integer>
+	<key>ExitTimeOut</key>
+	<integer>30</integer>
+	<key>Umask</key>
+	<integer>63</integer>
+	<key>SoftResourceLimits</key>
+	<dict>
+		<key>NumberOfFiles</key>
+		<integer>65536</integer>
+	</dict>
+	<key>StandardOutPath</key>
+	<string>/usr/local/var/log/wemanageit.log</string>
+	<key>StandardErrorPath</key>
+	<string>/usr/local/var/log/wemanageit.log</string>
+</dict>
+</plist>

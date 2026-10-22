@@ -33,6 +33,26 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == selfupgrade.Command {
 		os.Exit(selfupgrade.Main(os.Args[2:]))
 	}
+	// Native installations keep their settings in a KEY=VALUE file
+	// (--env-file or WMI_ENV_FILE); see docs/NATIVE.md.
+	if file := platform.EnvFileArg(os.Args[1:]); file != "" {
+		if _, err := platform.LoadEnvFile(file); err != nil {
+			log.Fatal(err)
+		}
+	}
+	// Signals stop Core, and so does the Windows service manager when it
+	// runs Core as a service.
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	defer asService(quit)()
+	// A native installation keeps the web app beside the binary.
+	if os.Getenv("WEB_DIR") == "" {
+		if exe, err := os.Executable(); err == nil {
+			if dir := filepath.Join(filepath.Dir(exe), "web"); fileExists(filepath.Join(dir, "index.html")) {
+				os.Setenv("WEB_DIR", dir)
+			}
+		}
+	}
 	// Outbound HTTP through Go's default transport is traced while
 	// OpenTelemetry export is on (Settings → OpenTelemetry).
 	tracing.Install()
@@ -192,8 +212,6 @@ func main() {
 			}
 		}()
 	}
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	directoryDone := make(chan struct{})
 	go func() { defer close(directoryDone); app.Auth.RunDirectorySync(workerCtx) }()
 	schedulesDone := make(chan struct{})
@@ -309,4 +327,9 @@ func main() {
 	<-uptimeDone
 	<-auditDone
 	<-errorHandlersDone
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }
