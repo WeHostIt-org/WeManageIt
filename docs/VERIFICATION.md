@@ -1296,3 +1296,22 @@ Branch `claude/status-kuma-import` (phase h, WMI-1259). Run natively on Windows 
   - In `internal/server`: `TestStatusKumaImport` (admin only, the backup plan and statuses, Docker host and Apprise mapping, apply with a result per item, group, proxy, Alerters, tags and sealed secrets, a push with Kuma's token, a re-run that skips everything, an update, a live 2.x read with 2FA and history applied paused, beats and statistics, the page with groups and CSS, the pending domain, the incident, maintenance, and the export without and with secrets read back as a plan where everything exists), with `TestUptime`, `TestStatusPages`, `TestStatusDomains`, `TestStatusDesign`, `TestImportFromKomodo`, `TestHTTPRoutes` and `TestAlertingAPI`.
 - **Web:** `tsc -b`, Prettier and the build pass. Against a local Core (`TLS=off`) and the fake Kuma 2.x: a wrong password (Kuma's refusal shown), a read with history, the plan with its Docker host, statuses, notes and attention reasons, applying paused with history (the execution lines), and the plan read again with every item already here. The Export dialog opened; the download itself was not clicked. That check fixed stretched source radios, the action selects' width and the Docker host note.
 - **Not verified:** a real Uptime Kuma 1.x or 2.x (live, SQLite through the live connection, or MariaDB), real Kuma payloads beyond fixtures written from its known shapes (the Kuma source available here held only provider files), the MariaDB path against a real server, Kuma importing WeManageIt's export, and the screen at phone width (IMPORT-LIVE).
+
+## Websites: Compose releases, previews, side by side and browser tests — 2026-10-21
+
+Merge requests !146 (WMI-1190), !171 (WMI-1182), !176 (WMI-1181, WMI-1183) and the browser-test MR (WMI-1189), stacked on `websites/master` (!140). Run natively on Windows with Go 1.26.9, PostgreSQL 18.6 on G: and Node.js 24, using headless Edge and the desktop app's browser. Docker was not available.
+
+- **Go:**
+  - gofmt and `go vet` are clean; OpenAPI, clients and CLI operations are regenerated.
+  - `TestWebsites` passes: Compose and standalone releases, the HTTP check and its rollbacks; previews, the preview host's isolation and the bridge (stand-ins for the registry, engine, agent build, container and relay).
+  - Also passing: `internal/modules/websites` (`TestOverlay`, `TestPreviewLabelsAndPolicy`, `TestBridgeInjection`), `internal/agent` (`TestPreviewRequest`) and `internal/modules/api`.
+  - `internal/modules/stacks`: `TestComposeProcessCancellation` failed once while the machine was loaded and passed 3 times alone; the only stacks change is a lookup query.
+- **Web:**
+  - `tsc -b`, Prettier and the build pass.
+  - `websites.mjs` and `websites-preview.mjs` pass in headless Edge against the real server, with fresh databases.
+  - The Preview page, Side by side and the Sites settings were checked by eye at 1440 and 375–390 px, with no horizontal page overflow. Fixes from that check: preview links in cyan, the Stop icon, the phone toolbar, the hidden-frame region count, and long preview addresses.
+- **Not verified (WEBSITES-LIVE):**
+  - a real Compose project redeployed on an engine;
+  - a real agent building and running previews and joining `wmi-previews` from its container;
+  - a wildcard preview domain and certificate in front of Core;
+  - real sites' own Content-Security-Policies against the bridge.
