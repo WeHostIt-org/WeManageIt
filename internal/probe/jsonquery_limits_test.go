@@ -12,6 +12,8 @@ import (
 )
 
 func TestJSONataStringCaps(t *testing.T) {
+	// Compile JSONata outside the timings below.
+	_, _, _ = evalJSONata(context.Background(), "1", []byte(`{}`))
 	for _, expr := range []string{
 		`$pad("x", 100000000)`,
 		`$pad("x", -100000000)`,
@@ -22,15 +24,21 @@ func TestJSONataStringCaps(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "would make a string longer") {
 			t.Errorf("%s: got %v, want a length error", expr, err)
 		}
-		if d := time.Since(start); d > 3*time.Second {
+		// The caps are checked before the string is built, so the error
+		// comes back long before the deadline however slow the machine.
+		if d := time.Since(start); d > jsonataTimeout/2 {
 			t.Errorf("%s: took %s", expr, d)
 		}
 	}
 	for expr, want := range map[string]string{
-		`$pad("x", 4)`:              "x   ",
-		`$pad("x", -4, "#")`:        "###x",
-		`$join(["a","b","c"], "-")`: "a-b-c",
-		`$join(items)`:              "ab",
+		`$pad("x", 4)`:               "x   ",
+		`$pad("x", -4, "#")`:         "###x",
+		`$pad("x", -6, "ab")`:        "ababax",
+		`$formatNumber(1, "000000")`: "000001",
+		`$join(["a","b","c"], "-")`:  "a-b-c",
+		`$join(["a","","b"], "-")`:   "a--b",
+		`$join(["",""], "-")`:        "-",
+		`$join(items)`:               "ab",
 	} {
 		got, _, err := evalJSONata(context.Background(), expr, []byte(`{"items":["a","b"]}`))
 		if err != nil || got != want {

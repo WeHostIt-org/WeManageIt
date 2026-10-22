@@ -54,9 +54,7 @@ func TestSiteCheckGuard(t *testing.T) {
 
 	// A site check refused by the guard fails at once, without network
 	// details beyond the address the administrator set.
-	SetTimings(time.Second, 50*time.Millisecond, 5*time.Second)
-	defer SetTimings(45*time.Minute, 15*time.Second, 90*time.Second)
-	m := &Module{}
+	m := &Module{Timings: Timings{ImageWait: time.Second, ImagePoll: 50 * time.Millisecond, HealthWait: 5 * time.Second}}
 	start := time.Now()
 	err := m.checkSite(context.Background(), Site{CheckURL: "http://169.254.169.254/latest/meta-data/"}, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "cloud metadata endpoint") || time.Since(start) > 2*time.Second {

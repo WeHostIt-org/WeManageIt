@@ -28,19 +28,37 @@ ALTER TABLE website_releases ADD COLUMN deployed_at timestamptz;`
 // checkSchema adds the address releases are checked at over HTTP.
 const checkSchema = `ALTER TABLE website_sites ADD COLUMN check_url text NOT NULL DEFAULT '';`
 
-var (
-	// imageWait bounds how long a release waits for CI's image.
-	imageWait = 45 * time.Minute
-	// imagePoll is how often the registry is asked for it.
-	imagePoll = 15 * time.Second
-	// healthWait bounds how long a new container has to become healthy.
-	healthWait = 90 * time.Second
-)
+// Timings bound how long releases and previews wait; a zero field uses the
+// default. Tests shorten them, before Start.
+type Timings struct {
+	// ImageWait bounds how long a release waits for CI's image, and
+	// ImagePoll is how often the registry is asked for it.
+	ImageWait, ImagePoll time.Duration
+	// HealthWait bounds how long a new container has to become healthy.
+	HealthWait time.Duration
+	// PreviewStartWait bounds how long a started preview has to answer.
+	PreviewStartWait time.Duration
+	// PreviewSweep is how often expired previews are removed.
+	PreviewSweep time.Duration
+}
 
-// SetTimings changes how long releases wait for images and health, and how
-// often they poll; tests shorten them.
-func SetTimings(wait, poll, health time.Duration) {
-	imageWait, imagePoll, healthWait = wait, poll, health
+var defaultTimings = Timings{ImageWait: 45 * time.Minute, ImagePoll: 15 * time.Second, HealthWait: 90 * time.Second,
+	PreviewStartWait: 90 * time.Second, PreviewSweep: 30 * time.Second}
+
+// timings is m.Timings with the defaults for the fields left zero.
+func (m *Module) timings() Timings {
+	t, d := m.Timings, defaultTimings
+	or := func(v *time.Duration, def time.Duration) {
+		if *v <= 0 {
+			*v = def
+		}
+	}
+	or(&t.ImageWait, d.ImageWait)
+	or(&t.ImagePoll, d.ImagePoll)
+	or(&t.HealthWait, d.HealthWait)
+	or(&t.PreviewStartWait, d.PreviewStartWait)
+	or(&t.PreviewSweep, d.PreviewSweep)
+	return t
 }
 
 // Deployer runs releases on the site's container. Each function is set by
@@ -89,7 +107,7 @@ func (m *Module) checkSite(ctx context.Context, s Site, out io.Writer) error {
 		return nil
 	}
 	fmt.Fprintf(out, "Checking %s.\n", target)
-	deadline := time.Now().Add(healthWait)
+	deadline := time.Now().Add(m.timings().HealthWait)
 	for {
 		// Each attempt gets its own guarded client (tests set their own).
 		client, guard := m.Deployer.HTTP, (*siteGuard)(nil)
@@ -204,7 +222,7 @@ func (m *Module) startDeploy(release string) {
 	m.running.Add(1)
 	go func() {
 		defer m.running.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), imageWait+10*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), m.timings().ImageWait+10*time.Minute)
 		defer cancel()
 		m.deploy(ctx, release)
 	}()
@@ -236,7 +254,7 @@ func (m *Module) deploy(ctx context.Context, release string) {
 	m.setRelease(release, ReleaseWaiting, "", "", "")
 	fmt.Fprintf(out, "Waiting for %s tagged with commit %s.\n", s.Image, commit[:min(8, len(commit))])
 	var image, digest string
-	deadline := time.Now().Add(imageWait)
+	deadline := time.Now().Add(m.timings().ImageWait)
 	for image == "" {
 		var lastErr error
 		for _, tag := range tags(commit) {
@@ -252,12 +270,12 @@ func (m *Module) deploy(ctx context.Context, release string) {
 			break
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
-			fail("No image for commit %s appeared in %s within %s (last answer: %v). Check the CI pipeline, then deploy the release again.", commit[:min(8, len(commit))], s.Image, imageWait, lastErr)
+			fail("No image for commit %s appeared in %s within %s (last answer: %v). Check the CI pipeline, then deploy the release again.", commit[:min(8, len(commit))], s.Image, m.timings().ImageWait, lastErr)
 			return
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(imagePoll):
+		case <-time.After(m.timings().ImagePoll):
 		}
 	}
 	fmt.Fprintf(out, "Found %s (%s).\n", image, digest)
@@ -302,7 +320,7 @@ func (m *Module) deploy(ctx context.Context, release string) {
 	// The new version must run, pass its health check and answer over HTTP.
 	err = nil
 	if m.Deployer.WaitRunning != nil {
-		err = m.Deployer.WaitRunning(ctx, s.EnvironmentID, s.Container, healthWait)
+		err = m.Deployer.WaitRunning(ctx, s.EnvironmentID, s.Container, m.timings().HealthWait)
 	}
 	if err == nil {
 		err = m.checkSite(ctx, s, out)

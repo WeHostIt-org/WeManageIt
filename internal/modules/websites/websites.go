@@ -40,6 +40,8 @@ type Module struct {
 	// using http.DefaultClient.
 	Vault    *platform.Vault
 	AIClient *http.Client
+	// Timings bound releases and previews; set them before Start.
+	Timings Timings
 }
 
 // Wait blocks until publishes in progress finish.
