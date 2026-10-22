@@ -70,7 +70,7 @@ CREATE INDEX incident_events_incident ON incident_events(incident_id, at);
 CREATE INDEX incident_events_fts ON incident_events USING gin(to_tsvector('simple', body)) WHERE kind='note';
 CREATE TABLE incident_signal_queue(id bigserial PRIMARY KEY,
  kind text NOT NULL CHECK(kind IN ('alert','execution','vulnerability','event')),
- ref text NOT NULL, event text NOT NULL CHECK(event IN ('open','escalate','resolve','fail','acknowledge')),
+ ref text NOT NULL, event text NOT NULL CHECK(event IN ('open','escalate','resolve','fail','acknowledge')), level text NOT NULL DEFAULT '',
  at timestamptz NOT NULL DEFAULT now(), attempts integer NOT NULL DEFAULT 0, last_error text NOT NULL DEFAULT '', next_attempt timestamptz NOT NULL DEFAULT now());
 CREATE TABLE incident_rules(id uuid PRIMARY KEY, name text NOT NULL UNIQUE, position integer NOT NULL, enabled boolean NOT NULL DEFAULT true,
  source text NOT NULL CHECK(source IN ('alert','execution','vulnerability','event','compliance')),
@@ -101,5 +101,77 @@ CREATE TABLE oncall_overrides(id uuid PRIMARY KEY, schedule_id uuid NOT NULL REF
  starts timestamptz NOT NULL, ends timestamptz NOT NULL CHECK(ends > starts),
  replaces uuid REFERENCES users(id) ON DELETE SET NULL,
  reason text NOT NULL DEFAULT '', created_by uuid REFERENCES users(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now());
-CREATE INDEX oncall_overrides_time ON oncall_overrides(schedule_id, starts, ends);`,
+CREATE INDEX oncall_overrides_time ON oncall_overrides(schedule_id, starts, ends);
+CREATE TABLE escalation_policies(id uuid PRIMARY KEY, name text NOT NULL UNIQUE, description text NOT NULL DEFAULT '',
+ team_id uuid REFERENCES iam_groups(id) ON DELETE SET NULL,
+ repeats integer NOT NULL DEFAULT 0 CHECK(repeats BETWEEN 0 AND 9),
+ ack_timeout_minutes integer NOT NULL DEFAULT 0 CHECK(ack_timeout_minutes BETWEEN 0 AND 1440),
+ alerter_ids uuid[] NOT NULL DEFAULT '{}',
+ fallback text NOT NULL DEFAULT 'admins' CHECK(fallback IN ('admins','none')),
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL, version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE escalation_steps(policy_id uuid NOT NULL REFERENCES escalation_policies(id) ON DELETE CASCADE, position integer NOT NULL,
+ delay_minutes integer NOT NULL CHECK(delay_minutes BETWEEN 1 AND 1440), targets jsonb NOT NULL,
+ PRIMARY KEY(policy_id, position));
+ALTER TABLE incidents ADD CONSTRAINT incidents_policy FOREIGN KEY(escalation_policy_id) REFERENCES escalation_policies(id) ON DELETE SET NULL;
+CREATE TABLE incident_asset_settings(asset_id uuid PRIMARY KEY,
+ escalation_policy_id uuid REFERENCES escalation_policies(id) ON DELETE SET NULL,
+ default_severity smallint CHECK(default_severity BETWEEN 1 AND 4),
+ version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE asset_runbooks(id uuid PRIMARY KEY, asset_id uuid NOT NULL, position integer NOT NULL,
+ title text NOT NULL CHECK(length(title) BETWEEN 1 AND 120),
+ kind text NOT NULL CHECK(kind IN ('url','wiki','action','flow','procedure')),
+ url text NOT NULL DEFAULT '', ref_id text NOT NULL DEFAULT '', alert_types text[] NOT NULL DEFAULT '{}',
+ UNIQUE(asset_id, position));`,
+	// 3: paging (phase C): people's contact methods and notification rules,
+	// pages, acknowledge links and paging providers per team or workspace.
+	`ALTER TABLE incident_settings ADD COLUMN private_hosts text[] NOT NULL DEFAULT '{}';
+CREATE TABLE contact_methods(id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ kind text NOT NULL, label text NOT NULL CHECK(length(label) BETWEEN 1 AND 60),
+ destination text NOT NULL, hint text NOT NULL DEFAULT '',
+ verified_at timestamptz, verify_digest bytea, verify_expires timestamptz, verify_attempts integer NOT NULL DEFAULT 0,
+ last_result text NOT NULL DEFAULT '', last_sent_at timestamptz,
+ version integer NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX contact_methods_user ON contact_methods(user_id);
+CREATE TABLE notification_rules(id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ urgency text NOT NULL CHECK(urgency IN ('high','low')),
+ delay_minutes integer NOT NULL DEFAULT 0 CHECK(delay_minutes BETWEEN 0 AND 120),
+ contact_method_id uuid NOT NULL REFERENCES contact_methods(id) ON DELETE CASCADE,
+ UNIQUE(user_id, urgency, delay_minutes, contact_method_id));
+CREATE TABLE incident_paging_providers(id uuid PRIMARY KEY, name text NOT NULL,
+ scope text NOT NULL CHECK(scope IN ('instance','team','workspace')), scope_id uuid,
+ channel text NOT NULL CHECK(channel IN ('email','sms')), kind text NOT NULL, destination text NOT NULL,
+ enabled boolean NOT NULL DEFAULT true, last_sent_at timestamptz, last_error text NOT NULL DEFAULT '',
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL, version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now(),
+ CHECK((scope='instance') = (scope_id IS NULL)));
+CREATE UNIQUE INDEX incident_paging_providers_one ON incident_paging_providers(scope, coalesce(scope_id,'00000000-0000-0000-0000-000000000000'), channel) WHERE enabled;
+CREATE TABLE incident_pages(id bigserial PRIMARY KEY, incident_id uuid NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+ user_id uuid REFERENCES users(id) ON DELETE CASCADE,
+ contact_method_id uuid REFERENCES contact_methods(id) ON DELETE SET NULL,
+ alerter_id uuid REFERENCES alerters(id) ON DELETE CASCADE,
+ provider_id uuid REFERENCES incident_paging_providers(id) ON DELETE SET NULL,
+ event text NOT NULL CHECK(event IN ('trigger','escalate','reminder','acknowledge','resolve','test')),
+ step integer NOT NULL DEFAULT 0, round integer NOT NULL DEFAULT 0,
+ state text NOT NULL DEFAULT 'pending' CHECK(state IN ('scheduled','pending','failed','exhausted','sent','cancelled')),
+ attempts integer NOT NULL DEFAULT 0, next_attempt timestamptz NOT NULL DEFAULT now(),
+ last_error text NOT NULL DEFAULT '', sent_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(),
+ CHECK((user_id IS NULL) <> (alerter_id IS NULL)));
+CREATE INDEX incident_pages_due ON incident_pages(next_attempt) WHERE state IN ('scheduled','pending','failed');
+CREATE INDEX incident_pages_incident ON incident_pages(incident_id);
+CREATE TABLE incident_links(token_digest bytea PRIMARY KEY, incident_id uuid NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+ user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, page_id bigint REFERENCES incident_pages(id) ON DELETE SET NULL,
+ expires_at timestamptz NOT NULL, used_at timestamptz, used_from text NOT NULL DEFAULT '');
+CREATE INDEX incident_links_expiry ON incident_links(expires_at);
+ALTER TABLE incidents ADD COLUMN page_after boolean NOT NULL DEFAULT true;
+CREATE TABLE incident_integrations(id uuid PRIMARY KEY, name text NOT NULL UNIQUE,
+ format text NOT NULL CHECK(format IN ('events_v2','alertmanager','grafana','generic')),
+ token_digest bytea NOT NULL, token_hint text NOT NULL DEFAULT '',
+ enabled boolean NOT NULL DEFAULT true, default_severity smallint NOT NULL DEFAULT 3 CHECK(default_severity BETWEEN 1 AND 4),
+ asset_id uuid, escalation_policy_id uuid REFERENCES escalation_policies(id) ON DELETE SET NULL,
+ last_event_at timestamptz, events_total bigint NOT NULL DEFAULT 0, last_error text NOT NULL DEFAULT '',
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL, version integer NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE incident_inbound(id bigserial PRIMARY KEY, integration_id uuid NOT NULL REFERENCES incident_integrations(id) ON DELETE CASCADE,
+ dedup_key text NOT NULL, action text NOT NULL CHECK(action IN ('trigger','acknowledge','resolve')),
+ summary text NOT NULL, severity text NOT NULL DEFAULT '', source text NOT NULL DEFAULT '',
+ details jsonb NOT NULL DEFAULT '{}', links jsonb NOT NULL DEFAULT '[]', received_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX incident_inbound_key ON incident_inbound(integration_id, dedup_key, received_at DESC);`,
 }

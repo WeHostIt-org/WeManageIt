@@ -166,6 +166,8 @@ var Rights = []Right{
 		match: []string{"POST /api/environments", "POST /api/swarms", "POST /api/agent-keys", "POST /api/kubeconfig*"}},
 	{Name: "builds.create", Label: "Create builds", Description: "Add image builds.",
 		match: []string{"POST /api/builds"}},
+	{Name: "incidents.manage", Label: "Incident management", Description: "Incident rules, inbound integrations, on-call schedules, escalation policies, paging providers, asset incident settings and runbooks across every team. It never shows incidents its holder could not otherwise see.",
+		match: []string{"* /api/incident-rules*", "* /api/incident-integrations*", "* /api/oncall/*", "* /api/escalation-policies*", "* /api/incident-providers*", "* /api/incident-assets/*"}},
 	{Name: "restore.destructive", Label: "Destructive restores", Separated: true, Description: "Run reviewed restores that overwrite data, and restore from repositories.",
 		match: []string{"POST /api/backup-restores/{id}/run", "POST /api/backup-repositories/{id}/restore"}},
 	{Name: "backup.delete", Label: "Backup deletion", Separated: true, Description: "Delete database backups, snapshot records, repositories and repository keys.",
@@ -686,11 +688,12 @@ func (in *RoleInput) validate() error {
 var builtinRoles = []RoleTemplate{
 	{ID: "00000000-0000-4000-8000-0000000000a1", Name: "Identity administrator", Description: "Manages people, groups, permissions, providers and sessions. Cannot make administrators.", Rights: []string{"identity.admin"}},
 	{ID: "00000000-0000-4000-8000-0000000000a2", Name: "Infrastructure administrator", Description: "Manages and creates servers, clusters and registries, and creates builds.", Rights: []string{"builds.create", "infrastructure.admin", "servers.create"}, Permissions: []Grant{{Kind: "server", Target: "*", Level: "write", Specific: []string{"inspect", "logs", "processes"}}}},
-	{ID: "00000000-0000-4000-8000-0000000000a3", Name: "Deployment operator", Description: "Deploys and runs stacks, containers, builds and Procedures.", Rights: []string{"deployment.operate"}, Permissions: []Grant{{Kind: "server", Target: "*", Level: "execute", Specific: []string{"logs"}}, {Kind: "stack", Target: "*", Level: "execute", Specific: []string{"logs"}}, {Kind: "build", Target: "*", Level: "execute", Specific: []string{}}, {Kind: "procedure", Target: "*", Level: "execute", Specific: []string{}}}},
+	{ID: "00000000-0000-4000-8000-0000000000a3", Name: "Deployment operator", Description: "Deploys and runs stacks, containers, builds and Procedures, and manages incident routing and on-call.", Rights: []string{"deployment.operate", "incidents.manage"}, Permissions: []Grant{{Kind: "server", Target: "*", Level: "execute", Specific: []string{"logs"}}, {Kind: "stack", Target: "*", Level: "execute", Specific: []string{"logs"}}, {Kind: "build", Target: "*", Level: "execute", Specific: []string{}}, {Kind: "procedure", Target: "*", Level: "execute", Specific: []string{}}}},
 	{ID: "00000000-0000-4000-8000-0000000000a4", Name: "Security analyst", Description: "Triages vulnerabilities and reads the audit trail; cannot approve remediation.", Rights: []string{"audit.read", "security.analyze"}},
 	{ID: "00000000-0000-4000-8000-0000000000a5", Name: "Backup operator", Description: "Runs and checks backups and restore tests; cannot restore destructively, delete or export recovery material.", Rights: []string{"backup.operate"}},
 	{ID: "00000000-0000-4000-8000-0000000000a6", Name: "Auditor", Description: "Reads, verifies and exports the audit trail and service logs.", Rights: []string{"audit.read"}},
-	{ID: DevOpsRoleID, Name: "DevOps", Description: "Reads instance settings, the audit trail and service logs, and manages workers, without administering the instance.", Rights: []string{"audit.read", "settings.read", "workers.manage"}},
+	{ID: DevOpsRoleID, Name: "DevOps", Description: "Reads instance settings, the audit trail and service logs, manages workers, and manages incident routing and on-call, without administering the instance.", Rights: []string{"audit.read", "incidents.manage", "settings.read", "workers.manage"}},
+	{ID: "00000000-0000-4000-8000-0000000000a8", Name: "Incident manager", Description: "Manages incident rules, integrations, on-call schedules, escalation policies, paging providers and runbooks for every team.", Rights: []string{"incidents.manage"}},
 }
 
 // seedRoles creates the built-in templates and keeps them current.
