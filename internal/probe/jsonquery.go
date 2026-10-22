@@ -156,11 +156,15 @@ const jsStringLimit = `(function (max, primLen) {
 		var o = Object(this), n = Number(o.length);
 		n = n > 0 ? Math.floor(n) : 0;
 		sep = sep === undefined ? "," : String(sep);
-		if (n > max || (n > 1 && (n - 1) * sep.length > max)) tooLong("join");
+		var seps = n > 1 ? (n - 1) * sep.length : 0;
+		if (n > max || seps > max) tooLong("join");
 		if (seen.indexOf(o) >= 0) return "";
-		var total = primLen(o, n);
+		var total = primLen(o, n, max - seps);
 		if (total >= 0) {
-			if (total + (n > 1 ? (n - 1) * sep.length : 0) > max) tooLong("join");
+			if (total + seps > max) tooLong("join");
+			// Only separators, as in $pad's new Array(n + 1).join(char):
+			// the native join would still visit every hole.
+			if (total === 0) return n > 1 ? repeat.call(sep, n - 1) : "";
 			return join.call(o, sep);
 		}
 		seen.push(o);
@@ -179,17 +183,24 @@ const jsStringLimit = `(function (max, primLen) {
 	});
 })`
 
-// jsPrimLen is jsStringLimit's primLen(o, n): at least the length the first
-// n items of o make as strings, or -1 when one is an object (whose string
-// the slow path works out). It runs natively, so join's check costs little
-// on large arrays such as $pad's new Array(n + 1).
+// jsPrimLen is jsStringLimit's primLen(o, n, budget): at least the length
+// the first n items of o make as strings, or -1 when one is an object (whose
+// string the slow path works out). It stops counting once the total passes
+// budget. It visits only o's own keys, so the holes of $pad's
+// new Array(n + 1) cost nothing, and it runs natively, so join's check costs
+// little on large arrays.
 func jsPrimLen(vm *goja.Runtime) func(goja.FunctionCall) goja.Value {
 	return func(call goja.FunctionCall) goja.Value {
 		o := call.Argument(0).ToObject(vm)
 		n := call.Argument(1).ToInteger()
+		budget := call.Argument(2).ToInteger()
 		var total int64
-		for i := int64(0); i < n; i++ {
-			v := o.Get(strconv.FormatInt(i, 10))
+		for _, k := range o.Keys() {
+			i, err := strconv.ParseInt(k, 10, 64)
+			if err != nil || i < 0 || i >= n || strconv.FormatInt(i, 10) != k {
+				continue // not an item, such as JSONata's "sequence" flag
+			}
+			v := o.Get(k)
 			if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
 				continue
 			}
@@ -197,7 +208,9 @@ func jsPrimLen(vm *goja.Runtime) func(goja.FunctionCall) goja.Value {
 				return vm.ToValue(-1)
 			}
 			// UTF-8 bytes, never fewer than UTF-16 units.
-			total += int64(len(v.String()))
+			if total += int64(len(v.String())); total > budget {
+				break
+			}
 		}
 		return vm.ToValue(total)
 	}
