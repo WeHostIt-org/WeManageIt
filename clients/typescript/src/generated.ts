@@ -539,6 +539,7 @@ export type RemediationPlan = { amendedBy: string; approvalId: string; auto: str
 export type RemediationRun = { createdAt: string; finishedAt: string | null; id: string; jobId: string; override: string; plan: string; planId: string; procedures: Record<string, string> | null; requestedBy: string; scheduledFor: string | null; startedAt: string | null; status: string; steps: ({ action: string; after: ({ health: string; image: string; imageId: string; name: string; running: boolean; })[] | null; backup: { finishedAt: string; policy: string; policyId: string; ran: boolean; runId: string; } | null; batch: number; before: ({ health: string; image: string; imageId: string; name: string; running: boolean; })[] | null; detail: string; environment: string; extra: Record<string, string> | null; findings: ({ advisory: string; bucket: string; fixed: string; id: string; installed: string; kev: boolean; package: string; status: string; })[] | null; finishedAt: string | null; host: { bootAfter: string | null; bootBefore: string | null; containers: string[] | null; failed: string[] | null; other: string[] | null; pending: boolean; reboot: string; restarted: string[] | null; } | null; index: number; procedure: string; remaining: string[] | null; resolved: string[] | null; rollback: { attempted: boolean; condition: string; result: string; }; startedAt: string | null; status: string; target: string; })[] | null; };
 export type RemoteInstance = { ca?: string; createdAt?: string; id?: string; name?: string; requireApprovals?: number; requireCi?: boolean; token?: string; url?: string; };
 export type Removed = { removed: number; };
+export type ReplicaList = { current: string; highAvailability: boolean; replicas: ({ current: boolean; id: string; role: string; seenAt: string; stale: boolean; startedAt: string; url: string; version: string; })[] | null; };
 export type ReportDelivery = { actor: string; at: string; channel: string; id: string; kind: string; summary: string; };
 export type ReportSent = { sent: string; };
 export type Repository = { accountId?: string; autoDeploy?: boolean; branch?: string; commit?: string; composePath?: string; environmentId?: string; id?: string; lastCommit?: string; name?: string; project?: string; provider?: string; repositoryFiles?: boolean; syncedAt?: string; url?: string; version?: number; webhook?: boolean; };
@@ -5361,6 +5362,12 @@ export interface Operations {
    */
   readWorkspaceSettings(query?: Query): Promise<Settings>;
   /**
+   * List Core's replicas.
+   * The Cores sharing this database, active first: each one's ID, the URL the others reach it on, role (active or standby), version, start time and last heartbeat (every 5 seconds; stale after 20). current is the Core that answered, which is the active one, since standbys forward requests to it. Without WMI_HA=on, the one Core is listed as active. See docs/HIGH-AVAILABILITY.md.
+   * `GET /api/instance/replicas` · requires administrator.
+   */
+  listCoreSReplicas(query?: Query): Promise<ReplicaList>;
+  /**
    * Read Core's HTTPS certificate.
    * Whether Core serves HTTPS (the default; TLS=off serves plain HTTP behind a proxy), where its certificate comes from (files, custom, generated or none), the certificate and the local certificate authority, with warnings such as expiry within 14 days or hostnames it does not cover. Private keys are never returned.
    * `GET /api/tls` · requires administrator.
@@ -6621,6 +6628,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listContainerSProcesses: ["GET","/api/environments/{id}/containers/{container}/processes",["id","container"],false],
   listContentExtractionProposals: ["GET","/api/websites/sites/{id}/extractions",["id"],false],
   listCoreDownWatchers: ["GET","/api/uptime/watchers",[],false],
+  listCoreSReplicas: ["GET","/api/instance/replicas",[],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],

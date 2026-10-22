@@ -10692,6 +10692,18 @@
     "Status": 200
   },
   {
+    "Name": "listCoreSReplicas",
+    "Method": "GET",
+    "Path": "/api/instance/replicas",
+    "Title": "List Core's replicas",
+    "Note": "The Cores sharing this database, active first: each one's ID, the URL the others reach it on, role (active or standby), version, start time and last heartbeat (every 5 seconds; stale after 20). current is the Core that answered, which is the active one, since standbys forward requests to it. Without WMI_HA=on, the one Core is listed as active. See docs/HIGH-AVAILABILITY.md.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ReplicaList",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readCoreSHTTPSCertificate",
     "Method": "GET",
     "Path": "/api/tls",

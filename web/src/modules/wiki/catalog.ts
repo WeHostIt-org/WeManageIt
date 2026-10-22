@@ -59,6 +59,11 @@ const specs: SectionSpec[] = [
       { file: "NATIVE.md", label: "Native installation" },
       { file: "UPGRADES.md", label: "Upgrades" },
       { file: "RELEASES.md", label: "Releases and images" },
+      {
+        file: "HIGH-AVAILABILITY.md",
+        label: "High availability",
+        pages: ["Settings"],
+      },
     ],
   },
   {

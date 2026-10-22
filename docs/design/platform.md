@@ -23,7 +23,7 @@ This note covers the two remaining Platform sections of the [feature checklist](
 | Service log archive | WMI-1016 | Compressed hourly archives of service logs in S3-compatible storage before retention prunes them. |
 | Container platforms | WMI-0668, WMI-0671, WMI-1031 | Docker Swarm stack, plain Kubernetes manifests and AWS Fargate (ECS) definitions, checked by tests against Core's configuration. |
 | Native packages | WMI-0672 | Core release archives for Linux, Windows and macOS with the web app, a systemd unit, a Windows service and a launchd job. |
-| Replicas and high availability | WMI-1034, WMI-1035 | Several Core replicas share one database: background work runs on an elected leader with standby takeover, API-only replicas scale on their own, and PostgreSQL failover is followed through multi-host URLs. |
+| Replicas and high availability | WMI-1034, WMI-1035 | Several Cores share one database (`WMI_HA=on`): an elected active Core runs the background work and agents, hot standbys forward requests to it and take over through a PostgreSQL advisory lock, workers scale on their own, and PostgreSQL failover is followed through multi-host URLs. See [High availability](../HIGH-AVAILABILITY.md). |
 | Instance administration | WMI-1036 | Super administrators see and change every workspace's settings in one place, with defaults for new workspaces. |
 | Declarative configuration | WMI-1037, WMI-1038 | Instance and worker configuration as YAML, exported and applied with a plan through the API and `wmi instance`. |
 | Kubernetes operator | WMI-1039 | `wmi operator` reconciles `WeManageIt` and `WorkerGroup` custom resources into a Core through its API. |

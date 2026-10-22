@@ -19,6 +19,7 @@ import { InstanceConfig } from "./InstanceConfig";
 import { ResetMFA } from "./ResetMFA";
 import { HTTPS } from "./HTTPS";
 import { Encryption } from "./Encryption";
+import { Replicas } from "./Replicas";
 export default function Settings({
   settings,
   onSaved,
@@ -317,6 +318,7 @@ export default function Settings({
         )}
         {admin && <Encryption />}
         {admin && <HTTPS />}
+        {admin && <Replicas />}
         {admin && <MailServer />}
         {admin && <Versions />}
         {admin && <OpenTelemetry />}

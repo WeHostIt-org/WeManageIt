@@ -1405,6 +1405,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Native installation](NATIVE.md) · Live check: `NATIVE-LIVE`
 
 - [x] WMI-0672 — Package supported native server deployment for Linux, Windows and macOS: per-platform archives (amd64 and arm64) with the server, wmi and the web app; settings from `--env-file`; a hardened systemd unit, a Windows service (its own virtual account, restart on failure) and a launchd job. Backup-agent OS/architecture support is tracked separately at WMI-1104.
+#### High availability
+
+[High availability](HIGH-AVAILABILITY.md) · Live check: `HA-LIVE`
+
+- [x] WMI-1034 — Scale server replicas independently of workers: Core runs as several replicas on one database (`WMI_HA=on`), one active and the others hot standbys that forward requests to it, while worker groups scale executions on their own; Settings lists the replicas with their role, version and heartbeat.
+- [x] WMI-1035 — Configure high availability with PostgreSQL replication and failover: a standby takes over within seconds through a PostgreSQL advisory lock when the active Core stops, and an active Core that loses its lock connection on a database failover steps down; multi-host `DATABASE_URL` with `target_session_attrs=read-write`, managed and operator-run PostgreSQL clusters documented; mismatched master keys refused.
 
 ## Remaining
 
@@ -1598,8 +1604,6 @@ Sources: [Windmill documentation 1](https://www.windmill.dev/docs/misc/share_on_
 
 #### Deployment and hosting
 
-- [ ] WMI-1034 — Scale server replicas independently of workers.
-- [ ] WMI-1035 — Configure high availability with PostgreSQL replication and failover.
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/advanced/self_host); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/infrastructure_as_code); [Windmill documentation 3](https://www.windmill.dev/docs/advanced/high_availability).
 
@@ -1637,6 +1641,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
 - [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
 - [ ] GI-LIVE — Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.
+- [ ] HA-LIVE — Run two or three Cores with `WMI_HA=on` behind a real load balancer and on Kubernetes (RWX DATA_DIR, PodDisruptionBudget): kill the active Core under load and confirm a standby takes over, agents reconnect and interrupted executions are reported; fail over a Patroni cluster, CloudNativePG and RDS Multi-AZ while Core runs, with a multi-host DATABASE_URL.
 - [ ] HELM-LIVE — Install, upgrade and roll back the Helm chart in real clusters with external PostgreSQL, persistent data and the readiness probes; restore Core from the disaster-recovery runbook on a fresh installation; check the release feed and the installable app over public TLS.
 - [ ] OPERATOR-LIVE — Run the Kubernetes operator in a real cluster against a real Core: install the CRD and RBAC, apply a WeManageIt resource from Git (Argo CD or Flux), change it, watch drift from the UI undone at the resync, a refused change reported in its status, and an operator restart that does not re-apply everything.
 - [ ] DEPLOY-LIVE — Deploy Core from the Docker Swarm stack on a three-manager Swarm, from the plain Kubernetes manifests in a real cluster, and from the Fargate template in a real AWS account with RDS: first run, an update that stops the old Core first, a restart keeping `/data`, and HTTPS through the load balancer or ingress.

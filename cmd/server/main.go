@@ -12,9 +12,11 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"wemanageit/internal/modules/certificates"
+	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/server"
@@ -80,6 +82,11 @@ func main() {
 		log.Fatal(err)
 	}
 	token := hex.EncodeToString(b)
+	if strings.ToLower(get("WMI_HA", "off")) == "on" {
+		// Every Core sharing the database prints the same token, whichever
+		// one ends up answering the setup request.
+		token = hex.EncodeToString(vault.Derive("setup-token"))[:48]
+	}
 	var count int
 	if err = db.QueryRow(context.Background(), "SELECT count(*) FROM users").Scan(&count); err != nil {
 		log.Fatal(err)
@@ -94,7 +101,9 @@ func main() {
 		log.Fatal("TLS must be on or off")
 	}
 	tlsOn := tlsMode != "off" || os.Getenv("TLS_CERT_FILE") != ""
-	app, err := server.New(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true")
+	// WMI_HA=on lets several Cores share the database; see docs/HIGH-AVAILABILITY.md.
+	ha := strings.ToLower(get("WMI_HA", "off")) == "on"
+	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -156,6 +165,11 @@ func main() {
 	if dir, err := filepath.Abs(filepath.Join(get("DATA_DIR", "data"), "deno")); err == nil {
 		app.Actions.DenoDir = dir
 	}
+	if ha {
+		if app.Replicas.URL, err = replicas.AdvertiseURL(os.Getenv("WMI_ADVERTISE_URL"), listen, tlsOn); err != nil {
+			log.Fatal(err)
+		}
+	}
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
 	// Core's log lines also go to the service logs, for the UI.
@@ -167,23 +181,12 @@ func main() {
 	exportDone, otelDone := make(chan struct{}), make(chan struct{})
 	go func() { defer close(exportDone); app.OpenTelemetry.Tracer.Run(workerCtx) }()
 	go func() { defer close(otelDone); app.OpenTelemetry.Run(workerCtx) }()
-	supervisionDone := make(chan struct{})
-	go func() { defer close(supervisionDone); app.Workers.Run(workerCtx) }()
-	// Critical failures of Core and its workers raise Instance health alerts.
-	healthDone := make(chan struct{})
-	go func() { defer close(healthDone); app.Health.Run(workerCtx) }()
-	// Queue and concurrency samples, each minute, for Workers → Queue.
-	samplesDone := make(chan struct{})
-	go func() { defer close(samplesDone); app.Workers.RunSamples(workerCtx) }()
-	retentionDone := make(chan struct{})
-	go func() { defer close(retentionDone); app.Jobs.RunRetention(workerCtx) }()
+	replicasDone := make(chan struct{})
+	go func() { defer close(replicasDone); app.Replicas.Run(workerCtx) }()
+	// A starved connection pool is logged before Core stops answering.
+	go platform.WatchPool(workerCtx, db)
 	// Event triggers; WMI_SMTP_ADDR (such as :2525) receives their email.
 	app.Triggers.SMTPAddr, app.Triggers.SMTPDomain = os.Getenv("WMI_SMTP_ADDR"), os.Getenv("WMI_SMTP_DOMAIN")
-	triggersDone := make(chan struct{})
-	go func() { defer close(triggersDone); app.Triggers.Run(workerCtx) }()
-	// Workspaces that pull their definitions from Git.
-	deliveryDone := make(chan struct{})
-	go func() { defer close(deliveryDone); app.Delivery.Run(workerCtx) }()
 	newServer := func(addr string, h http.Handler) *http.Server {
 		return &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 4 * time.Minute, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	}
@@ -200,7 +203,6 @@ func main() {
 		if addr := os.Getenv("HTTP_REDIRECT_ADDR"); addr != "" {
 			extra = append(extra, newServer(addr, app.Certificates.ACMEHTTP(server.RedirectHTTPS(port))))
 		}
-		go app.Certificates.Run(workerCtx)
 	} else {
 		srv.Handler = server.ObservePlain(app, func(p server.Plain) { app.Certificates.Observe(string(p)) })
 	}
@@ -212,66 +214,48 @@ func main() {
 			}
 		}()
 	}
-	directoryDone := make(chan struct{})
-	go func() { defer close(directoryDone); app.Auth.RunDirectorySync(workerCtx) }()
-	schedulesDone := make(chan struct{})
-	go func() { defer close(schedulesDone); app.Schedules.Run(workerCtx) }()
-	// Durable workflows resume when their tasks finish or sleeps end.
-	workflowsDone := make(chan struct{})
-	go func() { defer close(workflowsDone); app.Actions.RunWorkflows(workerCtx) }()
-	// Flows waiting for approvals resume on new executions.
-	resumesDone := make(chan struct{})
-	go func() { defer close(resumesDone); app.Flows.RunResumes(workerCtx) }()
-	monitoringDone := make(chan struct{})
-	go func() { defer close(monitoringDone); app.Monitoring.Run(workerCtx) }()
-	uptimeDone := make(chan struct{})
-	go func() { defer close(uptimeDone); app.Uptime.Run(workerCtx) }()
-	automationDone := make(chan struct{})
-	go func() { defer close(automationDone); app.Automation.Run(workerCtx, 30*time.Second) }()
-	terminalsDone := make(chan struct{})
-	go func() { defer close(terminalsDone); app.Terminals.Run(workerCtx) }()
-	alertsDone := make(chan struct{})
-	go func() { defer close(alertsDone); app.Alerts.Run(workerCtx, time.Minute) }()
-	backupsDone := make(chan struct{})
-	go func() { defer close(backupsDone); app.Backups.Run(workerCtx) }()
-	catalogDone := make(chan struct{})
-	go func() { defer close(catalogDone); app.Policies.Run(workerCtx) }()
-	updatesDone := make(chan struct{})
-	go func() { defer close(updatesDone); app.Updates.Run(workerCtx, time.Minute) }()
-	versionsDone := make(chan struct{})
-	go func() { defer close(versionsDone); app.Versions.Run(workerCtx) }()
-	go app.Versions.RunUpgrades(workerCtx)
-	// A starved connection pool is logged before Core stops answering.
-	go platform.WatchPool(workerCtx, db)
-	hostsDone := make(chan struct{})
-	go func() { defer close(hostsDone); app.Hosts.Run(workerCtx, time.Minute) }()
-	vulnsDone := make(chan struct{})
-	go func() { defer close(vulnsDone); app.Vulns.Run(workerCtx) }()
-	swarmDone := make(chan struct{})
-	go func() { defer close(swarmDone); app.Swarm.Run(workerCtx, time.Minute) }()
-	pluginsDone := make(chan struct{})
-	go func() { defer close(pluginsDone); app.Plugins.RunBackground(workerCtx) }()
-	// Builders terminate temporary instances left by ended executions.
-	buildersDone := make(chan struct{})
-	go func() { defer close(buildersDone); app.Builders.Run(workerCtx) }()
-	app.Workspaces.Start(workerCtx)
-	// Workspace error handlers run for failed Actions and Flows.
-	errorHandlersDone := make(chan struct{})
-	go func() { defer close(errorHandlersDone); app.Workspaces.RunErrorHandlers(workerCtx, 5*time.Second) }()
-	// The audit trail is sealed, forwarded and pruned in the background.
-	auditDone := make(chan struct{})
-	go func() { defer close(auditDone); app.Audit.Run(workerCtx) }()
-	workerDone := make(chan struct{})
-	go func() {
-		defer close(workerDone)
-		if err := app.Jobs.Run(workerCtx); err != nil {
-			log.Printf("Background worker stopped: %v", err)
-			select {
-			case quit <- syscall.SIGTERM:
-			default:
-			}
+	stop := func() {
+		select {
+		case quit <- syscall.SIGTERM:
+		default:
 		}
-	}()
+	}
+	// exit is Core's exit status: 1 after the active Core lost its lock,
+	// so the service manager starts it again, as a standby.
+	exit := 0
+	var leaderDone chan struct{}
+	if ha {
+		// Cores sharing the database elect one active Core; the others
+		// wait as standbys, forwarding requests to it (docs/HIGH-AVAILABILITY.md).
+		log.Printf("High availability: this Core is %s, waiting to become the active Core or serving as a standby", app.Replicas.URL)
+		leaderDone = make(chan struct{})
+		standbyCtx, stopStandby := context.WithCancel(workerCtx)
+		if tlsOn {
+			go app.Certificates.RunStandby(standbyCtx, 15*time.Second)
+		}
+		go func() {
+			defer close(leaderDone)
+			platform.Lead(workerCtx, db, 3*time.Second, app.Replicas.SetRole, func(ctx context.Context) {
+				stopStandby()
+				app.Audit.TakeOver(time.Now())
+				app.Replicas.Beat(ctx)
+				if err := app.StartLeader(ctx); err != nil {
+					log.Printf("The active Core could not start: %v", err)
+				} else {
+					leaderWork(ctx, app, tlsOn, stop)
+				}
+				if workerCtx.Err() == nil {
+					// Lost the lock: a fresh process starts as a standby,
+					// with nothing left over from this one.
+					exit = 1
+					stop()
+				}
+			})
+		}()
+	} else {
+		leaderDone = make(chan struct{})
+		go func() { defer close(leaderDone); leaderWork(workerCtx, app, tlsOn, stop) }()
+	}
 	go func() {
 		<-quit
 		stopWorker()
@@ -296,37 +280,75 @@ func main() {
 		log.Printf("HTTP server stopped: %v", err)
 	}
 	stopWorker()
-	app.Terminals.Shutdown()
-	<-terminalsDone
-	<-updatesDone
-	<-vulnsDone
-	<-swarmDone
-	<-pluginsDone
-	<-buildersDone
-	<-hostsDone
-	<-versionsDone
-	<-backupsDone
-	<-catalogDone
-	<-alertsDone
-	<-automationDone
-	<-workerDone
-	<-directoryDone
-	<-schedulesDone
-	<-workflowsDone
-	<-supervisionDone
-	<-healthDone
-	<-samplesDone
-	<-retentionDone
-	<-triggersDone
-	<-deliveryDone
+	<-leaderDone
+	<-replicasDone
 	<-logsDone
 	<-otelDone
 	<-exportDone
-	<-resumesDone
-	<-monitoringDone
-	<-uptimeDone
-	<-auditDone
-	<-errorHandlersDone
+	if exit != 0 {
+		db.Close()
+		os.Exit(exit)
+	}
+}
+
+// leaderWork runs the background work only the active Core runs, until
+// ctx ends and all of it has stopped. stop shuts Core down.
+func leaderWork(ctx context.Context, app *server.App, tlsOn bool, stop func()) {
+	var wg sync.WaitGroup
+	run := func(f func(ctx context.Context)) {
+		wg.Add(1)
+		go func() { defer wg.Done(); f(ctx) }()
+	}
+	run(app.Workers.Run)
+	// Critical failures of Core and its workers raise Instance health alerts.
+	run(app.Health.Run)
+	// Queue and concurrency samples, each minute, for Workers → Queue.
+	run(app.Workers.RunSamples)
+	run(app.Jobs.RunRetention)
+	run(app.Triggers.Run)
+	// Workspaces that pull their definitions from Git.
+	run(app.Delivery.Run)
+	if tlsOn {
+		run(app.Certificates.Run)
+	}
+	run(app.Auth.RunDirectorySync)
+	run(app.Schedules.Run)
+	// Durable workflows resume when their tasks finish or sleeps end.
+	run(app.Actions.RunWorkflows)
+	// Flows waiting for approvals resume on new executions.
+	run(app.Flows.RunResumes)
+	run(app.Monitoring.Run)
+	run(app.Uptime.Run)
+	run(func(ctx context.Context) { app.Automation.Run(ctx, 30*time.Second) })
+	run(app.Terminals.Run)
+	run(func(ctx context.Context) { app.Alerts.Run(ctx, time.Minute) })
+	run(app.Backups.Run)
+	run(app.Policies.Run)
+	run(func(ctx context.Context) { app.Updates.Run(ctx, time.Minute) })
+	run(app.Versions.Run)
+	go app.Versions.RunUpgrades(ctx)
+	run(func(ctx context.Context) { app.Hosts.Run(ctx, time.Minute) })
+	run(app.Vulns.Run)
+	run(func(ctx context.Context) { app.Swarm.Run(ctx, time.Minute) })
+	run(app.Plugins.RunBackground)
+	// Builders terminate temporary instances left by ended executions.
+	run(app.Builders.Run)
+	app.Workspaces.Start(ctx)
+	// Workspace error handlers run for failed Actions and Flows.
+	run(func(ctx context.Context) { app.Workspaces.RunErrorHandlers(ctx, 5*time.Second) })
+	// The audit trail is sealed, forwarded and pruned in the background.
+	run(app.Audit.Run)
+	run(func(ctx context.Context) {
+		if err := app.Jobs.Run(ctx); err != nil {
+			log.Printf("Background worker stopped: %v", err)
+			stop()
+		}
+	})
+	<-ctx.Done()
+	app.Terminals.Shutdown()
+	wg.Wait()
+	app.Fleets.Wait()
+	app.Kubernetes.Wait()
 }
 
 func fileExists(p string) bool {

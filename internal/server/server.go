@@ -53,6 +53,7 @@ import (
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/registries"
+	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/schedules"
@@ -139,9 +140,30 @@ type App struct {
 	Metrics *metricsmodule.Module
 	// Health raises alerts for critical failures of Core and its workers.
 	Health *health.Module
+
+	// Replicas registers this Core among those sharing the database.
+	Replicas *replicas.Module
+
+	leader []func(ctx context.Context) error
+}
+
+// Options change how New builds Core.
+type Options struct {
+	// HighAvailability is for a Core that shares its database with other
+	// Cores (see platform.Lead): the background work that runs on one
+	// Core at a time waits for StartLeader, and a master key that differs
+	// from the database's is an error.
+	HighAvailability bool
 }
 
 func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool) (*App, error) {
+	return NewWithOptions(db, vault, setupToken, webDir, secure, Options{})
+}
+
+// NewWithOptions is New with options.
+func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool, opts Options) (*App, error) {
+	// leader is the background work only the active Core runs.
+	var leader []func(ctx context.Context) error
 	migrationCtx, cancelMigration := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancelMigration()
 	queue, err := jobs.New(migrationCtx, db, vault)
@@ -342,7 +364,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	registryModule.Groups = fleetModule.GroupsOf
 	stackModule.Policy = fleetModule.ComposePolicy
-	fleetModule.Start(context.Background())
+	leader = append(leader, func(ctx context.Context) error { fleetModule.Start(ctx); return nil })
 	kubernetesModule.GitID = func(ctx context.Context, repository string) (string, error) {
 		if r, err := gitModule.Repository(ctx, repository); err == nil {
 			return r.ID, nil
@@ -375,7 +397,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 		_, sha, err := gitModule.Head(ctx, id)
 		return sha, err
 	}
-	kubernetesModule.Start(context.Background())
+	leader = append(leader, func(ctx context.Context) error { kubernetesModule.Start(ctx); return nil })
 	templateModule, err := templates.New(migrationCtx, db, vault, queue, stackModule, fleetModule)
 	if err != nil {
 		return nil, err
@@ -520,9 +542,7 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}, Build: agentModule.Build, RegistryConfig: registryModule.DockerConfig, Start: containerModule.StartPreview, State: containerModule.PreviewState,
 		Remove: containerModule.RemovePreview, Relay: agentModule.Preview}
 	websiteModule.Register(private)
-	if err = websiteModule.Start(context.Background()); err != nil {
-		return nil, err
-	}
+	leader = append(leader, websiteModule.Start)
 	buildModule, err := builds.New(migrationCtx, db, vault, queue, gitModule, env)
 	if err != nil {
 		return nil, err
@@ -1240,7 +1260,13 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	dashboardModule.API = Security(a.Protect(recorded))
 	dashboardModule.Register(private)
 	public.Handle("/api/", a.Protect(recorded))
-	probes(public, db, queue, scheduleModule)
+	replicaModule, err := replicas.New(migrationCtx, db, vault, opts.HighAvailability)
+	if err != nil {
+		return nil, err
+	}
+	replicaModule.Trust = certificateModule.Own
+	replicaModule.Register(private)
+	probes(public, db, queue, scheduleModule, replicaModule)
 	versionModule, err := versions.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
@@ -1297,8 +1323,25 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	}
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
-	handler := metricsModule.Instrument(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))), pattern)
-	return &App{Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}, nil
+	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
+	app := &App{leader: leader, Replicas: replicaModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}
+	if !opts.HighAvailability {
+		if err := app.StartLeader(context.Background()); err != nil {
+			return nil, err
+		}
+	}
+	return app, nil
+}
+
+// StartLeader starts the background work only the active Core runs; it
+// stops when ctx ends (see Wait).
+func (a *App) StartLeader(ctx context.Context) error {
+	for _, start := range a.leader {
+		if err := start(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // permissionsPolicy turns off the powerful browser features WeManageIt

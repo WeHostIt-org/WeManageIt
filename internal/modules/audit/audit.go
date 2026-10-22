@@ -127,6 +127,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/audit/destinations/{id}/test", m.testDestination)
 }
 
+// TakeOver sets the time before which requests still marked started
+// were cut off: when a standby becomes the active Core, the moment it
+// took over. Call it before Run.
+func (m *Module) TakeOver(at time.Time) { m.started = at }
+
 // Run marks requests cut off by a restart, brings stored entries up to the
 // current redaction rules, then seals new entries, forwards them, exports
 // signed chain heads and applies retention until ctx ends.
