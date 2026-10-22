@@ -27,17 +27,17 @@ type Module struct {
 	DB *pgxpool.Pool
 	// Live holds the terminal sockets agents serve, and terminals they
 	// carry, so revoking an agent closes them; nil uses platform.Live.
-	Live      *platform.Registry
-	ca        *x509.Certificate
-	key       ed25519.PrivateKey
+	Live *platform.Registry
+	ca   *x509.Certificate
+	key  ed25519.PrivateKey
 	// taskKey signs every task delivered to agents.
 	taskKey ed25519.PrivateKey
 	// enrollments limits enrolment attempts per client address.
 	enrollments *limiter
 	mu          sync.Mutex
-	controlMu sync.Mutex // Serializes revocation with new request registration.
-	tasks     map[string]*pending
-	Vault     *platform.Vault
+	controlMu   sync.Mutex // Serializes revocation with new request registration.
+	tasks       map[string]*pending
+	Vault       *platform.Vault
 	// polls and activity track asynchronous agents: the last long poll and
 	// the last time Core had work for them.
 	polls, activity map[string]time.Time
@@ -216,7 +216,7 @@ func (m *Module) TaskKey() string {
 // fingerprint is the SHA-256 (hex) of an agent's Ed25519 identity key, as
 // the agent prints it at enrolment.
 func fingerprint(pub ed25519.PublicKey) string { return digest(string(pub)) }
-func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
+func digest(s string) string                   { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 
 func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/agents", m.list)
@@ -341,6 +341,7 @@ func (m *Module) revoke(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "agent.revoke", id, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
+
 // approve lets a server that enrolled with a key without auto-approval
 // receive work, and gives it its key's tags. Fingerprint is what the server
 // printed at enrolment (at least its first 8 hex digits); it is required

@@ -3,7 +3,9 @@ package alerts
 import "testing"
 
 func TestAlertsScopedToReachableResources(t *testing.T) {
-	reach := func(kind, id string) bool { return kind == "server" && id == "s1" || kind == "uptime-monitor" && id == "m1" }
+	reach := func(kind, id string) bool {
+		return kind == "server" && id == "s1" || kind == "uptime-monitor" && id == "m1"
+	}
 	list := []Alert{
 		{ID: 1, EnvironmentID: "s1", ResourceKind: "container", ResourceID: "web"},
 		{ID: 2, EnvironmentID: "s2", ResourceKind: "container", ResourceID: "web"},

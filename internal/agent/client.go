@@ -417,6 +417,7 @@ func (c *Client) save(identity agentprotocol.Identity) error {
 	}
 	return nil
 }
+
 // writeState replaces the identity file atomically with identity and
 // whether signed tasks are required.
 func (c *Client) writeState(identity agentprotocol.Identity) error {
