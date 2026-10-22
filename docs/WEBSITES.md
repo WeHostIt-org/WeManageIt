@@ -76,6 +76,53 @@ A preview runs the site's own scripts, which an administrator may have changed i
 
 Anyone with the address can open a preview while it runs, as with a share link, so treat the address like one.
 
+### Side by side
+
+Once two previews are ready, **Side by side** shows them next to each other: Live on the left and Draft on the right by default, or any two ready builds. Each runs in a sandboxed frame without `allow-same-origin`.
+
+- **Page:** open any path in both. Following a link in one frame takes the other to the same page.
+- **Device and zoom:** Desktop (1280 px), Tablet (820 px) or Phone (390 px) width, scaled to fit or shown at 100%, 75% or 50%.
+- **Scroll together:** scrolling one frame scrolls the other to the same point of the page.
+- **Outline changes:** each content field the draft changes is outlined where the page shows it, tagged with its old and new values: solid on the draft, dashed on the live site. A line under the frames says how many changes are on the page, and lists the others.
+- **Find in Content:** click part of either page to see which content field it shows, then **Open in Content**. Links do not open while this is on.
+- **Phones:** one build shows at a time, with a Live/Draft switch.
+
+### Marking content fields
+
+Outlines and Find in Content rely on the site saying which element shows which field. Add `data-wmi-field` with the content file (relative to the content directory) and the field's JSON pointer:
+
+```html
+<li data-wmi-field="games.json#/games/1">
+  <h2 data-wmi-field="games.json#/games/1/name">ARK: Survival Evolved</h2>
+  <p>From $23.99</p>
+</li>
+```
+
+A change to `games.json#/games/1/homePrice` is outlined on the element marked with exactly that field. When no element has it, the nearest field that contains it is outlined instead, here the game's card. Mark elements with `data-wmi-ignore` to leave them out of page comparisons (below), for example a clock or a random testimonial.
+
+Pages that mark nothing still preview, scroll together and compare; only outlines and Find in Content need the attribute.
+
+### Comparing pages
+
+**Compare pages** opens each listed page in both builds, waits for it to render, and compares what a visitor sees:
+
+- the lines of visible text;
+- images, by their alt text and address;
+- links, by their text and address.
+
+Content-hashed file names, such as `/assets/logo-1a2b3c4d.png`, are compared without their hash, so rebuilding alone changes nothing. Each page is **Same**, **Different** (with the lines only one build shows) or **Not compared**, when a build did not answer.
+
+Because the pages are compared after they render in the browser, single-page apps compare as well as server-rendered sites. **Add pages linked from the last page** fills the list from the links the last compared page shows. To check a refactor, such as a content extraction that should change nothing visible, put it in the draft, build Live and Draft, and compare every page: they should all be Same.
+
+### The preview bridge
+
+Preview hosts serve a small script at `/.well-known/wemanageit-preview/bridge.js`, and Core adds it to the preview's HTML pages (complete, uncompressed pages up to 8 MiB).
+
+- **What it does:** it reports the page's path, scroll position, `data-wmi-field` regions and visible text, and draws the outlines asked for.
+- **Where it sends:** it posts only to the WeManageIt address that started the preview. WeManageIt accepts messages only from its own two frames, checks their shape and shows every value as text.
+- **What it touches:** it reads no cookies or storage (the sandbox has none). It draws in a closed shadow root that does not count as a change of the page.
+- **When it is blocked:** a site whose own Content-Security-Policy blocks scripts from its own origin also blocks the bridge. Previews still work then, but scrolling together, outlines and page comparison are off, and Side by side says so.
+
 ## Tests
 
 `TestWebsites` in `internal/server` covers connecting, membership, drafts, review, publishing and releases against a real Git fixture, with stand-ins for the registry, the engine and the site's address: standalone and Compose deploys, health-check and HTTP-check failures with their rollbacks, and missing images. It also covers previews, with a stand-in agent:
@@ -85,4 +132,6 @@ Anyone with the address can open a preview while it runs, as with a share link, 
 - other methods, unknown hosts, stopping and expiry are handled;
 - a failed build reports its output.
 
-Unit tests are in `internal/modules/websites`, including the archive overlay and the sandbox policy. `TestPreviewRequest` in `internal/agent` checks that the agent relays only to labelled previews.
+Unit tests are in `internal/modules/websites`, including the archive overlay and the sandbox policy. `TestPreviewRequest` in `internal/agent` checks that the agent relays only to labelled previews, and `TestBridgeInjection` where the bridge goes into a page.
+
+`web/tests/websites-preview.mjs` (`npm run test:websites-preview`) runs the Preview page against the real server, in a browser, with Core's own bridge. The site's content, its draft and the preview hosts are fixtures. It covers build progress, the sandboxed frames, outlines found on the page and listed elsewhere, scrolling together, Find in Content, following navigation, Compare pages, and the phone switch.

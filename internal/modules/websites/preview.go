@@ -2,6 +2,7 @@ package websites
 
 import (
 	"archive/tar"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -794,6 +795,18 @@ func (m *Module) servePreview(w http.ResponseWriter, r *http.Request, host strin
 		previewPage(w, 405, "Previews answer GET and HEAD only.")
 		return
 	}
+	if r.URL.Path == BridgePath {
+		h := w.Header()
+		h.Set("Content-Type", "text/javascript; charset=utf-8")
+		h.Set("Cache-Control", "no-store")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.WriteHeader(200)
+		if r.Method != "HEAD" {
+			_, _ = w.Write(bridgeScript(origin))
+		}
+		return
+	}
 	target := r.URL.RequestURI()
 	if !strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") || len(target) > 8192 {
 		previewPage(w, 400, "Invalid address.")
@@ -837,8 +850,23 @@ func (m *Module) servePreview(w http.ResponseWriter, r *http.Request, host strin
 	h.Set("X-Robots-Tag", "noindex, nofollow")
 	h.Set("Cache-Control", "no-store")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	var body io.Reader = io.LimitReader(res.Body, 32<<20)
+	// HTML pages get the bridge, so the editor can follow them.
+	if r.Method == "GET" && injectable(res) {
+		page, err := io.ReadAll(io.LimitReader(res.Body, maxInjected+1))
+		if err != nil {
+			previewPage(w, 502, "The preview's answer was cut off.")
+			return
+		}
+		if len(page) <= maxInjected {
+			page = inject(page)
+			body = bytes.NewReader(page)
+		} else {
+			body = io.MultiReader(bytes.NewReader(page), io.LimitReader(res.Body, 32<<20-int64(len(page))))
+		}
+	}
 	w.WriteHeader(res.StatusCode)
 	if r.Method != "HEAD" {
-		_, _ = io.Copy(w, io.LimitReader(res.Body, 32<<20))
+		_, _ = io.Copy(w, body)
 	}
 }

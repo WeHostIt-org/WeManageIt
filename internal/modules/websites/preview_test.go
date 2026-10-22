@@ -57,3 +57,22 @@ func TestPreviewLabelsAndPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestBridgeInjection(t *testing.T) {
+	for page, want := range map[string]string{
+		// İ lower-cases to more bytes in Unicode; offsets must not shift.
+		"<!doctype html><HTML lang=\"en\">İİ<HEAD><title>x</title></head>":    "<!doctype html><HTML lang=\"en\">İİ<HEAD>" + bridgeTag + "<title>x</title></head>",
+		`<html><body><header>Top</header><head-ish></head-ish></body></html>`: `<html>` + bridgeTag + `<body><header>Top</header><head-ish></head-ish></body></html>`,
+		`<head data-x="1">`: `<head data-x="1">` + bridgeTag,
+		`plain text page`:   bridgeTag + `plain text page`,
+		"<html\n><head\n>":  "<html\n><head\n>" + bridgeTag,
+	} {
+		if got := string(inject([]byte(page))); got != want {
+			t.Fatalf("inject(%q)\n got %q\nwant %q", page, got, want)
+		}
+	}
+	js := string(bridgeScript(`https://manage.example.org"</script>`))
+	if !strings.Contains(js, `const PARENT = "https://manage.example.org\"\u003c/script\u003e";`) || strings.Contains(js, "__WMI_PARENT__") {
+		t.Fatalf("bridge origin: %s", js[:min(len(js), 600)])
+	}
+}

@@ -11,6 +11,8 @@ import { api, message } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
 import { Ago, Status, type Tone } from "../../components/workspace";
 import type { Site } from "./Sites";
+import type { Draft, SiteContent } from "./Content";
+import Compare from "./Compare";
 
 export type Preview = {
   id: string;
@@ -167,6 +169,7 @@ function Lane({
               <div className="pv-ready">
                 <a
                   className="pv-url mono-inline"
+                  title={preview.url}
                   href={preview.url}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -264,9 +267,17 @@ function Lane({
 
 // PreviewPage builds the live site and the draft from the site's own
 // source on a server's agent and opens them at their own preview address.
-export default function PreviewPage({ site }: { site: Site }) {
+export default function PreviewPage({
+  site,
+  onContent,
+}: {
+  site: Site;
+  onContent?: (file: string) => void;
+}) {
   const [previews, setPreviews] = useState<Preview[] | null>(null),
     [draftVersion, setDraftVersion] = useState(0),
+    [draftDoc, setDraftDoc] = useState<Draft | null>(null),
+    [content, setContent] = useState<SiteContent | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const timer = useRef<number>(undefined);
@@ -283,11 +294,17 @@ export default function PreviewPage({ site }: { site: Site }) {
   }
   useEffect(() => {
     void load();
-    api<{ version: number }>(`/websites/sites/${site.id}/draft`)
-      .then((d) => setDraftVersion(d.version))
+    api<Draft>(`/websites/sites/${site.id}/draft`)
+      .then((d) => {
+        setDraftDoc(d);
+        setDraftVersion(d.version);
+      })
       // -1: the draft could not be read; building is still offered and
       // the server says whether there is a draft.
       .catch(() => setDraftVersion(-1));
+    api<SiteContent>(`/websites/sites/${site.id}/content`)
+      .then(setContent)
+      .catch(() => setContent(null));
     return () => window.clearTimeout(timer.current);
   }, [site.id]);
   async function build(source: Preview["source"]) {
@@ -359,6 +376,18 @@ export default function PreviewPage({ site }: { site: Site }) {
             onStop={(p) => void stop(p)}
           />
         </div>
+      )}
+      {previews && previews.filter((p) => p.state === "ready").length >= 2 && (
+        <Compare
+          key={previews
+            .filter((p) => p.state === "ready")
+            .map((p) => p.id)
+            .join()}
+          previews={previews}
+          draft={draftDoc}
+          content={content}
+          onContent={onContent}
+        />
       )}
       {previews && earlier.length > 0 && (
         <section className="rpanel pv-history" aria-labelledby="pv-history">
