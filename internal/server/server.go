@@ -30,6 +30,7 @@ import (
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/dashboards"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
@@ -1143,6 +1144,14 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	// Every API operation is recorded before it runs (see the audit module).
 	recorded := auditModule.Inner(guarded)
 	(&apimodule.Module{Handler: Security(a.Protect(recorded)), Secure: secure}).Register(private)
+	// Dashboards read their widgets' data in process, through the same
+	// authentication, authorization and filtering as the API.
+	dashboardModule, err := dashboards.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	dashboardModule.API = Security(a.Protect(recorded))
+	dashboardModule.Register(private)
 	public.Handle("/api/", a.Protect(recorded))
 	probes(public, db, queue, scheduleModule)
 	versionModule, err := versions.New(migrationCtx, db)

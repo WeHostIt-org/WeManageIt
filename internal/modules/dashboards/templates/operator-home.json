@@ -1,0 +1,26 @@
+{
+  "name": "Operator home",
+  "description": "What needs action first, then where you were, then the estate",
+  "widgets": [
+    {"id": "verdict", "type": "verdict"},
+    {"id": "summary", "type": "estate-summary"},
+    {"id": "attention", "type": "attention", "config": {"limit": 12}},
+    {"id": "approvals", "type": "approvals"},
+    {"id": "recent", "type": "recent", "config": {"limit": 6}},
+    {"id": "servers", "type": "servers"},
+    {"id": "alerts", "type": "alerts", "config": {"limit": 25}},
+    {"id": "monitors", "type": "monitors", "config": {"limit": 25, "beats": true}}
+  ],
+  "layouts": {
+    "lg": [
+      {"i": "verdict", "x": 0, "y": 0, "w": 12, "h": 2},
+      {"i": "summary", "x": 0, "y": 2, "w": 12, "h": 5},
+      {"i": "attention", "x": 0, "y": 7, "w": 6, "h": 10},
+      {"i": "approvals", "x": 6, "y": 7, "w": 6, "h": 5},
+      {"i": "recent", "x": 6, "y": 12, "w": 6, "h": 5},
+      {"i": "servers", "x": 0, "y": 17, "w": 12, "h": 8},
+      {"i": "alerts", "x": 0, "y": 25, "w": 6, "h": 10},
+      {"i": "monitors", "x": 6, "y": 25, "w": 6, "h": 10}
+    ]
+  }
+}

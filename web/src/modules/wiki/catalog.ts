@@ -60,6 +60,16 @@ const specs: SectionSpec[] = [
     ],
   },
   {
+    title: "Dashboard",
+    entries: [
+      {
+        file: "DASHBOARDS.md",
+        label: "Dashboards",
+        pages: ["Dashboard", "Manage dashboards"],
+      },
+    ],
+  },
+  {
     title: "Overview",
     entries: [
       {

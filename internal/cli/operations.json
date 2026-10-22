@@ -5551,6 +5551,158 @@
     "Status": 200
   },
   {
+    "Name": "listYourDashboards",
+    "Method": "GET",
+    "Path": "/api/dashboards",
+    "Title": "List your dashboards",
+    "Note": "The caller's own dashboards, in their order, without their widgets. Dashboards are private to the person who made them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardSummary[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDashboard",
+    "Method": "POST",
+    "Path": "/api/dashboards",
+    "Title": "Create a dashboard",
+    "Note": "name (up to 60 characters), optional description, look, widgets (up to 150) and layouts. template (from GET /api/dashboards/templates) or from (the ID of one of your dashboards, to copy it) fills the widgets and layouts. Each person keeps up to 100 dashboards. slug is made from the name and is unique among your dashboards.",
+    "Access": "user",
+    "Input": "DashboardInput",
+    "Output": "Dashboard",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDashboard",
+    "Method": "GET",
+    "Path": "/api/dashboards/{id}",
+    "Title": "Read a dashboard",
+    "Note": "By ID or slug. Only the owner; others receive 404.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Dashboard",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateDashboard",
+    "Method": "PUT",
+    "Path": "/api/dashboards/{id}",
+    "Title": "Update a dashboard",
+    "Note": "Replaces the name, description, look, widgets and layouts. Current version required; 409 when the dashboard changed elsewhere. Every widget's settings are checked against its type (GET /api/dashboards/widgets). layouts holds the lg layout (12 columns), which places every widget, and optionally xl, md, sm and xs layouts people arranged themselves; items are {i, x, y, w, h} in columns and rows.",
+    "Access": "user",
+    "Input": "DashboardInput",
+    "Output": "Dashboard",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteDashboard",
+    "Method": "DELETE",
+    "Path": "/api/dashboards/{id}",
+    "Title": "Delete a dashboard",
+    "Note": "Only the owner.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reorderYourDashboards",
+    "Method": "PUT",
+    "Path": "/api/dashboards/order",
+    "Title": "Reorder your dashboards",
+    "Note": "ids lists the caller's dashboards in their new order.",
+    "Access": "user",
+    "Input": "DashboardOrder",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readYourDashboardPreferences",
+    "Method": "GET",
+    "Path": "/api/dashboards/preferences",
+    "Title": "Read your dashboard preferences",
+    "Note": "defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview or dashboard, the page WeManageIt opens after sign-in.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPreferences",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateYourDashboardPreferences",
+    "Method": "PUT",
+    "Path": "/api/dashboards/preferences",
+    "Title": "Update your dashboard preferences",
+    "Note": "defaultDashboardId must be one of your dashboards, or empty; startPage overview or dashboard.",
+    "Access": "user",
+    "Input": "DashboardPreferences",
+    "Output": "DashboardPreferences",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDashboardWidgets",
+    "Method": "GET",
+    "Path": "/api/dashboards/widgets",
+    "Title": "List dashboard widgets",
+    "Note": "The widget types the caller may add, by category, with their smallest and default sizes in columns (of 12) and rows.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardWidgets",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDashboardTemplates",
+    "Method": "GET",
+    "Path": "/api/dashboards/templates",
+    "Title": "List dashboard templates",
+    "Note": "Starter dashboards, keeping only the widgets the caller may add.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardTemplate[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readOneWidgetSData",
+    "Method": "GET",
+    "Path": "/api/dashboards/data",
+    "Title": "Read one widget's data",
+    "Note": "For a widget being set up: type and config (its settings as JSON, up to 16 KiB). Each API read the widget needs is made as the caller, with the caller's permissions; keys holds each read's status and data or error.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardData",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDashboardSData",
+    "Method": "GET",
+    "Path": "/api/dashboards/{id}/data",
+    "Title": "Read a dashboard's data",
+    "Note": "Every API read the dashboard's widgets need, each made once and as the caller, with the caller's permissions, so a widget shows only what the caller may see. widgets lists the reads each widget uses; widgets=\u003cid,id\u003e limits it to those widgets.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardData",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listYourWebViewBoards",
     "Method": "GET",
     "Path": "/api/web-views/boards",
