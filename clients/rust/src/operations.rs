@@ -5242,6 +5242,473 @@ impl Client {
         self.call("POST", "/api/apps", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List resource types.
+    ///
+    /// Workspace members. The built-in types and the workspace's own (workspaceId; the default workspace when absent). Fields with the password format are secret.
+    ///
+    /// `GET /api/resource-types` · requires any role.
+    pub async fn list_resource_types(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/resource-types", query, None).await
+    }
+
+    /// Create a resource type.
+    ///
+    /// Workspace developers and admins. The schema is a JSON Schema object, the subset Action inputs use.
+    ///
+    /// `POST /api/resource-types` · requires any role.
+    ///
+    /// Body schema: `ResourceTypeInput` in the OpenAPI contract.
+    pub async fn create_resource_type<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/resource-types", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a resource type.
+    ///
+    /// Workspace developers and admins. Current version required.
+    ///
+    /// `PUT /api/resource-types/{id}` · requires any role.
+    ///
+    /// Body schema: `ResourceTypeInput` in the OpenAPI contract.
+    pub async fn update_resource_type<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/resource-types/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a resource type.
+    ///
+    /// Workspace developers and admins; only types no resource uses.
+    ///
+    /// `DELETE /api/resource-types/{id}` · requires any role.
+    pub async fn delete_resource_type(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/resource-types/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List connection resources.
+    ///
+    /// The resources of a workspace (workspaceId) the caller may read, optionally of one type. Secret fields are named in secrets; their values are never returned.
+    ///
+    /// `GET /api/connection-resources` · requires any role.
+    pub async fn list_connection_resources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/connection-resources", query, None).await
+    }
+
+    /// Create a connection resource.
+    ///
+    /// Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.
+    ///
+    /// `POST /api/connection-resources` · requires any role.
+    ///
+    /// Body schema: `ConnectionResourceInput` in the OpenAPI contract.
+    pub async fn create_connection_resource<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/connection-resources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Resolve a connection resource.
+    ///
+    /// For running Actions, with their run token only (wmi.getResource): the resource's fields with secrets decrypted and references followed, as the run's user, who needs use access. The values are hidden in the run's output.
+    ///
+    /// `GET /api/connection-resources/value` · requires any role.
+    pub async fn resolve_connection_resource(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/connection-resources/value", query, None).await
+    }
+
+    /// Read a connection resource.
+    ///
+    /// Members who may read it. Secret values are never returned.
+    ///
+    /// `GET /api/connection-resources/{id}` · requires any role.
+    pub async fn read_connection_resource(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/connection-resources/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a connection resource.
+    ///
+    /// Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required.
+    ///
+    /// `PUT /api/connection-resources/{id}` · requires any role.
+    ///
+    /// Body schema: `ConnectionResourceInput` in the OpenAPI contract.
+    pub async fn update_connection_resource<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/connection-resources/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a connection resource.
+    ///
+    /// Members who may edit it. Moves it to the workspace's trash.
+    ///
+    /// `DELETE /api/connection-resources/{id}` · requires any role.
+    pub async fn delete_connection_resource(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/connection-resources/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List pipelines.
+    ///
+    /// Pipelines of a workspace (workspaceId) the caller may read.
+    ///
+    /// `GET /api/pipelines` · requires any role.
+    pub async fn list_pipelines(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/pipelines", query, None).await
+    }
+
+    /// Create a pipeline.
+    ///
+    /// Workspace developers and admins. folderId is the folder whose SQL Actions are the models; automatic runs act as whoever saved the pipeline last.
+    ///
+    /// `POST /api/pipelines` · requires any role.
+    ///
+    /// Body schema: `PipelineInput` in the OpenAPI contract.
+    pub async fn create_pipeline<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/pipelines", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a pipeline.
+    ///
+    /// Members who may read it. Its models in dependency order (annotations, reads, upstream, column lineage, freshness, latest rows and columns, built partitions), sources, scripts that are not valid models, and recent runs.
+    ///
+    /// `GET /api/pipelines/{id}` · requires any role.
+    pub async fn read_pipeline(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pipelines/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a pipeline.
+    ///
+    /// Members who may edit it. Current version required.
+    ///
+    /// `PUT /api/pipelines/{id}` · requires any role.
+    ///
+    /// Body schema: `PipelineInput` in the OpenAPI contract.
+    pub async fn update_pipeline<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/pipelines/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a pipeline.
+    ///
+    /// Members who may edit it. Moves it to the trash; its tables stay.
+    ///
+    /// `DELETE /api/pipelines/{id}` · requires any role.
+    pub async fn delete_pipeline(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/pipelines/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Run a pipeline.
+    ///
+    /// Members who may run it. Every model, or models (with downstream, their dependents too); partitions for partitioned models (YYYY-MM-DD, YYYY-MM or key values).
+    ///
+    /// `POST /api/pipelines/{id}/run` · requires any role.
+    ///
+    /// Body schema: `PipelineRunInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_pipeline<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pipelines/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Backfill a pipeline.
+    ///
+    /// Members who may run it. Rebuilds a day- or month-partitioned model's partitions from from to to (at most 366) and its downstream models.
+    ///
+    /// `POST /api/pipelines/{id}/backfill` · requires any role.
+    ///
+    /// Body schema: `PipelineBackfill` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn backfill_pipeline<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pipelines/{id}/backfill", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a pipeline run.
+    ///
+    /// Members who may read it. Each model's (and partition's) state, rows, tests, columns and error.
+    ///
+    /// `GET /api/pipelines/{id}/runs/{run}` · requires any role.
+    pub async fn read_pipeline_run(&self, id: &str, run: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pipelines/{id}/runs/{run}", &[("id", id), ("run", run)]), query, None).await
+    }
+
+    /// List table versions.
+    ///
+    /// Members who may read it. The last five versions of each table model (model filters), with rows and columns.
+    ///
+    /// `GET /api/pipelines/{id}/snapshots` · requires any role.
+    pub async fn list_table_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pipelines/{id}/snapshots", &[("id", id)]), query, None).await
+    }
+
+    /// Query a table version.
+    ///
+    /// Members who may read it. Rows of model at version (limit, at most 1000), read-only.
+    ///
+    /// `GET /api/pipelines/{id}/snapshots/rows` · requires any role.
+    pub async fn query_table_version(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/pipelines/{id}/snapshots/rows", &[("id", id)]), query, None).await
+    }
+
+    /// Roll a table back.
+    ///
+    /// Members who may edit it. Publishes an earlier version's rows as the model's table, as a new version.
+    ///
+    /// `POST /api/pipelines/{id}/rollback` · requires any role.
+    ///
+    /// Body schema: `PipelineRollback` in the OpenAPI contract.
+    pub async fn roll_table_back<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pipelines/{id}/rollback", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Query measures.
+    ///
+    /// Members who may read it. Measures by dimensions from the pipeline's semantic layer, over one model, read-only.
+    ///
+    /// `POST /api/pipelines/{id}/metrics` · requires any role.
+    ///
+    /// Body schema: `PipelineMetrics` in the OpenAPI contract.
+    pub async fn query_measures<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/pipelines/{id}/metrics", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the workspace's data tables.
+    ///
+    /// Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now.
+    ///
+    /// `GET /api/workspaces/{id}/datatables` · requires any role.
+    pub async fn read_workspace_s_data_tables(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/datatables", &[("id", id)]), query, None).await
+    }
+
+    /// Choose the data tables database.
+    ///
+    /// Workspace admins, who must be able to use the PostgreSQL resource: queries use it as them, checked each time. searchPath lists the schemas unqualified names resolve in.
+    ///
+    /// `PUT /api/workspaces/{id}/datatables` · requires any role.
+    ///
+    /// Body schema: `DataTablesInput` in the OpenAPI contract.
+    pub async fn choose_data_tables_database<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/datatables", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop using data tables.
+    ///
+    /// Workspace admins. The database is not changed.
+    ///
+    /// `DELETE /api/workspaces/{id}/datatables` · requires any role.
+    pub async fn stop_using_data_tables(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/datatables", &[("id", id)]), &[], None).await
+    }
+
+    /// Query the data tables.
+    ///
+    /// Developers, workspace admins, and runs (wmi.datatable) of operators and above. One statement with $1… parameters, 30-second timeout, at most 1000 rows; readOnly runs it in a read-only transaction. reads and writes name the tables the SQL text refers to, which are recorded.
+    ///
+    /// `POST /api/workspaces/{id}/datatables/query` · requires any role.
+    ///
+    /// Body schema: `DataTablesQuery` in the OpenAPI contract.
+    pub async fn query_data_tables<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/datatables/query", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List data table schemas.
+    ///
+    /// Developers and workspace admins. Schemas in the search path and those the database user owns, with tables, views, columns, primary keys and row estimates.
+    ///
+    /// `GET /api/workspaces/{id}/datatables/schema` · requires any role.
+    pub async fn list_data_table_schemas(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/datatables/schema", &[("id", id)]), query, None).await
+    }
+
+    /// Browse a table.
+    ///
+    /// Developers and workspace admins. Read-only; schema and table, optional where/equals, order, descending, limit (100, at most 1000) and offset.
+    ///
+    /// `GET /api/workspaces/{id}/datatables/rows` · requires any role.
+    pub async fn browse_table(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/datatables/rows", &[("id", id)]), query, None).await
+    }
+
+    /// Insert a row.
+    ///
+    /// Developers and workspace admins. Returns the row as stored.
+    ///
+    /// `POST /api/workspaces/{id}/datatables/rows` · requires any role.
+    ///
+    /// Body schema: `DataTablesRow` in the OpenAPI contract.
+    pub async fn insert_row<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/datatables/rows", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a row.
+    ///
+    /// Developers and workspace admins. key must match exactly one row (409 otherwise, and nothing changes).
+    ///
+    /// `PUT /api/workspaces/{id}/datatables/rows` · requires any role.
+    ///
+    /// Body schema: `DataTablesRow` in the OpenAPI contract.
+    pub async fn update_row<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/datatables/rows", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a row.
+    ///
+    /// Developers and workspace admins. key must match exactly one row.
+    ///
+    /// `DELETE /api/workspaces/{id}/datatables/rows` · requires any role.
+    ///
+    /// Body schema: `DataTablesRow` in the OpenAPI contract.
+    pub async fn delete_row<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/datatables/rows", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change the data tables' schema.
+    ///
+    /// Developers and workspace admins. Creates schemas and tables, adds, renames and drops columns, renames and drops tables, from checked names and offered types; preview returns the statement without running it.
+    ///
+    /// `POST /api/workspaces/{id}/datatables/change` · requires any role.
+    ///
+    /// Body schema: `DataTablesChange` in the OpenAPI contract.
+    pub async fn change_data_tables_schema<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/datatables/change", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the tables' history.
+    ///
+    /// Members. How often each table was read and written through WeManageIt, and by which run or person last.
+    ///
+    /// `GET /api/workspaces/{id}/datatables/assets` · requires any role.
+    pub async fn read_tables_history(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/datatables/assets", &[("id", id)]), query, None).await
+    }
+
+    /// Read the workspace's object storage.
+    ///
+    /// Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now.
+    ///
+    /// `GET /api/workspaces/{id}/storage` · requires any role.
+    pub async fn read_workspace_s_object_storage(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/storage", &[("id", id)]), query, None).await
+    }
+
+    /// Choose the workspace's object storage.
+    ///
+    /// Workspace admins, who must be able to use the resource: storage reads and writes run as them, checked each time. prefix places the workspace's files in the bucket.
+    ///
+    /// `PUT /api/workspaces/{id}/storage` · requires any role.
+    ///
+    /// Body schema: `WorkspaceStorageInput` in the OpenAPI contract.
+    pub async fn choose_workspace_s_object_storage<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/storage", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop using object storage.
+    ///
+    /// Workspace admins. Files stay in the bucket.
+    ///
+    /// `DELETE /api/workspaces/{id}/storage` · requires any role.
+    pub async fn stop_using_object_storage(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/storage", &[("id", id)]), &[], None).await
+    }
+
+    /// List stored files.
+    ///
+    /// Members. Files under prefix in key order (page continues a listing), with the run and person that last wrote each and how often it was read.
+    ///
+    /// `GET /api/workspaces/{id}/storage/objects` · requires any role.
+    pub async fn list_stored_files(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/storage/objects", &[("id", id)]), query, None).await
+    }
+
+    /// Upload a file.
+    ///
+    /// Operators, developers, workspace admins and runs. The body is the file (at most 512 MiB) with its Content-Type. Returns the file reference {s3: key} that runs, flows and apps pass on.
+    ///
+    /// `PUT /api/workspaces/{id}/storage/file` · requires any role.
+    pub async fn upload_file(&self, id: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/workspaces/{id}/storage/file", &[("id", id)]), &[], None).await
+    }
+
+    /// Delete a stored file.
+    ///
+    /// Developers and workspace admins.
+    ///
+    /// `DELETE /api/workspaces/{id}/storage/file` · requires any role.
+    pub async fn delete_stored_file(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/workspaces/{id}/storage/file", &[("id", id)]), &[], None).await
+    }
+
+    /// List secret backends.
+    ///
+    /// Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).
+    ///
+    /// `GET /api/secret-backends` · requires administrator.
+    pub async fn list_secret_backends(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-backends", query, None).await
+    }
+
+    /// Create a secret backend.
+    ///
+    /// Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>).
+    ///
+    /// `POST /api/secret-backends` · requires administrator.
+    ///
+    /// Body schema: `SecretBackendInput` in the OpenAPI contract.
+    pub async fn create_secret_backend<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secret-backends", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a secret backend.
+    ///
+    /// Administrators acting as themselves. An empty secret keeps the stored credentials. Current version required.
+    ///
+    /// `PUT /api/secret-backends/{id}` · requires administrator.
+    ///
+    /// Body schema: `SecretBackendInput` in the OpenAPI contract.
+    pub async fn update_secret_backend<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/secret-backends/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a secret backend.
+    ///
+    /// Administrators acting as themselves. Resources that refer to it fail at their next run.
+    ///
+    /// `DELETE /api/secret-backends/{id}` · requires administrator.
+    pub async fn delete_secret_backend(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/secret-backends/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Test a secret backend.
+    ///
+    /// Administrators acting as themselves. Reads one key and says whether that worked, never with the value.
+    ///
+    /// `POST /api/secret-backends/{id}/test` · requires administrator.
+    ///
+    /// Body schema: `SecretBackendTest` in the OpenAPI contract.
+    pub async fn test_secret_backend<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secret-backends/{id}/test", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the workspace key's status.
+    ///
+    /// Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key.
+    ///
+    /// `GET /api/workspaces/{id}/encryption-key` · requires any role.
+    pub async fn read_workspace_key_s_status(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/workspaces/{id}/encryption-key", &[("id", id)]), query, None).await
+    }
+
+    /// Rotate the workspace key.
+    ///
+    /// Workspace admins (by their own role). Generates a new key, re-encrypts every sealed value of the workspace's resources and trash in one transaction, and discards the old key. key (64 hexadecimal characters) imports a key instead, for administrators only. fingerprint, when given, must be the current key's (409 otherwise).
+    ///
+    /// `POST /api/workspaces/{id}/encryption-key` · requires any role.
+    ///
+    /// Body schema: `WorkspaceKeyRotate` in the OpenAPI contract.
+    pub async fn rotate_workspace_key<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/workspaces/{id}/encryption-key", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Test a connection resource.
+    ///
+    /// Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values.
+    ///
+    /// `POST /api/connection-resources/{id}/test` · requires any role.
+    pub async fn test_connection_resource(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/connection-resources/{id}/test", &[("id", id)]), &[], None).await
+    }
+
     /// Read app settings.
     ///
     /// `GET /api/apps/settings` · requires administrator.

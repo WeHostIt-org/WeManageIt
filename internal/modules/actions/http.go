@@ -141,6 +141,13 @@ func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 		return errors.New("SQL and SSH Actions run on Core; leave the worker tag empty")
 	}
 	in.Settings.Tag, in.Settings.Priority, in.Settings.DebounceSeconds = controls.Tag, controls.Priority, controls.DebounceSeconds
+	if err := controls.checkVolumes(); err != nil {
+		return err
+	}
+	if len(controls.Volumes) > 0 && (in.Runtime != "deno" || controls.Tag != "") {
+		return errors.New("Volumes are for TypeScript (Deno) Actions that run on Core; leave the worker tag empty")
+	}
+	in.Settings.Volumes = controls.Volumes
 	in.Settings.Sandbox = nil
 	if controls.Sandbox != nil && controls.Sandbox.Active() {
 		rt, _ := RuntimeByID(in.Runtime)
@@ -189,9 +196,19 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 		if !slices.Contains(Dialects, s.Dialect) {
 			return errors.New("Choose the SQL database: " + strings.Join(Dialects, ", "))
 		}
+		if name, ok := strings.CutPrefix(s.Connection, ResourcePrefix); ok {
+			workspace := in.workspace
+			if workspace == "" {
+				workspace = workspaces.DefaultID
+			}
+			if m.ResourceExists == nil || !m.ResourceExists(ctx, workspace, name) {
+				return errors.New("There is no connection resource named " + name + " in this workspace")
+			}
+			return nil
+		}
 		var exists bool
 		if err := sharedvalues.Validate(map[string]string{"CONNECTION": s.Connection}); err != nil || m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stack_values WHERE name=$1)`, s.Connection).Scan(&exists) != nil || !exists {
-			return errors.New("Choose an existing shared secret with the connection")
+			return errors.New("Choose an existing shared secret or connection resource ($res:name) with the connection")
 		}
 		return nil
 	}
@@ -255,6 +272,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	arguments, err := validate(&in)
 	if err == nil && len(in.Message) > 500 {
 		err = errors.New("Keep the deploy message to 500 characters")
+	}
+	in.workspace = in.WorkspaceID
+	if id := r.PathValue("id"); id != "" {
+		in.workspace = m.WorkspaceOf(r.Context(), id)
 	}
 	if err == nil {
 		err = m.validateRuntime(r.Context(), &in)

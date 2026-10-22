@@ -24,8 +24,10 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/checkouts"
+	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/dashboards"
+	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
@@ -43,6 +45,7 @@ import (
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/opentelemetry"
+	"wemanageit/internal/modules/pipelines"
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
@@ -54,6 +57,7 @@ import (
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/storage"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
 	"wemanageit/internal/modules/terminals"
@@ -865,6 +869,54 @@ var catalog = []route{
 	{"POST", "/api/actions/{id}/call", "Run an Action and wait for its result", "ActionCall", "ActionCallResult", "admin", 200, "Runs the deployed version and waits up to timeoutSeconds (default 60, at most 300). 200 with the result and output when it finished; 202 with the job while it still runs. For a durable workflow it waits for the whole run and returns workflowRunId."},
 	{"GET", "/api/apps", "List apps", "", "App[]", "admin", 200, "Full-code apps, without their files; workspace filters."},
 	{"POST", "/api/apps", "Create an app", "AppInput", "App", "admin", 200, "framework react, svelte or vanilla; path is where it is served (/apps/<path>), unique. Without files, it starts from the framework's template."},
+	{"GET", "/api/resource-types", "List resource types", "", "ResourceType[]", "user", 200, "Workspace members. The built-in types and the workspace's own (workspaceId; the default workspace when absent). Fields with the password format are secret."},
+	{"POST", "/api/resource-types", "Create a resource type", "ResourceTypeInput", "ResourceType", "user", 200, "Workspace developers and admins. The schema is a JSON Schema object, the subset Action inputs use."},
+	{"PUT", "/api/resource-types/{id}", "Update a resource type", "ResourceTypeInput", "ResourceType", "user", 200, "Workspace developers and admins. Current version required."},
+	{"DELETE", "/api/resource-types/{id}", "Delete a resource type", "", "OK", "user", 200, "Workspace developers and admins; only types no resource uses."},
+	{"GET", "/api/connection-resources", "List connection resources", "", "ConnectionResource[]", "user", 200, "The resources of a workspace (workspaceId) the caller may read, optionally of one type. Secret fields are named in secrets; their values are never returned."},
+	{"POST", "/api/connection-resources", "Create a connection resource", "ConnectionResourceInput", "ConnectionResource", "user", 200, "Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only."},
+	{"GET", "/api/connection-resources/value", "Resolve a connection resource", "", "ConnectionResourceValue", "user", 200, "For running Actions, with their run token only (wmi.getResource): the resource's fields with secrets decrypted and references followed, as the run's user, who needs use access. The values are hidden in the run's output."},
+	{"GET", "/api/connection-resources/{id}", "Read a connection resource", "", "ConnectionResource", "user", 200, "Members who may read it. Secret values are never returned."},
+	{"PUT", "/api/connection-resources/{id}", "Update a connection resource", "ConnectionResourceInput", "ConnectionResource", "user", 200, "Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required."},
+	{"DELETE", "/api/connection-resources/{id}", "Delete a connection resource", "", "OK", "user", 200, "Members who may edit it. Moves it to the workspace's trash."},
+	{"GET", "/api/pipelines", "List pipelines", "", "Pipeline[]", "user", 200, "Pipelines of a workspace (workspaceId) the caller may read."},
+	{"POST", "/api/pipelines", "Create a pipeline", "PipelineInput", "PipelineDetail", "user", 200, "Workspace developers and admins. folderId is the folder whose SQL Actions are the models; automatic runs act as whoever saved the pipeline last."},
+	{"GET", "/api/pipelines/{id}", "Read a pipeline", "", "PipelineDetail", "user", 200, "Members who may read it. Its models in dependency order (annotations, reads, upstream, column lineage, freshness, latest rows and columns, built partitions), sources, scripts that are not valid models, and recent runs."},
+	{"PUT", "/api/pipelines/{id}", "Update a pipeline", "PipelineInput", "PipelineDetail", "user", 200, "Members who may edit it. Current version required."},
+	{"DELETE", "/api/pipelines/{id}", "Delete a pipeline", "", "OK", "user", 200, "Members who may edit it. Moves it to the trash; its tables stay."},
+	{"POST", "/api/pipelines/{id}/run", "Run a pipeline", "PipelineRunInput", "PipelineRun", "user", 202, "Members who may run it. Every model, or models (with downstream, their dependents too); partitions for partitioned models (YYYY-MM-DD, YYYY-MM or key values)."},
+	{"POST", "/api/pipelines/{id}/backfill", "Backfill a pipeline", "PipelineBackfill", "PipelineRun", "user", 202, "Members who may run it. Rebuilds a day- or month-partitioned model's partitions from from to to (at most 366) and its downstream models."},
+	{"GET", "/api/pipelines/{id}/runs/{run}", "Read a pipeline run", "", "PipelineRun", "user", 200, "Members who may read it. Each model's (and partition's) state, rows, tests, columns and error."},
+	{"GET", "/api/pipelines/{id}/snapshots", "List table versions", "", "PipelineSnapshot[]", "user", 200, "Members who may read it. The last five versions of each table model (model filters), with rows and columns."},
+	{"GET", "/api/pipelines/{id}/snapshots/rows", "Query a table version", "", "DataTablesResult", "user", 200, "Members who may read it. Rows of model at version (limit, at most 1000), read-only."},
+	{"POST", "/api/pipelines/{id}/rollback", "Roll a table back", "PipelineRollback", "PipelineRolledBack", "user", 200, "Members who may edit it. Publishes an earlier version's rows as the model's table, as a new version."},
+	{"POST", "/api/pipelines/{id}/metrics", "Query measures", "PipelineMetrics", "DataTablesResult", "user", 200, "Members who may read it. Measures by dimensions from the pipeline's semantic layer, over one model, read-only."},
+	{"GET", "/api/workspaces/{id}/datatables", "Read the workspace's data tables", "", "DataTables", "user", 200, "Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now."},
+	{"PUT", "/api/workspaces/{id}/datatables", "Choose the data tables database", "DataTablesInput", "DataTables", "user", 200, "Workspace admins, who must be able to use the PostgreSQL resource: queries use it as them, checked each time. searchPath lists the schemas unqualified names resolve in."},
+	{"DELETE", "/api/workspaces/{id}/datatables", "Stop using data tables", "", "DataTables", "user", 200, "Workspace admins. The database is not changed."},
+	{"POST", "/api/workspaces/{id}/datatables/query", "Query the data tables", "DataTablesQuery", "DataTablesResult", "user", 200, "Developers, workspace admins, and runs (wmi.datatable) of operators and above. One statement with $1… parameters, 30-second timeout, at most 1000 rows; readOnly runs it in a read-only transaction. reads and writes name the tables the SQL text refers to, which are recorded."},
+	{"GET", "/api/workspaces/{id}/datatables/schema", "List data table schemas", "", "DataTablesSchema[]", "user", 200, "Developers and workspace admins. Schemas in the search path and those the database user owns, with tables, views, columns, primary keys and row estimates."},
+	{"GET", "/api/workspaces/{id}/datatables/rows", "Browse a table", "", "DataTablesResult", "user", 200, "Developers and workspace admins. Read-only; schema and table, optional where/equals, order, descending, limit (100, at most 1000) and offset."},
+	{"POST", "/api/workspaces/{id}/datatables/rows", "Insert a row", "DataTablesRow", "DataTablesResult", "user", 200, "Developers and workspace admins. Returns the row as stored."},
+	{"PUT", "/api/workspaces/{id}/datatables/rows", "Update a row", "DataTablesRow", "DataTablesResult", "user", 200, "Developers and workspace admins. key must match exactly one row (409 otherwise, and nothing changes)."},
+	{"DELETE", "/api/workspaces/{id}/datatables/rows", "Delete a row", "DataTablesRow", "DataTablesResult", "user", 200, "Developers and workspace admins. key must match exactly one row."},
+	{"POST", "/api/workspaces/{id}/datatables/change", "Change the data tables' schema", "DataTablesChange", "DataTablesChanged", "user", 200, "Developers and workspace admins. Creates schemas and tables, adds, renames and drops columns, renames and drops tables, from checked names and offered types; preview returns the statement without running it."},
+	{"GET", "/api/workspaces/{id}/datatables/assets", "Read the tables' history", "", "DataTablesAsset[]", "user", 200, "Members. How often each table was read and written through WeManageIt, and by which run or person last."},
+	{"GET", "/api/workspaces/{id}/storage", "Read the workspace's object storage", "", "WorkspaceStorage", "user", 200, "Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now."},
+	{"PUT", "/api/workspaces/{id}/storage", "Choose the workspace's object storage", "WorkspaceStorageInput", "WorkspaceStorage", "user", 200, "Workspace admins, who must be able to use the resource: storage reads and writes run as them, checked each time. prefix places the workspace's files in the bucket."},
+	{"DELETE", "/api/workspaces/{id}/storage", "Stop using object storage", "", "WorkspaceStorage", "user", 200, "Workspace admins. Files stay in the bucket."},
+	{"GET", "/api/workspaces/{id}/storage/objects", "List stored files", "", "StorageListing", "user", 200, "Members. Files under prefix in key order (page continues a listing), with the run and person that last wrote each and how often it was read."},
+	{"GET", "/api/workspaces/{id}/storage/file", "Download a stored file", "", "File", "user", 200, "Members. Served as an attachment (application/octet-stream, sandboxed); X-WMI-Content-Type gives the stored type. Recorded as a read of the file, with the run when called with a run token."},
+	{"PUT", "/api/workspaces/{id}/storage/file", "Upload a file", "", "StorageFile", "user", 200, "Operators, developers, workspace admins and runs. The body is the file (at most 512 MiB) with its Content-Type. Returns the file reference {s3: key} that runs, flows and apps pass on."},
+	{"DELETE", "/api/workspaces/{id}/storage/file", "Delete a stored file", "", "OK", "user", 200, "Developers and workspace admins."},
+	{"GET", "/api/secret-backends", "List secret backends", "", "SecretBackend[]", "admin", 200, "Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret)."},
+	{"POST", "/api/secret-backends", "Create a secret backend", "SecretBackendInput", "SecretBackend", "admin", 200, "Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>)."},
+	{"PUT", "/api/secret-backends/{id}", "Update a secret backend", "SecretBackendInput", "SecretBackend", "admin", 200, "Administrators acting as themselves. An empty secret keeps the stored credentials. Current version required."},
+	{"DELETE", "/api/secret-backends/{id}", "Delete a secret backend", "", "OK", "admin", 200, "Administrators acting as themselves. Resources that refer to it fail at their next run."},
+	{"POST", "/api/secret-backends/{id}/test", "Test a secret backend", "SecretBackendTest", "ConnectionResourceTest", "admin", 200, "Administrators acting as themselves. Reads one key and says whether that worked, never with the value."},
+	{"GET", "/api/workspaces/{id}/encryption-key", "Read the workspace key's status", "", "WorkspaceKeyStatus", "user", 200, "Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key."},
+	{"POST", "/api/workspaces/{id}/encryption-key", "Rotate the workspace key", "WorkspaceKeyRotate", "WorkspaceKeyRotated", "user", 200, "Workspace admins (by their own role). Generates a new key, re-encrypts every sealed value of the workspace's resources and trash in one transaction, and discards the old key. key (64 hexadecimal characters) imports a key instead, for administrators only. fingerprint, when given, must be the current key's (409 otherwise)."},
+	{"POST", "/api/connection-resources/{id}/test", "Test a connection resource", "", "ConnectionResourceTest", "user", 200, "Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values."},
 	{"GET", "/api/apps/settings", "Read app settings", "", "AppSettings", "admin", 200, ""},
 	{"PUT", "/api/apps/settings", "Save app settings", "AppSettings", "AppSettings", "admin", 200, "anonymous lets apps with access anonymous be used without signing in."},
 	{"GET", "/api/apps/templates", "Read app templates", "", "AppTemplates", "admin", 200, "The starting files of each framework."},
@@ -1375,6 +1427,42 @@ func Specification() schema {
 				params = append(params, schema{"name": "format", "in": "query", "schema": schema{"type": "string", "enum": []string{"jsonl", "csv"}, "default": "jsonl"}})
 			}
 		}
+		if r.path == "/api/resource-types" && r.method == "GET" {
+			params = append(params, schema{"name": "workspaceId", "in": "query", "schema": schema{"type": "string", "format": "uuid"}})
+		}
+		if r.path == "/api/connection-resources" && r.method == "GET" {
+			params = append(params, schema{"name": "workspaceId", "in": "query", "schema": schema{"type": "string", "format": "uuid"}}, schema{"name": "type", "in": "query", "schema": schema{"type": "string", "maxLength": 64}})
+		}
+		if r.path == "/api/connection-resources/value" {
+			params = append(params, schema{"name": "name", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 80}},
+				schema{"name": "workspaceId", "in": "query", "description": "The run's workspace when absent.", "schema": schema{"type": "string", "format": "uuid"}})
+		}
+		if r.path == "/api/pipelines" && r.method == "GET" {
+			params = append(params, schema{"name": "workspaceId", "in": "query", "schema": schema{"type": "string", "format": "uuid"}})
+		}
+		if r.path == "/api/pipelines/{id}/snapshots" || r.path == "/api/pipelines/{id}/snapshots/rows" {
+			params = append(params, schema{"name": "model", "in": "query", "schema": schema{"type": "string"}})
+			if strings.HasSuffix(r.path, "/rows") {
+				params = append(params, schema{"name": "version", "in": "query", "required": true, "schema": schema{"type": "integer"}}, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "maximum": 1000}})
+			}
+		}
+		if r.path == "/api/workspaces/{id}/datatables/rows" && r.method == "GET" {
+			for _, p := range []string{"schema", "table"} {
+				params = append(params, schema{"name": p, "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 63}})
+			}
+			for _, p := range []string{"where", "equals", "order", "descending"} {
+				params = append(params, schema{"name": p, "in": "query", "schema": schema{"type": "string"}})
+			}
+			params = append(params, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "minimum": 1, "maximum": 1000, "default": 100}},
+				schema{"name": "offset", "in": "query", "schema": schema{"type": "integer", "minimum": 0}})
+		}
+		if r.path == "/api/workspaces/{id}/storage/objects" {
+			params = append(params, schema{"name": "prefix", "in": "query", "schema": schema{"type": "string", "maxLength": 1024}},
+				schema{"name": "page", "in": "query", "schema": schema{"type": "string"}}, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "minimum": 1, "maximum": 1000, "default": 200}})
+		}
+		if r.path == "/api/workspaces/{id}/storage/file" {
+			params = append(params, schema{"name": "key", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 1024}})
+		}
 		if r.path == "/api/search" {
 			params = append(params, schema{"name": "q", "in": "query", "required": true, "schema": schema{"type": "string", "minLength": 2, "maxLength": 100}})
 		}
@@ -1571,7 +1659,26 @@ func schemas() schema {
 		"WebsitePublishInput": required(fields("version:int message"), "version", "message"), "WebsitePublished": fields("release"), "WebsiteRelease": typed(websites.Release{}), "WebsiteMember": required(typed(websites.Member{}), "userId", "role"), "WebsiteMembersInput": required(schema{"type": "object", "properties": schema{"members": array(ref("WebsiteMember"))}, "additionalProperties": false}, "members"),
 		"Checkout": typed(checkouts.Checkout{}), "CheckoutInput": required(fields("name repositoryId environmentId builderId onClone onPull command env:object version:int"), "name", "repositoryId"), "Builder": typed(builders.Builder{}), "BuilderInput": required(typed(builders.Builder{}), "name", "kind"), "BuilderCheck": fields("ok:bool message"), "CheckoutRun": fields("command"),
 		"Procedure": typed(procedures.Procedure{}), "ProcedureTarget": typed(procedures.Target{}), "Schedule": typed(schedules.Schedule{}), "ScheduleInput": required(fields("name procedureId flowId actionId kind expression timezone runAt missedPolicy enabled:bool args:object primary:bool checkActionId errorHandlerId recoveryHandlerId version:int"), "name", "missedPolicy"),
-		"App": typed(apps.App{}), "AppInput": required(typed(apps.Input{}), "name", "path"), "AppSettings": typed(apps.AppSettings{}),
+		"ResourceType": typed(connresources.Type{}), "ResourceTypeInput": required(typed(connresources.TypeInput{}), "name", "schema"),
+		"ConnectionResource": typed(connresources.Resource{}), "ConnectionResourceInput": required(typed(connresources.Input{}), "name", "type"),
+		"ConnectionResourceTest": typed(connresources.TestResult{}),
+		"WorkspaceKeyStatus":     typed(connresources.KeyStatus{}), "WorkspaceKeyRotate": typed(connresources.RotateInput{}),
+		"WorkspaceKeyRotated": typed(connresources.RotateResult{}),
+		"SecretBackend":       typed(connresources.Backend{}), "SecretBackendInput": required(typed(connresources.BackendInput{}), "name", "kind"),
+		"SecretBackendTest": required(typed(connresources.BackendTest{}), "key"),
+		"WorkspaceStorage":  typed(storage.Config{}), "WorkspaceStorageInput": required(typed(storage.ConfigInput{}), "resourceId"),
+		"StorageListing": typed(storage.Listing{}), "StorageFile": typed(storage.FileRef{}),
+		"DataTables": typed(datatables.Config{}), "DataTablesInput": required(typed(datatables.ConfigInput{}), "resourceId"),
+		"DataTablesQuery": required(typed(datatables.QueryInput{}), "sql"), "DataTablesResult": typed(datatables.Result{}),
+		"DataTablesSchema": typed(datatables.Schema{}), "DataTablesRow": required(typed(datatables.RowInput{}), "schema", "table"),
+		"DataTablesChange": required(typed(datatables.ChangeInput{}), "action"), "DataTablesChanged": typed(datatables.ChangeResult{}),
+		"DataTablesAsset": typed(datatables.Asset{}),
+		"Pipeline":        typed(pipelines.Pipeline{}), "PipelineDetail": typed(pipelines.Detail{}), "PipelineInput": required(typed(pipelines.Input{}), "name", "folderId"),
+		"PipelineRunInput": typed(pipelines.RunInput{}), "PipelineRun": typed(pipelines.Run{}), "PipelineBackfill": required(typed(pipelines.BackfillInput{}), "model", "from", "to"),
+		"PipelineSnapshot": typed(pipelines.Snapshot{}), "PipelineRollback": required(typed(pipelines.RollbackInput{}), "model", "version"),
+		"PipelineRolledBack": fields("version:int rows:int"), "PipelineMetrics": required(typed(pipelines.MetricsInput{}), "measures"),
+		"ConnectionResourceValue": fields("name type value:object"),
+		"App":                     typed(apps.App{}), "AppInput": required(typed(apps.Input{}), "name", "path"), "AppSettings": typed(apps.AppSettings{}),
 		"AppTemplates":  schema{"type": "object", "additionalProperties": schema{"type": "object", "additionalProperties": schema{"type": "string"}}},
 		"AppTypesInput": typed(apps.TypesInput{}), "AppTypes": typed(apps.Types{}), "AppBuild": typed(apps.Build{}),
 		"AppPreview":     schema{"type": "object", "properties": schema{"files": schema{"type": "object", "additionalProperties": schema{"type": "string"}}}, "additionalProperties": false},

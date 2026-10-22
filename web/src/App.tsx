@@ -43,6 +43,10 @@ import {
   Zap,
   PackageOpen,
   Waypoints,
+  Plug,
+  Archive,
+  Table2,
+  GitFork,
   Store,
   Puzzle,
   UserCog,
@@ -182,6 +186,12 @@ import Procedures from "./modules/procedures/Procedures";
 import Actions from "./modules/actions/Actions";
 import DependencySettings from "./modules/actions/DependencySettings";
 import Flows from "./modules/flows/Flows";
+import Connections from "./modules/connections/Connections";
+import SecretBackends from "./modules/connections/SecretBackends";
+import StoragePage from "./modules/connections/Storage";
+import DataTables from "./modules/connections/DataTables";
+import Pipelines from "./modules/connections/Pipelines";
+import { setPickerWorkspace } from "./modules/actions/SchemaForm";
 import Schedules from "./modules/schedules/Schedules";
 import Approvals from "./modules/approvals/Approvals";
 import Apps from "./modules/apps/Apps";
@@ -1080,6 +1090,10 @@ export default function App() {
     ...(admin || automation.length > 0
       ? ([
           ["Approvals", BadgeCheck],
+          ["Connections", Plug],
+          ["Storage", Archive],
+          ["Data tables", Table2],
+          ["Pipelines", GitFork],
           ["Folders", FolderTree],
           ["Trash", Trash2],
           ["Workspace settings", SlidersHorizontal],
@@ -1087,6 +1101,8 @@ export default function App() {
       : []),
   ];
   const workspace = automation.find((w) => w.id === workspaceId) ?? null;
+  // Resource pickers in run forms list the selected workspace's resources.
+  setPickerWorkspace(workspaceId);
   const allNav: typeof nav = [
     ...nav,
     ...(admin
@@ -1410,6 +1426,18 @@ export default function App() {
                 }}
               />
             )}
+            {page === "Storage" && workspace && (
+              <StoragePage workspace={workspace} />
+            )}
+            {page === "Pipelines" && workspace && (
+              <Pipelines workspace={workspace} />
+            )}
+            {page === "Data tables" && workspace && (
+              <DataTables workspace={workspace} />
+            )}
+            {page === "Connections" && workspace && (
+              <Connections workspace={workspace} />
+            )}
             {page === "Folders" && workspace && (
               <WorkspaceFolders
                 workspace={workspace}
@@ -1701,6 +1729,7 @@ export default function App() {
                   description="Manage variables and secrets used by containers, Compose stacks, and builds."
                 />
                 <SharedValues />
+                <SecretBackends />
               </>
             )}
             {page === "Image updates" && <ImageUpdates admin={admin} />}

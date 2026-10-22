@@ -66,7 +66,7 @@ func (m *Module) SnapshotAction(ctx context.Context, workspaceID, ref string) (S
 // checked like an Action's, and its main function's parameters become its
 // inputs.
 func (m *Module) SnapshotScript(ctx context.Context, workspaceID, ownerID, name, runtime string, settings Settings, script string) (Snapshot, error) {
-	in := Input{WorkspaceID: workspaceID, Runtime: runtime, Settings: settings, Script: script, Name: name}
+	in := Input{WorkspaceID: workspaceID, Runtime: runtime, Settings: settings, Script: script, Name: name, workspace: workspaceID}
 	if strings.TrimSpace(script) == "" || len(script) > maxScript {
 		return Snapshot{}, errors.New("Give the step a script of up to 256 KiB")
 	}

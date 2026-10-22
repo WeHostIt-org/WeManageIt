@@ -45,7 +45,7 @@ var (
 	propertyName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$-]{0,63}$`)
 	types        = []string{"string", "number", "integer", "boolean", "object", "array"}
 	// Formats are the string formats the generated form knows.
-	Formats = []string{"", "date", "date-time", "time", "email", "uri", "textarea", "password", "code"}
+	Formats = []string{"", "date", "date-time", "time", "email", "uri", "textarea", "password", "code", "file"}
 	// ResourceKinds are what pickers can choose.
 	ResourceKinds = []string{"secret", "environment", "stack", "repository", "checkout", "build", "procedure", "action", "schedule", "registry"}
 )
@@ -63,8 +63,15 @@ func (s *Schema) check(path string, depth int) error {
 	if !slices.Contains(Formats, s.Format) {
 		return fmt.Errorf("%s: unknown format %q", path, s.Format)
 	}
-	if s.Resource != "" && !slices.Contains(ResourceKinds, s.Resource) {
+	if t, ok := strings.CutPrefix(s.Resource, "connection:"); ok {
+		if !connectionType.MatchString(t) {
+			return fmt.Errorf("%s: name a resource type: connection:<type>", path)
+		}
+	} else if s.Resource != "" && !slices.Contains(ResourceKinds, s.Resource) {
 		return fmt.Errorf("%s: unknown resource %q", path, s.Resource)
+	}
+	if s.Format == "file" && s.Type != "object" {
+		return fmt.Errorf("%s: file inputs are objects ({s3: key})", path)
 	}
 	if s.Pattern != "" {
 		if _, err := regexp.Compile(s.Pattern); err != nil {
@@ -171,6 +178,11 @@ func (s *Schema) apply(obj map[string]any, path string, problems *[]string) {
 
 // value checks one value, converting integral numbers for integer fields.
 func (p *Schema) value(v any, label string, problems *[]string) (any, string) {
+	// A connection resource, by reference or picked by name, is resolved
+	// when the run starts; its shape is the resource type's.
+	if s, ok := v.(string); ok && (strings.HasPrefix(s, ResourcePrefix) || strings.HasPrefix(p.Resource, "connection:")) {
+		return v, ""
+	}
 	switch p.Type {
 	case "string":
 		s, ok := v.(string)
@@ -217,6 +229,9 @@ func (p *Schema) value(v any, label string, problems *[]string) (any, string) {
 		if !ok {
 			return v, label + " must be an object"
 		}
+		if key, _ := o["s3"].(string); p.Format == "file" && key == "" {
+			return v, label + " must be a file: {s3: key}"
+		}
 		p.apply(o, label, problems)
 	case "array":
 		a, ok := v.([]any)
@@ -240,6 +255,29 @@ func (p *Schema) value(v any, label string, problems *[]string) (any, string) {
 		return v, label + " must be one of the listed values"
 	}
 	return v, ""
+}
+
+// ResourcePrefix starts a reference to a connection resource by name, in
+// arguments and in a SQL Action's connection.
+const ResourcePrefix = "$res:"
+
+// connectionType is a resource type's name.
+var connectionType = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// ResourcePickers lists the top-level inputs that pick a connection
+// resource (x-wmi-resource: connection:<type>); their values are resource
+// names, which runs receive resolved.
+func (s *Schema) ResourcePickers() []string {
+	out := []string{}
+	if s.Empty() {
+		return out
+	}
+	for _, n := range s.Names() {
+		if strings.HasPrefix(s.Properties[n].Resource, "connection:") {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // Secrets lists the top-level inputs that pick Shared configuration values.

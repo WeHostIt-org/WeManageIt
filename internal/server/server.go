@@ -29,8 +29,10 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/checkouts"
+	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/dashboards"
+	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
@@ -49,6 +51,7 @@ import (
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/opentelemetry"
+	"wemanageit/internal/modules/pipelines"
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
@@ -60,6 +63,7 @@ import (
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/storage"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
 	"wemanageit/internal/modules/terminals"
@@ -122,6 +126,8 @@ type App struct {
 	Plugins    *plugins.Module
 	Workspaces *workspaces.Module
 	Flows      *flows.Module
+	// Pipelines builds data models into workspaces' data tables.
+	Pipelines *pipelines.Module
 	// ServiceLogs keeps Core's and workers' logs; Workers supervises
 	// remote workers.
 	ServiceLogs *servicelogs.Module
@@ -1104,6 +1110,38 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	actionModule.Deleted = workspaceModule.Deleted
 	actionModule.Trash, procedureModule.Trash, scheduleModule.Trash, flowModule.Trash = workspaces.Trash, workspaces.Trash, workspaces.Trash, workspaces.Trash
 	appModule.Trash = workspaces.Trash
+	// Connection resources are workspace items; Actions, Flow steps and
+	// app backends resolve them as the run's user.
+	connModule, err := connresources.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	connModule.Trash = workspaces.Trash
+	connModule.Register(private)
+	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
+	// Each workspace's object storage is one of its resources.
+	storageModule, err := storage.New(migrationCtx, db, connModule)
+	if err != nil {
+		return nil, err
+	}
+	storageModule.Register(private)
+	actionModule.Volumes = storageModule.Volumes
+	// Data tables are a workspace's PostgreSQL resource.
+	dataModule, err := datatables.New(migrationCtx, db, connModule, queue)
+	if err != nil {
+		return nil, err
+	}
+	dataModule.Register(private)
+	// Pipelines build models into the data tables.
+	pipelineModule, err := pipelines.New(migrationCtx, db, vault, queue, dataModule)
+	if err != nil {
+		return nil, err
+	}
+	pipelineModule.Trash = workspaces.Trash
+	pipelineModule.Register(private)
+	dataModule.Written = pipelineModule.SourcesWritten
+	// Stale pipeline assets refresh on the active Core only.
+	leader = append(leader, func(ctx context.Context) error { pipelineModule.Start(ctx); return nil })
 	// Approvals pause durable workflows and Flows; their groups are
 	// workspace groups.
 	approvalModule, err := approvals.New(migrationCtx, db, vault)
@@ -1324,7 +1362,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
-	app := &App{leader: leader, Replicas: replicaModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}
+	app := &App{leader: leader, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}
 	if !opts.HighAvailability {
 		if err := app.StartLeader(context.Background()); err != nil {
 			return nil, err

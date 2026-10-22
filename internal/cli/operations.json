@@ -7379,6 +7379,647 @@
     "Status": 200
   },
   {
+    "Name": "listResourceTypes",
+    "Method": "GET",
+    "Path": "/api/resource-types",
+    "Title": "List resource types",
+    "Note": "Workspace members. The built-in types and the workspace's own (workspaceId; the default workspace when absent). Fields with the password format are secret.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ResourceType[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createResourceType",
+    "Method": "POST",
+    "Path": "/api/resource-types",
+    "Title": "Create a resource type",
+    "Note": "Workspace developers and admins. The schema is a JSON Schema object, the subset Action inputs use.",
+    "Access": "user",
+    "Input": "ResourceTypeInput",
+    "Output": "ResourceType",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateResourceType",
+    "Method": "PUT",
+    "Path": "/api/resource-types/{id}",
+    "Title": "Update a resource type",
+    "Note": "Workspace developers and admins. Current version required.",
+    "Access": "user",
+    "Input": "ResourceTypeInput",
+    "Output": "ResourceType",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteResourceType",
+    "Method": "DELETE",
+    "Path": "/api/resource-types/{id}",
+    "Title": "Delete a resource type",
+    "Note": "Workspace developers and admins; only types no resource uses.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listConnectionResources",
+    "Method": "GET",
+    "Path": "/api/connection-resources",
+    "Title": "List connection resources",
+    "Note": "The resources of a workspace (workspaceId) the caller may read, optionally of one type. Secret fields are named in secrets; their values are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createConnectionResource",
+    "Method": "POST",
+    "Path": "/api/connection-resources",
+    "Title": "Create a connection resource",
+    "Note": "Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.",
+    "Access": "user",
+    "Input": "ConnectionResourceInput",
+    "Output": "ConnectionResource",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "resolveConnectionResource",
+    "Method": "GET",
+    "Path": "/api/connection-resources/value",
+    "Title": "Resolve a connection resource",
+    "Note": "For running Actions, with their run token only (wmi.getResource): the resource's fields with secrets decrypted and references followed, as the run's user, who needs use access. The values are hidden in the run's output.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResourceValue",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readConnectionResource",
+    "Method": "GET",
+    "Path": "/api/connection-resources/{id}",
+    "Title": "Read a connection resource",
+    "Note": "Members who may read it. Secret values are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateConnectionResource",
+    "Method": "PUT",
+    "Path": "/api/connection-resources/{id}",
+    "Title": "Update a connection resource",
+    "Note": "Members who may edit it. Secret fields left out keep their value; clear empties them. Current version required.",
+    "Access": "user",
+    "Input": "ConnectionResourceInput",
+    "Output": "ConnectionResource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteConnectionResource",
+    "Method": "DELETE",
+    "Path": "/api/connection-resources/{id}",
+    "Title": "Delete a connection resource",
+    "Note": "Members who may edit it. Moves it to the workspace's trash.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPipelines",
+    "Method": "GET",
+    "Path": "/api/pipelines",
+    "Title": "List pipelines",
+    "Note": "Pipelines of a workspace (workspaceId) the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Pipeline[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createPipeline",
+    "Method": "POST",
+    "Path": "/api/pipelines",
+    "Title": "Create a pipeline",
+    "Note": "Workspace developers and admins. folderId is the folder whose SQL Actions are the models; automatic runs act as whoever saved the pipeline last.",
+    "Access": "user",
+    "Input": "PipelineInput",
+    "Output": "PipelineDetail",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readPipeline",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}",
+    "Title": "Read a pipeline",
+    "Note": "Members who may read it. Its models in dependency order (annotations, reads, upstream, column lineage, freshness, latest rows and columns, built partitions), sources, scripts that are not valid models, and recent runs.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PipelineDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updatePipeline",
+    "Method": "PUT",
+    "Path": "/api/pipelines/{id}",
+    "Title": "Update a pipeline",
+    "Note": "Members who may edit it. Current version required.",
+    "Access": "user",
+    "Input": "PipelineInput",
+    "Output": "PipelineDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deletePipeline",
+    "Method": "DELETE",
+    "Path": "/api/pipelines/{id}",
+    "Title": "Delete a pipeline",
+    "Note": "Members who may edit it. Moves it to the trash; its tables stay.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runPipeline",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/run",
+    "Title": "Run a pipeline",
+    "Note": "Members who may run it. Every model, or models (with downstream, their dependents too); partitions for partitioned models (YYYY-MM-DD, YYYY-MM or key values).",
+    "Access": "user",
+    "Input": "PipelineRunInput",
+    "Output": "PipelineRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "backfillPipeline",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/backfill",
+    "Title": "Backfill a pipeline",
+    "Note": "Members who may run it. Rebuilds a day- or month-partitioned model's partitions from from to to (at most 366) and its downstream models.",
+    "Access": "user",
+    "Input": "PipelineBackfill",
+    "Output": "PipelineRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readPipelineRun",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}/runs/{run}",
+    "Title": "Read a pipeline run",
+    "Note": "Members who may read it. Each model's (and partition's) state, rows, tests, columns and error.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PipelineRun",
+    "Params": [
+      "id",
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listTableVersions",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}/snapshots",
+    "Title": "List table versions",
+    "Note": "Members who may read it. The last five versions of each table model (model filters), with rows and columns.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PipelineSnapshot[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "queryTableVersion",
+    "Method": "GET",
+    "Path": "/api/pipelines/{id}/snapshots/rows",
+    "Title": "Query a table version",
+    "Note": "Members who may read it. Rows of model at version (limit, at most 1000), read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rollTableBack",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/rollback",
+    "Title": "Roll a table back",
+    "Note": "Members who may edit it. Publishes an earlier version's rows as the model's table, as a new version.",
+    "Access": "user",
+    "Input": "PipelineRollback",
+    "Output": "PipelineRolledBack",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "queryMeasures",
+    "Method": "POST",
+    "Path": "/api/pipelines/{id}/metrics",
+    "Title": "Query measures",
+    "Note": "Members who may read it. Measures by dimensions from the pipeline's semantic layer, over one model, read-only.",
+    "Access": "user",
+    "Input": "PipelineMetrics",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkspaceSDataTables",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables",
+    "Title": "Read the workspace's data tables",
+    "Note": "Members. The PostgreSQL resource the workspace's data tables live in, its search path, who chose it, and error when it cannot be used now.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTables",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseDataTablesDatabase",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/datatables",
+    "Title": "Choose the data tables database",
+    "Note": "Workspace admins, who must be able to use the PostgreSQL resource: queries use it as them, checked each time. searchPath lists the schemas unqualified names resolve in.",
+    "Access": "user",
+    "Input": "DataTablesInput",
+    "Output": "DataTables",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopUsingDataTables",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/datatables",
+    "Title": "Stop using data tables",
+    "Note": "Workspace admins. The database is not changed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTables",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "queryDataTables",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/datatables/query",
+    "Title": "Query the data tables",
+    "Note": "Developers, workspace admins, and runs (wmi.datatable) of operators and above. One statement with $1… parameters, 30-second timeout, at most 1000 rows; readOnly runs it in a read-only transaction. reads and writes name the tables the SQL text refers to, which are recorded.",
+    "Access": "user",
+    "Input": "DataTablesQuery",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDataTableSchemas",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables/schema",
+    "Title": "List data table schemas",
+    "Note": "Developers and workspace admins. Schemas in the search path and those the database user owns, with tables, views, columns, primary keys and row estimates.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesSchema[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "browseTable",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Browse a table",
+    "Note": "Developers and workspace admins. Read-only; schema and table, optional where/equals, order, descending, limit (100, at most 1000) and offset.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "insertRow",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Insert a row",
+    "Note": "Developers and workspace admins. Returns the row as stored.",
+    "Access": "user",
+    "Input": "DataTablesRow",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateRow",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Update a row",
+    "Note": "Developers and workspace admins. key must match exactly one row (409 otherwise, and nothing changes).",
+    "Access": "user",
+    "Input": "DataTablesRow",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteRow",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/datatables/rows",
+    "Title": "Delete a row",
+    "Note": "Developers and workspace admins. key must match exactly one row.",
+    "Access": "user",
+    "Input": "DataTablesRow",
+    "Output": "DataTablesResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDataTablesSchema",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/datatables/change",
+    "Title": "Change the data tables' schema",
+    "Note": "Developers and workspace admins. Creates schemas and tables, adds, renames and drops columns, renames and drops tables, from checked names and offered types; preview returns the statement without running it.",
+    "Access": "user",
+    "Input": "DataTablesChange",
+    "Output": "DataTablesChanged",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readTablesHistory",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/datatables/assets",
+    "Title": "Read the tables' history",
+    "Note": "Members. How often each table was read and written through WeManageIt, and by which run or person last.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DataTablesAsset[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkspaceSObjectStorage",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/storage",
+    "Title": "Read the workspace's object storage",
+    "Note": "Members. The connection resource (s3, azure_blob or gcs) the workspace stores files in, its prefix, who chose it, and error when it cannot be used now.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceStorage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWorkspaceSObjectStorage",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/storage",
+    "Title": "Choose the workspace's object storage",
+    "Note": "Workspace admins, who must be able to use the resource: storage reads and writes run as them, checked each time. prefix places the workspace's files in the bucket.",
+    "Access": "user",
+    "Input": "WorkspaceStorageInput",
+    "Output": "WorkspaceStorage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopUsingObjectStorage",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/storage",
+    "Title": "Stop using object storage",
+    "Note": "Workspace admins. Files stay in the bucket.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceStorage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listStoredFiles",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/storage/objects",
+    "Title": "List stored files",
+    "Note": "Members. Files under prefix in key order (page continues a listing), with the run and person that last wrote each and how often it was read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StorageListing",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadFile",
+    "Method": "PUT",
+    "Path": "/api/workspaces/{id}/storage/file",
+    "Title": "Upload a file",
+    "Note": "Operators, developers, workspace admins and runs. The body is the file (at most 512 MiB) with its Content-Type. Returns the file reference {s3: key} that runs, flows and apps pass on.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StorageFile",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteStoredFile",
+    "Method": "DELETE",
+    "Path": "/api/workspaces/{id}/storage/file",
+    "Title": "Delete a stored file",
+    "Note": "Developers and workspace admins.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSecretBackends",
+    "Method": "GET",
+    "Path": "/api/secret-backends",
+    "Title": "List secret backends",
+    "Note": "Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretBackend[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createSecretBackend",
+    "Method": "POST",
+    "Path": "/api/secret-backends",
+    "Title": "Create a secret backend",
+    "Note": "Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:\u003cname\u003e/\u003ckey\u003e).",
+    "Access": "admin",
+    "Input": "SecretBackendInput",
+    "Output": "SecretBackend",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateSecretBackend",
+    "Method": "PUT",
+    "Path": "/api/secret-backends/{id}",
+    "Title": "Update a secret backend",
+    "Note": "Administrators acting as themselves. An empty secret keeps the stored credentials. Current version required.",
+    "Access": "admin",
+    "Input": "SecretBackendInput",
+    "Output": "SecretBackend",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSecretBackend",
+    "Method": "DELETE",
+    "Path": "/api/secret-backends/{id}",
+    "Title": "Delete a secret backend",
+    "Note": "Administrators acting as themselves. Resources that refer to it fail at their next run.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testSecretBackend",
+    "Method": "POST",
+    "Path": "/api/secret-backends/{id}/test",
+    "Title": "Test a secret backend",
+    "Note": "Administrators acting as themselves. Reads one key and says whether that worked, never with the value.",
+    "Access": "admin",
+    "Input": "SecretBackendTest",
+    "Output": "ConnectionResourceTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWorkspaceKeySStatus",
+    "Method": "GET",
+    "Path": "/api/workspaces/{id}/encryption-key",
+    "Title": "Read the workspace key's status",
+    "Note": "Members. The fingerprint, when it was created and last rotated, and how many sealed values it protects; never the key.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkspaceKeyStatus",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateWorkspaceKey",
+    "Method": "POST",
+    "Path": "/api/workspaces/{id}/encryption-key",
+    "Title": "Rotate the workspace key",
+    "Note": "Workspace admins (by their own role). Generates a new key, re-encrypts every sealed value of the workspace's resources and trash in one transaction, and discards the old key. key (64 hexadecimal characters) imports a key instead, for administrators only. fingerprint, when given, must be the current key's (409 otherwise).",
+    "Access": "user",
+    "Input": "WorkspaceKeyRotate",
+    "Output": "WorkspaceKeyRotated",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testConnectionResource",
+    "Method": "POST",
+    "Path": "/api/connection-resources/{id}/test",
+    "Title": "Test a connection resource",
+    "Note": "Members who may use it. Connects (PostgreSQL, MySQL, SQL Server, S3, HTTP) and says whether it worked, never with the resource's values.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ConnectionResourceTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readAppSettings",
     "Method": "GET",
     "Path": "/api/apps/settings",

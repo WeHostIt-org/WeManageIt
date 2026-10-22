@@ -8,6 +8,10 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 
 Start with the [Graphite evolution package](graphite-evolution/README.md) for the expanded six-area design, [Claude implementation prompt](graphite-evolution/CLAUDE-PROMPT.md), [interactive prototype](graphite-evolution/index.html), and [annotated screenshot gallery](graphite-evolution/GALLERY.md). This package records the approved direction and distinguishes current, pending and proposed functionality.
 
+## Automation: Windmill parity
+
+[Automation design notes](automation/README.md) record, one note per section, how the remaining Automation checklist sections (low-code apps, AI, data, storage, resources and the component catalog) are built.
+
 ## Websites editor
 
 The [Websites editor concept](websites/README.md) and its [interactive prototype](websites/index.html) (serve it from the repository root so fonts load) cover the Websites area.

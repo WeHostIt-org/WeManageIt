@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"wemanageit/internal/sandbox"
-	"wemanageit/internal/sharedvalues"
 )
 
 // Package is an Action execution for a worker: the files to write in an
@@ -55,6 +54,7 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 		return Package{}, errors.New("Invalid Action payload")
 	}
 	p.Job = job
+	p.Workspace = m.WorkspaceOf(ctx, p.ActionID)
 	if p.UserID == "" {
 		_ = m.DB.QueryRow(ctx, `SELECT actor_id::text FROM jobs WHERE id::text=$1`, job).Scan(&p.UserID)
 	}
@@ -135,7 +135,7 @@ func (m *Module) RemotePackage(ctx context.Context, raw []byte, job string) (Pac
 		if rt.ID == "powershell" {
 			command = []string{"pwsh", "-NoLogo", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "/work/wrapper.ps1"}
 		}
-		env, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, p.Settings.Env)
+		env, err := m.shared(ctx, p.Job, p.Settings.Env)
 		if err != nil {
 			return Package{}, err
 		}

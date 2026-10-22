@@ -117,7 +117,7 @@ Core relays the edits (Yjs updates) over a WebSocket and keeps them in memory wh
 
 ## Settings
 
-Each workspace has a name (1–80 characters, no slash), a description, a colour, and how long deleted items are kept. Workspace admins change them; administrators create and delete workspaces. A workspace can only be deleted when it is empty, and its folders, members, invitations and trash go with it.
+Each workspace has a name (1–80 characters, no slash), a description, a colour, and how long deleted items are kept. Its **Encryption key** seals its [connection resources](AUTOMATION-RESOURCES.md#workspace-key)' secrets; workspace admins rotate it there. Workspace admins change them; administrators create and delete workspaces. A workspace can only be deleted when it is empty, and its folders, members, invitations and trash go with it.
 
 ## Error handler
 

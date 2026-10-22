@@ -5,6 +5,7 @@ import { ErrorBox, Field, Modal } from "../../components/ui";
 import { WorkspaceTitle } from "./WorkspaceHome";
 import Groups from "./Groups";
 import { ErrorHandler } from "./ErrorHandler";
+import WorkspaceKey from "../connections/WorkspaceKey";
 import {
   canManage,
   colors,
@@ -321,6 +322,7 @@ export default function Settings({
         </section>
         <Groups workspaceId={workspace.id} manage={manage} members={members} />
         {manage && <ErrorHandler workspaceId={workspace.id} owner={owner} />}
+        <WorkspaceKey workspace={workspace} />
         {owner && (
           <section className="panel" aria-label="Workspaces">
             <h3>Workspaces</h3>

@@ -155,6 +155,14 @@ const specs: SectionSpec[] = [
       { file: "APPROVALS.md", label: "Approvals", pages: ["Approvals"] },
       { file: "HTTP-ROUTES.md", label: "HTTP routes", pages: ["HTTP routes"] },
       { file: "APPS.md", label: "Apps", pages: ["Apps"] },
+      {
+        file: "AUTOMATION-RESOURCES.md",
+        label: "Connection resources",
+        pages: ["Connections"],
+      },
+      { file: "AUTOMATION-STORAGE.md", label: "Workspace storage", pages: ["Storage"] },
+      { file: "AUTOMATION-DATA-TABLES.md", label: "Data tables", pages: ["Data tables"] },
+      { file: "AUTOMATION-PIPELINES.md", label: "Pipelines", pages: ["Pipelines"] },
       { file: "JOBS.md", label: "Jobs and executions", pages: ["Executions"] },
       { file: "WORKERS.md", label: "Workers", pages: ["Workers"] },
       {

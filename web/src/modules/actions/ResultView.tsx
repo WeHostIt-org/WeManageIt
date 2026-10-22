@@ -1,3 +1,4 @@
+import { pickerWorkspaceId } from "./SchemaForm";
 import { Fragment, type ReactNode } from "react";
 import { Download } from "lucide-react";
 
@@ -189,6 +190,21 @@ function Display({ value }: { value: unknown }): ReactNode {
   }
   const o = value as Obj;
   const keys = Object.keys(o);
+  // A file reference in the workspace's storage.
+  if (
+    typeof o.s3 === "string" &&
+    keys.every((k) => ["s3", "size", "contentType", "filename"].includes(k))
+  )
+    return (
+      <a
+        className="icon-link"
+        download
+        href={`/api/workspaces/${pickerWorkspaceId()}/storage/file?key=${encodeURIComponent(o.s3)}`}
+      >
+        <Download size={16} />
+        {o.s3}
+      </a>
+    );
   if (keys.length === 1) {
     const [k] = keys,
       v = o[k];

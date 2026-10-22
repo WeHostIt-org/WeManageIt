@@ -54,6 +54,8 @@ type Module struct {
 	StuckHold time.Duration
 	once      sync.Once
 	d         *dispatcher
+	// masks are the values hidden in each running execution's output.
+	masks masks
 }
 
 // ownSlots are kinds counted apart from the shared concurrency limit, up
@@ -332,7 +334,7 @@ wait:
 		case <-ticker.C:
 			checkCtx, checkCancel := context.WithTimeout(context.Background(), 3*time.Second)
 			var requested bool
-			text := output.String()
+			text := m.MaskText(checkCtx, id, output.String())
 			err := m.DB.QueryRow(checkCtx, `UPDATE jobs SET output=$1,progress=COALESCE($4::jsonb,progress) WHERE id=$2 AND state='running' AND worker_id=$3 RETURNING cancel_requested`,
 				m.Vault.Seal(text), id, owner, progressJSON(text)).Scan(&requested)
 			checkCancel()
@@ -380,7 +382,7 @@ wait:
 		// watchdog saves it instead.
 		log.Printf("Execution %s final state could not be saved (%v); the jobs watchdog will record it", id, err)
 		fmt.Fprintln(&output, "\nExecution "+state+".")
-		m.unsave(id, final{state: state, output: output.String(), interrupted: interrupted})
+		m.unsave(id, final{state: state, output: m.MaskText(context.Background(), id, output.String()), interrupted: interrupted})
 		return
 	}
 	if state != "" {
@@ -421,7 +423,7 @@ func (m *Module) save(owner, id, state string, interrupted, abandoned bool, outp
 		state = "cancelled"
 		fmt.Fprintln(output, "Cancellation requested. External engine changes are not rolled back; verify the resource before retrying.")
 	}
-	text := output.String() + "\nExecution " + state + ".\n"
+	text := m.MaskText(ctx, id, output.String()+"\nExecution "+state+".\n")
 	if _, err = tx.Exec(ctx, `UPDATE jobs SET state=$1,output=$2,interrupted=$3,finished_at=now(),progress=COALESCE($5::jsonb,progress) WHERE id=$4`, state, m.Vault.Seal(text), interrupted, id, progressJSON(text)); err != nil {
 		return state, err
 	}
@@ -433,5 +435,9 @@ func (m *Module) save(owner, id, state string, interrupted, abandoned bool, outp
 	if err = audit(ctx, tx, actor, "job.finished", id, state); err != nil {
 		return state, err
 	}
-	return state, tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return state, err
+	}
+	m.forget(ctx, id)
+	return state, nil
 }

@@ -18,7 +18,7 @@ import (
 // delegation.
 
 // workspaceKinds maps the API's item paths to workspace item kinds.
-var workspaceKinds = map[string]string{"actions": "action", "flows": "flow", "apps": "app", "schedules": "schedule", "procedures": "procedure"}
+var workspaceKinds = map[string]string{"actions": "action", "flows": "flow", "apps": "app", "schedules": "schedule", "procedures": "procedure", "pipelines": "pipeline"}
 
 func isWorkspaceKind(kind string) bool {
 	for _, k := range workspaceKinds {

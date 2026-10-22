@@ -34,7 +34,7 @@ type Isolation struct {
 const denoImage = "denoland/deno:2.5.4"
 
 // denoPermissions are the variables the Deno wrapper reads.
-const denoPermissions = "WMI_API_URL,WMI_TOKEN,WMI_ARGS,WMI_ORDER,WMI_MAIN,WMI_RESULT,WMI_WORKFLOW,WMI_WORKFLOW_STATE,WMI_WORKFLOW_OUT,WMI_TASK,WMI_TASK_ARGS,WMI_WORKFLOW_RUN,WMI_WORKFLOW_RESUME_SECRET,WMI_WORKFLOW_RESUME_BASE"
+const denoPermissions = "WMI_API_URL,WMI_TOKEN,WMI_WORKSPACE_ID,WMI_ARGS,WMI_ORDER,WMI_MAIN,WMI_RESULT,WMI_WORKFLOW,WMI_WORKFLOW_STATE,WMI_WORKFLOW_OUT,WMI_TASK,WMI_TASK_ARGS,WMI_WORKFLOW_RUN,WMI_WORKFLOW_RESUME_SECRET,WMI_WORKFLOW_RESUME_BASE"
 
 func (m *Module) registerIsolation(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/actions/isolation", m.getIsolation)

@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 324 | 0 |
-| Automation | 219 | 114 |
+| Automation | 264 | 69 |
 | Git, GitOps and integrations | 113 | 0 |
 | Backup & recovery | 89 | 0 |
 | Security & access | 94 | 0 |
@@ -761,6 +761,71 @@ Also: 67 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 - [x] WMI-0809 — Isolate browser-side app code from the viewer's session.
 - [x] WMI-0810 — Style applications with custom CSS and frontend libraries.
 
+#### Connection resources and secrets
+
+[Connection resources](AUTOMATION-RESOURCES.md) · Live check: `CONNRES-LIVE`
+
+- [x] WMI-0912 — Typed connection resources in automation workspaces (PostgreSQL, MySQL, SQL Server, S3, Azure Blob, Google Cloud Storage, AWS, HTTP, SMTP, Redis, MongoDB), with secret fields sealed by a per-workspace key and never returned, workspace roles, folders, item permissions, the catalog and the trash.
+- [x] WMI-0913 — Custom resource types described with JSON Schema (the Action inputs subset; password-format fields are secret), with a field editor and form preview.
+- [x] WMI-0914 — Reuse a resource's credentials across Actions, Flow steps and app backends by name (`$res:name` arguments and resource pickers), and as a SQL Action's connection, resolved as the run's user; resources refer to other resources and to the Shared configuration values allowed for the workspace.
+- [x] WMI-0919 — Resolve resources from scripts: `wmi.getResource` in Deno, the run-token API for other runtimes, and the generated client libraries; refused outside running Actions.
+- [x] WMI-0920 — Hide resolved secret values (resource secrets, secret Shared configuration, secret inputs, environment bindings, SQL connections and SSH hosts) in persisted run output, on Core and on workers.
+- [x] WMI-0921 — A per-workspace encryption key for resource secrets: status by fingerprint, rotation by workspace admins that re-encrypts every sealed value (resources and trash) in one transaction, and key import for administrators.
+- [x] WMI-0922 — HashiCorp Vault (KV version 2) as an external secret backend, with a token or AppRole, namespaces and fields, read by resources as `$secret:<backend>/<key>` for each run and failing closed.
+- [x] WMI-0923 — Azure Key Vault as an external secret backend, with Entra ID client credentials and sovereign-cloud authority hosts.
+- [x] WMI-0924 — AWS Secrets Manager as an external secret backend, signed with Signature Version 4, with JSON fields and custom endpoints.
+- [x] WMI-0925 — Sign in to PostgreSQL and MySQL on RDS/Aurora with AWS IAM: an RDS authentication token (presigned `connect`, 15 minutes) from an aws resource for each connection, over TLS, in SQL Actions and connection tests.
+- [x] WMI-0926 — Sign in to Azure Database for PostgreSQL/MySQL and Azure SQL/SQL Server with Entra ID: an access token from an entra_id resource's client credentials for each connection (SQL Server through its driver's token connector).
+
+#### Data tables
+
+[Data tables](AUTOMATION-DATA-TABLES.md) · Live check: `DATATABLES-LIVE`
+
+- [x] WMI-0867 — Workspace data tables backed by PostgreSQL: a workspace admin chooses one of the workspace's PostgreSQL resources, used as them and checked each time.
+- [x] WMI-0868 — Database credentials managed once, in the connection resource (sealed per workspace, rotatable, from secret backends or cloud identities), never in scripts.
+- [x] WMI-0869 — Query data tables from Actions, Flow steps and app backends with the run's token, as runs of operators and above.
+- [x] WMI-0870 — Parameterized queries through `wmi.datatable.query` and `exec` ($1, $2 …), one statement each with a timeout and a row limit.
+- [x] WMI-0871 — Database Studio: the workspace's schemas, tables and views with columns, keys and row estimates, and rows browsed in key order.
+- [x] WMI-0872 — Insert, edit and delete rows by primary key in Database Studio, changing exactly one row or nothing.
+- [x] WMI-0873 — Create schemas and tables, add, rename and drop columns, and rename and drop tables from forms, each previewed as SQL before it runs.
+- [x] WMI-0874 — Schemas as the workspace's search path, which scopes Database Studio and resolves unqualified names.
+- [x] WMI-0875 — Tables tracked as assets: reads and writes through WeManageIt counted from each statement, with the last run or person.
+
+#### Pipelines
+
+[Pipelines](AUTOMATION-PIPELINES.md) · Live check: `PIPELINES-LIVE`
+
+- [x] WMI-0876 — Pipelines built from a folder's SQL Actions annotated with `@model`, into the workspace's data tables, with scripts that are not models listed with the reason.
+- [x] WMI-0877 — Execution order inferred from the tables each model reads (`FROM`/`JOIN`), with tables no model builds as the pipeline's sources.
+- [x] WMI-0878 — Downstream models run when their inputs change: run with downstream, and runs started when a table a model reads is written through data tables.
+- [x] WMI-0879 — The pipeline graph: sources and models in dependency order, each with its materialization, rows and freshness, and an inspector with tests, contract, lineage and partitions.
+- [x] WMI-0883 — A version of each published table with its row count and columns, the last five kept.
+- [x] WMI-0884 — Earlier versions queried and rolled back, a rollback publishing the old rows as a new version.
+- [x] WMI-0885 — SCD2 models that keep each key's history with `valid_from`, `valid_to` and `is_current`.
+- [x] WMI-0886 — Column-level lineage inferred from the SQL's select list through table aliases.
+- [x] WMI-0887 — Data tests before publishing: unique, not null, accepted values and relationships, with failing row counts in each run.
+- [x] WMI-0888 — Contracts: the columns and types a model publishes, and the columns it requires from the tables it reads, checked before publishing.
+- [x] WMI-0889 — Models partitioned by day, month or key, with the partition passed to the SQL as parameters.
+- [x] WMI-0890 — Backfills of up to 366 day or month partitions, with the downstream models.
+- [x] WMI-0892 — A semantic layer of canonical measures and dimensions, queried by name in a read-only transaction.
+- [x] WMI-0893 — Freshness for each model (fresh, stale or not built yet) from `@freshness`.
+- [x] WMI-0894 — Stale models refreshed automatically, as the person who last saved the pipeline, with their access checked at each run.
+- [x] WMI-0895 — Publication in one transaction with staging, so a failing contract or data test keeps the previous version.
+
+#### Object storage and files
+
+[Workspace storage](AUTOMATION-STORAGE.md) · Live check: `STORAGE-LIVE`
+
+- [x] WMI-0903 — Workspace object storage: a workspace admin chooses one of the workspace's storage resources and a prefix; reads and writes use it as them, checked each time, with the credentials kept on Core.
+- [x] WMI-0904 — Store large files (up to 512 MiB each) in Amazon S3, signed with Signature Version 4, browsed, uploaded, downloaded and deleted under Automation → Storage by workspace role.
+- [x] WMI-0905 — S3-compatible stores such as Cloudflare R2 and MinIO, with custom endpoints and path-style addresses.
+- [x] WMI-0906 — Azure Blob Storage containers, with Shared Key authentication.
+- [x] WMI-0907 — Google Cloud Storage buckets, with a service account key.
+- [x] WMI-0908 — File references (`{"s3": key}`) passed between runs, Flow steps and app backends, with `wmi.storage` read, write and list helpers and the API for other runtimes.
+- [x] WMI-0909 — Binary inputs and outputs: file inputs uploaded from run forms into the workspace's storage and passed as references, and file results shown as downloads.
+- [x] WMI-0910 — Named volumes that persist a folder between runs of Deno Actions on Core: restored before each run and saved after a successful one, up to 1 GiB each.
+- [x] WMI-0911 — Stored files tracked as assets: who and which run last wrote each, how often and by which run it was read.
+
 #### Automation workspaces
 
 [Workspaces](WORKSPACES.md)
@@ -1505,39 +1570,11 @@ Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/ai
 
 #### Data tables and pipelines
 
-**Data tables and database tooling**
-
-- [ ] WMI-0867 — Configure workspace-scoped PostgreSQL-backed data tables.
-- [ ] WMI-0868 — Manage database credentials centrally.
-- [ ] WMI-0869 — Query data tables from scripts, flows and apps.
-- [ ] WMI-0870 — Use parameterized queries through client helpers.
-- [ ] WMI-0871 — Explore table schemas and data in Database Studio.
-- [ ] WMI-0872 — Edit rows through Database Studio.
-- [ ] WMI-0873 — Manage database schemas through the visual interface.
-- [ ] WMI-0874 — Organize tables with schemas and configurable search paths.
-- [ ] WMI-0875 — Track data-table reads and writes as assets.
-
 **Data pipelines and asset orchestration**
 
-- [ ] WMI-0876 — Build pipelines from annotated scripts in a folder.
-- [ ] WMI-0877 — Infer execution dependencies from asset reads and writes.
-- [ ] WMI-0878 — Trigger downstream consumers when assets are produced.
-- [ ] WMI-0879 — Visualize scripts, datasets and lineage as a pipeline graph.
 - [ ] WMI-0881 — Transform datasets with DuckDB.
 - [ ] WMI-0882 — Materialize DuckLake tables with replace, merge or append behavior.
-- [ ] WMI-0883 — Capture materialization snapshots and row counts.
-- [ ] WMI-0884 — Query earlier table snapshots and roll back data versions.
-- [ ] WMI-0885 — Track historical row versions with SCD2.
-- [ ] WMI-0886 — Infer column-level lineage from SQL.
-- [ ] WMI-0887 — Validate data with uniqueness, null, value and relationship tests.
-- [ ] WMI-0888 — Capture schemas and validate consumer contracts.
-- [ ] WMI-0889 — Partition pipelines by time or key.
-- [ ] WMI-0890 — Backfill ranges of partitions.
 - [ ] WMI-0891 — Share reusable DuckDB macro libraries.
-- [ ] WMI-0892 — Declare canonical measures and dimensions.
-- [ ] WMI-0893 — Display asset freshness.
-- [ ] WMI-0894 — Automatically refresh stale pipeline assets.
-- [ ] WMI-0895 — Roll back materializations when publication data tests fail.
 
 **dbt and external data processing**
 
@@ -1554,36 +1591,6 @@ Sources: [Windmill documentation](https://www.windmill.dev/platform/datatables).
 Sources: [Windmill documentation](https://www.windmill.dev/docs/core_concepts/pipelines).
 
 Sources: [Windmill documentation 1](https://www.windmill.dev/docs/getting_started/scripts_quickstart/dbt); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/sql_to_s3_streaming); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/persistent_storage/structured_databases); [Windmill documentation 4](https://www.windmill.dev/docs/core_concepts/persistent_storage/key_value_stores).
-
-#### Object storage and files
-
-- [ ] WMI-0903 — Configure workspace object storage.
-- [ ] WMI-0904 — Store large files in Amazon S3.
-- [ ] WMI-0905 — Use S3-compatible stores such as R2 and MinIO.
-- [ ] WMI-0906 — Use Azure Blob Storage.
-- [ ] WMI-0907 — Use Google Cloud Storage.
-- [ ] WMI-0908 — Pass file references between scripts, workflows and apps.
-- [ ] WMI-0909 — Handle binary inputs and outputs.
-- [ ] WMI-0910 — Persist files between jobs with named volumes.
-- [ ] WMI-0911 — Track stored objects as assets.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/persistent_storage/large_data_files); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/files_binary_data); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/volumes).
-
-#### Connection resources and secrets
-
-- [ ] WMI-0912 — Define reusable typed connection resources.
-- [ ] WMI-0913 — Describe custom resource types with JSON Schema.
-- [ ] WMI-0914 — Reuse integration credentials across scripts, flows and apps.
-- [ ] WMI-0919 — Resolve resources and secrets through client libraries.
-- [ ] WMI-0920 — Mask supported secret values in persisted job logs.
-- [ ] WMI-0921 — Configure and rotate workspace encryption keys.
-- [ ] WMI-0922 — Use HashiCorp Vault as an external secret backend.
-- [ ] WMI-0923 — Use Azure Key Vault as an external secret backend.
-- [ ] WMI-0924 — Use AWS Secrets Manager as an external secret backend.
-- [ ] WMI-0925 — Authenticate to RDS/Aurora using AWS IAM.
-- [ ] WMI-0926 — Authenticate to Azure PostgreSQL/MS SQL using Entra ID.
-
-Sources: [Windmill documentation 1](https://www.windmill.dev/docs/core_concepts/resources_and_types); [Windmill documentation 2](https://www.windmill.dev/docs/core_concepts/variables_and_secrets); [Windmill documentation 3](https://www.windmill.dev/docs/core_concepts/workspace_secret_encryption).
 
 #### Component catalog
 
@@ -1633,9 +1640,11 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
 - [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
 - [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, kubeconfig files from managed providers, managed clusters connected with EKS, AKS and GKE credentials, and Talos clusters provisioned through a real Sidero Omni.
+- [ ] CONNRES-LIVE — Use connection resources against real services: PostgreSQL and MySQL on RDS/Aurora with AWS IAM tokens, Azure Database for PostgreSQL/MySQL and Azure SQL with Entra ID apps, HashiCorp Vault (token and AppRole, Enterprise namespaces), Azure Key Vault and AWS Secrets Manager, and SQL Actions and app backends on workers resolving them.
 - [ ] CONTAINER-RESTORE-LIVE — Capture real containers (PostgreSQL with exec dumps, paused and stopped services, Compose projects, locally built images) and restore them alongside, in place and on another server, plus container restore tests, on real Docker engines.
 - [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
 - [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
+- [ ] DATATABLES-LIVE — Use data tables on real PostgreSQL servers (managed services such as RDS and Azure, with TLS and cloud identities), with large tables, long-running queries hitting the timeout, and runs on workers.
 - [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
 - [ ] FLEET-LIVE — Run fleet deployments, Git reconciliation and scheduled Edge jobs (container and host access) across real standard and asynchronous agents on intermittent links; enforce policies on real deploys, pulls and Kubernetes clusters; and use group-scoped private registries.
 - [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
@@ -1665,6 +1674,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
 - [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
 - [ ] PBS-LIVE — The Proxmox Backup Server plugin against real Proxmox Backup Server 3.x and 4.x installations with a scoped API token, including carrying over servers saved by the built-in integration: datastores, namespaces, large snapshot lists, verify, prune and sync job states, tokens without some privileges, fingerprint changes after certificate renewal, and garbage collection while it runs.
+- [ ] PIPELINES-LIVE — Run pipelines on real PostgreSQL servers (managed services such as RDS and Azure) with large tables near the run timeout, month and key partitions with long backfills, automatic refreshes across Core restarts, and runs on workers.
 - [ ] PLUGIN-LIVE — Run the official Mailcow plugin against a real mailcow-dockerized installation (read-write key limited by allowed IPs, large domains, DKIM generation, quarantine release, queue actions, sync jobs) and the Cloudflare plugin against a real account with a scoped token; publish the official catalog from wemanageit-plugins CI to its public GitLab package registry and read it on the Linux Core image; install from an uploaded bundle; update a plugin across WeManageIt upgrades; relay a plugin's requests through a Linux agent started with -plugin-relay to a service bound to its private network, and call a declared operation from a handler on the Linux Core image. Link mailboxes on a real mailcow with a Dovecot master user: check SOGo, Thunderbird and a phone client show and send as them, reconcile after creating folders and after changing rights in SOGo, unlink, and compare the DNS check with real Cloudflare zones. Plugin API 4: deliver a real service's signed webhooks (such as WHMCS hooks) to Core behind its public address and reverse proxy, run a plugin Flow step started by a plugin event trigger on the Linux Core image, and reach a service with a self-signed certificate through a pinned fingerprint.
 - [ ] PODMAN-LIVE — Run containers, Compose stacks, builds, statistics, terminals, moves and backups on real rootful and rootless Podman 4 and 5 hosts, directly and through agents.
 - [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
@@ -1676,6 +1686,7 @@ Implementation is complete for these areas, but they have not yet been verified 
 - [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
 - [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake, and the input wrappers and results of every runtime inside its default image (including Bun, Nushell and browser automation), on local and agent-managed servers.
 - [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
+- [ ] STORAGE-LIVE — Store, list and read workspace files in real Amazon S3, Cloudflare R2, MinIO, Azure Blob Storage and Google Cloud Storage buckets, including files near 512 MiB, keys with Unicode and spaces, and runs on workers.
 - [ ] SV-LIVE — Verify shared-value rotation/removal, Docker runtime environments, Compose build arguments and BuildKit secret mounts on a real Linux host and upgraded agent.
 - [ ] SWARM-LIVE — Against real Docker Swarms (three managers and several workers, Docker 24–27) through local-socket, TLS and agent-managed manager servers: failover while a manager is down, quorum loss, draining and promoting nodes, services with placement, resources, rolling updates and rollback, `docker stack deploy` with private registries, config and secret rotation on running services, overlay networks across nodes and CSI cluster volumes.
 - [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.

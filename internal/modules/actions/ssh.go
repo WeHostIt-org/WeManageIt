@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
-	"wemanageit/internal/sharedvalues"
 )
 
 // sshTarget is a host from an SSH runtime's shared secret:
@@ -73,7 +72,7 @@ var resultLine = regexp.MustCompile(`(?m)^WMI_RESULT (.+)$`)
 // runSSH runs a shell script on a host over SSH, with the arguments and
 // shared variables exported first.
 func (m *Module) runSSH(ctx context.Context, p payload, out io.Writer) ([]byte, error) {
-	secrets, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, map[string]string{"SSH": p.Settings.SSH})
+	secrets, err := m.shared(ctx, p.Job, map[string]string{"SSH": p.Settings.SSH})
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +80,7 @@ func (m *Module) runSSH(ctx context.Context, p payload, out io.Writer) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
-	env, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, p.Settings.Env)
+	env, err := m.shared(ctx, p.Job, p.Settings.Env)
 	if err != nil {
 		return nil, err
 	}
