@@ -33,6 +33,11 @@ type Module struct {
 	// Operations lists the API's operations and the access each needs, to
 	// explain what a role can do.
 	Operations func() []Operation
+	// ScopeOf is a catalog route's API key scope; ExplicitScopes are only
+	// allowed by their exact scope; ValidScope checks a key's scope entry.
+	ScopeOf        func(method, path string) string
+	ExplicitScopes []string
+	ValidScope     func(entry string) bool
 	// Terminals counts the live terminal sessions a user started, and
 	// ends them when close is set.
 	Terminals func(username string, close bool) int

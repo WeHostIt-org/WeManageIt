@@ -41,6 +41,7 @@ func (m *Module) background(ctx context.Context) {
 	}
 	m.lapseAcknowledgements(ctx)
 	m.endMaintenance(ctx)
+	m.sweepSources(ctx)
 	if err := m.deliverPages(ctx); err != nil && ctx.Err() == nil {
 		logf("pages: %v", err)
 	}

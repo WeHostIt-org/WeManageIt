@@ -38,7 +38,7 @@ var finerScopes = map[string]string{
 	"POST /api/incidents/{id}/signals":                "incidents:triage",
 	"POST /api/incidents/{id}/responders":             "incidents:triage",
 	"POST /api/incidents/{id}/proposals":              "incidents:propose",
-	"POST /api/incidents/{id}/proposals/{p}/withdraw": "incidents:propose",
+	"POST /api/incidents/{id}/proposals/{proposal}/withdraw": "incidents:propose",
 }
 
 // ExplicitScopes are allowed only by their exact scope, never by a

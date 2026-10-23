@@ -9858,6 +9858,237 @@ impl Client {
         self.call("POST", "/api/incident-rules/test", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List API key scopes.
+    ///
+    /// Every scope the catalog uses (group:verb, read for GET and write otherwise, or a finer verb a route declares) with how many routes it covers; explicit scopes are allowed only by their exact entry. Keys take scopes, group:* or *:read; a key without scopes keeps its role as its only limit.
+    ///
+    /// `GET /api/auth/scopes` · requires any role.
+    pub async fn list_a_p_i_key_scopes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/auth/scopes", query, None).await
+    }
+
+    /// List inbound integrations.
+    ///
+    /// Tokens are never returned; tokenHint is the last four characters. Also the Incident management right.
+    ///
+    /// `GET /api/incident-integrations` · requires administrator.
+    pub async fn list_inbound_integrations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/incident-integrations", query, None).await
+    }
+
+    /// Create an inbound integration.
+    ///
+    /// format events_v2, alertmanager, grafana or generic; defaultSeverity 1–4; assetId and escalationPolicyId route triggers no event rule matches. The token and endpoint are returned once.
+    ///
+    /// `POST /api/incident-integrations` · requires administrator.
+    ///
+    /// Body schema: `IncidentIntegration` in the OpenAPI contract.
+    pub async fn create_inbound_integration<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/incident-integrations", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an inbound integration.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/incident-integrations/{id}` · requires administrator.
+    ///
+    /// Body schema: `IncidentIntegration` in the OpenAPI contract.
+    pub async fn update_inbound_integration<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/incident-integrations/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an inbound integration.
+    ///
+    /// `DELETE /api/incident-integrations/{id}` · requires administrator.
+    pub async fn delete_inbound_integration(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/incident-integrations/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Rotate an integration token.
+    ///
+    /// The old token stops at once; the new one is returned once.
+    ///
+    /// `POST /api/incident-integrations/{id}/token` · requires administrator.
+    pub async fn rotate_integration_token(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incident-integrations/{id}/token", &[("id", id)]), &[], None).await
+    }
+
+    /// Read an asset's incident settings.
+    ///
+    /// Escalation policy, default severity and runbooks of an inventory asset.
+    ///
+    /// `GET /api/incident-assets/{asset}` · requires any role.
+    pub async fn read_asset_s_incident_settings(&self, asset: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/incident-assets/{asset}", &[("asset", asset)]), query, None).await
+    }
+
+    /// Save an asset's incident settings.
+    ///
+    /// Incident management, administrators, or a manager of the asset's owner group. Current version required.
+    ///
+    /// `PUT /api/incident-assets/{asset}` · requires any role.
+    ///
+    /// Body schema: `IncidentAssetSettings` in the OpenAPI contract.
+    pub async fn save_asset_s_incident_settings<B: Serialize + ?Sized>(&self, asset: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/incident-assets/{asset}", &[("asset", asset)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List an asset's runbooks.
+    ///
+    /// `GET /api/incident-assets/{asset}/runbooks` · requires any role.
+    pub async fn list_asset_s_runbooks(&self, asset: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/incident-assets/{asset}/runbooks", &[("asset", asset)]), query, None).await
+    }
+
+    /// Replace an asset's runbooks.
+    ///
+    /// kind url (https or this instance), wiki, action, flow or procedure (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.
+    ///
+    /// `PUT /api/incident-assets/{asset}/runbooks` · requires any role.
+    ///
+    /// Body schema: `RunbookList` in the OpenAPI contract.
+    pub async fn replace_asset_s_runbooks<B: Serialize + ?Sized>(&self, asset: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/incident-assets/{asset}/runbooks", &[("asset", asset)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a review.
+    ///
+    /// With the incident's pinned timeline entries; 404 when none exists yet.
+    ///
+    /// `GET /api/incidents/{id}/review` · requires any role.
+    pub async fn read_review(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/incidents/{id}/review", &[("id", id)]), query, None).await
+    }
+
+    /// Save a review.
+    ///
+    /// sections summary, impact, rootCause, trigger, resolution, wentWell, wentBadly and lucky (Markdown); ownerId; state draft or in_review. Current version required; published reviews are read-only.
+    ///
+    /// `PUT /api/incidents/{id}/review` · requires any role.
+    ///
+    /// Body schema: `IncidentReview` in the OpenAPI contract.
+    pub async fn save_review<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/incidents/{id}/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Publish a review.
+    ///
+    /// The commander, the review's owner or Incident management.
+    ///
+    /// `POST /api/incidents/{id}/review/publish` · requires any role.
+    pub async fn publish_review(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/review/publish", &[("id", id)]), &[], None).await
+    }
+
+    /// Reopen a review.
+    ///
+    /// `POST /api/incidents/{id}/review/reopen` · requires any role.
+    pub async fn reopen_review(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/review/reopen", &[("id", id)]), &[], None).await
+    }
+
+    /// List action items.
+    ///
+    /// `GET /api/incidents/{id}/action-items` · requires any role.
+    pub async fn list_action_items(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/incidents/{id}/action-items", &[("id", id)]), query, None).await
+    }
+
+    /// Add an action item.
+    ///
+    /// title, ownerId, dueOn (YYYY-MM-DD), priority high, normal or low, externalUrl (https).
+    ///
+    /// `POST /api/incidents/{id}/action-items` · requires any role.
+    ///
+    /// Body schema: `ActionItemInput` in the OpenAPI contract.
+    pub async fn add_action_item<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/action-items", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an action item.
+    ///
+    /// Current version required; state open, done or wontfix.
+    ///
+    /// `PATCH /api/incidents/{id}/action-items/{item}` · requires any role.
+    ///
+    /// Body schema: `ActionItemInput` in the OpenAPI contract.
+    pub async fn change_action_item<B: Serialize + ?Sized>(&self, id: &str, item: &str, body: &B) -> Result<Value> {
+        self.call("PATCH", &crate::path("/api/incidents/{id}/action-items/{item}", &[("id", id), ("item", item)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an action item.
+    ///
+    /// `DELETE /api/incidents/{id}/action-items/{item}` · requires any role.
+    pub async fn delete_action_item(&self, id: &str, item: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/incidents/{id}/action-items/{item}", &[("id", id), ("item", item)]), &[], None).await
+    }
+
+    /// List action items across incidents.
+    ///
+    /// owner (me or a user ID), state open (default), done, wontfix or all; only items of incidents you may read.
+    ///
+    /// `GET /api/action-items` · requires any role.
+    pub async fn list_action_items_across_incidents(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/action-items", query, None).await
+    }
+
+    /// Link a status page incident.
+    ///
+    /// uptimeIncidentId links an existing one; otherwise title, body, state, pageIds (write access needed) and monitorIds create one. The public text is what you send, never the internal title or notes.
+    ///
+    /// `POST /api/incidents/{id}/status-page` · requires any role.
+    ///
+    /// Body schema: `StatusPageLink` in the OpenAPI contract.
+    pub async fn link_status_page_incident<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/status-page", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Incident metrics.
+    ///
+    /// from and to (RFC 3339, at most 400 days; default 30 days), groupBy severity, source, team, week or asset. MTTA, MTTR and time to mitigate (mean, median, p90) in seconds, the share acknowledged within 5 minutes, and pages per person with off-hours pages, over incidents you may read. Merged, wholly suppressed and retroactive incidents are left out.
+    ///
+    /// `GET /api/incidents/reports` · requires any role.
+    pub async fn incident_metrics(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/incidents/reports", query, None).await
+    }
+
+    /// List proposals.
+    ///
+    /// `GET /api/incidents/{id}/proposals` · requires any role.
+    pub async fn list_proposals(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/incidents/{id}/proposals", &[("id", id)]), query, None).await
+    }
+
+    /// Propose an action.
+    ///
+    /// kind run (target {kind action|flow, id}, arguments), transition (target {state mitigated|resolved}), severity (target {severity}) or merge (target {id}); rationale required; expiresMinutes 5–120 (30). Opens an approval (kind incident, sign-in, no self-approval, operators and administrators); approving carries it out as the approver, under their own permissions. At most 10 open per incident.
+    ///
+    /// `POST /api/incidents/{id}/proposals` · requires any role.
+    ///
+    /// Body schema: `ProposalInput` in the OpenAPI contract.
+    pub async fn propose_action<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/proposals", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Withdraw a proposal.
+    ///
+    /// The proposer only; closes its approval.
+    ///
+    /// `POST /api/incidents/{id}/proposals/{proposal}/withdraw` · requires any role.
+    pub async fn withdraw_proposal(&self, id: &str, proposal: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/proposals/{proposal}/withdraw", &[("id", id), ("proposal", proposal)]), &[], None).await
+    }
+
+    /// Read an incident's responder context.
+    ///
+    /// One bundle for responders and automated agents: the incident with resources, responders and runbooks; attached alerts with details; who each policy step pages now; the last 100 timeline entries; similar incidents of 90 days with their published review summaries; proposals; and blast radius when the inventory provides it. Filtered like the separate reads; never secrets or contact methods.
+    ///
+    /// `GET /api/incidents/{id}/context` · requires any role.
+    pub async fn read_incident_s_responder_context(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/incidents/{id}/context", &[("id", id)]), query, None).await
+    }
+
     /// List an incident's pages.
     ///
     /// Each page's person or Alerter, contact kind, provider, step, state, attempts and last error (addresses scrubbed). Only the paged person sees their own method's hint.

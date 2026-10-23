@@ -21,9 +21,11 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("PUT /api/incidents/settings", m.putSettings)
 	private.HandleFunc("GET /api/incidents/{id}", m.get)
 	private.HandleFunc("PATCH /api/incidents/{id}", m.patch)
-	for _, to := range []string{"acknowledge", "investigate", "mitigate", "resolve", "reopen"} {
-		private.HandleFunc("POST /api/incidents/{id}/"+to, m.transitionHandler(to))
-	}
+	private.HandleFunc("POST /api/incidents/{id}/acknowledge", m.transitionHandler("acknowledge"))
+	private.HandleFunc("POST /api/incidents/{id}/investigate", m.transitionHandler("investigate"))
+	private.HandleFunc("POST /api/incidents/{id}/mitigate", m.transitionHandler("mitigate"))
+	private.HandleFunc("POST /api/incidents/{id}/resolve", m.transitionHandler("resolve"))
+	private.HandleFunc("POST /api/incidents/{id}/reopen", m.transitionHandler("reopen"))
 	private.HandleFunc("POST /api/incidents/{id}/responders", m.addResponder)
 	private.HandleFunc("DELETE /api/incidents/{id}/responders/{user}", m.removeResponder)
 	private.HandleFunc("POST /api/incidents/{id}/notes", m.addNote)

@@ -1059,3 +1059,29 @@ Decisions from sibling designs that change this one:
 - **Compliance** opens incidents through `incidents.Open` and posts with `AddTimelineEvent`. It never closes them (§4.1).
 - **Zabbix write-back** (migration decision 6): acknowledgements, closes and notes made in WeManageIt are written back by the Zabbix plugin, which subscribes to the `incident.*` plugin events (§5.5). Incidents adds no Zabbix-specific code.
 - **OVH support tickets** (cloud decision O2): plugins may offer actions on the incident page through plugin API 6. Incidents shows a plugin's incident actions next to its runbooks, and they run under the plugin's own approval rules.
+
+## 15. Implementation notes
+
+What the build does differently from the sections above, and what it has not built yet:
+
+- **Rule templates** (§4.2) take placeholders only (`{{.Title}}`, `{{.Details.team}}` …), not Go templates. This is simpler and safe by construction.
+- **Page-capable kinds** (§6.2) are listed in the incidents module. `alerts.Kind` has no `Pageable` field.
+- **Links in notifications** (§6.3):
+  - Every kind lists them in the text.
+  - ntfy shows them as action buttons (acknowledge is a POST).
+  - Webhooks receive them as `links`.
+  - Slack Block Kit and Teams card buttons are not built yet.
+- **Off-hours pages** in reports are counted against 08:00–20:00 UTC, not each person's own time zone.
+- **Failed executions and vulnerability findings** (§4.1) are swept every 30 seconds rather than pushed by their modules. Each failed run or new finding is still claimed once. Neither path has an integration test yet.
+- **Inventory hooks** (`Assets`, `AssetsByID`, `Impact`) are wired once the service map build merges. Until then, asset features are hidden, as §4.6 says.
+- **API key scopes**:
+  - Personal keys take them.
+  - Service-account keys and federation exchanges do not yet.
+  - Scoped keys cannot use the WebSocket API.
+- **Not built yet**:
+  - MCP tools (§9.5)
+  - Prometheus incident metrics (§4.9)
+  - dashboard widgets (§5.4)
+  - the `incident` event trigger and plugin events (§5.5)
+  - the search provider
+  - adding the listed operations to the default step-up list (§7.2)

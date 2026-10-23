@@ -92,6 +92,7 @@ type Module struct {
 	// SendMail sends email through the instance's mail settings, for email
 	// pages when no paging provider applies.
 	SendMail func(ctx context.Context, to, subject, body string) error
+	hooks
 
 	wake chan struct{}
 }

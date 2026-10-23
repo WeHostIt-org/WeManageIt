@@ -1062,6 +1062,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	actionModule.PrepareFlow = flowModule.PrepareCall
 	a.RunTokens = actionModule.VerifyToken
 	a.Operations = apimodule.AuthOperations
+	// API key scopes come from the catalog (one model for every module).
+	a.ScopeOf, a.ExplicitScopes, a.ValidScope = apimodule.ScopeOf, apimodule.ExplicitScopes, apimodule.ValidScope
 	// Executions queued through a permission or right are checked again
 	// when they start.
 	queue.Delegated = a.Permits
@@ -1190,6 +1192,37 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return out, err
 	}
 	alertModule.OnChange = incidentModule.QueueAlert
+	incidentModule.Related = incidentRelated(db)
+	// Proposals from responders wait in approvals and run as the approver.
+	incidentModule.OpenApproval, incidentModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	approvalModule.Resolved = func(ctx context.Context, ap approvals.Approval) {
+		if ap.Kind == "incident" {
+			incidentModule.ApprovalResolved(ctx, ap)
+			return
+		}
+		vulnModule.ApprovalResolved(ctx, ap)
+	}
+	incidentModule.PrepareRun = func(ctx context.Context, kind, id string, args map[string]any) (incidents.Starter, error) {
+		prepare := actionModule.PrepareScheduled
+		if kind == "flow" {
+			prepare = flowModule.PrepareScheduled
+		}
+		start, _, err := prepare(ctx, id, args, true)
+		if err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context, tx pgx.Tx, u platform.User) (string, error) {
+			job, _, err := start(ctx, tx, u, false)
+			return job, err
+		}, nil
+	}
+	incidentModule.CanRun = func(ctx context.Context, u platform.User, kind, id string) bool {
+		if u.Role == "admin" {
+			return true
+		}
+		level, _ := workspaces.ItemLevel(ctx, db, u, kind, id)
+		return level >= 2
+	}
 	incidentModule.Register(private, public)
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
