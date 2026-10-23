@@ -1,0 +1,273 @@
+// Types and words for the Incidents area (docs/design/incidents-oncall.md).
+import type { Tone } from "../../components/workspace";
+
+export type IncidentState =
+  | "triggered"
+  | "acknowledged"
+  | "investigating"
+  | "mitigated"
+  | "resolved";
+
+export const states: IncidentState[] = [
+  "triggered",
+  "acknowledged",
+  "investigating",
+  "mitigated",
+  "resolved",
+];
+
+export const stateWord: Record<IncidentState, string> = {
+  triggered: "Triggered",
+  acknowledged: "Acknowledged",
+  investigating: "Investigating",
+  mitigated: "Mitigated",
+  resolved: "Resolved",
+};
+
+export const stateTone: Record<IncidentState, Tone> = {
+  triggered: "bad",
+  acknowledged: "warn",
+  investigating: "warn",
+  mitigated: "neutral",
+  resolved: "good",
+};
+
+export const severityWord: Record<number, string> = {
+  1: "SEV1 · critical",
+  2: "SEV2 · major",
+  3: "SEV3 · minor",
+  4: "SEV4 · low",
+};
+
+export type Resource = {
+  kind: string;
+  id: string;
+  name: string;
+  environmentId?: string;
+  assetId?: string;
+};
+
+export type Responder = {
+  userId: string;
+  username: string;
+  role: "commander" | "responder" | "paged" | "subscriber";
+  addedBy: string;
+  addedAt: string;
+  acknowledgedAt: string | null;
+};
+
+export type Runbook = {
+  id?: string;
+  assetId?: string;
+  title: string;
+  kind: "url" | "wiki" | "action" | "flow" | "procedure";
+  url: string;
+  refId: string;
+  alertTypes: string[];
+};
+
+export type Incident = {
+  id: string;
+  number: number;
+  title: string;
+  summary: string;
+  severity: number;
+  urgency: "high" | "low";
+  state: IncidentState;
+  source: string;
+  dedupKey: string;
+  escalationPolicyId?: string;
+  escalationPolicy?: string;
+  escalationStep: number;
+  nextEscalationAt: string | null;
+  suppressed: "" | "maintenance" | "rule";
+  workspaceId?: string;
+  signalCount: number;
+  triggeredAt: string;
+  acknowledgedAt: string | null;
+  mitigatedAt: string | null;
+  resolvedAt: string | null;
+  acknowledgedBy?: string;
+  resolvedBy?: string;
+  resolveReason: string;
+  mergedInto?: string;
+  createdBy?: string;
+  version: number;
+  resources: Resource[];
+  responders: Responder[];
+  can?: string[];
+  runbooks?: Runbook[];
+  pages?: { sent: number; pending: number; failed: number };
+  commander?: string;
+};
+
+export type IncidentPage = { items: Incident[]; next: number };
+
+export type IncidentEvent = {
+  id: number;
+  at: string;
+  kind: string;
+  actorKind: string;
+  actorName: string;
+  body: string;
+  data: Record<string, unknown>;
+  pinned: boolean;
+  editedAt?: string;
+  deleted?: boolean;
+};
+
+export type TimelineItem = {
+  at: string;
+  source: string;
+  kind: string;
+  title: string;
+  actor?: string;
+  outcome?: string;
+  link?: string;
+  event?: IncidentEvent;
+};
+
+export type Person = { id: string; name: string; schedule?: string; until?: string };
+
+export type Shift = {
+  layer: string;
+  userId: string;
+  name: string;
+  starts: string;
+  ends: string;
+};
+
+export type Restriction = { days: number[]; from: string; to: string };
+
+export type Layer = {
+  id?: string;
+  name: string;
+  rotation: "daily" | "weekly" | "custom";
+  shiftMinutes: number;
+  handoff: string;
+  participants: string[];
+  restrictions: Restriction[];
+  starts?: string | null;
+  ends?: string | null;
+};
+
+export type Override = {
+  id: string;
+  userId: string;
+  username: string;
+  starts: string;
+  ends: string;
+  replaces?: string;
+  reason: string;
+  createdBy: string;
+};
+
+export type Schedule = {
+  id: string;
+  name: string;
+  description: string;
+  timezone: string;
+  teamId?: string;
+  team?: string;
+  layers: Layer[];
+  ics: boolean;
+  version: number;
+  onCall?: Person;
+  next?: Shift;
+  warnings?: string[];
+  overrides?: Override[];
+};
+
+export type Target = { kind: "user" | "schedule" | "group"; id: string };
+
+export type Step = { position?: number; delayMinutes: number; targets: Target[] };
+
+export type OnCallStep = {
+  position: number;
+  delayMinutes: number;
+  people: Person[];
+  problems: string[];
+};
+
+export type Policy = {
+  id: string;
+  name: string;
+  description: string;
+  teamId?: string;
+  team?: string;
+  repeats: number;
+  ackTimeoutMinutes: number;
+  alerterIds: string[];
+  fallback: "admins" | "none";
+  steps: Step[];
+  version: number;
+  now?: OnCallStep[];
+  warnings?: string[];
+};
+
+export type ContactMethod = {
+  id: string;
+  kind: string;
+  label: string;
+  hint: string;
+  verified: boolean;
+  lastResult: string;
+  version: number;
+};
+
+export type Rule = {
+  id: string;
+  name: string;
+  position: number;
+  enabled: boolean;
+  source: string;
+  conditions: Record<string, unknown>;
+  action: "incident" | "suppress" | "ignore";
+  severity?: number;
+  escalationPolicyId?: string;
+  groupKey: string;
+  title: string;
+  autoResolve: boolean;
+  stop: boolean;
+  builtin?: string;
+  version: number;
+};
+
+export type ReportGroup = {
+  key: string;
+  count: number;
+  mtta: number;
+  medianTta: number;
+  p90Tta: number;
+  mttr: number;
+  medianTtr: number;
+  p90Ttr: number;
+  mttm: number;
+  ackWithin5Minutes: number;
+};
+
+export type Report = {
+  from: string;
+  to: string;
+  total: ReportGroup;
+  groups: ReportGroup[];
+  people: { username: string; pages: number; offHours: number }[];
+};
+
+// duration describes seconds in the largest sensible unit.
+export function duration(seconds: number): string {
+  if (!seconds) return "—";
+  if (seconds < 90) return `${Math.round(seconds)} s`;
+  if (seconds < 5400) return `${Math.round(seconds / 60)} min`;
+  if (seconds < 172800) return `${(seconds / 3600).toFixed(1)} h`;
+  return `${(seconds / 86400).toFixed(1)} days`;
+}
+
+export const incidentHash = (n: number, tab = "") =>
+  "#incident/" + n + (tab ? "/" + tab : "");
+
+export function incidentFromLocation(): { number: string; tab: string } | null {
+  if (!location.hash.startsWith("#incident/")) return null;
+  const [, number, tab] = location.hash.slice(1).split("/");
+  return number ? { number, tab: tab || "overview" } : null;
+}

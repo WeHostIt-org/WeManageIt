@@ -9,6 +9,7 @@ export const workspaceAreas = [
   "Websites",
   "Web views",
   "Status",
+  "Incidents",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 export const pageAreas = {
@@ -90,12 +91,21 @@ export const pageAreas = {
   "Status overview": "Status",
   Monitors: "Status",
   "Status pages": "Status",
-  Incidents: "Status",
+  "Status page incidents": "Status",
   Maintenance: "Status",
   "Docker sockets": "Status",
   "Vantage points": "Status",
   "Status settings": "Status",
   "Uptime import": "Status",
+  "Incidents overview": "Incidents",
+  Incidents: "Incidents",
+  "On-call": "Incidents",
+  "Escalation policies": "Incidents",
+  "Incident rules": "Incidents",
+  "Inbound integrations": "Incidents",
+  "Incident reports": "Incidents",
+  "My on-call": "Incidents",
+  "Incident settings": "Incidents",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 /** A provider link's outcome (?auth=linked or link-…), shown on Account &
@@ -127,6 +137,8 @@ export function pageFromLocation(): Page {
   if (location.hash.startsWith("#dashboard/")) return "Dashboard";
   // A monitor's page opens over the Monitors list.
   if (location.hash.startsWith("#monitor/")) return "Monitors";
+  // An incident's page opens over the Incidents list.
+  if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.
   if (location.hash.startsWith("#page/")) return "Status pages";
   try {
