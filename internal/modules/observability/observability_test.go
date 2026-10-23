@@ -231,7 +231,7 @@ func TestIngestTokens(t *testing.T) {
 	_ = m.Store.Flush(context.Background())
 	// The payload's wmi_environment was replaced by the token's.
 	var env string
-	if err := db.QueryRow(context.Background(), `SELECT environment_id FROM obs_series WHERE metric='up'`).Scan(&env); err != nil || env != envA {
+	if err := m.Store.DB.QueryRow(context.Background(), `SELECT environment_id FROM obs_series WHERE metric='up'`).Scan(&env); err != nil || env != envA {
 		t.Fatalf("series environment %q (%v), want the token's", env, err)
 	}
 	if w := call(t, private, "DELETE", "/api/observe/ingest-tokens/"+created.ID, nil, adminUser, nil); w.Code != 200 {

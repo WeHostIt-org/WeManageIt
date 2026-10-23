@@ -58,28 +58,6 @@ CREATE TABLE obs_traces(trace_id text NOT NULL, day bigint NOT NULL, start_ns bi
  environment_id text NOT NULL DEFAULT '', tenant text NOT NULL DEFAULT '', PRIMARY KEY(trace_id, day)) PARTITION BY RANGE (day);
 `
 
-// Migrate creates the telemetry tables once (module wmi.observability.telemetry).
-func Migrate(ctx context.Context, db *pgxpool.Pool) error {
-	tx, err := db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.observability.telemetry'))`); err != nil {
-		return err
-	}
-	var applied bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='observability-telemetry' AND version=1)`).Scan(&applied); err != nil {
-		return err
-	}
-	if !applied {
-		if _, err := tx.Exec(ctx, schema+`INSERT INTO module_migrations VALUES('observability-telemetry',1);`); err != nil {
-			return fmt.Errorf("telemetry schema: %w", err)
-		}
-	}
-	return tx.Commit(ctx)
-}
-
 // partitioned describes a partitioned table and its unit.
 type partitioned struct {
 	table string
@@ -120,34 +98,6 @@ func (p partitioned) bounds(t time.Time) (string, int64, int64) {
 
 var partName = regexp.MustCompile(`_p(\d{8,10})$`)
 
-// ensure creates the partitions covering [from, to].
-func ensure(ctx context.Context, db *pgxpool.Pool, p partitioned, from, to time.Time) error {
-	for t := from; !t.After(to); t = p.next(t) {
-		name, lo, hi := p.bounds(t)
-		extra := ""
-		switch p.table {
-		case "obs_samples_head":
-			extra = fmt.Sprintf(`; CREATE INDEX IF NOT EXISTS %s_s ON %s(series_id, ts_ms)`, name, name)
-		case "obs_exemplars":
-			extra = fmt.Sprintf(`; CREATE INDEX IF NOT EXISTS %s_s ON %s(series_id, ts_ms)`, name, name)
-		case "obs_logs":
-			extra = fmt.Sprintf(`; CREATE INDEX IF NOT EXISTS %s_st ON %s(stream_id, ts_ns DESC, id DESC); CREATE INDEX IF NOT EXISTS %s_t ON %s(ts_ns DESC, id DESC); CREATE INDEX IF NOT EXISTS %s_tr ON %s(trace_id) WHERE trace_id <> ''`, name, name, name, name, name, name)
-		case "obs_spans":
-			extra = fmt.Sprintf(`; CREATE INDEX IF NOT EXISTS %s_t ON %s(trace_id); CREATE INDEX IF NOT EXISTS %s_sv ON %s(service, start_ns DESC)`, name, name, name, name)
-		case "obs_traces":
-			extra = fmt.Sprintf(`; CREATE INDEX IF NOT EXISTS %s_s ON %s(start_ns DESC); CREATE INDEX IF NOT EXISTS %s_r ON %s(root_service, start_ns DESC)`, name, name, name, name)
-		}
-		sql := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s PARTITION OF %s FOR VALUES FROM (%d) TO (%d)%s`, name, p.table, lo, hi, extra)
-		if _, err := db.Exec(ctx, sql); err != nil {
-			// Another Core may have created it at the same moment.
-			if !strings.Contains(err.Error(), "already exists") {
-				return fmt.Errorf("partition %s: %w", name, err)
-			}
-		}
-	}
-	return nil
-}
-
 // next returns the start of the partition after the one holding t.
 func (p partitioned) next(t time.Time) time.Time {
 	t = t.UTC()
@@ -157,18 +107,77 @@ func (p partitioned) next(t time.Time) time.Time {
 	return t.Truncate(p.unit).Add(p.unit)
 }
 
+// Migrate creates the telemetry schema and tables once (module
+// observability-telemetry); module_migrations stays in Core's schema.
+func Migrate(ctx context.Context, db *pgxpool.Pool) error {
+	c, err := Open(ctx, db)
+	if err != nil {
+		return err
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.observability.telemetry'))`); err != nil {
+		return err
+	}
+	var applied bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='observability-telemetry' AND version=1)`).Scan(&applied); err != nil {
+		return err
+	}
+	// A restored Core (a new schema) has the migration recorded but no
+	// telemetry schema yet: telemetry is not part of Core's snapshots.
+	var present bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname=$1)`, c.Schema).Scan(&present); err != nil {
+		return err
+	}
+	if !applied || !present {
+		sql := `CREATE SCHEMA IF NOT EXISTS ` + pgx.Identifier{c.Schema}.Sanitize() + `;` + c.SQL(schema) + `INSERT INTO module_migrations VALUES('observability-telemetry',1) ON CONFLICT DO NOTHING;`
+		if _, err := tx.Exec(ctx, sql); err != nil {
+			return fmt.Errorf("telemetry schema: %w", err)
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// ensure creates the partitions covering [from, to].
+func ensure(ctx context.Context, db *Conn, p partitioned, from, to time.Time) error {
+	for t := from; !t.After(to); t = p.next(t) {
+		name, lo, hi := p.bounds(t)
+		q := db.Table(name)
+		extra := ""
+		switch p.table {
+		case "obs_samples_head", "obs_exemplars":
+			extra = fmt.Sprintf(`; CREATE INDEX IF NOT EXISTS %s_s ON %s(series_id, ts_ms)`, name, q)
+		case "obs_logs":
+			extra = fmt.Sprintf(`; CREATE INDEX IF NOT EXISTS %s_st ON %s(stream_id, ts_ns DESC, id DESC); CREATE INDEX IF NOT EXISTS %s_t ON %s(ts_ns DESC, id DESC); CREATE INDEX IF NOT EXISTS %s_tr ON %s(trace_id) WHERE trace_id <> ''`, name, q, name, q, name, q)
+		case "obs_spans":
+			extra = fmt.Sprintf(`; CREATE INDEX IF NOT EXISTS %s_t ON %s(trace_id); CREATE INDEX IF NOT EXISTS %s_sv ON %s(service, start_ns DESC)`, name, q, name, q)
+		case "obs_traces":
+			extra = fmt.Sprintf(`; CREATE INDEX IF NOT EXISTS %s_s ON %s(start_ns DESC); CREATE INDEX IF NOT EXISTS %s_r ON %s(root_service, start_ns DESC)`, name, q, name, q)
+		}
+		sql := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s PARTITION OF %s FOR VALUES FROM (%d) TO (%d)%s`, q, db.Table(p.table), lo, hi, extra)
+		if _, err := db.Pool.Exec(ctx, sql); err != nil {
+			// Another Core may have created it at the same moment.
+			if !strings.Contains(err.Error(), "already exists") {
+				return fmt.Errorf("partition %s: %w", name, err)
+			}
+		}
+	}
+	return nil
+}
+
 type partition struct {
 	name   string
 	lo, hi int64
 }
 
 // partitions lists a table's partitions with their bounds, oldest first.
-func partitions(ctx context.Context, q interface {
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, table string) ([]partition, error) {
-	rows, err := q.Query(ctx, `SELECT c.relname, pg_get_expr(c.relpartbound, c.oid) FROM pg_inherits i
+func partitions(ctx context.Context, db *Conn, table string) ([]partition, error) {
+	rows, err := db.Pool.Query(ctx, `SELECT c.relname, pg_get_expr(c.relpartbound, c.oid) FROM pg_inherits i
 		JOIN pg_class c ON c.oid=i.inhrelid JOIN pg_class p ON p.oid=i.inhparent
-		WHERE p.relname=$1`, table)
+		WHERE p.relname=$1 AND p.relnamespace=(SELECT oid FROM pg_namespace WHERE nspname=$2)`, table, db.Schema)
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +203,7 @@ func partitions(ctx context.Context, q interface {
 
 // dropBefore drops partitions entirely older than cutoff (in the table's
 // units) and returns how many it dropped.
-func dropBefore(ctx context.Context, db *pgxpool.Pool, table string, cutoff int64) (int, error) {
+func dropBefore(ctx context.Context, db *Conn, table string, cutoff int64) (int, error) {
 	parts, err := partitions(ctx, db, table)
 	if err != nil {
 		return 0, err
@@ -204,7 +213,7 @@ func dropBefore(ctx context.Context, db *pgxpool.Pool, table string, cutoff int6
 		if p.hi > cutoff || !partName.MatchString(p.name) {
 			continue
 		}
-		if _, err := db.Exec(ctx, `DROP TABLE IF EXISTS `+pgx.Identifier{p.name}.Sanitize()); err != nil {
+		if _, err := db.Pool.Exec(ctx, `DROP TABLE IF EXISTS `+db.Table(p.name)); err != nil {
 			return n, err
 		}
 		n++
@@ -216,23 +225,33 @@ func dropBefore(ctx context.Context, db *pgxpool.Pool, table string, cutoff int6
 type TrigramState struct {
 	Available bool   `json:"available"`
 	Reason    string `json:"reason,omitempty"`
+	// Schema holds the extension's operator classes.
+	Schema string `json:"-"`
 }
 
-// EnsureTrigram creates pg_trgm when possible.
-func EnsureTrigram(ctx context.Context, db *pgxpool.Pool) TrigramState {
-	if _, err := db.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS pg_trgm`); err != nil {
-		var ok bool
-		if db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname='pg_trgm')`).Scan(&ok) == nil && ok {
-			return TrigramState{Available: true}
+// EnsureTrigram creates pg_trgm in the telemetry schema when possible (an
+// existing installation elsewhere is used as it is).
+func EnsureTrigram(ctx context.Context, db *Conn) TrigramState {
+	where := func() string {
+		var s string
+		_ = db.Pool.QueryRow(ctx, `SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='pg_trgm'`).Scan(&s)
+		return s
+	}
+	if s := where(); s != "" {
+		return TrigramState{Available: true, Schema: s}
+	}
+	if _, err := db.Pool.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA `+pgx.Identifier{db.Schema}.Sanitize()); err != nil {
+		if s := where(); s != "" {
+			return TrigramState{Available: true, Schema: s}
 		}
 		return TrigramState{Reason: "pg_trgm could not be created (" + err.Error() + "); log search scans bounded time ranges instead"}
 	}
-	return TrigramState{Available: true}
+	return TrigramState{Available: true, Schema: db.Schema}
 }
 
 // indexBodies adds the trigram index to log partitions inside the hot
 // window and drops it from older ones.
-func indexBodies(ctx context.Context, db *pgxpool.Pool, hot time.Duration, now time.Time) error {
+func indexBodies(ctx context.Context, db *Conn, trgm string, hot time.Duration, now time.Time) error {
 	parts, err := partitions(ctx, db, "obs_logs")
 	if err != nil {
 		return err
@@ -241,9 +260,9 @@ func indexBodies(ctx context.Context, db *pgxpool.Pool, hot time.Duration, now t
 	for _, p := range parts {
 		idx := pgx.Identifier{p.name + "_b"}.Sanitize()
 		if p.hi > edge {
-			_, err = db.Exec(ctx, fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %s ON %s USING gin(body gin_trgm_ops)`, idx, pgx.Identifier{p.name}.Sanitize()))
+			_, err = db.Pool.Exec(ctx, fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %s ON %s USING gin(body %s.gin_trgm_ops)`, idx, db.Table(p.name), pgx.Identifier{trgm}.Sanitize()))
 		} else {
-			_, err = db.Exec(ctx, `DROP INDEX IF EXISTS `+idx)
+			_, err = db.Pool.Exec(ctx, `DROP INDEX IF EXISTS `+db.Table(p.name+"_b"))
 		}
 		if err != nil {
 			return err
@@ -254,9 +273,12 @@ func indexBodies(ctx context.Context, db *pgxpool.Pool, hot time.Duration, now t
 
 // IndexBodies keeps the trigram index on log partitions inside the hot
 // window (at most 30 days) and removes it from older ones.
-func IndexBodies(ctx context.Context, db *pgxpool.Pool, hot time.Duration, now time.Time) error {
+func IndexBodies(ctx context.Context, db *Conn, t TrigramState, hot time.Duration, now time.Time) error {
+	if !t.Available {
+		return nil
+	}
 	if hot > 30*24*time.Hour {
 		hot = 30 * 24 * time.Hour
 	}
-	return indexBodies(ctx, db, hot, now)
+	return indexBodies(ctx, db, t.Schema, hot, now)
 }

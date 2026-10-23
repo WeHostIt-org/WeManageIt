@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/telemetry/chunk"
 	"wemanageit/internal/telemetry/model"
@@ -53,7 +52,7 @@ type Stats struct {
 
 // Store is the Postgres telemetry store.
 type Store struct {
-	DB  *pgxpool.Pool
+	DB  *Conn
 	Now func() time.Time
 	// MaxSeriesPerSender caps new series per sender source (0: 20 000).
 	MaxSeriesPerSender int
@@ -85,7 +84,7 @@ type exemplarRow struct {
 }
 
 // New makes a store; call Migrate first.
-func New(db *pgxpool.Pool) *Store {
+func New(db *Conn) *Store {
 	return &Store{DB: db, Now: time.Now, series: map[string]int64{}, perSrc: map[string]int{}, ensuredH: map[string]bool{}}
 }
 

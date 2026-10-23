@@ -18,7 +18,7 @@ import (
 )
 
 // testDB creates a database of its own and returns a pool on it.
-func testDB(t *testing.T) *pgxpool.Pool {
+func testDB(t *testing.T) *Conn {
 	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
@@ -53,7 +53,11 @@ func testDB(t *testing.T) *pgxpool.Pool {
 	if err := Migrate(ctx, db); err != nil { // idempotent
 		t.Fatal(err)
 	}
-	return db
+	c, err := Open(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 func labels(kv ...string) model.Labels {
@@ -161,7 +165,8 @@ func TestLogs(t *testing.T) {
 	ctx := context.Background()
 	st := New(db)
 	_ = st.Load(ctx)
-	if !EnsureTrigram(ctx, db).Available {
+	trgm := EnsureTrigram(ctx, db)
+	if !trgm.Available {
 		t.Log("pg_trgm unavailable; searching without it")
 	}
 	base := time.Now().Add(-time.Hour).UnixNano()
@@ -181,7 +186,7 @@ func TestLogs(t *testing.T) {
 	if err := st.WriteLogs(ctx, lines); err != nil {
 		t.Fatal(err)
 	}
-	_ = indexBodies(ctx, db, 30*24*time.Hour, time.Now())
+	_ = IndexBodies(ctx, db, trgm, 30*24*time.Hour, time.Now())
 	en := &logql.Engine{}
 	q, _ := logql.Parse(`{app="api"} |= "50%" |= "of_it"`)
 	logql.Restrict(q, promql.Scope{Environments: []string{"e1"}}.Matchers())

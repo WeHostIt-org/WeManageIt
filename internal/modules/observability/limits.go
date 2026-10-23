@@ -12,10 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"wemanageit/internal/platform"
-	"wemanageit/internal/telemetry/pgstore"
 )
 
 // limiter bounds concurrent queries per user and per instance.
@@ -195,8 +192,4 @@ func (m *Module) stepUp(w http.ResponseWriter, r *http.Request) bool {
 // audit records an observability event; details never hold secret values.
 func (m *Module) audit(r *http.Request, action, resource, outcome string, details map[string]any) {
 	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, action, resource, outcome, details))
-}
-
-func indexBodies(ctx context.Context, db *pgxpool.Pool, s Settings) error {
-	return pgstore.IndexBodies(ctx, db, s.StoreRetention().Logs, time.Now())
 }

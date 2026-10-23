@@ -546,7 +546,7 @@ func (m *Module) ingestStats(w http.ResponseWriter, r *http.Request) {
 		Source string `json:"source"`
 		Series int64  `json:"series"`
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT coalesce(labels->>'wmi_source',''), count(*) FROM obs_series WHERE last_seen > now() - interval '1 hour' GROUP BY 1 ORDER BY 2 DESC`)
+	rows, err := m.Store.DB.Query(r.Context(), `SELECT coalesce(labels->>'wmi_source',''), count(*) FROM obs_series WHERE last_seen > now() - interval '1 hour' GROUP BY 1 ORDER BY 2 DESC`)
 	if err != nil {
 		platform.Error(w, 500, "Statistics could not be read")
 		return

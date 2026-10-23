@@ -177,7 +177,11 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err := migrate(ctx, db); err != nil {
 		return nil, err
 	}
-	st := pgstore.New(db)
+	conn, err := pgstore.Open(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	st := pgstore.New(conn)
 	if err := st.Load(ctx); err != nil {
 		return nil, err
 	}
@@ -186,7 +190,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	m := &Module{DB: db, Vault: vault, Store: st, Engine: eng, srcCache: map[string]cachedSource{},
 		limiter: newLimiter(), tokens: newTokenCache(), delta: ingest.NewDeltaConverter(100000)}
 	m.logs = newLogBuffer(m)
-	m.Trigram = pgstore.EnsureTrigram(ctx, db)
+	m.Trigram = pgstore.EnsureTrigram(ctx, conn)
 	s, err := m.loadSettings(ctx)
 	if err != nil {
 		return nil, err
@@ -303,7 +307,7 @@ func (m *Module) maintain(ctx context.Context) {
 				_ = m.Store.Expire(c, s.StoreRetention())
 				_ = m.Store.TouchSeries(c)
 				if m.Trigram.Available {
-					_ = indexBodies(c, m.DB, s)
+					_ = pgstore.IndexBodies(c, m.Store.DB, m.Trigram, s.StoreRetention().Logs, time.Now())
 				}
 				m.expireOther(c)
 				hourly = now

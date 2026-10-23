@@ -147,10 +147,10 @@ func (m *Module) storage(w http.ResponseWriter, r *http.Request) {
 	}
 	s := m.Current()
 	var samplesPerSec, linesPerDay float64
-	_ = m.DB.QueryRow(ctx, `SELECT coalesce(count(*)/300.0,0) FROM obs_samples_head WHERE ts_ms > $1`, time.Now().Add(-5*time.Minute).UnixMilli()).Scan(&samplesPerSec)
-	_ = m.DB.QueryRow(ctx, `SELECT coalesce(count(*),0) FROM obs_logs WHERE ts_ns > $1`, time.Now().Add(-24*time.Hour).UnixNano()).Scan(&linesPerDay)
+	_ = m.Store.DB.QueryRow(ctx, `SELECT coalesce(count(*)/300.0,0) FROM obs_samples_head WHERE ts_ms > $1`, time.Now().Add(-5*time.Minute).UnixMilli()).Scan(&samplesPerSec)
+	_ = m.Store.DB.QueryRow(ctx, `SELECT coalesce(count(*),0) FROM obs_logs WHERE ts_ns > $1`, time.Now().Add(-24*time.Hour).UnixNano()).Scan(&linesPerDay)
 	var spansPerSec float64
-	_ = m.DB.QueryRow(ctx, `SELECT coalesce(count(*)/3600.0,0) FROM obs_spans WHERE start_ns > $1`, time.Now().Add(-time.Hour).UnixNano()).Scan(&spansPerSec)
+	_ = m.Store.DB.QueryRow(ctx, `SELECT coalesce(count(*)/3600.0,0) FROM obs_spans WHERE start_ns > $1`, time.Now().Add(-time.Hour).UnixNano()).Scan(&spansPerSec)
 	gib := float64(1 << 30)
 	th := []Threshold{
 		{Signal: "metrics", Measure: "Active series", Value: float64(u.ActiveSeries), Limit: 50000},
@@ -387,7 +387,7 @@ func (m *Module) cardinality(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	metric := r.URL.Query().Get("metric")
 	var metrics, labels []count
-	rows, err := m.DB.Query(ctx, `SELECT metric, count(*) FROM obs_series WHERE last_seen > now() - interval '1 hour' AND ($1='' OR metric=$1) GROUP BY 1 ORDER BY 2 DESC LIMIT 50`, metric)
+	rows, err := m.Store.DB.Query(ctx, `SELECT metric, count(*) FROM obs_series WHERE last_seen > now() - interval '1 hour' AND ($1='' OR metric=$1) GROUP BY 1 ORDER BY 2 DESC LIMIT 50`, metric)
 	if err == nil {
 		for rows.Next() {
 			var c count
@@ -397,7 +397,7 @@ func (m *Module) cardinality(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
-	rows, err = m.DB.Query(ctx, `SELECT k, count(DISTINCT v) FROM obs_series, jsonb_each_text(labels) AS l(k, v)
+	rows, err = m.Store.DB.Query(ctx, `SELECT k, count(DISTINCT v) FROM obs_series, jsonb_each_text(labels) AS l(k, v)
 		WHERE last_seen > now() - interval '1 hour' AND ($1='' OR metric=$1) AND k <> '__name__' GROUP BY 1 ORDER BY 2 DESC LIMIT 50`, metric)
 	if err == nil {
 		for rows.Next() {
