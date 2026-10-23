@@ -2678,6 +2678,130 @@ class Operations:
         """
         return self.call("POST", "/api/plugin-runtime/relay", None, body)
 
+    def list_workspaces_plugin_is_enabled_for(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the workspaces a plugin is enabled for.
+
+        API 6: instance administrators only. Each workspace whose administrators may keep their own connections of the plugin, whether those may name private networks, who enabled it and how many connections it has.
+
+        ``GET /api/plugins/{id}/workspaces`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/workspaces", {"id": id}), query, None)
+
+    def enable_plugin_for_workspace(self, id: str, ws: str, body: Any) -> Any:
+        """Enable a plugin for a workspace.
+
+        API 6, plugins with several connections: the workspace's administrators may then add, change, test and remove its own connections, and its members call them by their own role there (operator for reads and writes marked workspaceRole operator, admin for other writes, step-up and approval handlers). privateNetworks lets those connections name hosts on private networks; this machine never. Instance administrators acting as themselves only; needs a recent sign-in. Audited as plugin.workspace.enable.
+
+        ``PUT /api/plugins/{id}/workspaces/{ws}`` · requires administrator.
+        Body schema: ``PluginWorkspaceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/plugins/{id}/workspaces/{ws}", {"id": id, "ws": ws}), None, body)
+
+    def disable_plugin_for_workspace(self, id: str, ws: str) -> Any:
+        """Disable a plugin for a workspace.
+
+        API 6: the workspace's connections are kept but hidden from everyone but instance administrators, their schedules stop and the inventory stops collecting them. Audited.
+
+        ``DELETE /api/plugins/{id}/workspaces/{ws}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/plugins/{id}/workspaces/{ws}", {"id": id, "ws": ws}), None, None)
+
+    def list_connection_s_scopes(self, id: str, conn: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a connection's scopes.
+
+        API 6 (connection.scopes): the parts of a connection, such as UniFi sites, with the workspace each is bound to. Instance administrators and members of the connection's workspace see all; others the scopes bound to workspaces where they may call it.
+
+        ``GET /api/plugins/{id}/connections/{conn}/scopes`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/connections/{conn}/scopes", {"id": id, "conn": conn}), query, None)
+
+    def read_connection_s_scopes_again(self, id: str, conn: str) -> Any:
+        """Read a connection's scopes again.
+
+        API 6: runs the manifest's scope source. Instance administrators, or the administrators of the connection's workspace. Scopes no longer listed go, with their bindings.
+
+        ``POST /api/plugins/{id}/connections/{conn}/scopes/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/connections/{conn}/scopes/refresh", {"id": id, "conn": conn}), None, None)
+
+    def bind_connection_s_scopes_to_workspaces(self, id: str, conn: str, body: Any) -> Any:
+        """Bind a connection's scopes to workspaces.
+
+        API 6: bindings maps scope IDs to workspace IDs ("" unbinds), for an instance connection and workspaces the plugin is enabled for. A call naming a bound scope may be made by that workspace's members, and what the plugin reports for it belongs to that workspace. Audited as plugin.scope.bind.
+
+        ``PUT /api/plugins/{id}/connections/{conn}/scopes`` · requires administrator.
+        Body schema: ``PluginScopeBindings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/plugins/{id}/connections/{conn}/scopes", {"id": id, "conn": conn}), None, body)
+
+    def list_plugin_s_gated_calls(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a plugin's gated calls.
+
+        API 6: calls of handlers with approval, newest first: who asked, the input's digest, the approval and its state, and the result once run. Instance administrators see all; others their own and those of workspaces they administer (results only for their own).
+
+        ``GET /api/plugins/{id}/approvals`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/approvals", {"id": id}), query, None)
+
+    def list_plugin_connections_data_source_may_use(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List plugin connections a data source may use.
+
+        API 6 (connection.share): kind is the data source kind. Connections of plugins sharing that kind which the caller may use: instance administrators, or administrators of the connection's workspace.
+
+        ``GET /api/plugins/shared-connections`` · requires any role.
+        """
+        return self.call("GET", "/api/plugins/shared-connections", query, None)
+
+    def list_plugin_provisioners(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List plugin provisioners.
+
+        API 6 (contributes.provisioners): what plugins can create for Core's editors, filtered by consumer (backup-repository, log-archive or workspace-storage), with the connections the caller may use.
+
+        ``GET /api/plugins/provisioners`` · requires any role.
+        """
+        return self.call("GET", "/api/plugins/provisioners", query, None)
+
+    def provision_storage_through_plugin(self, id: str, prov: str, body: Any) -> Any:
+        """Provision storage through a plugin.
+
+        API 6: runs the provisioner's handler as the caller, who must administer the connection; its result, with credentials, goes to Core's consumer only, which seals them into what it creates (a backup repository, with a password Core generates). The response names what was created. Audited on both sides.
+
+        ``POST /api/plugins/{id}/provisioners/{prov}`` · requires any role.
+        Body schema: ``PluginProvisionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/provisioners/{prov}", {"id": id, "prov": prov}), None, body)
+
+    def scan_another_system_through_plugin(self, id: str, imp: str, body: Any) -> Any:
+        """Scan another system through a plugin.
+
+        API 6 (contributes.imports): queues the provider's scan as an Execution; fields are passed once and not kept. The items it finds are sealed and planned.
+
+        ``POST /api/plugins/{id}/imports/{imp}`` · requires administrator.
+        Body schema: ``PluginImportScanInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/imports/{imp}", {"id": id, "imp": imp}), None, body)
+
+    def read_plugin_import_plan(self, id: str, imp: str, import_id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a plugin import plan.
+
+        API 6: each item with its kind and plan: apply, unsupported (its module is not built yet) or invalid, and what applying did.
+
+        ``GET /api/plugins/{id}/imports/{imp}/{importId}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/plugins/{id}/imports/{imp}/{importId}", {"id": id, "imp": imp, "importId": import_id}), query, None)
+
+    def apply_plugin_import(self, id: str, imp: str, import_id: str, body: Any) -> Any:
+        """Apply a plugin import.
+
+        API 6: creates the chosen items through Core's own API as the caller, in dependency order, replacing {{ref:<key>}} with created IDs. version must be the plan's.
+
+        ``POST /api/plugins/{id}/imports/{imp}/{importId}/apply`` · requires administrator.
+        Body schema: ``PluginImportApplyInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/imports/{imp}/{importId}/apply", {"id": id, "imp": imp, "importId": import_id}), None, body)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 

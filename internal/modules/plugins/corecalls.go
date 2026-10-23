@@ -173,8 +173,8 @@ func (m *Module) registerCoreCalls(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/plugins/provisioners", m.listProvisioners)
 	mux.HandleFunc("POST /api/plugins/{id}/provisioners/{prov}", m.provision)
 	mux.HandleFunc("POST /api/plugins/{id}/imports/{imp}", m.scanImport)
-	mux.HandleFunc("GET /api/plugins/{id}/imports/{imp}/{import}", m.getImport)
-	mux.HandleFunc("POST /api/plugins/{id}/imports/{imp}/{import}/apply", m.applyImport)
+	mux.HandleFunc("GET /api/plugins/{id}/imports/{imp}/{importId}", m.getImport)
+	mux.HandleFunc("POST /api/plugins/{id}/imports/{imp}/{importId}/apply", m.applyImport)
 	if m.Jobs != nil {
 		m.Jobs.Handle("plugin.import.scan", m.runImportScan)
 		m.Jobs.Handle("plugin.import.apply", m.runImportApply)
@@ -583,7 +583,7 @@ func (m *Module) getImport(w http.ResponseWriter, r *http.Request) {
 	if !instanceAdmin(w, r) {
 		return
 	}
-	x, err := m.loadImport(r.Context(), r.PathValue("id"), r.PathValue("import"))
+	x, err := m.loadImport(r.Context(), r.PathValue("id"), r.PathValue("importId"))
 	if err != nil {
 		platform.Error(w, 404, err.Error())
 		return
@@ -605,7 +605,7 @@ func (m *Module) applyImport(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	x, err := m.loadImport(r.Context(), r.PathValue("id"), r.PathValue("import"))
+	x, err := m.loadImport(r.Context(), r.PathValue("id"), r.PathValue("importId"))
 	if err != nil {
 		platform.Error(w, 404, err.Error())
 		return
