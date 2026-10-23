@@ -1341,6 +1341,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return json.Marshal(obsModule.AgentConfigFor(ctx, env))
 	}
 	obsModule.PushAgentConfig = agentModule.PushTelemetryConfig
+	obsModule.Addons = func(ctx context.Context) []observability.AddonState {
+		engines, err := addonModule.Engines(ctx)
+		if err != nil {
+			return nil
+		}
+		var out []observability.AddonState
+		for _, e := range engines {
+			out = append(out, observability.AddonState{ID: e.Installation, Name: e.Addon, Signal: e.Signal, Installed: e.URL != "" && e.Status == "running",
+				Server: e.Environment, URL: e.URL, State: strings.TrimSpace(e.Status + " " + e.Detail)})
+		}
+		return out
+	}
 	obsModule.Dashboard = dashboardModule.Read
 	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, _ string, keep bool) (string, []grafana.PanelReport, error) {
 		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, "", keep)

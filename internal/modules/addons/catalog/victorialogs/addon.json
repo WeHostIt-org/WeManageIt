@@ -15,12 +15,13 @@
     "note": "Single node."
   },
   "integration": {
-    "state": "partial",
-    "summary": "Core can send its own logs here today through OpenTelemetry export. The observability and search designs plan VictoriaLogs as the optional log backend.",
+    "state": "available",
+    "summary": "Connected: choose it under Observe › Telemetry storage as the log store. Core writes every log stream to it and reads lines back for Explore, dashboards, alert rules and Search, scoped to each viewer.",
     "design": "docs/design/observability-workspace.md",
     "usedBy": [
-      {"feature": "Settings › OpenTelemetry: export Core's own logs over OTLP/HTTP", "state": "available"},
-      {"feature": "Observability workspace and Search: log store and LogsQL queries", "state": "planned"}
+      {"feature": "Observe › Telemetry storage: log store, with history copied from Postgres", "state": "available"},
+      {"feature": "Explore, log panels, log alert rules and Search", "state": "available"},
+      {"feature": "Settings › OpenTelemetry: export Core's own logs over OTLP/HTTP", "state": "available"}
     ]
   },
   "connect": [
