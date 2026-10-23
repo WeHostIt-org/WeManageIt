@@ -79,10 +79,10 @@ type incoming struct {
 
 // sourceResult is what a source's handler returns.
 type sourceResult struct {
-	Events []incoming       `json:"events"`
-	Cursor json.RawMessage  `json:"cursor"`
+	Events []incoming      `json:"events"`
+	Cursor json.RawMessage `json:"cursor"`
 	// More asks Core to poll again at once (API 6).
-	More bool `json:"more"`
+	More   bool             `json:"more"`
 	Status int              `json:"status"`
 	Body   *json.RawMessage `json:"body"`
 }

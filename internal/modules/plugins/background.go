@@ -282,6 +282,9 @@ func (m *Module) RegisterPublic(public *http.ServeMux) {
 	public.HandleFunc("POST /hooks/plugins/{plugin}/{hook}/{conn}", func(w http.ResponseWriter, _ *http.Request) { platform.Error(w, 404, "Not found") })
 	// Webhook event sources (API 4): Core checks the secret first.
 	public.HandleFunc("POST /hooks/plugin-events/{plugin}/{source}/{conn}", m.webhook)
+	// WebSockets to pinned hosts (API 6, sockets.go): the token is the
+	// sub-protocol, as a WebSocket carries no Authorization header.
+	public.HandleFunc("GET "+socketPath, m.socket)
 }
 
 // hookKey is a connection's hook key, made on first use.

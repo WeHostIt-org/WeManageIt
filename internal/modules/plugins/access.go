@@ -258,7 +258,13 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	for h := range relay {
 		hosts = append(hosts, h)
 	}
-	g.Core = map[string]any{"base": base, "token": token, "operations": byName, "relay": hosts}
+	sockets := []string{}
+	for h, route := range relay {
+		if strings.HasPrefix(route, pinPrefix) || route == corePrefix {
+			sockets = append(sockets, h)
+		}
+	}
+	g.Core = map[string]any{"base": base, "token": token, "operations": byName, "relay": hosts, "sockets": sockets}
 	g.Host = hostPort(pluginkit.URLHost(base), strings.HasPrefix(base, "http://"))
 	g.revoke = func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -397,6 +403,9 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 	}
 	var res *http.Response
 	pin, pinned := strings.CutPrefix(agent, pinPrefix)
+	if !pinned {
+		pin = ""
+	}
 	switch {
 	case pinned || agent == corePrefix:
 		// Core makes the request itself (credentials.go): pinned, or with

@@ -75,6 +75,29 @@ if (core && core.relay.length > 0) {
     return new Response(empty ? null : fromBase64(out.body), { status: out.status, headers: out.headers });
   };
 }
+// WebSockets to pinned or credentialed hosts go through Core's socket
+// relay (API 6), which trusts only the pinned certificate and adds the
+// credential it holds; the call's token is the sub-protocol.
+if (core && (core.sockets ?? []).length > 0 && globalThis.WebSocket) {
+  const Native = globalThis.WebSocket;
+  globalThis.WebSocket = class extends Native {
+    constructor(address, protocols) {
+      const u = new URL(String(address));
+      if (!core.sockets.includes(u.host) && !core.sockets.includes(u.hostname)) {
+        super(address, protocols);
+        return;
+      }
+      const relay = new URL(core.base);
+      relay.protocol = relay.protocol === "https:" ? "wss:" : "ws:";
+      relay.pathname = "/hooks/plugin-runtime/socket";
+      relay.search = "";
+      relay.searchParams.set("url", u.toString());
+      const asked = protocols === undefined ? [] : [].concat(protocols);
+      if (asked.length) relay.searchParams.set("protocols", asked.join(","));
+      super(relay.toString(), [core.token]);
+    }
+  };
+}
 // ctx.wmi.<operation>(params, body) calls a declared WeManageIt operation
 // as the administrator using the plugin: params fill the path, the rest
 // become the query, and body is sent as JSON.

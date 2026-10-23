@@ -1167,7 +1167,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	approvalModule.StepUp = a.Recent
 	pluginModule.RegisterApprovals(approvalModule)
 	pluginModule.Host.WorkspaceExists = func(ctx context.Context, id string) bool { return workspaces.Exists(ctx, db, id) }
-	pluginModule.Host.ResolveServer = func(ctx context.Context, identifier string) (string, error) { return resolveServer(ctx, db, identifier) }
+	pluginModule.Host.ResolveServer = func(ctx context.Context, identifier string) (string, error) {
+		return resolveServer(ctx, db, identifier)
+	}
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
 		out := []resources.WaitingApproval{}
