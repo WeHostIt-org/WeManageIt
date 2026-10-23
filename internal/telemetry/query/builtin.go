@@ -204,6 +204,7 @@ func (s logsSource) Query(ctx context.Context, req sources.Request) ([]model.Fra
 			MaxLines     int    `json:"maxLines"`
 			Direction    string `json:"direction"`
 			QueryType    string `json:"queryType"`
+			Cursor       string `json:"cursor"`
 		}
 		_ = q.Decode(&t)
 		if strings.TrimSpace(t.Expr) == "" {
@@ -212,7 +213,7 @@ func (s logsSource) Query(ctx context.Context, req sources.Request) ([]model.Fra
 		if t.MaxLines <= 0 {
 			t.MaxLines = 1000
 		}
-		frames, err := s.e.RunLogQL(ctx, q.RefID, req.LogScope, t.Expr, t.LegendFormat, req.From, req.To, req.Step(q), t.MaxLines, t.Direction == "forward")
+		frames, err := s.e.RunLogQL(ctx, q.RefID, req.LogScope, t.Expr, t.LegendFormat, req.From, req.To, req.Step(q), t.MaxLines, t.Direction == "forward", t.Cursor)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", q.RefID, err)
 		}

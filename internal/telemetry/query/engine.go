@@ -382,7 +382,7 @@ func (e *Engine) logStore() logql.Store {
 }
 
 // LogQL runs a LogQL query (log or metric), scoped.
-func (e *Engine) RunLogQL(ctx context.Context, refID string, scope promql.Scope, text string, legend string, start, end time.Time, step time.Duration, limit int, forward bool) ([]model.Frame, error) {
+func (e *Engine) RunLogQL(ctx context.Context, refID string, scope promql.Scope, text string, legend string, start, end time.Time, step time.Duration, limit int, forward bool, cursor ...string) ([]model.Frame, error) {
 	q, err := logql.Parse(text)
 	if err != nil {
 		return nil, err
@@ -405,7 +405,11 @@ func (e *Engine) RunLogQL(ctx context.Context, refID string, scope promql.Scope,
 	if err := checkLogLabels(q.Log); err != nil {
 		return nil, err
 	}
-	page, err := e.SelectLogs(ctx, promql.Scope{All: true}, q.Log, LogQuery{From: start, To: end, Limit: limit, Forward: forward})
+	cur := ""
+	if len(cursor) > 0 {
+		cur = cursor[0]
+	}
+	page, err := e.SelectLogs(ctx, promql.Scope{All: true}, q.Log, LogQuery{From: start, To: end, Limit: limit, Forward: forward, Cursor: cur})
 	if err != nil {
 		return nil, err
 	}
