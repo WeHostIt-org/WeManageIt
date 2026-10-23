@@ -135,8 +135,11 @@ func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
 func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	limit := int64(512 << 10)
-	if r.PathValue("action") == "checkin" {
+	switch r.PathValue("action") {
+	case "checkin":
 		limit = 16 << 20 // snapshots of large hosts
+	case "telemetry":
+		limit = agentprotocol.MaxTelemetryBody
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
@@ -152,9 +155,14 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 	case "checkin":
 		m.checkin(w, r, id, body)
 	case "poll":
-		var in struct{ Mode string }
+		var in agentprotocol.Poll
 		_ = json.Unmarshal(body, &in)
+		// An agent that runs other collection settings than Core's gets
+		// them as a task, which this poll delivers.
+		m.observeCheck(id, in.Observe)
 		m.poll(w, r, id, in.Mode)
+	case "telemetry":
+		m.telemetry(w, r, id, body)
 	case "result":
 		var result agentprotocol.Result
 		if json.Unmarshal(body, &result) != nil || len(result.Body) > 256<<10 {

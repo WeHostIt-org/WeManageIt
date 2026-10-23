@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"regexp"
 	"strings"
@@ -206,6 +207,14 @@ func (m *Module) checkin(w http.ResponseWriter, r *http.Request, id string, body
 		platform.Error(w, 400, "Invalid check-in")
 		return
 	}
+	// What the agent collected since its last check-in goes to
+	// Observability, not into the snapshot.
+	if raw, ok := in.Snapshot[agentprotocol.TelemetrySnapshot]; ok {
+		delete(in.Snapshot, agentprotocol.TelemetrySnapshot)
+		if err := m.handleTelemetry(r.Context(), id, raw); err != nil {
+			log.Printf("Agent %s: check-in telemetry: %v", id, err)
+		}
+	}
 	kept := map[string]json.RawMessage{}
 	for key, value := range in.Snapshot {
 		if knownSnapshot(key) && len(value) <= 4<<20 && json.Valid(value) {
@@ -219,6 +228,10 @@ func (m *Module) checkin(w http.ResponseWriter, r *http.Request, id string, body
 	if err != nil {
 		platform.Error(w, 500, "Could not record check-in")
 		return
+	}
+	// New collection settings wait for the agent to connect.
+	if m.observeCheck(id, in.Observe) {
+		wake = true
 	}
 	if wake {
 		m.busy(id)

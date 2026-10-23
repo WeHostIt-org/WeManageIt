@@ -66,8 +66,10 @@ type Module struct {
 	ImportDashboard ImportDashboardFunc
 	CreateAlerter   CreateAlerterFunc
 	// SelfMetrics writes Core's registry; Instance names this Core.
-	SelfMetrics SelfMetricsFunc
-	Instance    string
+	// PushAgentConfig sends a server's collection settings to its agent now.
+	PushAgentConfig func(ctx context.Context, environmentID string) error
+	SelfMetrics     SelfMetricsFunc
+	Instance        string
 
 	Trigram pgstore.TrigramState
 

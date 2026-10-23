@@ -242,6 +242,9 @@ func (m *Module) saveJob(w http.ResponseWriter, r *http.Request, id string, old 
 		action = "observability.scrape_job.create"
 	}
 	m.audit(r, action, "scrape-job:"+id, "success", map[string]any{"name": in.Name, "scraper": in.Scraper, "targets": len(in.Targets), "allowPrivate": in.AllowPrivate, "credentialsChanged": secretChange})
+	if in.Scraper == "agent" && m.PushAgentConfig != nil {
+		_ = m.PushAgentConfig(r.Context(), in.AgentServer)
+	}
 	jobs, _, _ := m.loadJobs(r.Context(), `WHERE id=$1`, id)
 	status := 200
 	if creating {

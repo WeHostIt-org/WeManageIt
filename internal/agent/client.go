@@ -148,6 +148,9 @@ type Client struct {
 	artifacts   map[string]string
 	// trusted is when Core's authority and task key were last refreshed.
 	trusted time.Time
+	// obs collects metrics and logs once Core sends collection settings.
+	obs     *observer
+	obsOnce sync.Once
 }
 
 // coreState reports when Core last answered and the last failure.
@@ -663,6 +666,7 @@ func (c *Client) Run(ctx context.Context) error {
 		go func() { defer close(done); c.uptime.run(uctx) }()
 		defer func() { stop(); <-done }()
 	}
+	defer c.stopObserving()
 	if c.config.Async {
 		return c.runAsync(ctx)
 	}
@@ -687,7 +691,7 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 			return nil
 		}
 		var task agentprotocol.Task
-		status, err := c.post(ctx, "poll", struct{ Mode string }{mode}, &task, true)
+		status, err := c.post(ctx, "poll", agentprotocol.Poll{Mode: mode, Observe: c.observeDigest()}, &task, true)
 		if err != nil {
 			<-slots
 			if ctx.Err() != nil {
@@ -915,6 +919,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.previewHTTP(ctx, task, out)
 	case agentprotocol.UptimePlanTask, agentprotocol.UptimeProbeTask:
 		err = c.uptimeTask(ctx, task, out)
+	case agentprotocol.ObserveConfigTask:
+		err = c.observeTask(task, out)
 	case "host":
 		var body []byte
 		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)

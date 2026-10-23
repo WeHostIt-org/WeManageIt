@@ -419,6 +419,9 @@ func (m *Module) putAgentLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.audit(r, "observability.agent_logs.update", "server:"+env, "success", map[string]any{"mode": in.Mode, "sources": len(in.Sources), "redact": in.Redact})
+	if m.PushAgentConfig != nil {
+		_ = m.PushAgentConfig(r.Context(), env)
+	}
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 

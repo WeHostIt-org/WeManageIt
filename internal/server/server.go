@@ -1328,6 +1328,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	dashboardModule.FetchGrafanaCom = obsModule.FetchGrafanaCom
 	observability.MaintenanceActive = uptimeModule.MaintenanceActive
+	agentModule.OnTelemetry = obsModule.AgentCheckin
+	agentModule.TelemetryConfig = func(ctx context.Context, env string) ([]byte, error) {
+		return json.Marshal(obsModule.AgentConfigFor(ctx, env))
+	}
+	obsModule.PushAgentConfig = agentModule.PushTelemetryConfig
 	obsModule.Dashboard = dashboardModule.Read
 	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, _ string, keep bool) (string, []grafana.PanelReport, error) {
 		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, "", keep)
