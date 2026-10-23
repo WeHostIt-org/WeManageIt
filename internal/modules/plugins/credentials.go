@@ -43,8 +43,17 @@ func coreHeld(mf *pluginkit.Manifest, host string, values map[string]string) boo
 	if mf.API < 6 {
 		return false
 	}
-	_, a := mf.AuthFor(host, values)
-	return a != nil
+	if _, a := mf.AuthFor(host, values); a != nil {
+		return true
+	}
+	// A plugin with a session reaches its other hosts through Core too,
+	// so a session's base address (Backblaze B2's apiUrl) gets it.
+	for _, a := range mf.Connection.Auth {
+		if a.Type == "session" {
+			return true
+		}
+	}
+	return false
 }
 
 // dropSessions forgets a connection's exchanged tokens and sessions.
@@ -149,6 +158,11 @@ func (m *Module) authorizeRequest(ctx context.Context, e *egressFor, req *http.R
 		return false, nil
 	}
 	i, a := e.Plugin.Manifest.AuthFor(req.URL.Host, e.Values)
+	if a == nil {
+		// A session whose login named its API's base address (B2) covers
+		// that host too.
+		i, a = m.sessionFor(ctx, e, req.URL.Host)
+	}
 	if a == nil {
 		return false, nil
 	}
@@ -281,6 +295,9 @@ type heldSession struct {
 		Value string `json:"value"`
 	} `json:"cookies"`
 	ExpiresIn float64 `json:"expiresIn"`
+	// BaseURL is where the session's API answers, when the login says so
+	// (Backblaze B2's apiUrl); its host must be one the plugin may reach.
+	BaseURL string `json:"baseUrl,omitempty"`
 }
 
 // session returns a connection's session, signing in with the login
@@ -303,6 +320,16 @@ func (m *Module) session(ctx context.Context, e *egressFor, i int, a *pluginkit.
 	}
 	if len(s.Headers) > 20 || len(s.Cookies) > 20 {
 		return s, errors.New("A session has up to 20 headers and 20 cookies")
+	}
+	if s.BaseURL != "" {
+		host := pluginkit.URLHost(s.BaseURL)
+		known := false
+		for _, r := range e.Plugin.Manifest.Routes(e.Values) {
+			known = known || strings.EqualFold(r.Host, host)
+		}
+		if !known || !strings.HasPrefix(s.BaseURL, "https://") {
+			return s, errors.New("The session's baseUrl must be an https address on one of the plugin's egress hosts")
+		}
 	}
 	ttl := time.Hour
 	if d, err := time.ParseDuration(a.TTL); err == nil {
@@ -377,3 +404,34 @@ func (m *Module) coreRequest(ctx context.Context, e *egressFor, pin, method, tar
 
 // decodeBody reads a relay request's base64 body.
 func decodeBody(s string) ([]byte, error) { return base64.StdEncoding.DecodeString(s) }
+
+// sessionFor finds the session auth entry whose cached session's base
+// address is on host.
+func (m *Module) sessionFor(ctx context.Context, e *egressFor, host string) (int, *pluginkit.Auth) {
+	for i := range e.Plugin.Manifest.Connection.Auth {
+		a := &e.Plugin.Manifest.Connection.Auth[i]
+		if a.Type != "session" || !pluginkit.WhenHolds(a.When, e.Values) {
+			continue
+		}
+		var s heldSession
+		if m.cached(ctx, e, i, &s) && s.BaseURL != "" && strings.EqualFold(pluginkit.URLHost(s.BaseURL), host) {
+			return i, a
+		}
+	}
+	return -1, nil
+}
+
+// sessionBase answers ctx.session.baseUrl(host): the base address the
+// session for an auth host returned when signing in, signing in first.
+func (m *Module) sessionBase(ctx context.Context, inv invocation, host string) (string, error) {
+	e, err := m.egressContext(ctx, inv.Plugin.ID, inv.Connection, inv.Login)
+	if err != nil {
+		return "", err
+	}
+	i, a := e.Plugin.Manifest.AuthFor(host, e.Values)
+	if a == nil || a.Type != "session" {
+		return "", fmt.Errorf("%s has no session for %s", e.Plugin.Manifest.Name, host)
+	}
+	s, err := m.session(ctx, e, i, a, false)
+	return s.BaseURL, err
+}

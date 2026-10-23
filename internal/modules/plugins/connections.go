@@ -36,6 +36,9 @@ type NamedConnection struct {
 	TestError  string            `json:"testError"`
 	// Workspace owns the connection; "" for an instance connection (API 6).
 	Workspace string `json:"workspace,omitempty"`
+	// ManagedBy names the Core feature that keeps it (API 6); people
+	// cannot change or remove it.
+	ManagedBy string `json:"managedBy,omitempty"`
 }
 
 func (m *Module) registerConnections(mux *http.ServeMux) {
@@ -49,7 +52,7 @@ func (m *Module) registerConnections(mux *http.ServeMux) {
 // Connections lists a plugin's named connections by name, with their
 // values (secret values left out) and the full values for Core's use.
 func (m *Module) Connections(ctx context.Context, p *Installed) ([]NamedConnection, map[string]map[string]string, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,connection,revision,tested_at,test_ok,test_error,COALESCE(workspace_id::text,'') FROM plugin_connections WHERE plugin=$1 ORDER BY name`, p.ID)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,connection,revision,tested_at,test_ok,test_error,COALESCE(workspace_id::text,''),managed_by FROM plugin_connections WHERE plugin=$1 ORDER BY name`, p.ID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -59,7 +62,7 @@ func (m *Module) Connections(ctx context.Context, p *Installed) ([]NamedConnecti
 	for rows.Next() {
 		var c NamedConnection
 		var sealed string
-		if err := rows.Scan(&c.ID, &c.Name, &sealed, &c.Revision, &c.TestedAt, &c.TestOK, &c.TestError, &c.Workspace); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &sealed, &c.Revision, &c.TestedAt, &c.TestOK, &c.TestError, &c.Workspace, &c.ManagedBy); err != nil {
 			return nil, nil, err
 		}
 		values := map[string]string{}
@@ -282,6 +285,10 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, err, "Could not load the connection")
 			return
 		}
+		if by := m.managedBy(ctx, p.ID, id); by != "" {
+			platform.Error(w, 409, "This connection is managed by "+by+"; change it there")
+			return
+		}
 		if in.Workspace != "" && in.Workspace != owner {
 			platform.Error(w, 400, "A connection never changes workspace; add one in the other workspace")
 			return
@@ -394,6 +401,10 @@ func (m *Module) removeNamedConnection(w http.ResponseWriter, r *http.Request) {
 	owner, err := m.connectionOwner(r.Context(), p.ID, conn)
 	if err != nil {
 		writeErr(w, err, "Could not load the connection")
+		return
+	}
+	if by := m.managedBy(r.Context(), p.ID, conn); by != "" {
+		platform.Error(w, 409, "This connection is managed by "+by+"; remove it there")
 		return
 	}
 	if err := m.manages(r.Context(), &p, owner); err != nil && !(ownAdmin(r.Context()) && owner != "") {

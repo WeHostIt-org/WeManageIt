@@ -289,6 +289,11 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 			raw = c.Args[1]
 		}
 		return nil, m.acknowledge(ctx, inv, c.str(0), raw, c.Fn == "alerts.acknowledge")
+	case "session.baseUrl":
+		if inv.Plugin.API < 6 {
+			return nil, errors.New("session.baseUrl needs plugin API 6")
+		}
+		return m.sessionBase(ctx, inv, c.str(0))
 	case "logs.write", "metrics.write":
 		if err := need(strings.TrimSuffix(c.Fn, ".write")); err != nil {
 			return nil, err
@@ -857,6 +862,9 @@ func (m *Module) hostInput(ctx context.Context, inv invocation) map[string]any {
 	if inv.Plugin.API >= 6 {
 		// ctx.scope and ctx.workspace (API 6).
 		out["scope"] = inv.Scope
+		if inv.Connection != "" {
+			out["connectionMeta"] = m.connectionMeta(ctx, inv.Plugin.ID, inv.Connection)
+		}
 		if inv.Workspace != "" {
 			out["workspace"] = map[string]string{"id": inv.Workspace, "role": inv.WorkspaceRole}
 		}

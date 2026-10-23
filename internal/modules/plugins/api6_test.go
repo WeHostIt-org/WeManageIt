@@ -452,5 +452,22 @@ func TestAPI6(t *testing.T) {
 	if len(posted) != 3 || posted[1] != "alerter" || !strings.Contains(posted[2], `"alerters":["al-1"]`) {
 		t.Fatalf("applied: %v", posted)
 	}
+
+	// 12. A connection Core manages cannot be changed by people, and its
+	// handlers read its metadata.
+	managed, err := m.EnsureManagedConnection(ctx, admin, ManagedConnection{Plugin: p.ID, Name: "Garage", Values: map[string]string{"url": service.URL, "token": "g"},
+		Meta: map[string]string{"bucket": "wmi-backups"}, ManagedBy: "addon:garage:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := as(admin, m.saveNamedConnection, "PUT", NamedConnectionInput{Name: "Mine now", Values: values, Revision: 1}, map[string]string{"id": p.ID, "conn": managed}); w.Code != 409 {
+		t.Fatalf("changing a managed connection: %d %s", w.Code, w.Body)
+	}
+	if meta := m.connectionMeta(ctx, p.ID, managed); meta["bucket"] != "wmi-backups" {
+		t.Fatalf("meta: %v", meta)
+	}
+	if err := m.RemoveManagedConnection(ctx, admin, p.ID, "addon:garage:1"); err != nil {
+		t.Fatal(err)
+	}
 	_ = io.Discard
 }
