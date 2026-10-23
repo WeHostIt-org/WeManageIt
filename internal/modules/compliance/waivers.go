@@ -20,10 +20,10 @@ import (
 // WaiverScope says what a waiver covers: findings (as check, asset and
 // key), checks or policies on selected assets, or changes at admission.
 type WaiverScope struct {
-	Items     []WaiverItem `json:"items,omitempty"`
-	Checks    []string     `json:"checks,omitempty"`
-	Selector  Selector     `json:"selector"`
-	Keys      []string     `json:"keys,omitempty"`
+	Items     []WaiverItem    `json:"items,omitempty"`
+	Checks    []string        `json:"checks,omitempty"`
+	Selector  Selector        `json:"selector"`
+	Keys      []string        `json:"keys,omitempty"`
 	Admission *AdmissionScope `json:"admission,omitempty"`
 }
 

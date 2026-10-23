@@ -251,7 +251,9 @@ type fleetSource struct{ m *fleets.Module }
 // FleetsSource adapts the fleets module.
 func FleetsSource(m *fleets.Module) FleetSource { return fleetSource{m} }
 
-func (f fleetSource) Policies(ctx context.Context) ([]fleets.Policy, error) { return f.m.ListPolicies(ctx) }
+func (f fleetSource) Policies(ctx context.Context) ([]fleets.Policy, error) {
+	return f.m.ListPolicies(ctx)
+}
 
 func (f fleetSource) GroupsOf(ctx context.Context, environmentID string) ([]string, error) {
 	return f.m.GroupsOf(ctx, environmentID)

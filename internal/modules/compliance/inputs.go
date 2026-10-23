@@ -307,13 +307,13 @@ var samples = map[string]map[string]any{
 		"healthcheck": true, "labels": map[string]any{}}),
 	"manifest": ManifestInput(map[string]any{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": map[string]any{"name": "web", "namespace": "shop", "labels": map[string]any{"app": "web"}},
 		"spec": map[string]any{"template": map[string]any{"spec": map[string]any{"containers": []any{map[string]any{"name": "web", "image": "nginx:1.27"}}}}}}),
-	"image":    ImageInput("ghcr.io/team/web:1.2", map[string]any{"critical": int64(0), "high": int64(1), "kev": int64(0)}),
-	"server":   {"subject": "server", "os": map[string]any{"id": "debian", "version": "12"}, "sysctl": map[string]any{}, "packages": map[string]any{}, "users": []any{}, "ports": []any{}, "units": map[string]any{"enabled": []any{}, "active": []any{}}},
-	"endpoint": {"subject": "endpoint", "host": "shop.example.com", "port": int64(443), "certificate": map[string]any{"daysLeft": int64(40), "notAfter": "2026-12-01T00:00:00Z", "subject": "CN=shop.example.com", "issuer": "CN=R11", "names": []any{"shop.example.com"}, "hostnameMatch": true, "trusted": true, "keyType": "ECDSA", "keyBits": int64(256), "signatureAlgorithm": "ECDSA-SHA256", "ocspServer": true}, "protocols": map[string]any{"tls10": false, "tls11": false, "tls12": true, "tls13": true}, "weakCiphers": []any{}, "ocspStapled": false, "http": map[string]any{"checked": true, "hsts": true, "hstsMaxAge": int64(31536000)}},
-	"asset":    {"subject": "asset", "key": "stack:1", "kind": "stack", "name": "shop", "tags": []any{"prod"}, "project": "", "stage": "production", "criticality": int64(2), "owner": "", "stateless": false, "backup": "protected", "relations": []any{}, "vulnerabilities": map[string]any{"overdue": int64(0), "critical": int64(0)}},
+	"image":     ImageInput("ghcr.io/team/web:1.2", map[string]any{"critical": int64(0), "high": int64(1), "kev": int64(0)}),
+	"server":    {"subject": "server", "os": map[string]any{"id": "debian", "version": "12"}, "sysctl": map[string]any{}, "packages": map[string]any{}, "users": []any{}, "ports": []any{}, "units": map[string]any{"enabled": []any{}, "active": []any{}}},
+	"endpoint":  {"subject": "endpoint", "host": "shop.example.com", "port": int64(443), "certificate": map[string]any{"daysLeft": int64(40), "notAfter": "2026-12-01T00:00:00Z", "subject": "CN=shop.example.com", "issuer": "CN=R11", "names": []any{"shop.example.com"}, "hostnameMatch": true, "trusted": true, "keyType": "ECDSA", "keyBits": int64(256), "signatureAlgorithm": "ECDSA-SHA256", "ocspServer": true}, "protocols": map[string]any{"tls10": false, "tls11": false, "tls12": true, "tls13": true}, "weakCiphers": []any{}, "ocspStapled": false, "http": map[string]any{"checked": true, "hsts": true, "hstsMaxAge": int64(31536000)}},
+	"asset":     {"subject": "asset", "key": "stack:1", "kind": "stack", "name": "shop", "tags": []any{"prod"}, "project": "", "stage": "production", "criticality": int64(2), "owner": "", "stateless": false, "backup": "protected", "relations": []any{}, "vulnerabilities": map[string]any{"overdue": int64(0), "critical": int64(0)}},
 	"promotion": {"subject": "promotion", "source": "dev", "target": "prod", "items": []any{map[string]any{"kind": "flow", "name": "orders"}}, "approvals": int64(1), "tests": true},
-	"flow":     {"subject": "flow", "kind": "flow", "name": "orders", "workspace": "default", "steps": []any{}, "schedules": int64(0), "mocked": false},
-	"action":   {"subject": "action", "kind": "action", "name": "notify", "workspace": "default", "runtime": "deno", "secrets": []any{}},
+	"flow":      {"subject": "flow", "kind": "flow", "name": "orders", "workspace": "default", "steps": []any{}, "schedules": int64(0), "mocked": false},
+	"action":    {"subject": "action", "kind": "action", "name": "notify", "workspace": "default", "runtime": "deno", "secrets": []any{}},
 }
 
 // Subjects are what policies apply to.

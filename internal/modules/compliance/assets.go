@@ -28,14 +28,16 @@ type AssetInfo struct {
 }
 
 // Asset keys follow the inventory's keys (service-map-inventory.md §4.1).
-func ServerKey(env string) string             { return "server:" + env }
-func ContainerKey(env, name string) string    { return "container:" + env + "/" + name }
-func StackKey(id string) string               { return "stack:" + id }
-func ClusterKey(env string) string            { return "cluster:" + env }
+func ServerKey(env string) string          { return "server:" + env }
+func ContainerKey(env, name string) string { return "container:" + env + "/" + name }
+func StackKey(id string) string            { return "stack:" + id }
+func ClusterKey(env string) string         { return "cluster:" + env }
 func WorkloadKey(env, ns, kind, name string) string {
 	return "k8s-object:" + env + "/" + ns + "/" + kind + "/" + name
 }
-func EndpointKey(host string, port int) string { return "endpoint:" + strings.ToLower(host) + ":" + strconv.Itoa(port) }
+func EndpointKey(host string, port int) string {
+	return "endpoint:" + strings.ToLower(host) + ":" + strconv.Itoa(port)
+}
 
 // kindOf is an asset key's kind.
 func kindOf(key string) string {

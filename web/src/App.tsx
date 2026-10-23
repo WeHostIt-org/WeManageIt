@@ -206,6 +206,7 @@ import Backups from "./modules/backups/Backups";
 import Identity from "./modules/auth/Identity";
 import StepUp from "./modules/auth/StepUp";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
+import Compliance from "./modules/compliance/Compliance";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
 import WorkspaceHome from "./modules/workspaces/WorkspaceHome";
@@ -1024,6 +1025,7 @@ export default function App() {
     ["Image updates", BellRing],
     ["Azure containers", Cloud],
     ["Vulnerabilities", ShieldAlert],
+    ["Compliance", ShieldCheck],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -1734,6 +1736,9 @@ export default function App() {
             )}
             {page === "Image updates" && <ImageUpdates admin={admin} />}
             {page === "Azure containers" && <AzureContainers user={user} />}
+            {page === "Compliance" && (
+              <Compliance role={user.role} userId={user.id} />
+            )}
             {page === "Vulnerabilities" && (
               <Vulnerabilities
                 role={user.role}

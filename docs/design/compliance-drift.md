@@ -943,3 +943,25 @@ The user answered the open questions on 2026-10-22. The design above already ref
 9. **kube-bench.** Runs as a privileged Job where the cluster allows it, and falls back to the agent on the node otherwise.
 10. **Automatic remediation.** A later, opt-in phase (I1) for low-risk bindings, off by default. It is not part of the first build.
 11. **Plugin fact collectors and check bundles.** Part of plugin API 6, with the interface agreed with that work.
+
+## 20. As built
+
+Built on branch `claude/compliance-drift-build`. User documentation: [COMPLIANCE.md](../COMPLIANCE.md). The build differs from this design as follows:
+
+- **Asset keys** follow the service map's final scheme: `cluster:<env>` and `k8s-object:<env>/<ns>/<Kind>/<name>`, not `k8s:` and `k8s-wl:`.
+- **One migration set.** The module applies versions 1–4 in one migration set.
+- **Kept facts.** A `compliance_facts` table keeps each asset's latest redacted facts, for continuous policies, previews and baselines.
+- **Approvals.** Version 4 drops the kind check, and `RegisterKind` validates kinds in Go (shared with Incidents).
+- **CEL typing.** Policy inputs are dynamic in CEL. A policy is type-checked by compiling it and running it against a sample input of every subject when it is saved, so a misspelt field fails then, not at a deploy.
+- **Stack drift** compares each saved service with its container's inspect output. Compose's config hash is not used, and single-container deployments are not compared yet.
+- **Containers for drift** are listed through the server's agent, so stack drift needs an agent server.
+- **Endpoint discovery** covers Core's own names, HTTPS uptime monitors and website domains. Ingress hosts and Pangolin resources come later, and agent vantage points are not wired yet.
+- **kube-bench image.** The default is pinned by tag (`aquasec/kube-bench:v0.10.7`). Administrators should pin it by digest in the settings.
+- **Starter Procedures.** The starter library is not shipped yet. Fix bindings resolve to Procedures named `Compliance: <name>` when they exist, and are otherwise steps fixed by hand. Action bindings and the vulnerability maintenance windows are not wired: windows read as open.
+- **Report schedules** and the `compliance-report` schedule target are not built. Reports are downloaded on demand.
+- **PDF fonts.** PDFs use the core Helvetica fonts, not the Graphite fonts.
+- **Step-up defaults** apply to new security policies only, and every assignment save needs step-up, not only tool assignments. Policy saves with admission `enforce` or `approve` do not need step-up: the operation list cannot depend on the request body.
+- **Not built yet:**
+  - Search registration, metrics and the dashboard widget (§13.3–13.4): they wait for those modules to be merged.
+  - The inventory adapter: `Findings(ctx, keys)` is exported, and server wiring waits for the inventory module.
+  - Plugin API 6 fact collectors and check bundles: the interface has been sent to the plugin API 6 work.

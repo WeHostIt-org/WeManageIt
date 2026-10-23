@@ -701,10 +701,10 @@ func (c *Client) dockerFacts(ctx context.Context) (map[string]any, error) {
 		return json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(v)
 	}
 	var info struct {
-		SecurityOptions []string
+		SecurityOptions    []string
 		LiveRestoreEnabled bool
-		LoggingDriver   string
-		ServerVersion   string
+		LoggingDriver      string
+		ServerVersion      string
 	}
 	if err := get("/info", &info); err != nil {
 		return out, nil
@@ -715,7 +715,9 @@ func (c *Client) dockerFacts(ctx context.Context) (map[string]any, error) {
 		opts = append(opts, o)
 	}
 	out["info"] = map[string]any{"securityOptions": opts, "liveRestore": info.LiveRestoreEnabled, "loggingDriver": info.LoggingDriver, "version": info.ServerVersion}
-	var list []struct{ ID string `json:"Id"` }
+	var list []struct {
+		ID string `json:"Id"`
+	}
 	if err := get("/containers/json?all=1", &list); err != nil {
 		return out, nil
 	}
@@ -756,7 +758,10 @@ type postureInspect struct {
 		UTSMode        string
 		SecurityOpt    []string
 		RestartPolicy  struct{ Name string }
-		PortBindings   map[string][]struct{ HostIP string `json:"HostIp"`; HostPort string }
+		PortBindings   map[string][]struct {
+			HostIP   string `json:"HostIp"`
+			HostPort string
+		}
 	}
 	Mounts []struct {
 		Type, Source, Destination string
@@ -810,5 +815,5 @@ func (in postureInspect) fact() map[string]any {
 		"pidsLimit": pids, "networkMode": in.HostConfig.NetworkMode, "pidMode": in.HostConfig.PidMode, "ipcMode": in.HostConfig.IpcMode, "utsMode": in.HostConfig.UTSMode,
 		"mounts": mounts, "publishedPorts": ports, "securityOpt": list(in.HostConfig.SecurityOpt), "restart": restart,
 		"healthcheck": in.Config.Healthcheck != nil && len(in.Config.Healthcheck.Test) > 0 && in.Config.Healthcheck.Test[0] != "NONE",
-		"labels": labels, "envNames": envNames, "running": in.State.Running}
+		"labels":      labels, "envNames": envNames, "running": in.State.Running}
 }

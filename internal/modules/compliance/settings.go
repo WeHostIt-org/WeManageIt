@@ -18,9 +18,9 @@ type Settings struct {
 	TLSHours     int `json:"tlsHours"`
 	DriftMinutes int `json:"driftMinutes"`
 	// Retention in days.
-	ResultDays    int `json:"resultDays"`
-	ScoreDays     int `json:"scoreDays"`
-	AdmissionDays int `json:"admissionDays"`
+	ResultDays    int               `json:"resultDays"`
+	ScoreDays     int               `json:"scoreDays"`
+	AdmissionDays int               `json:"admissionDays"`
 	Waivers       WaiverSettings    `json:"waivers"`
 	Alerts        AlertSettings     `json:"alerts"`
 	Admission     AdmissionSettings `json:"admission"`

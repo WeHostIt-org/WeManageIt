@@ -11,7 +11,9 @@ import (
 	"time"
 )
 
-func newTestModule() *Module { return &Module{cache: map[string]compiled{}, wake: make(chan struct{}, 1)} }
+func newTestModule() *Module {
+	return &Module{cache: map[string]compiled{}, wake: make(chan struct{}, 1)}
+}
 
 // TestCatalog loads the embedded catalog: every check's CEL compiles,
 // every mapping names a known control and benchmarks name their checks.
@@ -179,11 +181,11 @@ func TestTemplates(t *testing.T) {
 
 func TestParseImage(t *testing.T) {
 	for ref, want := range map[string]ImageRef{
-		"nginx":                              {Registry: "docker.io", Repository: "library/nginx"},
-		"nginx:1.27":                         {Registry: "docker.io", Repository: "library/nginx", Tag: "1.27"},
-		"ghcr.io/team/web:1.2@sha256:abc":    {Registry: "ghcr.io", Repository: "team/web", Tag: "1.2", Digest: "sha256:abc"},
-		"localhost:5000/app":                 {Registry: "localhost:5000", Repository: "app"},
-		"registry.example.org:443/a/b/c:v1":  {Registry: "registry.example.org:443", Repository: "a/b/c", Tag: "v1"},
+		"nginx":                             {Registry: "docker.io", Repository: "library/nginx"},
+		"nginx:1.27":                        {Registry: "docker.io", Repository: "library/nginx", Tag: "1.27"},
+		"ghcr.io/team/web:1.2@sha256:abc":   {Registry: "ghcr.io", Repository: "team/web", Tag: "1.2", Digest: "sha256:abc"},
+		"localhost:5000/app":                {Registry: "localhost:5000", Repository: "app"},
+		"registry.example.org:443/a/b/c:v1": {Registry: "registry.example.org:443", Repository: "a/b/c", Tag: "v1"},
 	} {
 		got := ParseImage(ref)
 		got.Reference = ""

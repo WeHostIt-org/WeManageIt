@@ -307,7 +307,7 @@ func (m *Module) checks(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var d struct {
-			Facts               []string
+			Facts                          []string
 			Applies, Expr, Evidence, Level string
 		}
 		_ = json.Unmarshal(def, &d)

@@ -61,9 +61,9 @@ func (m *Module) ComplianceFacts(ctx context.Context, environmentID string) (map
 	}
 	type subject struct{ Kind, Name, Namespace string }
 	type binding struct {
-		Metadata meta      `json:"metadata"`
+		Metadata meta                  `json:"metadata"`
 		RoleRef  struct{ Name string } `json:"roleRef"`
-		Subjects []subject `json:"subjects"`
+		Subjects []subject             `json:"subjects"`
 	}
 	bindings := []any{}
 	for _, path := range []string{"/apis/rbac.authorization.k8s.io/v1/clusterrolebindings?limit=1000", "/apis/rbac.authorization.k8s.io/v1/rolebindings?limit=2000"} {

@@ -78,7 +78,7 @@ const (
 	// policy or drift), open until they are fixed or waived; incident rules
 	// turn it into incidents (compliance-drift.md §13.2).
 	Compliance = "compliance"
-	Test           = "test"
+	Test       = "test"
 )
 
 // Types lists the alert types rules can select.

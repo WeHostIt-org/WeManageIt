@@ -112,11 +112,11 @@ type App struct {
 	// Fleets manages environment groups, fleet deployments and Edge jobs.
 	Fleets *fleets.Module
 	// Templates is the application catalog.
-	Templates  *templates.Module
-	Imports    *imports.Module
-	Moves      *moves.Module
-	Policies   *backuppolicies.Module
-	Vulns      *vulnerabilities.Module
+	Templates *templates.Module
+	Imports   *imports.Module
+	Moves     *moves.Module
+	Policies  *backuppolicies.Module
+	Vulns     *vulnerabilities.Module
 	// Compliance scores benchmarks and policies, detects drift and keeps
 	// waivers.
 	Compliance *compliance.Module

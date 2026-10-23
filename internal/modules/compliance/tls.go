@@ -144,17 +144,17 @@ func probeHSTS(ctx context.Context, dial DialFunc, host string, port int) HTTPFa
 
 // Endpoint is a TLS endpoint compliance checks.
 type Endpoint struct {
-	ID          string    `json:"id"`
-	Host        string    `json:"host"`
-	Port        int       `json:"port"`
-	Source      string    `json:"source"`
-	Vantage     string    `json:"vantage,omitempty"`
-	Internal    bool      `json:"internal"`
-	Environment string    `json:"environmentId,omitempty"`
-	Excluded    bool      `json:"excluded"`
-	Posture     *Scan     `json:"posture,omitempty"`
-	DaysLeft    *int      `json:"daysLeft,omitempty"`
-	CreatedBy   string    `json:"createdBy,omitempty"`
+	ID          string `json:"id"`
+	Host        string `json:"host"`
+	Port        int    `json:"port"`
+	Source      string `json:"source"`
+	Vantage     string `json:"vantage,omitempty"`
+	Internal    bool   `json:"internal"`
+	Environment string `json:"environmentId,omitempty"`
+	Excluded    bool   `json:"excluded"`
+	Posture     *Scan  `json:"posture,omitempty"`
+	DaysLeft    *int   `json:"daysLeft,omitempty"`
+	CreatedBy   string `json:"createdBy,omitempty"`
 }
 
 // EndpointInput adds an endpoint by hand.

@@ -493,10 +493,10 @@ type PolicyTest struct {
 // PolicyTestResult is a test's outcome: for a pasted input, pass or fail
 // and the message; against the inventory, the assets that would fail.
 type PolicyTestResult struct {
-	Pass    *bool        `json:"pass,omitempty"`
-	Message string       `json:"message,omitempty"`
-	Error   string       `json:"error,omitempty"`
-	Checked int          `json:"checked"`
+	Pass    *bool         `json:"pass,omitempty"`
+	Message string        `json:"message,omitempty"`
+	Error   string        `json:"error,omitempty"`
+	Checked int           `json:"checked"`
 	Failing []TestFailure `json:"failing"`
 }
 
