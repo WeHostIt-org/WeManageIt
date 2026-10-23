@@ -18,6 +18,7 @@ import (
 	"wemanageit/internal/telemetry/guard"
 	"wemanageit/internal/telemetry/query"
 	"wemanageit/internal/telemetry/sources"
+	_ "wemanageit/internal/telemetry/sources/all"
 )
 
 // Datasource is a data source as the API shows it: credentials only as
@@ -214,7 +215,7 @@ func (m *Module) pluginSecrets(ctx context.Context, s *storedSource, into map[st
 	}
 	k, _ := sources.Lookup(s.Kind)
 	for _, field := range k.SecretFields {
-		v, err := m.PluginSecret(ctx, s.PluginID, s.PluginConnection, field, sealPurpose+"."+s.UID)
+		v, err := m.PluginSecret(ctx, s.PluginID, s.PluginConnection, s.Kind, field)
 		if err != nil {
 			return errors.New("Connection unavailable: " + guard.Scrub(err.Error()))
 		}

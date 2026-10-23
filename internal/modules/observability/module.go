@@ -51,7 +51,7 @@ type Module struct {
 	AgentHTTP func(ctx context.Context, environmentID string, req *http.Request) (*http.Response, error)
 	// PluginSecret opens a plugin connection field for a linked data
 	// source (§7.5); nil until plugin API 6 provides it.
-	PluginSecret func(ctx context.Context, pluginID, connection, field, purpose string) (string, error)
+	PluginSecret func(ctx context.Context, pluginID, connection, kind, field string) (string, error)
 	// PluginCanUse reports whether a user may use a plugin connection.
 	PluginCanUse func(ctx context.Context, userID, pluginID, connection string) bool
 	// Addons lists installed engine add-ons (Core add-ons module).

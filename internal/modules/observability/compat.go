@@ -26,12 +26,14 @@ import (
 // can use WeManageIt as a data source while people migrate. They read as
 // the caller (an API key's owner), scoped like every other query.
 func (m *Module) registerCompat(mux *http.ServeMux) {
-	for _, method := range []string{"GET", "POST"} {
-		mux.HandleFunc(method+" /api/prom/api/v1/query", m.promQuery(false))
-		mux.HandleFunc(method+" /api/prom/api/v1/query_range", m.promQuery(true))
-		mux.HandleFunc(method+" /api/prom/api/v1/series", m.promSeries)
-		mux.HandleFunc(method+" /api/prom/api/v1/labels", m.promLabels)
-	}
+	mux.HandleFunc("GET /api/prom/api/v1/query", m.promQuery(false))
+	mux.HandleFunc("POST /api/prom/api/v1/query", m.promQuery(false))
+	mux.HandleFunc("GET /api/prom/api/v1/query_range", m.promQuery(true))
+	mux.HandleFunc("POST /api/prom/api/v1/query_range", m.promQuery(true))
+	mux.HandleFunc("GET /api/prom/api/v1/series", m.promSeries)
+	mux.HandleFunc("POST /api/prom/api/v1/series", m.promSeries)
+	mux.HandleFunc("GET /api/prom/api/v1/labels", m.promLabels)
+	mux.HandleFunc("POST /api/prom/api/v1/labels", m.promLabels)
 	mux.HandleFunc("GET /api/prom/api/v1/label/{name}/values", m.promLabelValues)
 	mux.HandleFunc("GET /api/prom/api/v1/status/buildinfo", func(w http.ResponseWriter, r *http.Request) {
 		promOK(w, map[string]string{"version": "2.53.0", "application": "wemanageit"})
@@ -371,6 +373,8 @@ var inventoryPaths = map[string]string{
 	"agents":          "/api/agents",
 	"images":          "/api/image-updates",
 	"vulnerabilities": "/api/vulnerabilities/findings",
+	"inventory":       "/api/inventory/graph",
+	"incidents":       "/api/incidents?state=all",
 }
 
 // InventoryEntities lists what the inventory source offers.
@@ -455,6 +459,10 @@ func (s inventorySource) Query(ctx context.Context, req sources.Request) ([]mode
 		v, err := s.get(ctx, path)
 		if err != nil {
 			return nil, err
+		}
+		if t.Entity == "inventory" {
+			out = append(out, graphFrames(q.RefID, v)...)
+			continue
 		}
 		if t.Root != "" {
 			if mm, ok := v.(map[string]any); ok {
@@ -560,20 +568,25 @@ func (s eventsSource) Query(ctx context.Context, req sources.Request) ([]model.F
 			for _, a := range list {
 				rows = append(rows, []any{a.Time, a.TimeEnd, "", a.Text, strings.Join(a.Tags, ",")})
 			}
-		case "alerts", "jobs":
-			v, err := inventorySource{s.m, s.r}.get(ctx, map[string]string{"alerts": "/api/alerts?limit=500", "jobs": "/api/jobs?limit=500"}[t.Type])
+		case "alerts", "jobs", "incidents":
+			path := map[string]string{"alerts": "/api/alerts?limit=500", "jobs": "/api/jobs?limit=500",
+				"incidents": fmt.Sprintf("/api/incidents?from=%d&to=%d&state=all", req.From.UnixMilli(), req.To.UnixMilli())}[t.Type]
+			v, err := inventorySource{s.m, s.r}.get(ctx, path)
 			if err != nil {
 				return nil, err
 			}
 			list, _ := v.([]any)
 			for _, it := range list {
 				mm, _ := it.(map[string]any)
-				start := tsOf(mm, "startedAt", "createdAt", "started_at")
+				start := tsOf(mm, "startedAt", "createdAt", "started_at", "triggeredAt")
 				if start == 0 || start < req.From.UnixMilli() || start > req.To.UnixMilli() {
 					continue
 				}
 				end := tsOf(mm, "resolvedAt", "finishedAt", "resolved_at")
 				title, _ := mm["message"].(string)
+				if title == "" {
+					title, _ = mm["title"].(string)
+				}
 				if title == "" {
 					title, _ = mm["kind"].(string)
 				}
@@ -605,7 +618,7 @@ func tsOf(m map[string]any, keys ...string) int64 {
 }
 
 func (eventsSource) Metadata(context.Context, sources.MetaRequest) ([]string, error) {
-	return []string{"native", "alerts", "jobs"}, nil
+	return []string{"native", "alerts", "jobs", "incidents"}, nil
 }
 
 func (eventsSource) Health(context.Context) error { return nil }
@@ -657,4 +670,26 @@ func contains(ss []string, s string) bool {
 
 func scopeOf(ctx context.Context, m *Module, reach platform.Reach, u platform.User) (promql.Scope, error) {
 	return query.ScopeOf(ctx, m.DB, reach, u)
+}
+
+// graphFrames turns the service map's {nodes, edges} into node graph frames.
+func graphFrames(refID string, v any) []model.Frame {
+	mm, _ := v.(map[string]any)
+	str := func(x map[string]any, k string) string { s, _ := x[k].(string); return s }
+	var nrows, erows [][]any
+	nodes, _ := mm["nodes"].([]any)
+	for _, n := range nodes {
+		x, _ := n.(map[string]any)
+		nrows = append(nrows, []any{str(x, "id"), str(x, "name"), str(x, "kind"), str(x, "health")})
+	}
+	edges, _ := mm["edges"].([]any)
+	for _, e := range edges {
+		x, _ := e.(map[string]any)
+		erows = append(erows, []any{str(x, "id"), str(x, "from"), str(x, "to"), str(x, "type"), str(x, "label")})
+	}
+	nf := model.TableFrame(refID, []string{"id", "title", "subtitle", "detail__health"}, []model.FieldType{model.FieldString, model.FieldString, model.FieldString, model.FieldString}, nrows)
+	nf.Name, nf.Meta.Type, nf.Meta.PreferredVisual = "nodes", "node-graph-nodes", "nodeGraph"
+	ef := model.TableFrame(refID, []string{"id", "source", "target", "mainstat", "detail__label"}, []model.FieldType{model.FieldString, model.FieldString, model.FieldString, model.FieldString, model.FieldString}, erows)
+	ef.Name, ef.Meta.Type, ef.Meta.PreferredVisual = "edges", "node-graph-edges", "nodeGraph"
+	return []model.Frame{nf, ef}
 }

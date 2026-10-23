@@ -377,20 +377,30 @@ func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest
 		}
 		qs[i].Raw = raw
 	}
-	sreq := sources.Request{Queries: qs, From: from, To: to, Scope: scope, LogScope: logScope, AdHoc: req.AdHoc, UserID: user(r).ID, Dashboard: req.Dashboard}
-	frames, err := src.Query(ctx, sreq)
-	if err != nil {
-		status := 400
-		if errors.Is(err, context.DeadlineExceeded) {
-			err, status = errors.New("the query took longer than the time limit"), 504
+	// Each query runs on its own, so one failing query does not hide the
+	// others' results.
+	for _, q := range qs {
+		if _, failed := out[q.RefID]; failed {
+			continue
 		}
-		return fail(sources.Error(err), status)
-	}
-	for _, f := range frames {
-		res := out[f.RefID]
-		res.Frames = append(res.Frames, f)
-		res.Status = 200
-		out[f.RefID] = res
+		sreq := sources.Request{Queries: []sources.Query{q}, From: from, To: to, Scope: scope, LogScope: logScope, AdHoc: req.AdHoc, UserID: user(r).ID, Dashboard: req.Dashboard}
+		frames, err := src.Query(ctx, sreq)
+		if err != nil {
+			status := 400
+			if errors.Is(err, context.DeadlineExceeded) {
+				err, status = errors.New("the query took longer than the time limit"), 504
+			}
+			out[q.RefID] = RefResult{Error: sources.Error(err).Error(), Status: status, Frames: []model.Frame{}}
+			continue
+		}
+		res := RefResult{Frames: []model.Frame{}, Status: 200}
+		for _, f := range frames {
+			if f.RefID == "" {
+				f.RefID = q.RefID
+			}
+			res.Frames = append(res.Frames, f)
+		}
+		out[q.RefID] = res
 	}
 	for _, q := range qs {
 		if _, ok := out[q.RefID]; !ok {
