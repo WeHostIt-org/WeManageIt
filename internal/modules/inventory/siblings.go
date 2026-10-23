@@ -53,7 +53,11 @@ func (m *Module) AssetsFor(ctx context.Context, keys []string) (map[string]Asset
 	projects := m.names(ctx, `SELECT id::text,name FROM inventory_projects`)
 	out := map[string]AssetInfo{}
 	for _, key := range keys {
-		id := s.byKey[key]
+		// An asset ID works as well as a key (Incidents' AssetsByID).
+		id := key
+		if s.nodes[id] == nil {
+			id = s.byKey[key]
+		}
 		if id == "" {
 			id = s.byKey[aliasKey(key)]
 		}
