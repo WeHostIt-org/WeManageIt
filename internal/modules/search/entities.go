@@ -113,19 +113,24 @@ func queryError(w http.ResponseWriter, err error) {
 		platform.JSON(w, 400, map[string]any{"error": e.Message, "at": e.At})
 		return
 	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		platform.Error(w, 503, "The search took too long; narrow it down")
+		return
+	}
+	log.Printf("Search: %v", err)
 	platform.Error(w, 500, "Search failed")
 }
 
 // empty reports an index that has not been built yet.
 func (m *Module) empty(ctx context.Context) bool {
 	var some bool
-	_ = m.DB.QueryRow(ctx, `SELECT rebuilding AND NOT EXISTS(SELECT 1 FROM search_docs) FROM search_state`).Scan(&some)
+	_ = m.read.QueryRow(ctx, `SELECT rebuilding AND NOT EXISTS(SELECT 1 FROM search_docs) FROM search_state`).Scan(&some)
 	return some
 }
 
 func (m *Module) rebuilding(ctx context.Context) bool {
 	var b bool
-	_ = m.DB.QueryRow(ctx, `SELECT rebuilding FROM search_state`).Scan(&b)
+	_ = m.read.QueryRow(ctx, `SELECT rebuilding FROM search_state`).Scan(&b)
 	return b
 }
 
@@ -286,7 +291,8 @@ func (m *Module) score(b *sqlBuilder, q entityQuery, userID string) string {
 			parts = append(parts, "3*"+m.trgmFunc("similarity")+"(lower(d.name),"+ws+")")
 		}
 	}
-	parts = append(parts, "COALESCE((SELECT 1.5*exp(-extract(epoch FROM now()-r.last_at)/1209600) FROM search_recent r WHERE r.user_id="+b.arg(userID)+" AND r.type=d.type AND r.id=d.id),0)")
+	// rr is the caller's recents, joined by recentJoin.
+	parts = append(parts, "COALESCE(1.5*exp(-extract(epoch FROM now()-rr.last_at)/1209600),0)")
 	var weights []string
 	for _, t := range m.types.all() {
 		if t.Weight != 0 {
@@ -297,6 +303,11 @@ func (m *Module) score(b *sqlBuilder, q entityQuery, userID string) string {
 		parts = append(parts, "CASE d.type "+strings.Join(weights, " ")+" ELSE 0 END")
 	}
 	return strings.Join(parts, "+")
+}
+
+// recentJoin joins the caller's recent results as rr, for the score.
+func recentJoin(b *sqlBuilder, userID string) string {
+	return "LEFT JOIN search_recent rr ON rr.user_id=" + b.arg(userID) + " AND rr.type=d.type AND rr.id=d.id"
 }
 
 const hitColumns = `d.type,d.id,d.name,d.keywords,d.body,d.facets,d.refs,d.source,d.acl_any,d.acl_all,d.min_role,d.grantable`
@@ -343,10 +354,15 @@ func (m *Module) entities(ctx context.Context, s *Scope, n query.Node, kinds []s
 		where += " AND EXISTS(SELECT 1 FROM search_recent r WHERE r.user_id=" + b.arg(s.User.ID) + " AND r.type=d.type AND r.id=d.id)"
 	}
 	score := m.score(b, q, s.User.ID)
-	sql := `SELECT ` + hitColumns + `,score,n FROM (SELECT ` + hitColumns + `,` + score + ` AS score,
- row_number() OVER (PARTITION BY d.type ORDER BY ` + score + ` DESC,lower(d.name)) AS rn,count(*) OVER (PARTITION BY d.type) AS n
- FROM search_docs d WHERE ` + where + `) d WHERE rn<=` + strconv.Itoa(per) + ` ORDER BY score DESC,lower(name) LIMIT 200`
-	rows, err := m.DB.Query(ctx, sql, b.args...)
+	// Rank a capped candidate set, then keep the best per type; more is
+	// whether a type has more than it shows among the candidates.
+	sql := `WITH c AS (SELECT ` + hitColumns + `,` + score + ` AS score FROM search_docs d ` + recentJoin(b, s.User.ID) + ` WHERE ` + where + ` ORDER BY score DESC LIMIT 2000)
+ SELECT ` + hitColumns + `,score,n FROM (SELECT d.*,row_number() OVER (PARTITION BY d.type ORDER BY d.score DESC,lower(d.name)) AS rn,count(*) OVER (PARTITION BY d.type) AS n FROM c d) d
+ WHERE rn<=` + strconv.Itoa(per) + ` ORDER BY score DESC,lower(name) LIMIT 200`
+	if m.Explain {
+		m.explain(ctx, sql, b.args)
+	}
+	rows, err := m.read.Query(ctx, sql, b.args...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -383,7 +399,7 @@ func (m *Module) page(ctx context.Context, s *Scope, n query.Node, kinds []strin
 		return nil, 0, err
 	}
 	score := m.score(b, q, s.User.ID)
-	rows, err := m.DB.Query(ctx, `SELECT `+hitColumns+`,`+score+` AS score,count(*) OVER () FROM search_docs d WHERE `+where+
+	rows, err := m.read.Query(ctx, `SELECT `+hitColumns+`,`+score+` AS score,count(*) OVER () FROM search_docs d `+recentJoin(b, s.User.ID)+` WHERE `+where+
 		` ORDER BY score DESC,lower(d.name),d.type,d.id LIMIT `+strconv.Itoa(limit)+` OFFSET `+strconv.Itoa(offset), b.args...)
 	if err != nil {
 		return nil, 0, err
@@ -409,7 +425,7 @@ func (m *Module) page(ctx context.Context, s *Scope, n query.Node, kinds []strin
 		b2 := &sqlBuilder{}
 		_, where2, err := m.base(b2, s, n, kinds)
 		if err == nil {
-			_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM search_docs d WHERE `+where2, b2.args...).Scan(&total)
+			_ = m.read.QueryRow(ctx, `SELECT count(*) FROM search_docs d WHERE `+where2, b2.args...).Scan(&total)
 		}
 	}
 	hits = m.verify(ctx, s, hits)
@@ -473,7 +489,7 @@ func (m *Module) finish(ctx context.Context, s *Scope, hits []Hit, words []strin
 		b := &sqlBuilder{}
 		cond, args := s.predicate("d", 3)
 		b.args = append([]any{types, ids}, args...)
-		rows, err := m.DB.Query(ctx, `SELECT d.type,d.id,d.name,d.acl_any,d.acl_all,d.min_role,d.grantable FROM search_docs d
+		rows, err := m.read.Query(ctx, `SELECT d.type,d.id,d.name,d.acl_any,d.acl_all,d.min_role,d.grantable FROM search_docs d
  JOIN unnest($1::text[],$2::text[]) AS r(type,id) ON r.type=d.type AND r.id=d.id WHERE `+cond, b.args...)
 		if err == nil {
 			for rows.Next() {
@@ -513,7 +529,7 @@ func (m *Module) facets(ctx context.Context, s *Scope, n query.Node, kinds []str
 	if err != nil {
 		return nil, err
 	}
-	rows, err := m.DB.Query(ctx, `SELECT d.type,count(*) FROM search_docs d WHERE `+where+` GROUP BY d.type ORDER BY count(*) DESC`, b.args...)
+	rows, err := m.read.Query(ctx, `SELECT d.type,count(*) FROM search_docs d WHERE `+where+` GROUP BY d.type ORDER BY count(*) DESC`, b.args...)
 	if err != nil {
 		return nil, err
 	}
@@ -541,28 +557,36 @@ func (m *Module) facets(ctx context.Context, s *Scope, n query.Node, kinds []str
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	// Every facet field in one pass over the matches (up to 10,000 of
+	// them: past that the counts are of the first 10,000).
+	b = &sqlBuilder{}
+	_, where, err = m.base(b, s, n, kinds)
+	if err != nil {
+		return nil, err
+	}
+	rows, err = m.read.Query(ctx, `WITH c AS (SELECT d.facets FROM search_docs d WHERE `+where+` LIMIT 10000),
+ v AS (SELECT f.key,x AS value FROM c,jsonb_each(c.facets) f,jsonb_array_elements_text(CASE WHEN jsonb_typeof(f.value)='array' THEN f.value ELSE jsonb_build_array(f.value) END) x
+  WHERE f.key=ANY(`+b.arg(names)+`)),
+ n AS (SELECT key,value,count(*) AS n,row_number() OVER (PARTITION BY key ORDER BY count(*) DESC,value) AS rn FROM v GROUP BY key,value)
+ SELECT key,value,n FROM n WHERE rn<=12 ORDER BY key,rn`, b.args...)
+	if err != nil {
+		return nil, err
+	}
+	lists := map[string][]Facet{}
+	for rows.Next() {
+		var key string
+		var fv Facet
+		if rows.Scan(&key, &fv.Value, &fv.Count) == nil {
+			fv.Label = fv.Value
+			lists[key] = append(lists[key], fv)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	for _, name := range names {
-		f := fields[name]
-		b := &sqlBuilder{}
-		_, where, err := m.base(b, s, n, kinds)
-		if err != nil {
-			return nil, err
-		}
-		key := b.arg(name)
-		rows, err := m.DB.Query(ctx, `SELECT v,count(*) FROM search_docs d,jsonb_array_elements_text(CASE WHEN jsonb_typeof(d.facets->`+key+`)='array' THEN d.facets->`+key+
-			` WHEN d.facets ? `+key+` THEN jsonb_build_array(d.facets->`+key+`) ELSE '[]'::jsonb END) v WHERE `+where+` GROUP BY v ORDER BY count(*) DESC,v LIMIT 12`, b.args...)
-		if err != nil {
-			return nil, err
-		}
-		var list []Facet
-		for rows.Next() {
-			var fv Facet
-			if rows.Scan(&fv.Value, &fv.Count) == nil {
-				fv.Label = fv.Value
-				list = append(list, fv)
-			}
-		}
-		rows.Close()
+		f, list := fields[name], lists[name]
 		if f.Kind == "ref" {
 			// A reference facet names its values only when the caller can
 			// see them; the rest are left out, never shown as IDs.
@@ -581,7 +605,7 @@ func (m *Module) nameRefs(ctx context.Context, s *Scope, typ string, list []Face
 		ids[i] = f.Value
 	}
 	cond, args := s.predicate("d", 3)
-	rows, err := m.DB.Query(ctx, `SELECT d.id,d.name,d.acl_any,d.acl_all,d.min_role,d.grantable FROM search_docs d WHERE d.type=$1 AND d.id=ANY($2) AND `+cond, append([]any{typ, ids}, args...)...)
+	rows, err := m.read.Query(ctx, `SELECT d.id,d.name,d.acl_any,d.acl_all,d.min_role,d.grantable FROM search_docs d WHERE d.type=$1 AND d.id=ANY($2) AND `+cond, append([]any{typ, ids}, args...)...)
 	if err != nil {
 		return nil
 	}
@@ -687,7 +711,7 @@ func (m *Module) suggestHTTP(w http.ResponseWriter, r *http.Request) {
 		sql = `SELECT v,v,count(*) FROM search_docs d,jsonb_array_elements_text(CASE WHEN jsonb_typeof(d.facets->` + key + `)='array' THEN d.facets->` + key +
 			` WHEN d.facets ? ` + key + ` THEN jsonb_build_array(d.facets->` + key + `) ELSE '[]'::jsonb END) v WHERE lower(v) LIKE ` + b.arg(likeEscape(prefix)+"%") + ` AND ` + cond + ` GROUP BY v ORDER BY count(*) DESC,v LIMIT 20`
 	}
-	rows, err := m.DB.Query(ctx, sql, b.args...)
+	rows, err := m.read.Query(ctx, sql, b.args...)
 	if err != nil {
 		platform.Error(w, 500, "Search failed")
 		return
@@ -728,7 +752,7 @@ func (m *Module) recent(w http.ResponseWriter, r *http.Request) {
 	var any, all []string
 	var role string
 	var grantable bool
-	if m.DB.QueryRow(r.Context(), `SELECT acl_any,acl_all,min_role,grantable FROM search_docs WHERE type=$1 AND id=$2`, in.Type, in.ID).Scan(&any, &all, &role, &grantable) != nil || !s.Sees(any, all, role, grantable) {
+	if m.read.QueryRow(r.Context(), `SELECT acl_any,acl_all,min_role,grantable FROM search_docs WHERE type=$1 AND id=$2`, in.Type, in.ID).Scan(&any, &all, &role, &grantable) != nil || !s.Sees(any, all, role, grantable) {
 		// The same answer as for a recorded one.
 		platform.JSON(w, 200, map[string]bool{"ok": true})
 		return

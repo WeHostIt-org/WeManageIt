@@ -46,7 +46,10 @@ type Scope struct {
 	sites      map[string]bool
 	workspaces map[string]bool
 	allowed    []string
-	m          *Module
+	// kinds are permission kinds the caller reaches wholly (outside
+	// resource mode).
+	kinds []string
+	m     *Module
 }
 
 var roleRanks = map[string]int{"viewer": 1, "operator": 2, "admin": 3}
@@ -95,7 +98,7 @@ func (s *Scope) load(ctx context.Context) error {
 	}
 	s.workspaces = map[string]bool{}
 	if hasTable(ctx, s.m.DB, "workspace_members") {
-		rows, err := s.m.DB.Query(ctx, `SELECT workspace_id::text FROM workspace_members WHERE user_id::text=$1`, s.User.ID)
+		rows, err := s.m.read.Query(ctx, `SELECT workspace_id::text FROM workspace_members WHERE user_id::text=$1`, s.User.ID)
 		if err != nil {
 			return err
 		}
@@ -109,7 +112,7 @@ func (s *Scope) load(ctx context.Context) error {
 	}
 	s.sites = map[string]bool{}
 	if hasTable(ctx, s.m.DB, "website_members") {
-		rows, err := s.m.DB.Query(ctx, `SELECT site_id::text FROM website_members WHERE user_id::text=$1`, s.User.ID)
+		rows, err := s.m.read.Query(ctx, `SELECT site_id::text FROM website_members WHERE user_id::text=$1`, s.User.ID)
 		if err != nil {
 			return err
 		}
@@ -121,29 +124,49 @@ func (s *Scope) load(ctx context.Context) error {
 		}
 		rows.Close()
 	}
-	// Candidate keys are the ones documents use; each is kept when the
-	// caller holds it.
-	rows, err := s.m.DB.Query(ctx, `SELECT DISTINCT k FROM (SELECT unnest(acl_any||acl_all) k FROM search_docs UNION ALL SELECT unnest(acl_any||acl_all) FROM search_blind) x`)
+	// The caller's own keys are short lists.
+	s.allowed = []string{"public", "user/" + s.User.ID}
+	for r := range roleRanks {
+		if roleRank(s.User.Role) >= roleRank(r) {
+			s.allowed = append(s.allowed, "role/"+r)
+		}
+	}
+	for id := range s.items {
+		s.allowed = append(s.allowed, "item/"+id)
+	}
+	for id := range s.sites {
+		s.allowed = append(s.allowed, "site/"+id)
+	}
+	for id := range s.workspaces {
+		s.allowed = append(s.allowed, "workspace/"+id)
+	}
+	if !s.Restricted {
+		// Outside resource mode the role decides: every resource of a
+		// permission kind is reachable, so the kind stands for its keys.
+		s.kinds = permissionKinds()
+		return nil
+	}
+	// In resource mode the caller reaches what their grants allow: the
+	// keys documents use are kept when Reach allows them.
+	s.kinds = []string{}
+	rows, err := s.m.read.Query(ctx, `SELECT DISTINCT k FROM (SELECT unnest(acl_any||acl_all) k FROM search_docs UNION ALL SELECT unnest(acl_any||acl_all) FROM search_blind) x
+ WHERE split_part(k,'/',1)=ANY($1)`, permissionKinds())
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	s.allowed = []string{}
 	for rows.Next() {
 		var k string
 		if rows.Scan(&k) == nil && s.Allows(k) {
 			s.allowed = append(s.allowed, k)
 		}
 	}
-	for _, k := range []string{"public", "user/" + s.User.ID} {
-		s.allowed = append(s.allowed, k)
-	}
-	for r := range roleRanks {
-		if roleRank(s.User.Role) >= roleRank(r) {
-			s.allowed = append(s.allowed, "role/"+r)
-		}
-	}
 	return rows.Err()
+}
+
+// permissionKinds are the resource-mode permission kinds ACL keys use.
+func permissionKinds() []string {
+	return []string{"server", "stack", "repository", "checkout", "build", "registry", "swarm", "uptime-monitor", "status-page", "backup-policy"}
 }
 
 // Allows reports whether the caller holds one ACL key.
@@ -215,8 +238,12 @@ func (s *Scope) predicate(a string, next int) (string, []any) {
 	if s.All {
 		return "true", nil
 	}
-	return fmt.Sprintf(`(%[1]s.acl_any && $%[2]d::text[] AND %[1]s.acl_all <@ $%[2]d::text[] AND ((CASE %[1]s.min_role WHEN 'admin' THEN 3 WHEN 'operator' THEN 2 ELSE 1 END)<=$%[3]d OR (%[1]s.grantable AND $%[4]d)))`, a, next, next+1, next+2),
-		[]any{s.allowed, roleRank(s.User.Role), s.Restricted}
+	// A key is held when its permission kind is wholly reachable (s.kinds)
+	// or it is one of the caller's keys; documents have one or two keys.
+	held := `(split_part(k,'/',1)=ANY($%[3]d::text[]) OR k=ANY($%[2]d::text[]))`
+	return fmt.Sprintf(`(EXISTS(SELECT 1 FROM unnest(%[1]s.acl_any) k WHERE `+held+`) AND NOT EXISTS(SELECT 1 FROM unnest(%[1]s.acl_all) k WHERE NOT `+held+`)
+ AND ((CASE %[1]s.min_role WHEN 'admin' THEN 3 WHEN 'operator' THEN 2 ELSE 1 END)<=$%[4]d OR (%[1]s.grantable AND $%[5]d)))`, a, next, next+1, next+2, next+3),
+		[]any{s.allowed, s.kinds, roleRank(s.User.Role), s.Restricted}
 }
 
 // visibleItems lists the workspace items u may read ("kind/id"), as
@@ -243,7 +270,7 @@ func visibleItems(ctx context.Context, m *Module, u platform.User) (map[string]b
 			granted = `COALESCE((SELECT max(CASE p.level WHEN 'write' THEN 3 WHEN 'run' THEN 2 ELSE 1 END) FROM workspace_permissions p
  WHERE (p.target_id=i.id OR p.target_id=i.folder_id) AND (` + principal + `)),0)`
 		}
-		rows, err := m.DB.Query(ctx, `SELECT i.id::text FROM `+k.table+` i JOIN workspace_members wm ON wm.workspace_id=i.workspace_id AND wm.user_id::text=$1
+		rows, err := m.read.Query(ctx, `SELECT i.id::text FROM `+k.table+` i JOIN workspace_members wm ON wm.workspace_id=i.workspace_id AND wm.user_id::text=$1
  LEFT JOIN workspace_folders f ON f.id=i.folder_id
  WHERE GREATEST(CASE WHEN f.id IS NOT NULL AND $1::uuid=ANY(f.owners) THEN 3 WHEN f.id IS NOT NULL AND f.restricted AND wm.role<>'admin' THEN 0
   ELSE CASE wm.role WHEN 'admin' THEN 3 WHEN 'developer' THEN 3 WHEN 'operator' THEN 2 WHEN 'viewer' THEN 1 ELSE 0 END END,`+granted+`)>0`, u.ID)

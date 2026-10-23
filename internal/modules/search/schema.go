@@ -84,6 +84,9 @@ func migrate(ctx context.Context, db *pgxpool.Pool) error {
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.search.schema'))`); err != nil {
 		return err
 	}
+	if _, err = tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS module_migrations(module text NOT NULL,version integer NOT NULL,PRIMARY KEY(module,version))`); err != nil {
+		return err
+	}
 	var applied bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='search' AND version=1)`).Scan(&applied); err != nil {
 		return err
@@ -117,6 +120,7 @@ func (m *Module) trigramIndexes(ctx context.Context) {
 	ops := pgx.Identifier{m.trgm, "gin_trgm_ops"}.Sanitize()
 	for _, stmt := range []string{
 		`CREATE INDEX IF NOT EXISTS search_docs_name_wmi_trgm ON search_docs USING gin(lower(name) ` + ops + `)`,
+		`CREATE INDEX IF NOT EXISTS search_docs_words_wmi_trgm ON search_docs USING gin(words ` + ops + `)`,
 	} {
 		if _, err := m.DB.Exec(ctx, stmt); err != nil {
 			log.Printf("Search: %v", err)

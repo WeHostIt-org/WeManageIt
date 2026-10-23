@@ -69,7 +69,9 @@ const upsertSQL = `INSERT INTO search_docs(type,id,name,keywords,body,facets,acl
 
 func (m *Module) docArgs(d Doc) []any {
 	facets, _ := json.Marshal(d.Facets)
-	words := d.Name + " " + strings.Join(d.Keywords, " ") + " " + d.Body
+	// words is lower case and starts with a space, so " web" finds a word
+	// that starts with web, through the trigram index.
+	words := " " + strings.ToLower(d.Name+" "+strings.Join(d.Keywords, " ")+" "+d.Body)
 	return []any{d.Type, d.ID, d.Name, d.Keywords, d.Body, facets, d.ACLAny, d.ACLAll, d.MinRole, d.Grantable, d.Refs, d.Link, d.Source, d.hash(), m.generation(), words}
 }
 

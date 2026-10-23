@@ -190,7 +190,7 @@ func (m *Module) stillAllowed(r *http.Request, src *TextSource) bool {
 func (m *Module) tailAudit(ctx context.Context, tq TextQuery) <-chan LogLine {
 	out := make(chan LogLine, 256)
 	var last int64
-	_ = m.DB.QueryRow(ctx, `SELECT COALESCE(max(id),0) FROM audit`).Scan(&last)
+	_ = m.read.QueryRow(ctx, `SELECT COALESCE(max(id),0) FROM audit`).Scan(&last)
 	spec := recordSpec{tsv: auditTSV, columns: map[string]string{"actor": "actor", "action": "action", "resource": "resource", "outcome": "outcome", "address": "address", "category": "category"}, lower: map[string]bool{"actor": true}}
 	go func() {
 		defer close(out)
@@ -207,7 +207,7 @@ func (m *Module) tailAudit(ctx context.Context, tq TextQuery) <-chan LogLine {
 			if err != nil {
 				return
 			}
-			rows, err := m.DB.Query(ctx, `SELECT id,created_at,actor,action,resource,outcome FROM audit WHERE `+cond+` AND id>`+b.arg(last)+` ORDER BY id LIMIT 500`, b.args...)
+			rows, err := m.read.Query(ctx, `SELECT id,created_at,actor,action,resource,outcome FROM audit WHERE `+cond+` AND id>`+b.arg(last)+` ORDER BY id LIMIT 500`, b.args...)
 			if err != nil {
 				return
 			}

@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"log"
 	"sort"
 	"strings"
 )
@@ -47,6 +48,46 @@ func (m *Module) annotate(ctx context.Context, docs []Doc) {
 	for _, a := range list {
 		a(ctx, docs)
 	}
+}
+
+// Seed writes documents straight into the index, for benchmarks and
+// tests.
+func (m *Module) Seed(ctx context.Context, docs []Doc) error {
+	byType := map[string][]Doc{}
+	for _, d := range docs {
+		byType[d.Type] = append(byType[d.Type], d)
+	}
+	for typ, list := range byType {
+		if err := m.write(ctx, typ, list, false, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// BuildIndexes creates the indexes the active Core builds after start
+// (trigram and the text indexes on other modules' tables), now.
+func (m *Module) BuildIndexes(ctx context.Context) {
+	m.trigramIndexes(ctx)
+	m.foreignIndexes(ctx)
+}
+
+// explain logs a query's plan (Module.Explain, for benchmarks).
+func (m *Module) explain(ctx context.Context, sql string, args []any) {
+	rows, err := m.DB.Query(context.WithoutCancel(ctx), "EXPLAIN (ANALYZE, BUFFERS) "+sql, args...)
+	if err != nil {
+		log.Printf("explain: %v", err)
+		return
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var line string
+		if rows.Scan(&line) == nil {
+			plan = append(plan, line)
+		}
+	}
+	log.Printf("plan:\n%s", strings.Join(plan, "\n"))
 }
 
 // flag reports a registered flag.

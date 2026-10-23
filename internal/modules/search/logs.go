@@ -184,7 +184,7 @@ func (m *Module) liveContainer(ctx context.Context, s *Scope, lq LogQuery) ([]Te
 	// The server is named as the caller can see it, or not at all.
 	var id string
 	cond, args := s.predicate("d", 3)
-	_ = m.DB.QueryRow(ctx, `SELECT d.id FROM search_docs d WHERE d.type='server' AND (lower(d.name)=lower($1) OR d.id=$2) AND `+cond, append([]any{server, server}, args...)...).Scan(&id)
+	_ = m.read.QueryRow(ctx, `SELECT d.id FROM search_docs d WHERE d.type='server' AND (lower(d.name)=lower($1) OR d.id=$2) AND `+cond, append([]any{server, server}, args...)...).Scan(&id)
 	if id == "" || !s.Allows("server/"+id) {
 		return nil, &Note{Text: "No server matches " + server + "."}
 	}
@@ -313,7 +313,7 @@ func (l *serviceLogs) Logs(ctx context.Context, s *Scope, q LogQuery) (LogPage, 
 			from = q.From
 		}
 		bb := &sqlBuilder{args: append([]any{}, b.args...)}
-		rows, err := l.m.DB.Query(ctx, `SELECT id,at,source,level,message FROM service_logs WHERE `+where+` AND at>=`+bb.arg(from)+` AND at<=`+bb.arg(to)+
+		rows, err := l.m.read.Query(ctx, `SELECT id,at,source,level,message FROM service_logs WHERE `+where+` AND at>=`+bb.arg(from)+` AND at<=`+bb.arg(to)+
 			` ORDER BY id DESC LIMIT `+strconv.Itoa(q.Limit-len(page.Lines)), bb.args...)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -361,7 +361,7 @@ func (l *serviceLogs) Count(ctx context.Context, s *Scope, q LogQuery, step time
 func (l *serviceLogs) Tail(ctx context.Context, s *Scope, q LogQuery) (<-chan LogLine, error) {
 	out := make(chan LogLine, 256)
 	var last int64
-	_ = l.m.DB.QueryRow(ctx, `SELECT COALESCE(max(id),0) FROM service_logs`).Scan(&last)
+	_ = l.m.read.QueryRow(ctx, `SELECT COALESCE(max(id),0) FROM service_logs`).Scan(&last)
 	go func() {
 		defer close(out)
 		t := time.NewTicker(time.Second)
@@ -376,7 +376,7 @@ func (l *serviceLogs) Tail(ctx context.Context, s *Scope, q LogQuery) (<-chan Lo
 			lq := q
 			lq.From, lq.To = time.Unix(0, 0), time.Now().Add(time.Hour)
 			where := l.where(b, s, lq)
-			rows, err := l.m.DB.Query(ctx, `SELECT id,at,source,level,message FROM service_logs WHERE `+where+` AND id>`+b.arg(last)+` ORDER BY id LIMIT 500`, b.args...)
+			rows, err := l.m.read.Query(ctx, `SELECT id,at,source,level,message FROM service_logs WHERE `+where+` AND id>`+b.arg(last)+` ORDER BY id LIMIT 500`, b.args...)
 			if err != nil {
 				return
 			}

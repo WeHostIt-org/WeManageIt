@@ -10,13 +10,13 @@ import (
 
 func TestRedactText(t *testing.T) {
 	cases := map[string]string{
-		"password=hunter2 nginx":                "password=[redacted] nginx",
-		"token: abc123def":                      "token: [redacted]",
+		"password=hunter2 nginx":                 "password=[redacted] nginx",
+		"token: abc123def":                       "token: [redacted]",
 		"Bearer eyJhbGciOiJIUzI1NiJ9.e30.abcdef": "[redacted]",
-		"AKIAABCDEFGHIJKLMNOP":                  "[redacted]",
-		"ghp_abcdefghijklmnop1234":              "[redacted]",
-		"server:web-01 level:error":             "server:web-01 level:error",
-		"connection refused":                    "connection refused",
+		"AKIAABCDEFGHIJKLMNOP":                   "[redacted]",
+		"ghp_abcdefghijklmnop1234":               "[redacted]",
+		"server:web-01 level:error":              "server:web-01 level:error",
+		"connection refused":                     "connection refused",
 	}
 	for in, want := range cases {
 		if got := RedactText(in); got != want {

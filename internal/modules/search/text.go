@@ -383,7 +383,7 @@ func (m *Module) nameServers(ctx context.Context, s *Scope, items []TextItem) {
 	}
 	names := map[string]string{}
 	cond, args := s.predicate("d", 2)
-	rows, err := m.DB.Query(ctx, `SELECT d.id,d.name,d.acl_any,d.acl_all,d.min_role,d.grantable FROM search_docs d WHERE d.type='server' AND d.id=ANY($1) AND `+cond, append([]any{ids}, args...)...)
+	rows, err := m.read.Query(ctx, `SELECT d.id,d.name,d.acl_any,d.acl_all,d.min_role,d.grantable FROM search_docs d WHERE d.type='server' AND d.id=ANY($1) AND `+cond, append([]any{ids}, args...)...)
 	if err == nil {
 		for rows.Next() {
 			var id, name, role string
@@ -519,12 +519,16 @@ func compileRecord(b *sqlBuilder, n query.Node, spec recordSpec) (string, error)
 }
 
 // Keyed lists the IDs of a permission kind the scope allows (for a text
-// source's SQL filter); nil means everything (administrators).
+// source's SQL filter); nil means every resource of the kind (for
+// administrators, and outside resource mode).
 func (s *Scope) Keyed(kind string) []string {
-	if s.All {
+	if s.All || contains(s.kinds, kind) {
 		return nil
 	}
-	return s.keyed(kind)
+	if ids := s.keyed(kind); ids != nil {
+		return ids
+	}
+	return []string{}
 }
 
 // Request is the request the scope was built for, for sources whose own
@@ -576,7 +580,7 @@ func (m *Module) auditSource() *TextSource {
 			if err != nil {
 				return nil, err
 			}
-			rows, err := m.DB.Query(ctx, `SELECT id::text,created_at,actor,action,resource,outcome,address FROM audit WHERE `+cond+` AND `+after(b, "created_at", "id::text", q.After)+
+			rows, err := m.read.Query(ctx, `SELECT id::text,created_at,actor,action,resource,outcome,address FROM audit WHERE `+cond+` AND `+after(b, "created_at", "id::text", q.After)+
 				` ORDER BY created_at DESC,id DESC LIMIT `+strconv.Itoa(q.Limit), b.args...)
 			if err != nil {
 				return nil, err
@@ -613,7 +617,7 @@ func (m *Module) auditSource() *TextSource {
 func (m *Module) bucketCounts(ctx context.Context, table, at, cond string, b *sqlBuilder, q TextQuery, step time.Duration) ([]int, error) {
 	stepArg := b.arg(step.String())
 	fromArg := b.arg(q.From)
-	rows, err := m.DB.Query(ctx, `SELECT floor(extract(epoch FROM `+at+`-`+fromArg+`::timestamptz)/extract(epoch FROM `+stepArg+`::interval))::int b,count(*) FROM `+table+` WHERE `+cond+` GROUP BY b ORDER BY b`, b.args...)
+	rows, err := m.read.Query(ctx, `SELECT floor(extract(epoch FROM `+at+`-`+fromArg+`::timestamptz)/extract(epoch FROM `+stepArg+`::interval))::int b,count(*) FROM `+table+` WHERE `+cond+` GROUP BY b ORDER BY b`, b.args...)
 	if err != nil {
 		return nil, err
 	}
@@ -636,10 +640,26 @@ func alertScope(b *sqlBuilder, s *Scope) string {
 	if s.All {
 		return "true"
 	}
-	servers := b.arg(s.keyed("server"))
-	return `(environment_id IS NULL OR environment_id::text=ANY(` + servers + `)) AND (COALESCE(resource_kind,'')='' OR resource_kind NOT IN ('stack','swarm','monitor','uptime-monitor')
- OR (resource_kind='stack' AND resource_id=ANY(` + b.arg(s.keyed("stack")) + `)) OR (resource_kind='swarm' AND resource_id=ANY(` + b.arg(s.keyed("swarm")) + `))
- OR (resource_kind IN ('monitor','uptime-monitor') AND resource_id=ANY(` + b.arg(s.keyed("uptime-monitor")) + `)))`
+	return `(environment_id IS NULL OR ` + s.idIn(b, "server", "environment_id::text") + `) AND (COALESCE(resource_kind,'')='' OR resource_kind NOT IN ('stack','swarm','monitor','uptime-monitor')
+ OR (resource_kind='stack' AND ` + s.idIn(b, "stack", "resource_id") + `) OR (resource_kind='swarm' AND ` + s.idIn(b, "swarm", "resource_id") + `)
+ OR (resource_kind IN ('monitor','uptime-monitor') AND ` + s.idIn(b, "uptime-monitor", "resource_id") + `))`
+}
+
+// idIn is the SQL condition that the ID in col is of a resource of kind the
+// caller reaches.
+func (s *Scope) idIn(b *sqlBuilder, kind, col string) string {
+	if s.All || contains(s.kinds, kind) {
+		return "true"
+	}
+	return col + "=ANY(" + b.arg(s.keyed(kind)) + "::text[])"
+}
+
+// idsIn is the condition that every ID in the array col is reachable.
+func (s *Scope) idsIn(b *sqlBuilder, kind, col string) string {
+	if s.All || contains(s.kinds, kind) {
+		return "true"
+	}
+	return col + " <@ " + b.arg(s.keyed(kind)) + "::text[]"
 }
 
 func (m *Module) alertSource() *TextSource {
@@ -660,7 +680,7 @@ func (m *Module) alertSource() *TextSource {
 			if err != nil {
 				return nil, err
 			}
-			rows, err := m.DB.Query(ctx, `SELECT id::text,started_at,level,title,message,COALESCE(environment_id::text,''),resolved_at FROM alerts WHERE `+cond+` AND `+after(b, "started_at", "id::text", q.After)+
+			rows, err := m.read.Query(ctx, `SELECT id::text,started_at,level,title,message,COALESCE(environment_id::text,''),resolved_at FROM alerts WHERE `+cond+` AND `+after(b, "started_at", "id::text", q.After)+
 				` ORDER BY started_at DESC,id DESC LIMIT `+strconv.Itoa(q.Limit), b.args...)
 			if err != nil {
 				return nil, err
@@ -718,9 +738,9 @@ func (m *Module) incidentSource() *TextSource {
 			}
 			scope := "true"
 			if !s.All {
-				scope = `i.page_ids::text[] <@ ` + b.arg(s.keyed("status-page")) + `::text[] AND i.monitor_ids::text[] <@ ` + b.arg(s.keyed("uptime-monitor")) + `::text[]`
+				scope = s.idsIn(b, "status-page", "i.page_ids::text[]") + ` AND ` + s.idsIn(b, "uptime-monitor", "i.monitor_ids::text[]")
 			}
-			rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.started_at,i.state,i.title FROM uptime_incidents i WHERE `+cond+` AND `+scope+
+			rows, err := m.read.Query(ctx, `SELECT i.id::text,i.started_at,i.state,i.title FROM uptime_incidents i WHERE `+cond+` AND `+scope+
 				` AND i.started_at>=`+b.arg(q.From)+` AND i.started_at<=`+b.arg(q.To)+` AND `+after(b, "i.started_at", "i.id::text", q.After)+` ORDER BY i.started_at DESC,i.id DESC LIMIT `+strconv.Itoa(q.Limit), b.args...)
 			if err != nil {
 				return nil, err

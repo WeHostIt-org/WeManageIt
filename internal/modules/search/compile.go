@@ -99,26 +99,29 @@ func (m *Module) textMatch(b *sqlBuilder, t *query.Term, nameOnly bool) string {
 	v := strings.ToLower(t.Value)
 	switch t.Op {
 	case query.Prefix:
-		p := b.arg(likeEscape(v) + "%")
 		if nameOnly {
-			return "lower(d.name) LIKE " + p
+			return "lower(d.name) LIKE " + b.arg(likeEscape(v)+"%")
 		}
-		return "(lower(d.name) LIKE " + p + " OR EXISTS(SELECT 1 FROM unnest(d.keywords) k WHERE k LIKE " + p + "))"
+		// A word of the name, keywords or body that starts with v (words
+		// starts with a space; the trigram index serves the LIKE).
+		return "d.words LIKE " + b.arg("% "+likeEscape(v)+"%")
 	case query.Phrase:
 		p := b.arg("%" + likeEscape(v) + "%")
 		if nameOnly {
 			return "lower(d.name) LIKE " + p
 		}
-		return "(lower(d.name) LIKE " + p + " OR lower(d.body) LIKE " + p + " OR EXISTS(SELECT 1 FROM unnest(d.keywords) k WHERE k LIKE " + p + "))"
+		return "d.words LIKE " + p
 	}
 	infix := b.arg("%" + likeEscape(v) + "%")
 	if nameOnly {
 		return "lower(d.name) LIKE " + infix
 	}
-	parts := []string{"lower(d.name) LIKE " + infix, "EXISTS(SELECT 1 FROM unnest(d.keywords) k WHERE k LIKE " + infix + ")",
-		docText + " @@ plainto_tsquery('simple'," + b.arg(v) + ")"}
+	// Every branch is indexed (trigram on words and name, the tsvector
+	// index), so PostgreSQL combines them with a bitmap OR.
+	parts := []string{"d.words LIKE " + infix, docText + " @@ plainto_tsquery('simple'," + b.arg(v) + ")"}
 	if m.trgm != "" && len([]rune(v)) >= 4 {
-		parts = append(parts, m.trgmFunc("similarity")+"(lower(d.name),"+b.arg(v)+")>0.35")
+		// Close names despite a typo (pg_trgm's similarity threshold).
+		parts = append(parts, "lower(d.name) OPERATOR(\""+m.trgm+"\".%) "+b.arg(v))
 	}
 	return "(" + strings.Join(parts, " OR ") + ")"
 }

@@ -262,7 +262,7 @@ func (m *Module) executionSource() *TextSource {
 					filters += " AND j.kind=" + b.arg(t.Value)
 				}
 			})
-			rows, err := m.DB.Query(ctx, `SELECT b.id,b.at,j.output,j.label,j.state,j.kind FROM search_blind b JOIN jobs j ON j.id::text=b.id
+			rows, err := m.read.Query(ctx, `SELECT b.id,b.at,j.output,j.label,j.state,j.kind FROM search_blind b JOIN jobs j ON j.id::text=b.id
  WHERE b.type='execution' AND b.tokens @> `+b.arg(hashes)+` AND `+cond+filters+` AND b.at>=`+b.arg(q.From)+` AND b.at<=`+b.arg(q.To)+` AND `+after(b, "b.at", "b.id", q.After)+
 				` ORDER BY b.at DESC,b.id DESC LIMIT 200`, b.args...)
 			if err != nil {
@@ -335,7 +335,7 @@ func (m *Module) scriptSource() *TextSource {
 				b := &sqlBuilder{}
 				cond, args := s.predicateBlind(1)
 				b.args = args
-				rows, err := m.DB.Query(ctx, `SELECT b.id,b.at,i.`+it.column+`,i.name FROM search_blind b JOIN `+it.table+` i ON i.id::text=b.id
+				rows, err := m.read.Query(ctx, `SELECT b.id,b.at,i.`+it.column+`,i.name FROM search_blind b JOIN `+it.table+` i ON i.id::text=b.id
  WHERE b.type=`+b.arg("script:"+it.kind)+` AND b.tokens @> `+b.arg(hashes)+` AND `+cond+` AND `+after(b, "b.at", "b.id", q.After)+` ORDER BY b.at DESC,b.id DESC LIMIT 100`, b.args...)
 				if err != nil {
 					return nil, err

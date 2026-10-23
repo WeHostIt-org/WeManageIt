@@ -44,11 +44,13 @@ type Module struct {
 	// (first start, or just after a restore).
 	Legacy http.HandlerFunc
 	// RunPlugin calls a plugin's read handler, for live search types.
-	RunPlugin PluginRun
+	RunPlugin  PluginRun
 	plugins    pluginTypes
 	annotators []Annotator
 	flags      map[string]bool
-	resting   map[string]time.Time
+	resting    map[string]time.Time
+	// Explain logs entity search plans, for benchmarks.
+	Explain bool
 	// Unlimited turns the per-person rate limit off, for tests.
 	Unlimited bool
 	// Live re-checks a person during a stream (auth's LivePermits).
@@ -57,6 +59,8 @@ type Module struct {
 	// (see commands.go); nil offers only navigation.
 	CanRun func(r *http.Request, method, path string) bool
 
+	// read runs searches (see New).
+	read       *pgxpool.Pool
 	types      registry
 	trgm       string
 	liveTypes  map[string]bool
@@ -74,6 +78,21 @@ type Module struct {
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
 	m := &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), liveTypes: map[string]bool{}, resting: map[string]time.Time{}}
+	// Searches read through their own small pool: statements stop at the
+	// time budget, and parallel workers (whose start costs more than these
+	// small queries) are off.
+	cfg := db.Config().Copy()
+	cfg.MaxConns, cfg.MinConns = 8, 0
+	if cfg.ConnConfig.RuntimeParams == nil {
+		cfg.ConnConfig.RuntimeParams = map[string]string{}
+	}
+	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "3500"
+	cfg.ConnConfig.RuntimeParams["max_parallel_workers_per_gather"] = "0"
+	read, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	m.read = read
 	m.trgm = trigram(ctx, db)
 	if err := migrate(ctx, db); err != nil {
 		return nil, err

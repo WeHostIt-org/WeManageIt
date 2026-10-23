@@ -82,6 +82,27 @@ These are estimates from known Postgres characteristics, not measurements. Phase
 
 **About 25–30 GB for 30 days of logs in Postgres** is the one number that is heavy for a modest VPS. Everything else is small. This is the raised configuration. Observability's default log retention is 7 days, about 6–7 GB at the same ingest rate (§3.6).
 
+**Measured (2026-10-23, `cmd/searchbench`, PostgreSQL 18 on the shared build machine).** The run used 500 servers, 25,000 containers, 3,000 stacks, 5,000 Actions (33,500 documents) and 1,000,000 audit entries, with pg_trgm. Each figure is 40 queries:
+
+| Operation | p50 | p95 |
+|---|---|---|
+| Palette, plain word, administrator | 46 ms | 196 ms |
+| Palette, plain word, viewer | 43 ms | 197 ms |
+| Palette, prefix | 24 ms | 50 ms |
+| Search page with facets, administrator | 32 ms | 336 ms |
+| Search page with facets, viewer | 47 ms | 375 ms |
+| Audit, selective words, 30 days | 63 ms | 3.0 s (time budget: partial results) |
+| Audit, field filters, 24 hours | < 1 ms | 1 ms |
+
+The machine was shared with about a dozen other builds while this ran, so the p95 figures carry that noise.
+
+Two findings changed the build:
+
+1. **Parallel workers.** Interactive searches run on their own small pool with `max_parallel_workers_per_gather=0` and a statement timeout. Starting a parallel worker cost seconds on a loaded host, while the queries themselves take milliseconds.
+2. **Scope encoding.** The scope is sent as "permission kinds reached wholly" plus a short key list, instead of every allowed key. That took a viewer's palette from about 10 s to 43 ms.
+
+Logs were not measured here, because their store belongs to Observability.
+
 ### 2.4 Recommendation
 
 **Postgres first, for everything.** Use `pg_trgm` and `tsvector` GIN indexes, daily partitions for logs, and retention by dropping partitions. There are no new services.
