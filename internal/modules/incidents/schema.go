@@ -162,6 +162,9 @@ CREATE TABLE incident_links(token_digest bytea PRIMARY KEY, incident_id uuid NOT
  expires_at timestamptz NOT NULL, used_at timestamptz, used_from text NOT NULL DEFAULT '');
 CREATE INDEX incident_links_expiry ON incident_links(expires_at);
 ALTER TABLE incidents ADD COLUMN page_after boolean NOT NULL DEFAULT true;
+CREATE TABLE incident_contact_tests(id bigserial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ contact_method_id uuid, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX incident_contact_tests_user ON incident_contact_tests(user_id, at);
 CREATE TABLE incident_integrations(id uuid PRIMARY KEY, name text NOT NULL UNIQUE,
  format text NOT NULL CHECK(format IN ('events_v2','alertmanager','grafana','generic')),
  token_digest bytea NOT NULL, token_hint text NOT NULL DEFAULT '',

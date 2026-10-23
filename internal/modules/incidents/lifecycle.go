@@ -60,6 +60,13 @@ func (m *Module) fire(ctx context.Context, p *pending) {
 	if len(list) > 0 {
 		m.signal()
 	}
+	// The alert raised when nobody could be paged closes once someone
+	// takes the incident.
+	for _, c := range list {
+		if (c[0] == "incident.acknowledged" || c[0] == "incident.resolved" || c[0] == "incident.investigating" || c[0] == "incident.mitigated") && m.Alerts != nil {
+			_ = m.Alerts.Resolve(ctx, "incident:unrouted:"+c[1], "The incident was taken")
+		}
+	}
 	if m.Changed == nil {
 		return
 	}

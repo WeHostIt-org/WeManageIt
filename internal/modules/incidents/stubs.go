@@ -11,14 +11,13 @@ import (
 // Phase hooks not built yet; each later phase replaces its part of this
 // file.
 
-func (m *Module) details(r *http.Request, i *Incident) {}
-
 func (m *Module) registerPhases(private, public *http.ServeMux) {
 	m.registerOnCall(private, public)
-}
-
-func (m *Module) whoNow(ctx context.Context, policy string) ([]OnCallStep, error) {
-	return []OnCallStep{}, nil
+	m.registerPolicies(private)
+	m.registerContacts(private)
+	m.registerProviders(private)
+	m.registerPages(private)
+	m.registerLinks(public)
 }
 
 // ActionItem is a follow-up from a review.
@@ -30,15 +29,7 @@ func (m *Module) actionItemsFor(ctx context.Context, r *http.Request, userID str
 	return []ActionItem{}
 }
 
-func (m *Module) background(ctx context.Context) {}
-
-func (m *Module) pagePerson(ctx context.Context, tx pgx.Tx, id, userID, event string, step, round int) error {
-	return nil
-}
-
-func (m *Module) cancelPages(ctx context.Context, tx pgx.Tx, id string) error { return nil }
-
-func (m *Module) channelPosts(ctx context.Context, tx pgx.Tx, id, event string) error { return nil }
+func (m *Module) runbooksFor(ctx context.Context, i *Incident) []Runbook { return []Runbook{} }
 
 func (m *Module) openReview(ctx context.Context, tx pgx.Tx, id string) error { return nil }
 

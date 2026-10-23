@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -270,6 +271,21 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "groupMinutes and reopenMinutes are 0–1440, linkHours 1–168 and retentionDays 90–3650")
 		return
 	}
+	if in.PrivateHosts == nil {
+		in.PrivateHosts = []string{}
+	}
+	if len(in.PrivateHosts) > 20 {
+		platform.Error(w, 400, "At most 20 private hosts")
+		return
+	}
+	for i, h := range in.PrivateHosts {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if h == "" || len(h) > 253 || strings.ContainsAny(h, "/:@ ") {
+			platform.Error(w, 400, "privateHosts are host names or addresses, without ports or paths")
+			return
+		}
+		in.PrivateHosts[i] = h
+	}
 	ctx := r.Context()
 	err := m.tx(ctx, func(tx pgx.Tx) error {
 		before, err := m.settings(ctx, tx)
@@ -279,8 +295,8 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		if before.Version != in.Version {
 			return httpError{409, "The settings changed since you loaded them"}
 		}
-		if _, err = tx.Exec(ctx, `UPDATE incident_settings SET group_minutes=$1,reopen_minutes=$2,link_hours=$3,retention_days=$4,timeline_audit_details=$5,version=version+1,updated_at=now() WHERE id=1`,
-			in.GroupMinutes, in.ReopenMinutes, in.LinkHours, in.RetentionDays, in.TimelineAuditDetails); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE incident_settings SET group_minutes=$1,reopen_minutes=$2,link_hours=$3,retention_days=$4,timeline_audit_details=$5,private_hosts=$6,version=version+1,updated_at=now() WHERE id=1`,
+			in.GroupMinutes, in.ReopenMinutes, in.LinkHours, in.RetentionDays, in.TimelineAuditDetails, in.PrivateHosts); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "incident.settings", "", "success", before, in)

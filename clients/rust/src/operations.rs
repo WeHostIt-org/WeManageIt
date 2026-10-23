@@ -9585,6 +9585,279 @@ impl Client {
         self.call("POST", &crate::path("/api/alerts/{id}/resolve", &[("id", id)]), &[], None).await
     }
 
+    /// List incidents.
+    ///
+    /// state open (default), resolved or all; severity 1–4; asset; team; mine=true (you are a responder or were paged); q (title or number); from and to (RFC 3339); before (a number, the cursor) and limit (1–200, default 50). Only incidents you may read: every resource they name must be readable to you, unless you are a responder or on the owning team.
+    ///
+    /// `GET /api/incidents` · requires any role.
+    pub async fn list_incidents_2(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/incidents", query, None).await
+    }
+
+    /// Open an incident.
+    ///
+    /// title (1–200), severity 1–4, optional summary (Markdown), resources ([{kind,id}], each readable to you), assetIds, escalationPolicyId (pages at once), responders ([{userId,role}]). source is manual.
+    ///
+    /// `POST /api/incidents` · requires operator or administrator.
+    ///
+    /// Body schema: `IncidentInput` in the OpenAPI contract.
+    pub async fn open_incident_2<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/incidents", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read incident settings.
+    ///
+    /// `GET /api/incidents/settings` · requires administrator.
+    pub async fn read_incident_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/incidents/settings", query, None).await
+    }
+
+    /// Save incident settings.
+    ///
+    /// groupMinutes and reopenMinutes 0–1440, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. Current version required.
+    ///
+    /// `PUT /api/incidents/settings` · requires administrator.
+    ///
+    /// Body schema: `IncidentSettings` in the OpenAPI contract.
+    pub async fn save_incident_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/incidents/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an incident.
+    ///
+    /// id is the UUID or the number (INC-142 or 142). Includes responders, resources, runbooks, the pages summary and can (acknowledge, resolve, edit, note, merge, review, manage). 404 when you may not read it.
+    ///
+    /// `GET /api/incidents/{id}` · requires any role.
+    pub async fn read_incident(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/incidents/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change an incident.
+    ///
+    /// Responders, operators, team managers and Incident management. title, summary, severity, urgency, assetIds, escalationPolicyId. Current version required; 409 when it changed.
+    ///
+    /// `PATCH /api/incidents/{id}` · requires any role.
+    ///
+    /// Body schema: `IncidentPatch` in the OpenAPI contract.
+    pub async fn change_incident<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PATCH", &crate::path("/api/incidents/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Acknowledge an incident.
+    ///
+    /// Stops escalation and cancels scheduled pages. Responders, people paged for it, operators. 409 when resolved.
+    ///
+    /// `POST /api/incidents/{id}/acknowledge` · requires any role.
+    ///
+    /// Body schema: `IncidentTransition` in the OpenAPI contract.
+    pub async fn acknowledge_incident<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/acknowledge", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Mark an incident investigating.
+    ///
+    /// `POST /api/incidents/{id}/investigate` · requires any role.
+    ///
+    /// Body schema: `IncidentTransition` in the OpenAPI contract.
+    pub async fn mark_incident_investigating<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/investigate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Mark an incident mitigated.
+    ///
+    /// Impact has stopped; the cause may remain.
+    ///
+    /// `POST /api/incidents/{id}/mitigate` · requires any role.
+    ///
+    /// Body schema: `IncidentTransition` in the OpenAPI contract.
+    pub async fn mark_incident_mitigated<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/mitigate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Resolve an incident.
+    ///
+    /// Cancels pending pages, notifies channels, and opens a draft review for SEV1–2.
+    ///
+    /// `POST /api/incidents/{id}/resolve` · requires any role.
+    ///
+    /// Body schema: `IncidentTransition` in the OpenAPI contract.
+    pub async fn resolve_incident<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/resolve", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reopen an incident.
+    ///
+    /// Within 7 days of resolving. Escalation restarts at step 0.
+    ///
+    /// `POST /api/incidents/{id}/reopen` · requires any role.
+    ///
+    /// Body schema: `IncidentTransition` in the OpenAPI contract.
+    pub async fn reopen_incident<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/reopen", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a responder.
+    ///
+    /// userId, role commander, responder or subscriber; page=true pages them by their high-urgency rules. 422 when the person cannot read what the incident names.
+    ///
+    /// `POST /api/incidents/{id}/responders` · requires any role.
+    ///
+    /// Body schema: `ResponderInput` in the OpenAPI contract.
+    pub async fn add_responder<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/responders", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a responder.
+    ///
+    /// `DELETE /api/incidents/{id}/responders/{user}` · requires any role.
+    pub async fn remove_responder(&self, id: &str, user: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/incidents/{id}/responders/{user}", &[("id", id), ("user", user)]), &[], None).await
+    }
+
+    /// Add a note.
+    ///
+    /// body Markdown (1–20,000), pinned optional.
+    ///
+    /// `POST /api/incidents/{id}/notes` · requires any role.
+    ///
+    /// Body schema: `NoteInput` in the OpenAPI contract.
+    pub async fn add_note<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/notes", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Edit a note.
+    ///
+    /// Author only, within 24 hours.
+    ///
+    /// `PATCH /api/incidents/{id}/notes/{event}` · requires any role.
+    ///
+    /// Body schema: `NoteInput` in the OpenAPI contract.
+    pub async fn edit_note<B: Serialize + ?Sized>(&self, id: &str, event: &str, body: &B) -> Result<Value> {
+        self.call("PATCH", &crate::path("/api/incidents/{id}/notes/{event}", &[("id", id), ("event", event)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a note.
+    ///
+    /// Author or Incident management; leaves a tombstone on the timeline.
+    ///
+    /// `DELETE /api/incidents/{id}/notes/{event}` · requires any role.
+    pub async fn delete_note(&self, id: &str, event: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/incidents/{id}/notes/{event}", &[("id", id), ("event", event)]), &[], None).await
+    }
+
+    /// Pin a timeline event.
+    ///
+    /// pinned true or false. Pinned events seed the review.
+    ///
+    /// `POST /api/incidents/{id}/events/{event}/pin` · requires any role.
+    ///
+    /// Body schema: `PinInput` in the OpenAPI contract.
+    pub async fn pin_timeline_event<B: Serialize + ?Sized>(&self, id: &str, event: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/events/{event}/pin", &[("id", id), ("event", event)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an incident's timeline.
+    ///
+    /// Newest first, at most 200; before (RFC 3339, the cursor); sources (events, signals, executions, changes, uptime, drift, services). Each related entry is filtered by your access to it; change details need the Auditing right.
+    ///
+    /// `GET /api/incidents/{id}/timeline` · requires any role.
+    pub async fn read_incident_s_timeline(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/incidents/{id}/timeline", &[("id", id)]), query, None).await
+    }
+
+    /// Merge an incident into another.
+    ///
+    /// into is the incident that remains; both must be readable and open. Signals, resources and responders move; this one resolves as merged. Operators, team managers and Incident management.
+    ///
+    /// `POST /api/incidents/{id}/merge` · requires any role.
+    ///
+    /// Body schema: `MergeInput` in the OpenAPI contract.
+    pub async fn merge_incident_into_another<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/merge", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Attach an alert.
+    ///
+    /// alertId; an alert belongs to one incident (409 when it is attached elsewhere).
+    ///
+    /// `POST /api/incidents/{id}/signals` · requires any role.
+    ///
+    /// Body schema: `SignalInput` in the OpenAPI contract.
+    pub async fn attach_alert<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incidents/{id}/signals", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Detach a signal.
+    ///
+    /// `DELETE /api/incidents/{id}/signals/{signal}` · requires any role.
+    pub async fn detach_signal(&self, id: &str, signal: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/incidents/{id}/signals/{signal}", &[("id", id), ("signal", signal)]), &[], None).await
+    }
+
+    /// List incident rules.
+    ///
+    /// In evaluation order. Also the Incident management right.
+    ///
+    /// `GET /api/incident-rules` · requires administrator.
+    pub async fn list_incident_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/incident-rules", query, None).await
+    }
+
+    /// Create an incident rule.
+    ///
+    /// source alert, execution, vulnerability, event or compliance; conditions (types, minLevel, environments, stacks, monitors, monitorTags, assets, projects, stages, owners, labelMatchers [{label, op =|!=|=~|!~, value}], workspace, items, folders, tags, minCvss, kev, fixAvailable, integrations, minSeverity, sourceMatches, detailEquals); action incident, suppress or ignore; severity, assetId, escalationPolicyId, groupKey and title (placeholders such as {{.Title}} and {{.Details.name}}), groupMinutes, autoResolve, stop.
+    ///
+    /// `POST /api/incident-rules` · requires administrator.
+    ///
+    /// Body schema: `IncidentRule` in the OpenAPI contract.
+    pub async fn create_incident_rule<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/incident-rules", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an incident rule.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/incident-rules/{id}` · requires administrator.
+    ///
+    /// Body schema: `IncidentRule` in the OpenAPI contract.
+    pub async fn update_incident_rule<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/incident-rules/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an incident rule.
+    ///
+    /// Open incidents it made stay.
+    ///
+    /// `DELETE /api/incident-rules/{id}` · requires administrator.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn delete_incident_rule<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/incident-rules/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reorder incident rules.
+    ///
+    /// Every rule's ID, in the new order.
+    ///
+    /// `POST /api/incident-rules/reorder` · requires administrator.
+    ///
+    /// Body schema: `IDList` in the OpenAPI contract.
+    pub async fn reorder_incident_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/incident-rules/reorder", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Test incident rules.
+    ///
+    /// alertId or a sample signal (source, type, level, title, details); returns the matching rule, the incident it would open or join, its severity and policy. Nothing is changed or sent.
+    ///
+    /// `POST /api/incident-rules/test` · requires administrator.
+    ///
+    /// Body schema: `RuleTest` in the OpenAPI contract.
+    pub async fn test_incident_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/incident-rules/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Alerter destination kinds.
     ///
     /// Every destination: the eight built-in kinds (builtin, with their own fields) and the registered ones with their settings (key, label, type text, url, secret, textarea, select, number or bool, required, options, hint, placeholder, default), group (chat, incident, push, sms, email, automation, other), a link to the provider's setup page, and whether it is a template webhook preset. Registered kinds keep their settings in destination.fields; secret ones are write-only like other secrets.

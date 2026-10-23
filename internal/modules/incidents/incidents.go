@@ -89,6 +89,9 @@ type Module struct {
 	Changed func(ctx context.Context, e Change)
 	// Timeline readers from other modules, filtered as the viewer.
 	Related func(r *http.Request, in RelatedQuery) ([]TimelineItem, error)
+	// SendMail sends email through the instance's mail settings, for email
+	// pages when no paging provider applies.
+	SendMail func(ctx context.Context, to, subject, body string) error
 
 	wake chan struct{}
 }
@@ -112,7 +115,10 @@ type Settings struct {
 	LinkHours            int       `json:"linkHours"`
 	RetentionDays        int       `json:"retentionDays"`
 	TimelineAuditDetails bool      `json:"timelineAuditDetails"`
-	Version              int       `json:"version"`
+	// PrivateHosts are hosts on private addresses people may page through
+	// (a private ntfy server), which the SSRF guard otherwise refuses.
+	PrivateHosts []string `json:"privateHosts"`
+	Version      int      `json:"version"`
 	UpdatedAt            time.Time `json:"updatedAt"`
 }
 
@@ -179,8 +185,11 @@ func (m *Module) URL(ctx context.Context, number int64) string {
 
 func (m *Module) settings(ctx context.Context, q querier) (Settings, error) {
 	var s Settings
-	err := q.QueryRow(ctx, `SELECT group_minutes,reopen_minutes,link_hours,retention_days,timeline_audit_details,version,updated_at FROM incident_settings WHERE id=1`).
-		Scan(&s.GroupMinutes, &s.ReopenMinutes, &s.LinkHours, &s.RetentionDays, &s.TimelineAuditDetails, &s.Version, &s.UpdatedAt)
+	err := q.QueryRow(ctx, `SELECT group_minutes,reopen_minutes,link_hours,retention_days,timeline_audit_details,private_hosts,version,updated_at FROM incident_settings WHERE id=1`).
+		Scan(&s.GroupMinutes, &s.ReopenMinutes, &s.LinkHours, &s.RetentionDays, &s.TimelineAuditDetails, &s.PrivateHosts, &s.Version, &s.UpdatedAt)
+	if s.PrivateHosts == nil {
+		s.PrivateHosts = []string{}
+	}
 	return s, err
 }
 

@@ -13194,6 +13194,373 @@
     "Status": 200
   },
   {
+    "Name": "listIncidents2",
+    "Method": "GET",
+    "Path": "/api/incidents",
+    "Title": "List incidents",
+    "Note": "state open (default), resolved or all; severity 1–4; asset; team; mine=true (you are a responder or were paged); q (title or number); from and to (RFC 3339); before (a number, the cursor) and limit (1–200, default 50). Only incidents you may read: every resource they name must be readable to you, unless you are a responder or on the owning team.",
+    "Access": "user",
+    "Input": "",
+    "Output": "IncidentPage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "openIncident2",
+    "Method": "POST",
+    "Path": "/api/incidents",
+    "Title": "Open an incident",
+    "Note": "title (1–200), severity 1–4, optional summary (Markdown), resources ([{kind,id}], each readable to you), assetIds, escalationPolicyId (pages at once), responders ([{userId,role}]). source is manual.",
+    "Access": "operator",
+    "Input": "IncidentInput",
+    "Output": "Incident",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readIncidentSettings",
+    "Method": "GET",
+    "Path": "/api/incidents/settings",
+    "Title": "Read incident settings",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IncidentSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveIncidentSettings",
+    "Method": "PUT",
+    "Path": "/api/incidents/settings",
+    "Title": "Save incident settings",
+    "Note": "groupMinutes and reopenMinutes 0–1440, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. Current version required.",
+    "Access": "admin",
+    "Input": "IncidentSettings",
+    "Output": "IncidentSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readIncident",
+    "Method": "GET",
+    "Path": "/api/incidents/{id}",
+    "Title": "Read an incident",
+    "Note": "id is the UUID or the number (INC-142 or 142). Includes responders, resources, runbooks, the pages summary and can (acknowledge, resolve, edit, note, merge, review, manage). 404 when you may not read it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Incident",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeIncident",
+    "Method": "PATCH",
+    "Path": "/api/incidents/{id}",
+    "Title": "Change an incident",
+    "Note": "Responders, operators, team managers and Incident management. title, summary, severity, urgency, assetIds, escalationPolicyId. Current version required; 409 when it changed.",
+    "Access": "user",
+    "Input": "IncidentPatch",
+    "Output": "Incident",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "acknowledgeIncident",
+    "Method": "POST",
+    "Path": "/api/incidents/{id}/acknowledge",
+    "Title": "Acknowledge an incident",
+    "Note": "Stops escalation and cancels scheduled pages. Responders, people paged for it, operators. 409 when resolved.",
+    "Access": "user",
+    "Input": "IncidentTransition",
+    "Output": "Incident",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "markIncidentInvestigating",
+    "Method": "POST",
+    "Path": "/api/incidents/{id}/investigate",
+    "Title": "Mark an incident investigating",
+    "Note": "",
+    "Access": "user",
+    "Input": "IncidentTransition",
+    "Output": "Incident",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "markIncidentMitigated",
+    "Method": "POST",
+    "Path": "/api/incidents/{id}/mitigate",
+    "Title": "Mark an incident mitigated",
+    "Note": "Impact has stopped; the cause may remain.",
+    "Access": "user",
+    "Input": "IncidentTransition",
+    "Output": "Incident",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "resolveIncident",
+    "Method": "POST",
+    "Path": "/api/incidents/{id}/resolve",
+    "Title": "Resolve an incident",
+    "Note": "Cancels pending pages, notifies channels, and opens a draft review for SEV1–2.",
+    "Access": "user",
+    "Input": "IncidentTransition",
+    "Output": "Incident",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reopenIncident",
+    "Method": "POST",
+    "Path": "/api/incidents/{id}/reopen",
+    "Title": "Reopen an incident",
+    "Note": "Within 7 days of resolving. Escalation restarts at step 0.",
+    "Access": "user",
+    "Input": "IncidentTransition",
+    "Output": "Incident",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addResponder",
+    "Method": "POST",
+    "Path": "/api/incidents/{id}/responders",
+    "Title": "Add a responder",
+    "Note": "userId, role commander, responder or subscriber; page=true pages them by their high-urgency rules. 422 when the person cannot read what the incident names.",
+    "Access": "user",
+    "Input": "ResponderInput",
+    "Output": "Incident",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeResponder",
+    "Method": "DELETE",
+    "Path": "/api/incidents/{id}/responders/{user}",
+    "Title": "Remove a responder",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "Incident",
+    "Params": [
+      "id",
+      "user"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addNote",
+    "Method": "POST",
+    "Path": "/api/incidents/{id}/notes",
+    "Title": "Add a note",
+    "Note": "body Markdown (1–20,000), pinned optional.",
+    "Access": "user",
+    "Input": "NoteInput",
+    "Output": "IncidentEvent",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "editNote",
+    "Method": "PATCH",
+    "Path": "/api/incidents/{id}/notes/{event}",
+    "Title": "Edit a note",
+    "Note": "Author only, within 24 hours.",
+    "Access": "user",
+    "Input": "NoteInput",
+    "Output": "IncidentEvent",
+    "Params": [
+      "id",
+      "event"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteNote",
+    "Method": "DELETE",
+    "Path": "/api/incidents/{id}/notes/{event}",
+    "Title": "Delete a note",
+    "Note": "Author or Incident management; leaves a tombstone on the timeline.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "event"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "pinTimelineEvent",
+    "Method": "POST",
+    "Path": "/api/incidents/{id}/events/{event}/pin",
+    "Title": "Pin a timeline event",
+    "Note": "pinned true or false. Pinned events seed the review.",
+    "Access": "user",
+    "Input": "PinInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "event"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readIncidentSTimeline",
+    "Method": "GET",
+    "Path": "/api/incidents/{id}/timeline",
+    "Title": "Read an incident's timeline",
+    "Note": "Newest first, at most 200; before (RFC 3339, the cursor); sources (events, signals, executions, changes, uptime, drift, services). Each related entry is filtered by your access to it; change details need the Auditing right.",
+    "Access": "user",
+    "Input": "",
+    "Output": "TimelinePage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "mergeIncidentIntoAnother",
+    "Method": "POST",
+    "Path": "/api/incidents/{id}/merge",
+    "Title": "Merge an incident into another",
+    "Note": "into is the incident that remains; both must be readable and open. Signals, resources and responders move; this one resolves as merged. Operators, team managers and Incident management.",
+    "Access": "user",
+    "Input": "MergeInput",
+    "Output": "Incident",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "attachAlert",
+    "Method": "POST",
+    "Path": "/api/incidents/{id}/signals",
+    "Title": "Attach an alert",
+    "Note": "alertId; an alert belongs to one incident (409 when it is attached elsewhere).",
+    "Access": "user",
+    "Input": "SignalInput",
+    "Output": "Incident",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "detachSignal",
+    "Method": "DELETE",
+    "Path": "/api/incidents/{id}/signals/{signal}",
+    "Title": "Detach a signal",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "Incident",
+    "Params": [
+      "id",
+      "signal"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIncidentRules",
+    "Method": "GET",
+    "Path": "/api/incident-rules",
+    "Title": "List incident rules",
+    "Note": "In evaluation order. Also the Incident management right.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "IncidentRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createIncidentRule",
+    "Method": "POST",
+    "Path": "/api/incident-rules",
+    "Title": "Create an incident rule",
+    "Note": "source alert, execution, vulnerability, event or compliance; conditions (types, minLevel, environments, stacks, monitors, monitorTags, assets, projects, stages, owners, labelMatchers [{label, op =|!=|=~|!~, value}], workspace, items, folders, tags, minCvss, kev, fixAvailable, integrations, minSeverity, sourceMatches, detailEquals); action incident, suppress or ignore; severity, assetId, escalationPolicyId, groupKey and title (placeholders such as {{.Title}} and {{.Details.name}}), groupMinutes, autoResolve, stop.",
+    "Access": "admin",
+    "Input": "IncidentRule",
+    "Output": "IncidentRule",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateIncidentRule",
+    "Method": "PUT",
+    "Path": "/api/incident-rules/{id}",
+    "Title": "Update an incident rule",
+    "Note": "Current version required.",
+    "Access": "admin",
+    "Input": "IncidentRule",
+    "Output": "IncidentRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteIncidentRule",
+    "Method": "DELETE",
+    "Path": "/api/incident-rules/{id}",
+    "Title": "Delete an incident rule",
+    "Note": "Open incidents it made stay.",
+    "Access": "admin",
+    "Input": "Version",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reorderIncidentRules",
+    "Method": "POST",
+    "Path": "/api/incident-rules/reorder",
+    "Title": "Reorder incident rules",
+    "Note": "Every rule's ID, in the new order.",
+    "Access": "admin",
+    "Input": "IDList",
+    "Output": "IncidentRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testIncidentRules",
+    "Method": "POST",
+    "Path": "/api/incident-rules/test",
+    "Title": "Test incident rules",
+    "Note": "alertId or a sample signal (source, type, level, title, details); returns the matching rule, the incident it would open or join, its severity and policy. Nothing is changed or sent.",
+    "Access": "admin",
+    "Input": "RuleTest",
+    "Output": "RuleTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listAlerterDestinationKinds",
     "Method": "GET",
     "Path": "/api/alerters/kinds",
