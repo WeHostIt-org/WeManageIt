@@ -93,6 +93,7 @@ Rights grant features rather than resources:
 | Deployment operations | Reading and running stacks, containers, builds, checkouts, repositories and Procedures, without changing their definitions |
 | Security analysis | Vulnerability findings, scans, triage, exceptions and reports |
 | Backup operations | Backup policies, repositories, snapshots, holds, checks and restore tests |
+| Inventory management | Manual assets, hardware, lifecycle and warranty fields, ownership, projects, relationships, identity matches and CSV imports in the [inventory](INVENTORY.md); no power over the resources themselves |
 | Auditing | Reading, verifying and exporting the [audit trail](AUDIT.md) and service logs |
 | Worker management | Worker groups, tokens and events |
 | Read instance settings | General, HTTPS, telemetry, terminal, job, audit and permission settings, read-only |

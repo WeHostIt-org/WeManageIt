@@ -254,7 +254,7 @@ One machine often appears several times: as a Proxmox guest, as a WeManageIt ser
 
 Rules:
 
-- **Two strong identifiers in common, or one strong and two medium, merge automatically.** The merged asset keeps every source as a **facet** (the server facet, the Proxmox facet, the AWS facet). Its primary facet is chosen by precedence: agent server, then hypervisor guest, then cloud instance, then plugin.
+- **Two strong identifiers in common, or one strong and two medium, merge automatically; so does one strong identifier between a server and the guest or instance it runs as** (an agent server and its Proxmox guest share the SMBIOS UUID but often only one NIC). The merged asset keeps every source as a **facet** (the server facet, the Proxmox facet, the AWS facet). Its primary facet is chosen by precedence: agent server, then hypervisor guest, then cloud instance, then plugin.
 - **Weak matches only suggest.** They appear under **Inventory → Matches** for someone to accept or reject. A rejected pair is never suggested again.
 - **Only trusted reporters can claim strong identifiers.** A server that is not yet approved (security workstream 12), or whose agent is revoked, does not take part in merging, because an agent controls what it reports. If two approved sources claim the same strong identifier for different machines, nothing is merged, both assets are flagged, and an attention item is raised.
 - **Merging is reversible.** **Split** separates the facets again and records it in history. Manual attributes stay on the primary facet.
@@ -420,13 +420,7 @@ Discovered hardware facts (manufacturer, model, serial from the agent's DMI or a
 
 Tags, descriptions and quick links are not here: they stay in `resource_metadata` (see [§4.5](#45-ownership-tags-criticality-and-stage)).
 
-Incidents names services by ID and reads `services(id, name, owner_team_id, tier)`. Version 3 also creates that **view** over `inventory_assets` (kind `service`) and `inventory_attributes`, so Incidents can read it without knowing the inventory's tables. Incidents keeps a soft reference to `inventory_assets(id)`, since a foreign key cannot point at a view.
-
-```sql
-CREATE VIEW services AS SELECT a.id, a.name, t.owner_group AS owner_team_id, t.criticality AS tier
-  FROM inventory_assets a LEFT JOIN inventory_attributes t ON t.asset_id = a.id
-  WHERE a.kind = 'service' AND a.state <> 'removed';
-```
+Incidents names services by ID. Core database snapshots cover tables only (which is why Fleets dropped its view), so there is no `services` view: the Go function `Services(ctx, ids)` returns `{ID, Name, OwnerTeamID, Tier}` for service assets, and Incidents keeps a soft reference to `inventory_assets(id)`.
 
 ### 5.4 History
 
@@ -470,7 +464,9 @@ Sharing a view reuses the dashboards model: owner `user`, `group` or `organizati
 | `internal/hostinfo` + agent | Read DMI: `sys_vendor`, `product_name`, `product_serial`, `product_uuid`, `board_*`, `bios_version`, `chassis_type`; `/etc/machine-id`; cloud instance ID when the agent's existing metadata probe finds one. Root-only files are read by the agent, which already runs as root. Reported with the host status the agent already sends: no new agent task, so nothing new to sign | None (agent report fields) |
 | `proxmox` | Discovery also reads each guest's `smbios1` UUID and NIC MACs into the stored inventory | None (jsonb) |
 | `uptime` | None: `uptime_monitors.resource` is read as is, and URL hosts are parsed from `spec` | — |
-| `resources` | `PUT /api/resources/{kind}/{id}` accepts inventory kinds in addition to `resources.Kinds`, writing to `resource_metadata` | None |
+| `resources` | Its details cleanup only touches the catalog's own kinds, so `resource_metadata` rows the inventory keeps under asset keys survive; `Details.Validate` is exported. Inventory kinds are edited through `PUT /api/inventory/assets/{id}/attributes` | None |
+| `stacks` | `Definitions(ctx, each)` hands each opened (sealed) definition to a callback, so the inventory reads structure without decrypting anything itself | None |
+| `kubernetes` | `Inventory(ctx, env)` lists nodes and Ingresses as well as the governed kinds | None |
 | Each source module | Exports an `Inventory(ctx) (inventory.Batch, error)` adapter and calls `inventory.Touch(source)` after its writes. The inventory imports none of them: `server.go` wires the adapters, as it does for `resources.Module`'s function fields | — |
 | `alerts` | New alert types `inventory.warranty`, `inventory.identity-conflict`, `inventory.collector` | — |
 
@@ -559,7 +555,7 @@ It refreshes every 15 seconds from those tables (one query each, not per asset),
 
 A read-only import of Backstage descriptors (decision 11), run as a collector with source `import:backstage:<repository id>`:
 
-- **Where**: the Git repositories WeManageIt already has (`git_repositories`), when an administrator turns on **Import catalog-info.yaml** for a repository and gives the paths (default `catalog-info.yaml`, globs allowed, up to 50 files). Files are read through the git module's existing checkout cache, never fetched from URLs: `url:` locations and `$text`/`$json` substitutions are not followed.
+- **Where**: the Git repositories WeManageIt already has (`git_repositories`), when an administrator turns on **Import catalog-info.yaml** for a repository and gives the paths (default `catalog-info.yaml`, exact paths inside the repository, up to 50 files). Files are read through the git module's existing repository access, never fetched from other URLs: `url:` locations and `$text`/`$json` substitutions are not followed.
 - **Mapping**: `Component` and `System` become `service` assets (key `service:backstage:<namespace>/<name>`); `Resource` becomes an `external` asset unless its `wemanageit.io/asset` annotation names an inventory key, in which case it maps to that asset; `Domain` becomes a project; `spec.owner` maps to a group of the same name (unknown owners are listed, not created); `spec.lifecycle` maps to stage (`production`, `experimental` → development, `deprecated` keeps its stage and adds a `lifecycle:deprecated` tag); `spec.dependsOn`, `spec.partOf`, `spec.subcomponentOf` and `spec.system` become edges with origin `import`. API entities and `providesApis`/`consumesApis` are skipped.
 - **Safety**: YAML is parsed with a size limit (256 KiB per file) and no aliases beyond depth 10; the import never runs anything from the repository. Attributes set by hand win over imported ones (they are overrides, as for discovered hardware fields).
 - Each import records its result (entities, edges, errors per file) in `inventory_sources`.
@@ -838,10 +834,10 @@ Each plugin designs its own types. These are the shapes the inventory expects, s
 | CrowdSec | bouncer, machine (agent) | hostname | bouncer **runs-on** server; server **monitored-by** machine (`via: crowdsec`) |
 | Guacamole, Authentik RDP | connection | hostname, ip | connection **depends-on** server (an access path; shows in impact as "remote access lost") |
 | Vaultwarden | — (an app) | — | `contributes.apps` already ties it to its stack. No asset types needed |
-| Portainer | — (Core) | docker-engine-id | Portainer is imported by Core's `imports` module (migration design, decision Q1), not a plugin. Its endpoints and stacks become Core servers and stacks, and the `portainer.import` rule (§6.2) correlates them during the 15-minute side-by-side sync, so nothing appears twice |
+| Portainer | endpoint, stack (a **Core** source, `core:portainer:<import>`) | docker-engine-id | Portainer is imported by Core's `imports` module (migration design, decision Q1), not a plugin. While an import's side-by-side sync is on, a Core collector reports its endpoints and stacks and binds them to Core's environments and stacks (`portainer.import`), so nothing appears twice. Its origin is `discovered`, not `plugin` |
 | WHMCS | service (a hosting product) | provider-id of the provisioned server (OVH, Hetzner) | service **provisions** the OVH or Hetzner server (cloud design O4) |
 | NetBox (planned) | device, VM, site, rack, cable | serial, mac, fqdn, ip | device **part-of** rack and site; cables as `uplinks-to` (depends-on via cable) |
-| Zabbix | host, problem (health only) | hostname, ip, Zabbix host ID | server **monitored-by** Zabbix host; open problems feed health as `degraded`/`down` |
+| Zabbix (`wemanageit.zabbix`) | host, service | hostname, ip, serial, mac, zabbix-host-id (plugin-scoped) | `bind: server`; server **monitored-by** Zabbix host; service **part-of** host; open problems feed health as `degraded`/`down` |
 
 ## 10. UI
 
@@ -1000,7 +996,7 @@ These features were designed in parallel and approved together. This section sta
 
 | Sibling | Inventory provides | Inventory expects |
 |---|---|---|
-| **[Incidents and on-call](incidents-oncall.md)** | The four hooks of its §4.6: the `services(id, name, owner_team_id, tier)` view (§5.3); `ServicesFor(ctx, kind, id) []uuid` (the services an alert's resource is part of, through `part-of`, `runs-on` and `routes-to`, up to 4 hops); `Impact(ctx, serviceIDs, reach) {Upstream, Downstream, Depth}`; `Changes(ctx, serviceIDs, from, to, reach)` from `inventory_changes`. Owner groups for routing; the incident page's map from `GET /api/inventory/graph?focus=` | `inventory.Incidents` set by `server.go`: open incidents per asset, for health and impact context; `inventory.OnCall`: who is on call for an owner group, for impact's people |
+| **[Incidents and on-call](incidents-oncall.md)** | Its §4.6 hooks as Go functions (no SQL view, §5.3): `Services(ctx, ids)` returning `{ID, Name, OwnerTeamID, Tier}`; `AssetsFor(ctx, keys)`; `ImpactFor(r, targets, op)`; `ServicesOf(ctx, asset)`; `ServicesFor(ctx, kind, id) []uuid` (the services an alert's resource is part of, through `part-of`, `runs-on` and `routes-to`, up to 4 hops); `Impact(ctx, serviceIDs, reach) {Upstream, Downstream, Depth}`; `Changes(ctx, serviceIDs, from, to, reach)` from `inventory_changes`. Owner groups for routing; the incident page's map from `GET /api/inventory/graph?focus=` | `inventory.Incidents` set by `server.go`: open incidents per asset, for health and impact context; `inventory.OnCall`: who is on call for an owner group, for impact's people |
 | **[Search everything](search.md)** | The stored snapshot of containers, workloads, ports and images (its §13.1), so Search never queries agents live; `inventory.Documents(ctx, since)` and the `inventory.*` events as the change feed; `perm_kind`/`perm_id`/`workspace_id` on each row for ACL keys | Search owns the index and the top bar. Once Search ships, the Inventory filter box can send `q` through `/api/search/results?q=type:…` instead of its own syntax |
 | **[Compliance and drift](compliance-drift.md)** | Asset keys of the same `kind:id` form (§4.1); `Resolve(ctx, key)` (with the `stack:<env>/<project>` and `environment:` aliases); `Relations(ctx, key, depth ≤ 2, reach)` for policy inputs; `ProjectOf(ctx, key)` for workspace and project scores (decision 2 and its Q2); owners for default waiver owners; tracked facts and history as drift evidence | `inventory.Findings` set by `server.go`: open findings per asset, for health and the asset page's Compliance panel (served by `GET /api/compliance/assets/{asset}`) |
 | **[Observability workspace](observability-workspace.md)** | The `GraphView` renderer and the `nodes`/`edges` frames for its node graph; the `wmi-inventory` data source reads assets and edges through the API authorizer as the viewer | Trace-derived service-graph edges (`wmi_service_graph_*`) offered as `trace` edges with rate and errors for the **traffic** layer |
