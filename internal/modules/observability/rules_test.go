@@ -128,9 +128,9 @@ func TestRuleLifecycle(t *testing.T) {
 		t.Fatalf("raised %d", r)
 	}
 	e := log.raised[0]
-	if !strings.HasPrefix(e.Key, "obs:") || e.Type != "observability_rule" || e.Level != "critical" || e.Details["job"] != "api" ||
+	if !strings.HasPrefix(e.Key, "obs:") || e.Type != "observability_rule" || e.Level != "critical" || e.Details["label.job"] != "api" ||
 		e.Details["annotation.summary"] != "load 5 on api" || e.Details["rule_uid"] != rule.UID || e.Details["value"] != "5" ||
-		e.Details["alertname"] != "HighLoad" || e.EnvironmentID != envA || e.Message != "HighLoad: load 5 on api" {
+		e.Details["label.alertname"] != "HighLoad" || e.EnvironmentID != envA || e.Message != "HighLoad: load 5 on api" {
 		t.Fatalf("event %+v", e)
 	}
 	step(90, 1, "recovering")
@@ -220,7 +220,7 @@ func TestNoDataAndErrorModes(t *testing.T) {
 	if st := states(t, h, rule.UID); st[0].State != "firing" {
 		t.Fatalf("%+v", st)
 	}
-	if r, _ := log.counts(); r != 1 || log.raised[0].Details["alertname"] != "Missing" || log.raised[0].Level != "critical" {
+	if r, _ := log.counts(); r != 1 || log.raised[0].Details["label.alertname"] != "Missing" || log.raised[0].Level != "critical" {
 		t.Fatalf("%+v", log.raised)
 	}
 

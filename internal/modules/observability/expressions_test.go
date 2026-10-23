@@ -252,7 +252,7 @@ func TestTemplatesEventsSilences(t *testing.T) {
 	rule := &storedRule{Rule: Rule{UID: "r1", RuleInput: RuleInput{Title: "High", Annotations: map[string]string{"summary": "{{ $labels.job }} high", "runbook": "x"}}}}
 	e := alertEvent(rule, "fp", labels, 3)
 	if e.Key != "obs:fp" || e.Type != "observability_rule" || e.Level != "critical" || e.Message != "High: api high" ||
-		e.Details["job"] != "api" || e.Details["annotation.summary"] != "api high" || e.Details["rule_uid"] != "r1" ||
+		e.Details["label.job"] != "api" || e.Details["annotation.summary"] != "api high" || e.Details["rule_uid"] != "r1" ||
 		e.Details["rule_title"] != "High" || e.Details["generator_url"] != "#observe/rules?uid=r1" || e.Details["value"] != "3" {
 		t.Fatalf("%+v", e)
 	}

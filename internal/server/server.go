@@ -80,6 +80,7 @@ import (
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
+	"wemanageit/internal/telemetry/grafana"
 	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
@@ -1326,6 +1327,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		obsModule.ServiceLog(l.At, l.Level, l.Source, l.Message)
 	}
 	dashboardModule.FetchGrafanaCom = obsModule.FetchGrafanaCom
+	observability.MaintenanceActive = uptimeModule.MaintenanceActive
+	obsModule.Dashboard = dashboardModule.Read
+	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, _ string, keep bool) (string, []grafana.PanelReport, error) {
+		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, "", keep)
+	}
+	obsModule.ReachOf = func(ctx context.Context, userID string) (platform.Reach, platform.User, error) {
+		var u platform.User
+		if err := db.QueryRow(ctx, `SELECT id::text, username, role FROM users WHERE id::text=$1 AND status='active'`, userID).Scan(&u.ID, &u.Username, &u.Role); err != nil {
+			return nil, u, err
+		}
+		req, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "GET", "/", nil)
+		return a.Reach(req, "read"), u, nil
+	}
 	obsModule.Register(private, public)
 	leader = append(leader, obsModule.Start)
 	public.Handle("/api/", a.Protect(recorded))

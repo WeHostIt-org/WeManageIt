@@ -345,12 +345,13 @@ func levelOf(severity string) string {
 	return "warning"
 }
 
-// alertEvent builds the alert raised for an instance (§3.4): labels under
-// their own names, annotations as annotation.<name>.
+// alertEvent builds the alert raised for an instance (§3.4): labels as
+// label.<name> and annotations as annotation.<name>, which Incidents'
+// label matchers address exactly.
 func alertEvent(rule *storedRule, fp string, labels map[string]string, value float64) Event {
 	details := map[string]string{}
 	for k, v := range labels {
-		details[k] = v
+		details["label."+k] = v
 	}
 	summary := ""
 	for k, v := range rule.Annotations {
