@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -15,7 +16,8 @@ import (
 
 // Named connections (API 3): a plugin whose manifest sets
 // connection.multiple keeps several, such as one per Pangolin
-// organization. Each has its own values, revision and test.
+// organization. Each has its own values, revision and test. With API 6 a
+// connection may belong to a workspace (workspaces.go).
 const connectionsSchema = `CREATE TABLE IF NOT EXISTS plugin_connections(id uuid PRIMARY KEY,plugin text NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,name text NOT NULL,
  connection text NOT NULL DEFAULT '',revision integer NOT NULL DEFAULT 1,tested_at timestamptz,test_ok boolean,test_error text NOT NULL DEFAULT '',
  created_at timestamptz NOT NULL DEFAULT now(),UNIQUE(plugin,name));`
@@ -32,6 +34,8 @@ type NamedConnection struct {
 	TestedAt   *time.Time        `json:"testedAt"`
 	TestOK     *bool             `json:"testOk"`
 	TestError  string            `json:"testError"`
+	// Workspace owns the connection; "" for an instance connection (API 6).
+	Workspace string `json:"workspace,omitempty"`
 }
 
 func (m *Module) registerConnections(mux *http.ServeMux) {
@@ -45,7 +49,7 @@ func (m *Module) registerConnections(mux *http.ServeMux) {
 // Connections lists a plugin's named connections by name, with their
 // values (secret values left out) and the full values for Core's use.
 func (m *Module) Connections(ctx context.Context, p *Installed) ([]NamedConnection, map[string]map[string]string, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,connection,revision,tested_at,test_ok,test_error FROM plugin_connections WHERE plugin=$1 ORDER BY name`, p.ID)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,connection,revision,tested_at,test_ok,test_error,COALESCE(workspace_id::text,'') FROM plugin_connections WHERE plugin=$1 ORDER BY name`, p.ID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -55,7 +59,7 @@ func (m *Module) Connections(ctx context.Context, p *Installed) ([]NamedConnecti
 	for rows.Next() {
 		var c NamedConnection
 		var sealed string
-		if err := rows.Scan(&c.ID, &c.Name, &sealed, &c.Revision, &c.TestedAt, &c.TestOK, &c.TestError); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &sealed, &c.Revision, &c.TestedAt, &c.TestOK, &c.TestError, &c.Workspace); err != nil {
 			return nil, nil, err
 		}
 		values := map[string]string{}
@@ -75,6 +79,7 @@ func (m *Module) Connections(ctx context.Context, p *Installed) ([]NamedConnecti
 
 // shownValues splits values into what the browser may see and the secret
 // fields that have a value, and says whether every required field is set.
+// A field hidden by its when (API 6) is not required.
 func shownValues(p *Installed, values map[string]string) (map[string]string, []string, bool) {
 	shown, saved, configured := map[string]string{}, []string{}, true
 	for _, f := range p.Manifest.Connection.Fields {
@@ -85,7 +90,7 @@ func shownValues(p *Installed, values map[string]string) (map[string]string, []s
 		case f.Type != "secret":
 			shown[f.ID] = v
 		}
-		if f.Required && v == "" {
+		if f.Required && v == "" && shownByWhen(f, values) {
 			configured = false
 		}
 	}
@@ -118,7 +123,8 @@ func (m *Module) connectionValues(ctx context.Context, p *Installed, id string) 
 }
 
 // ConnectionIDs lists the connections handlers run for in the
-// background: each named connection, or "" for a plugin with one.
+// background: each named connection, or "" for a plugin with one. A
+// workspace's connection runs only while the plugin is enabled there.
 func (m *Module) ConnectionIDs(ctx context.Context, p *Installed) ([]string, error) {
 	if !p.Manifest.Connection.Multiple {
 		if !p.Configured {
@@ -129,31 +135,55 @@ func (m *Module) ConnectionIDs(ctx context.Context, p *Installed) ([]string, err
 	list, _, err := m.Connections(ctx, p)
 	out := []string{}
 	for _, c := range list {
-		if c.Configured {
-			out = append(out, c.ID)
+		if !c.Configured {
+			continue
 		}
+		if c.Workspace != "" {
+			if on, _ := m.enabled(ctx, p.ID, c.Workspace); !on {
+				continue
+			}
+		}
+		out = append(out, c.ID)
 	}
 	return out, err
 }
 
-func (m *Module) multiple(w http.ResponseWriter, r *http.Request) (Installed, bool) {
-	if !platform.RequireRole(w, r, "admin") {
+// named loads a plugin with several connections for the connection
+// routes; who may do what is checked by each.
+func (m *Module) named(w http.ResponseWriter, r *http.Request) (Installed, bool) {
+	if !platform.RequireRole(w, r, "admin", "operator", "viewer") {
 		return Installed{}, false
 	}
 	p, _, err := m.Plugin(r.Context(), r.PathValue("id"))
 	if err != nil {
+		if !ownAdmin(r.Context()) {
+			platform.Error(w, 403, "Only administrators manage plugins")
+			return p, false
+		}
 		platform.Error(w, 404, err.Error())
 		return p, false
 	}
 	if !p.Manifest.Connection.Multiple {
+		if !ownAdmin(r.Context()) {
+			platform.Error(w, 403, "Only administrators manage plugins")
+			return p, false
+		}
 		platform.Error(w, 400, p.Manifest.Name+" has one connection; use its settings")
+		return p, false
+	}
+	if !ownAdmin(r.Context()) && p.Manifest.API < 6 {
+		platform.Error(w, 403, "Only administrators manage plugins")
 		return p, false
 	}
 	return p, true
 }
 
+// listConnections lists the connections the caller may see. Others than
+// administrators see the connections of workspaces they belong to, and
+// instance connections with a scope bound to one, with the values shown
+// only to the connection's workspace administrators.
 func (m *Module) listConnections(w http.ResponseWriter, r *http.Request) {
-	p, ok := m.multiple(w, r)
+	p, ok := m.named(w, r)
 	if !ok {
 		return
 	}
@@ -162,19 +192,74 @@ func (m *Module) listConnections(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load the connections")
 		return
 	}
-	platform.JSON(w, 200, list)
+	if ownAdmin(r.Context()) {
+		platform.JSON(w, 200, list)
+		return
+	}
+	out := []NamedConnection{}
+	for _, c := range list {
+		g, err := m.authorize(r.Context(), &p, c.ID, "", "viewer")
+		if err != nil && c.Workspace == "" && p.Manifest.Connection.Scopes != nil {
+			// An instance connection is listed to those who may use one of
+			// its scopes.
+			scopes, _ := m.Scopes(r.Context(), p.ID, c.ID)
+			for _, s := range scopes {
+				if _, serr := m.authorize(r.Context(), &p, c.ID, s.ID, "viewer"); serr == nil {
+					err = nil
+					break
+				}
+			}
+		}
+		if err != nil {
+			continue
+		}
+		if c.Workspace == "" || workspaceRank[g.Role] < workspaceRank["admin"] {
+			c.Values, c.Saved = map[string]string{}, []string{}
+		}
+		out = append(out, c)
+	}
+	platform.JSON(w, 200, out)
 }
 
 // NamedConnectionInput adds or changes a named connection. Revision must
-// be the connection's current revision when changing one.
+// be the connection's current revision when changing one. Workspace,
+// when adding one, makes it that workspace's (API 6).
 type NamedConnectionInput struct {
-	Name     string            `json:"name"`
-	Values   map[string]string `json:"values"`
-	Revision int               `json:"revision"`
+	Name      string            `json:"name"`
+	Values    map[string]string `json:"values"`
+	Revision  int               `json:"revision"`
+	Workspace string            `json:"workspace,omitempty"`
+}
+
+// manages checks the caller may add, change or remove a connection owned
+// by ws ("" for the instance): instance administrators, or that
+// workspace's administrators while the plugin is enabled there.
+func (m *Module) manages(ctx context.Context, p *Installed, ws string) error {
+	if ownAdmin(ctx) {
+		if ws != "" && p.Manifest.API < 6 {
+			return refuse(400, "%s does not support workspace connections", p.Manifest.Name)
+		}
+		if ws != "" {
+			if on, _ := m.enabled(ctx, p.ID, ws); !on {
+				return refuse(400, "%s is not enabled for that workspace", p.Manifest.Name)
+			}
+		}
+		return nil
+	}
+	if ws == "" {
+		return refuse(403, "Only administrators manage instance connections")
+	}
+	if on, _ := m.enabled(ctx, p.ID, ws); !on {
+		return refuse(403, "%s is not enabled for that workspace", p.Manifest.Name)
+	}
+	if workspaceRank[m.workspaceRole(ctx, ws)] < workspaceRank["admin"] {
+		return refuse(403, "Managing this connection needs the admin role in its workspace")
+	}
+	return nil
 }
 
 func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
-	p, ok := m.multiple(w, r)
+	p, ok := m.named(w, r)
 	if !ok {
 		return
 	}
@@ -187,18 +272,42 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Name the connection, up to 80 characters")
 		return
 	}
+	ctx := r.Context()
 	id := r.PathValue("conn")
 	old := map[string]string{}
+	owner := strings.TrimSpace(in.Workspace)
 	if id != "" {
 		var err error
-		if old, _, err = m.connectionValues(r.Context(), &p, id); err != nil {
+		if owner, err = m.connectionOwner(ctx, p.ID, id); err != nil {
+			writeErr(w, err, "Could not load the connection")
+			return
+		}
+		if in.Workspace != "" && in.Workspace != owner {
+			platform.Error(w, 400, "A connection never changes workspace; add one in the other workspace")
+			return
+		}
+	}
+	if err := m.manages(ctx, &p, owner); err != nil {
+		writeErr(w, err, "Could not check the connection")
+		return
+	}
+	if id != "" {
+		var err error
+		if old, _, err = m.connectionValues(ctx, &p, id); err != nil {
 			platform.Error(w, 404, err.Error())
 			return
 		}
 	}
 	values, err := checkValues(p.Manifest.Connection.Fields, in.Values, old)
 	if err == nil {
+		err = m.checkAgentsFor(ctx, &p, values, owner)
+	}
+	if err == nil {
 		err = checkRoutes(&p.Manifest, values)
+	}
+	if err == nil && owner != "" {
+		_, private := m.enabled(ctx, p.ID, owner)
+		err = checkWorkspaceHosts(&p.Manifest, values, private)
 	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
@@ -207,11 +316,15 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 	raw, _ := json.Marshal(values)
 	sealed := m.Vault.Seal(string(raw))
 	revision := 1
+	var ws any
+	if owner != "" {
+		ws = owner
+	}
 	if id == "" {
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO plugin_connections(id,plugin,name,connection) VALUES($1,$2,$3,$4)`, id, p.ID, in.Name, sealed)
+		_, err = m.DB.Exec(ctx, `INSERT INTO plugin_connections(id,plugin,name,connection,workspace_id) VALUES($1,$2,$3,$4,$5)`, id, p.ID, in.Name, sealed, ws)
 	} else {
-		err = m.DB.QueryRow(r.Context(), `UPDATE plugin_connections SET name=$4,connection=$5,revision=revision+1,tested_at=NULL,test_ok=NULL,test_error=''
+		err = m.DB.QueryRow(ctx, `UPDATE plugin_connections SET name=$4,connection=$5,revision=revision+1,tested_at=NULL,test_ok=NULL,test_error=''
  WHERE plugin=$1 AND id::text=$2 AND revision=$3 RETURNING revision`, p.ID, id, in.Revision, in.Name, sealed).Scan(&revision)
 		if errors.Is(err, pgx.ErrNoRows) {
 			platform.Error(w, 409, "The connection changed since you opened it; reload and try again")
@@ -226,41 +339,104 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the connection")
 		return
 	}
-	platform.Audit(m.DB, r, "plugin.connection", p.ID+"/"+id, "success")
+	// Exchanged tokens and sessions belong to the values they came from.
+	m.dropSessions(context.WithoutCancel(ctx), p.ID, id)
+	outcome := "success"
+	if owner != "" {
+		outcome += "; workspace " + owner
+	}
+	platform.Audit(m.DB, r, "plugin.connection", p.ID+"/"+id, outcome)
+	if p.Manifest.API >= 6 && p.Manifest.Connection.Scopes != nil {
+		// The connection's scopes are read again once it is saved.
+		inv := invocation{Connection: id, Caller: callerOf(r), Owner: owner}
+		if !ownAdmin(ctx) {
+			inv.WorkspaceRole = "admin"
+		}
+		go func(ctx context.Context) {
+			if _, err := m.RefreshScopes(withInvocation(ctx, inv), &p, id); err != nil {
+				log.Printf("Plugin %s: reading the scopes of connection %s: %v", p.ID, id, err)
+			}
+		}(platform.WithUser(context.WithoutCancel(ctx), platform.ContextUser(ctx)))
+	}
 	platform.JSON(w, 200, map[string]any{"id": id, "revision": revision})
+}
+
+// checkAgentsFor checks the servers chosen in agent fields: they must be
+// agent-managed, and for a workspace's administrator, servers they may
+// run things on.
+func (m *Module) checkAgentsFor(ctx context.Context, p *Installed, values map[string]string, owner string) error {
+	if err := m.checkAgents(ctx, p.Manifest.Connection.Fields, values); err != nil {
+		return err
+	}
+	if ownAdmin(ctx) {
+		return nil
+	}
+	for _, f := range p.Manifest.Connection.Fields {
+		if f.Type != "agent" || values[f.ID] == "" {
+			continue
+		}
+		if m.Host.CanUseServer == nil || !m.Host.CanUseServer(ctx, values[f.ID]) {
+			return refuse(403, "%s: you may not run things on that server", f.Label)
+		}
+	}
+	return nil
 }
 
 // removeNamedConnection forgets a connection. Nothing changes in the
 // service it reached; the plugin's stored data about it stays until the
 // plugin removes it.
 func (m *Module) removeNamedConnection(w http.ResponseWriter, r *http.Request) {
-	p, ok := m.multiple(w, r)
-	if !ok {
-		return
-	}
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM plugin_connections WHERE plugin=$1 AND id::text=$2`, p.ID, r.PathValue("conn"))
-	if err != nil || tag.RowsAffected() == 0 {
-		platform.Error(w, 404, "There is no such connection")
-		return
-	}
-	// Its webhook secrets go with it, so its addresses stop working.
-	_, _ = m.DB.Exec(r.Context(), `DELETE FROM plugin_event_sources WHERE plugin=$1 AND connection=$2`, p.ID, r.PathValue("conn"))
-	platform.Audit(m.DB, r, "plugin.connection.delete", p.ID+"/"+r.PathValue("conn"), "success")
-	platform.JSON(w, 200, map[string]bool{"ok": true})
-}
-
-func (m *Module) testNamedConnection(w http.ResponseWriter, r *http.Request) {
-	p, ok := m.multiple(w, r)
+	p, ok := m.named(w, r)
 	if !ok {
 		return
 	}
 	conn := r.PathValue("conn")
+	owner, err := m.connectionOwner(r.Context(), p.ID, conn)
+	if err != nil {
+		writeErr(w, err, "Could not load the connection")
+		return
+	}
+	if err := m.manages(r.Context(), &p, owner); err != nil && !(ownAdmin(r.Context()) && owner != "") {
+		// An instance administrator may remove a workspace's connection
+		// even while the plugin is disabled there.
+		writeErr(w, err, "Could not check the connection")
+		return
+	}
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM plugin_connections WHERE plugin=$1 AND id::text=$2`, p.ID, conn)
+	if err != nil || tag.RowsAffected() == 0 {
+		platform.Error(w, 404, "There is no such connection")
+		return
+	}
+	// Its webhook secrets go with it, so its addresses stop working; so do
+	// its scopes, sessions and the links Core data sources made to it.
+	for _, q := range []string{`DELETE FROM plugin_event_sources WHERE plugin=$1 AND connection=$2`, `DELETE FROM plugin_scopes WHERE plugin=$1 AND connection=$2`,
+		`DELETE FROM plugin_sessions WHERE plugin=$1 AND connection=$2`, `DELETE FROM plugin_connection_links WHERE plugin=$1 AND connection=$2`} {
+		_, _ = m.DB.Exec(r.Context(), q, p.ID, conn)
+	}
+	platform.Audit(m.DB, r, "plugin.connection.delete", p.ID+"/"+conn, "success")
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (m *Module) testNamedConnection(w http.ResponseWriter, r *http.Request) {
+	p, ok := m.named(w, r)
+	if !ok {
+		return
+	}
+	conn := r.PathValue("conn")
+	g, err := m.authorize(r.Context(), &p, conn, "", "admin")
+	if err != nil {
+		writeErr(w, err, "Could not check the connection")
+		return
+	}
 	if _, _, err := m.connectionValues(r.Context(), &p, conn); err != nil {
 		platform.Error(w, 404, err.Error())
 		return
 	}
-	u := platform.CurrentUser(r)
-	ctx := withInvocation(r.Context(), invocation{Connection: conn, Caller: &Caller{ID: u.ID, Username: u.Username, Role: u.Role}})
+	inv := invocation{Connection: conn, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private}
+	if !g.Admin {
+		inv.WorkspaceRole = g.Role
+	}
+	ctx := withInvocation(r.Context(), inv)
 	t := TestResult{At: time.Now()}
 	if p.Manifest.Connection.Test == "" {
 		_, configured, _ := m.connectionValues(ctx, &p, conn)

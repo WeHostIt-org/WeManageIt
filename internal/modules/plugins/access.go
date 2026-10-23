@@ -158,9 +158,18 @@ type grant struct {
 func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifest, values map[string]string) (grant, error) {
 	g := grant{revoke: func() {}}
 	relay := map[string]string{}
+	inv, _ := invocationFrom(ctx)
 	if err := checkRoutes(mf, values); err != nil {
 		return g, err
 	}
+	if inv.Owner != "" {
+		// A workspace's connection reaches private networks only when an
+		// administrator allowed it, and never this machine (workspaces.go).
+		if err := checkWorkspaceHosts(mf, values, inv.Private); err != nil {
+			return g, err
+		}
+	}
+	named := mf.NamedURLs(values)
 	for _, r := range mf.Routes(values) {
 		if r.Pin != "" {
 			// Core makes the requests to a pinned host (pinned.go); the
@@ -168,14 +177,21 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 			relay[r.Host] = pinPrefix + r.Pin
 			continue
 		}
+		if r.Via == "" && coreHeld(mf, r.Host, values) {
+			// Core adds a credential it holds (credentials.go).
+			relay[r.Host] = corePrefix
+			continue
+		}
 		if r.Via == "" {
 			// Deno is given host:port: the port the address names, else
 			// that of its scheme, else 443.
 			http := false
-			for _, f := range mf.Connection.Fields {
-				if v := strings.TrimSpace(values[f.ID]); f.Type == "url" && pluginkit.URLHost(v) == r.Host {
-					g.Named = true
-					http = http || strings.HasPrefix(strings.ToLower(v), "http://")
+			for _, v := range named {
+				if pluginkit.URLHost(v) == r.Host {
+					// An address an administrator typed may be on a private
+					// network; a workspace's only when allowed.
+					g.Named = g.Named || inv.Private
+					http = http || strings.HasPrefix(strings.ToLower(strings.TrimSpace(v)), "http://")
 				}
 			}
 			g.Direct = append(g.Direct, hostPort(r.Host, http))
@@ -192,10 +208,15 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 		return g, err
 	}
 	user := platform.ContextUser(ctx)
-	if inv, _ := invocationFrom(ctx); inv.Hook != nil && user.ID == "" {
+	if inv.Hook != nil && user.ID == "" {
 		// A hook acting for nobody gets no credentials: no ctx.wmi, and no
 		// relayed or pinned hosts.
 		return g, nil
+	}
+	if inv.Owner != "" && user.ID == "" {
+		// A workspace connection's background run gets an egress-only token:
+		// relayed, pinned and credentialed hosts, never ctx.wmi.
+		ops = nil
 	}
 	if len(ops) == 0 && len(relay) == 0 {
 		return g, nil
@@ -207,7 +228,7 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	if base == "" || pluginkit.URLHost(base) == "" {
 		return g, errors.New("WeManageIt's own address is not set, so plugins cannot reach it")
 	}
-	if user.ID == "" {
+	if user.ID == "" && inv.Owner == "" {
 		return g, errors.New("This plugin acts in WeManageIt, so an administrator must call it")
 	}
 	raw := make([]byte, 32)
@@ -221,7 +242,12 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	}
 	opsJSON, _ := json.Marshal(ops)
 	relayJSON, _ := json.Marshal(relay)
-	if _, err := m.DB.Exec(ctx, `INSERT INTO plugin_tokens VALUES($1,$2,$3,$4,$5,$6)`, tokenDigest(token), id, user.ID, opsJSON, relayJSON, expires); err != nil {
+	var holder any
+	if user.ID != "" {
+		holder = user.ID
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO plugin_tokens(digest,plugin_id,user_id,operations,relay,expires_at,connection,login) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+		tokenDigest(token), id, holder, opsJSON, relayJSON, expires, inv.Connection, inv.Login); err != nil {
 		return g, errors.New("Could not issue the plugin's credentials")
 	}
 	byName := map[string]map[string]string{}
@@ -250,13 +276,23 @@ func tokenDigest(s string) string { h := sha256.Sum256([]byte(s)); return hex.En
 func (m *Module) VerifyToken(r *http.Request, token string) (platform.User, int, string) {
 	var u platform.User
 	var raw []byte
-	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,t.operations FROM plugin_tokens t JOIN users u ON u.id=t.user_id
-WHERE t.digest=$1 AND t.expires_at>now() AND u.status='active'`, tokenDigest(token)).Scan(&u.ID, &u.Username, &u.Role, &raw)
-	if err != nil {
+	var holder *string
+	var plugin string
+	err := m.DB.QueryRow(r.Context(), `SELECT COALESCE(u.id::text,''),COALESCE(u.username,''),COALESCE(u.role,''),t.operations,t.user_id::text,t.plugin_id FROM plugin_tokens t LEFT JOIN users u ON u.id=t.user_id
+WHERE t.digest=$1 AND t.expires_at>now() AND (t.user_id IS NULL OR u.status='active')`, tokenDigest(token)).Scan(&u.ID, &u.Username, &u.Role, &raw, &holder, &plugin)
+	if err != nil || (holder != nil && u.ID == "") {
 		return u, 401, "Plugin credentials expired with their call"
 	}
 	if r.Method == "POST" && r.URL.Path == relayPath {
+		if holder == nil {
+			// An egress-only token (a workspace connection's background
+			// run) acts for nobody: it only relays.
+			u = platform.User{Username: "plugin:" + plugin}
+		}
 		return u, 0, ""
+	}
+	if holder == nil {
+		return u, 403, "This plugin run acts for nobody, so it may not call WeManageIt"
 	}
 	var ops []Operation
 	_ = json.Unmarshal(raw, &ops)
@@ -317,7 +353,9 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var raw []byte
-	if err := m.DB.QueryRow(r.Context(), `SELECT relay FROM plugin_tokens WHERE digest=$1 AND expires_at>now()`, tokenDigest(token)).Scan(&raw); err != nil {
+	var plugin, conn string
+	var login bool
+	if err := m.DB.QueryRow(r.Context(), `SELECT relay,plugin_id,connection,login FROM plugin_tokens WHERE digest=$1 AND expires_at>now()`, tokenDigest(token)).Scan(&raw, &plugin, &conn, &login); err != nil {
 		platform.Error(w, 401, "Plugin credentials expired with their call")
 		return
 	}
@@ -352,14 +390,32 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 			header.Add(kv[0], kv[1])
 		}
 	}
+	e, err := m.egressContext(r.Context(), plugin, conn, login)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	var res *http.Response
-	if pin, pinned := strings.CutPrefix(agent, pinPrefix); pinned {
-		res, err = pinnedRequest(r.Context(), pin, in.Method, target.String(), header, body)
-	} else if m.Agents == nil {
+	pin, pinned := strings.CutPrefix(agent, pinPrefix)
+	switch {
+	case pinned || agent == corePrefix:
+		// Core makes the request itself (credentials.go): pinned, or with
+		// a credential it holds, through the guard.
+		res, err = m.coreRequest(r.Context(), e, pin, in.Method, target.String(), header, body)
+	case m.Agents == nil:
 		platform.Error(w, 503, "Agents are not available")
 		return
-	} else {
-		res, err = m.Agents.Relay(r.Context(), agent, in.Method, target.String(), header, body)
+	default:
+		// The agent's server makes it; Core adds any credential it holds.
+		req, rerr := http.NewRequestWithContext(r.Context(), in.Method, target.String(), nil)
+		if rerr != nil {
+			platform.Error(w, 400, "Relay an http or https address")
+			return
+		}
+		req.Header = header
+		if _, err = m.authorizeRequest(r.Context(), e, req, false); err == nil {
+			res, err = m.Agents.Relay(r.Context(), agent, in.Method, req.URL.String(), req.Header, body)
+		}
 	}
 	if err != nil {
 		platform.Error(w, 502, err.Error())

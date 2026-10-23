@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 )
 
 // metadataAddrs are the cloud instance metadata endpoints (AWS, GCP, Azure,
@@ -134,6 +135,33 @@ func (g *dialGuard) control(network, address string, _ syscall.RawConn) error {
 	}
 	return g.check(ip)
 }
+
+// GuardedDialer is a dialer for requests Core makes on someone's behalf,
+// such as a plugin's: every connection is checked against the address it
+// actually connects to, after name resolution. Cloud metadata addresses
+// are always refused; private, loopback, link-local and carrier-grade NAT
+// addresses only unless allowPrivate (an address an administrator typed).
+func GuardedDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
+	return &net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		ip, err := netip.ParseAddr(host)
+		if err != nil {
+			return err
+		}
+		switch {
+		case IsMetadata(ip):
+			return errMetadata
+		case !allowPrivate && IsPrivate(ip):
+			return errPrivate
+		}
+		return nil
+	}}
+}
+
+var errPrivate = errors.New("private network address blocked")
 
 // checkConn checks a connection made by a replaced dial function (tests,
 // agents' bound interfaces) by its remote address, closing it when it may

@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS plugin_environments(plugin text NOT NULL REFERENCES p
 
 func (m *Module) registerExtensions(mux *http.ServeMux) {
 	m.registerConnections(mux)
+	m.registerWorkspaces(mux)
 	m.registerContributions(mux)
 	m.registerEvents(mux)
 	mux.HandleFunc("GET /api/plugins/{id}/schedules", m.scheduleRuns)
@@ -48,10 +49,20 @@ type jobPayload struct {
 	Args       map[string]any `json:"args"`
 	Connection string         `json:"connection,omitempty"`
 	Caller     *Caller        `json:"caller,omitempty"`
+	// API 6: the scope the call named and the caller's own role in the
+	// connection's workspace when queued.
+	Scope         *Scope `json:"scope,omitempty"`
+	WorkspaceRole string `json:"workspaceRole,omitempty"`
 }
 
 // QueueJob queues a job handler as a plugin.job Execution for u.
 func (m *Module) QueueJob(ctx context.Context, u platform.User, p *Installed, handler string, args map[string]any, connection string) (string, error) {
+	return m.queueFor(ctx, u, p, handler, args, invocation{Connection: connection})
+}
+
+// queueFor queues a job handler for the call inv describes.
+func (m *Module) queueFor(ctx context.Context, u platform.User, p *Installed, handler string, args map[string]any, inv invocation) (string, error) {
+	connection := inv.Connection
 	if m.Jobs == nil {
 		return "", errors.New("Executions are unavailable")
 	}
@@ -67,12 +78,17 @@ func (m *Module) QueueJob(ctx context.Context, u platform.User, p *Installed, ha
 		label = handler
 	}
 	j, err := m.Jobs.Enqueue(ctx, u, "plugin.job", "plugin:"+p.ID, p.Manifest.Name+": "+label,
-		jobPayload{Plugin: p.ID, Handler: handler, Args: args, Connection: connection, Caller: &Caller{ID: u.ID, Username: u.Username, Role: u.Role}})
+		jobPayload{Plugin: p.ID, Handler: handler, Args: args, Connection: connection, Caller: &Caller{ID: u.ID, Username: u.Username, Role: u.Role}, Scope: inv.Scope, WorkspaceRole: inv.WorkspaceRole})
 	return j.ID, err
 }
 
-func (m *Module) queueJob(w http.ResponseWriter, r *http.Request, p Installed, handler string, in CallInput) {
-	id, err := m.QueueJob(r.Context(), platform.CurrentUser(r), &p, handler, in.Args, in.Connection)
+func (m *Module) queueJob(w http.ResponseWriter, r *http.Request, p Installed, handler string, in CallInput, inv invocation) {
+	u := platform.CurrentUser(r)
+	if c := inv.Caller; c != nil {
+		// The Execution runs as the caller with their own role.
+		u.Role = c.Role
+	}
+	id, err := m.queueFor(r.Context(), u, &p, handler, in.Args, inv)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return
@@ -87,7 +103,7 @@ func (m *Module) runJob(ctx context.Context, raw json.RawMessage, out io.Writer)
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return err
 	}
-	ctx = withInvocation(ctx, invocation{Connection: in.Connection, Caller: in.Caller, Log: out})
+	ctx = withInvocation(ctx, invocation{Connection: in.Connection, Caller: in.Caller, Log: out, Scope: in.Scope, WorkspaceRole: in.WorkspaceRole})
 	res, err := m.Run(ctx, in.Plugin, in.Handler, in.Args)
 	if err != nil {
 		return err
