@@ -1,0 +1,35 @@
+services:
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.8.1@sha256:0f2523fa61ef507f15d953045cface490cc880670c62f2755ced17524107f71a
+    restart: unless-stopped
+    environment:
+      COLLECTIONS: crowdsecurity/traefik crowdsecurity/http-cve crowdsecurity/base-http-scenarios
+      BOUNCER_KEY_traefik: ${BOUNCER_KEY}
+    configs:
+      - source: acquis
+        target: /etc/crowdsec/acquis.d/traefik.yaml
+    volumes:
+      - data:/var/lib/crowdsec/data
+      - config:/etc/crowdsec
+      - ${TRAEFIK_LOG_DIR}:/var/log/traefik:ro
+  bouncer:
+    image: fbonalair/traefik-crowdsec-bouncer:0.5.0@sha256:e3e8f33923d2871069de08dd2931a9eb6c6760f76d6b9e3229d3b9c84211dd94
+    restart: unless-stopped
+    environment:
+      CROWDSEC_BOUNCER_API_KEY: ${BOUNCER_KEY}
+      CROWDSEC_AGENT_HOST: crowdsec:8080
+      GIN_MODE: release
+    ports:
+      - "${BIND_ADDRESS}:${PORT}:8080"
+    depends_on:
+      - crowdsec
+configs:
+  acquis:
+    content: |
+      filenames:
+        - /var/log/traefik/*.log
+      labels:
+        type: traefik
+volumes:
+  data:
+  config:

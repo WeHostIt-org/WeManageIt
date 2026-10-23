@@ -108,11 +108,44 @@ func (p *problem) Error() string { return p.msg }
 // prepare checks a request, renders the template and records the
 // deployment: pending when guardrails ask for approval, otherwise queued.
 func (m *Module) prepare(ctx context.Context, u platform.User, in DeployInput) (Deployment, error) {
-	admin := u.Role == "admin"
 	t, err := m.template(ctx, in.TemplateID)
 	if err != nil {
 		return Deployment{}, &problem{404, "Template not found"}
 	}
+	return m.prepareTemplate(ctx, u, in, t)
+}
+
+// DeployAddon deploys a Core add-on ("addon:<id>", resolved by Addon) as
+// an administrator, through the same checks, governance policies and
+// execution as a template. Errors carry an HTTP status (ErrorStatus).
+func (m *Module) DeployAddon(ctx context.Context, u platform.User, in DeployInput) (Deployment, error) {
+	if u.Role != "admin" {
+		return Deployment{}, &problem{403, "Only administrators install add-ons"}
+	}
+	t, ok := Template{}, false
+	if m.Addon != nil && strings.HasPrefix(in.TemplateID, "addon:") {
+		t, ok = m.Addon(strings.TrimPrefix(in.TemplateID, "addon:"))
+	}
+	if !ok {
+		return Deployment{}, &problem{404, "Add-on not found"}
+	}
+	in.CatalogID = ""
+	return m.prepareTemplate(ctx, u, in, t)
+}
+
+// ErrorStatus is the HTTP status for an error from DeployAddon or
+// RemoveDeployment: 400 unless the error says otherwise.
+func ErrorStatus(err error) int {
+	var p *problem
+	if errors.As(err, &p) {
+		return p.status
+	}
+	return 400
+}
+
+func (m *Module) prepareTemplate(ctx context.Context, u platform.User, in DeployInput, t Template) (Deployment, error) {
+	admin := u.Role == "admin"
+	var err error
 	var env struct{ name, kind string }
 	if err = m.DB.QueryRow(ctx, `SELECT name,kind FROM environments WHERE id::text=$1`, in.EnvironmentID).Scan(&env.name, &env.kind); err != nil {
 		return Deployment{}, &problem{400, "Environment unavailable"}
@@ -430,61 +463,70 @@ func (m *Module) removeDeployment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	u := platform.CurrentUser(r)
+	d, err := m.RemoveDeployment(r.Context(), platform.CurrentUser(r), d)
+	if err != nil {
+		platform.Error(w, ErrorStatus(err), err.Error())
+		return
+	}
+	platform.Audit(m.DB, r, "template.remove-deployment", d.ID, "success")
+	platform.JSON(w, 200, d)
+}
+
+// Deployment loads one deployment.
+func (m *Module) Deployment(ctx context.Context, id string) (Deployment, error) {
+	return m.get(ctx, id)
+}
+
+// RemoveDeployment withdraws or takes down a deployment; the caller checks
+// that u is its requester or an administrator, and audits.
+func (m *Module) RemoveDeployment(ctx context.Context, u platform.User, d Deployment) (Deployment, error) {
 	switch d.State {
 	case "pending":
-		_, _ = m.DB.Exec(r.Context(), `UPDATE app_deployments SET state='removed',note='Withdrawn',updated_at=now() WHERE id::text=$1`, d.ID)
+		_, _ = m.DB.Exec(ctx, `UPDATE app_deployments SET state='removed',note='Withdrawn',updated_at=now() WHERE id::text=$1`, d.ID)
 	case "active":
 		if u.Role != "admin" {
 			// The person must still operate the environment.
-			envs, _, err := m.Fleets.Accessible(r.Context(), u, "operator")
+			envs, _, err := m.Fleets.Accessible(ctx, u, "operator")
 			if err != nil || !envs[d.EnvironmentID] {
-				platform.Error(w, 403, "You no longer have operator access to "+d.Environment)
-				return
+				return d, &problem{403, "You no longer have operator access to " + d.Environment}
 			}
 		}
-		runAs, err := m.executor(r.Context(), u, d.CatalogID)
+		runAs, err := m.executor(ctx, u, d.CatalogID)
 		if err != nil {
-			platform.Error(w, 400, err.Error())
-			return
+			return d, &problem{400, err.Error()}
 		}
 		label := d.TemplateTitle + " · remove " + d.Name + " from " + d.Environment
 		var jobID string
 		if d.Kind == "compose" {
 			var stackID string
-			if err = m.DB.QueryRow(r.Context(), `SELECT id::text FROM stacks WHERE environment_id::text=$1 AND name=$2`, d.EnvironmentID, d.Name).Scan(&stackID); err == nil {
-				prepared, err := m.Stacks.PrepareProcedure(r.Context(), stackID, "down")
+			if err = m.DB.QueryRow(ctx, `SELECT id::text FROM stacks WHERE environment_id::text=$1 AND name=$2`, d.EnvironmentID, d.Name).Scan(&stackID); err == nil {
+				prepared, err := m.Stacks.PrepareProcedure(ctx, stackID, "down")
 				if err != nil {
-					platform.Error(w, 400, err.Error())
-					return
+					return d, &problem{400, err.Error()}
 				}
-				job, err := m.Jobs.Enqueue(r.Context(), runAs, prepared.Kind, prepared.Resource, label, prepared.Payload)
+				job, err := m.Jobs.Enqueue(ctx, runAs, prepared.Kind, prepared.Resource, label, prepared.Payload)
 				if err != nil {
-					platform.Error(w, 409, err.Error())
-					return
+					return d, &problem{409, err.Error()}
 				}
 				jobID = job.ID
-				_ = m.Stacks.Forget(r.Context(), d.EnvironmentID, d.Name, u)
+				_ = m.Stacks.Forget(ctx, d.EnvironmentID, d.Name, u)
 			}
 		} else {
-			_, s, err := m.open(r.Context(), d.ID)
+			_, s, err := m.open(ctx, d.ID)
 			if err != nil {
-				platform.Error(w, 500, err.Error())
-				return
+				return d, &problem{500, err.Error()}
 			}
 			objects, err := fleets.ParseManifests(s.Rendered, d.Namespace)
 			if err != nil {
-				platform.Error(w, 500, err.Error())
-				return
+				return d, &problem{500, err.Error()}
 			}
 			payload := kubeJob{Action: "delete", EnvironmentID: d.EnvironmentID}
 			for _, o := range objects {
 				payload.Objects = append(payload.Objects, o.Object)
 			}
-			job, err := m.Jobs.Enqueue(r.Context(), runAs, "template.kubernetes", "kubernetes:"+d.EnvironmentID+":"+d.Namespace+"/"+d.Name, label, payload)
+			job, err := m.Jobs.Enqueue(ctx, runAs, "template.kubernetes", "kubernetes:"+d.EnvironmentID+":"+d.Namespace+"/"+d.Name, label, payload)
 			if err != nil {
-				platform.Error(w, 409, err.Error())
-				return
+				return d, &problem{409, err.Error()}
 			}
 			jobID = job.ID
 		}
@@ -492,14 +534,11 @@ func (m *Module) removeDeployment(w http.ResponseWriter, r *http.Request) {
 		if jobID != "" {
 			job = jobID
 		}
-		_, _ = m.DB.Exec(r.Context(), `UPDATE app_deployments SET state='removed',job_id=coalesce($2,job_id),note='Removed by '||$3,updated_at=now() WHERE id::text=$1`, d.ID, job, u.Username)
+		_, _ = m.DB.Exec(ctx, `UPDATE app_deployments SET state='removed',job_id=coalesce($2,job_id),note='Removed by '||$3,updated_at=now() WHERE id::text=$1`, d.ID, job, u.Username)
 	default:
-		platform.Error(w, 409, "This deployment is already "+d.State)
-		return
+		return d, &problem{409, "This deployment is already " + d.State}
 	}
-	platform.Audit(m.DB, r, "template.remove-deployment", d.ID, "success")
-	d, _ = m.get(r.Context(), d.ID)
-	platform.JSON(w, 200, d)
+	return m.get(ctx, d.ID)
 }
 
 func (m *Module) approve(w http.ResponseWriter, r *http.Request) {

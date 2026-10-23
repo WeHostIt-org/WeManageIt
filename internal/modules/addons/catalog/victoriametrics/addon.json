@@ -1,0 +1,41 @@
+{
+  "id": "victoriametrics",
+  "name": "VictoriaMetrics",
+  "category": "observability",
+  "summary": "A time-series database that keeps metrics for months or years and answers PromQL (MetricsQL) queries.",
+  "improves": "Long-term metrics and PromQL for dashboards and alerts, once Postgres metric retention is not enough.",
+  "upstream": "https://victoriametrics.com/products/open-source/",
+  "source": "https://github.com/VictoriaMetrics/VictoriaMetrics",
+  "license": "Apache-2.0",
+  "version": "1.154.1",
+  "footprint": {
+    "cpu": "0.5 vCPU",
+    "memory": "150–500 MB",
+    "disk": "About 1 byte per sample; 5–20 GB for a year of a small fleet",
+    "note": "Single node. Memory grows with active series (roughly 1 KB each)."
+  },
+  "integration": {
+    "state": "planned",
+    "summary": "Core integration planned: the observability workspace will write Core's metrics to VictoriaMetrics and query it as a backend.",
+    "design": "docs/design/observability-workspace.md",
+    "usedBy": [
+      {"feature": "Observability workspace: long-term metric storage and PromQL", "state": "planned"},
+      {"feature": "Dashboards and metric alerts over long ranges", "state": "planned"}
+    ]
+  },
+  "connect": [
+    "Prometheus-compatible query API: http://<server>:${PORT}/api/v1/query",
+    "Prometheus remote_write: http://<server>:${PORT}/api/v1/write"
+  ],
+  "note": "The HTTP API has no authentication. It listens on ${BIND_ADDRESS}; keep it on a private address.",
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on. Use the server's private address so Core can reach it; 0.0.0.0 publishes it everywhere.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "HTTP port", "type": "number", "default": "8428", "required": true},
+    {"name": "RETENTION", "label": "Keep metrics for", "type": "select", "default": "1y", "options": [
+      {"label": "3 months", "value": "90d"},
+      {"label": "1 year", "value": "1y"},
+      {"label": "2 years", "value": "2y"},
+      {"label": "5 years", "value": "5y"}
+    ]}
+  ]
+}

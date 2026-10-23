@@ -1,0 +1,163 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"wemanageit/internal/modules/addons"
+	"wemanageit/internal/platform"
+)
+
+// TestAddons covers the Core add-on catalog: administrators only, install
+// through the template deployment path with generated sealed secrets,
+// status from the execution, refusal through the template routes, and
+// uninstall.
+func TestAddons(t *testing.T) {
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	t.Setenv("PATH", t.TempDir())
+	rootDB, err := platform.OpenDatabase(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rootDB.Close()
+	schema := "addons_test_" + strings.ReplaceAll(platform.ID(), "-", "")
+	if _, err = rootDB.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	defer rootDB.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+	u, _ := url.Parse(raw)
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	db, err := platform.OpenDatabase(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	vault, _ := platform.NewVault(bytes.Repeat([]byte{9}, 32))
+	app, err := New(db, vault, "setup", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(app)
+	defer srv.Close()
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	workerDone := make(chan error, 1)
+	app.Jobs.PollInterval = 50 * time.Millisecond
+	go func() { workerDone <- app.Jobs.Run(workerCtx) }()
+	defer func() {
+		stopWorker()
+		<-workerDone
+	}()
+	client := func() *http.Client { jar, _ := cookiejar.New(nil); return &http.Client{Jar: jar} }
+	admin, operator := client(), client()
+	call := func(c *http.Client, method, path string, body any, want int) []byte {
+		t.Helper()
+		var reader io.Reader
+		if body != nil {
+			b, _ := json.Marshal(body)
+			reader = bytes.NewReader(b)
+		}
+		req, _ := http.NewRequestWithContext(ctx, method, srv.URL+path, reader)
+		req.Header.Set("X-WMI-Request", "1")
+		req.Header.Set("Content-Type", "application/json")
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		data, _ := io.ReadAll(res.Body)
+		if res.StatusCode != want {
+			t.Fatalf("%s %s: %d %s", method, path, res.StatusCode, data)
+		}
+		return data
+	}
+	call(admin, "POST", "/api/auth/setup", map[string]string{"username": "addon-admin", "password": "addon-long-password", "setupToken": "setup"}, 200)
+	call(admin, "POST", "/api/users", map[string]string{"username": "addon-operator", "password": "addon-operator-password", "role": "operator"}, 201)
+	call(operator, "POST", "/api/auth/login", map[string]string{"username": "addon-operator", "password": "addon-operator-password"}, 200)
+	env := idOf(call(admin, "POST", "/api/environments", map[string]any{"name": "storage", "endpoint": "unix:///var/run/docker.sock"}, 200))
+
+	// The catalog: administrators only, every entry not installed.
+	call(operator, "GET", "/api/addons", nil, 403)
+	var list addons.List
+	json.Unmarshal(call(admin, "GET", "/api/addons", nil, 200), &list)
+	if list.Version < 1 || len(list.Addons) != 10 {
+		t.Fatalf("catalog %d %d", list.Version, len(list.Addons))
+	}
+	for _, a := range list.Addons {
+		if a.Status != "not-installed" || len(a.Installations) != 0 || len(a.Images) == 0 {
+			t.Fatalf("%s %s %d", a.ID, a.Status, len(a.Installations))
+		}
+	}
+	call(admin, "GET", "/api/addons/redis", nil, 404)
+
+	// Install: validation, roles, then Garage with generated secrets.
+	call(admin, "POST", "/api/addons/ntfy/install", map[string]any{"environmentId": env}, 400)
+	call(admin, "POST", "/api/addons/garage/install", map[string]any{"environmentId": env, "values": map[string]string{"RPC_SECRET": "short"}}, 400)
+	call(admin, "POST", "/api/addons/garage/install", map[string]any{"environmentId": env, "values": map[string]string{"NOPE": "1"}}, 400)
+	call(operator, "POST", "/api/addons/garage/install", map[string]any{"environmentId": env}, 403)
+	var inst addons.Installation
+	body := call(admin, "POST", "/api/addons/garage/install", map[string]any{"environmentId": env, "values": map[string]string{"S3_PORT": "3910"}}, 202)
+	json.Unmarshal(body, &inst)
+	if inst.ID == "" || inst.Name != "wmi-garage" || inst.Environment != "storage" || inst.JobID == "" {
+		t.Fatalf("installation %s", body)
+	}
+	call(admin, "POST", "/api/addons/garage/install", map[string]any{"environmentId": env}, 409)
+	var sealed string
+	db.QueryRow(ctx, `SELECT definition FROM stacks WHERE environment_id::text=$1 AND name='wmi-garage'`, env).Scan(&sealed)
+	def, err := vault.Open(sealed)
+	if err != nil || !strings.Contains(def, `"3910:3900"`) && !strings.Contains(def, ":3910:3900") || !strings.Contains(def, "dxflrs/garage:v2.4.1@sha256:") {
+		t.Fatalf("definition %v %s", err, def)
+	}
+	secret := regexp.MustCompile(`rpc_secret = "([a-f0-9]{64})"`).FindStringSubmatch(def)
+	if secret == nil || strings.Contains(sealed, secret[1]) || bytes.Contains(body, []byte(secret[1])) {
+		t.Fatalf("rpc secret not generated or not sealed: %s", def)
+	}
+	var audited int
+	db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='addon.install' AND resource LIKE 'garage/%'`).Scan(&audited)
+	if audited != 1 {
+		t.Fatalf("audit entries %d", audited)
+	}
+
+	// Add-ons are not templates: the template routes cannot reach them.
+	call(admin, "POST", "/api/templates/deploy", map[string]any{"templateId": "addon:ntfy", "environmentId": env, "name": "sneaky"}, 404)
+	call(admin, "POST", "/api/templates/catalogs", map[string]any{"name": "Add-ons", "entries": []map[string]any{{"templateId": "addon:ntfy"}}}, 400)
+
+	// Status follows the execution: without Docker it fails, so the
+	// installation is unhealthy.
+	waitJob(t, call, admin, inst.JobID)
+	var view addons.View
+	json.Unmarshal(call(admin, "GET", "/api/addons/garage", nil, 200), &view)
+	if view.Status != "unhealthy" || len(view.Installations) != 1 || view.Installations[0].Detail == "" {
+		t.Fatalf("status %s %+v", view.Status, view.Installations)
+	}
+
+	// Uninstall: only through its own add-on.
+	call(admin, "DELETE", "/api/addons/ntfy/installations/"+inst.ID, nil, 404)
+	call(operator, "DELETE", "/api/addons/garage/installations/"+inst.ID, nil, 403)
+	call(admin, "DELETE", "/api/addons/garage/installations/"+inst.ID, nil, 200)
+	call(admin, "DELETE", "/api/addons/garage/installations/"+inst.ID, nil, 409)
+	json.Unmarshal(call(admin, "GET", "/api/addons/garage", nil, 200), &view)
+	if view.Status != "not-installed" {
+		t.Fatalf("after uninstall %s", view.Status)
+	}
+	if _, found, _ := app.Templates.Stacks.Saved(ctx, env, "wmi-garage"); found {
+		t.Fatal("stack kept after uninstall")
+	}
+}

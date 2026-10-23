@@ -108,7 +108,7 @@ export default function Browse({
   );
 }
 
-function ParameterField({
+export function ParameterField({
   p,
   value,
   onChange,

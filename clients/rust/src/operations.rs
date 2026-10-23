@@ -7681,6 +7681,45 @@ impl Client {
         self.call("POST", &crate::path("/api/templates/deployments/{id}/reject", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List Core add-ons.
+    ///
+    /// The add-on catalog (version changes with any entry): optional services WeManageIt deploys and uses itself, unlike plugins, which manage an outside product. Each entry has what it improves, its footprint, upstream links, images pinned by digest, its Compose definition and parameters, integration (state available, partial, planned or none; usedBy lists the Core features that consume it; design is the repository path of a planned integration's design), and its installations. status is not-installed or the most pressing installation status: unhealthy, installing, pending, installed or running, from the deployment's execution and its stack's containers (read from each server for at most 5 seconds).
+    ///
+    /// `GET /api/addons` · requires administrator.
+    pub async fn list_core_add_ons(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/addons", query, None).await
+    }
+
+    /// Get a Core add-on.
+    ///
+    /// One catalog entry with its installations and their status.
+    ///
+    /// `GET /api/addons/{id}` · requires administrator.
+    pub async fn get_core_add_on(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/addons/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Install a Core add-on.
+    ///
+    /// Deploys the add-on's pinned Compose definition as a stack named name (default wmi-<id>) on a Docker environment, as an application deployment: values are checked against the parameters and sealed, enforced governance policies check the rendered definition, and the deploy runs as an execution. Generated secrets left empty are generated (hex) and never returned; entered ones need 16 characters without $, quotes or backslashes. Values are redacted in the audit trail. 409 when a stack of that name exists.
+    ///
+    /// `POST /api/addons/{id}/install` · requires administrator.
+    ///
+    /// Body schema: `AddonInstallInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn install_core_add_on<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/addons/{id}/install", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Uninstall a Core add-on.
+    ///
+    /// Takes the stack down (Compose down; volumes are kept) and forgets it, or withdraws a pending deployment. jobId is the execution taking it down.
+    ///
+    /// `DELETE /api/addons/{id}/installations/{installation}` · requires administrator.
+    pub async fn uninstall_core_add_on(&self, id: &str, installation: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/addons/{id}/installations/{installation}", &[("id", id), ("installation", installation)]), &[], None).await
+    }
+
     /// List container registries.
     ///
     /// Passwords, tokens and CA certificates are never returned; secretFile shows only the path on Core.

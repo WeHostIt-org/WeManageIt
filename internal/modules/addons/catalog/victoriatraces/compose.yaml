@@ -1,0 +1,14 @@
+services:
+  victoriatraces:
+    image: victoriametrics/victoria-traces:v0.12.0@sha256:80919fcc85cc6dd87f598d20ccf42d0ab1120de8f25d4dcf08c5ea2515a496ba
+    restart: unless-stopped
+    command:
+      - -storageDataPath=/vtraces
+      - -retentionPeriod=${RETENTION}
+      - -httpListenAddr=:10428
+    ports:
+      - "${BIND_ADDRESS}:${PORT}:10428"
+    volumes:
+      - data:/vtraces
+volumes:
+  data:
