@@ -26,6 +26,102 @@ export type Dashboard = {
   version: number;
   canEdit: boolean;
   updatedAt: string;
+  // Observability additions (the dashboards module's version 2).
+  uid?: string;
+  ownerId?: string;
+  folderId?: string;
+  columns?: 12 | 24;
+  time?: TimeSettings;
+  variables?: Variable[];
+  annotations?: AnnotationQuery[];
+  links?: DashboardLink[];
+  tags?: string[];
+  provenance?: Record<string, unknown> | null;
+  provisionedFrom?: string;
+  keepColours?: boolean;
+  access?: "view" | "edit" | "admin" | "";
+};
+
+// TimeSettings are a dashboard's time options, in Grafana's names.
+export type TimeSettings = {
+  from?: string;
+  to?: string;
+  timezone?: string;
+  refresh?: string;
+  hidePicker?: boolean;
+  weekStart?: string;
+  refreshIntervals?: string[];
+  fiscalYearStartMonth?: number;
+  nowDelay?: string;
+};
+
+export type VariableOption = { text: string; value: string; selected?: boolean };
+
+// Variable is a dashboard variable in Grafana's shape.
+export type Variable = {
+  type:
+    | "query"
+    | "custom"
+    | "constant"
+    | "textbox"
+    | "interval"
+    | "datasource"
+    | "adhoc";
+  name: string;
+  label?: string;
+  description?: string;
+  // 0 shows label and value, 1 hides the label, 2 hides the variable.
+  hide?: number;
+  query?: unknown;
+  definition?: string;
+  datasource?: { uid?: string; type?: string } | string | null;
+  current?: { text?: string | string[]; value?: string | string[] };
+  options?: VariableOption[];
+  multi?: boolean;
+  includeAll?: boolean;
+  allValue?: string | null;
+  regex?: string;
+  // 0 none, 1 alphabetical, 2 alphabetical desc, 3 numerical, 4 numerical desc
+  sort?: number;
+  // 1 on load, 2 on time range change.
+  refresh?: number;
+  auto?: boolean;
+  auto_count?: number;
+  auto_min?: string;
+  // Ad hoc variables keep their filters here.
+  filters?: AdHocFilter[];
+};
+
+export type AdHocFilter = { key: string; operator: string; value: string };
+
+// AnnotationQuery is one of a dashboard's annotation sources.
+export type AnnotationQuery = {
+  name: string;
+  enable?: boolean;
+  hide?: boolean;
+  iconColor?: string;
+  datasource?: { uid?: string; type?: string } | null;
+  builtIn?: number;
+  expr?: string;
+  query?: string;
+  target?: Record<string, unknown>;
+  tags?: string[];
+  titleFormat?: string;
+  textFormat?: string;
+  [key: string]: unknown;
+};
+
+export type DashboardLink = {
+  title: string;
+  type?: "link" | "dashboards";
+  url?: string;
+  tooltip?: string;
+  icon?: string;
+  tags?: string[];
+  asDropdown?: boolean;
+  targetBlank?: boolean;
+  includeVars?: boolean;
+  keepTime?: boolean;
 };
 
 export type DashboardSummary = Pick<
@@ -38,7 +134,59 @@ export type DashboardSummary = Pick<
   | "position"
   | "version"
   | "updatedAt"
-> & { widgets: number };
+> & {
+  widgets: number;
+  uid?: string;
+  folderId?: string;
+  tags?: string[];
+  columns?: number;
+  access?: string;
+  ownerId?: string;
+};
+
+export type Folder = {
+  id: string;
+  uid: string;
+  parentId: string;
+  title: string;
+  owner: string;
+  ownerId: string;
+  provisionedFrom?: string;
+  access: "view" | "edit" | "admin" | "";
+  dashboards: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type FolderPermission = {
+  principalKind: "user" | "group";
+  principalId: string;
+  level: "view" | "edit" | "admin";
+  name?: string;
+};
+
+export type LibraryPanel = {
+  uid: string;
+  folderId: string;
+  name: string;
+  type: string;
+  model: Record<string, unknown>;
+  version: number;
+  createdBy: string;
+  updatedBy: string;
+  updatedAt: string;
+  access: string;
+};
+
+export type DashboardVersion = {
+  version: number;
+  message: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
+  data?: Record<string, unknown>;
+};
 
 export type Spec = {
   type: string;
@@ -86,7 +234,9 @@ export const loadPreferences = () =>
 export const savePreferences = (p: Preferences) =>
   api<Preferences>("/dashboards/preferences", "PUT", p);
 
-export const saveDashboard = (d: Dashboard) =>
+// saveDashboard saves a dashboard, with its observability settings when
+// it has them (left out, the server keeps what it saved).
+export const saveDashboard = (d: Dashboard, msg = "") =>
   api<Dashboard>("/dashboards/" + d.id, "PUT", {
     name: d.name,
     description: d.description,
@@ -96,6 +246,16 @@ export const saveDashboard = (d: Dashboard) =>
     locked: d.locked,
     compact: d.compact,
     version: d.version,
+    ...(d.uid ? { uid: d.uid } : {}),
+    ...(d.folderId !== undefined ? { folderId: d.folderId } : {}),
+    ...(d.columns ? { columns: d.columns } : {}),
+    ...(d.time ? { time: d.time } : {}),
+    ...(d.variables ? { variables: d.variables } : {}),
+    ...(d.annotations ? { annotations: d.annotations } : {}),
+    ...(d.links ? { links: d.links } : {}),
+    ...(d.tags ? { tags: d.tags } : {}),
+    ...(d.keepColours !== undefined ? { keepColours: d.keepColours } : {}),
+    ...(msg ? { message: msg } : {}),
   });
 
 export const createDashboard = (input: {
@@ -103,14 +263,90 @@ export const createDashboard = (input: {
   description?: string;
   template?: string;
   from?: string;
+  columns?: 12 | 24;
+  folderId?: string;
 }) => api<Dashboard>("/dashboards", "POST", input);
 
-// limitsOf gives each widget its smallest size, from the catalog.
-export function limitsOf(widgets: Widget[], catalog: Catalog | null): Limits {
+// Folders, library panels, versions and import.
+export const loadFolders = () => api<Folder[]>("/dashboard-folders");
+export const createFolder = (title: string, parentId = "") =>
+  api<Folder>("/dashboard-folders", "POST", { title, parentId });
+export const saveFolder = (f: Folder) =>
+  api<Folder>("/dashboard-folders/" + f.id, "PUT", {
+    title: f.title,
+    parentId: f.parentId,
+    version: f.version,
+  });
+export const deleteFolder = (id: string) =>
+  api("/dashboard-folders/" + id, "DELETE");
+export const loadFolderPermissions = (id: string) =>
+  api<{ permissions: FolderPermission[] }>(
+    `/dashboard-folders/${id}/permissions`,
+  );
+export const saveFolderPermissions = (id: string, p: FolderPermission[]) =>
+  api<{ permissions: FolderPermission[] }>(
+    `/dashboard-folders/${id}/permissions`,
+    "PUT",
+    { permissions: p },
+  );
+export const loadLibraryPanels = () =>
+  api<LibraryPanel[]>("/dashboard-library-panels");
+export const loadLibraryPanel = (uid: string) =>
+  api<LibraryPanel>("/dashboard-library-panels/" + encodeURIComponent(uid));
+export const createLibraryPanel = (p: {
+  name: string;
+  type: string;
+  model: Record<string, unknown>;
+  folderId?: string;
+}) => api<LibraryPanel>("/dashboard-library-panels", "POST", p);
+export const saveLibraryPanel = (p: LibraryPanel) =>
+  api<LibraryPanel>(
+    "/dashboard-library-panels/" + encodeURIComponent(p.uid),
+    "PUT",
+    {
+      name: p.name,
+      type: p.type,
+      model: p.model,
+      folderId: p.folderId,
+      version: p.version,
+    },
+  );
+export const deleteLibraryPanel = (uid: string) =>
+  api("/dashboard-library-panels/" + encodeURIComponent(uid), "DELETE");
+export const loadLibraryConnections = (uid: string) =>
+  api<{ count: number; dashboards: DashboardSummary[] }>(
+    `/dashboard-library-panels/${encodeURIComponent(uid)}/connections`,
+  );
+export const loadVersions = (id: string) =>
+  api<DashboardVersion[]>(`/dashboards/${id}/versions`);
+export const loadVersion = (id: string, v: number) =>
+  api<DashboardVersion>(`/dashboards/${id}/versions/${v}`);
+export const restoreVersion = (id: string, v: number) =>
+  api<Dashboard>(`/dashboards/${id}/versions/${v}/restore`, "POST");
+
+// isConflict says whether a save failed because the dashboard changed
+// elsewhere (409).
+export const isConflict = (text: string) =>
+  /changed in another window/i.test(
+    text,
+  );
+
+// limitsOf gives each widget its smallest size, from the catalog. On a
+// 24-column dashboard other widgets keep their width (twice the columns),
+// and panels may be as narrow as Grafana's.
+export function limitsOf(
+  widgets: Widget[],
+  catalog: Catalog | null,
+  columns = 12,
+): Limits {
   const out: Limits = {};
   for (const w of widgets) {
     const s = catalog?.widgets.find((x) => x.type === w.type);
-    out[w.id] = { minW: s?.minW ?? 1, minH: s?.minH ?? 1 };
+    const minW = s?.minW ?? 1;
+    out[w.id] = {
+      minW: columns === 24 && !w.type.startsWith("obs.") ? minW * 2 : minW,
+      minH: s?.minH ?? 1,
+    };
   }
   return out;
 }
@@ -136,8 +372,26 @@ export function dashboardFromLocation(): string {
   }
 }
 
-export const dashboardHash = (slug: string) =>
-  "#dashboard/" + encodeURIComponent(slug);
+export const dashboardHash = (slug: string, params?: URLSearchParams) =>
+  "#dashboard/" +
+  encodeURIComponent(slug) +
+  (params && [...params.keys()].length ? "?" + params.toString() : "");
+
+// hashParams reads the query after #dashboard/<slug>?: from, to,
+// timezone, refresh, var-<name> (repeatable), viewPanel, editPanel.
+export function hashParams(): URLSearchParams {
+  const i = location.hash.indexOf("?");
+  return new URLSearchParams(i < 0 ? "" : location.hash.slice(i + 1));
+}
+
+// setHashParams rewrites the query part of the link without a new
+// history entry.
+export function setHashParams(p: URLSearchParams) {
+  const base = location.hash.split("?")[0];
+  const q = p.toString();
+  const next = base + (q ? "?" + q : "");
+  if (next !== location.hash) history.replaceState(null, "", next);
+}
 
 // useData reads a dashboard's widget data when it opens, then again every
 // refresh seconds while the page is visible. version reloads it after
