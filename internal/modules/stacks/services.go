@@ -44,6 +44,30 @@ func DeclaredServices(definition string) []DeclaredService {
 	return out
 }
 
+// Definitions calls each with every saved stack's opened definition, so a
+// reader such as the inventory can extract structure (services,
+// depends_on) without the plaintext leaving the call. Stacks whose
+// definition cannot be opened are skipped.
+func (m *Module) Definitions(ctx context.Context, each func(id, name, environmentID, definition string)) error {
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,environment_id::text,definition FROM stacks ORDER BY name`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name, env, sealed string
+		if err := rows.Scan(&id, &name, &env, &sealed); err != nil {
+			return err
+		}
+		definition, err := m.Vault.Open(sealed)
+		if err != nil {
+			continue
+		}
+		each(id, name, env, definition)
+	}
+	return rows.Err()
+}
+
 // Services returns the declared services of every saved stack.
 func (m *Module) Services(ctx context.Context) ([]StackServices, error) {
 	rows, err := m.DB.Query(ctx, `SELECT id,name,environment_id,definition FROM stacks ORDER BY name`)

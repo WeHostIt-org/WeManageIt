@@ -44,6 +44,60 @@ func (m *Module) LivePermits(ctx context.Context, userID, grant string) bool {
 	return m.Permits(ctx, userID, grant)
 }
 
+// Holdings is what one person holds, loaded once, for modules that decide
+// many items themselves (the inventory): role, permission mode, rights,
+// groups, and their explicit permissions on resources.
+type Holdings struct {
+	Admin       bool
+	Resources   bool
+	Transparent bool
+	Rights      map[string]bool
+	Groups      []string
+	permit      func(kind, id, level string) bool
+}
+
+// Permit reports whether the person holds level (read, execute or write)
+// on one resource through permissions, groups or role templates, whatever
+// the mode.
+func (a Holdings) Permit(kind, id, level string) bool {
+	return a.permit != nil && a.permit(kind, id, level)
+}
+
+// AccessFor loads a person's Holdings.
+func (m *Module) AccessFor(ctx context.Context, u platform.User) Holdings {
+	policy := m.accessSettings(ctx)
+	out := Holdings{Admin: u.Role == "admin", Resources: policy.Mode == "resources", Transparent: policy.Transparent, Rights: map[string]bool{}, Groups: []string{}}
+	if u.ID == "" {
+		return out
+	}
+	e, err := m.effectiveFor(ctx, u.ID)
+	if err != nil {
+		return out
+	}
+	for name := range e.Rights {
+		out.Rights[name] = true
+	}
+	for _, p := range principalsOf(ctx, m.DB, u.ID) {
+		if g, ok := strings.CutPrefix(p, "group:"); ok {
+			out.Groups = append(out.Groups, g)
+		}
+	}
+	seen := map[[3]string]bool{}
+	out.permit = func(kind, id, level string) bool {
+		if id == "" {
+			return false
+		}
+		k := [3]string{kind, id, level}
+		if ok, done := seen[k]; done {
+			return ok
+		}
+		ok := m.permits(ctx, e, policy, resourceTarget{Kind: kind, ID: id, Level: level})
+		seen[k] = ok
+		return ok
+	}
+	return out
+}
+
 // Reach builds the platform.Reach of the person making r at level ("read",
 // "execute:terminal"…). Administrators, requests a right covers and
 // everyone outside resource mode reach everything; in resource mode the

@@ -13449,6 +13449,482 @@
     "Status": 200
   },
   {
+    "Name": "listInventoryAssets",
+    "Method": "GET",
+    "Path": "/api/inventory/assets",
+    "Title": "List inventory assets",
+    "Note": "Assets the caller may read (resource mode, Automation workspaces, website membership and plugin asset rules apply); merged facets are shown once. Filters: kind (repeatable), q (name, key, identifiers, tags, description), tag, project, owner, criticality, effectiveCriticality, stage, lifecycle, health, source, warrantyBefore, state (present by default; missing, removed or any), automation=hide. groupBy returns counts per kind, project, owner, stage, server, workspace, site or tag:\u003ckey\u003e. sort name, kind, criticality, health or location; order desc. offset; limit up to 500. attention counts what needs a look among readable assets.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryPage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createManualAsset",
+    "Method": "POST",
+    "Path": "/api/inventory/assets",
+    "Title": "Create a manual asset",
+    "Note": "kind service, hardware or external; name 1–120 characters; attributes as in PUT …/attributes. Needs the Inventory management right, or for a service, being a manager of its owner group. Audited.",
+    "Access": "user",
+    "Input": "InventoryManualInput",
+    "Output": "InventoryAsset",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readInventoryAsset",
+    "Method": "GET",
+    "Path": "/api/inventory/assets/{id}",
+    "Title": "Read an inventory asset",
+    "Note": "By ID or key. 404 when the caller may not read it. Facets the caller may not read are left out (a merged server shows its Proxmox facet only with Infrastructure administration). Facts never contain secrets.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryAsset",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeManualAsset",
+    "Method": "DELETE",
+    "Path": "/api/inventory/assets/{id}",
+    "Title": "Remove a manual asset",
+    "Note": "Manual assets only (409 for discovered ones); needs the Inventory management right. Its edges go with it; history stays for the audit trail's retention. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateAssetSAttributes",
+    "Method": "PUT",
+    "Path": "/api/inventory/assets/{id}/attributes",
+    "Title": "Update an asset's attributes",
+    "Note": "Owner, project, criticality, stage, lifecycle, hardware and warranty fields, notes, tags, description and quick links. Needs write on the asset's resource, the right for its area (Infrastructure administration, Backup operations), the Inventory management right, or for criticality and stage being a manager of its owner group. version is required; 409 when it changed. A hardware field that differs from what discovery reports is kept as an override. Audited as inventory.attributes with the diff.",
+    "Access": "user",
+    "Input": "InventoryAttributes",
+    "Output": "InventoryAttributes",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAssetSRelationships",
+    "Method": "GET",
+    "Path": "/api/inventory/assets/{id}/relationships",
+    "Title": "List an asset's relationships",
+    "Note": "direction in, out or both (default); depth 1–4 (default 1); types filters edge types (comma-separated); state active (default), suggested or stale. Edges to assets the caller may not read are left out.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryRelationships",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAssetSChangeHistory",
+    "Method": "GET",
+    "Path": "/api/inventory/assets/{id}/history",
+    "Title": "Read an asset's change history",
+    "Note": "Newest first, 200 at a time; before (a change ID) pages. Diffs cover tracked facts, attributes and edges.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryChange[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAssetSTimeline",
+    "Method": "GET",
+    "Path": "/api/inventory/assets/{id}/timeline",
+    "Title": "Read an asset's timeline",
+    "Note": "History merged with the asset's alerts and open incidents, newest first. from and to (RFC 3339) bound it; the last 30 days by default.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryTimelineEntry[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addNoteToAsset",
+    "Method": "POST",
+    "Path": "/api/inventory/assets/{id}/notes",
+    "Title": "Add a note to an asset",
+    "Note": "kind note or maintenance; text up to 4,000 characters. Needs the same access as attributes. Audited.",
+    "Access": "user",
+    "Input": "InventoryNoteInput",
+    "Output": "InventoryChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "splitMergedAsset",
+    "Method": "POST",
+    "Path": "/api/inventory/assets/{id}/split",
+    "Title": "Split a merged asset",
+    "Note": "Separates the named facets; the pairs are never merged again automatically. Needs the Inventory management or Infrastructure administration right. Audited.",
+    "Access": "user",
+    "Input": "InventorySplitInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSeveralAssets",
+    "Method": "PUT",
+    "Path": "/api/inventory/bulk",
+    "Title": "Change several assets",
+    "Note": "Up to 500 asset IDs; sets owner group, project, criticality or stage, and adds or removes tags, on each asset the caller may change. refused says why the others were left. Audited.",
+    "Access": "user",
+    "Input": "InventoryBulkInput",
+    "Output": "InventoryBulkResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "findAssetByKeyOrIdentifier",
+    "Method": "GET",
+    "Path": "/api/inventory/lookup",
+    "Title": "Find an asset by key or identifier",
+    "Note": "key (also environment:\u003cid\u003e and Compliance's stack:\u003cenvironment\u003e/\u003cproject\u003e), or identifier as scheme:value (serial, mac, smbios-uuid, machine-id, cloud-instance:\u003cprovider\u003e:\u003cid\u003e, fqdn, ip, s3-bucket …). 404 when none the caller may read matches.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryAsset",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addRelationship",
+    "Method": "POST",
+    "Path": "/api/inventory/edges",
+    "Title": "Add a relationship",
+    "Note": "from and to are asset IDs or keys; type runs-on, part-of, depends-on, routes-to, backed-up-by, monitored-by, stores-on or provisions; via optional; reason required. Needs write (or the Inventory management right) on from and read on to. 409 for a runs-on or part-of cycle or a duplicate. Audited.",
+    "Access": "user",
+    "Input": "InventoryEdgeInput",
+    "Output": "InventoryEdge",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "removeRelationship",
+    "Method": "DELETE",
+    "Path": "/api/inventory/edges/{id}",
+    "Title": "Remove a relationship",
+    "Note": "Manual and imported relationships only; discovered and plugin ones go with their evidence. Same access as adding. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "confirmOrRejectSuggestedRelationship",
+    "Method": "POST",
+    "Path": "/api/inventory/edges/{id}/decision",
+    "Title": "Confirm or reject a suggested relationship",
+    "Note": "decision confirm (it becomes manual, keeping its evidence) or reject (never suggested again); for a stale relationship, confirm keeps it and reject removes it. Same access as adding. Audited.",
+    "Access": "user",
+    "Input": "InventoryDecision",
+    "Output": "InventoryEdge",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIdentityMatches",
+    "Method": "GET",
+    "Path": "/api/inventory/matches",
+    "Title": "List identity matches",
+    "Note": "Pairs of assets that may be the same machine (weak identifiers), and conflicting claims of strong ones (conflict). state suggested (default), accepted, rejected or all. Needs the Inventory management or Infrastructure administration right.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryMatch[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "acceptOrRejectIdentityMatch",
+    "Method": "POST",
+    "Path": "/api/inventory/matches/{id}/decision",
+    "Title": "Accept or reject an identity match",
+    "Note": "decision accept (merges, the primary facet chosen by precedence) or reject. Same right as listing. Audited as inventory.merge.accept or inventory.merge.reject.",
+    "Access": "user",
+    "Input": "InventoryDecision",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServiceMap",
+    "Method": "GET",
+    "Path": "/api/inventory/graph",
+    "Title": "Read the service map",
+    "Note": "focus (an asset ID or key) with depth 1–4 (default 2) and direction, or the whole readable inventory. The list's filters, types (edge types) and automation=show (Automation and delivery kinds are hidden by default). Over 400 assets without a focus (or grouped=1) returns groups by groupBy (kind by default) with counts, health and edges between groups; expand names groups to open. layers adds incidents, findings or changes (last 24 hours); suggested=1 adds suggested edges. At most 1,500 assets (truncated).",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryGraph",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAssetHealth",
+    "Method": "GET",
+    "Path": "/api/inventory/health",
+    "Title": "Read asset health",
+    "Note": "ids (up to 500, comma-separated or repeated). State down, degraded, maintenance, ok or unknown with its reasons, and the atRisk, unprotected and unwatched markers. Assets the caller may not read are left out.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryHealth[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "analyseImpactOfOperation",
+    "Method": "POST",
+    "Path": "/api/inventory/impact",
+    "Title": "Analyse the impact of an operation",
+    "Note": "targets (asset IDs or keys) with operation (stop, restart, reboot, upgrade, delete, restore, scale-down, disconnect, down), or route (a catalog method and actual path) resolved through the operation registry (404 when the route has no impact analysis). Down, interrupted, reduced capacity, at risk, unprotected and will-alert groups; owners and on-call; incidents, maintenance and recent changes. hidden counts affected assets the caller may not read, without naming them. incomplete when the depth or size cap was reached. policy says what the impact policy asks of the confirmation. Reads only; nothing is recorded.",
+    "Access": "user",
+    "Input": "InventoryImpactInput",
+    "Output": "InventoryImpact",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "exportInventory",
+    "Method": "GET",
+    "Path": "/api/inventory/export",
+    "Title": "Export the inventory",
+    "Note": "format csv (default) or json; what assets (default) or graph (json: nodes and edges). The list's filters. Only assets the caller may read; facts as collected; never secrets. Up to 100,000 rows. Audited as inventory.export with the filters and the row count.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryExport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importManualAssetsFromCSV",
+    "Method": "POST",
+    "Path": "/api/inventory/import",
+    "Title": "Import manual assets from CSV",
+    "Note": "csv (2 MiB, 5,000 rows) with a header row naming name and attribute fields (kind, manufacturer, model, serial, assetTag, supplier, orderRef, purchaseDate, cost, currency, warrantyEnd, supportEnd, endOfLife, site, location, rack, rackUnit, lifecycle, stage, criticality, notes, tags (;-separated), description). Rows update the manual asset with the same asset tag or serial, else create one. dryRun reports what would happen. Needs the Inventory management right. Audited.",
+    "Access": "user",
+    "Input": "InventoryImportInput",
+    "Output": "InventoryImportResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAssetKinds",
+    "Method": "GET",
+    "Path": "/api/inventory/kinds",
+    "Title": "List asset kinds",
+    "Note": "Core's and installed plugins' asset kinds with their category, icon, fact fields and whether the map hides them by default, and the edge types.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryKinds",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listInventorySources",
+    "Method": "GET",
+    "Path": "/api/inventory/sources",
+    "Title": "List inventory sources",
+    "Note": "Each collector's last run, duration, asset and edge counts, error and unreachable scopes (environments, clusters, repositories).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InventorySource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "collectInventorySourceNow",
+    "Method": "POST",
+    "Path": "/api/inventory/sources/{source}/collect",
+    "Title": "Collect an inventory source now",
+    "Note": "Runs the collector (up to 2 minutes), then correlation. 502 with why when it fails. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InventorySource",
+    "Params": [
+      "source"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSavedInventoryViews",
+    "Method": "GET",
+    "Path": "/api/inventory/views",
+    "Title": "List saved inventory views",
+    "Note": "The caller's own views and those shared with their groups or the organization. Data in a view is always read as the viewer.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryView[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveInventoryView",
+    "Method": "POST",
+    "Path": "/api/inventory/views",
+    "Title": "Save an inventory view",
+    "Note": "kind map or list; ownerKind user (default), group (its managers) or organization (administrators); query and positions are JSON objects (256 KiB together). Up to 100 views per person. Sharing is audited.",
+    "Access": "user",
+    "Input": "InventoryViewInput",
+    "Output": "InventoryView",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateSavedInventoryView",
+    "Method": "PUT",
+    "Path": "/api/inventory/views/{id}",
+    "Title": "Update a saved inventory view",
+    "Note": "Its owner, a manager of its group, or an administrator; version required, 409 when it changed.",
+    "Access": "user",
+    "Input": "InventoryViewInput",
+    "Output": "InventoryView",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSavedInventoryView",
+    "Method": "DELETE",
+    "Path": "/api/inventory/views/{id}",
+    "Title": "Delete a saved inventory view",
+    "Note": "Its owner, a manager of its group, or an administrator.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProjects",
+    "Method": "GET",
+    "Path": "/api/inventory/projects",
+    "Title": "List projects",
+    "Note": "Every project with the number of readable assets in it (their effective project). Projects group and scope assets; they grant no access.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InventoryProject[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createProject",
+    "Method": "POST",
+    "Path": "/api/inventory/projects",
+    "Title": "Create a project",
+    "Note": "Needs the Inventory management right. name 1–80 characters, unique ignoring case. Audited.",
+    "Access": "user",
+    "Input": "InventoryProjectInput",
+    "Output": "InventoryProject",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateProject",
+    "Method": "PUT",
+    "Path": "/api/inventory/projects/{id}",
+    "Title": "Update a project",
+    "Note": "Needs the Inventory management right. Audited.",
+    "Access": "user",
+    "Input": "InventoryProjectInput",
+    "Output": "InventoryProject",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteProject",
+    "Method": "DELETE",
+    "Path": "/api/inventory/projects/{id}",
+    "Title": "Delete a project",
+    "Note": "Needs the Inventory management right. Assets keep everything else; their project is cleared. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readBackstageImportSettings",
+    "Method": "GET",
+    "Path": "/api/inventory/backstage",
+    "Title": "Read the Backstage import settings",
+    "Note": "Repositories whose catalog-info.yaml files are imported, their paths and the last import's entity count and errors.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InventoryBackstage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateBackstageImportSettings",
+    "Method": "PUT",
+    "Path": "/api/inventory/backstage",
+    "Title": "Update the Backstage import settings",
+    "Note": "repositories: [{repositoryId, paths}] (up to 100 repositories and 50 YAML paths each, inside the repository). A read-only import: Component and System become services, Resource an external asset (or the asset its wemanageit.io/asset annotation names), Domain a project, dependsOn and partOf edges; nothing is written to the repositories and no location URL is followed. Audited.",
+    "Access": "admin",
+    "Input": "InventoryBackstage",
+    "Output": "InventoryBackstage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readInventorySettings",
+    "Method": "GET",
+    "Path": "/api/inventory/settings",
+    "Title": "Read inventory settings",
+    "Note": "Collection interval, inference (network inference separately), DNS enrichment (on by default), warranty alert days, owner requirement and the impact policy. History retention follows the audit trail's.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InventorySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateInventorySettings",
+    "Method": "PUT",
+    "Path": "/api/inventory/settings",
+    "Title": "Update inventory settings",
+    "Note": "collectSeconds 60–3600; warrantyAlertDays up to four of 1–730; requireOwnerFor and impactPolicy.typedConfirmation 0–4. DNS enrichment resolves domains through the probe guard's resolver and never connects. Audited.",
+    "Access": "admin",
+    "Input": "InventorySettings",
+    "Output": "InventorySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readDashboardSummary",
     "Method": "GET",
     "Path": "/api/summary",

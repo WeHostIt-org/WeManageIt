@@ -114,6 +114,46 @@ type Guest struct {
 	Tags     []string `json:"tags"`
 	Volumes  []Volume `json:"volumes"`
 	ConfigOK bool     `json:"configOk"`
+	// SMBIOSUUID (virtual machines) and MACs come from the guest's
+	// configuration, for the inventory's correlation.
+	SMBIOSUUID string   `json:"smbiosUuid,omitempty"`
+	MACs       []string `json:"macs,omitempty"`
+}
+
+// guestMAC finds a NIC's address in a net<N> value such as
+// "virtio=BC:24:11:AA:BB:CC,bridge=vmbr0" or (LXC) "name=eth0,hwaddr=…".
+var guestMAC = regexp.MustCompile(`(?i)(?:^|,)(?:[a-z0-9]+|hwaddr)=([0-9a-f]{2}(?::[0-9a-f]{2}){5})(?:,|$)`)
+
+// guestIdentity reads a guest configuration's SMBIOS UUID and NIC
+// addresses.
+func guestIdentity(config map[string]any) (string, []string) {
+	uuid := ""
+	if s, _ := config["smbios1"].(string); s != "" {
+		for _, part := range strings.Split(s, ",") {
+			if v, ok := strings.CutPrefix(strings.TrimSpace(part), "uuid="); ok {
+				uuid = strings.ToLower(v)
+			}
+		}
+	}
+	macs := []string{}
+	keys := make([]string, 0, len(config))
+	for k := range config {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if !strings.HasPrefix(k, "net") {
+			continue
+		}
+		if _, err := strconv.Atoi(strings.TrimPrefix(k, "net")); err != nil {
+			continue
+		}
+		value, _ := config[k].(string)
+		if m := guestMAC.FindStringSubmatch(value); m != nil {
+			macs = append(macs, strings.ToLower(m[1]))
+		}
+	}
+	return uuid, macs
 }
 
 // Volume is a guest's disk or mount point on a storage.
@@ -452,6 +492,9 @@ func (c *Client) Discover(ctx context.Context) (Inventory, error) {
 				g.Volumes = append(g.Volumes, v)
 			}
 		}
+		// The SMBIOS UUID and NIC addresses identify the guest to the
+		// inventory, which merges it with the server its agent reports.
+		g.SMBIOSUUID, g.MACs = guestIdentity(config)
 	}
 	for i := range inv.Storage {
 		s := &inv.Storage[i]
