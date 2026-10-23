@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/modules/workspaces"
 )
 
 // sqlType builds a type whose documents come from one query. The query
@@ -158,11 +160,24 @@ func (m *Module) coreTypes() {
 		{"pipeline", "Pipelines", "git-merge", "pipelines", "''"},
 	}
 	for _, it := range items {
+		kind := it.kind
+		// Hits are re-checked with workspaces.ItemLevel, so an item moved
+		// to another workspace or a restricted folder drops out at once,
+		// before the index catches up.
+		visible := func(ctx context.Context, s *Scope, ids []string) map[string]bool {
+			out := map[string]bool{}
+			for _, id := range ids {
+				if level, found := workspaces.ItemLevel(ctx, m.DB, s.User, kind, id); found && level > 0 {
+					out[id] = true
+				}
+			}
+			return out
+		}
 		desc := "''"
 		if it.kind != "schedule" {
 			desc = "COALESCE(i.description,'')"
 		}
-		add(m.sqlType(sqlSpec{name: it.kind, label: it.label, icon: it.icon, table: it.table, weight: 1,
+		t := m.sqlType(sqlSpec{name: it.kind, label: it.label, icon: it.icon, table: it.table, weight: 1,
 			paths:  []string{"/api/" + it.table, "/api/workspaces", "/api/resources", "/api/" + it.kind + "s"},
 			fields: []Field{workspaceRef, {Name: "folder", Kind: "keyword", Facet: true, Label: "Folder"}},
 			query: `SELECT i.id::text,i.name,ARRAY[COALESCE(NULLIF(` + it.extra + `,''),'')]::text[],` + desc + `,` + tagsOf(it.kind, "i.id::text") + `,ARRAY['workspace/'||i.workspace_id::text],
@@ -172,7 +187,9 @@ func (m *Module) coreTypes() {
 				return func(id string, _ []string, _ map[string]any) ([]string, []string) {
 					return []string{"item/" + kind + "/" + id}, nil
 				}
-			}(it.kind), minRole: "viewer"}))
+			}(it.kind), minRole: "viewer"})
+		t.Visible = visible
+		add(t)
 	}
 	add(m.sqlType(sqlSpec{name: "workspace", label: "Workspaces", icon: "briefcase", table: "workspaces", weight: 1.2, paths: []string{"/api/workspaces"},
 		query: `SELECT w.id::text,w.name,'{}'::text[],w.description,'{}'::text[],'{}'::text[],'{}'::jsonb FROM workspaces w WHERE $1::text[] IS NULL OR w.id::text=ANY($1)`,

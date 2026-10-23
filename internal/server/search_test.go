@@ -136,6 +136,14 @@ func TestSearch(t *testing.T) {
 	if names(find(vera, "deploy"))["deploy-shop"] != "action" {
 		t.Fatal("vera does not find her workspace's Action")
 	}
+	// Moved into a restricted folder, it is gone at once, before the index
+	// catches up.
+	exec(`UPDATE actions SET folder_id=$1 WHERE id=$2`, folder, deploy)
+	if _, ok := names(find(vera, "deploy"))["deploy-shop"]; ok {
+		t.Fatal("an Action moved into a restricted folder is still found")
+	}
+	exec(`UPDATE actions SET folder_id=NULL WHERE id=$1`, deploy)
+	core.app.Search.Touch(ctx, nil, "action", deploy)
 	if _, ok := names(find(vera, "shop"))["shop"]; ok {
 		t.Fatal("a viewer found an administrator-only stack")
 	}
