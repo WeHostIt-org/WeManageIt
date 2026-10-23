@@ -327,6 +327,13 @@ textarea {
   width: 100%;
   outline-offset: 1px;
 }
+/* Native checkboxes and radios keep their own size. :where() keeps this at
+   element specificity so component rules can still size them. */
+input:where([type="checkbox"], [type="radio"]) {
+  width: auto;
+  min-height: 0;
+  padding: 0;
+}
 textarea {
   resize: vertical;
   line-height: 1.6;

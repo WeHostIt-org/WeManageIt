@@ -1548,6 +1548,28 @@ tbody th[scope="row"] {
 .security-sessions {
   min-width: 0;
 }
+/* A named item with its action: name on the left, button on the right. */
+.security-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.5rem;
+}
+.security-row + .security-row {
+  border-top: 1px solid var(--divider);
+}
+.security-row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.security-row > :first-child small {
+  display: block;
+  color: var(--secondary);
+}
+.security-row > button {
+  flex: none;
+}
 /* Visually hidden labels are positioned: keep them inside the scroller. */
 .table-wrap {
   position: relative;
