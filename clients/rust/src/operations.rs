@@ -9486,6 +9486,531 @@ impl Client {
         self.call("PUT", &crate::path("/api/vulnerabilities/drafts/{id}/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Compliance overview.
+    ///
+    /// Effective and raw scores for the visible assets, per framework, server and project, with open findings by severity, drift counts, waivers expiring within 14 days, blocked admissions and the last scans. Scores are recomputed on the assets the caller may see.
+    ///
+    /// `GET /api/compliance/overview` · requires any role.
+    pub async fn compliance_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/overview", query, None).await
+    }
+
+    /// Score history.
+    ///
+    /// Daily snapshots for scope (global, asset:<key>, environment:<id>, project:<name>) and framework, from–to (at most two years). Global and project history is for unrestricted readers only.
+    ///
+    /// `GET /api/compliance/scores` · requires any role.
+    pub async fn score_history(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/scores", query, None).await
+    }
+
+    /// Compliance of one asset.
+    ///
+    /// asset is an inventory key (server:<id>, container:<env>/<name>, stack:<id>, cluster:<id>, k8s-object:<env>/<ns>/<kind>/<name>, endpoint:<host>:<port>). Latest scan per benchmark with results and evidence, open findings, drift and waivers.
+    ///
+    /// `GET /api/compliance/assets/{asset}` · requires any role.
+    pub async fn compliance_of_one_asset(&self, asset: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/compliance/assets/{asset}", &[("asset", asset)]), query, None).await
+    }
+
+    /// List frameworks.
+    ///
+    /// Built-in and imported frameworks with their controls.
+    ///
+    /// `GET /api/compliance/frameworks` · requires any role.
+    pub async fn list_frameworks(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/frameworks", query, None).await
+    }
+
+    /// Read a framework.
+    ///
+    /// Each control's state over the visible assets (passing, supported, failing, manual, unknown), its checks and policies, pass and failure counts and manual evidence.
+    ///
+    /// `GET /api/compliance/frameworks/{id}` · requires any role.
+    pub async fn read_framework(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/compliance/frameworks/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Import or replace a custom framework.
+    ///
+    /// Custom frameworks only; built-ins are read-only. Validates control IDs and mappings to existing checks.
+    ///
+    /// `PUT /api/compliance/frameworks/{id}` · requires administrator.
+    ///
+    /// Body schema: `ComplianceFrameworkImport` in the OpenAPI contract.
+    pub async fn import_or_replace_custom_framework<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/compliance/frameworks/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a custom framework.
+    ///
+    /// `DELETE /api/compliance/frameworks/{id}` · requires administrator.
+    pub async fn delete_custom_framework(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/compliance/frameworks/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Record evidence for a manual control.
+    ///
+    /// For organisational controls no check covers: evidence and an optional https link per period (2026, 2026-Q3, 2026-H2 or 2026-10). Audited.
+    ///
+    /// `PUT /api/compliance/frameworks/{id}/controls/{control}/evidence` · requires operator or administrator.
+    ///
+    /// Body schema: `ComplianceEvidence` in the OpenAPI contract.
+    pub async fn record_evidence_for_manual_control<B: Serialize + ?Sized>(&self, id: &str, control: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/compliance/frameworks/{id}/controls/{control}/evidence", &[("id", id), ("control", control)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List checks.
+    ///
+    /// Built-in, tool and drift checks with their CEL, facts, fix and mappings; filter by source, asset, framework and control.
+    ///
+    /// `GET /api/compliance/checks` · requires any role.
+    pub async fn list_checks(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/checks", query, None).await
+    }
+
+    /// List benchmarks.
+    ///
+    /// `GET /api/compliance/benchmarks` · requires any role.
+    pub async fn list_benchmarks(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/benchmarks", query, None).await
+    }
+
+    /// List benchmark assignments.
+    ///
+    /// `GET /api/compliance/assignments` · requires any role.
+    pub async fn list_benchmark_assignments(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/assignments", query, None).await
+    }
+
+    /// Assign a benchmark.
+    ///
+    /// A benchmark on a selector of assets (kinds, environments, groups, tags, projects, assets) with params and a schedule (hourly, daily, weekly or manual). kube-bench, Lynis and OpenSCAP need step-up.
+    ///
+    /// `POST /api/compliance/assignments` · requires administrator.
+    ///
+    /// Body schema: `ComplianceAssignmentInput` in the OpenAPI contract.
+    pub async fn assign_benchmark<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/assignments", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an assignment.
+    ///
+    /// Version-checked.
+    ///
+    /// `PUT /api/compliance/assignments/{id}` · requires administrator.
+    ///
+    /// Body schema: `ComplianceAssignmentInput` in the OpenAPI contract.
+    pub async fn change_assignment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/compliance/assignments/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an assignment.
+    ///
+    /// Results and findings stay until they age out or resolve.
+    ///
+    /// `DELETE /api/compliance/assignments/{id}` · requires administrator.
+    pub async fn remove_assignment(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/compliance/assignments/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Scan now.
+    ///
+    /// {asset | assignmentId, benchmarks?, checks?}; execution compliance.scan. Servers waiting for approval are refused (409). Tool benchmarks are for administrators.
+    ///
+    /// `POST /api/compliance/scans` · requires operator or administrator.
+    ///
+    /// Body schema: `ComplianceScanRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn scan_now<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/scans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List scans.
+    ///
+    /// Newest first; asset, assignment and status filters (limit 1–500).
+    ///
+    /// `GET /api/compliance/scans` · requires any role.
+    pub async fn list_scans(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/scans", query, None).await
+    }
+
+    /// Read a scan.
+    ///
+    /// With its results and evidence.
+    ///
+    /// `GET /api/compliance/scans/{id}` · requires any role.
+    pub async fn read_scan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/compliance/scans/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Download a scan's raw tool report.
+    ///
+    /// OpenSCAP ARF, Lynis report or kube-bench JSON, unsealed for the download; audited.
+    ///
+    /// `GET /api/compliance/scans/{id}/raw` · requires administrator.
+    pub async fn download_scan_s_raw_tool_report(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/compliance/scans/{id}/raw", &[("id", id)]), query, None).await
+    }
+
+    /// List findings.
+    ///
+    /// Filter by state (open by default, all, resolved, waived, muted), severity, source, check, asset, key, environment, framework and control, q; limit 1–500 and offset.
+    ///
+    /// `GET /api/compliance/findings` · requires any role.
+    pub async fn list_findings_2(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/findings", query, None).await
+    }
+
+    /// Read a finding.
+    ///
+    /// With evidence, history, mapped controls, the fix, the waiver and the compliance alert.
+    ///
+    /// `GET /api/compliance/findings/{id}` · requires any role.
+    pub async fn read_finding_2(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/compliance/findings/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// List policies.
+    ///
+    /// Compliance policies and, read-only, Fleets governance policies as sources (origin fleets), with open finding counts.
+    ///
+    /// `GET /api/compliance/policies` · requires any role.
+    pub async fn list_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/policies", query, None).await
+    }
+
+    /// Create a policy.
+    ///
+    /// CEL compiled and run on a sample input of every subject; 400 with positions on errors. A template fills what is empty. Administrators write instance policies; workspace administrators their workspace's flow, action and promotion policies. Step-up when admission is enforce or approve.
+    ///
+    /// `POST /api/compliance/policies` · requires operator or administrator.
+    ///
+    /// Body schema: `CompliancePolicyInput` in the OpenAPI contract.
+    pub async fn create_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List policy templates.
+    ///
+    /// The design's examples and one template per Fleets and Kubernetes rule.
+    ///
+    /// `GET /api/compliance/policies/templates` · requires any role.
+    pub async fn list_policy_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/policies/templates", query, None).await
+    }
+
+    /// Test a policy.
+    ///
+    /// Evaluates draft CEL against a pasted input, Compose file or manifest, or (inventory=true) every visible asset of the subject. Changes nothing.
+    ///
+    /// `POST /api/compliance/policies/test` · requires operator or administrator.
+    ///
+    /// Body schema: `CompliancePolicyTest` in the OpenAPI contract.
+    pub async fn test_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/policies/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Convert a Fleets policy.
+    ///
+    /// The equivalent CEL policies and a side-by-side check on current stacks; apply=true creates them and switches the Fleets policy to report only (refused, 409, when they disagree).
+    ///
+    /// `POST /api/compliance/policies/convert` · requires administrator.
+    ///
+    /// Body schema: `CompliancePolicyConvert` in the OpenAPI contract.
+    pub async fn convert_fleets_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/policies/convert", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a policy.
+    ///
+    /// With its versions and open finding count.
+    ///
+    /// `GET /api/compliance/policies/{id}` · requires any role.
+    pub async fn read_policy(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/compliance/policies/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a policy.
+    ///
+    /// Version-checked; refused for policies a Resource Sync owns. Step-up when admission is enforce or approve.
+    ///
+    /// `PUT /api/compliance/policies/{id}` · requires operator or administrator.
+    ///
+    /// Body schema: `CompliancePolicyInput` in the OpenAPI contract.
+    pub async fn change_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/compliance/policies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a policy.
+    ///
+    /// Its findings resolve. Step-up.
+    ///
+    /// `DELETE /api/compliance/policies/{id}` · requires operator or administrator.
+    pub async fn delete_policy(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/compliance/policies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List admission decisions.
+    ///
+    /// Newest first (limit 1–500), outcome filter: hook, server, subject, content digest, outcome, breaches, waivers, approval and approval validity (24 hours, that server only).
+    ///
+    /// `GET /api/compliance/admissions` · requires any role.
+    pub async fn list_admission_decisions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/admissions", query, None).await
+    }
+
+    /// List waivers.
+    ///
+    /// With owner (and whether still active), expiry and status; vulnerability exceptions are included read-only (source vulnerabilities).
+    ///
+    /// `GET /api/compliance/waivers` · requires any role.
+    pub async fn list_waivers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/waivers", query, None).await
+    }
+
+    /// Request a waiver.
+    ///
+    /// Reason, kind, owner and expiry are required; at most 365 days, 90 for critical findings. High and critical waivers wait for an approval. Admission waivers are for administrators.
+    ///
+    /// `POST /api/compliance/waivers` · requires operator or administrator.
+    ///
+    /// Body schema: `ComplianceWaiverInput` in the OpenAPI contract.
+    pub async fn request_waiver<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/waivers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Renew a waiver.
+    ///
+    /// A new waiver linked to the old one, which ends when the new one is active.
+    ///
+    /// `POST /api/compliance/waivers/{id}/renew` · requires operator or administrator.
+    ///
+    /// Body schema: `ComplianceWaiverInput` in the OpenAPI contract.
+    pub async fn renew_waiver<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/compliance/waivers/{id}/renew", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve or reject a waiver.
+    ///
+    /// For pending waivers; not by the requester. Under separation of duties it needs the Compliance approval right.
+    ///
+    /// `POST /api/compliance/waivers/{id}/decision` · requires administrator.
+    ///
+    /// Body schema: `ComplianceWaiverDecision` in the OpenAPI contract.
+    pub async fn approve_or_reject_waiver<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/compliance/waivers/{id}/decision", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a waiver.
+    ///
+    /// Administrators and the owner revoke; the requester withdraws a pending request. Covered findings reopen.
+    ///
+    /// `DELETE /api/compliance/waivers/{id}` · requires operator or administrator.
+    pub async fn revoke_waiver(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/compliance/waivers/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List drift.
+    ///
+    /// Filter by asset, detector and state (open, resolved, all). Diffs are redacted.
+    ///
+    /// `GET /api/compliance/drift` · requires any role.
+    pub async fn list_drift(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/drift", query, None).await
+    }
+
+    /// Check for drift now.
+    ///
+    /// {asset?, detector?}; execution compliance.drift. Everything needs unrestricted access.
+    ///
+    /// `POST /api/compliance/drift/check` · requires operator or administrator.
+    ///
+    /// Body schema: `ComplianceDriftCheck` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn check_for_drift_now<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/drift/check", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List host baselines.
+    ///
+    /// `GET /api/compliance/baselines` · requires any role.
+    pub async fn list_host_baselines(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/baselines", query, None).await
+    }
+
+    /// Create a baseline.
+    ///
+    /// From a server's latest facts (scan it first); pending until an administrator approves it.
+    ///
+    /// `POST /api/compliance/baselines` · requires operator or administrator.
+    ///
+    /// Body schema: `ComplianceBaselineInput` in the OpenAPI contract.
+    pub async fn create_baseline<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/baselines", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve a baseline.
+    ///
+    /// Not by its creator under separation of duties.
+    ///
+    /// `POST /api/compliance/baselines/{id}/approve` · requires administrator.
+    pub async fn approve_baseline(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/compliance/baselines/{id}/approve", &[("id", id)]), &[], None).await
+    }
+
+    /// Accept drift into a baseline.
+    ///
+    /// {drift: [ids]}; a new version, pending approval unless an administrator accepts without separation of duties.
+    ///
+    /// `POST /api/compliance/baselines/{id}/accept` · requires operator or administrator.
+    ///
+    /// Body schema: `ComplianceBaselineAccept` in the OpenAPI contract.
+    pub async fn accept_drift_into_baseline<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/compliance/baselines/{id}/accept", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a baseline.
+    ///
+    /// Step-up.
+    ///
+    /// `DELETE /api/compliance/baselines/{id}` · requires administrator.
+    pub async fn delete_baseline(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/compliance/baselines/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List TLS endpoints.
+    ///
+    /// Discovered (Core, HTTPS monitors, websites) and added endpoints with their latest posture and certificate days left.
+    ///
+    /// `GET /api/compliance/endpoints` · requires any role.
+    pub async fn list_t_l_s_endpoints(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/endpoints", query, None).await
+    }
+
+    /// Add a TLS endpoint.
+    ///
+    /// host and port (443); internal (private addresses) needs an administrator.
+    ///
+    /// `POST /api/compliance/endpoints` · requires operator or administrator.
+    ///
+    /// Body schema: `ComplianceEndpointInput` in the OpenAPI contract.
+    pub async fn add_t_l_s_endpoint<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/endpoints", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an added endpoint.
+    ///
+    /// Discovered endpoints are excluded in the settings instead.
+    ///
+    /// `DELETE /api/compliance/endpoints/{id}` · requires operator or administrator.
+    pub async fn remove_added_endpoint(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/compliance/endpoints/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Build a remediation plan.
+    ///
+    /// {findings} or a filter (severity, check, asset); one step per asset and fix binding: a Procedure, an Action, a reconcile action, adopting into a baseline, or by hand.
+    ///
+    /// `POST /api/compliance/plans` · requires operator or administrator.
+    ///
+    /// Body schema: `CompliancePlanInput` in the OpenAPI contract.
+    pub async fn build_remediation_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/plans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List remediation plans.
+    ///
+    /// `GET /api/compliance/plans` · requires any role.
+    pub async fn list_remediation_plans_2(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/plans", query, None).await
+    }
+
+    /// Read a remediation plan.
+    ///
+    /// stale is set when a scan changed its findings since it was built.
+    ///
+    /// `GET /api/compliance/plans/{id}` · requires any role.
+    pub async fn read_remediation_plan_2(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/compliance/plans/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Dry-run a plan.
+    ///
+    /// Execution compliance.dryrun; the result is saved on the plan.
+    ///
+    /// `POST /api/compliance/plans/{id}/dry-run` · requires operator or administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn dry_run_plan(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/compliance/plans/{id}/dry-run", &[("id", id)]), &[], None).await
+    }
+
+    /// Request approval for a plan.
+    ///
+    /// 409 when it is not a draft or rejected.
+    ///
+    /// `POST /api/compliance/plans/{id}/approval` · requires operator or administrator.
+    pub async fn request_approval_for_plan(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/compliance/plans/{id}/approval", &[("id", id)]), &[], None).await
+    }
+
+    /// Run an approved plan.
+    ///
+    /// {when: now|window}. Step-up; under separation of duties the Compliance remediation right. Stale steps are skipped; each step is verified by a targeted rescan.
+    ///
+    /// `POST /api/compliance/plans/{id}/run` · requires administrator.
+    ///
+    /// Body schema: `CompliancePlanRun` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_approved_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/compliance/plans/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a plan.
+    ///
+    /// Refused while it runs.
+    ///
+    /// `DELETE /api/compliance/plans/{id}` · requires administrator.
+    pub async fn delete_plan(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/compliance/plans/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List generated reports.
+    ///
+    /// The caller's own, or every report for administrators: kind, format, parameters, SHA-256 and size.
+    ///
+    /// `GET /api/compliance/reports` · requires any role.
+    pub async fn list_generated_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/reports", query, None).await
+    }
+
+    /// Download a compliance report.
+    ///
+    /// kind framework|asset|waivers|drift|admissions|executive; format pdf|csv|json; framework, asset, from, to. Generated as the caller; CSV is a ZIP for several tables. The file's SHA-256 is recorded (X-WMI-Report-SHA256) and the download audited.
+    ///
+    /// `GET /api/compliance/reports/{kind}` · requires any role.
+    pub async fn download_compliance_report(&self, kind: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/compliance/reports/{kind}", &[("kind", kind)]), query, None).await
+    }
+
+    /// Read compliance settings.
+    ///
+    /// `GET /api/compliance/settings` · requires any role.
+    pub async fn read_compliance_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/compliance/settings", query, None).await
+    }
+
+    /// Change compliance settings.
+    ///
+    /// Version-checked. Step-up.
+    ///
+    /// `PUT /api/compliance/settings` · requires administrator.
+    ///
+    /// Body schema: `ComplianceSettings` in the OpenAPI contract.
+    pub async fn change_compliance_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/compliance/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List alert deliveries.
     ///
     /// state unsent (default: pending, failed and exhausted), pending, failed (retrying with exponential backoff from 30 seconds, doubling up to an hour), exhausted (all 8 attempts failed) or sent; newest 200, with the count of each unsent state.

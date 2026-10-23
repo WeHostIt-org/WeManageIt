@@ -74,11 +74,15 @@ const (
 	// workers, unserved tags, a nearly full data volume (open until it
 	// clears), or executions a restart interrupted.
 	InstanceHealth = "instance_health"
+	// Compliance is an asset with critical compliance findings (benchmark,
+	// policy or drift), open until they are fixed or waived; incident rules
+	// turn it into incidents (compliance-drift.md §13.2).
+	Compliance = "compliance"
 	Test           = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

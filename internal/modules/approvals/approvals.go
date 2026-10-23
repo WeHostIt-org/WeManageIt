@@ -134,6 +134,8 @@ type Module struct {
 	// administration (always, while duties are not separated); nil does
 	// not check.
 	Separated func(ctx context.Context, userID, right string) bool
+
+	handlers map[string]func(context.Context, Approval)
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -177,10 +179,46 @@ INSERT INTO module_migrations VALUES('approvals',3);`); err != nil {
 			return nil, err
 		}
 	}
+	// Version 4: kinds are validated in Go (RegisterKind), so modules add
+	// kinds (compliance, incident) without a migration each.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='approvals' AND version=4)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, `ALTER TABLE approvals DROP CONSTRAINT IF EXISTS approvals_kind_check;
+INSERT INTO module_migrations VALUES('approvals',4);`); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault}, nil
+	return &Module{DB: db, Vault: vault, handlers: map[string]func(context.Context, Approval){}}, nil
+}
+
+// RegisterKind adds a kind of approval and what to tell when one is
+// answered (kinds that do not poll: compliance, incidents); resolved may be
+// nil. It replaces the single Resolved hook for that kind.
+func (m *Module) RegisterKind(kind string, f func(ctx context.Context, a Approval)) {
+	if m.handlers == nil {
+		m.handlers = map[string]func(context.Context, Approval){}
+	}
+	m.handlers[kind] = f
+}
+
+// separatedRight is the right a kind of approval needs under separation of
+// duties: approving a remediation plan runs it; a compliance approval lets
+// a held change through, accepts a risk or runs a fix.
+func separatedRight(a Approval) (string, string) {
+	switch {
+	case a.Kind == "remediation":
+		return "remediation.approve", "the Remediation approval right"
+	case a.Kind == "compliance" && strings.HasPrefix(a.Key, "plan"):
+		return "compliance.remediate", "the Compliance remediation right"
+	case a.Kind == "compliance":
+		return "compliance.approve", "the Compliance approval right"
+	}
+	return "", ""
 }
 
 // columns reads an approval; a waiting approval past its expiry reads as
@@ -392,8 +430,8 @@ func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool,
 	}
 	// Approving a remediation plan runs it, so it needs the separated
 	// right like reviewing one does (see auth's separation of duties).
-	if a.Kind == "remediation" && m.Separated != nil && !m.Separated(ctx, u.ID, "remediation.approve") {
-		return false, "This needs the Remediation approval right, which is separated from administration"
+	if right, label := separatedRight(a); right != "" && m.Separated != nil && !m.Separated(ctx, u.ID, right) {
+		return false, "This needs " + label + ", which is separated from administration"
 	}
 	if a.DisallowSelf && u.ID == a.startedID {
 		return false, "You started this run; someone else must approve it"
@@ -459,8 +497,12 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 		return a, errChanged
 	}
 	out, err := m.ByID(ctx, a.ID)
-	if err == nil && m.Resolved != nil {
-		m.Resolved(ctx, out)
+	if err == nil {
+		if h, ok := m.handlers[out.Kind]; ok {
+			h(ctx, out)
+		} else if m.Resolved != nil {
+			m.Resolved(ctx, out)
+		}
 	}
 	return out, err
 }

@@ -50,6 +50,7 @@ func main() {
 		return err
 	})
 	flag.StringVar(&config.Rclone, "rclone", "", "rclone executable for rclone and SFTP repositories (default: the one next to this agent, then rclone on PATH)")
+	flag.BoolVar(&config.ComplianceTools, "compliance-tools", false, "Allow compliance scans to run Lynis, OpenSCAP and kube-bench when they are installed on the host, as root (needs -host-root; the agent never installs them)")
 	flag.BoolVar(&config.OSUpdates, "os-updates", false, "Allow upgrading the host's packages from reviewed remediation plans and package updates, and restarting the host after them (needs -host-root; runs apt, apk, dnf or zypper, through chroot when the host root is not /)")
 	flag.BoolVar(&config.PluginRelay, "plugin-relay", false, "Allow Core to relay installed plugins' HTTP requests through this server, to the hosts each plugin declares, such as a service on this server or its network")
 	flag.BoolVar(&config.Uptime, "uptime", false, "Run uptime checks for Status monitors from the plan Core sends (this server becomes a vantage point, and can be made a Core-down watcher)")

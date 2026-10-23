@@ -55,6 +55,9 @@ type Module struct {
 	DB    *pgxpool.Pool
 	Vault *platform.Vault
 	Git   *git.Module
+	// Compliance lists what compliance policies hold against a promotion
+	// (more gates).
+	Compliance func(ctx context.Context, p Promotion) []string
 	// API is Core's private API, for applying definitions through the same
 	// checks as people.
 	API http.Handler

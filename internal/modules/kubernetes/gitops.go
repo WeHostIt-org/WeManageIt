@@ -569,3 +569,58 @@ func (m *Module) reconcileSyncs(ctx context.Context) {
 		_, _ = m.syncAs(ctx, d[1], d[0], false)
 	}
 }
+
+// GitSyncRef names a GitOps deployment of a cluster.
+type GitSyncRef struct {
+	ID, Name, Environment string
+	Heal                  bool
+}
+
+// GitSyncRefs lists every cluster's GitOps deployments (for compliance
+// drift).
+func (m *Module) GitSyncRefs(ctx context.Context) ([]GitSyncRef, error) {
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,environment_id::text,heal FROM kube_git_syncs ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []GitSyncRef{}
+	for rows.Next() {
+		var s GitSyncRef
+		if err = rows.Scan(&s.ID, &s.Name, &s.Environment, &s.Heal); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// GitSyncDiff dry-runs a deployment as its owner: what syncing it now
+// would create or change in the cluster. Nothing is applied.
+func (m *Module) GitSyncDiff(ctx context.Context, env, id string) ([]Change, error) {
+	var owner string
+	if err := m.DB.QueryRow(ctx, `SELECT coalesce(owner_id::text,'') FROM kube_git_syncs WHERE id::text=$1 AND environment_id::text=$2`, id, env).Scan(&owner); err != nil {
+		return nil, errors.New("GitOps deployment not found")
+	}
+	s, err := m.gitSync(ctx, env, id)
+	if err != nil {
+		return nil, errors.New("GitOps deployment not found")
+	}
+	u, err := m.activeUser(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	e, c, err := m.Environments.Get(ctx, env)
+	if err != nil {
+		return nil, errors.New("The cluster is no longer connected")
+	}
+	res, err := m.runSync(ctx, e, c, m.AccessFor(ctx, u, env), s, true)
+	return res.Changes, err
+}
+
+// SyncGitNow syncs a GitOps deployment now, as its owner (a compliance
+// remediation of drift).
+func (m *Module) SyncGitNow(ctx context.Context, env, id string) error {
+	_, err := m.syncAs(ctx, env, id, true)
+	return err
+}

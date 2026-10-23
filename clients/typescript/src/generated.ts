@@ -43,7 +43,7 @@ export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: st
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type Alerter = { allow: ({ id: string; kind: string; name: string; })[] | null; block: ({ id: string; kind: string; name: string; })[] | null; configured: string[] | null; destination: { chatId: string; fields: Record<string, string> | null; from: string; headers: Record<string, string> | null; host: string; password: string; port: number; secret: string; security: string; targets: string; to: string[] | null; token: string; url: string; username: string; }; enabled: boolean; id: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook" | "360messenger" | "46elks" | "alerta" | "alertnow" | "aliyun-sms" | "amootsms" | "bale" | "bark" | "bearsms" | "bitrix24" | "brevo" | "callmebot" | "cellsynt" | "clicksendsms" | "clickup" | "dingtalk" | "egosms" | "evolution" | "feishu" | "flashduty" | "flowtriq" | "fluxer" | "freemobile" | "goalert" | "google-sheets" | "googlechat" | "gorush" | "grafanaoncall" | "gtx-messaging" | "halopsa" | "heii-oncall" | "homeassistant" | "indigo" | "jiraservicemanagement" | "keep" | "kook" | "line" | "lunasea" | "matrix" | "max" | "milky" | "nextcloudtalk" | "notifery" | "notifyapp" | "octopush" | "onebot" | "onechat" | "onesender" | "ooredoo" | "openwa" | "opsgenie" | "pagerduty" | "pagertree" | "pinglet" | "plivo" | "promosms" | "pumble" | "pushbullet" | "pushdeer" | "pushover" | "pushplus" | "pushy" | "resend" | "rocketchat" | "sendgrid" | "serverchan" | "serwersms" | "sevenio" | "signal" | "signalgrid" | "signl4" | "sms-gateway" | "sms-planet" | "smsc" | "smseagle" | "smsir" | "smsmanager" | "smspartner" | "splunkoncall" | "spugpush" | "squadcast" | "stackfield" | "teams" | "techulus-push" | "telnyx" | "teltonika" | "template" | "threema" | "turbosmtp" | "twilio" | "vk" | "vkteams" | "waha" | "wecom" | "whapi" | "wpush" | "wxpusher" | "yzj" | "zohocliq"; lastError: string; lastSent: string | null; minLevel: "info" | "warning" | "critical"; name: string; sendResolved: boolean; types: string[] | null; uptimeDefault: boolean; version: number; };
 export type AlerterInput = { allow?: ({ id?: string; kind?: string; name?: string; })[] | null; block?: ({ id?: string; kind?: string; name?: string; })[] | null; configured?: string[] | null; destination: { chatId?: string; fields?: Record<string, string> | null; from?: string; headers?: Record<string, string> | null; host?: string; password?: string; port?: number; secret?: string; security?: string; targets?: string; to?: string[] | null; token?: string; url?: string; username?: string; }; enabled?: boolean; id?: string; kind: "slack" | "discord" | "telegram" | "ntfy" | "gotify" | "apprise" | "email" | "webhook" | "360messenger" | "46elks" | "alerta" | "alertnow" | "aliyun-sms" | "amootsms" | "bale" | "bark" | "bearsms" | "bitrix24" | "brevo" | "callmebot" | "cellsynt" | "clicksendsms" | "clickup" | "dingtalk" | "egosms" | "evolution" | "feishu" | "flashduty" | "flowtriq" | "fluxer" | "freemobile" | "goalert" | "google-sheets" | "googlechat" | "gorush" | "grafanaoncall" | "gtx-messaging" | "halopsa" | "heii-oncall" | "homeassistant" | "indigo" | "jiraservicemanagement" | "keep" | "kook" | "line" | "lunasea" | "matrix" | "max" | "milky" | "nextcloudtalk" | "notifery" | "notifyapp" | "octopush" | "onebot" | "onechat" | "onesender" | "ooredoo" | "openwa" | "opsgenie" | "pagerduty" | "pagertree" | "pinglet" | "plivo" | "promosms" | "pumble" | "pushbullet" | "pushdeer" | "pushover" | "pushplus" | "pushy" | "resend" | "rocketchat" | "sendgrid" | "serverchan" | "serwersms" | "sevenio" | "signal" | "signalgrid" | "signl4" | "sms-gateway" | "sms-planet" | "smsc" | "smseagle" | "smsir" | "smsmanager" | "smspartner" | "splunkoncall" | "spugpush" | "squadcast" | "stackfield" | "teams" | "techulus-push" | "telnyx" | "teltonika" | "template" | "threema" | "turbosmtp" | "twilio" | "vk" | "vkteams" | "waha" | "wecom" | "whapi" | "wpush" | "wxpusher" | "yzj" | "zohocliq"; lastError?: string; lastSent?: string | null; minLevel?: "info" | "warning" | "critical"; name: string; sendResolved?: boolean; types?: string[] | null; uptimeDefault?: boolean; version?: number; };
@@ -157,6 +157,45 @@ export type CheckoutInput = { builderId?: string; command?: string; env?: Record
 export type CheckoutRun = { command?: string; };
 export type Code = { code: string; };
 export type CodebaseArchive = string;
+export type ComplianceAdmission = { actor: string; approvalId: string; approvedUntil: string | null; at: string; breaches: ({ error: string; message: string; mode: string; name: string; policyId: string; severity: string; version: number; })[] | null; environmentId: string; hook: string; id: string; jobId: string; outcome: string; subject: string; subjectDigest: string; waivers: string[] | null; };
+export type ComplianceAsset = { asset: { criticality: number; environmentId: string; groups: string[] | null; key: string; kind: string; name: string; owner: string; project: string; relations: string[] | null; stage: string; tags: string[] | null; }; benchmarks: ({ asset: string; assignmentId: string; benchmarkId: string; environmentId: string; error: string; factsDigest: string; failed: number; finishedAt: string | null; hasRaw: boolean; id: string; jobId: string; other: number; passed: number; results: ({ checkId: string; evidence: unknown; key: string; severity: string; status: string; title: string; })[] | null; source: string; startedAt: string; status: string; tool: string; toolVersion: string; })[] | null; drift: ({ actual: string; asset: string; assetName: string; desired: string; detector: string; diff: string; environmentId: string; firstSeen: string; fixes: string[] | null; id: string; key: string; kind: string; lastSeen: string; resolvedAt: string | null; })[] | null; findings: ({ alertKey: string; asset: string; assetName: string; checkId: string; environmentId: string; evidence: unknown; firstSeen: string; id: string; key: string; lastSeen: string; resolvedAt: string | null; severity: string; source: string; state: string; title: string; waiverId: string; workspaceId: string; })[] | null; score: { assets: number; effective: number | null; errors: number; failed: number; na: number; passed: number; raw: number | null; waived: number; }; waivers: ({ admissionId: string; approvalId: string; covered: number; createdAt: string; createdBy: string; decidedAt: string | null; decidedBy: string; expiresAt: string; id: string; kind: string; ownerActive: boolean; ownerId: string; ownerName: string; reason: string; renews: string; scope: { admission: { digest: string; environments: string[] | null; policies: string[] | null; subjects: string[] | null; } | null; checks: string[] | null; items: ({ asset: string; checkId: string; key: string; })[] | null; keys: string[] | null; selector: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; }; }; severity: string; source: string; status: string; workspaceId: string; })[] | null; };
+export type ComplianceAssignment = { benchmarkId: string; enabled: boolean; id: string; lastRun: string | null; params: Record<string, unknown> | null; schedule: string; selector: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; }; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type ComplianceAssignmentInput = { benchmarkId: string; enabled?: boolean | null; params?: Record<string, unknown> | null; schedule?: string; selector?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; }; version?: number; };
+export type ComplianceBaseline = { allow: Record<string, string[] | null> | null; approvedAt: string | null; approvedBy: string; createdBy: string; differences: number; id: string; name: string; selector: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; }; snapshot: Record<string, string[] | null> | null; sourceEnvironmentId: string; status: string; version: number; };
+export type ComplianceBaselineAccept = { drift: string[] | null; };
+export type ComplianceBaselineInput = { allow?: Record<string, string[] | null> | null; environmentId: string; name: string; selector?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; }; };
+export type ComplianceBenchmark = { assetKind: string; checks: string[] | null; extends: string; id: string; name: string; origin: string; params: Record<string, unknown> | null; source: string; };
+export type ComplianceCheck = { applies: string; assetKind: string; controls: ({ control: string; framework: string; strength: string; })[] | null; evidence: string; expr: string; facts: string[] | null; fix: { action: string; procedure: string; reconcile: string; text: string; }; id: string; level: string; rationale: string; severity: string; source: string; title: string; version: number; };
+export type ComplianceDrift = { actual: string; asset: string; assetName: string; desired: string; detector: string; diff: string; environmentId: string; firstSeen: string; fixes: string[] | null; id: string; key: string; kind: string; lastSeen: string; resolvedAt: string | null; };
+export type ComplianceDriftCheck = { asset?: string; detector?: string; };
+export type ComplianceEndpoint = { createdBy: string; daysLeft: number | null; environmentId: string; excluded: boolean; host: string; id: string; internal: boolean; port: number; posture: { asset: string; assignmentId: string; benchmarkId: string; environmentId: string; error: string; factsDigest: string; failed: number; finishedAt: string | null; hasRaw: boolean; id: string; jobId: string; other: number; passed: number; results: ({ checkId: string; evidence: unknown; key: string; severity: string; status: string; title: string; })[] | null; source: string; startedAt: string; status: string; tool: string; toolVersion: string; } | null; source: string; vantage: string; };
+export type ComplianceEndpointInput = { host: string; internal?: boolean; port?: number; vantage?: string; };
+export type ComplianceEvidence = { evidence: string; link?: string; period: string; };
+export type ComplianceFinding = { alertKey: string; asset: string; assetName: string; checkId: string; controls: ({ control: string; framework: string; strength: string; })[] | null; environmentId: string; events: ({ actor: string; at: string; detail: unknown; kind: string; })[] | null; evidence: unknown; firstSeen: string; fix: { action: string; procedure: string; reconcile: string; text: string; }; id: string; key: string; lastSeen: string; rationale: string; resolvedAt: string | null; severity: string; source: string; state: string; title: string; waiverId: string; workspaceId: string; };
+export type ComplianceFindingPage = { items: ({ alertKey: string; asset: string; assetName: string; checkId: string; environmentId: string; evidence: unknown; firstSeen: string; id: string; key: string; lastSeen: string; resolvedAt: string | null; severity: string; source: string; state: string; title: string; waiverId: string; workspaceId: string; })[] | null; total: number; };
+export type ComplianceFramework = { controls: ({ checks: string[] | null; control: string; evidence: ({ actor: string; at: string; evidence: string; link: string; period: string; })[] | null; failed: number; manual: boolean; parent: string; passed: number; state: string; title: string; waived: number; })[] | null; description: string; id: string; name: string; origin: string; version: string; };
+export type ComplianceFrameworkImport = { controls: ({ checks?: string[] | null; control?: string; evidence?: ({ actor?: string; at?: string; evidence?: string; link?: string; period?: string; })[] | null; failed?: number; manual?: boolean; parent?: string; passed?: number; state?: string; title?: string; waived?: number; })[] | null; description?: string; mappings?: ({ check?: string; control?: string; strength?: string; })[] | null; name: string; version?: string; };
+export type ComplianceOverview = { blockedLast7Days: number; drift: Record<string, number> | null; environments: ({ key: string; name: string; score: { assets: number; effective: number | null; errors: number; failed: number; na: number; passed: number; raw: number | null; waived: number; }; })[] | null; frameworks: ({ controls: number; failing: number; id: string; manual: number; name: string; passing: number; score: { assets: number; effective: number | null; errors: number; failed: number; na: number; passed: number; raw: number | null; waived: number; }; })[] | null; lastScans: ({ asset: string; assignmentId: string; benchmarkId: string; environmentId: string; error: string; factsDigest: string; failed: number; finishedAt: string | null; hasRaw: boolean; id: string; jobId: string; other: number; passed: number; results: ({ checkId: string; evidence: unknown; key: string; severity: string; status: string; title: string; })[] | null; source: string; startedAt: string; status: string; tool: string; toolVersion: string; })[] | null; lowestAssets: ({ key: string; name: string; score: { assets: number; effective: number | null; errors: number; failed: number; na: number; passed: number; raw: number | null; waived: number; }; })[] | null; newThisWeek: number; open: Record<string, number> | null; pendingApprovals: number; projects: ({ key: string; name: string; score: { assets: number; effective: number | null; errors: number; failed: number; na: number; passed: number; raw: number | null; waived: number; }; })[] | null; score: { assets: number; effective: number | null; errors: number; failed: number; na: number; passed: number; raw: number | null; waived: number; }; waiversExpiring: ({ admissionId: string; approvalId: string; covered: number; createdAt: string; createdBy: string; decidedAt: string | null; decidedBy: string; expiresAt: string; id: string; kind: string; ownerActive: boolean; ownerId: string; ownerName: string; reason: string; renews: string; scope: { admission: { digest: string; environments: string[] | null; policies: string[] | null; subjects: string[] | null; } | null; checks: string[] | null; items: ({ asset: string; checkId: string; key: string; })[] | null; keys: string[] | null; selector: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; }; }; severity: string; source: string; status: string; workspaceId: string; })[] | null; };
+export type CompliancePlan = { approvalId: string; createdAt: string; createdBy: string; dryRun: unknown; dryRunAt: string | null; findings: string[] | null; id: string; inputs: string; jobId: string; name: string; result: unknown; stale: boolean; status: string; steps: ({ asset: string; checks: string[] | null; findings: string[] | null; inputs: string; kind: string; label: string; name: string; output: string; params: Record<string, unknown> | null; status: string; target: string; verified: boolean; })[] | null; };
+export type CompliancePlanInput = { asset?: string; check?: string; findings?: string[] | null; name?: string; severity?: string; };
+export type CompliancePlanRun = { when?: string; };
+export type CompliancePolicy = { admission: string; approval: { disallowSelf: boolean | null; groups: string[] | null; roles: string[] | null; waiverDays: number; workspaceId: string; }; continuous: boolean; controls: ({ control: string; framework: string; strength: string; })[] | null; description: string; enabled: boolean; expr: string; id: string; message: string; name: string; openFindings: number; origin: string; owner: string; params: Record<string, unknown> | null; readOnly: boolean; selector: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; }; severity: string; subjects: string[] | null; template: string; updatedAt: string; updatedBy: string; version: number; versions: ({ actor: string; at: string; body: unknown; version: number; })[] | null; workspaceId: string; };
+export type CompliancePolicyConversion = { agree: boolean; applied: string[] | null; comparison: ({ agree: boolean; cel: string[] | null; fleets: string[] | null; subject: string; })[] | null; policies: ({ admission: string; approval: { disallowSelf: boolean | null; groups: string[] | null; roles: string[] | null; waiverDays: number; workspaceId: string; }; continuous: boolean | null; controls: ({ control: string; framework: string; strength: string; })[] | null; description: string; enabled: boolean | null; expr: string; message: string; name: string; params: Record<string, unknown> | null; selector: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; }; severity: string; subjects: string[] | null; template: string; version: number; workspaceId: string; })[] | null; };
+export type CompliancePolicyConvert = { apply?: boolean; fleetPolicyId: string; };
+export type CompliancePolicyInput = { admission?: string; approval?: { disallowSelf?: boolean | null; groups?: string[] | null; roles?: string[] | null; waiverDays?: number; workspaceId?: string; }; continuous?: boolean | null; controls?: ({ control?: string; framework?: string; strength?: string; })[] | null; description?: string; enabled?: boolean | null; expr?: string; message?: string; name?: string; params?: Record<string, unknown> | null; selector?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; }; severity?: string; subjects?: string[] | null; template?: string; version?: number; workspaceId?: string; };
+export type CompliancePolicyTemplate = { admission: string; approval: { disallowSelf: boolean | null; groups: string[] | null; roles: string[] | null; waiverDays: number; workspaceId: string; } | null; continuous: boolean; controls: ({ control: string; framework: string; strength: string; })[] | null; description: string; expr: string; fleetsRule: string; id: string; message: string; name: string; params: Record<string, unknown> | null; severity: string; subjects: string[] | null; };
+export type CompliancePolicyTest = { compose?: string; expr: string; input?: unknown; inventory?: boolean; manifest?: string; message?: string; params?: Record<string, unknown> | null; selector?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; }; subject: string; };
+export type CompliancePolicyTestResult = { checked: number; error: string; failing: ({ asset: string; message: string; name: string; })[] | null; message: string; pass: boolean | null; };
+export type ComplianceRawReport = string;
+export type ComplianceReport = { disclaimer: string; from: string; generatedAt: string; instance: string; kind: string; scope: string; summary: Record<string, string> | null; tables: ({ columns: string[] | null; name: string; rows: (string[] | null)[] | null; })[] | null; title: string; to: string; };
+export type ComplianceReportRecord = { actor: string; at: string; format: string; id: string; kind: string; params: unknown; sha256: string; size: number; };
+export type ComplianceScan = { asset: string; assignmentId: string; benchmarkId: string; environmentId: string; error: string; factsDigest: string; failed: number; finishedAt: string | null; hasRaw: boolean; id: string; jobId: string; other: number; passed: number; results: ({ checkId: string; evidence: unknown; key: string; severity: string; status: string; title: string; })[] | null; source: string; startedAt: string; status: string; tool: string; toolVersion: string; };
+export type ComplianceScanRequest = { asset?: string; assignmentId?: string; benchmarks?: string[] | null; checks?: string[] | null; };
+export type ComplianceScorePoint = { day: string; effective: number | null; failed: number; passed: number; raw: number | null; waived: number; };
+export type ComplianceSettings = { admission?: { approvalWorkspace?: string; logPasses?: boolean; }; admissionDays?: number; alerts?: { enabled?: boolean; minSeverity?: string; onBlocked?: boolean; stages?: string[] | null; tags?: string[] | null; }; driftMinutes?: number; driftSeverity?: Record<string, string> | null; excludedEndpoints?: string[] | null; kubeBenchImage?: string; remediation?: { disallowSelf?: boolean; roles?: string[] | null; }; resultDays?: number; scanHours?: number; scoreDays?: number; tls?: { failDays?: number; profile?: string; warnDays?: number; }; tlsHours?: number; version: number; waivers?: { approvalFor?: string[] | null; approvalTimeoutHours?: number; disallowSelf?: boolean; maxCriticalDays?: number; maxDays?: number; reminderDays?: number[] | null; roles?: string[] | null; }; };
+export type ComplianceWaiver = { admissionId: string; approvalId: string; covered: number; createdAt: string; createdBy: string; decidedAt: string | null; decidedBy: string; expiresAt: string; id: string; kind: string; ownerActive: boolean; ownerId: string; ownerName: string; reason: string; renews: string; scope: { admission: { digest: string; environments: string[] | null; policies: string[] | null; subjects: string[] | null; } | null; checks: string[] | null; items: ({ asset: string; checkId: string; key: string; })[] | null; keys: string[] | null; selector: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; }; }; severity: string; source: string; status: string; workspaceId: string; };
+export type ComplianceWaiverDecision = { approve: boolean; note?: string; };
+export type ComplianceWaiverInput = { expiresAt: string; findings?: string[] | null; kind: string; ownerId?: string; reason: string; scope?: { admission?: { digest?: string; environments?: string[] | null; policies?: string[] | null; subjects?: string[] | null; } | null; checks?: string[] | null; items?: ({ asset?: string; checkId?: string; key?: string; })[] | null; keys?: string[] | null; selector?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; }; }; workspaceId?: string; };
 export type ComposeProject = { containers: number; name: string; services: number; };
 export type ComposeService = { containers: ({ Id: string; Image: string; Labels: Record<string, string> | null; Names: string[] | null; State: string; Status: string; })[] | null; ignored: boolean; name: string; state: string; };
 export type ConnectionResource = { access: string; description: string; folder: string; folderId: string | null; id: string; name: string; secrets: string[] | null; type: string; updatedAt: string; updatedBy: string; value: Record<string, unknown> | null; version: number; workspaceId: string; };
@@ -6620,6 +6659,330 @@ export interface Operations {
    */
   reviewAIDraft(id: string, body: DraftReview): Promise<ExceptionStatus>;
   /**
+   * Compliance overview.
+   * Effective and raw scores for the visible assets, per framework, server and project, with open findings by severity, drift counts, waivers expiring within 14 days, blocked admissions and the last scans. Scores are recomputed on the assets the caller may see.
+   * `GET /api/compliance/overview` · requires any role.
+   */
+  complianceOverview(query?: Query): Promise<ComplianceOverview>;
+  /**
+   * Score history.
+   * Daily snapshots for scope (global, asset:<key>, environment:<id>, project:<name>) and framework, from–to (at most two years). Global and project history is for unrestricted readers only.
+   * `GET /api/compliance/scores` · requires any role.
+   */
+  scoreHistory(query?: Query): Promise<ComplianceScorePoint[]>;
+  /**
+   * Compliance of one asset.
+   * asset is an inventory key (server:<id>, container:<env>/<name>, stack:<id>, cluster:<id>, k8s-object:<env>/<ns>/<kind>/<name>, endpoint:<host>:<port>). Latest scan per benchmark with results and evidence, open findings, drift and waivers.
+   * `GET /api/compliance/assets/{asset}` · requires any role.
+   */
+  complianceOfOneAsset(asset: string, query?: Query): Promise<ComplianceAsset>;
+  /**
+   * List frameworks.
+   * Built-in and imported frameworks with their controls.
+   * `GET /api/compliance/frameworks` · requires any role.
+   */
+  listFrameworks(query?: Query): Promise<ComplianceFramework[]>;
+  /**
+   * Read a framework.
+   * Each control's state over the visible assets (passing, supported, failing, manual, unknown), its checks and policies, pass and failure counts and manual evidence.
+   * `GET /api/compliance/frameworks/{id}` · requires any role.
+   */
+  readFramework(id: string, query?: Query): Promise<ComplianceFramework>;
+  /**
+   * Import or replace a custom framework.
+   * Custom frameworks only; built-ins are read-only. Validates control IDs and mappings to existing checks.
+   * `PUT /api/compliance/frameworks/{id}` · requires administrator.
+   */
+  importOrReplaceCustomFramework(id: string, body: ComplianceFrameworkImport): Promise<ComplianceFramework>;
+  /**
+   * Delete a custom framework.
+   * `DELETE /api/compliance/frameworks/{id}` · requires administrator.
+   */
+  deleteCustomFramework(id: string): Promise<OK>;
+  /**
+   * Record evidence for a manual control.
+   * For organisational controls no check covers: evidence and an optional https link per period (2026, 2026-Q3, 2026-H2 or 2026-10). Audited.
+   * `PUT /api/compliance/frameworks/{id}/controls/{control}/evidence` · requires operator or administrator.
+   */
+  recordEvidenceForManualControl(id: string, control: string, body: ComplianceEvidence): Promise<OK>;
+  /**
+   * List checks.
+   * Built-in, tool and drift checks with their CEL, facts, fix and mappings; filter by source, asset, framework and control.
+   * `GET /api/compliance/checks` · requires any role.
+   */
+  listChecks(query?: Query): Promise<ComplianceCheck[]>;
+  /**
+   * List benchmarks.
+   * `GET /api/compliance/benchmarks` · requires any role.
+   */
+  listBenchmarks(query?: Query): Promise<ComplianceBenchmark[]>;
+  /**
+   * List benchmark assignments.
+   * `GET /api/compliance/assignments` · requires any role.
+   */
+  listBenchmarkAssignments(query?: Query): Promise<ComplianceAssignment[]>;
+  /**
+   * Assign a benchmark.
+   * A benchmark on a selector of assets (kinds, environments, groups, tags, projects, assets) with params and a schedule (hourly, daily, weekly or manual). kube-bench, Lynis and OpenSCAP need step-up.
+   * `POST /api/compliance/assignments` · requires administrator.
+   */
+  assignBenchmark(body: ComplianceAssignmentInput): Promise<ComplianceAssignment>;
+  /**
+   * Change an assignment.
+   * Version-checked.
+   * `PUT /api/compliance/assignments/{id}` · requires administrator.
+   */
+  changeAssignment(id: string, body: ComplianceAssignmentInput): Promise<ComplianceAssignment>;
+  /**
+   * Remove an assignment.
+   * Results and findings stay until they age out or resolve.
+   * `DELETE /api/compliance/assignments/{id}` · requires administrator.
+   */
+  removeAssignment(id: string): Promise<OK>;
+  /**
+   * Scan now.
+   * {asset | assignmentId, benchmarks?, checks?}; execution compliance.scan. Servers waiting for approval are refused (409). Tool benchmarks are for administrators.
+   * `POST /api/compliance/scans` · requires operator or administrator.
+   */
+  scanNow(body: ComplianceScanRequest): Promise<Job>;
+  /**
+   * List scans.
+   * Newest first; asset, assignment and status filters (limit 1–500).
+   * `GET /api/compliance/scans` · requires any role.
+   */
+  listScans(query?: Query): Promise<ComplianceScan[]>;
+  /**
+   * Read a scan.
+   * With its results and evidence.
+   * `GET /api/compliance/scans/{id}` · requires any role.
+   */
+  readScan(id: string, query?: Query): Promise<ComplianceScan>;
+  /**
+   * Download a scan's raw tool report.
+   * OpenSCAP ARF, Lynis report or kube-bench JSON, unsealed for the download; audited.
+   * `GET /api/compliance/scans/{id}/raw` · requires administrator.
+   */
+  downloadScanSRawToolReport(id: string, query?: Query): Promise<ComplianceRawReport>;
+  /**
+   * List findings.
+   * Filter by state (open by default, all, resolved, waived, muted), severity, source, check, asset, key, environment, framework and control, q; limit 1–500 and offset.
+   * `GET /api/compliance/findings` · requires any role.
+   */
+  listFindings2(query?: Query): Promise<ComplianceFindingPage>;
+  /**
+   * Read a finding.
+   * With evidence, history, mapped controls, the fix, the waiver and the compliance alert.
+   * `GET /api/compliance/findings/{id}` · requires any role.
+   */
+  readFinding2(id: string, query?: Query): Promise<ComplianceFinding>;
+  /**
+   * List policies.
+   * Compliance policies and, read-only, Fleets governance policies as sources (origin fleets), with open finding counts.
+   * `GET /api/compliance/policies` · requires any role.
+   */
+  listPolicies(query?: Query): Promise<CompliancePolicy[]>;
+  /**
+   * Create a policy.
+   * CEL compiled and run on a sample input of every subject; 400 with positions on errors. A template fills what is empty. Administrators write instance policies; workspace administrators their workspace's flow, action and promotion policies. Step-up when admission is enforce or approve.
+   * `POST /api/compliance/policies` · requires operator or administrator.
+   */
+  createPolicy(body: CompliancePolicyInput): Promise<CompliancePolicy>;
+  /**
+   * List policy templates.
+   * The design's examples and one template per Fleets and Kubernetes rule.
+   * `GET /api/compliance/policies/templates` · requires any role.
+   */
+  listPolicyTemplates(query?: Query): Promise<CompliancePolicyTemplate[]>;
+  /**
+   * Test a policy.
+   * Evaluates draft CEL against a pasted input, Compose file or manifest, or (inventory=true) every visible asset of the subject. Changes nothing.
+   * `POST /api/compliance/policies/test` · requires operator or administrator.
+   */
+  testPolicy(body: CompliancePolicyTest): Promise<CompliancePolicyTestResult>;
+  /**
+   * Convert a Fleets policy.
+   * The equivalent CEL policies and a side-by-side check on current stacks; apply=true creates them and switches the Fleets policy to report only (refused, 409, when they disagree).
+   * `POST /api/compliance/policies/convert` · requires administrator.
+   */
+  convertFleetsPolicy(body: CompliancePolicyConvert): Promise<CompliancePolicyConversion>;
+  /**
+   * Read a policy.
+   * With its versions and open finding count.
+   * `GET /api/compliance/policies/{id}` · requires any role.
+   */
+  readPolicy(id: string, query?: Query): Promise<CompliancePolicy>;
+  /**
+   * Change a policy.
+   * Version-checked; refused for policies a Resource Sync owns. Step-up when admission is enforce or approve.
+   * `PUT /api/compliance/policies/{id}` · requires operator or administrator.
+   */
+  changePolicy(id: string, body: CompliancePolicyInput): Promise<CompliancePolicy>;
+  /**
+   * Delete a policy.
+   * Its findings resolve. Step-up.
+   * `DELETE /api/compliance/policies/{id}` · requires operator or administrator.
+   */
+  deletePolicy(id: string): Promise<OK>;
+  /**
+   * List admission decisions.
+   * Newest first (limit 1–500), outcome filter: hook, server, subject, content digest, outcome, breaches, waivers, approval and approval validity (24 hours, that server only).
+   * `GET /api/compliance/admissions` · requires any role.
+   */
+  listAdmissionDecisions(query?: Query): Promise<ComplianceAdmission[]>;
+  /**
+   * List waivers.
+   * With owner (and whether still active), expiry and status; vulnerability exceptions are included read-only (source vulnerabilities).
+   * `GET /api/compliance/waivers` · requires any role.
+   */
+  listWaivers(query?: Query): Promise<ComplianceWaiver[]>;
+  /**
+   * Request a waiver.
+   * Reason, kind, owner and expiry are required; at most 365 days, 90 for critical findings. High and critical waivers wait for an approval. Admission waivers are for administrators.
+   * `POST /api/compliance/waivers` · requires operator or administrator.
+   */
+  requestWaiver(body: ComplianceWaiverInput): Promise<ComplianceWaiver>;
+  /**
+   * Renew a waiver.
+   * A new waiver linked to the old one, which ends when the new one is active.
+   * `POST /api/compliance/waivers/{id}/renew` · requires operator or administrator.
+   */
+  renewWaiver(id: string, body: ComplianceWaiverInput): Promise<ComplianceWaiver>;
+  /**
+   * Approve or reject a waiver.
+   * For pending waivers; not by the requester. Under separation of duties it needs the Compliance approval right.
+   * `POST /api/compliance/waivers/{id}/decision` · requires administrator.
+   */
+  approveOrRejectWaiver(id: string, body: ComplianceWaiverDecision): Promise<ComplianceWaiver>;
+  /**
+   * Revoke a waiver.
+   * Administrators and the owner revoke; the requester withdraws a pending request. Covered findings reopen.
+   * `DELETE /api/compliance/waivers/{id}` · requires operator or administrator.
+   */
+  revokeWaiver(id: string): Promise<OK>;
+  /**
+   * List drift.
+   * Filter by asset, detector and state (open, resolved, all). Diffs are redacted.
+   * `GET /api/compliance/drift` · requires any role.
+   */
+  listDrift(query?: Query): Promise<ComplianceDrift[]>;
+  /**
+   * Check for drift now.
+   * {asset?, detector?}; execution compliance.drift. Everything needs unrestricted access.
+   * `POST /api/compliance/drift/check` · requires operator or administrator.
+   */
+  checkForDriftNow(body: ComplianceDriftCheck): Promise<Job>;
+  /**
+   * List host baselines.
+   * `GET /api/compliance/baselines` · requires any role.
+   */
+  listHostBaselines(query?: Query): Promise<ComplianceBaseline[]>;
+  /**
+   * Create a baseline.
+   * From a server's latest facts (scan it first); pending until an administrator approves it.
+   * `POST /api/compliance/baselines` · requires operator or administrator.
+   */
+  createBaseline(body: ComplianceBaselineInput): Promise<ComplianceBaseline>;
+  /**
+   * Approve a baseline.
+   * Not by its creator under separation of duties.
+   * `POST /api/compliance/baselines/{id}/approve` · requires administrator.
+   */
+  approveBaseline(id: string): Promise<ComplianceBaseline>;
+  /**
+   * Accept drift into a baseline.
+   * {drift: [ids]}; a new version, pending approval unless an administrator accepts without separation of duties.
+   * `POST /api/compliance/baselines/{id}/accept` · requires operator or administrator.
+   */
+  acceptDriftIntoBaseline(id: string, body: ComplianceBaselineAccept): Promise<ComplianceBaseline>;
+  /**
+   * Delete a baseline.
+   * Step-up.
+   * `DELETE /api/compliance/baselines/{id}` · requires administrator.
+   */
+  deleteBaseline(id: string): Promise<OK>;
+  /**
+   * List TLS endpoints.
+   * Discovered (Core, HTTPS monitors, websites) and added endpoints with their latest posture and certificate days left.
+   * `GET /api/compliance/endpoints` · requires any role.
+   */
+  listTLSEndpoints(query?: Query): Promise<ComplianceEndpoint[]>;
+  /**
+   * Add a TLS endpoint.
+   * host and port (443); internal (private addresses) needs an administrator.
+   * `POST /api/compliance/endpoints` · requires operator or administrator.
+   */
+  addTLSEndpoint(body: ComplianceEndpointInput): Promise<ComplianceEndpoint>;
+  /**
+   * Remove an added endpoint.
+   * Discovered endpoints are excluded in the settings instead.
+   * `DELETE /api/compliance/endpoints/{id}` · requires operator or administrator.
+   */
+  removeAddedEndpoint(id: string): Promise<OK>;
+  /**
+   * Build a remediation plan.
+   * {findings} or a filter (severity, check, asset); one step per asset and fix binding: a Procedure, an Action, a reconcile action, adopting into a baseline, or by hand.
+   * `POST /api/compliance/plans` · requires operator or administrator.
+   */
+  buildRemediationPlan(body: CompliancePlanInput): Promise<CompliancePlan>;
+  /**
+   * List remediation plans.
+   * `GET /api/compliance/plans` · requires any role.
+   */
+  listRemediationPlans2(query?: Query): Promise<CompliancePlan[]>;
+  /**
+   * Read a remediation plan.
+   * stale is set when a scan changed its findings since it was built.
+   * `GET /api/compliance/plans/{id}` · requires any role.
+   */
+  readRemediationPlan2(id: string, query?: Query): Promise<CompliancePlan>;
+  /**
+   * Dry-run a plan.
+   * Execution compliance.dryrun; the result is saved on the plan.
+   * `POST /api/compliance/plans/{id}/dry-run` · requires operator or administrator.
+   */
+  dryRunPlan(id: string): Promise<Job>;
+  /**
+   * Request approval for a plan.
+   * 409 when it is not a draft or rejected.
+   * `POST /api/compliance/plans/{id}/approval` · requires operator or administrator.
+   */
+  requestApprovalForPlan(id: string): Promise<Approval>;
+  /**
+   * Run an approved plan.
+   * {when: now|window}. Step-up; under separation of duties the Compliance remediation right. Stale steps are skipped; each step is verified by a targeted rescan.
+   * `POST /api/compliance/plans/{id}/run` · requires administrator.
+   */
+  runApprovedPlan(id: string, body: CompliancePlanRun): Promise<Job>;
+  /**
+   * Delete a plan.
+   * Refused while it runs.
+   * `DELETE /api/compliance/plans/{id}` · requires administrator.
+   */
+  deletePlan(id: string): Promise<OK>;
+  /**
+   * List generated reports.
+   * The caller's own, or every report for administrators: kind, format, parameters, SHA-256 and size.
+   * `GET /api/compliance/reports` · requires any role.
+   */
+  listGeneratedReports(query?: Query): Promise<ComplianceReportRecord[]>;
+  /**
+   * Download a compliance report.
+   * kind framework|asset|waivers|drift|admissions|executive; format pdf|csv|json; framework, asset, from, to. Generated as the caller; CSV is a ZIP for several tables. The file's SHA-256 is recorded (X-WMI-Report-SHA256) and the download audited.
+   * `GET /api/compliance/reports/{kind}` · requires any role.
+   */
+  downloadComplianceReport(kind: string, query?: Query): Promise<ComplianceReport>;
+  /**
+   * Read compliance settings.
+   * `GET /api/compliance/settings` · requires any role.
+   */
+  readComplianceSettings(query?: Query): Promise<ComplianceSettings>;
+  /**
+   * Change compliance settings.
+   * Version-checked. Step-up.
+   * `PUT /api/compliance/settings` · requires administrator.
+   */
+  changeComplianceSettings(body: ComplianceSettings): Promise<ComplianceSettings>;
+  /**
    * List alert deliveries.
    * state unsent (default: pending, failed and exhausted), pending, failed (retrying with exponential backoff from 30 seconds, doubling up to an hour), exhausted (all 8 attempts failed) or sent; newest 200, with the count of each unsent state.
    * `GET /api/alert-deliveries` · requires administrator.
@@ -6824,6 +7187,7 @@ export interface Operations {
 
 /** name: [method, path, path parameters, has body] */
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
+  acceptDriftIntoBaseline: ["POST","/api/compliance/baselines/{id}/accept",["id"],true],
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   acknowledgeInstanceHealthAlert: ["POST","/api/health/instance/alerts/{id}/acknowledge",["id"],false],
   actOnUptimeMonitor: ["POST","/api/uptime/monitors/{id}/{action}",["id","action"],true],
@@ -6838,6 +7202,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
   addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
+  addTLSEndpoint: ["POST","/api/compliance/endpoints",[],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyInstanceConfiguration: ["POST","/api/instance/config/apply",[],true],
   applyKubernetesManifests: ["POST","/api/environments/{id}/kubernetes/apply",["id"],true],
@@ -6847,13 +7212,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   applyUptimeKumaImport: ["POST","/api/uptime/imports/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
   approveApplicationDeployment: ["POST","/api/templates/deployments/{id}/approve",["id"],false],
+  approveBaseline: ["POST","/api/compliance/baselines/{id}/approve",["id"],false],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
   approveOrRejectGuestUpdatePlan: ["POST","/api/proxmox-update-plans/{id}/decision",["id"],true],
+  approveOrRejectWaiver: ["POST","/api/compliance/waivers/{id}/decision",["id"],true],
   approveOrTrustUptimeVantagePoint: ["PUT","/api/uptime/vantage/agents/{id}",["id"],true],
   approveServerWaitingForApproval: ["POST","/api/agents/{id}/approve",["id"],true],
   archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   askForPodConsole: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",["id","ns","pod"],true],
+  assignBenchmark: ["POST","/api/compliance/assignments",[],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
   attachVolumeClaimToWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims",["id","ns","kind","name"],true],
   attachVolumeToContainer: ["POST","/api/environments/{id}/volumes/{volume}/attach",["id","volume"],true],
@@ -6864,6 +7232,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
   browseHostDirectory: ["GET","/api/environments/{id}/host/files",["id"],false],
   browseTable: ["GET","/api/workspaces/{id}/datatables/rows",["id"],false],
+  buildRemediationPlan: ["POST","/api/compliance/plans",[],true],
   callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
   cancelEdgeJobRun: ["POST","/api/fleets/edge-runs/{id}/cancel",["id"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
@@ -6872,7 +7241,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
   changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
+  changeAssignment: ["PUT","/api/compliance/assignments/{id}",["id"],true],
   changeClusterVolumeSAvailability: ["PUT","/api/swarms/{id}/volumes/{volume}",["id","volume"],true],
+  changeComplianceSettings: ["PUT","/api/compliance/settings",[],true],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
   changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
   changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
@@ -6886,6 +7257,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeOpenTelemetryExport: ["PUT","/api/opentelemetry",[],true],
   changePluginConnection: ["PUT","/api/plugins/{id}/connections/{conn}",["id","conn"],true],
+  changePolicy: ["PUT","/api/compliance/policies/{id}",["id"],true],
   changePrometheusMetricsSettings: ["PUT","/api/metrics/settings",[],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
@@ -6904,6 +7276,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkBuilder: ["POST","/api/builders/{id}/check",["id"],false],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
+  checkForDriftNow: ["POST","/api/compliance/drift/check",[],true],
   checkForFixes: ["POST","/api/vulnerabilities/candidates/check",[],true],
   checkForNewRelease: ["POST","/api/versions/check",[],false],
   checkGovernancePolicy: ["POST","/api/fleets/policies/{id}/check",["id"],false],
@@ -6924,12 +7297,15 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
+  complianceOfOneAsset: ["GET","/api/compliance/assets/{asset}",["asset"],false],
+  complianceOverview: ["GET","/api/compliance/overview",[],false],
   connectDockerSwarm: ["POST","/api/swarms",[],true],
   connectManagedCluster: ["POST","/api/kubernetes/cloud",[],true],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
   connectPrometheusToKubernetesCluster: ["PUT","/api/environments/{id}/kubernetes/prometheus",["id"],true],
   connectSideroOmni: ["PUT","/api/kubernetes/omni",[],true],
   connectWebsite: ["POST","/api/websites/sites",[],true],
+  convertFleetsPolicy: ["POST","/api/compliance/policies/convert",[],true],
   copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
   cordonUncordonOrDrainNode: ["POST","/api/environments/{id}/kubernetes/nodes/{node}/{action}",["id","node","action"],false],
   createAction: ["POST","/api/actions",[],true],
@@ -6942,6 +7318,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createAuditDestination: ["POST","/api/audit/destinations",[],true],
   createAzureConnection: ["POST","/api/aci/connections",[],true],
   createBackupPolicy: ["POST","/api/backup-policies",[],true],
+  createBaseline: ["POST","/api/compliance/baselines",[],true],
   createBuilder: ["POST","/api/builders",[],true],
   createCatalog: ["POST","/api/templates/catalogs",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
@@ -6978,6 +7355,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
   createOverlayNetwork: ["POST","/api/swarms/{id}/networks",["id"],true],
   createPipeline: ["POST","/api/pipelines",[],true],
+  createPolicy: ["POST","/api/compliance/policies",[],true],
   createProcedure: ["POST","/api/procedures",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createResourceType: ["POST","/api/resource-types",[],true],
@@ -7011,12 +7389,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteAzureConnection: ["DELETE","/api/aci/connections/{id}",["id"],false],
   deleteBackupPolicy: ["DELETE","/api/backup-policies/{id}",["id"],false],
   deleteBackupRepository: ["DELETE","/api/backup-repositories/{id}",["id"],false],
+  deleteBaseline: ["DELETE","/api/compliance/baselines/{id}",["id"],false],
   deleteBuilder: ["DELETE","/api/builders/{id}",["id"],false],
   deleteCatalog: ["DELETE","/api/templates/catalogs/{id}",["id"],false],
   deleteCheckout: ["DELETE","/api/checkouts/{id}",["id"],false],
   deleteConnectionResource: ["DELETE","/api/connection-resources/{id}",["id"],false],
   deleteContainerGroup: ["DELETE","/api/aci/connections/{id}/groups/{rg}/{name}",["id","rg","name"],false],
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
+  deleteCustomFramework: ["DELETE","/api/compliance/frameworks/{id}",["id"],false],
   deleteDashboard: ["DELETE","/api/dashboards/{id}",["id"],false],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
@@ -7042,6 +7422,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteKubernetesObject: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",["id","ns","kind","name"],false],
   deleteMaintenanceWindow: ["DELETE","/api/uptime/maintenance/{id}",["id"],false],
   deletePipeline: ["DELETE","/api/pipelines/{id}",["id"],false],
+  deletePlan: ["DELETE","/api/compliance/plans/{id}",["id"],false],
+  deletePolicy: ["DELETE","/api/compliance/policies/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
@@ -7084,13 +7466,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   discoverProxmoxCluster: ["POST","/api/proxmox/{id}/discover",["id"],false],
   dismissUptimeVantageRequest: ["DELETE","/api/uptime/vantage/requests/{id}",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
+  downloadComplianceReport: ["GET","/api/compliance/reports/{kind}",["kind"],false],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
   downloadLocalCertificateAuthority: ["GET","/api/tls/authority",[],false],
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
   downloadRestoreTestEvidence: ["GET","/api/backup-restore-tests/{id}/evidence",["id"],false],
   downloadSBOM: ["GET","/api/vulnerabilities/artifacts/{id}/sbom",["id"],false],
+  downloadScanSRawToolReport: ["GET","/api/compliance/scans/{id}/raw",["id"],false],
   drawPluginSContainerPanel: ["POST","/api/environments/{id}/plugin-panels/{plugin}",["id","plugin"],true],
   drawPluginSIdentityAccessTab: ["POST","/api/plugins/{id}/identity-tab",["id"],true],
+  dryRunPlan: ["POST","/api/compliance/plans/{id}/dry-run",["id"],false],
   dryRunRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/dry-run",["id"],false],
   duplicateContainer: ["POST","/api/environments/{id}/containers/{container}/duplicate",["id","container"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
@@ -7114,6 +7499,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
   importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
+  importOrReplaceCustomFramework: ["PUT","/api/compliance/frameworks/{id}",["id"],true],
   importRepositorySSnapshots: ["POST","/api/backup-repositories/{id}/import",["id"],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   insertRow: ["POST","/api/workspaces/{id}/datatables/rows",["id"],true],
@@ -7137,6 +7523,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAccessReviews: ["GET","/api/authentication/reviews",[],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
+  listAdmissionDecisions: ["GET","/api/compliance/admissions",[],false],
   listAdmissionPolicies: ["GET","/api/environments/{id}/kubernetes/policies",["id"],false],
   listAlertDeliveries: ["GET","/api/alert-deliveries",[],false],
   listAlerterDestinationKinds: ["GET","/api/alerters/kinds",[],false],
@@ -7154,11 +7541,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listBackupRepositories: ["GET","/api/backup-repositories",[],false],
   listBackupRestoreTests: ["GET","/api/backup-restore-tests",[],false],
   listBackupSnapshots: ["GET","/api/backup-snapshots",[],false],
+  listBenchmarkAssignments: ["GET","/api/compliance/assignments",[],false],
+  listBenchmarks: ["GET","/api/compliance/benchmarks",[],false],
   listBuilders: ["GET","/api/builders",[],false],
   listCITests: ["GET","/api/ci-tests",[],false],
   listCatalogs: ["GET","/api/templates/catalogs",[],false],
   listChartVersions: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}",["repo","chart"],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
+  listChecks: ["GET","/api/compliance/checks",[],false],
   listConnectionResources: ["GET","/api/connection-resources",[],false],
   listContainerGroups: ["GET","/api/aci/connections/{id}/groups",["id"],false],
   listContainerRegistries: ["GET","/api/registries",[],false],
@@ -7180,6 +7570,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDockerSocketHosts: ["GET","/api/uptime/docker-hosts",[],false],
   listDockerSwarms: ["GET","/api/swarms",[],false],
   listDockerVolumes: ["GET","/api/environments/{id}/volumes",["id"],false],
+  listDrift: ["GET","/api/compliance/drift",[],false],
   listEdgeJobRuns: ["GET","/api/fleets/edge-jobs/{id}/runs",["id"],false],
   listEdgeJobs: ["GET","/api/fleets/edge-jobs",[],false],
   listElevationRequests: ["GET","/api/authentication/elevations",[],false],
@@ -7190,6 +7581,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listExceptions: ["GET","/api/vulnerabilities/exceptions",[],false],
   listExecutions: ["GET","/api/jobs",[],false],
   listFindings: ["GET","/api/vulnerabilities/findings",[],false],
+  listFindings2: ["GET","/api/compliance/findings",[],false],
   listFindingsDueForFixCheck: ["GET","/api/vulnerabilities/rechecks",[],false],
   listFixCandidates: ["GET","/api/vulnerabilities/candidates",[],false],
   listFleetDeployments: ["GET","/api/fleets/deployments",[],false],
@@ -7198,7 +7590,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listFlows: ["GET","/api/flows",[],false],
   listFolderAndItemPermissions: ["GET","/api/workspaces/{id}/permissions",["id"],false],
   listFolders: ["GET","/api/workspaces/{id}/folders",["id"],false],
+  listFrameworks: ["GET","/api/compliance/frameworks",[],false],
   listGateDecisions: ["GET","/api/vulnerabilities/gate",[],false],
+  listGeneratedReports: ["GET","/api/compliance/reports",[],false],
   listGitAccounts: ["GET","/api/git/accounts",[],false],
   listGitOpsAutomation: ["GET","/api/gitops/automations",[],false],
   listGitOpsDeployments: ["GET","/api/environments/{id}/kubernetes/gitops",["id"],false],
@@ -7211,6 +7605,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listHeldSnapshots: ["GET","/api/backup-holds",[],false],
   listHelmReleases: ["GET","/api/environments/{id}/kubernetes/helm/releases",["id"],false],
   listHelmRepositories: ["GET","/api/kubernetes/helm/repositories",[],false],
+  listHostBaselines: ["GET","/api/compliance/baselines",[],false],
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
   listImageBuilds: ["GET","/api/builds",[],false],
   listImports: ["GET","/api/imports",[],false],
@@ -7244,6 +7639,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPluginSEventSources: ["GET","/api/plugins/{id}/sources",["id"],false],
   listPluginSEvents: ["GET","/api/plugins/{id}/events",["id"],false],
   listPluginSScheduleRuns: ["GET","/api/plugins/{id}/schedules",["id"],false],
+  listPolicies: ["GET","/api/compliance/policies",[],false],
+  listPolicyTemplates: ["GET","/api/compliance/policies/templates",[],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
@@ -7253,6 +7650,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listRegistryRepositories: ["GET","/api/registries/{id}/repositories",["id"],false],
   listRemediationPlans: ["GET","/api/vulnerabilities/plans",[],false],
+  listRemediationPlans2: ["GET","/api/compliance/plans",[],false],
   listRemediationRuns: ["GET","/api/vulnerabilities/runs",[],false],
   listRemoteInstanceSWorkspaces: ["GET","/api/remote-instances/{id}/workspaces",["id"],false],
   listRemoteInstances: ["GET","/api/remote-instances",[],false],
@@ -7264,6 +7662,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRoleMappings: ["GET","/api/authentication/mappings",[],false],
   listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
+  listScans: ["GET","/api/compliance/scans",[],false],
   listSchedules: ["GET","/api/schedules",[],false],
   listSecretBackends: ["GET","/api/secret-backends",[],false],
   listSecurityPolicyChanges: ["GET","/api/authentication/policy/history",[],false],
@@ -7286,6 +7685,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSwarmStacks: ["GET","/api/swarms/{id}/stacks",["id"],false],
   listSwarmTasks: ["GET","/api/swarms/{id}/tasks",["id"],false],
   listSwarmVolumes: ["GET","/api/swarms/{id}/volumes",["id"],false],
+  listTLSEndpoints: ["GET","/api/compliance/endpoints",[],false],
   listTableVersions: ["GET","/api/pipelines/{id}/snapshots",["id"],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
@@ -7295,6 +7695,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listUptimeProxies: ["GET","/api/uptime/proxies",[],false],
   listUptimeTags: ["GET","/api/uptime/tags",[],false],
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
+  listWaivers: ["GET","/api/compliance/waivers",[],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
   listWebsiteImages: ["GET","/api/websites/sites/{id}/assets",["id"],false],
   listWebsiteMembers: ["GET","/api/websites/sites/{id}/members",["id"],false],
@@ -7401,6 +7802,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readChartSDefaultValues: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",["repo","chart"],false],
   readClusterSPlatformAndLifecycle: ["GET","/api/environments/{id}/kubernetes/lifecycle",["id"],false],
   readCodebase: ["GET","/api/action-codebases/{hash}",["hash"],false],
+  readComplianceSettings: ["GET","/api/compliance/settings",[],false],
   readComposeServiceLogs: ["GET","/api/stacks/{id}/logs",["id"],false],
   readConfigMap: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],false],
   readConnectionResource: ["GET","/api/connection-resources/{id}",["id"],false],
@@ -7433,8 +7835,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readExecutionSettings: ["GET","/api/jobs/settings",[],false],
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
+  readFinding2: ["GET","/api/compliance/findings/{id}",["id"],false],
   readFlow: ["GET","/api/flows/{id}",["id"],false],
   readFlowRun: ["GET","/api/flow-runs/{job}",["job"],false],
+  readFramework: ["GET","/api/compliance/frameworks/{id}",["id"],false],
   readGatekeeperSState: ["GET","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   readGitOpsDeploymentWebhook: ["GET","/api/environments/{id}/kubernetes/gitops/{sync}/hook",["id","sync"],false],
   readGuestUpdateRules: ["GET","/api/proxmox-updates/settings",[],false],
@@ -7476,18 +7880,21 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPipelineRun: ["GET","/api/pipelines/{id}/runs/{run}",["id","run"],false],
   readPodContainerSLogs: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/logs",["id","ns","pod"],false],
   readPodSecurityLevels: ["GET","/api/environments/{id}/kubernetes/podsecurity",["id"],false],
+  readPolicy: ["GET","/api/compliance/policies/{id}",["id"],false],
   readProcedureChildExecutions: ["GET","/api/procedures/runs/{id}/children",["id"],false],
   readPrometheusMetricsSettings: ["GET","/api/metrics/settings",[],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
   readQueueAndConcurrencyHistory: ["GET","/api/queue/history",[],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
+  readRemediationPlan2: ["GET","/api/compliance/plans/{id}",["id"],false],
   readRemediationRun: ["GET","/api/vulnerabilities/runs/{id}",["id"],false],
   readReport: ["GET","/api/vulnerabilities/reports/{kind}",["kind"],false],
   readRepositorySKeys: ["GET","/api/backup-repositories/{id}/keys",["id"],false],
   readRepositorySReplication: ["GET","/api/backup-repositories/{id}/replication",["id"],false],
   readResourceSyncPlan: ["GET","/api/gitops/syncs/{id}/plan",["id"],false],
   readSBOM: ["GET","/api/vulnerabilities/artifacts/{id}",["id"],false],
+  readScan: ["GET","/api/compliance/scans/{id}",["id"],false],
   readScheduleHistory: ["GET","/api/schedules/{id}/history",["id"],false],
   readScheduleTimeline: ["GET","/api/schedules/timeline",[],false],
   readScriptIsolation: ["GET","/api/actions/isolation",[],false],
@@ -7552,6 +7959,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
   readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
   reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
+  recordEvidenceForManualControl: ["PUT","/api/compliance/frameworks/{id}/controls/{control}/evidence",["id","control"],true],
   redeployItemVersion: ["POST","/api/item-versions/{id}/redeploy",["id"],true],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
@@ -7562,7 +7970,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   relayPluginRequestThroughAgent: ["POST","/api/plugin-runtime/relay",[],true],
   releaseHeldSnapshot: ["DELETE","/api/backup-snapshots/{id}/hold",["id"],false],
   remediateDrift: ["POST","/api/fleets/policies/{id}/remediate",["id"],false],
+  removeAddedEndpoint: ["DELETE","/api/compliance/endpoints/{id}",["id"],false],
   removeApplication: ["DELETE","/api/templates/deployments/{id}",["id"],false],
+  removeAssignment: ["DELETE","/api/compliance/assignments/{id}",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
   removeClusterVolume: ["DELETE","/api/swarms/{id}/volumes/{volume}",["id","volume"],false],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
@@ -7592,15 +8002,18 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
+  renewWaiver: ["POST","/api/compliance/waivers/{id}/renew",["id"],true],
   reorderYourDashboards: ["PUT","/api/dashboards/order",[],true],
   reorderYourWebViewBoards: ["PUT","/api/web-views/board-order",[],true],
   replaceCoreDownWatchers: ["PUT","/api/uptime/watchers",[],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
+  requestApprovalForPlan: ["POST","/api/compliance/plans/{id}/approval",["id"],false],
   requestApprovalOfRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/approval",["id"],false],
   requestException: ["POST","/api/vulnerabilities/exceptions",[],true],
   requestPromotion: ["POST","/api/promotions",[],true],
+  requestWaiver: ["POST","/api/compliance/waivers",[],true],
   resetPersonSSecondFactors: ["POST","/api/users/{id}/mfa/reset",["id"],true],
   resizeVolumeClaim: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size",["id","ns","name"],true],
   resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
@@ -7626,6 +8039,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeRunSPublicLinks: ["DELETE","/api/jobs/{id}/links",["id"],false],
   revokeScrapeToken: ["DELETE","/api/metrics/token",[],false],
   revokeServerIdentity: ["POST","/api/agents/{id}/revoke",["id"],false],
+  revokeWaiver: ["DELETE","/api/compliance/waivers/{id}",["id"],false],
   revokeWebhookToken: ["DELETE","/api/webhook-tokens/{id}",["id"],false],
   revokeWorkspaceInvitation: ["DELETE","/api/workspaces/{id}/invitations/{invitation}",["id","invitation"],false],
   rollBackSwarmService: ["POST","/api/swarms/{id}/services/{service}/rollback",["id","service"],false],
@@ -7643,6 +8057,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   rotateWorkspaceKey: ["POST","/api/workspaces/{id}/encryption-key",["id"],true],
   runAction: ["POST","/api/actions/{id}/run",["id"],true],
   runActionAndWaitForItsResult: ["POST","/api/actions/{id}/call",["id"],true],
+  runApprovedPlan: ["POST","/api/compliance/plans/{id}/run",["id"],true],
   runBackendFromSource: ["POST","/api/apps/{id}/backends/{name}/test",["id","name"],true],
   runCommandInContainer: ["POST","/api/environments/{id}/containers/{container}/exec",["id","container"],true],
   runCommandInTerminal: ["POST","/api/terminals/{id}/execute",["id"],true],
@@ -7684,7 +8099,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveYourNotificationSettings: ["PUT","/api/notifications/settings",[],true],
   scaleSwarmService: ["POST","/api/swarms/{id}/services/{service}/scale",["id","service"],true],
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
+  scanNow: ["POST","/api/compliance/scans",[],true],
   scanServer: ["POST","/api/vulnerabilities/scan",[],true],
+  scoreHistory: ["GET","/api/compliance/scores",[],false],
   searchHelmCharts: ["GET","/api/kubernetes/helm/charts",[],false],
   searchWorkspace: ["GET","/api/search",[],false],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
@@ -7735,6 +8152,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testMachineImage: ["POST","/api/backup-snapshots/{id}/machine-test",["id"],true],
   testPluginConnection: ["POST","/api/plugins/{id}/connections/{conn}/test",["id","conn"],false],
   testPluginSConnection: ["POST","/api/plugins/{id}/connection/test",["id"],false],
+  testPolicy: ["POST","/api/compliance/policies/test",[],true],
   testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   testRestoringContainer: ["POST","/api/backup-snapshots/{id}/container-test",["id"],true],

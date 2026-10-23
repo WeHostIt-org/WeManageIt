@@ -13054,6 +13054,719 @@
     "Status": 200
   },
   {
+    "Name": "complianceOverview",
+    "Method": "GET",
+    "Path": "/api/compliance/overview",
+    "Title": "Compliance overview",
+    "Note": "Effective and raw scores for the visible assets, per framework, server and project, with open findings by severity, drift counts, waivers expiring within 14 days, blocked admissions and the last scans. Scores are recomputed on the assets the caller may see.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "scoreHistory",
+    "Method": "GET",
+    "Path": "/api/compliance/scores",
+    "Title": "Score history",
+    "Note": "Daily snapshots for scope (global, asset:\u003ckey\u003e, environment:\u003cid\u003e, project:\u003cname\u003e) and framework, from–to (at most two years). Global and project history is for unrestricted readers only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceScorePoint[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "complianceOfOneAsset",
+    "Method": "GET",
+    "Path": "/api/compliance/assets/{asset}",
+    "Title": "Compliance of one asset",
+    "Note": "asset is an inventory key (server:\u003cid\u003e, container:\u003cenv\u003e/\u003cname\u003e, stack:\u003cid\u003e, cluster:\u003cid\u003e, k8s-object:\u003cenv\u003e/\u003cns\u003e/\u003ckind\u003e/\u003cname\u003e, endpoint:\u003chost\u003e:\u003cport\u003e). Latest scan per benchmark with results and evidence, open findings, drift and waivers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceAsset",
+    "Params": [
+      "asset"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFrameworks",
+    "Method": "GET",
+    "Path": "/api/compliance/frameworks",
+    "Title": "List frameworks",
+    "Note": "Built-in and imported frameworks with their controls.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceFramework[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFramework",
+    "Method": "GET",
+    "Path": "/api/compliance/frameworks/{id}",
+    "Title": "Read a framework",
+    "Note": "Each control's state over the visible assets (passing, supported, failing, manual, unknown), its checks and policies, pass and failure counts and manual evidence.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceFramework",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importOrReplaceCustomFramework",
+    "Method": "PUT",
+    "Path": "/api/compliance/frameworks/{id}",
+    "Title": "Import or replace a custom framework",
+    "Note": "Custom frameworks only; built-ins are read-only. Validates control IDs and mappings to existing checks.",
+    "Access": "admin",
+    "Input": "ComplianceFrameworkImport",
+    "Output": "ComplianceFramework",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteCustomFramework",
+    "Method": "DELETE",
+    "Path": "/api/compliance/frameworks/{id}",
+    "Title": "Delete a custom framework",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "recordEvidenceForManualControl",
+    "Method": "PUT",
+    "Path": "/api/compliance/frameworks/{id}/controls/{control}/evidence",
+    "Title": "Record evidence for a manual control",
+    "Note": "For organisational controls no check covers: evidence and an optional https link per period (2026, 2026-Q3, 2026-H2 or 2026-10). Audited.",
+    "Access": "operator",
+    "Input": "ComplianceEvidence",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "control"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listChecks",
+    "Method": "GET",
+    "Path": "/api/compliance/checks",
+    "Title": "List checks",
+    "Note": "Built-in, tool and drift checks with their CEL, facts, fix and mappings; filter by source, asset, framework and control.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceCheck[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listBenchmarks",
+    "Method": "GET",
+    "Path": "/api/compliance/benchmarks",
+    "Title": "List benchmarks",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceBenchmark[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listBenchmarkAssignments",
+    "Method": "GET",
+    "Path": "/api/compliance/assignments",
+    "Title": "List benchmark assignments",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceAssignment[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "assignBenchmark",
+    "Method": "POST",
+    "Path": "/api/compliance/assignments",
+    "Title": "Assign a benchmark",
+    "Note": "A benchmark on a selector of assets (kinds, environments, groups, tags, projects, assets) with params and a schedule (hourly, daily, weekly or manual). kube-bench, Lynis and OpenSCAP need step-up.",
+    "Access": "admin",
+    "Input": "ComplianceAssignmentInput",
+    "Output": "ComplianceAssignment",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeAssignment",
+    "Method": "PUT",
+    "Path": "/api/compliance/assignments/{id}",
+    "Title": "Change an assignment",
+    "Note": "Version-checked.",
+    "Access": "admin",
+    "Input": "ComplianceAssignmentInput",
+    "Output": "ComplianceAssignment",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAssignment",
+    "Method": "DELETE",
+    "Path": "/api/compliance/assignments/{id}",
+    "Title": "Remove an assignment",
+    "Note": "Results and findings stay until they age out or resolve.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "scanNow",
+    "Method": "POST",
+    "Path": "/api/compliance/scans",
+    "Title": "Scan now",
+    "Note": "{asset | assignmentId, benchmarks?, checks?}; execution compliance.scan. Servers waiting for approval are refused (409). Tool benchmarks are for administrators.",
+    "Access": "operator",
+    "Input": "ComplianceScanRequest",
+    "Output": "Job",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "listScans",
+    "Method": "GET",
+    "Path": "/api/compliance/scans",
+    "Title": "List scans",
+    "Note": "Newest first; asset, assignment and status filters (limit 1–500).",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceScan[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readScan",
+    "Method": "GET",
+    "Path": "/api/compliance/scans/{id}",
+    "Title": "Read a scan",
+    "Note": "With its results and evidence.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceScan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadScanSRawToolReport",
+    "Method": "GET",
+    "Path": "/api/compliance/scans/{id}/raw",
+    "Title": "Download a scan's raw tool report",
+    "Note": "OpenSCAP ARF, Lynis report or kube-bench JSON, unsealed for the download; audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ComplianceRawReport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFindings2",
+    "Method": "GET",
+    "Path": "/api/compliance/findings",
+    "Title": "List findings",
+    "Note": "Filter by state (open by default, all, resolved, waived, muted), severity, source, check, asset, key, environment, framework and control, q; limit 1–500 and offset.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceFindingPage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFinding2",
+    "Method": "GET",
+    "Path": "/api/compliance/findings/{id}",
+    "Title": "Read a finding",
+    "Note": "With evidence, history, mapped controls, the fix, the waiver and the compliance alert.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceFinding",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPolicies",
+    "Method": "GET",
+    "Path": "/api/compliance/policies",
+    "Title": "List policies",
+    "Note": "Compliance policies and, read-only, Fleets governance policies as sources (origin fleets), with open finding counts.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CompliancePolicy[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createPolicy",
+    "Method": "POST",
+    "Path": "/api/compliance/policies",
+    "Title": "Create a policy",
+    "Note": "CEL compiled and run on a sample input of every subject; 400 with positions on errors. A template fills what is empty. Administrators write instance policies; workspace administrators their workspace's flow, action and promotion policies. Step-up when admission is enforce or approve.",
+    "Access": "operator",
+    "Input": "CompliancePolicyInput",
+    "Output": "CompliancePolicy",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listPolicyTemplates",
+    "Method": "GET",
+    "Path": "/api/compliance/policies/templates",
+    "Title": "List policy templates",
+    "Note": "The design's examples and one template per Fleets and Kubernetes rule.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CompliancePolicyTemplate[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testPolicy",
+    "Method": "POST",
+    "Path": "/api/compliance/policies/test",
+    "Title": "Test a policy",
+    "Note": "Evaluates draft CEL against a pasted input, Compose file or manifest, or (inventory=true) every visible asset of the subject. Changes nothing.",
+    "Access": "operator",
+    "Input": "CompliancePolicyTest",
+    "Output": "CompliancePolicyTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "convertFleetsPolicy",
+    "Method": "POST",
+    "Path": "/api/compliance/policies/convert",
+    "Title": "Convert a Fleets policy",
+    "Note": "The equivalent CEL policies and a side-by-side check on current stacks; apply=true creates them and switches the Fleets policy to report only (refused, 409, when they disagree).",
+    "Access": "admin",
+    "Input": "CompliancePolicyConvert",
+    "Output": "CompliancePolicyConversion",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readPolicy",
+    "Method": "GET",
+    "Path": "/api/compliance/policies/{id}",
+    "Title": "Read a policy",
+    "Note": "With its versions and open finding count.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CompliancePolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changePolicy",
+    "Method": "PUT",
+    "Path": "/api/compliance/policies/{id}",
+    "Title": "Change a policy",
+    "Note": "Version-checked; refused for policies a Resource Sync owns. Step-up when admission is enforce or approve.",
+    "Access": "operator",
+    "Input": "CompliancePolicyInput",
+    "Output": "CompliancePolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deletePolicy",
+    "Method": "DELETE",
+    "Path": "/api/compliance/policies/{id}",
+    "Title": "Delete a policy",
+    "Note": "Its findings resolve. Step-up.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdmissionDecisions",
+    "Method": "GET",
+    "Path": "/api/compliance/admissions",
+    "Title": "List admission decisions",
+    "Note": "Newest first (limit 1–500), outcome filter: hook, server, subject, content digest, outcome, breaches, waivers, approval and approval validity (24 hours, that server only).",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceAdmission[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWaivers",
+    "Method": "GET",
+    "Path": "/api/compliance/waivers",
+    "Title": "List waivers",
+    "Note": "With owner (and whether still active), expiry and status; vulnerability exceptions are included read-only (source vulnerabilities).",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceWaiver[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "requestWaiver",
+    "Method": "POST",
+    "Path": "/api/compliance/waivers",
+    "Title": "Request a waiver",
+    "Note": "Reason, kind, owner and expiry are required; at most 365 days, 90 for critical findings. High and critical waivers wait for an approval. Admission waivers are for administrators.",
+    "Access": "operator",
+    "Input": "ComplianceWaiverInput",
+    "Output": "ComplianceWaiver",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "renewWaiver",
+    "Method": "POST",
+    "Path": "/api/compliance/waivers/{id}/renew",
+    "Title": "Renew a waiver",
+    "Note": "A new waiver linked to the old one, which ends when the new one is active.",
+    "Access": "operator",
+    "Input": "ComplianceWaiverInput",
+    "Output": "ComplianceWaiver",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "approveOrRejectWaiver",
+    "Method": "POST",
+    "Path": "/api/compliance/waivers/{id}/decision",
+    "Title": "Approve or reject a waiver",
+    "Note": "For pending waivers; not by the requester. Under separation of duties it needs the Compliance approval right.",
+    "Access": "admin",
+    "Input": "ComplianceWaiverDecision",
+    "Output": "ComplianceWaiver",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "revokeWaiver",
+    "Method": "DELETE",
+    "Path": "/api/compliance/waivers/{id}",
+    "Title": "Revoke a waiver",
+    "Note": "Administrators and the owner revoke; the requester withdraws a pending request. Covered findings reopen.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDrift",
+    "Method": "GET",
+    "Path": "/api/compliance/drift",
+    "Title": "List drift",
+    "Note": "Filter by asset, detector and state (open, resolved, all). Diffs are redacted.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceDrift[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkForDriftNow",
+    "Method": "POST",
+    "Path": "/api/compliance/drift/check",
+    "Title": "Check for drift now",
+    "Note": "{asset?, detector?}; execution compliance.drift. Everything needs unrestricted access.",
+    "Access": "operator",
+    "Input": "ComplianceDriftCheck",
+    "Output": "Job",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "listHostBaselines",
+    "Method": "GET",
+    "Path": "/api/compliance/baselines",
+    "Title": "List host baselines",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceBaseline[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createBaseline",
+    "Method": "POST",
+    "Path": "/api/compliance/baselines",
+    "Title": "Create a baseline",
+    "Note": "From a server's latest facts (scan it first); pending until an administrator approves it.",
+    "Access": "operator",
+    "Input": "ComplianceBaselineInput",
+    "Output": "ComplianceBaseline",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "approveBaseline",
+    "Method": "POST",
+    "Path": "/api/compliance/baselines/{id}/approve",
+    "Title": "Approve a baseline",
+    "Note": "Not by its creator under separation of duties.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ComplianceBaseline",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "acceptDriftIntoBaseline",
+    "Method": "POST",
+    "Path": "/api/compliance/baselines/{id}/accept",
+    "Title": "Accept drift into a baseline",
+    "Note": "{drift: [ids]}; a new version, pending approval unless an administrator accepts without separation of duties.",
+    "Access": "operator",
+    "Input": "ComplianceBaselineAccept",
+    "Output": "ComplianceBaseline",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteBaseline",
+    "Method": "DELETE",
+    "Path": "/api/compliance/baselines/{id}",
+    "Title": "Delete a baseline",
+    "Note": "Step-up.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listTLSEndpoints",
+    "Method": "GET",
+    "Path": "/api/compliance/endpoints",
+    "Title": "List TLS endpoints",
+    "Note": "Discovered (Core, HTTPS monitors, websites) and added endpoints with their latest posture and certificate days left.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceEndpoint[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addTLSEndpoint",
+    "Method": "POST",
+    "Path": "/api/compliance/endpoints",
+    "Title": "Add a TLS endpoint",
+    "Note": "host and port (443); internal (private addresses) needs an administrator.",
+    "Access": "operator",
+    "Input": "ComplianceEndpointInput",
+    "Output": "ComplianceEndpoint",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "removeAddedEndpoint",
+    "Method": "DELETE",
+    "Path": "/api/compliance/endpoints/{id}",
+    "Title": "Remove an added endpoint",
+    "Note": "Discovered endpoints are excluded in the settings instead.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "buildRemediationPlan",
+    "Method": "POST",
+    "Path": "/api/compliance/plans",
+    "Title": "Build a remediation plan",
+    "Note": "{findings} or a filter (severity, check, asset); one step per asset and fix binding: a Procedure, an Action, a reconcile action, adopting into a baseline, or by hand.",
+    "Access": "operator",
+    "Input": "CompliancePlanInput",
+    "Output": "CompliancePlan",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listRemediationPlans2",
+    "Method": "GET",
+    "Path": "/api/compliance/plans",
+    "Title": "List remediation plans",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "CompliancePlan[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRemediationPlan2",
+    "Method": "GET",
+    "Path": "/api/compliance/plans/{id}",
+    "Title": "Read a remediation plan",
+    "Note": "stale is set when a scan changed its findings since it was built.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CompliancePlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "dryRunPlan",
+    "Method": "POST",
+    "Path": "/api/compliance/plans/{id}/dry-run",
+    "Title": "Dry-run a plan",
+    "Note": "Execution compliance.dryrun; the result is saved on the plan.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "requestApprovalForPlan",
+    "Method": "POST",
+    "Path": "/api/compliance/plans/{id}/approval",
+    "Title": "Request approval for a plan",
+    "Note": "409 when it is not a draft or rejected.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "Approval",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "runApprovedPlan",
+    "Method": "POST",
+    "Path": "/api/compliance/plans/{id}/run",
+    "Title": "Run an approved plan",
+    "Note": "{when: now|window}. Step-up; under separation of duties the Compliance remediation right. Stale steps are skipped; each step is verified by a targeted rescan.",
+    "Access": "admin",
+    "Input": "CompliancePlanRun",
+    "Output": "Job",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "deletePlan",
+    "Method": "DELETE",
+    "Path": "/api/compliance/plans/{id}",
+    "Title": "Delete a plan",
+    "Note": "Refused while it runs.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listGeneratedReports",
+    "Method": "GET",
+    "Path": "/api/compliance/reports",
+    "Title": "List generated reports",
+    "Note": "The caller's own, or every report for administrators: kind, format, parameters, SHA-256 and size.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceReportRecord[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "downloadComplianceReport",
+    "Method": "GET",
+    "Path": "/api/compliance/reports/{kind}",
+    "Title": "Download a compliance report",
+    "Note": "kind framework|asset|waivers|drift|admissions|executive; format pdf|csv|json; framework, asset, from, to. Generated as the caller; CSV is a ZIP for several tables. The file's SHA-256 is recorded (X-WMI-Report-SHA256) and the download audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceReport",
+    "Params": [
+      "kind"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readComplianceSettings",
+    "Method": "GET",
+    "Path": "/api/compliance/settings",
+    "Title": "Read compliance settings",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeComplianceSettings",
+    "Method": "PUT",
+    "Path": "/api/compliance/settings",
+    "Title": "Change compliance settings",
+    "Note": "Version-checked. Step-up.",
+    "Access": "admin",
+    "Input": "ComplianceSettings",
+    "Output": "ComplianceSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listAlertDeliveries",
     "Method": "GET",
     "Path": "/api/alert-deliveries",

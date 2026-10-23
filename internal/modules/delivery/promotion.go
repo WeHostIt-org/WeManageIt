@@ -486,6 +486,9 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in PromotionInput
 		p.Changes[0].Notes = append(p.Changes[0].Notes, notes...)
 	}
 	p.Gates = gates(p, approvals, needCI)
+	if m.Compliance != nil {
+		p.Gates = append(p.Gates, m.Compliance(ctx, p)...)
+	}
 	_ = rules
 	return p, nil
 }
@@ -715,6 +718,9 @@ func (m *Module) loadPromotion(ctx context.Context, u platform.User, id string) 
 		p.Tests = append(p.Tests, ItemTest{Kind: it.Kind, Name: it.Name, State: state, Runs: runs})
 	}
 	p.Gates = gates(p, approvals, needCI)
+	if m.Compliance != nil {
+		p.Gates = append(p.Gates, m.Compliance(ctx, p)...)
+	}
 	return p, nil
 }
 
