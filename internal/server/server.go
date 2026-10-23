@@ -1166,6 +1166,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Plugin API 6: gated plugin calls wait for approvals, given with step-up.
 	approvalModule.StepUp = a.Recent
 	pluginModule.RegisterApprovals(approvalModule)
+	pluginModule.API = private
+	pluginModule.RegisterConsumer("backup-repository", pluginModule.BackupRepositoryConsumer)
 	pluginModule.Host.WorkspaceExists = func(ctx context.Context, id string) bool { return workspaces.Exists(ctx, db, id) }
 	pluginModule.Host.ResolveServer = func(ctx context.Context, identifier string) (string, error) {
 		return resolveServer(ctx, db, identifier)

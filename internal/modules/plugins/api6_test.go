@@ -44,13 +44,17 @@ const api6Manifest = `{"id":"dev.example.six","name":"Six","version":"1.0.0","pu
   "remove":{"file":"main.ts","export":"remove","mode":"write"},
   "posture":{"file":"main.ts","export":"posture","mode":"read"},
   "telemetry":{"file":"main.ts","export":"telemetry","mode":"read"},
-  "feed":{"file":"main.ts","export":"feed","mode":"read"}},
+  "feed":{"file":"main.ts","export":"feed","mode":"read"},
+  "bucket":{"file":"main.ts","export":"bucket","mode":"write"},
+  "scan":{"file":"main.ts","export":"scan","mode":"job"}},
  "events":[{"id":"down","label":"Down","alert":{"level":"warning"}}],
  "sources":[{"id":"feed","poll":"feed","every":"1m"}],
  "page":{"title":"Six","tabs":[{"id":"sites","label":"Sites","sections":[
    {"type":"table","source":"whoami","key":"id","columns":[{"key":"id","label":"ID"}],
     "actions":[{"label":"Remove","handler":"remove","bind":{"name":"id"},"danger":true,"confirmText":"{name}","fields":[{"id":"allow","label":"Allow","type":"cidr","multiple":true}]}]}]}]},
  "contributes":{"alerts":[{"type":"site","label":"Site"}],
+  "provisioners":[{"id":"bucket","label":"New bucket","consumers":["backup-repository"],"kind":"s3","handler":"bucket"}],
+  "imports":[{"id":"legacy","label":"Legacy","scan":"scan"}],
   "complianceFacts":[{"family":"dev.example.six.tls","assetKind":"endpoint","handler":"posture","schema":{"type":"object","properties":{"version":{"type":"string"},"apiKey":{"type":"string"}},"required":["version"]}}],
   "complianceChecks":[{"id":"dev.example.six.tls13","assetKind":"endpoint","severity":"medium","title":"TLS 1.3","facts":["dev.example.six.tls"],"expr":"facts.version == '1.3'"}]}}`
 
@@ -80,6 +84,12 @@ export async function telemetry(_, ctx) {
   await ctx.wmi.metrics.write([{ name: "six_clients", type: "gauge", value: 3 }]);
   return { ok: true };
 }
+export const bucket = ({ name }) => ({ endpoint: "https://s3.example.com", bucket: name, credentials: { accessKeyId: "AK", secretAccessKey: "SK" } });
+export const scan = () => ({ items: [
+  { key: "a1", kind: "alerter", name: "Ops", body: { name: "Ops" } },
+  { key: "m1", kind: "uptimeMonitor", name: "Web", body: { name: "Web", alerters: ["{{ref:a1}}"] }, refs: ["a1"] },
+  { key: "r1", kind: "incidentRule", name: "Later", body: {} },
+], notes: ["n"], report: "r" });
 export async function feed({ cursor }, ctx) {
   const n = Number(cursor ?? 0);
   return { events: [{ type: "down", id: "e" + n, key: "k" + n, labels: { round: String(n) }, resource: { identifier: "hostname:web1" } }], cursor: String(n + 1), more: n < 2 };
@@ -124,7 +134,12 @@ func TestAPI6(t *testing.T) {
 	var mu sync.Mutex
 	var raised []Alert
 	var batches []TelemetryBatch
-	m.Host.Raise = func(_ context.Context, _ string, a Alert) error { mu.Lock(); raised = append(raised, a); mu.Unlock(); return nil }
+	m.Host.Raise = func(_ context.Context, _ string, a Alert) error {
+		mu.Lock()
+		raised = append(raised, a)
+		mu.Unlock()
+		return nil
+	}
 	m.Host.Resolve = func(context.Context, string, string) error { return nil }
 	m.Host.ResolveServer = func(_ context.Context, id string) (string, error) {
 		if id == "hostname:web1" {
@@ -132,7 +147,12 @@ func TestAPI6(t *testing.T) {
 		}
 		return "", nil
 	}
-	m.Host.Telemetry = func(_ context.Context, b TelemetryBatch) error { mu.Lock(); batches = append(batches, b); mu.Unlock(); return nil }
+	m.Host.Telemetry = func(_ context.Context, b TelemetryBatch) error {
+		mu.Lock()
+		batches = append(batches, b)
+		mu.Unlock()
+		return nil
+	}
 	ap, err := approvals.New(ctx, db, m.Vault)
 	if err != nil {
 		t.Fatal(err)
@@ -388,6 +408,49 @@ func TestAPI6(t *testing.T) {
 	mu.Unlock()
 	if !found {
 		t.Fatalf("event alerts: %+v", raised)
+	}
+
+	// 11. A provisioner's credentials reach Core's consumer, not the
+	// caller; an import is planned and applied through Core's API in
+	// dependency order.
+	var posted []string
+	api := http.NewServeMux()
+	api.HandleFunc("POST /api/backup-repositories", func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		posted = append(posted, "repo:"+string(raw))
+		platform.JSON(w, 200, map[string]string{"id": "repo-1"})
+	})
+	api.HandleFunc("POST /api/alerters", func(w http.ResponseWriter, r *http.Request) {
+		posted = append(posted, "alerter")
+		platform.JSON(w, 200, map[string]string{"id": "al-1"})
+	})
+	api.HandleFunc("POST /api/uptime/monitors", func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		posted = append(posted, "monitor:"+string(raw))
+		platform.JSON(w, 200, map[string]string{"id": "mon-1"})
+	})
+	m.API = api
+	m.RegisterConsumer("backup-repository", m.BackupRepositoryConsumer)
+	w = as(admin, m.provision, "POST", ProvisionInput{Connection: mspConn, Consumer: "backup-repository", Name: "nightly"}, map[string]string{"id": p.ID, "prov": "bucket"})
+	if w.Code != 200 || strings.Contains(w.Body.String(), "SK") || len(posted) != 1 || !strings.Contains(posted[0], `"AWS_SECRET_ACCESS_KEY":"SK"`) || !strings.Contains(posted[0], `"password":"`) {
+		t.Fatalf("provision: %d %s %v", w.Code, w.Body, posted)
+	}
+	importID := platform.ID()
+	db.Exec(ctx, `INSERT INTO plugin_imports(id,plugin,provider,connection,created_by) VALUES($1,$2,'legacy',$3,'admin')`, importID, p.ID, mspConn)
+	job, _ := json.Marshal(importJob{Import: importID, Plugin: p.ID, Provider: "legacy", Connection: mspConn, Caller: &Caller{ID: admin.ID, Username: admin.Username, Role: "admin"}})
+	if err := m.runImportScan(platform.WithUser(ctx, admin), job, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := m.loadImport(ctx, p.ID, importID)
+	if err != nil || len(plan.Items) != 3 || plan.Items[0].Plan != "apply" || !strings.HasPrefix(plan.Items[2].Plan, "unsupported") {
+		t.Fatalf("plan: %+v %v", plan, err)
+	}
+	job, _ = json.Marshal(importJob{Import: importID, Plugin: p.ID, Items: []string{"m1", "a1", "r1"}, Caller: &Caller{ID: admin.ID, Username: admin.Username, Role: "admin"}})
+	if err := m.runImportApply(platform.WithUser(ctx, admin), job, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if len(posted) != 3 || posted[1] != "alerter" || !strings.Contains(posted[2], `"alerters":["al-1"]`) {
+		t.Fatalf("applied: %v", posted)
 	}
 	_ = io.Discard
 }
