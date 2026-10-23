@@ -108,8 +108,15 @@ async function request(route, method = "GET", data, ctx = context) {
 }
 const navigation = (p = page) =>
   p.getByRole("navigation", { name: "Main navigation", exact: true });
+// The header box opens the command palette, whose combobox searches.
+const searchTrigger = (p = page) =>
+  p.locator(".topbar").getByRole("button", { name: "Search…" });
 const searchBox = (p = page) =>
   p.getByRole("combobox", { name: "Search the workspace" });
+async function search(text, p = page) {
+  if (!(await searchBox(p).isVisible())) await searchTrigger(p).click();
+  await searchBox(p).fill(text);
+}
 const shot = (name, p = page) =>
   process.env.WMI_SCREENSHOT_DIR &&
   p.screenshot({
@@ -186,7 +193,7 @@ try {
   // Global search: a stack service opens the stack filtered to it.
   await page.keyboard.press("/");
   await expect(searchBox()).toBeFocused();
-  await searchBox().fill("redis");
+  await search("redis");
   const results = page.getByRole("listbox", { name: "Search results" });
   await expect(results.getByRole("option", { name: /^cache/ })).toContainText(
     "shop · redis:7",
@@ -210,7 +217,7 @@ try {
   await expect(page.locator(".stack-list")).not.toContainText("shop");
 
   // A container opens Containers filtered to it.
-  await searchBox().fill("redis-cache");
+  await search("redis-cache");
   await expect(
     results.getByRole("option", { name: /redis-cache/ }),
   ).toBeVisible();
@@ -221,7 +228,7 @@ try {
   await expect(page.locator("tbody tr")).toHaveCount(1);
 
   // Pages match too.
-  await searchBox().fill("activ");
+  await search("activ");
   await expect(results.getByRole("option", { name: "Activity" })).toBeVisible();
   await searchBox().press("Escape");
 
@@ -289,7 +296,7 @@ try {
   await shot("resources.png");
 
   // Details appear on the stack, and searching a tag finds it.
-  await searchBox().fill("customer");
+  await search("customer");
   await results.getByRole("option", { name: /shop/ }).click();
   await expect(page.locator(".editor-panel")).toContainText(
     "Customer storefront",
@@ -391,7 +398,7 @@ try {
   await expect(
     viewerTable.getByRole("button", { name: /details/ }),
   ).toHaveCount(0);
-  await searchBox(viewer).fill("redis");
+  await search("redis", viewer);
   const viewerResults = viewer.getByRole("listbox", {
     name: "Search results",
   });
@@ -421,13 +428,13 @@ try {
   await page.waitForFunction(
     () => document.querySelector(".sidebar").getBoundingClientRect().right <= 1,
   );
-  await expect(searchBox()).toBeVisible();
+  await expect(searchTrigger()).toBeVisible();
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth + 1,
     ),
   );
-  await searchBox().fill("shop");
+  await search("shop");
   await expect(results).toBeVisible();
   assert.ok(
     await page.evaluate(

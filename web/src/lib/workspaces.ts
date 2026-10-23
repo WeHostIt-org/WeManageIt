@@ -15,6 +15,8 @@ export const pageAreas = {
   Dashboard: "Dashboard",
   "Manage dashboards": "Dashboard",
   Overview: "Overview",
+  // Search everything: #Search?q=… (docs/design/search.md §8.3).
+  Search: "Overview",
   Resources: "Overview",
   Activity: "Overview",
   "Service logs": "Overview",
@@ -98,6 +100,116 @@ export const pageAreas = {
   "Uptime import": "Status",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
+
+// Pages only administrators open; others are sent to Overview, and search
+// leaves them out of everyone else's results.
+export const adminPages: Page[] = [
+  "Activity",
+  "Backups",
+  "Identity & access",
+  "Import",
+  "Shared configuration",
+  "Compose stacks",
+  "Registries",
+  "Executions",
+  "Git repositories",
+  "Checkouts",
+  "Image builds",
+  "Builders",
+  "Resource syncs",
+  "GitOps automation",
+  "Procedures",
+  "Actions",
+  "Flows",
+  "Apps",
+  "Dependencies",
+  "Terminals",
+  "Schedules",
+  "HTTP routes",
+  "Git webhooks",
+  "Triggers",
+  "Workers",
+  "Service logs",
+  "Versions",
+  "Changes & promotion",
+  "Delivery settings",
+  "Marketplace",
+  "Plugin",
+];
+
+// Other words people search for a page by. scripts/search-static.mjs reads
+// these, with the page names, into the palette's static index.
+export const pageKeywords: Partial<Record<Page, string[]>> = {
+  Dashboard: ["home", "widgets"],
+  Overview: ["home", "summary", "health"],
+  Search: ["find", "query", "logs", "everything"],
+  Resources: ["catalog", "tags", "inventory"],
+  Activity: ["audit", "history", "trail", "events"],
+  "Service logs": ["logs", "core", "workers"],
+  Alerts: ["notifications", "problems", "warnings"],
+  Environments: ["servers", "docker", "endpoints", "hosts"],
+  Servers: ["agents", "enrol", "machines"],
+  Hosts: ["files", "packages", "reboot"],
+  Monitoring: ["metrics", "cpu", "memory", "disk"],
+  Containers: ["docker", "running"],
+  "Compose stacks": ["stacks", "compose", "deploy"],
+  Terminals: ["shell", "ssh", "console"],
+  Executions: ["runs", "jobs", "output"],
+  Actions: ["scripts", "run"],
+  Flows: ["workflows", "pipelines"],
+  Schedules: ["cron", "timers"],
+  Backups: ["restore", "snapshots", "restic"],
+  Security: ["account", "password", "mfa", "passkeys", "2fa"],
+  "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
+  Vulnerabilities: ["cve", "scan", "findings"],
+  Marketplace: ["plugins", "extensions"],
+  API: ["tokens", "openapi", "keys"],
+  Registries: ["docker registry", "images"],
+  "Git repositories": ["git", "repos"],
+  "Shared configuration": ["variables", "secrets", "env"],
+  "Status pages": ["public", "uptime"],
+  Monitors: ["uptime", "checks", "ping"],
+  Incidents: ["outages", "status"],
+};
+
+// Sections of the Settings page, by heading, for the palette.
+export const settingsSections: {
+  title: string;
+  keywords: string[];
+  admin: boolean;
+}[] = [
+  {
+    title: "Workspace",
+    keywords: ["name", "refresh", "logs role"],
+    admin: true,
+  },
+  { title: "Access boundaries", keywords: ["roles"], admin: false },
+  { title: "People", keywords: ["users", "accounts", "invite"], admin: true },
+  { title: "Encryption", keywords: ["keys", "vault"], admin: true },
+  { title: "HTTPS certificate", keywords: ["tls", "ssl", "acme"], admin: true },
+  { title: "Core replicas", keywords: ["ha", "cluster"], admin: true },
+  { title: "Mail server", keywords: ["smtp", "email", "mail"], admin: true },
+  {
+    title: "Versions",
+    keywords: ["upgrade", "update", "release"],
+    admin: true,
+  },
+  { title: "OpenTelemetry", keywords: ["otel", "traces"], admin: true },
+  { title: "Prometheus metrics", keywords: ["scrape"], admin: true },
+  {
+    title: "Workspaces across the instance",
+    keywords: ["automation workspaces"],
+    admin: true,
+  },
+  { title: "Configuration as code", keywords: ["export", "yaml"], admin: true },
+  { title: "Anonymous telemetry", keywords: ["usage"], admin: true },
+  {
+    title: "Search",
+    keywords: ["index", "rebuild", "reindex", "audit query"],
+    admin: true,
+  },
+  { title: "Your password", keywords: ["change password"], admin: false },
+];
 /** A provider link's outcome (?auth=linked or link-…), shown on Account &
  * security. */
 export function isLinkOutcome(auth: string | null) {
