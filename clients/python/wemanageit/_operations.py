@@ -9431,6 +9431,239 @@ class Operations:
         """
         return self.call("POST", "/api/incident-rules/test", None, body)
 
+    def list_incident_s_pages(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an incident's pages.
+
+        Each page's person or Alerter, contact kind, provider, step, state, attempts and last error (addresses scrubbed). Only the paged person sees their own method's hint.
+
+        ``GET /api/incidents/{id}/pages`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/incidents/{id}/pages", {"id": id}), query, None)
+
+    def retry_page(self, id: str) -> Any:
+        """Retry a page.
+
+        A failed or exhausted page, with a fresh set of attempts; 409 when the incident no longer waits for an acknowledgement.
+
+        ``POST /api/incident-pages/{id}/retry`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/incident-pages/{id}/retry", {"id": id}), None, None)
+
+    def list_on_call_schedules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List on-call schedules.
+
+        With who is on call now, the next handoff and gap warnings for 14 days.
+
+        ``GET /api/oncall/schedules`` · requires any role.
+        """
+        return self.call("GET", "/api/oncall/schedules", query, None)
+
+    def create_on_call_schedule(self, body: Any) -> Any:
+        """Create an on-call schedule.
+
+        Incident management, administrators, or a manager of teamId. name, timezone (IANA), layers [{name, rotation daily|weekly|custom, shiftMinutes (custom, 60–525600), handoff, participants (user IDs in order), restrictions [{days 1–7, from HH:MM, to HH:MM}], starts, ends}] (1–10). Daily and weekly shifts follow the wall clock across daylight saving changes.
+
+        ``POST /api/oncall/schedules`` · requires any role.
+        Body schema: ``OnCallSchedule`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/oncall/schedules", None, body)
+
+    def read_on_call_schedule(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an on-call schedule.
+
+        Includes overrides and gap warnings for the next 14 days.
+
+        ``GET /api/oncall/schedules/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/oncall/schedules/{id}", {"id": id}), query, None)
+
+    def update_on_call_schedule(self, id: str, body: Any) -> Any:
+        """Update an on-call schedule.
+
+        Current version required; layers are replaced.
+
+        ``PUT /api/oncall/schedules/{id}`` · requires any role.
+        Body schema: ``OnCallSchedule`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/oncall/schedules/{id}", {"id": id}), None, body)
+
+    def delete_on_call_schedule(self, id: str) -> Any:
+        """Delete an on-call schedule.
+
+        409 while an escalation policy uses it.
+
+        ``DELETE /api/oncall/schedules/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/oncall/schedules/{id}", {"id": id}), None, None)
+
+    def list_shifts(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List shifts.
+
+        from and to (RFC 3339, at most 93 days apart; default the next 14 days): each layer's shifts and the final schedule with overrides applied.
+
+        ``GET /api/oncall/schedules/{id}/shifts`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/oncall/schedules/{id}/shifts", {"id": id}), query, None)
+
+    def list_overrides(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List overrides.
+
+        ``GET /api/oncall/schedules/{id}/overrides`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/oncall/schedules/{id}/overrides", {"id": id}), query, None)
+
+    def add_override(self, id: str, body: Any) -> Any:
+        """Add an override.
+
+        userId (default you), starts, ends (future, at most 93 days), reason. Participants may cover shifts themselves; managers and Incident management for anyone.
+
+        ``POST /api/oncall/schedules/{id}/overrides`` · requires any role.
+        Body schema: ``OverrideInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/oncall/schedules/{id}/overrides", {"id": id}), None, body)
+
+    def remove_override(self, id: str, override: str) -> Any:
+        """Remove an override.
+
+        Its creator, the people it concerns, managers or Incident management.
+
+        ``DELETE /api/oncall/schedules/{id}/overrides/{override}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/oncall/schedules/{id}/overrides/{override}", {"id": id, "override": override}), None, None)
+
+    def turn_on_i_c_s_feed(self, id: str) -> Any:
+        """Turn on the ICS feed.
+
+        Returns the feed URL with its token once; again rotates it.
+
+        ``POST /api/oncall/schedules/{id}/ics`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/oncall/schedules/{id}/ics", {"id": id}), None, None)
+
+    def turn_off_i_c_s_feed(self, id: str) -> Any:
+        """Turn off the ICS feed.
+
+        ``DELETE /api/oncall/schedules/{id}/ics`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/oncall/schedules/{id}/ics", {"id": id}), None, None)
+
+    def who_is_on_call(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Who is on call.
+
+        schedule, policy or asset: each step's people now, and problems (nobody on call, no verified contact method).
+
+        ``GET /api/oncall/now`` · requires any role.
+        """
+        return self.call("GET", "/api/oncall/now", query, None)
+
+    def your_on_call(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Your on-call.
+
+        Your shifts for 30 days, open incidents you are on, and your open action items.
+
+        ``GET /api/me/oncall`` · requires any role.
+        """
+        return self.call("GET", "/api/me/oncall", query, None)
+
+    def list_escalation_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List escalation policies.
+
+        ``GET /api/escalation-policies`` · requires any role.
+        """
+        return self.call("GET", "/api/escalation-policies", query, None)
+
+    def create_escalation_policy(self, body: Any) -> Any:
+        """Create an escalation policy.
+
+        Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|group, id}] (1–10)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.
+
+        ``POST /api/escalation-policies`` · requires any role.
+        Body schema: ``EscalationPolicy`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/escalation-policies", None, body)
+
+    def read_escalation_policy(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an escalation policy.
+
+        With who each step would page now, and warnings (a step nobody can be paged on).
+
+        ``GET /api/escalation-policies/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/escalation-policies/{id}", {"id": id}), query, None)
+
+    def update_escalation_policy(self, id: str, body: Any) -> Any:
+        """Update an escalation policy.
+
+        Current version required. Open incidents continue from their current step.
+
+        ``PUT /api/escalation-policies/{id}`` · requires any role.
+        Body schema: ``EscalationPolicy`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/escalation-policies/{id}", {"id": id}), None, body)
+
+    def delete_escalation_policy(self, id: str) -> Any:
+        """Delete an escalation policy.
+
+        409 while rules, integrations or assets use it.
+
+        ``DELETE /api/escalation-policies/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/escalation-policies/{id}", {"id": id}), None, None)
+
+    def read_whether_person_can_be_paged(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read whether a person can be paged.
+
+        Kinds, verification and last result only.
+
+        ``GET /api/users/{id}/contact-summary`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/users/{id}/contact-summary", {"id": id}), query, None)
+
+    def list_paging_providers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List paging providers.
+
+        The instance, team and workspace providers you may manage: administrators and Incident management see all, team managers their teams', workspace admins their workspaces'. Secrets are never returned.
+
+        ``GET /api/incident-providers`` · requires any role.
+        """
+        return self.call("GET", "/api/incident-providers", query, None)
+
+    def add_paging_provider(self, body: Any) -> Any:
+        """Add a paging provider.
+
+        scope instance, team or workspace with scopeId; channel email or sms; kind (email for SMTP, an email kind such as sendgrid, or an SMS kind such as twilio) and its destination without recipients. One enabled provider per scope and channel. Addresses pass the SSRF guard for non-administrators.
+
+        ``POST /api/incident-providers`` · requires any role.
+        Body schema: ``PagingProviderInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/incident-providers", None, body)
+
+    def update_paging_provider(self, id: str, body: Any) -> Any:
+        """Update a paging provider.
+
+        Current version required. Empty secret fields keep the stored values; the scope cannot change.
+
+        ``PUT /api/incident-providers/{id}`` · requires any role.
+        Body schema: ``PagingProviderInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/incident-providers/{id}", {"id": id}), None, body)
+
+    def delete_paging_provider(self, id: str) -> Any:
+        """Delete a paging provider.
+
+        ``DELETE /api/incident-providers/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/incident-providers/{id}", {"id": id}), None, None)
+
+    def test_paging_provider(self, id: str) -> Any:
+        """Test a paging provider.
+
+        Sends one message to your own verified method of its channel; at most 5 an hour.
+
+        ``POST /api/incident-providers/{id}/test`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/incident-providers/{id}/test", {"id": id}), None, None)
+
     def list_alerter_destination_kinds(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Alerter destination kinds.
 

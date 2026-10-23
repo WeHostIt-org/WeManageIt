@@ -13561,6 +13561,355 @@
     "Status": 200
   },
   {
+    "Name": "listIncidentSPages",
+    "Method": "GET",
+    "Path": "/api/incidents/{id}/pages",
+    "Title": "List an incident's pages",
+    "Note": "Each page's person or Alerter, contact kind, provider, step, state, attempts and last error (addresses scrubbed). Only the paged person sees their own method's hint.",
+    "Access": "user",
+    "Input": "",
+    "Output": "IncidentPageDelivery[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "retryPage",
+    "Method": "POST",
+    "Path": "/api/incident-pages/{id}/retry",
+    "Title": "Retry a page",
+    "Note": "A failed or exhausted page, with a fresh set of attempts; 409 when the incident no longer waits for an acknowledgement.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listOnCallSchedules",
+    "Method": "GET",
+    "Path": "/api/oncall/schedules",
+    "Title": "List on-call schedules",
+    "Note": "With who is on call now, the next handoff and gap warnings for 14 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OnCallSchedule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createOnCallSchedule",
+    "Method": "POST",
+    "Path": "/api/oncall/schedules",
+    "Title": "Create an on-call schedule",
+    "Note": "Incident management, administrators, or a manager of teamId. name, timezone (IANA), layers [{name, rotation daily|weekly|custom, shiftMinutes (custom, 60–525600), handoff, participants (user IDs in order), restrictions [{days 1–7, from HH:MM, to HH:MM}], starts, ends}] (1–10). Daily and weekly shifts follow the wall clock across daylight saving changes.",
+    "Access": "user",
+    "Input": "OnCallSchedule",
+    "Output": "OnCallSchedule",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readOnCallSchedule",
+    "Method": "GET",
+    "Path": "/api/oncall/schedules/{id}",
+    "Title": "Read an on-call schedule",
+    "Note": "Includes overrides and gap warnings for the next 14 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OnCallSchedule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateOnCallSchedule",
+    "Method": "PUT",
+    "Path": "/api/oncall/schedules/{id}",
+    "Title": "Update an on-call schedule",
+    "Note": "Current version required; layers are replaced.",
+    "Access": "user",
+    "Input": "OnCallSchedule",
+    "Output": "OnCallSchedule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteOnCallSchedule",
+    "Method": "DELETE",
+    "Path": "/api/oncall/schedules/{id}",
+    "Title": "Delete an on-call schedule",
+    "Note": "409 while an escalation policy uses it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listShifts",
+    "Method": "GET",
+    "Path": "/api/oncall/schedules/{id}/shifts",
+    "Title": "List shifts",
+    "Note": "from and to (RFC 3339, at most 93 days apart; default the next 14 days): each layer's shifts and the final schedule with overrides applied.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShiftList",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listOverrides",
+    "Method": "GET",
+    "Path": "/api/oncall/schedules/{id}/overrides",
+    "Title": "List overrides",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "Override[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addOverride",
+    "Method": "POST",
+    "Path": "/api/oncall/schedules/{id}/overrides",
+    "Title": "Add an override",
+    "Note": "userId (default you), starts, ends (future, at most 93 days), reason. Participants may cover shifts themselves; managers and Incident management for anyone.",
+    "Access": "user",
+    "Input": "OverrideInput",
+    "Output": "Override",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeOverride",
+    "Method": "DELETE",
+    "Path": "/api/oncall/schedules/{id}/overrides/{override}",
+    "Title": "Remove an override",
+    "Note": "Its creator, the people it concerns, managers or Incident management.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "override"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "turnOnICSFeed",
+    "Method": "POST",
+    "Path": "/api/oncall/schedules/{id}/ics",
+    "Title": "Turn on the ICS feed",
+    "Note": "Returns the feed URL with its token once; again rotates it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ICSFeed",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "turnOffICSFeed",
+    "Method": "DELETE",
+    "Path": "/api/oncall/schedules/{id}/ics",
+    "Title": "Turn off the ICS feed",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "whoIsOnCall",
+    "Method": "GET",
+    "Path": "/api/oncall/now",
+    "Title": "Who is on call",
+    "Note": "schedule, policy or asset: each step's people now, and problems (nobody on call, no verified contact method).",
+    "Access": "user",
+    "Input": "",
+    "Output": "OnCallNow",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "yourOnCall",
+    "Method": "GET",
+    "Path": "/api/me/oncall",
+    "Title": "Your on-call",
+    "Note": "Your shifts for 30 days, open incidents you are on, and your open action items.",
+    "Access": "user",
+    "Input": "",
+    "Output": "MyOnCall",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listEscalationPolicies",
+    "Method": "GET",
+    "Path": "/api/escalation-policies",
+    "Title": "List escalation policies",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "EscalationPolicy[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createEscalationPolicy",
+    "Method": "POST",
+    "Path": "/api/escalation-policies",
+    "Title": "Create an escalation policy",
+    "Note": "Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|group, id}] (1–10)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.",
+    "Access": "user",
+    "Input": "EscalationPolicy",
+    "Output": "EscalationPolicy",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readEscalationPolicy",
+    "Method": "GET",
+    "Path": "/api/escalation-policies/{id}",
+    "Title": "Read an escalation policy",
+    "Note": "With who each step would page now, and warnings (a step nobody can be paged on).",
+    "Access": "user",
+    "Input": "",
+    "Output": "EscalationPolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateEscalationPolicy",
+    "Method": "PUT",
+    "Path": "/api/escalation-policies/{id}",
+    "Title": "Update an escalation policy",
+    "Note": "Current version required. Open incidents continue from their current step.",
+    "Access": "user",
+    "Input": "EscalationPolicy",
+    "Output": "EscalationPolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteEscalationPolicy",
+    "Method": "DELETE",
+    "Path": "/api/escalation-policies/{id}",
+    "Title": "Delete an escalation policy",
+    "Note": "409 while rules, integrations or assets use it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWhetherPersonCanBePaged",
+    "Method": "GET",
+    "Path": "/api/users/{id}/contact-summary",
+    "Title": "Read whether a person can be paged",
+    "Note": "Kinds, verification and last result only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ContactSummary",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPagingProviders",
+    "Method": "GET",
+    "Path": "/api/incident-providers",
+    "Title": "List paging providers",
+    "Note": "The instance, team and workspace providers you may manage: administrators and Incident management see all, team managers their teams', workspace admins their workspaces'. Secrets are never returned.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PagingProvider[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addPagingProvider",
+    "Method": "POST",
+    "Path": "/api/incident-providers",
+    "Title": "Add a paging provider",
+    "Note": "scope instance, team or workspace with scopeId; channel email or sms; kind (email for SMTP, an email kind such as sendgrid, or an SMS kind such as twilio) and its destination without recipients. One enabled provider per scope and channel. Addresses pass the SSRF guard for non-administrators.",
+    "Access": "user",
+    "Input": "PagingProviderInput",
+    "Output": "PagingProvider",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updatePagingProvider",
+    "Method": "PUT",
+    "Path": "/api/incident-providers/{id}",
+    "Title": "Update a paging provider",
+    "Note": "Current version required. Empty secret fields keep the stored values; the scope cannot change.",
+    "Access": "user",
+    "Input": "PagingProviderInput",
+    "Output": "PagingProvider",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deletePagingProvider",
+    "Method": "DELETE",
+    "Path": "/api/incident-providers/{id}",
+    "Title": "Delete a paging provider",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testPagingProvider",
+    "Method": "POST",
+    "Path": "/api/incident-providers/{id}/test",
+    "Title": "Test a paging provider",
+    "Note": "Sends one message to your own verified method of its channel; at most 5 an hour.",
+    "Access": "user",
+    "Input": "",
+    "Output": "IncidentTestResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listAlerterDestinationKinds",
     "Method": "GET",
     "Path": "/api/alerters/kinds",

@@ -177,4 +177,29 @@ CREATE TABLE incident_inbound(id bigserial PRIMARY KEY, integration_id uuid NOT 
  summary text NOT NULL, severity text NOT NULL DEFAULT '', source text NOT NULL DEFAULT '',
  details jsonb NOT NULL DEFAULT '{}', links jsonb NOT NULL DEFAULT '[]', received_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX incident_inbound_key ON incident_inbound(integration_id, dedup_key, received_at DESC);`,
+	// 4: swept sources (phase D), reviews and action items (phase F), and
+	// proposals from automated responders (phase G).
+	`CREATE TABLE incident_source_seen(kind text NOT NULL, ref text NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(kind, ref));
+CREATE TABLE incident_reviews(incident_id uuid PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE,
+ state text NOT NULL DEFAULT 'draft' CHECK(state IN ('draft','in_review','published')),
+ owner_id uuid REFERENCES users(id) ON DELETE SET NULL, due_at timestamptz,
+ sections jsonb NOT NULL DEFAULT '{}',
+ status_page_incident_id uuid REFERENCES uptime_incidents(id) ON DELETE SET NULL,
+ published_at timestamptz, published_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE incident_action_items(id uuid PRIMARY KEY, incident_id uuid NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+ title text NOT NULL CHECK(length(title) BETWEEN 1 AND 200), owner_id uuid REFERENCES users(id) ON DELETE SET NULL,
+ due_on date, state text NOT NULL DEFAULT 'open' CHECK(state IN ('open','done','wontfix')),
+ external_url text NOT NULL DEFAULT '', priority text NOT NULL DEFAULT 'normal' CHECK(priority IN ('high','normal','low')),
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(), done_at timestamptz,
+ version integer NOT NULL DEFAULT 1);
+CREATE INDEX incident_action_items_owner ON incident_action_items(owner_id) WHERE state='open';
+CREATE TABLE incident_proposals(id uuid PRIMARY KEY, incident_id uuid NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+ kind text NOT NULL CHECK(kind IN ('run','transition','merge','severity')),
+ target jsonb NOT NULL DEFAULT '{}', arguments jsonb NOT NULL DEFAULT '{}', rationale text NOT NULL,
+ state text NOT NULL DEFAULT 'waiting' CHECK(state IN ('waiting','approved','rejected','withdrawn','expired','failed','done')),
+ approval_id uuid, proposed_by uuid REFERENCES users(id) ON DELETE SET NULL, proposed_by_name text NOT NULL DEFAULT '',
+ decided_by text NOT NULL DEFAULT '', result text NOT NULL DEFAULT '', job_id text NOT NULL DEFAULT '',
+ expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), decided_at timestamptz);
+CREATE INDEX incident_proposals_incident ON incident_proposals(incident_id, created_at DESC);`,
 }

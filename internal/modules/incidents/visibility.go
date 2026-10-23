@@ -30,7 +30,7 @@ func (m *Module) viewerOf(r *http.Request) viewer {
 		v.manager = true
 		return v
 	}
-	if rows, err := m.DB.Query(ctx, `SELECT g.id::text,$1::uuid=ANY(g.managers) FROM iam_groups g WHERE g.everyone OR EXISTS(SELECT 1 FROM iam_group_members x WHERE x.group_id=g.id AND x.user_id::text=$1)
+	if rows, err := m.DB.Query(ctx, `SELECT g.id::text,$1::uuid=ANY(g.managers) FROM iam_groups g WHERE g.everyone OR EXISTS(SELECT 1 FROM iam_group_members x WHERE x.group_id=g.id AND x.user_id=$1::uuid)
  UNION SELECT g.id::text,true FROM iam_groups g WHERE $1::uuid=ANY(g.managers)`, u.ID); err == nil {
 		for rows.Next() {
 			var id string

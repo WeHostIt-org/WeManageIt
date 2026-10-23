@@ -721,7 +721,7 @@ func (m *Module) myOnCall(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	out := MyOnCall{Shifts: []Shift{}, Incidents: []*Incident{}, ActionItems: []ActionItem{}}
 	rows, err := m.DB.Query(ctx, `SELECT DISTINCT s.id::text FROM oncall_schedules s LEFT JOIN oncall_layers l ON l.schedule_id=s.id LEFT JOIN oncall_overrides o ON o.schedule_id=s.id
- WHERE $1::uuid=ANY(l.participants) OR o.user_id::text=$1`, u.ID)
+ WHERE $1::uuid=ANY(l.participants) OR o.user_id=$1::uuid`, u.ID)
 	if err != nil {
 		platform.Error(w, 500, "Could not load your shifts")
 		return

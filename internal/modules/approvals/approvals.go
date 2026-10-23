@@ -32,6 +32,11 @@ CREATE INDEX approvals_waiting ON approvals(workspace_id,created_at DESC) WHERE 
 CREATE TABLE approval_secrets(kind text NOT NULL,run_id text NOT NULL,secret text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(kind,run_id));
 INSERT INTO module_migrations VALUES('approvals',1);`
 
+// Kinds are what approvals may wait for: durable workflows, Flows,
+// vulnerability remediation plans and incident proposals. A feature that
+// adds a kind appends it here (approvals v4 dropped the column's check).
+var Kinds = []string{"workflow", "flow", "remediation", "incident"}
+
 // MaxTimeout is the longest an approval waits.
 const MaxTimeout = 30 * 24 * time.Hour
 
@@ -177,6 +182,17 @@ INSERT INTO module_migrations VALUES('approvals',3);`); err != nil {
 			return nil, err
 		}
 	}
+	// Version 4: kinds are checked in Go (Kinds), so features that add a
+	// kind (incidents, compliance) need no constraint of their own.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='approvals' AND version=4)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, `ALTER TABLE approvals DROP CONSTRAINT IF EXISTS approvals_kind_check;
+INSERT INTO module_migrations VALUES('approvals',4);`); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -226,6 +242,9 @@ func (m *Module) Check(ctx context.Context, workspaceID string, groups []string,
 func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	if q.Key == "" || len(q.Key) > 300 {
 		return Approval{}, errors.New("an approval needs a name of up to 300 characters")
+	}
+	if !slices.Contains(Kinds, q.Kind) {
+		return Approval{}, errors.New("unknown approval kind " + q.Kind)
 	}
 	if q.Title == "" {
 		q.Title = q.Key

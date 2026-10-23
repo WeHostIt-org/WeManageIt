@@ -193,15 +193,15 @@ func (m *Module) pagePerson(ctx context.Context, tx pgx.Tx, id, userID, event st
 		return err
 	}
 	tag, err := tx.Exec(ctx, `INSERT INTO incident_pages(incident_id,user_id,contact_method_id,event,step,round,state,next_attempt)
- SELECT $1,$2,r.contact_method_id,$3,$4,$5,CASE WHEN r.delay_minutes=0 THEN 'pending' ELSE 'scheduled' END,now()+make_interval(mins=>r.delay_minutes)
- FROM notification_rules r JOIN contact_methods c ON c.id=r.contact_method_id WHERE r.user_id::text=$2 AND r.urgency=$6 AND c.verified_at IS NOT NULL`, id, userID, event, step, round, urgency)
+ SELECT $1::uuid,$2::uuid,r.contact_method_id,$3,$4,$5,CASE WHEN r.delay_minutes=0 THEN 'pending' ELSE 'scheduled' END,now()+make_interval(mins=>r.delay_minutes)
+ FROM notification_rules r JOIN contact_methods c ON c.id=r.contact_method_id WHERE r.user_id=$2::uuid AND r.urgency=$6 AND c.verified_at IS NOT NULL`, id, userID, event, step, round, urgency)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		tag, err = tx.Exec(ctx, `INSERT INTO incident_pages(incident_id,user_id,contact_method_id,event,step,round)
- SELECT $1,$2,c.id,$3,$4,$5 FROM contact_methods c WHERE c.user_id::text=$2 AND c.verified_at IS NOT NULL
- AND NOT EXISTS(SELECT 1 FROM notification_rules r WHERE r.user_id::text=$2 AND r.urgency=$6)`, id, userID, event, step, round, urgency)
+ SELECT $1::uuid,$2::uuid,c.id,$3,$4,$5 FROM contact_methods c WHERE c.user_id=$2::uuid AND c.verified_at IS NOT NULL
+ AND NOT EXISTS(SELECT 1 FROM notification_rules r WHERE r.user_id=$2::uuid AND r.urgency=$6)`, id, userID, event, step, round, urgency)
 		if err != nil {
 			return err
 		}

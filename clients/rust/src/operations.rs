@@ -9858,6 +9858,246 @@ impl Client {
         self.call("POST", "/api/incident-rules/test", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List an incident's pages.
+    ///
+    /// Each page's person or Alerter, contact kind, provider, step, state, attempts and last error (addresses scrubbed). Only the paged person sees their own method's hint.
+    ///
+    /// `GET /api/incidents/{id}/pages` · requires any role.
+    pub async fn list_incident_s_pages(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/incidents/{id}/pages", &[("id", id)]), query, None).await
+    }
+
+    /// Retry a page.
+    ///
+    /// A failed or exhausted page, with a fresh set of attempts; 409 when the incident no longer waits for an acknowledgement.
+    ///
+    /// `POST /api/incident-pages/{id}/retry` · requires administrator.
+    pub async fn retry_page(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incident-pages/{id}/retry", &[("id", id)]), &[], None).await
+    }
+
+    /// List on-call schedules.
+    ///
+    /// With who is on call now, the next handoff and gap warnings for 14 days.
+    ///
+    /// `GET /api/oncall/schedules` · requires any role.
+    pub async fn list_on_call_schedules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/oncall/schedules", query, None).await
+    }
+
+    /// Create an on-call schedule.
+    ///
+    /// Incident management, administrators, or a manager of teamId. name, timezone (IANA), layers [{name, rotation daily|weekly|custom, shiftMinutes (custom, 60–525600), handoff, participants (user IDs in order), restrictions [{days 1–7, from HH:MM, to HH:MM}], starts, ends}] (1–10). Daily and weekly shifts follow the wall clock across daylight saving changes.
+    ///
+    /// `POST /api/oncall/schedules` · requires any role.
+    ///
+    /// Body schema: `OnCallSchedule` in the OpenAPI contract.
+    pub async fn create_on_call_schedule<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/oncall/schedules", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an on-call schedule.
+    ///
+    /// Includes overrides and gap warnings for the next 14 days.
+    ///
+    /// `GET /api/oncall/schedules/{id}` · requires any role.
+    pub async fn read_on_call_schedule(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/oncall/schedules/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update an on-call schedule.
+    ///
+    /// Current version required; layers are replaced.
+    ///
+    /// `PUT /api/oncall/schedules/{id}` · requires any role.
+    ///
+    /// Body schema: `OnCallSchedule` in the OpenAPI contract.
+    pub async fn update_on_call_schedule<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/oncall/schedules/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an on-call schedule.
+    ///
+    /// 409 while an escalation policy uses it.
+    ///
+    /// `DELETE /api/oncall/schedules/{id}` · requires any role.
+    pub async fn delete_on_call_schedule(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/oncall/schedules/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List shifts.
+    ///
+    /// from and to (RFC 3339, at most 93 days apart; default the next 14 days): each layer's shifts and the final schedule with overrides applied.
+    ///
+    /// `GET /api/oncall/schedules/{id}/shifts` · requires any role.
+    pub async fn list_shifts(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/oncall/schedules/{id}/shifts", &[("id", id)]), query, None).await
+    }
+
+    /// List overrides.
+    ///
+    /// `GET /api/oncall/schedules/{id}/overrides` · requires any role.
+    pub async fn list_overrides(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/oncall/schedules/{id}/overrides", &[("id", id)]), query, None).await
+    }
+
+    /// Add an override.
+    ///
+    /// userId (default you), starts, ends (future, at most 93 days), reason. Participants may cover shifts themselves; managers and Incident management for anyone.
+    ///
+    /// `POST /api/oncall/schedules/{id}/overrides` · requires any role.
+    ///
+    /// Body schema: `OverrideInput` in the OpenAPI contract.
+    pub async fn add_override<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/oncall/schedules/{id}/overrides", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an override.
+    ///
+    /// Its creator, the people it concerns, managers or Incident management.
+    ///
+    /// `DELETE /api/oncall/schedules/{id}/overrides/{override}` · requires any role.
+    pub async fn remove_override(&self, id: &str, override: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/oncall/schedules/{id}/overrides/{override}", &[("id", id), ("override", override)]), &[], None).await
+    }
+
+    /// Turn on the ICS feed.
+    ///
+    /// Returns the feed URL with its token once; again rotates it.
+    ///
+    /// `POST /api/oncall/schedules/{id}/ics` · requires any role.
+    pub async fn turn_on_i_c_s_feed(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/oncall/schedules/{id}/ics", &[("id", id)]), &[], None).await
+    }
+
+    /// Turn off the ICS feed.
+    ///
+    /// `DELETE /api/oncall/schedules/{id}/ics` · requires any role.
+    pub async fn turn_off_i_c_s_feed(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/oncall/schedules/{id}/ics", &[("id", id)]), &[], None).await
+    }
+
+    /// Who is on call.
+    ///
+    /// schedule, policy or asset: each step's people now, and problems (nobody on call, no verified contact method).
+    ///
+    /// `GET /api/oncall/now` · requires any role.
+    pub async fn who_is_on_call(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/oncall/now", query, None).await
+    }
+
+    /// Your on-call.
+    ///
+    /// Your shifts for 30 days, open incidents you are on, and your open action items.
+    ///
+    /// `GET /api/me/oncall` · requires any role.
+    pub async fn your_on_call(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/me/oncall", query, None).await
+    }
+
+    /// List escalation policies.
+    ///
+    /// `GET /api/escalation-policies` · requires any role.
+    pub async fn list_escalation_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/escalation-policies", query, None).await
+    }
+
+    /// Create an escalation policy.
+    ///
+    /// Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|group, id}] (1–10)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.
+    ///
+    /// `POST /api/escalation-policies` · requires any role.
+    ///
+    /// Body schema: `EscalationPolicy` in the OpenAPI contract.
+    pub async fn create_escalation_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/escalation-policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an escalation policy.
+    ///
+    /// With who each step would page now, and warnings (a step nobody can be paged on).
+    ///
+    /// `GET /api/escalation-policies/{id}` · requires any role.
+    pub async fn read_escalation_policy(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/escalation-policies/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update an escalation policy.
+    ///
+    /// Current version required. Open incidents continue from their current step.
+    ///
+    /// `PUT /api/escalation-policies/{id}` · requires any role.
+    ///
+    /// Body schema: `EscalationPolicy` in the OpenAPI contract.
+    pub async fn update_escalation_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/escalation-policies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an escalation policy.
+    ///
+    /// 409 while rules, integrations or assets use it.
+    ///
+    /// `DELETE /api/escalation-policies/{id}` · requires any role.
+    pub async fn delete_escalation_policy(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/escalation-policies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read whether a person can be paged.
+    ///
+    /// Kinds, verification and last result only.
+    ///
+    /// `GET /api/users/{id}/contact-summary` · requires administrator.
+    pub async fn read_whether_person_can_be_paged(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/users/{id}/contact-summary", &[("id", id)]), query, None).await
+    }
+
+    /// List paging providers.
+    ///
+    /// The instance, team and workspace providers you may manage: administrators and Incident management see all, team managers their teams', workspace admins their workspaces'. Secrets are never returned.
+    ///
+    /// `GET /api/incident-providers` · requires any role.
+    pub async fn list_paging_providers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/incident-providers", query, None).await
+    }
+
+    /// Add a paging provider.
+    ///
+    /// scope instance, team or workspace with scopeId; channel email or sms; kind (email for SMTP, an email kind such as sendgrid, or an SMS kind such as twilio) and its destination without recipients. One enabled provider per scope and channel. Addresses pass the SSRF guard for non-administrators.
+    ///
+    /// `POST /api/incident-providers` · requires any role.
+    ///
+    /// Body schema: `PagingProviderInput` in the OpenAPI contract.
+    pub async fn add_paging_provider<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/incident-providers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a paging provider.
+    ///
+    /// Current version required. Empty secret fields keep the stored values; the scope cannot change.
+    ///
+    /// `PUT /api/incident-providers/{id}` · requires any role.
+    ///
+    /// Body schema: `PagingProviderInput` in the OpenAPI contract.
+    pub async fn update_paging_provider<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/incident-providers/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a paging provider.
+    ///
+    /// `DELETE /api/incident-providers/{id}` · requires any role.
+    pub async fn delete_paging_provider(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/incident-providers/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Test a paging provider.
+    ///
+    /// Sends one message to your own verified method of its channel; at most 5 an hour.
+    ///
+    /// `POST /api/incident-providers/{id}/test` · requires any role.
+    pub async fn test_paging_provider(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/incident-providers/{id}/test", &[("id", id)]), &[], None).await
+    }
+
     /// List Alerter destination kinds.
     ///
     /// Every destination: the eight built-in kinds (builtin, with their own fields) and the registered ones with their settings (key, label, type text, url, secret, textarea, select, number or bool, required, options, hint, placeholder, default), group (chat, incident, push, sms, email, automation, other), a link to the provider's setup page, and whether it is a template webhook preset. Registered kinds keep their settings in destination.fields; secret ones are write-only like other secrets.

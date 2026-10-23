@@ -1176,6 +1176,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	incidentModule.Base = actionModule.PublicURL
 	incidentModule.HasRight = a.HasRight
 	incidentModule.CanRead = a.CanRead
+	incidentModule.SendMail = a.SendInstanceMail
+	incidentModule.Windows = func(ctx context.Context, at time.Time) ([]incidents.Window, error) {
+		list, err := uptimeModule.ActiveWindows(ctx, at)
+		out := []incidents.Window{}
+		for _, w := range list {
+			iw := incidents.Window{ID: w.ID, Title: w.Title, Monitors: w.MonitorIDs, SuppressPaging: w.SuppressPaging == nil || *w.SuppressPaging, PageAfter: w.PageAfter == nil || *w.PageAfter}
+			for _, t := range w.Targets {
+				iw.Targets = append(iw.Targets, incidents.Target{Kind: t.Kind, ID: t.ID})
+			}
+			out = append(out, iw)
+		}
+		return out, err
+	}
 	alertModule.OnChange = incidentModule.QueueAlert
 	incidentModule.Register(private, public)
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {

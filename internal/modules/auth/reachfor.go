@@ -1,6 +1,22 @@
 package auth
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// SendInstanceMail sends a plain-text message through the instance's mail
+// settings (the ones password resets use), for other modules' pages.
+func (m *Module) SendInstanceMail(ctx context.Context, to, subject, body string) error {
+	s, err := m.mailServer(ctx)
+	if err != nil {
+		return err
+	}
+	if s.Host == "" || m.SendMail == nil {
+		return errors.New("no mail server is set up")
+	}
+	return m.SendMail(ctx, s, to, subject, body)
+}
 
 // HasRight reports whether a person holds a right, through their groups
 // and role templates; administrators hold every right.
