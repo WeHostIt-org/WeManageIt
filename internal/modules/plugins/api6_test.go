@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -51,7 +52,7 @@ const api6Manifest = `{"id":"dev.example.six","name":"Six","version":"1.0.0","pu
  "sources":[{"id":"feed","poll":"feed","every":"1m"}],
  "page":{"title":"Six","tabs":[{"id":"sites","label":"Sites","sections":[
    {"type":"table","source":"whoami","key":"id","columns":[{"key":"id","label":"ID"}],
-    "actions":[{"label":"Remove","handler":"remove","bind":{"name":"id"},"danger":true,"confirmText":"{name}","fields":[{"id":"allow","label":"Allow","type":"cidr","multiple":true}]}]}]}]},
+    "actions":[{"label":"Remove","handler":"remove","bind":{"name":"id"},"danger":true,"confirmText":"{name}","fields":[{"id":"allow","label":"Allow","type":"cidr","multiple":true},{"id":"key","label":"Key","type":"secret"}]}]}]}]},
  "contributes":{"alerts":[{"type":"site","label":"Site"}],
   "provisioners":[{"id":"bucket","label":"New bucket","consumers":["backup-repository"],"kind":"s3","handler":"bucket"}],
   "imports":[{"id":"legacy","label":"Legacy","scan":"scan"}],
@@ -468,6 +469,16 @@ func TestAPI6(t *testing.T) {
 	}
 	if err := m.RemoveManagedConnection(ctx, admin, p.ID, "addon:garage:1"); err != nil {
 		t.Fatal(err)
+	}
+
+	// 13. A call's secret fields are redacted in the audit trail by the
+	// manifest, whatever their names.
+	req := httptest.NewRequest("POST", "/api/plugins/"+p.ID+"/call/remove", nil)
+	if paths := callSecretPaths(req); len(paths) != 1 || paths[0] != "args.key" {
+		t.Fatalf("secret paths: %v", paths)
+	}
+	if got := platform.RedactRequest(req, "POST /api/plugins/{id}/call/{handler}", map[string]any{"args": map[string]any{"key": "abc", "name": "web"}}); strings.Contains(fmt.Sprint(got), "abc") {
+		t.Fatalf("redacted: %v", got)
 	}
 	_ = io.Discard
 }

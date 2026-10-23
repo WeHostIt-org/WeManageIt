@@ -103,6 +103,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
+	auditModule.Store(m)
 	mux.HandleFunc("GET /api/marketplace", m.marketplace)
 	mux.HandleFunc("GET /api/marketplace/catalogs", m.listCatalogs)
 	mux.HandleFunc("POST /api/marketplace/catalogs", m.addCatalog)
