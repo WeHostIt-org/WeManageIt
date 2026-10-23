@@ -79,7 +79,12 @@ func (c *Client) hostCommand(ctx context.Context, name string, args ...string) (
 	defer cancel()
 	cmd := run(ctx, argv[0], argv[1:]...)
 	platform.IsolateCommand(cmd)
-	cmd.Env = append(os.Environ(), "LANG=C", "LC_ALL=C")
+	// Keep an environment the command runner set (tests).
+	base := cmd.Env
+	if base == nil {
+		base = os.Environ()
+	}
+	cmd.Env = append(base, "LANG=C", "LC_ALL=C")
 	var out tail
 	cmd.Stdout = &out
 	cmd.WaitDelay = 5 * time.Second
@@ -112,7 +117,12 @@ func (c *Client) facts(ctx context.Context, task agentprotocol.Task) agentprotoc
 			res.Errors[f] = err.Error()
 			continue
 		}
-		res.Facts[f] = platform.Redact(v)
+		if f == "docker" {
+			// Free-form configuration and labels; the other families are
+			// allowlisted structured values.
+			v = platform.Redact(v)
+		}
+		res.Facts[f] = v
 	}
 	if b, _ := json.Marshal(res.Facts); len(b) > maxFacts {
 		res.Facts = map[string]any{}

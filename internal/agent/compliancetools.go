@@ -56,7 +56,12 @@ func (c *Client) runHost(ctx context.Context, timeout time.Duration, name string
 	defer cancel()
 	cmd := run(ctx, argv[0], argv[1:]...)
 	platform.IsolateCommand(cmd)
-	cmd.Env = append(os.Environ(), "LANG=C", "LC_ALL=C")
+	// Keep an environment the command runner set (tests).
+	base := cmd.Env
+	if base == nil {
+		base = os.Environ()
+	}
+	cmd.Env = append(base, "LANG=C", "LC_ALL=C")
 	var stdout toolOutput
 	stdout.max = maxToolReport
 	var stderr tail

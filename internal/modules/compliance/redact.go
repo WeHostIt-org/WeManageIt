@@ -20,10 +20,12 @@ func redactString(s string) string {
 	return tokens.ReplaceAllString(s, "${1}${2}[redacted]")
 }
 
-// redactValue redacts secret-looking keys (as the audit trail does) and
-// credentials inside strings, anywhere in a JSON-like value.
+// redactValue redacts credential keys and credentials inside strings,
+// anywhere in a JSON-like value. Facts come from allowlisted sources, so
+// the audit trail's broader key list (which would hide settings such as
+// PasswordAuthentication or tcp_syncookies) is applied to free-form
+// configuration only (redactConfig).
 func redactValue(v any) any {
-	v = platform.Redact(v)
 	switch t := v.(type) {
 	case string:
 		return redactString(t)
@@ -46,3 +48,7 @@ func redactValue(v any) any {
 	}
 	return v
 }
+
+// redactConfig applies the audit trail's redaction too, for free-form
+// configuration (daemon.json, labels).
+func redactConfig(v any) any { return redactValue(platform.Redact(v)) }

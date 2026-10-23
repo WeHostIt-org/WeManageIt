@@ -67,23 +67,26 @@ func (m *Module) JobFinished(kind, resource, state string) {
 	}
 }
 
-// Start runs the background work on the leader replica until ctx ends.
+// Start runs the background work on the leader replica until ctx ends;
+// it returns at once, as the other leader loops do.
 func (m *Module) Start(ctx context.Context) {
 	if err := m.seedAssignments(ctx); err != nil {
 		log.Printf("compliance: %v", err)
 	}
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
-	m.tick(ctx)
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		case <-m.wake:
-		}
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
 		m.tick(ctx)
-	}
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			case <-m.wake:
+			}
+			m.tick(ctx)
+		}
+	}()
 }
 
 var last = struct {

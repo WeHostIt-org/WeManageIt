@@ -227,7 +227,7 @@ func TestCompliance(t *testing.T) {
 	open := findings("open")
 	for _, check := range []string{"linux.ssh.password-auth", "linux.users.uid0", "linux.sudo.nopasswd", "linux.services.legacy", "linux.ssh.max-auth-tries"} {
 		if _, ok := open[check]; !ok {
-			t.Fatalf("%s not found open: %v\n%s", check, open, output)
+			t.Fatalf("%s not found open\n%s\n%s", check, call("GET", "/api/compliance/assets/"+url.PathEscape(asset), nil, 200), output)
 		}
 	}
 	if !strings.Contains(string(open["linux.users.uid0"].Evidence), "toor") {

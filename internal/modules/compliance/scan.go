@@ -390,6 +390,9 @@ func (m *Module) scanServer(ctx context.Context, server AssetInfo, only, checks 
 		if facts.Facts == nil {
 			facts.Facts = map[string]any{}
 		}
+		if d, ok := facts.Facts["docker"]; ok {
+			facts.Facts["docker"] = redactConfig(d)
+		}
 		values := integers(redactValue(facts.Facts)).(map[string]any)
 		digest := digestOf(values)
 		m.keepFacts(ctx, server.Key, server.Environment, values)
