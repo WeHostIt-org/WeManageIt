@@ -18,52 +18,84 @@ export type LayoutResult = {
   error?: string;
 };
 
-let worker: Worker | null = null;
-let seq = 0;
-const waiting = new Map<number, (r: LayoutResult) => void>();
+// ELK runs in its own classic worker (elk-worker.min.js), so large maps
+// never block the page; the page side is the small elk-api.
+let elk: ELK | null = null;
+let failed = false;
 
-function startWorker() {
-  if (worker) return worker;
+async function engine() {
+  if (elk || failed) return elk;
   try {
-    worker = new Worker(new URL("./layout.worker.ts", import.meta.url), {
-      type: "module",
-    });
-    worker.onmessage = (e: MessageEvent<LayoutResult>) => {
-      waiting.get(e.data.id)?.(e.data);
-      waiting.delete(e.data.id);
-    };
-    worker.onerror = () => {
-      worker = null;
-    };
+    const [{ default: ElkApi }, { default: workerUrl }] = await Promise.all([
+      import("elkjs/lib/elk-api.js"),
+      import("elkjs/lib/elk-worker.min.js?url"),
+    ]);
+    elk = new ElkApi({ workerUrl });
   } catch {
-    worker = null;
+    failed = true;
   }
-  return worker;
+  return elk;
 }
 
+type ELK = InstanceType<typeof import("elkjs/lib/elk-api.js").default>;
+
 // layout positions the nodes, left to right.
-export function layout(
+export async function layout(
   nodes: { id: string }[],
   edges: { id: string; from: string; to: string }[],
   width: number,
   height: number,
 ): Promise<LayoutResult> {
   const id = ++seq;
-  const w = startWorker();
   const fallback = () => layered(id, nodes, edges, width, height);
-  if (!w) return Promise.resolve(fallback());
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      waiting.delete(id);
-      resolve(fallback());
-    }, 8000);
-    waiting.set(id, (r) => {
-      clearTimeout(timer);
-      resolve(r.error ? fallback() : r);
-    });
-    w.postMessage({ id, nodes, edges, width, height } satisfies LayoutRequest);
-  });
+  const e = await engine();
+  if (!e) return fallback();
+  try {
+    const graph = await Promise.race([
+      e.layout({
+        id: "root",
+        layoutOptions: {
+          "elk.algorithm": "layered",
+          "elk.direction": "RIGHT",
+          "elk.edgeRouting": "ORTHOGONAL",
+          "elk.layered.spacing.nodeNodeBetweenLayers": "60",
+          "elk.spacing.nodeNode": "24",
+          "elk.separateConnectedComponents": "true",
+        },
+        children: nodes.map((n) => ({ id: n.id, width, height })),
+        edges: edges.map((x) => ({
+          id: x.id,
+          sources: [x.from],
+          targets: [x.to],
+        })),
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("timeout")), 8000),
+      ),
+    ]);
+    return {
+      id,
+      positions: Object.fromEntries(
+        (graph.children ?? []).map((c) => [c.id, { x: c.x ?? 0, y: c.y ?? 0 }]),
+      ),
+      routes: Object.fromEntries(
+        (graph.edges ?? []).map((x) => {
+          const sec = x.sections?.[0];
+          const pts = sec
+            ? [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint]
+            : [];
+          return [x.id, pts.map((p) => ({ x: p.x, y: p.y }))];
+        }),
+      ),
+      width: graph.width ?? 0,
+      height: graph.height ?? 0,
+    };
+  } catch {
+    return fallback();
+  }
 }
+
+let seq = 0;
 
 // layered is a longest-path layering with nodes stacked per layer: no
 // crossing minimization, but readable for small graphs.

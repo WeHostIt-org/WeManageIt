@@ -440,13 +440,9 @@ export default function ServiceMap() {
                   .slice(0, 12)
                   .map((e) => (
                     <li key={e.id}>
-                      {e.from === node.id ? "→ " : "← "}
-                      {e.label || edgeLabels[e.type]}{" "}
-                      {
-                        graph?.nodes.find(
-                          (n) => n.id === (e.from === node.id ? e.to : e.from),
-                        )?.name
-                      }
+                      {e.from === node.id
+                        ? `${e.label || edgeLabels[e.type]} ${graph?.nodes.find((n) => n.id === e.to)?.name ?? ""}`
+                        : `${graph?.nodes.find((n) => n.id === e.from)?.name ?? ""} ${e.label || edgeLabels[e.type]} this`}
                       <span className="muted">
                         {" "}
                         ({e.origin}
