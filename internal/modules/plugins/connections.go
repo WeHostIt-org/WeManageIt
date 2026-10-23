@@ -413,6 +413,7 @@ func (m *Module) removeNamedConnection(w http.ResponseWriter, r *http.Request) {
 		`DELETE FROM plugin_sessions WHERE plugin=$1 AND connection=$2`, `DELETE FROM plugin_connection_links WHERE plugin=$1 AND connection=$2`} {
 		_, _ = m.DB.Exec(r.Context(), q, p.ID, conn)
 	}
+	m.unregisterAssets(context.WithoutCancel(r.Context()), p.ID, conn)
 	platform.Audit(m.DB, r, "plugin.connection.delete", p.ID+"/"+conn, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

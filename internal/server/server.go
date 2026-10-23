@@ -1163,6 +1163,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Remediation plans can wait for an approval too.
 	vulnModule.OpenApproval, approvalModule.Resolved = approvalModule.Open, vulnModule.ApprovalResolved
 	approvalModule.Separated = a.Separated
+	// Plugin API 6: gated plugin calls wait for approvals, given with step-up.
+	approvalModule.StepUp = a.Recent
+	pluginModule.RegisterApprovals(approvalModule)
+	pluginModule.Host.WorkspaceExists = func(ctx context.Context, id string) bool { return workspaces.Exists(ctx, db, id) }
+	pluginModule.Host.ResolveServer = func(ctx context.Context, identifier string) (string, error) { return resolveServer(ctx, db, identifier) }
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
 		out := []resources.WaitingApproval{}

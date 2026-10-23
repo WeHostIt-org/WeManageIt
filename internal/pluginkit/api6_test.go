@@ -22,7 +22,8 @@ const api6 = `{
        "fields": [{"id": "url", "label": "Address", "type": "url"}, {"id": "pin", "label": "Certificate", "type": "fingerprint"}]}
     ],
     "scopes": {"label": "Project", "source": "projects"},
-    "auth": [{"host": "{url}", "type": "bearer", "token": "{token}"}]},
+    "auth": [{"host": "{url}", "type": "bearer", "token": "{token}"}],
+    "share": {"kind": "example", "fields": {"url": "url", "token": "token"}}},
   "egress": ["{url}", "ec2.{regions}.amazonaws.com", "{mgrs[].url} pin {mgrs[].pin}"],
   "handlers": {
     "projects": {"file": "main.ts", "export": "projects", "mode": "read"},
@@ -41,17 +42,16 @@ const api6 = `{
                  {"label": "Reboot", "handler": "reboot", "bind": {"id": "id"}, "fields": [{"id": "allow", "label": "Allow", "type": "cidr", "multiple": true}]}]}
   ]}]},
   "contributes": {
-    "assets": {"source": "inventory", "interval": "15m", "edges": ["runs-on"],
-      "types": [{"id": "server", "label": "Cloud server", "category": "compute", "identifiers": ["ip", "cloud-instance:example", "x-example-id"],
+    "assets": {"source": "inventory", "interval": "15m", "relations": [{"id": "runs-on", "type": "runs-on"}],
+      "types": [{"id": "server", "label": "Cloud server", "category": "compute", "class": "cloud.server", "identifiers": ["ip", "cloud-instance:example", "x-example-id"],
         "facts": [{"key": "state", "label": "State"}], "health": {"key": "state", "map": {"running": "ok"}, "default": "unknown"}}]},
-    "search": [{"type": "server", "label": "Cloud servers", "access": {"kind": "connection"}, "link": "#plugin/dev.example.cloud/servers"}],
-    "datasourceCredentials": [{"kind": "example", "fields": {"url": "url", "token": "token"}}],
     "provisioners": [{"id": "bucket", "label": "New bucket", "consumers": ["backup-repository"], "kind": "s3", "handler": "bucket"}],
     "imports": [{"id": "legacy", "label": "Legacy monitor", "scan": "scan"}],
-    "compliance": {
-      "facts": [{"family": "cloud", "asset": "plugin-asset:server", "source": "posture", "facts": [{"key": "public", "type": "boolean", "label": "Public"}]}],
-      "checks": [{"id": "not-public", "asset": "plugin-asset:server", "severity": "high", "title": "Servers are not public", "facts": ["cloud.public"], "expr": "!facts.cloud.public"}],
-      "benchmarks": [{"id": "basics", "name": "Basics", "asset": "plugin-asset:server", "checks": ["not-public"]}]}
+    "complianceFacts": [{"family": "dev.example.cloud.exposure", "assetKind": "plugin:dev.example.cloud:server", "handler": "posture",
+      "schema": {"type": "object", "properties": {"public": {"type": "boolean"}}, "required": ["public"]}}],
+    "complianceChecks": [{"id": "dev.example.cloud.not-public", "assetKind": "plugin:dev.example.cloud:server", "severity": "high", "title": "Servers are not public",
+      "facts": ["dev.example.cloud.exposure"], "expr": "!facts.dev.example.cloud.exposure.public", "controls": ["cis-controls-v8 4.4 partial"]}],
+    "complianceBenchmarks": [{"id": "dev.example.cloud.basics", "name": "Basics", "assetKind": "plugin:dev.example.cloud:server", "checks": ["dev.example.cloud.not-public"]}]
   }
 }`
 
@@ -81,7 +81,7 @@ func TestAPI6Valid(t *testing.T) {
 		t.Fatalf("approval: %+v", m.Handlers["destroy"].Approval)
 	}
 	grants := strings.Join(m.Grants(), " ")
-	for _, want := range []string{"auth:{url}:bearer", "scopes", "approval:destroy", "assets", "search:server", "datasource:example:token=token", "provisioner:bucket", "import:legacy", "compliance"} {
+	for _, want := range []string{"auth:{url}:bearer", "scopes", "approval:destroy", "assets", "share:example:token=token", "provisioner:bucket", "import:legacy", "compliance:dev.example.cloud.exposure", "compliance:checks"} {
 		if !strings.Contains(grants, want) {
 			t.Errorf("grants lack %s: %s", want, grants)
 		}
@@ -163,29 +163,42 @@ func TestAPI6Problems(t *testing.T) {
 			types(m)["identifiers"] = []any{"magic"}
 		}, `identifier scheme "magic"`},
 		{"asset health key", func(m map[string]any) { types(m)["health"] = map[string]any{"key": "nope"} }, "health key"},
-		{"search access kind", func(m map[string]any) {
-			contributes(m)["search"] = []any{map[string]any{"type": "server", "label": "S", "access": map[string]any{"kind": "everyone"}}}
-		}, "access kind is server or connection"},
-		{"live search needs a source", func(m map[string]any) {
-			contributes(m)["search"] = []any{map[string]any{"type": "server", "label": "S", "mode": "live"}}
-		}, `search type "server" source: handler "" is not declared`},
-		{"datasource field", func(m map[string]any) {
-			contributes(m)["datasourceCredentials"] = []any{map[string]any{"kind": "example", "fields": map[string]any{"token": "mgrs"}}}
-		}, "must name a connection field (not a list"},
+		{"share pin field type", func(m map[string]any) {
+			conn(m)["share"] = map[string]any{"kind": "example", "fields": map[string]any{"pin": "token"}}
+		}, "pin shares a fingerprint field"},
+		{"share list field", func(m map[string]any) {
+			conn(m)["share"] = map[string]any{"kind": "example", "fields": map[string]any{"token": "mgrs"}}
+		}, "must name a connection field (not a list)"},
 		{"provisioner consumer", func(m map[string]any) {
 			contributes(m)["provisioners"].([]any)[0].(map[string]any)["consumers"] = []any{"anything"}
 		}, `consumer "anything"`},
 		{"import scan is a job", func(m map[string]any) {
 			contributes(m)["imports"].([]any)[0].(map[string]any)["scan"] = "servers"
 		}, `handler "servers" must be a job handler`},
+		{"fact family prefix", func(m map[string]any) {
+			contributes(m)["complianceFacts"].([]any)[0].(map[string]any)["family"] = "other.exposure"
+		}, "named dev.example.cloud.<name>"},
+		{"fact schema", func(m map[string]any) {
+			contributes(m)["complianceFacts"].([]any)[0].(map[string]any)["schema"] = map[string]any{"$ref": "#/x"}
+		}, `schema: "$ref" is not supported`},
 		{"check reads its own facts", func(m map[string]any) {
-			c := contributes(m)["compliance"].(map[string]any)
-			c["checks"].([]any)[0].(map[string]any)["facts"] = []any{"other.public"}
-		}, `fact "other.public" is not one of the plugin's declared facts`},
+			contributes(m)["complianceChecks"].([]any)[0].(map[string]any)["facts"] = []any{"other.public"}
+		}, `fact "other.public" is not one of the plugin's own fact families`},
+		{"check controls", func(m map[string]any) {
+			contributes(m)["complianceChecks"].([]any)[0].(map[string]any)["controls"] = []any{"just text here please"}
+		}, "<framework> <control> [direct|partial]"},
 		{"benchmark checks", func(m map[string]any) {
-			c := contributes(m)["compliance"].(map[string]any)
-			c["benchmarks"].([]any)[0].(map[string]any)["checks"] = []any{"nope"}
+			contributes(m)["complianceBenchmarks"].([]any)[0].(map[string]any)["checks"] = []any{"nope"}
 		}, `check "nope" is not declared`},
+		{"auth when on a secret", func(m map[string]any) { auth(m)["when"] = map[string]any{"token": "x"} }, "when names a connection field that is not a secret"},
+		{"two credentials need when", func(m map[string]any) {
+			conn(m)["auth"] = append(conn(m)["auth"].([]any), map[string]any{"host": "{url}", "type": "bearer", "token": "{token}"})
+		}, "unless every entry for it has a when"},
+		{"token url map covers options", func(m map[string]any) {
+			m["egress"] = append(m["egress"].([]any), "auth.example.com")
+			conn(m)["auth"] = []any{map[string]any{"host": "{url}", "type": "oauth2-client-credentials", "clientId": "{url}", "clientSecret": "{token}",
+				"tokenUrl": map[string]any{"field": "mode", "map": map[string]any{"plain": "https://auth.example.com/token"}}}}
+		}, `tokenUrl maps no address for option "pinned"`},
 		{"hujson needs api 6", func(m map[string]any) {
 			m["api"] = 5
 			m["category"] = "other"

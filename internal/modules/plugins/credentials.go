@@ -220,9 +220,9 @@ func (m *Module) exchange(ctx context.Context, e *egressFor, i int, a *pluginkit
 	if !fresh && m.cached(ctx, e, i, &tok) && tok.Token != "" {
 		return tok.Token, nil
 	}
-	tokenURL := a.TokenURL
-	if strings.HasPrefix(tokenURL, "{") {
-		tokenURL = values[strings.Trim(tokenURL, "{}")]
+	tokenURL := a.TokenURL.Resolve(values)
+	if tokenURL == "" {
+		return "", errors.New("The connection names no token address for its choice")
 	}
 	form := url.Values{"grant_type": {"client_credentials"}}
 	if len(a.Scopes) > 0 {

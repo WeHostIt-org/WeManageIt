@@ -73,6 +73,9 @@ type Module struct {
 	// Approvals keeps the approvals gated handlers wait for (API 6,
 	// approvals.go); set by RegisterApprovals.
 	Approvals *approvals.Module
+	// Links reports whether a Core data source of kind is linked to a
+	// plugin connection (Observability), for SharedSecret; nil refuses.
+	Links func(ctx context.Context, kind, pluginID, connID string) bool
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -281,6 +284,7 @@ func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, errNotInstalled.Error())
 		return
 	}
+	m.unregisterAssets(context.WithoutCancel(r.Context()), id, "*")
 	platform.Audit(m.DB, r, "plugin.uninstall", id, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

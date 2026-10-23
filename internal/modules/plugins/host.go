@@ -100,6 +100,8 @@ type Alert struct {
 	Message       string `json:"message"`
 	EnvironmentID string `json:"environmentId"`
 	Level         string `json:"level"`
+	// Details are the alert's named facts Core adds (API 6, incidents6.go).
+	Details map[string]string `json:"-"`
 }
 
 // Host is what Core lends plugins beyond their storage. Server wiring
@@ -141,6 +143,17 @@ type Host struct {
 	WorkspaceRole   func(ctx context.Context, workspaceID string) string
 	WorkspaceExists func(ctx context.Context, workspaceID string) bool
 	CanUseServer    func(ctx context.Context, environmentID string) bool
+	// Assets is the inventory's plugin intake, ComplianceCheck the
+	// compliance module's check of plugin checks, and Telemetry the
+	// Observability writer (core6.go, telemetry.go).
+	Assets          AssetIntake
+	ComplianceCheck ComplianceCheck
+	Telemetry       Telemetry
+	// ResolveServer finds the server an alert's resource identifier
+	// (hostname:, fqdn:, ip:, environment:) names; Acknowledge tells
+	// Incidents a plugin's alert was acknowledged in its service (item 4).
+	ResolveServer func(ctx context.Context, identifier string) (string, error)
+	Acknowledge   func(ctx context.Context, key, actor, message string, acknowledged bool) error
 }
 
 // hostCall is one request from a handler.
@@ -264,6 +277,27 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 		return nil, m.SecretPut(ctx, plugin, c.str(0), c.str(1))
 	case "secrets.delete":
 		return nil, m.SecretPut(ctx, plugin, c.str(0), "")
+	case "alerts.acknowledge", "alerts.unacknowledge":
+		if err := need("alerts"); err != nil {
+			return nil, err
+		}
+		if inv.Plugin.API < 6 {
+			return nil, fmt.Errorf("%s needs plugin API 6", c.Fn)
+		}
+		var raw json.RawMessage
+		if len(c.Args) > 1 {
+			raw = c.Args[1]
+		}
+		return nil, m.acknowledge(ctx, inv, c.str(0), raw, c.Fn == "alerts.acknowledge")
+	case "logs.write", "metrics.write":
+		if err := need(strings.TrimSuffix(c.Fn, ".write")); err != nil {
+			return nil, err
+		}
+		var raw json.RawMessage
+		if len(c.Args) > 0 {
+			raw = c.Args[0]
+		}
+		return m.writeTelemetry(ctx, inv, c.Fn, raw)
 	case "alerts.raise", "alerts.resolve":
 		if err := need("alerts"); err != nil {
 			return nil, err
@@ -289,6 +323,9 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 		}
 		if a.Level != "critical" && a.Level != "info" {
 			a.Level = "warning"
+		}
+		if err := m.place(ctx, inv, raiseFields(c.Args[0]), &a); err != nil {
+			return nil, fmt.Errorf("alerts.raise: %v", err)
 		}
 		a.Key = alertKey(plugin, a.Key)
 		return nil, m.Host.Raise(ctx, plugin, a)

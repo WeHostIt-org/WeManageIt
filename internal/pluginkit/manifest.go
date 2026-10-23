@@ -100,6 +100,8 @@ type Connection struct {
 	// are credentials Core holds and adds on egress (API 6, api6.go).
 	Scopes *Scopes `json:"scopes,omitempty"`
 	Auth   []Auth  `json:"auth,omitempty"`
+	// Share offers fields to Core data sources of one kind (API 6).
+	Share *Share `json:"share,omitempty"`
 }
 
 // Field is one input: in the setup panel, or asked for by an action.

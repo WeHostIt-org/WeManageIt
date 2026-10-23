@@ -275,6 +275,7 @@ type WorkspaceEnableInput struct {
 
 func (m *Module) registerWorkspaces(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/plugins/{id}/approvals", m.listApprovals)
+	mux.HandleFunc("GET /api/plugins/shared-connections", m.listShared)
 	mux.HandleFunc("GET /api/plugins/{id}/workspaces", m.listEnabled)
 	mux.HandleFunc("PUT /api/plugins/{id}/workspaces/{ws}", m.enable)
 	mux.HandleFunc("DELETE /api/plugins/{id}/workspaces/{ws}", m.disable)
@@ -368,6 +369,7 @@ func (m *Module) disable(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "The plugin is not enabled for that workspace")
 		return
 	}
+	m.unregisterWorkspace(r.Context(), r.PathValue("id"), r.PathValue("ws"))
 	platform.Audit(m.DB, r, "plugin.workspace.disable", r.PathValue("id")+"/"+r.PathValue("ws"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

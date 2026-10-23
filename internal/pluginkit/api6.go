@@ -44,7 +44,7 @@ type Auth struct {
 	Password string `json:"password,omitempty"`
 	// TokenURL, ClientID, ClientSecret, Scopes and Style
 	// (oauth2-client-credentials: body or basic).
-	TokenURL     string   `json:"tokenUrl,omitempty"`
+	TokenURL     TokenURL `json:"tokenUrl,omitempty"`
 	ClientID     string   `json:"clientId,omitempty"`
 	ClientSecret string   `json:"clientSecret,omitempty"`
 	Scopes       []string `json:"scopes,omitempty"`
@@ -53,6 +53,9 @@ type Auth struct {
 	// its session lasts at most, as a Go duration.
 	Login string `json:"login,omitempty"`
 	TTL   string `json:"ttl,omitempty"`
+	// When applies the entry only while connection fields have the values
+	// named, as a field's when does (such as one auth mode of several).
+	When map[string]Match `json:"when,omitempty"`
 }
 
 // AuthTypes are the credentials Core can hold.
@@ -106,7 +109,9 @@ type AssetsContribution struct {
 	Types    []AssetType `json:"types"`
 	Source   string      `json:"source"`
 	Interval string      `json:"interval,omitempty"`
-	Edges    []string    `json:"edges,omitempty"`
+	// Relations name the relation verbs the collection reports, each an
+	// edge type or same-as (a correlation hint).
+	Relations []AssetRelation `json:"relations,omitempty"`
 }
 
 // AssetType is one kind of asset a plugin reports.
@@ -115,6 +120,7 @@ type AssetType struct {
 	Label         string            `json:"label"`
 	Category      string            `json:"category,omitempty"`
 	Icon          string            `json:"icon,omitempty"`
+	Class         string            `json:"class,omitempty"`
 	Hardware      bool              `json:"hardware,omitempty"`
 	Facts         []AssetFact       `json:"facts,omitempty"`
 	Identifiers   []string          `json:"identifiers,omitempty"`
@@ -162,43 +168,6 @@ func (a *AssetsContribution) AssetType(id string) (AssetType, bool) {
 	return AssetType{}, false
 }
 
-// SearchType is a type of document a plugin adds to Search.
-type SearchType struct {
-	Type   string        `json:"type"`
-	Label  string        `json:"label"`
-	Icon   string        `json:"icon,omitempty"`
-	Fields []SearchField `json:"fields,omitempty"`
-	// Access is who may find its documents: {admin: true} (the default),
-	// {kind: server, from: <document field>} or {kind: connection}.
-	Access *SearchAccess `json:"access,omitempty"`
-	Link   string        `json:"link,omitempty"`
-	// Mode is indexed (documents from ctx.search.upsert) or live (Source,
-	// a read handler, is asked during a search).
-	Mode   string `json:"mode,omitempty"`
-	Source string `json:"source,omitempty"`
-}
-
-// SearchField is a document field: text, keyword, number, time or enum.
-type SearchField struct {
-	Name  string `json:"name"`
-	Kind  string `json:"kind"`
-	Facet bool   `json:"facet,omitempty"`
-}
-
-// SearchAccess maps documents to a Core permission kind.
-type SearchAccess struct {
-	Admin bool   `json:"admin,omitempty"`
-	Kind  string `json:"kind,omitempty"`
-	From  string `json:"from,omitempty"`
-}
-
-// DatasourceCredential offers connection fields to Core data sources of
-// one kind: Fields maps the data source's field to the connection's.
-type DatasourceCredential struct {
-	Kind   string            `json:"kind"`
-	Fields map[string]string `json:"fields"`
-}
-
 // Provisioner creates storage for one of Core's own consumers: Handler, a
 // write handler, returns the location and its credentials to Core only.
 type Provisioner struct {
@@ -227,84 +196,6 @@ type ImportProvider struct {
 
 // ImportKinds are the item kinds an import provider may return.
 var ImportKinds = []string{"group", "alerter", "user", "uptimeMonitor", "thresholdAlert", "observeRule", "maintenanceWindow", "escalationPolicy", "incidentRule", "contactSuggestion", "tag"}
-
-// Compliance is what a plugin adds to Compliance: fact sources, checks
-// over their facts, and benchmarks grouping the checks.
-type Compliance struct {
-	Facts      []FactSource      `json:"facts,omitempty"`
-	Checks     []ComplianceCheck `json:"checks,omitempty"`
-	Benchmarks []Benchmark       `json:"benchmarks,omitempty"`
-}
-
-// FactSource is a read handler reporting facts of one family about assets
-// of one kind, run on an interval (1h to 7 days, 6h by default).
-type FactSource struct {
-	Family string     `json:"family"`
-	Asset  string     `json:"asset"`
-	Source string     `json:"source"`
-	Every  string     `json:"every,omitempty"`
-	Facts  []FactDecl `json:"facts"`
-}
-
-// FactDecl is a declared fact: string, number, boolean or list.
-type FactDecl struct {
-	Key   string `json:"key"`
-	Type  string `json:"type"`
-	Label string `json:"label"`
-}
-
-// Interval is a fact source's interval, or zero when it is not valid.
-func (f FactSource) Interval() time.Duration {
-	if f.Every == "" {
-		return 6 * time.Hour
-	}
-	d, err := time.ParseDuration(f.Every)
-	if err != nil || d < time.Hour || d > 7*24*time.Hour {
-		return 0
-	}
-	return d
-}
-
-// ComplianceCheck is a check over a plugin's facts, as data: a CEL
-// expression the compliance module evaluates.
-type ComplianceCheck struct {
-	ID        string         `json:"id"`
-	Asset     string         `json:"asset"`
-	Severity  string         `json:"severity"`
-	Title     string         `json:"title"`
-	Rationale string         `json:"rationale,omitempty"`
-	Facts     []string       `json:"facts"`
-	Applies   string         `json:"applies,omitempty"`
-	Expr      string         `json:"expr"`
-	Evidence  string         `json:"evidence,omitempty"`
-	Fix       *CheckFix      `json:"fix,omitempty"`
-	Controls  []CheckControl `json:"controls,omitempty"`
-}
-
-// CheckFix is a check's suggested fix.
-type CheckFix struct {
-	Text string `json:"text"`
-}
-
-// CheckControl maps a check to a framework's control.
-type CheckControl struct {
-	Framework string `json:"framework"`
-	Control   string `json:"control"`
-	Strength  string `json:"strength"`
-}
-
-// Benchmark is a named set of a plugin's checks.
-type Benchmark struct {
-	ID     string         `json:"id"`
-	Name   string         `json:"name"`
-	Asset  string         `json:"asset"`
-	Checks []string       `json:"checks"`
-	Params map[string]any `json:"params,omitempty"`
-}
-
-// ComplianceAssets are the asset kinds plugin facts and checks may be
-// about: the compliance design's, and plugin assets (plugin-asset:<type>).
-var ComplianceAssets = []string{"server", "container", "stack", "cluster", "endpoint", "workspace"}
 
 // AssetCategories are the service map's asset categories.
 var AssetCategories = []string{"compute", "network", "storage", "data", "web", "security", "monitoring", "cloud", "other"}
@@ -614,7 +505,7 @@ func (m *Manifest) NamedURLs(values map[string]string) []string {
 func (m *Manifest) HeldFields() map[string]bool {
 	out := map[string]bool{}
 	for _, a := range m.Connection.Auth {
-		for _, v := range []string{a.Token, a.Value, a.Username, a.Password, a.ClientID, a.ClientSecret, a.TokenURL} {
+		for _, v := range []string{a.Token, a.Value, a.Username, a.Password, a.ClientID, a.ClientSecret} {
 			for _, sm := range templateField.FindAllStringSubmatch(v, -1) {
 				out[sm[1]] = true
 			}
@@ -632,7 +523,7 @@ func (m *Manifest) AuthFor(host string, values map[string]string) (int, *Auth) {
 		if strings.HasPrefix(h, "{") {
 			h = URLHost(values[strings.Trim(h, "{}")])
 		}
-		if h != "" && strings.EqualFold(h, host) {
+		if h != "" && strings.EqualFold(h, host) && WhenHolds(a.When, values) {
 			return i, a
 		}
 	}
@@ -814,34 +705,32 @@ func (m *Manifest) coreRuns() map[string]string {
 	if c.Assets != nil {
 		add(c.Assets.Source, "contributes.assets")
 	}
-	for _, s := range c.Search {
-		add(s.Source, "search type "+s.Type)
+	for _, f := range c.ComplianceFacts {
+		add(f.Handler, "compliance facts "+f.Family)
 	}
-	if c.Compliance != nil {
-		for _, f := range c.Compliance.Facts {
-			add(f.Source, "compliance facts "+f.Family)
-		}
-	}
+	// Live search types' handlers (search.go, claude/build-search) join
+	// this list when the branches meet.
 	return out
 }
 
 // api6Problems checks what API 6 adds.
 func (m *Manifest) api6Problems(conn map[string]Field, handler func(where, name, mode string), fields func(string, []Field) map[string]Field, bad func(string, ...any)) {
 	c := m.Contributes
-	uses := m.Connection.Scopes != nil || len(m.Connection.Auth) > 0
+	uses := m.Connection.Scopes != nil || len(m.Connection.Auth) > 0 || m.Connection.Share != nil
 	for _, h := range m.Handlers {
 		uses = uses || h.Approval != nil || h.WorkspaceRole != ""
 	}
 	m.eachConfirm(func(_, t string) { uses = uses || t != "" })
 	if c != nil {
-		uses = uses || c.Assets != nil || len(c.Search) > 0 || len(c.DatasourceCredentials) > 0 || len(c.Provisioners) > 0 || len(c.Imports) > 0 || c.Compliance != nil
+		uses = uses || c.Assets != nil || len(c.Provisioners) > 0 || len(c.Imports) > 0 || len(c.ComplianceFacts) > 0 || len(c.ComplianceChecks) > 0 || len(c.ComplianceBenchmarks) > 0
 	}
 	if m.API < 6 {
 		if uses {
-			bad("connection scopes and auth, handler approval and workspaceRole, confirmText, and contributes.assets, search, datasourceCredentials, provisioners, imports and compliance need api 6")
+			bad("connection scopes, auth and share, handler approval and workspaceRole, confirmText, and contributes.assets, provisioners, imports and compliance need api 6")
 		}
 		return
 	}
+	m.shareProblems(conn, bad)
 	if s := m.Connection.Scopes; s != nil {
 		if !m.Connection.Multiple {
 			bad("connection scopes: a plugin with scopes keeps several connections (multiple)")
@@ -907,7 +796,7 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 		target, _, _ = strings.Cut(target, " pin ")
 		egress[target] = true
 	}
-	hosts := map[string]bool{}
+	hosts, whenAll := map[string]bool{}, map[string]bool{}
 	for i, a := range m.Connection.Auth {
 		w := fmt.Sprintf("connection auth %d", i+1)
 		if !egress[a.Host] {
@@ -916,10 +805,16 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 		if strings.Contains(a.Host, "[].") || (strings.Contains(a.Host, "{") && !strings.HasPrefix(a.Host, "{")) {
 			bad("%s: credentials are for a url field's host or a fixed host, not a list or pattern", w)
 		}
-		if hosts[a.Host] {
-			bad("%s: %s has one credential", w, a.Host)
+		if hosts[a.Host] && (a.When == nil || !whenAll[a.Host]) {
+			bad("%s: %s has one credential, unless every entry for it has a when", w, a.Host)
+		}
+		if !hosts[a.Host] {
+			whenAll[a.Host] = a.When != nil
+		} else {
+			whenAll[a.Host] = whenAll[a.Host] && a.When != nil
 		}
 		hosts[a.Host] = true
+		m.authWhenProblems(w, a.When, conn, bad)
 		field := func(name, v string, secret bool) {
 			if v == "" {
 				bad("%s: %s is required for %s", w, name, a.Type)
@@ -960,14 +855,7 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 			field("username", a.Username, false)
 			field("password", a.Password, true)
 		case "oauth2-client-credentials":
-			if strings.HasPrefix(a.TokenURL, "{") {
-				f, ok := conn[strings.Trim(a.TokenURL, "{}")]
-				if !ok || f.Type != "url" {
-					bad("%s: tokenUrl is an https address or names a url field", w)
-				}
-			} else if host := URLHost(a.TokenURL); host == "" || !strings.HasPrefix(a.TokenURL, "https://") || !egress[host] {
-				bad("%s: tokenUrl is an https address on an egress host", w)
-			}
+			m.tokenURLProblems(w, a.TokenURL, conn, egress, bad)
 			field("clientId", a.ClientID, false)
 			field("clientSecret", a.ClientSecret, true)
 			if len(a.Scopes) > 20 {
@@ -1022,13 +910,15 @@ func (m *Manifest) contributionProblems6(c *Contributes, conn map[string]Field, 
 		if a.Every() == 0 {
 			bad("contributes.assets: interval is a duration from 5m to 24h")
 		}
-		if len(a.Types) == 0 || len(a.Types) > 30 {
-			bad("contributes.assets: declare 1-30 asset types")
+		if len(a.Types) == 0 || len(a.Types) > 50 {
+			bad("contributes.assets: declare 1-50 asset types")
 		}
-		for _, e := range a.Edges {
-			if !contains(EdgeTypes, e) {
-				bad("contributes.assets: edge type %q is not one of %s", e, strings.Join(EdgeTypes, ", "))
+		rels := map[string]bool{}
+		for _, r := range a.Relations {
+			if !tabPattern.MatchString(r.ID) || rels[r.ID] || (!contains(EdgeTypes, r.Type) && r.Type != "same-as") || len(r.Label) > 60 {
+				bad("contributes.assets relation %q: ids are unique lowercase names, types one of %s or same-as", r.ID, strings.Join(EdgeTypes, ", "))
 			}
+			rels[r.ID] = true
 		}
 		ids := map[string]bool{}
 		for _, t := range a.Types {
@@ -1084,72 +974,6 @@ func (m *Manifest) contributionProblems6(c *Contributes, conn map[string]Field, 
 			}
 		}
 	}
-	if len(c.Search) > 20 {
-		bad("contributes.search: up to 20 types")
-	}
-	types := map[string]bool{}
-	for _, s := range c.Search {
-		w := "search type " + strconv.Quote(s.Type)
-		if !tabPattern.MatchString(s.Type) || types[s.Type] || strings.TrimSpace(s.Label) == "" || len(s.Label) > 60 {
-			bad("%s: types are unique lowercase letters, digits and hyphens, with a label", w)
-		}
-		types[s.Type] = true
-		switch s.Mode {
-		case "", "indexed":
-			if s.Source != "" {
-				bad("%s: indexed documents come from ctx.search.upsert; source is for live types", w)
-			}
-		case "live":
-			handler(w+" source", s.Source, "read")
-		default:
-			bad("%s: mode is indexed or live", w)
-		}
-		if len(s.Fields) > 20 {
-			bad("%s: up to 20 fields", w)
-		}
-		names := map[string]bool{}
-		for _, f := range s.Fields {
-			if !namePattern.MatchString(f.Name) || names[f.Name] || !contains([]string{"text", "keyword", "number", "time", "enum"}, f.Kind) {
-				bad("%s field %q: names are unique, kinds are text, keyword, number, time or enum", w, f.Name)
-			}
-			names[f.Name] = true
-		}
-		if a := s.Access; a != nil {
-			switch {
-			case a.Admin && (a.Kind != "" || a.From != ""):
-				bad("%s: access is {admin: true} or a permission kind", w)
-			case a.Kind == "server" && !namePattern.MatchString(a.From):
-				bad("%s: access kind server names the document field holding the server's ID in from", w)
-			case a.Kind == "connection" && a.From != "":
-				bad("%s: access kind connection takes no from", w)
-			case !a.Admin && a.Kind != "server" && a.Kind != "connection":
-				bad("%s: access kind is server or connection", w)
-			}
-		}
-		if s.Link != "" && (!strings.HasPrefix(s.Link, "#plugin/") || len(s.Link) > 200) {
-			bad("%s: link is a deep link into the plugin's page, #plugin/<id>/<tab>…", w)
-		}
-	}
-	kinds := map[string]bool{}
-	for _, d := range c.DatasourceCredentials {
-		w := "datasource credentials " + strconv.Quote(d.Kind)
-		if !tabPattern.MatchString(d.Kind) || kinds[d.Kind] {
-			bad("%s: kinds are unique data source kinds, such as zabbix", w)
-		}
-		kinds[d.Kind] = true
-		if len(d.Fields) == 0 || len(d.Fields) > 10 {
-			bad("%s: share 1-10 fields", w)
-		}
-		for target, source := range d.Fields {
-			if !namePattern.MatchString(target) {
-				bad("%s: %q is not a data source field name", w, target)
-			}
-			f, ok := conn[source]
-			if !ok || f.Type == "list" || f.Type == "agent" {
-				bad("%s: %q must name a connection field (not a list or agent field)", w, source)
-			}
-		}
-	}
 	ids := map[string]bool{}
 	for _, p := range c.Provisioners {
 		w := "provisioner " + strconv.Quote(p.ID)
@@ -1187,106 +1011,7 @@ func (m *Manifest) contributionProblems6(c *Contributes, conn map[string]Field, 
 		}
 		fields(w, x.Fields)
 	}
-	if x := c.Compliance; x != nil {
-		m.complianceProblems(x, handler, bad)
-	}
-}
-
-func (m *Manifest) complianceProblems(x *Compliance, handler func(where, name, mode string), bad func(string, ...any)) {
-	asset := func(w, a string) {
-		if !contains(ComplianceAssets, a) {
-			if t, ok := strings.CutPrefix(a, "plugin-asset:"); ok {
-				if m.Contributes.Assets == nil {
-					bad("%s: asset %q needs contributes.assets", w, a)
-				} else if _, ok := m.Contributes.Assets.AssetType(t); !ok {
-					bad("%s: asset %q names no declared asset type", w, a)
-				}
-				return
-			}
-			bad("%s: asset is one of %s, or plugin-asset:<type>", w, strings.Join(ComplianceAssets, ", "))
-		}
-	}
-	if len(x.Facts) > 10 || len(x.Checks) > 200 || len(x.Benchmarks) > 20 {
-		bad("contributes.compliance: up to 10 fact sources, 200 checks and 20 benchmarks")
-	}
-	facts := map[string]string{}
-	families := map[string]bool{}
-	for _, f := range x.Facts {
-		w := "compliance facts " + strconv.Quote(f.Family)
-		if !namePattern.MatchString(f.Family) || families[f.Family] {
-			bad("%s: families are unique names of letters, digits and _", w)
-		}
-		families[f.Family] = true
-		asset(w, f.Asset)
-		handler(w+" source", f.Source, "read")
-		if f.Interval() == 0 {
-			bad("%s: every is a duration from 1h to 168h", w)
-		}
-		if len(f.Facts) == 0 || len(f.Facts) > 50 {
-			bad("%s: declare 1-50 facts", w)
-		}
-		for _, d := range f.Facts {
-			if !namePattern.MatchString(d.Key) || strings.TrimSpace(d.Label) == "" || !contains([]string{"string", "number", "boolean", "list"}, d.Type) {
-				bad("%s fact %q: keys are names with a label and a type of string, number, boolean or list", w, d.Key)
-			}
-			facts[f.Family+"."+d.Key] = f.Asset
-		}
-	}
-	checks := map[string]string{}
-	for _, c := range x.Checks {
-		w := "compliance check " + strconv.Quote(c.ID)
-		if !checkIDPattern.MatchString(c.ID) || checks[c.ID] != "" {
-			bad("%s: ids are unique lowercase letters, digits, dots and hyphens", w)
-		}
-		checks[c.ID] = c.Asset
-		asset(w, c.Asset)
-		if !contains([]string{"critical", "high", "medium", "low", "info"}, c.Severity) {
-			bad("%s: severity is critical, high, medium, low or info", w)
-		}
-		if strings.TrimSpace(c.Title) == "" || len(c.Title) > 160 || len(c.Rationale) > 2000 {
-			bad("%s: a title of up to 160 characters, a rationale of up to 2000", w)
-		}
-		if strings.TrimSpace(c.Expr) == "" || len(c.Expr) > 2000 || len(c.Applies) > 1000 || len(c.Evidence) > 1000 {
-			bad("%s: expr is required, up to 2000 characters; applies and evidence up to 1000", w)
-		}
-		if len(c.Facts) == 0 {
-			bad("%s: name the facts it reads, as family.key", w)
-		}
-		for _, f := range c.Facts {
-			a, ok := facts[f]
-			if !ok {
-				bad("%s: fact %q is not one of the plugin's declared facts", w, f)
-			} else if a != c.Asset {
-				bad("%s: fact %q is about %s assets, not %s", w, f, a, c.Asset)
-			}
-		}
-		if c.Fix != nil && len(c.Fix.Text) > 2000 {
-			bad("%s: fix text is up to 2000 characters", w)
-		}
-		for _, k := range c.Controls {
-			if k.Framework == "" || k.Control == "" || (k.Strength != "direct" && k.Strength != "partial") {
-				bad("%s: controls name a framework and control, with strength direct or partial", w)
-			}
-		}
-	}
-	for _, b := range x.Benchmarks {
-		w := "compliance benchmark " + strconv.Quote(b.ID)
-		if !checkIDPattern.MatchString(b.ID) || strings.TrimSpace(b.Name) == "" {
-			bad("%s: ids are lowercase letters, digits, dots and hyphens, with a name", w)
-		}
-		asset(w, b.Asset)
-		if len(b.Checks) == 0 {
-			bad("%s: list its checks", w)
-		}
-		for _, c := range b.Checks {
-			a, ok := checks[c]
-			if !ok {
-				bad("%s: check %q is not declared", w, c)
-			} else if a != b.Asset {
-				bad("%s: check %q is about %s assets", w, c, a)
-			}
-		}
-	}
+	m.complianceProblems(c, handler, bad)
 }
 
 // webhookProblems6 checks a webhook's API 6 signature options.
@@ -1345,36 +1070,14 @@ func (m *Manifest) grants6() []string {
 	if c.Assets != nil {
 		out = append(out, "assets")
 	}
-	for _, s := range c.Search {
-		out = append(out, "search:"+s.Type)
-	}
-	for _, d := range c.DatasourceCredentials {
-		for target, source := range d.Fields {
-			out = append(out, "datasource:"+d.Kind+":"+target+"="+source)
-		}
-	}
 	for _, p := range c.Provisioners {
 		out = append(out, "provisioner:"+p.ID)
 	}
 	for _, x := range c.Imports {
 		out = append(out, "import:"+x.ID)
 	}
-	if c.Compliance != nil {
-		out = append(out, "compliance")
-	}
-	return out
-}
 
-// Datasource finds a data source kind's shared fields.
-func (m *Manifest) Datasource(kind string) (DatasourceCredential, bool) {
-	if m.Contributes != nil {
-		for _, d := range m.Contributes.DatasourceCredentials {
-			if d.Kind == kind {
-				return d, true
-			}
-		}
-	}
-	return DatasourceCredential{}, false
+	return out
 }
 
 // Provisioner finds a provisioner.
@@ -1399,16 +1102,4 @@ func (m *Manifest) ImportProvider(id string) (ImportProvider, bool) {
 		}
 	}
 	return ImportProvider{}, false
-}
-
-// SearchType finds a search type.
-func (m *Manifest) SearchType(t string) (SearchType, bool) {
-	if m.Contributes != nil {
-		for _, s := range m.Contributes.Search {
-			if s.Type == t {
-				return s, true
-			}
-		}
-	}
-	return SearchType{}, false
 }

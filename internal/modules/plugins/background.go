@@ -193,6 +193,14 @@ func (m *Module) backgroundTick(ctx context.Context, started map[string]bool, ru
 				}
 			}
 		}
+		if _, ok := assetContribution(&p.Manifest); ok && m.Host.Assets != nil {
+			// The inventory collects contributed assets itself (core6.go).
+			if conns, err := m.ConnectionIDs(ctx, p); err == nil {
+				for _, conn := range conns {
+					m.registerAssets(p, conn)
+				}
+			}
+		}
 		if p.Manifest.API < 3 || (p.Manifest.Startup == "" && len(p.Manifest.Schedules) == 0 && len(polls) == 0) {
 			continue
 		}

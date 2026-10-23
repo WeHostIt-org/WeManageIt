@@ -320,6 +320,9 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 	if b.Manifest.ID != p.ID || b.Manifest.Version != p.Version || b.Manifest.Digest() != p.Digest {
 		return errors.New("The bundle's manifest is not the one that was reviewed; nothing was installed")
 	}
+	if err = m.validateCore(b.Manifest); err != nil {
+		return err
+	}
 	if _, err = m.operations(b.Manifest.Operations()); err != nil {
 		return err
 	}
@@ -341,7 +344,8 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 		}
 		// Another source's plugin is another plugin: nothing the old one
 		// kept carries over.
-		for _, table := range []string{"plugin_store", "plugin_secrets", "plugin_connections", "plugin_event_sources", "plugin_events", "plugin_schedule_runs", "plugin_hook_keys", "plugin_environments"} {
+		for _, table := range []string{"plugin_store", "plugin_secrets", "plugin_connections", "plugin_event_sources", "plugin_events", "plugin_schedule_runs", "plugin_hook_keys", "plugin_environments",
+			"plugin_workspaces", "plugin_scopes", "plugin_sessions", "plugin_connection_links", "plugin_approval_requests"} {
 			if _, err = tx.Exec(ctx, `DELETE FROM `+table+` WHERE plugin=$1`, p.ID); err != nil {
 				return err
 			}

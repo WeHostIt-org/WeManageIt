@@ -163,7 +163,7 @@ function host(fn, ...args) {
 function makeContext(call) {
   const ctx = { connection: call.connection, handler: call.handler, wmi: wmiClient() };
   if (!call.host) return ctx;
-  return Object.assign(ctx, {
+  Object.assign(ctx, {
     connectionId: call.host.connectionId ?? "",
     caller: call.host.caller ?? null,
     store: {
@@ -180,7 +180,14 @@ function makeContext(call) {
     log: (...a) => void send({ rpc: 0, fn: "log", args: [a.map((x) => typeof x === "string" ? x : JSON.stringify(x)).join(" ")] }),
     hookUrl: (id) => call.host.hooks?.[id] ?? "",
     webhookUrl: (id) => call.host.webhooks?.[id] ?? "",
-    alerts: { raise: (a) => host("alerts.raise", a), resolve: (key, message = "") => host("alerts.resolve", key, message) },
+    alerts: {
+      raise: (a) => host("alerts.raise", a), resolve: (key, message = "") => host("alerts.resolve", key, message),
+      acknowledge: (key, o = {}) => host("alerts.acknowledge", key, o), unacknowledge: (key, o = {}) => host("alerts.unacknowledge", key, o),
+    },
+    scope: call.host.scope ?? null,
+    workspace: call.host.workspace ?? null,
+    logs: { write: (lines) => host("logs.write", lines) },
+    metrics: { write: (samples) => host("metrics.write", samples) },
     audit: (e) => host("audit", e),
     exposureChanged: () => host("exposure.changed"),
     identity: {
@@ -204,6 +211,10 @@ function makeContext(call) {
       connection: (id, name, values) => host("legacy.connection", id, name, values),
     },
   });
+  // ctx.wmi.logs and ctx.wmi.metrics name the same writers (API 6).
+  ctx.wmi.logs ??= ctx.logs;
+  ctx.wmi.metrics ??= ctx.metrics;
+  return ctx;
 }
 let outcome;
 try {
