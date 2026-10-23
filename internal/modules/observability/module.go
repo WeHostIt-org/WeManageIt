@@ -1,0 +1,358 @@
+// Package observability is the Observe workspace's backend: WeManageIt's
+// own metrics, logs and traces (internal/telemetry), external data sources,
+// ingestion (agents, OpenTelemetry, Prometheus scrape and remote write),
+// alert and recording rules that raise WeManageIt alerts, silences, SLOs,
+// correlations, annotations, snapshots, reports and Grafana import
+// (docs/design/observability-workspace.md).
+package observability
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/platform"
+	"wemanageit/internal/telemetry/ingest"
+	"wemanageit/internal/telemetry/model"
+	"wemanageit/internal/telemetry/pgstore"
+	"wemanageit/internal/telemetry/query"
+	"wemanageit/internal/telemetry/sources"
+)
+
+// Event is an alert raised or resolved by a rule (mirrors alerts.Event).
+type Event struct {
+	Key, Type, Level, Message string
+	EnvironmentID             string
+	Details                   map[string]string
+}
+
+// Module is the observability backend.
+type Module struct {
+	DB     *pgxpool.Pool
+	Vault  *platform.Vault
+	Store  *pgstore.Store
+	Engine *query.Engine
+
+	// Raise and Resolve are the alerts module's (one path for signals).
+	Raise   func(ctx context.Context, e Event) error
+	Resolve func(ctx context.Context, key, message string) error
+	// Recent reports a fresh step-up (auth); it writes the 403 itself.
+	Recent func(w http.ResponseWriter, r *http.Request) bool
+	// API serves in-process reads as the caller (inventory source).
+	API http.Handler
+	// AgentHTTP sends an HTTP request through an agent's server (data
+	// sources reached via an agent, agent-side scrapes).
+	AgentHTTP func(ctx context.Context, environmentID string, req *http.Request) (*http.Response, error)
+	// PluginSecret opens a plugin connection field for a linked data
+	// source (§7.5); nil until plugin API 6 provides it.
+	PluginSecret func(ctx context.Context, pluginID, connection, field, purpose string) (string, error)
+	// PluginCanUse reports whether a user may use a plugin connection.
+	PluginCanUse func(ctx context.Context, userID, pluginID, connection string) bool
+	// Addons lists installed engine add-ons (Core add-ons module).
+	Addons AddonLister
+	// Notify sends an informational message to Alerters (reports).
+	Notify func(ctx context.Context, e Event) error
+	// Dashboard reads a dashboard as a user (dashboards module).
+	Dashboard DashboardReader
+	// ReachOf is a stored user's reach (auth), for work done on their behalf.
+	ReachOf ReachOfFunc
+	// ImportDashboard and CreateAlerter apply Grafana migrations.
+	ImportDashboard ImportDashboardFunc
+	CreateAlerter   CreateAlerterFunc
+	// SelfMetrics writes Core's registry; Instance names this Core.
+	SelfMetrics SelfMetricsFunc
+	Instance    string
+
+	Trigram pgstore.TrigramState
+
+	mu       sync.Mutex
+	settings Settings
+	srcCache map[string]cachedSource
+	limiter  *limiter
+	tokens   *tokenCache
+	delta    *ingest.DeltaConverter
+	writer   routedWriter
+	logs     *logBuffer
+}
+
+type cachedSource struct {
+	version int
+	src     sources.Source
+}
+
+// Settings are the instance's observability settings.
+type Settings struct {
+	Enabled   bool              `json:"enabled"`
+	Retention RetentionSettings `json:"retention"`
+	Budgets   Budgets           `json:"budgets"`
+	Backends  Backends          `json:"backends"`
+	// AgentLogs is the default for new servers: errors, all or off.
+	AgentLogs string `json:"agentLogs"`
+	// GrafanaCom allows fetching dashboards from grafana.com by ID.
+	GrafanaCom bool `json:"grafanaCom"`
+	// SelfMetrics scrapes Core's own registry into the store.
+	SelfMetrics bool `json:"selfMetrics"`
+	// LocalTraces keeps Core's spans and service logs in the store.
+	LocalTraces bool `json:"localTraces"`
+	Version     int  `json:"version"`
+}
+
+// RetentionSettings are in days.
+type RetentionSettings struct {
+	RawDays     int `json:"rawDays"`
+	FiveMinDays int `json:"fiveMinDays"`
+	HourDays    int `json:"hourDays"`
+	LogDays     int `json:"logDays"`
+	TraceDays   int `json:"traceDays"`
+}
+
+// Budgets bound queries.
+type Budgets struct {
+	TimeoutSeconds   int   `json:"timeoutSeconds"`
+	MaxSeries        int   `json:"maxSeries"`
+	MaxPoints        int   `json:"maxPoints"`
+	MaxSamples       int64 `json:"maxSamples"`
+	MaxLines         int   `json:"maxLines"`
+	ConcurrentUser   int   `json:"concurrentPerUser"`
+	ConcurrentGlobal int   `json:"concurrentPerInstance"`
+	SeriesPerSender  int   `json:"seriesPerSender"`
+}
+
+// Backends choose where each signal is stored.
+type Backends struct {
+	Metrics Backend `json:"metrics"`
+	Logs    Backend `json:"logs"`
+	Traces  Backend `json:"traces"`
+}
+
+// Backend is one signal's store: postgres, or an engine (an installed Core
+// add-on or an external URL).
+type Backend struct {
+	Kind string `json:"kind"` // postgres, victoriametrics, victorialogs, jaeger, victoriatraces
+	// Addon is the Core add-on installation ID it uses, when any.
+	Addon string `json:"addon,omitempty"`
+	URL   string `json:"url,omitempty"`
+	// AllowPrivate lets Core reach the engine on a private address (add-ons
+	// listen on private addresses).
+	AllowPrivate bool   `json:"allowPrivate"`
+	HasToken     bool   `json:"hasToken"`
+	Migration    string `json:"migration,omitempty"` // "", copying, verified, done
+	// Experimental must be set to use VictoriaTraces (decision 4).
+	Experimental bool `json:"experimental,omitempty"`
+}
+
+// DefaultSettings are a fresh install's.
+func DefaultSettings() Settings {
+	return Settings{
+		Enabled:   true,
+		Retention: RetentionSettings{RawDays: 15, FiveMinDays: 90, HourDays: 400, LogDays: 7, TraceDays: 3},
+		Budgets: Budgets{TimeoutSeconds: 30, MaxSeries: 10000, MaxPoints: 11000, MaxSamples: 50_000_000, MaxLines: 5000,
+			ConcurrentUser: 4, ConcurrentGlobal: 32, SeriesPerSender: 20000},
+		Backends:  Backends{Metrics: Backend{Kind: "postgres"}, Logs: Backend{Kind: "postgres"}, Traces: Backend{Kind: "postgres"}},
+		AgentLogs: "errors", SelfMetrics: true, LocalTraces: true, Version: 1,
+	}
+}
+
+// Retention converts settings to store retention.
+func (s Settings) StoreRetention() pgstore.Retention {
+	day := 24 * time.Hour
+	r := s.Retention
+	return pgstore.Retention{Raw: time.Duration(r.RawDays) * day, FiveMin: time.Duration(r.FiveMinDays) * day, Hour: time.Duration(r.HourDays) * day,
+		Logs: time.Duration(r.LogDays) * day, Traces: time.Duration(r.TraceDays) * day, Exemplar: 3 * day}
+}
+
+// New migrates and builds the module.
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
+	if err := pgstore.Migrate(ctx, db); err != nil {
+		return nil, err
+	}
+	if err := migrate(ctx, db); err != nil {
+		return nil, err
+	}
+	st := pgstore.New(db)
+	if err := st.Load(ctx); err != nil {
+		return nil, err
+	}
+	eng := query.NewEngine(st)
+	eng.Families = query.Families(db)
+	m := &Module{DB: db, Vault: vault, Store: st, Engine: eng, srcCache: map[string]cachedSource{},
+		limiter: newLimiter(), tokens: newTokenCache(), delta: ingest.NewDeltaConverter(100000)}
+	m.logs = newLogBuffer(m)
+	m.Trigram = pgstore.EnsureTrigram(ctx, db)
+	s, err := m.loadSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m.apply(s)
+	return m, nil
+}
+
+func (m *Module) loadSettings(ctx context.Context) (Settings, error) {
+	var raw []byte
+	var version int
+	if err := m.DB.QueryRow(ctx, `SELECT value, version FROM obs_settings`).Scan(&raw, &version); err != nil {
+		return Settings{}, err
+	}
+	s := DefaultSettings()
+	if len(raw) > 2 {
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return Settings{}, err
+		}
+	}
+	s.Version = version
+	return s, nil
+}
+
+func (m *Module) apply(s Settings) {
+	m.mu.Lock()
+	m.settings = s
+	m.mu.Unlock()
+	m.Engine.SetRetention(s.StoreRetention())
+	m.Engine.PromQL.MaxSeries = s.Budgets.MaxSeries
+	m.Engine.PromQL.MaxPoints = s.Budgets.MaxPoints
+	m.Engine.PromQL.MaxSamples = s.Budgets.MaxSamples
+	m.Engine.LogQL.MaxLines = s.Budgets.MaxLines
+	m.Store.MaxSeriesPerSender = s.Budgets.SeriesPerSender
+	m.limiter.set(s.Budgets.ConcurrentUser, s.Budgets.ConcurrentGlobal)
+	m.applyBackends(s.Backends)
+}
+
+// Current returns the settings in force.
+func (m *Module) Current() Settings {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.settings
+}
+
+// Write stores telemetry from Core itself (self metrics, service logs and
+// spans): instance level, no environment.
+func (m *Module) Write(ctx context.Context, source string, b ingest.Batch) error {
+	if !m.Current().Enabled {
+		return nil
+	}
+	return m.write(ctx, ingest.Sender{Source: source}, b)
+}
+
+// write stamps reserved labels and stores the batch in the active backend.
+func (m *Module) write(ctx context.Context, from ingest.Sender, b ingest.Batch) error {
+	for i := range b.Series {
+		b.Series[i].Labels = ingest.Stamp(b.Series[i].Labels, from)
+	}
+	for i := range b.Logs {
+		b.Logs[i].Labels = ingest.Stamp(b.Logs[i].Labels, from)
+	}
+	for i := range b.Spans {
+		b.Spans[i].Labels = ingest.Stamp(b.Spans[i].Labels, from)
+	}
+	return m.backendWriter().Write(ctx, from, b)
+}
+
+// Run is the loop every Core runs: flush buffered samples every 5 s.
+func (m *Module) Run(ctx context.Context) {
+	go m.collectSelf(ctx)
+	go m.logs.run(ctx)
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			flushCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			_ = m.Store.Flush(flushCtx)
+			cancel()
+			return
+		case <-t.C:
+			c, cancel := context.WithTimeout(ctx, 30*time.Second)
+			_ = m.Store.Flush(c)
+			cancel()
+		}
+	}
+}
+
+// Start runs the active Core's background work: partitions, compaction,
+// retention, rule evaluation, scrapes, health checks and reports.
+func (m *Module) Start(ctx context.Context) error {
+	go m.maintain(ctx)
+	go m.evaluate(ctx)
+	go m.scrapeLoop(ctx)
+	go m.healthLoop(ctx)
+	go m.reportLoop(ctx)
+	return nil
+}
+
+func (m *Module) maintain(ctx context.Context) {
+	tick := time.NewTicker(15 * time.Minute)
+	defer tick.Stop()
+	hourly := time.Now()
+	for {
+		lock, err := platform.LockConn(ctx, m.DB, ":wmi.observability.maintain", false)
+		if err == nil && lock != nil {
+			c, cancel := context.WithTimeout(ctx, 10*time.Minute)
+			now := time.Now()
+			_ = m.Store.EnsurePartitions(c, now)
+			_, _ = m.Store.Compact(c)
+			if time.Since(hourly) >= time.Hour {
+				s := m.Current()
+				_ = m.Store.Expire(c, s.StoreRetention())
+				_ = m.Store.TouchSeries(c)
+				if m.Trigram.Available {
+					_ = indexBodies(c, m.DB, s)
+				}
+				m.expireOther(c)
+				hourly = now
+			}
+			cancel()
+			lock.Close(context.Background())
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func (m *Module) expireOther(ctx context.Context) {
+	_, _ = m.DB.Exec(ctx, `DELETE FROM obs_query_history WHERE NOT starred AND at < now() - interval '14 days'`)
+	_, _ = m.DB.Exec(ctx, `DELETE FROM obs_rule_history WHERE at < now() - interval '30 days'`)
+	_, _ = m.DB.Exec(ctx, `DELETE FROM obs_snapshots WHERE expires_at < now()`)
+	_, _ = m.DB.Exec(ctx, `UPDATE obs_silences SET expired_at=now() WHERE expired_at IS NULL AND ends_at < now()`)
+}
+
+// Register mounts the API (private mux) and token-authenticated ingest
+// endpoints (public mux).
+func (m *Module) Register(private, public *http.ServeMux) {
+	m.registerSettings(private)
+	m.registerDatasources(private)
+	m.registerQuery(private)
+	m.registerIngest(private, public)
+	m.registerRules(private)
+	m.registerExtras(private)
+	m.registerCompat(private)
+}
+
+var errNotFound = errors.New("not found")
+
+func notFound(err error) bool { return errors.Is(err, pgx.ErrNoRows) || errors.Is(err, errNotFound) }
+
+// user returns the caller.
+func user(r *http.Request) platform.User { return platform.CurrentUser(r) }
+
+func isAdmin(r *http.Request) bool { return user(r).Role == "admin" }
+
+// Stats exposes store counters for the Storage page.
+func (m *Module) Stats() map[string]int64 {
+	st := &m.Store.Stats
+	return map[string]int64{
+		"samplesWritten": st.SamplesWritten.Load(), "samplesDropped": st.SamplesDropped.Load(), "seriesCreated": st.SeriesCreated.Load(),
+		"seriesRefused": st.SeriesRefused.Load(), "linesWritten": st.LinesWritten.Load(), "spansWritten": st.SpansWritten.Load(),
+		"flushErrors": st.FlushErrors.Load(), "lastFlushMs": st.LastFlushMillis.Load(), "liveTails": int64(m.Engine.TailCount()),
+	}
+}
+
+var _ = model.MetricName
