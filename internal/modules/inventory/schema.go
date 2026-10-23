@@ -75,7 +75,7 @@ CREATE TABLE inventory_sources(
  cursor jsonb NOT NULL DEFAULT '{}');`
 
 const schemaV2 = `CREATE TABLE inventory_changes(
- id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ id bigserial PRIMARY KEY,
  asset_id uuid NOT NULL,
  at timestamptz NOT NULL DEFAULT now(),
  actor_kind text NOT NULL CHECK (actor_kind IN ('discovery','plugin','user','api','system')),
