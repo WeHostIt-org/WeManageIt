@@ -194,7 +194,7 @@ func assetKey(r Resource) string {
 	case "swarm":
 		return "swarm:" + r.ID
 	case "uptime-monitor":
-		return "monitor:" + r.ID
+		return "uptime-monitor:" + r.ID
 	case "container":
 		return "container:" + r.ID
 	case "backup-policy":

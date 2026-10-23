@@ -1195,13 +1195,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	incidentModule.Related = incidentRelated(db)
 	// Proposals from responders wait in approvals and run as the approver.
 	incidentModule.OpenApproval, incidentModule.CloseApproval = approvalModule.Open, approvalModule.Close
-	approvalModule.Resolved = func(ctx context.Context, ap approvals.Approval) {
-		if ap.Kind == "incident" {
-			incidentModule.ApprovalResolved(ctx, ap)
-			return
-		}
-		vulnModule.ApprovalResolved(ctx, ap)
-	}
+	approvalModule.RegisterKind("incident", incidentModule.ApprovalResolved)
 	incidentModule.PrepareRun = func(ctx context.Context, kind, id string, args map[string]any) (incidents.Starter, error) {
 		prepare := actionModule.PrepareScheduled
 		if kind == "flow" {
