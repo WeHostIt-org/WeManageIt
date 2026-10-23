@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -380,14 +381,17 @@ func verifyWebhook(h *pluginkit.Webhook, secret string, r *http.Request, body []
 	switch h.Verify {
 	case "hmac-sha256":
 		got := strings.TrimSpace(r.Header.Get(h.Header))
-		got = strings.TrimPrefix(strings.TrimPrefix(got, "sha256="), "SHA256=")
-		sig, err := hex.DecodeString(got)
-		if err != nil {
-			return false
+		if h.Prefix != "" {
+			if !strings.HasPrefix(got, h.Prefix) {
+				return false
+			}
+			got = strings.TrimPrefix(got, h.Prefix)
+		} else {
+			got = strings.TrimPrefix(strings.TrimPrefix(got, "sha256="), "SHA256=")
 		}
-		mac := hmac.New(sha256.New, []byte(secret))
-		mac.Write(body)
-		return hmac.Equal(sig, mac.Sum(nil))
+		return signatureMatches(h.Encoding, got, secret, body)
+	case "timestamped-hmac-sha256":
+		return verifyTimestamped(h, secret, r.Header.Get(h.Header), body, time.Now())
 	case "token":
 		got := strings.TrimSpace(r.Header.Get(tokenHeader(h)))
 		if strings.EqualFold(tokenHeader(h), "Authorization") {
@@ -625,4 +629,55 @@ func (m *Module) CheckEvent(ctx context.Context, plugin, event string) error {
 		return errNoEvent
 	}
 	return nil
+}
+
+// signatureMatches checks an HMAC-SHA256 signature of body, hex or (API 6)
+// base64.
+func signatureMatches(encoding, got, secret string, body []byte) bool {
+	var sig []byte
+	var err error
+	if encoding == "base64" {
+		sig, err = base64.StdEncoding.DecodeString(got)
+	} else {
+		sig, err = hex.DecodeString(got)
+	}
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	return hmac.Equal(sig, mac.Sum(nil))
+}
+
+// verifyTimestamped checks a Stripe-style signature (API 6): the header,
+// in the manifest's format ("t={t},v1={sig}" by default), signs
+// "{t}.{body}"; t must be within five minutes.
+func verifyTimestamped(h *pluginkit.Webhook, secret, header string, body []byte, now time.Time) bool {
+	format := h.Format
+	if format == "" {
+		format = "t={t},v1={sig}"
+	}
+	tKey, _, _ := strings.Cut(format, "{t}")
+	tKey = tKey[strings.LastIndexAny(tKey, ",;")+1:]
+	sigPart := format[strings.Index(format, "{t}")+3:]
+	sigKey, _, _ := strings.Cut(sigPart, "{sig}")
+	sigKey = strings.TrimLeft(sigKey, ",; ")
+	var ts, sig string
+	for _, part := range strings.FieldsFunc(header, func(r rune) bool { return r == ',' || r == ';' }) {
+		part = strings.TrimSpace(part)
+		switch {
+		case tKey != "" && strings.HasPrefix(part, tKey):
+			ts = strings.TrimPrefix(part, tKey)
+		case sigKey != "" && strings.HasPrefix(part, sigKey) && sig == "":
+			sig = strings.TrimPrefix(part, sigKey)
+		}
+	}
+	sec, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil || sig == "" {
+		return false
+	}
+	if d := now.Sub(time.Unix(sec, 0)); d > 5*time.Minute || d < -5*time.Minute {
+		return false
+	}
+	return signatureMatches(h.Encoding, strings.TrimPrefix(sig, h.Prefix), secret, append([]byte(ts+"."), body...))
 }
