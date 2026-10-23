@@ -237,8 +237,7 @@ function makeContext(call) {
     },
   });
   // ctx.wmi.logs and ctx.wmi.metrics name the same writers (API 6).
-  ctx.wmi.logs ??= ctx.logs;
-  ctx.wmi.metrics ??= ctx.metrics;
+  for (const k of ["logs", "metrics"]) if (!(k in ctx.wmi)) Object.defineProperty(ctx.wmi, k, { value: ctx[k], enumerable: false });
   return ctx;
 }
 let outcome;
