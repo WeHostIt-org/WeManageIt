@@ -19,6 +19,9 @@ export const pageAreas = {
   Activity: "Overview",
   "Service logs": "Overview",
   Alerts: "Overview",
+  Inventory: "Infrastructure",
+  "Service map": "Infrastructure",
+  Hardware: "Infrastructure",
   Environments: "Infrastructure",
   Fleets: "Infrastructure",
   "App templates": "Infrastructure",
@@ -129,11 +132,17 @@ export function pageFromLocation(): Page {
   if (location.hash.startsWith("#monitor/")) return "Monitors";
   // A status page's editor opens over the Status pages list.
   if (location.hash.startsWith("#page/")) return "Status pages";
+  // The inventory: #inventory/map is the service map, #inventory/asset/<id>
+  // an asset page; Resources was replaced by Inventory (decision 6).
+  if (location.hash.startsWith("#inventory/map")) return "Service map";
+  if (location.hash.startsWith("#inventory/hardware")) return "Hardware";
+  if (location.hash.startsWith("#inventory")) return "Inventory";
   try {
     // A page may keep its own state after "?", as Executions keeps filters.
     const value = decodeURIComponent(location.hash.slice(1).split("?")[0]);
     // Proxmox Backup Server moved to a plugin; Backups says where it went.
     if (value === "Proxmox Backup Server") return "Backups";
+    if (value === "Resources") return "Inventory";
     if (value === "Settings" || Object.hasOwn(pageAreas, value))
       return value as Page;
   } catch {

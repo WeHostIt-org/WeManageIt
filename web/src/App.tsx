@@ -114,7 +114,9 @@ import {
 } from "./modules/kubernetes/KubeDetail";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
-import Resources from "./modules/resources/Resources";
+import Inventory from "./modules/inventory/Inventory";
+import ServiceMap from "./modules/inventory/ServiceMap";
+import Hardware from "./modules/inventory/Hardware";
 import GlobalSearch, {
   type Destination,
 } from "./modules/resources/GlobalSearch";
@@ -1004,8 +1006,11 @@ export default function App() {
     ["Dashboard", LayoutGrid],
     ["Manage dashboards", SlidersHorizontal],
     ["Overview", LayoutDashboard],
-    ["Resources", Tags],
     ["Environments", Server],
+    // The inventory replaces Resources (decision 6).
+    ["Inventory", Tags],
+    ["Service map", Network],
+    ["Hardware", Cpu],
     ["Fleets", Satellite],
     ["App templates", LayoutTemplate],
     ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
@@ -1339,9 +1344,11 @@ export default function App() {
                 }}
               />
             )}
-            {page === "Resources" && (
-              <Resources admin={admin} onOpen={openResource} />
+            {(page === "Inventory" || page === "Resources") && (
+              <Inventory admin={admin} />
             )}
+            {page === "Service map" && <ServiceMap />}
+            {page === "Hardware" && <Hardware />}
             {page === "Environments" && (
               <Environments
                 environments={environments}

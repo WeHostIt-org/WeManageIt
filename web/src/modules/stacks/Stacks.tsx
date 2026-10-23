@@ -1,5 +1,6 @@
 import { JobDialog, type Job } from "../jobs/Executions";
 import LogViewer from "../containers/LogViewer";
+import { ImpactGate } from "../../components/ImpactSummary";
 import MoveDialog from "../moves/MoveDialog";
 import { useEffect, useState } from "react";
 import {
@@ -82,6 +83,7 @@ export default function Stacks({
     [jobId, setJobId] = useState(""),
     [output, setOutput] = useState(""),
     [confirm, setConfirm] = useState(""),
+    [impactReady, setImpactReady] = useState(true),
     [dirty, setDirty] = useState(false);
   const [configuration, setConfiguration] =
       useState<StackConfiguration>(emptyConfiguration),
@@ -762,6 +764,16 @@ export default function Stacks({
                     ? "This applies the saved definition, pulls missing images, and may recreate services or remove orphan containers in this project."
                     : "This changes the state of the existing services in this project."}
           </p>
+          {confirm !== "forget" && confirm !== "start" && !serviceTarget && (
+            <ImpactGate
+              route={{
+                method: "POST",
+                path: `/api/stacks/${selected}/${confirm}`,
+              }}
+              name={stacks.find((s) => s.id === selected)?.name ?? ""}
+              onReady={(ok) => setImpactReady(ok)}
+            />
+          )}
           <div className="form-actions">
             <button onClick={() => setConfirm("")}>Cancel</button>
             <button
@@ -770,6 +782,7 @@ export default function Stacks({
                   ? "danger"
                   : "primary"
               }
+              disabled={!impactReady && confirm !== "forget"}
               onClick={() => run(confirm)}
             >
               Confirm {confirm}
