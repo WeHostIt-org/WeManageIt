@@ -428,7 +428,7 @@ Lines are batched (≤ 1 MiB or 2 s), compressed and sent as `logs.v1` on the ag
 - **Settings** per job: interval (≥ 5 s), timeout, honor_labels (default false), relabel and metric_relabel rules, sample limit, TLS settings and basic/bearer auth (sealed).
 - **Formats:** Prometheus text and OpenMetrics, through a hand-written parser. Protobuf exposition is not supported.
 
-**remote_write receive.** `POST /api/v1/write` (Prometheus remote-write 1.0: snappy-compressed protobuf, using snappy from `klauspost/compress`, already in `go.mod`, and a hand-written protobuf decoder) and `POST /api/v1/import/prometheus` (text). Both use ingest tokens with the same scoping. This lets Prometheus, Alloy, vmagent, Telegraf and k6 push to WeManageIt. Remote-write 2.0 is **Defer**.
+**remote_write receive.** `POST /ingest/v1/write` (Prometheus remote-write 1.0: snappy-compressed protobuf, using snappy from `klauspost/compress`, already in `go.mod`, and a hand-written protobuf decoder) and `POST /ingest/v1/import/prometheus` (text). Both use ingest tokens with the same scoping. This lets Prometheus, Alloy, vmagent, Telegraf and k6 push to WeManageIt. Remote-write 2.0 is **Defer**.
 
 ### 5.5 Core's own metrics
 
@@ -787,7 +787,7 @@ All routes go into `internal/modules/api/spec.go` with their access, so they app
 | Method and path | Purpose | Access |
 |---|---|---|
 | `POST /otlp/v1/metrics`, `/otlp/v1/logs`, `/otlp/v1/traces` | OTLP/HTTP ingest | Ingest token |
-| `POST /api/v1/write`, `POST /api/v1/import/prometheus` | Remote write and text import | Ingest token |
+| `POST /ingest/v1/write`, `POST /ingest/v1/import/prometheus` | Remote write and text import (outside /api/, so no session or request-protection header) | Ingest token |
 | `GET/POST /api/observe/ingest-tokens`, `DELETE …/{id}` | Tokens (shown once) | `observability.admin`, step-up on create |
 | `GET/POST/PUT/DELETE /api/observe/scrape-jobs[/{id}]`, `GET …/{id}/targets` | Scrape jobs and target state | `observability.admin` |
 | `GET/PUT /api/observe/agent-logs/{environmentId}` | Agent log sources | Admin, or `observability.admin` with a write grant on the server |
@@ -815,13 +815,13 @@ All routes go into `internal/modules/api/spec.go` with their access, so they app
 
 | Method and path | Purpose | Access |
 |---|---|---|
-| `GET/POST/PUT/DELETE /api/dashboards/folders[/{id}]`, `GET/PUT …/{id}/permissions` | Folders | Folder admin |
-| `GET/POST/PUT/DELETE /api/dashboards/library-panels[/{uid}]`, `GET …/{uid}/connections` | Library panels | Folder view/edit |
-| `GET /api/dashboards/{id}/versions`, `GET …/versions/{v}`, `POST …/versions/{v}/restore` | Versions | View / edit |
-| `POST /api/dashboards/{id}/snapshots`, `GET /api/snapshots/{key}` (public by key), `DELETE /api/dashboards/snapshots/{id}` | Snapshots | Create: view, with an explicit `acknowledgeDataSharing`. Read: key |
-| `POST /api/dashboards/import/grafana` | Grafana JSON, or `{"gnetId":1860,"revision":…}` (`?dryRun=1` returns the conversion report and inputs) | User; external fetch setting for `gnetId` |
+| `GET/POST/PUT/DELETE /api/dashboard-folders[/{id}]`, `GET/PUT …/{id}/permissions` | Folders | Folder admin |
+| `GET/POST/PUT/DELETE /api/dashboard-library-panels[/{uid}]`, `GET …/{uid}/connections` | Library panels | Folder view/edit |
+| `GET /api/dashboards/{id}/versions`, `GET …/versions/{version}`, `POST …/versions/{version}/restore` | Versions | View / edit |
+| `POST /api/observe/snapshots`, `GET /api/observe/snapshots/{key}` (signed-in only), `DELETE /api/observe/snapshots/{id}` | Snapshots | Create: view, with an explicit `acknowledgeDataSharing`. Read: key |
+| `POST /api/dashboard-import/grafana` | Grafana JSON, or `{"gnetId":1860,"revision":…}` (`?dryRun=1` returns the conversion report and inputs) | User; external fetch setting for `gnetId` |
 | `POST /api/observe/migrations/grafana`, `GET …/{id}` | Bulk migration from a Grafana instance | Admin, step-up |
-| `GET/POST/PUT/DELETE /api/dashboards/{id}/reports[/{rid}]` | Scheduled reports | Dashboard edit |
+| `GET/POST /api/observe/reports`, `PUT/DELETE /api/observe/reports/{id}`, `POST …/{id}/run` | Scheduled reports | Dashboard edit |
 | `GET /api/dashboards/{id}/export?format=grafana` | Export as Grafana JSON (best effort) | View |
 
 ### 9.2 spec.go entries (form)
@@ -903,7 +903,7 @@ The panel editor opens from a panel's menu (**Edit**, `e` while the panel is foc
   - The PromQL builder has metric, label filters, operations (rate, sum by, histogram quantile…) and a "hints" line ("Consider rate() for counters").
   - The Code mode has autocompletion of metric names, labels and functions from the metadata endpoint, with syntax errors and unsupported-feature errors inline.
   - LogQL has a builder and code. SQL has a code editor with macros and a table/column browser. Lucene and Zabbix have field pickers. JSON/HTTP has a URL, parser and columns.
-  - The code editor is CodeMirror 6, already used by Automation. It is not Monaco.
+  - The code editor is the Monaco editor Automation already uses, with PromQL, LogQL and TraceQL tokenizers added.
 - **Transformations tab.** An ordered list of steps. Each step shows its output in a debug view (input → output table). Steps can be disabled and reordered.
 - **Alert tab.** "New alert rule from this panel" copies the queries, sets the dashboard and panel links, and lists the panel's rules with their state.
 - **Table view toggle.** Shows the raw frames in a table.
