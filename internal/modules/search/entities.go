@@ -180,6 +180,9 @@ func (m *Module) palette(w http.ResponseWriter, r *http.Request) {
 	for _, typ := range order {
 		out.Groups = append(out.Groups, *byType[typ])
 	}
+	if !single {
+		out.Groups = append(out.Groups, m.liveHits(ctx, s, raw)...)
+	}
 	out.Commands = m.matchCommands(r, s, raw, hits)
 	platform.JSON(w, 200, out)
 }

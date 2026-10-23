@@ -1101,6 +1101,21 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	searchModule.CanRun = a.Can
 	searchModule.Live = a.LivePermits
 	searchModule.Legacy = resourceModule.Search
+	searchModule.RunPlugin = func(ctx context.Context, plugin, handler string, args map[string]any) (json.RawMessage, error) {
+		res, err := pluginModule.Run(ctx, plugin, handler, args)
+		if err == nil && res.Error != "" {
+			err = errors.New(res.Error)
+		}
+		return res.Result, err
+	}
+	pluginModule.Host.SearchUpsert = func(ctx context.Context, plugin, typ string, raw json.RawMessage) error {
+		var docs []search.PluginDoc
+		if err := json.Unmarshal(raw, &docs); err != nil {
+			return errors.New("search.upsert takes a type and a list of documents")
+		}
+		return searchModule.PluginUpsert(ctx, plugin, typ, docs)
+	}
+	pluginModule.Host.SearchRemove = searchModule.PluginRemove
 	searchModule.Start()
 	searchModule.RegisterRoutes(private)
 	auditModule.QueryFilter = searchModule.AuditQuery

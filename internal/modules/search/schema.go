@@ -93,6 +93,14 @@ func migrate(ctx context.Context, db *pgxpool.Pool) error {
 			return err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='search' AND version=2)`).Scan(&applied); err != nil {
+		return err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV2); err != nil {
+			return err
+		}
+	}
 	if _, err = tx.Exec(ctx, derived); err != nil {
 		return err
 	}

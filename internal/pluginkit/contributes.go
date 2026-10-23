@@ -83,6 +83,9 @@ type Contributes struct {
 	// Images are the images the plugin's own deployment runs, so a catalog
 	// version that runs other images can fix their findings (API 5).
 	Images []PluginImage `json:"images,omitempty"`
+	// Search are types the plugin makes searchable in Core's search
+	// (search.go).
+	Search []SearchType `json:"search,omitempty"`
 }
 
 // App is an application a plugin manages. Core matches it to Compose
@@ -164,6 +167,7 @@ var HostFunctions = map[string]string{
 	"backups.restore": "Read and run reviewed backup restore plans",
 	"containers":      "Deploy, replace and remove containers on servers, as the administrator using it",
 	"exposure":        "Tell vulnerability priorities how workloads are reached",
+	"search":          "Add documents to Core's search, seen only by those its search types allow",
 	"identity.read":   "Read people, their status, identity-provider subjects and groups",
 	"identity.roles":  "Grant and revoke viewer or operator roles (never administrator)",
 	"legacy":          "Read its settings from an earlier WeManageIt that had it built in, and recreate its connections",
@@ -333,6 +337,7 @@ func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, 
 		}
 	}
 	m.appProblems(c, handler, steps, bad)
+	m.searchProblems(c, handler, bad)
 	if x := c.Containment; x != nil {
 		if strings.TrimSpace(x.Label) == "" {
 			bad("contributes.containment: label is required")

@@ -39,6 +39,7 @@ func (m *Module) Sync(ctx context.Context, tx pgx.Tx, typ, id string) error {
 	if err != nil {
 		return err
 	}
+	m.annotate(ctx, docs)
 
 	exec := func(sql string, args ...any) error {
 		var err error
@@ -138,6 +139,7 @@ func (m *Module) refresh(ctx context.Context, t *Type, ids []string) error {
 	if err != nil {
 		return err
 	}
+	m.annotate(c, docs)
 	return m.write(c, t.Name, docs, ids == nil, ids)
 }
 
@@ -224,6 +226,7 @@ func (m *Module) Rebuild(ctx context.Context) error {
 // reconcile reloads every type, which repairs anything a missed Touch left
 // behind (and covers changes made outside the API).
 func (m *Module) reconcile(ctx context.Context) {
+	m.syncPlugins(ctx)
 	var failed []string
 	for _, t := range m.types.all() {
 		if err := m.refresh(ctx, t, nil); err != nil {
@@ -246,6 +249,7 @@ func (m *Module) nudge() {
 // reconciles every ten minutes.
 func (m *Module) Run(ctx context.Context) {
 	m.trigramIndexes(ctx)
+	m.syncPlugins(ctx)
 	m.foreignIndexes(ctx)
 	var rebuilding bool
 	var gen int
@@ -310,6 +314,10 @@ func (m *Module) Watch(next http.Handler) http.Handler {
 		next.ServeHTTP(sw, r)
 		if sw.status >= 400 {
 			return
+		}
+		// Installing, updating or removing a plugin changes its search types.
+		if strings.HasPrefix(r.URL.Path, "/api/plugins") {
+			m.syncPlugins(context.WithoutCancel(r.Context()))
 		}
 		for _, typ := range m.typesFor(r.URL.Path) {
 			// Queued after the response, so the change is committed.

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/backup"
+	"wemanageit/internal/modules/search"
 	"wemanageit/internal/platform"
 )
 
@@ -63,6 +64,22 @@ func TestSearch(t *testing.T) {
 	deploy, foreign, locked := platform.ID(), platform.ID(), platform.ID()
 	exec(`INSERT INTO actions(id,name,script,workspace_id) VALUES($1,'deploy-shop','',$2),($3,$4,'',$5)`, deploy, team, foreign, canary+"-action", other)
 	exec(`INSERT INTO actions(id,name,script,workspace_id,folder_id) VALUES($1,$2,'',$3,$4)`, locked, canary+"-locked", team, folder)
+	// A plugin's documents: peers are seen by whoever reads their server,
+	// and a type without access is for administrators only.
+	exec(`INSERT INTO plugins(id,version,tier,source,source_name,manifest,digest,bundle,sha256,installed_by) VALUES('peers','1.0.0','community','upload','test',$1,'d','\x00','s','root')`,
+		`{"name":"Peers","api":5,"host":["search"],"contributes":{"search":[{"type":"peer","label":"Peers","access":{"kind":"server","from":"serverId"},"fields":[{"name":"ip","kind":"keyword"}]},{"type":"vault","label":"Vault items"}]}}`)
+	if err := core.app.Search.PluginUpsert(ctx, "peers", "peer", []search.PluginDoc{{ID: "p1", Name: "laptop-ann", Fields: map[string]string{"serverId": web, "ip": "100.64.0.7"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := core.app.Search.PluginUpsert(ctx, "peers", "peer", []search.PluginDoc{{ID: "p2", Name: "x", Fields: map[string]string{"serverId": platform.ID()}}}); err == nil {
+		t.Fatal("a document named a server that does not exist")
+	}
+	if err := core.app.Search.PluginUpsert(ctx, "peers", "peer", []search.PluginDoc{{ID: "p3", Name: "x", Fields: map[string]string{"secret": "y"}}}); err == nil {
+		t.Fatal("an undeclared field was accepted")
+	}
+	if err := core.app.Search.PluginUpsert(ctx, "peers", "vault", []search.PluginDoc{{ID: "v1", Name: canary + "-plugin"}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := core.app.Search.Rebuild(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +138,12 @@ func TestSearch(t *testing.T) {
 	}
 	if _, ok := names(find(vera, "shop"))["shop"]; ok {
 		t.Fatal("a viewer found an administrator-only stack")
+	}
+	if names(find(vera, "100.64.0.7"))["laptop-ann"] != "plugin:peers:peer" {
+		t.Fatal("vera does not find a plugin document on a server she reads")
+	}
+	if names(find(root, canary+"-plugin"))[canary+"-plugin"] != "plugin:peers:vault" {
+		t.Fatal("root does not find the plugin's administrator-only document")
 	}
 
 	// The canary test: no response vera can get carries a canary.

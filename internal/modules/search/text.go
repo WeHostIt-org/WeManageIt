@@ -518,6 +518,19 @@ func compileRecord(b *sqlBuilder, n query.Node, spec recordSpec) (string, error)
 	return walk(n)
 }
 
+// Keyed lists the IDs of a permission kind the scope allows (for a text
+// source's SQL filter); nil means everything (administrators).
+func (s *Scope) Keyed(kind string) []string {
+	if s.All {
+		return nil
+	}
+	return s.keyed(kind)
+}
+
+// Request is the request the scope was built for, for sources whose own
+// visibility check takes one (nil outside a request).
+func (s *Scope) Request() *http.Request { return s.req }
+
 // keyed lists the IDs of a permission kind the scope allows, from its keys.
 func (s *Scope) keyed(kind string) []string {
 	var out []string

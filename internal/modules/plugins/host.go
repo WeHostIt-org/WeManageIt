@@ -118,6 +118,10 @@ type Host struct {
 	// Fire starts the triggers listening for a plugin's event and says
 	// how many started (API 4, events.go).
 	Fire func(ctx context.Context, e FiredEvent) (int, error)
+	// SearchUpsert and SearchRemove keep a plugin's documents in Core's
+	// search, for the types its manifest declares (contributes.search).
+	SearchUpsert func(ctx context.Context, plugin, typ string, docs json.RawMessage) error
+	SearchRemove func(ctx context.Context, plugin, typ string, ids []string) error
 }
 
 // hostCall is one request from a handler.
@@ -149,7 +153,8 @@ func (c hostCall) str(i int) string {
 // servers rather than the plugin's own data: never from a read handler.
 var (
 	mutating = map[string]bool{"store.put": true, "store.delete": true, "secrets.put": true, "secrets.delete": true, "identity.grant": true, "identity.revoke": true,
-		"containers.deploy": true, "containers.remove": true, "backups.plan": true, "backups.restore": true, "legacy.connection": true}
+		"containers.deploy": true, "containers.remove": true, "backups.plan": true, "backups.restore": true, "legacy.connection": true,
+		"search.upsert": true, "search.remove": true}
 	changesCore = map[string]bool{"identity.grant": true, "identity.revoke": true, "containers.deploy": true, "containers.remove": true,
 		"backups.plan": true, "backups.restore": true, "legacy.connection": true}
 )
@@ -226,6 +231,25 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 		var limit int
 		_ = c.arg(2, &limit)
 		return m.StoreList(ctx, plugin, c.str(0), c.str(1), limit)
+	case "search.upsert", "search.remove":
+		if err := need("search"); err != nil {
+			return nil, err
+		}
+		if m.Host.SearchUpsert == nil || m.Host.SearchRemove == nil {
+			return nil, errors.New("Search is unavailable")
+		}
+		if c.Fn == "search.remove" {
+			var ids []string
+			if err := c.arg(1, &ids); err != nil {
+				return nil, err
+			}
+			return nil, m.Host.SearchRemove(ctx, plugin, c.str(0), ids)
+		}
+		var docs json.RawMessage
+		if len(c.Args) > 1 {
+			docs = c.Args[1]
+		}
+		return nil, m.Host.SearchUpsert(ctx, plugin, c.str(0), docs)
 	case "secrets.get":
 		return m.SecretGet(ctx, plugin, c.str(0))
 	case "secrets.put":

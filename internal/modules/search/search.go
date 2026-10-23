@@ -43,6 +43,12 @@ type Module struct {
 	// Legacy answers the palette the old way while the index is empty
 	// (first start, or just after a restore).
 	Legacy http.HandlerFunc
+	// RunPlugin calls a plugin's read handler, for live search types.
+	RunPlugin PluginRun
+	plugins    pluginTypes
+	annotators []Annotator
+	flags      map[string]bool
+	resting   map[string]time.Time
 	// Unlimited turns the per-person rate limit off, for tests.
 	Unlimited bool
 	// Live re-checks a person during a stream (auth's LivePermits).
@@ -67,7 +73,7 @@ type Module struct {
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
-	m := &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), liveTypes: map[string]bool{}}
+	m := &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1), liveTypes: map[string]bool{}, resting: map[string]time.Time{}}
 	m.trgm = trigram(ctx, db)
 	if err := migrate(ctx, db); err != nil {
 		return nil, err

@@ -181,6 +181,7 @@ function makeContext(call) {
     hookUrl: (id) => call.host.hooks?.[id] ?? "",
     webhookUrl: (id) => call.host.webhooks?.[id] ?? "",
     alerts: { raise: (a) => host("alerts.raise", a), resolve: (key, message = "") => host("alerts.resolve", key, message) },
+    search: { upsert: (type, docs) => host("search.upsert", type, docs), remove: (type, ids = null) => host("search.remove", type, ids) },
     audit: (e) => host("audit", e),
     exposureChanged: () => host("exposure.changed"),
     identity: {

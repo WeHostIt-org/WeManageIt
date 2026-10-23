@@ -152,7 +152,10 @@ func (m *Module) entityTerm(b *sqlBuilder, t *query.Term, s *Scope, now time.Tim
 		case "plugin":
 			return "d.source LIKE 'plugin:%'", nil
 		}
-		return "", query.Errorf(t.At, "is: takes recent or plugin")
+		if m.flag(t.Value) {
+			return "d.facets->>" + b.arg(strings.ToLower(t.Value)) + "='yes'", nil
+		}
+		return "", query.Errorf(t.At, "is: takes %s", strings.Join(append([]string{"recent", "plugin"}, m.flagNames()...), ", "))
 	case "has":
 		switch strings.ToLower(t.Value) {
 		case "description":
@@ -160,7 +163,10 @@ func (m *Module) entityTerm(b *sqlBuilder, t *query.Term, s *Scope, now time.Tim
 		case "tag":
 			return "jsonb_array_length(COALESCE(CASE WHEN jsonb_typeof(d.facets->'tag')='array' THEN d.facets->'tag' END,'[]'))>0", nil
 		}
-		return "", query.Errorf(t.At, "has: takes description or tag")
+		if m.flag(t.Value) {
+			return "d.facets->>" + b.arg(strings.ToLower(t.Value)) + "='yes'", nil
+		}
+		return "", query.Errorf(t.At, "has: takes %s", strings.Join(append([]string{"description", "tag"}, m.flagNames()...), ", "))
 	}
 	f, ok := m.types.field(m.types.all(), t.Field)
 	if !ok {
