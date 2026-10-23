@@ -50,6 +50,7 @@ import (
 	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/observability"
 	"wemanageit/internal/modules/opentelemetry"
 	"wemanageit/internal/modules/pipelines"
 	"wemanageit/internal/modules/plugins"
@@ -142,6 +143,7 @@ type App struct {
 	Certificates *certificates.Module
 	// OpenTelemetry exports traces and service logs to a collector.
 	OpenTelemetry *opentelemetry.Module
+	Observability *observability.Module
 	// Metrics serves Prometheus metrics and records Core's own.
 	Metrics *metricsmodule.Module
 	// Health raises alerts for critical failures of Core and its workers.
@@ -1299,6 +1301,33 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	dashboardModule.API = Security(a.Protect(recorded))
 	dashboardModule.Register(private)
+	// Observe: WeManageIt's own metrics, logs and traces, data sources,
+	// ingestion, rules and Grafana import (observability-workspace.md).
+	obsModule, err := observability.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	obsModule.API = Security(a.Protect(recorded))
+	obsModule.Recent = a.Recent
+	toAlert := func(e observability.Event) alerts.Event {
+		return alerts.Event{Key: e.Key, Type: e.Type, Level: e.Level, EnvironmentID: e.EnvironmentID, Title: e.Message, Message: e.Message, Details: e.Details}
+	}
+	obsModule.Raise = func(ctx context.Context, e observability.Event) error { return alertModule.Raise(ctx, toAlert(e)) }
+	obsModule.Resolve = alertModule.Resolve
+	obsModule.Notify = func(ctx context.Context, e observability.Event) error { return alertModule.Notify(ctx, toAlert(e)) }
+	obsModule.SelfMetrics = func(ctx context.Context, w io.Writer) error { return metricsModule.Registry.Write(ctx, w) }
+	obsModule.Instance, _ = os.Hostname()
+	otelModule.Tracer.SetLocal(0.1, obsModule.LocalSpans)
+	logExport := serviceLogs.Export
+	serviceLogs.Export = func(l servicelogs.Line) {
+		if logExport != nil {
+			logExport(l)
+		}
+		obsModule.ServiceLog(l.At, l.Level, l.Source, l.Message)
+	}
+	dashboardModule.FetchGrafanaCom = obsModule.FetchGrafanaCom
+	obsModule.Register(private, public)
+	leader = append(leader, obsModule.Start)
 	public.Handle("/api/", a.Protect(recorded))
 	replicaModule, err := replicas.New(migrationCtx, db, vault, opts.HighAvailability)
 	if err != nil {
@@ -1364,7 +1393,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
-	app := &App{leader: leader, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}
+	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

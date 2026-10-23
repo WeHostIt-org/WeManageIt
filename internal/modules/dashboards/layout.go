@@ -3,6 +3,7 @@ package dashboards
 import (
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // Item places one widget on the grid: columns from the left, rows from the
@@ -17,17 +18,28 @@ type Item struct {
 	Locked bool   `json:"locked,omitempty"`
 }
 
-// Layouts holds a layout for each breakpoint. lg (12 columns) is required;
-// the others are kept only when someone arranged that width themselves,
-// and are otherwise derived from lg by the browser.
+// Layouts holds a layout for each breakpoint. lg (12 columns, or 24 on a
+// 24-column dashboard) is required; the others are kept only when someone
+// arranged that width themselves, and are otherwise derived from lg by the
+// browser.
 type Layouts map[string][]Item
 
-// Columns are each breakpoint's column count.
+// Columns are each breakpoint's column count on a 12-column dashboard.
 var Columns = map[string]int{"xl": 12, "lg": 12, "md": 8, "sm": 4, "xs": 1}
+
+// Columns24 are each breakpoint's column count on a 24-column dashboard
+// (Grafana's grid, so imports keep their layout).
+var Columns24 = map[string]int{"xl": 24, "lg": 24, "md": 8, "sm": 4, "xs": 1}
 
 const maxRows = 2000
 
-func (l Layouts) check(widgets []Widget) error {
+// check checks the layouts of a dashboard with the given column count (12
+// or 24; 0 means 12).
+func (l Layouts) check(widgets []Widget, columns int) error {
+	grid := Columns
+	if columns == 24 {
+		grid = Columns24
+	}
 	ids := map[string]Spec{}
 	for _, w := range widgets {
 		ids[w.ID], _ = spec(w.Type)
@@ -36,7 +48,7 @@ func (l Layouts) check(widgets []Widget) error {
 		return fmt.Errorf("The wide layout (lg) must place every widget")
 	}
 	for bp, items := range l {
-		cols, ok := Columns[bp]
+		cols, ok := grid[bp]
 		if !ok {
 			return fmt.Errorf("There is no screen width %q; use xl, lg, md, sm or xs", bp)
 		}
@@ -50,7 +62,13 @@ func (l Layouts) check(widgets []Widget) error {
 				return fmt.Errorf("The %s layout places %s twice", bp, it.ID)
 			}
 			seen[it.ID] = true
-			minW := min(s.MinW, cols)
+			minW := s.MinW
+			// Minimum sizes are in columns of 12; other widgets keep their
+			// width on the 24-column grid, panels may be as narrow as Grafana's.
+			if cols == 24 && !strings.HasPrefix(s.Type, "obs.") {
+				minW *= 2
+			}
+			minW = min(minW, cols)
 			if it.X < 0 || it.Y < 0 || it.W < minW || it.X+it.W > cols || it.H < s.MinH || it.H > 60 || it.Y > maxRows {
 				return fmt.Errorf("%s does not fit the %s layout: %s needs at least %d columns of %d and %d to 60 rows", it.ID, bp, s.Name, minW, cols, s.MinH)
 			}

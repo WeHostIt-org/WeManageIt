@@ -32,6 +32,11 @@ type Spec struct {
 	Role string `json:"role"`
 	// Container widgets hold other widgets.
 	Container bool `json:"container,omitempty"`
+	// Panel widgets (obs.*) keep a Grafana-shaped panel model and fetch
+	// their data from the observability query API in the browser.
+	Panel bool `json:"panel,omitempty"`
+	// maxConfig limits the settings' size in bytes (0: no own limit).
+	maxConfig int
 	check     func(c config) error
 	keys      func(c config) []string
 }
@@ -423,6 +428,9 @@ func checkWidget(w *Widget, nested bool) error {
 		if len(w.Style) > 2048 || json.Unmarshal(w.Style, &style) != nil || style == nil {
 			return fmt.Errorf("widget %s: style must be a JSON object of up to 2 KiB", w.ID)
 		}
+	}
+	if s.maxConfig > 0 && len(w.Config) > s.maxConfig {
+		return fmt.Errorf("%s (%s): settings hold up to %d KiB", s.Name, w.ID, s.maxConfig>>10)
 	}
 	c, err := w.settings()
 	if err != nil {

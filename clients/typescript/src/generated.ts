@@ -173,14 +173,21 @@ export type ContainerStats = { error: string; id: string; image: string; name: s
 export type ContainerSummary = { cpuLimit: number; created: string; error: string; exitCode: number; finishedAt: string | null; health: string; id: string; image: string; imageId: string; memoryLimit: number; mounts: ({ destination: string; name: string; readOnly: boolean; source: string; type: string; })[] | null; name: string; networks: ({ ip: string; name: string; })[] | null; ports: ({ hostIp: string; private: number; protocol: string; public: number; })[] | null; project: string; restartCount: number; restartPolicy: string; service: string; startedAt: string | null; state: string; status: string; usage: { at: string; cpu: number; memoryLimit: number; memoryUsed: number; } | null; };
 export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Credentials = { password: string; username: string; };
-export type Dashboard = { canEdit: boolean; compact: boolean; description: string; id: string; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; locked: boolean; look: unknown; name: string; owner: string; position: number; slug: string; template: string; updatedAt: string; version: number; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
+export type Dashboard = { access: string; annotations: unknown; canEdit: boolean; columns: number; compact: boolean; description: string; folderId: string; id: string; keepColours: boolean; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; links: unknown; locked: boolean; look: unknown; name: string; owner: string; ownerId: string; position: number; provenance: unknown; provisionedFrom: string; slug: string; tags: string[] | null; template: string; time: unknown; uid: string; updatedAt: string; variables: unknown; version: number; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
 export type DashboardData = { at: string; keys: Record<string, { data: unknown; error: string; status: number; }> | null; widgets: Record<string, string[] | null> | null; };
-export type DashboardInput = { compact?: boolean | null; description?: string; from?: string; layouts?: Record<string, ({ h?: number; hidden?: boolean; i?: string; locked?: boolean; w?: number; x?: number; y?: number; })[] | null> | null; locked?: boolean; look?: unknown; name: string; template?: string; version?: number; widgets?: ({ config?: unknown; id?: string; style?: unknown; title?: string; type?: string; })[] | null; };
+export type DashboardFolder = { access: string; createdAt: string; dashboards: number; id: string; owner: string; ownerId: string; parentId: string; provisionedFrom: string; title: string; uid: string; updatedAt: string; version: number; };
+export type DashboardFolderInput = { parentId?: string; title: string; uid?: string; version?: number; };
+export type DashboardFolderPermissions = { permissions?: ({ level?: string; name?: string; principalId?: string; principalKind?: string; })[] | null; };
+export type DashboardInput = { annotations?: unknown; columns?: number; compact?: boolean | null; description?: string; folderId?: string | null; from?: string; keepColours?: boolean | null; layouts?: Record<string, ({ h?: number; hidden?: boolean; i?: string; locked?: boolean; w?: number; x?: number; y?: number; })[] | null> | null; links?: unknown; locked?: boolean; look?: unknown; message?: string; name: string; tags?: string[] | null; template?: string; time?: unknown; uid?: string; variables?: unknown; version?: number; widgets?: ({ config?: unknown; id?: string; style?: unknown; title?: string; type?: string; })[] | null; };
+export type DashboardLibraryConnections = { count: number; dashboards: ({ access: string; columns: number; description: string; folderId: string; id: string; name: string; owner: string; ownerId: string; position: number; slug: string; tags: string[] | null; uid: string; updatedAt: string; version: number; widgets: number; })[] | null; };
+export type DashboardLibraryPanel = { access: string; createdBy: string; folderId: string; model: unknown; name: string; type: string; uid: string; updatedAt: string; updatedBy: string; version: number; };
+export type DashboardLibraryPanelInput = { folderId?: string; model?: unknown; name: string; type: string; uid?: string; version?: number; };
 export type DashboardOrder = { ids: string[]; };
 export type DashboardPreferences = { defaultDashboardId?: string; startPage?: string; };
-export type DashboardSummary = { description: string; id: string; name: string; owner: string; position: number; slug: string; updatedAt: string; version: number; widgets: number; };
+export type DashboardSummary = { access: string; columns: number; description: string; folderId: string; id: string; name: string; owner: string; ownerId: string; position: number; slug: string; tags: string[] | null; uid: string; updatedAt: string; version: number; widgets: number; };
 export type DashboardTemplate = { description: string; key: string; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; name: string; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
-export type DashboardWidgets = { categories: string[] | null; widgets: ({ category: string; container: boolean; description: string; h: number; minH: number; minW: number; name: string; role: string; type: string; w: number; })[] | null; };
+export type DashboardVersion = { createdAt: string; createdBy: string; createdByName: string; data: unknown; message: string; version: number; };
+export type DashboardWidgets = { categories: string[] | null; widgets: ({ category: string; container: boolean; description: string; h: number; minH: number; minW: number; name: string; panel: boolean; role: string; type: string; w: number; })[] | null; };
 export type DataTables = { configured: boolean; configuredAt: string | null; configuredBy: string; error: string; resource: string; resourceId: string; searchPath: string[] | null; };
 export type DataTablesAsset = { lastReadAt: string | null; lastReadBy: string; lastReadJob: string | null; lastWriteAt: string | null; lastWriteBy: string; lastWriteJob: string | null; name: string; reads: number; writes: number; };
 export type DataTablesChange = { action: string; column?: string; columns?: ({ default?: string; key?: boolean; name?: string; nullable?: boolean; type?: string; })[] | null; newName?: string; preview?: boolean; schema?: string; table?: string; };
@@ -278,6 +285,8 @@ export type GitAccountInput = { address: string; ca?: string; name: string; toke
 export type GitOpsAutomation = { autoApply: boolean; enabled: boolean; gitOnly: boolean; headCommit: string; id: string; inWindow: boolean; lastCheckedAt: string | null; lastJobId: string; lastJobState: string; lastRunAt: string | null; message: string; owner: string; pending: boolean; pollMinutes: number; reconcileMinutes: number; status: "idle" | "current" | "waiting" | "queued" | "error"; targetId: string; targetKind: "repository" | "sync"; targetName: string; timezone: string; version: number; windows: ({ days: string[] | null; end: string; start: string; })[] | null; };
 export type GitOpsAutomationInput = { autoApply?: boolean; enabled: boolean; gitOnly?: boolean; pollMinutes?: number; reconcileMinutes?: number; timezone?: string; version: number; windows?: ({ days?: string[] | null; end?: string; start?: string; })[] | null; };
 export type GitSnapshot = { commit: string; content: string; };
+export type GrafanaImportInput = { constants?: Record<string, string> | null; dashboard?: unknown; dryRun?: boolean; folderId?: string; gnetId?: number; inputs?: Record<string, string> | null; keepColours?: boolean; revision?: number; };
+export type GrafanaImportResult = { dashboard: { access: string; annotations: unknown; canEdit: boolean; columns: number; compact: boolean; description: string; folderId: string; id: string; keepColours: boolean; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; links: unknown; locked: boolean; look: unknown; name: string; owner: string; ownerId: string; position: number; provenance: unknown; provisionedFrom: string; slug: string; tags: string[] | null; template: string; time: unknown; uid: string; updatedAt: string; variables: unknown; version: number; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; } | null; plan: { inputs: ({ declared: boolean; description: string; kind: string; label: string; name: string; pluginId: string; pluginName: string; type: string; usedBy: string[] | null; value: string; })[] | null; missing: string[] | null; result: { annotations: (Record<string, unknown> | null)[] | null; columns: number; description: string; draftRules: ({ conditions: unknown; datasource: unknown; execErrState: string; for: string; frequency: string; labels: Record<string, string> | null; message: string; noDataState: string; notes: string[] | null; panelId: number; targets: unknown; title: string; widgetId: string; })[] | null; keepColours: boolean; layout: ({ h: number; i: string; w: number; x: number; y: number; })[] | null; links: (Record<string, unknown> | null)[] | null; report: { asIs: number; changed: number; panels: ({ grafanaType: string; notes: string[] | null; outcome: string; panelId: number; title: string; widgetId: string; widgetType: string; })[] | null; placeholders: number; warnings: string[] | null; }; tags: string[] | null; time: { fiscalYearStartMonth: number; from: string; hidePicker: boolean; refresh: string; refreshIntervals: string[] | null; timezone: string; to: string; weekStart: string; }; title: string; uid: string; variables: (Record<string, unknown> | null)[] | null; widgets: ({ config: unknown; id: string; title: string; type: string; })[] | null; } | null; schemaVersion: number; title: string; uid: string; warnings: string[] | null; } | null; problems: string[] | null; };
 export type Group = { canManage: boolean; createdAt: string; createdBy: string; description: string; everyone: boolean; externalId: string; id: string; managers: ({ id: string; username: string; })[] | null; members: number; name: string; role: string; source: string; version: number; };
 export type GroupInput = { description?: string; managers?: string[] | null; name?: string; role?: string; version?: number; };
 export type GroupMember = { addedAt: string; addedBy: string; source: string; status: string; userId: string; username: string; via: string; };
@@ -479,6 +488,52 @@ export type NewInvitation = { id: string; link: string; token: string; };
 export type NewKey = { id: string; key: string; };
 export type NewServiceKey = { expiresAt: string; id: string; key: string; oldExpiresAt: string | null; };
 export type OK = { ok: boolean; };
+export type ObserveAgentLogs = { allowPaths?: string[] | null; default?: boolean; environmentId?: string; metricsIntervalSeconds?: number; mode?: string; name?: string; redact?: boolean; sources?: ({ kind?: string; labels?: string[] | null; mode?: string; multilineStart?: string; paths?: string[] | null; units?: string[] | null; })[] | null; version?: number; };
+export type ObserveAnnotation = { createdBy: string; dashboardId: string; environmentId: string; id: number; panelId: string; tags: string[] | null; text: string; time: number; timeEnd: number | null; };
+export type ObserveAnnotationInput = { dashboardId?: string; environmentId?: string; panelId?: string; tags?: string[] | null; text?: string; time?: number; timeEnd?: number | null; };
+export type ObserveAny = Record<string, unknown>;
+export type ObserveBackendInput = { addon?: string; allowPrivate?: boolean; experimental?: boolean; kind: string; migrate?: boolean; token?: string; url?: string; };
+export type ObserveBackends = { logs: { addon: string; allowPrivate: boolean; experimental: boolean; hasToken: boolean; kind: string; migration: string; url: string; }; metrics: { addon: string; allowPrivate: boolean; experimental: boolean; hasToken: boolean; kind: string; migration: string; url: string; }; traces: { addon: string; allowPrivate: boolean; experimental: boolean; hasToken: boolean; kind: string; migration: string; url: string; }; };
+export type ObserveCardinality = Record<string, unknown>;
+export type ObserveCorrelation = { description: string; field: string; id: string; label: string; sourceUid: string; target: { datasourceUid: string; query: Record<string, unknown> | null; }; transform: ({ expression: string; field: string; mapValue: string; type: string; })[] | null; version: number; };
+export type ObserveCorrelationInput = { description?: string; field?: string; label?: string; sourceUid?: string; target?: { datasourceUid?: string; query?: Record<string, unknown> | null; }; transform?: ({ expression?: string; field?: string; mapValue?: string; type?: string; })[] | null; version?: number; };
+export type ObserveDatasource = { allowPrivate: boolean; builtin: boolean; canEdit: boolean; capabilities: { adHoc: boolean; alerting: boolean; annotations: boolean; logs: boolean; metrics: boolean; tables: boolean; traces: boolean; }; groups: string[] | null; health: { at: string | null; error: string; failures: number; ok: boolean | null; }; id: string; isDefault: boolean; kind: string; name: string; pluginConnection: string; pluginId: string; provisionedFrom: string; queryLanguage: string; secrets: Record<string, boolean> | null; settings: Record<string, unknown> | null; uid: string; url: string; users: string[] | null; version: number; viaAgent: string; workspaceId: string; };
+export type ObserveDatasourceInput = { allowPrivate?: boolean; groups?: string[] | null; isDefault?: boolean; kind?: string; name: string; pluginConnection?: string; pluginId?: string; secrets?: Record<string, string | null> | null; settings?: Record<string, unknown> | null; url?: string; users?: string[] | null; version?: number; viaAgent?: string; workspaceId?: string; };
+export type ObserveEvents = string;
+export type ObserveFrames = (Record<string, unknown>)[];
+export type ObserveHealth = { at: string | null; error: string; failures: number; ok: boolean | null; };
+export type ObserveHistory = { at: string; comment: string; datasource: string; id: number; queries: unknown; starred: boolean; };
+export type ObserveHistoryInput = { datasource?: string; queries?: Record<string, unknown>; };
+export type ObserveHistoryUpdate = { comment?: string; starred?: boolean; };
+export type ObserveIngestStats = Record<string, unknown>;
+export type ObserveIngestToken = { bytesPerSecond: number; createdAt: string; createdBy: string; environmentId: string; expiresAt: string | null; fixedLabels: Record<string, string> | null; id: string; lastUsedAt: string | null; name: string; prefix: string; revokedAt: string | null; seriesLimit: number; signals: string[] | null; workspaceId: string; };
+export type ObserveIngestTokenCreated = { id: string; token: string; };
+export type ObserveIngestTokenInput = { bytesPerSecond?: number; environmentId?: string; expiresInDays?: number; fixedLabels?: Record<string, string> | null; name: string; seriesLimit?: number; signals: string[] | null; workspaceId?: string; };
+export type ObserveKind = { builtin: boolean; capabilities: { adHoc: boolean; alerting: boolean; annotations: boolean; logs: boolean; metrics: boolean; tables: boolean; traces: boolean; }; description: string; id: string; name: string; pluginCredentials: boolean; queryLanguage: string; secretFields: string[] | null; settingFields: ({ help: string; label: string; name: string; options: string[] | null; type: string; })[] | null; urlRequired: boolean; };
+export type ObserveMigration = Record<string, unknown>;
+export type ObserveMigrationApply = { contactPoints?: boolean; create?: Record<string, Record<string, string> | null> | null; dashboards?: string[] | null; datasources?: Record<string, string> | null; keepColours?: boolean; rules?: boolean; };
+export type ObserveMigrationInput = { allowPrivate?: boolean; token: string; url: string; };
+export type ObserveQueryRequest = { adhoc?: ({ key?: string; operator?: string; value?: string; })[] | null; dashboard?: string; from?: string; panels?: ({ id?: string; intervalMs?: number; maxDataPoints?: number; queries?: unknown[] | null; timeFrom?: string; timeShift?: string; })[] | null; queries?: unknown[] | null; timezone?: string; to?: string; vars?: Record<string, { all?: boolean; allValue?: string; values?: string[] | null; }> | null; };
+export type ObserveQueryResult = { panels: Record<string, { from: number; results: Record<string, { error: string; frames: ({ fields: ({ config: Record<string, unknown> | null; labels: Record<string, string> | null; name: string; type: string; values: unknown[] | null; })[] | null; meta: { custom: unknown; executedQueryString: string; notices: ({ severity: string; text: string; })[] | null; preferredVisualisationType: string; stats: ({ displayName: string; unit: string; value: number; })[] | null; type: string; }; name: string; refId: string; })[] | null; status: number; }> | null; to: number; }> | null; results: Record<string, { error: string; frames: ({ fields: ({ config: Record<string, unknown> | null; labels: Record<string, string> | null; name: string; type: string; values: unknown[] | null; })[] | null; meta: { custom: unknown; executedQueryString: string; notices: ({ severity: string; text: string; })[] | null; preferredVisualisationType: string; stats: ({ displayName: string; unit: string; value: number; })[] | null; type: string; }; name: string; refId: string; })[] | null; status: number; }> | null; };
+export type ObserveReport = { createdBy?: string; dashboardId?: string; enabled?: boolean; id?: string; lastError?: string; lastRun?: string | null; name?: string; panelsCsv?: string[] | null; range?: string; recipients?: string[] | null; schedule?: string; version?: number; };
+export type ObserveRule = { annotations: Record<string, string> | null; condition: string; conditionMode: string; covers: { all: boolean; environments: string[] | null; instance: boolean; sources: string[] | null; }; dashboardUid: string; execErrState: string; for: number; group: { folderId: string; id: string; intervalSeconds: number; name: string; }; health: string; keepFiringFor: number; kind: string; labels: Record<string, string> | null; lastDurationMs: number; lastError: string; lastEval: string | null; muteWindows: string[] | null; noDataState: string; panelId: string; paused: boolean; provisionedFrom: string; queries: unknown[] | null; record: { from: string; metric: string; } | null; sloId: string; state: Record<string, number> | null; title: string; uid: string; updatedAt: string; updatedBy: string; version: number; };
+export type ObserveRuleImport = { content?: string; datasources?: Record<string, string> | null; dryRun?: boolean; folderId?: string; format?: string; };
+export type ObserveRuleInput = { annotations?: Record<string, string> | null; condition?: string; conditionMode?: string; dashboardUid?: string; execErrState?: string; for?: number; group?: { folderId?: string; id?: string; intervalSeconds?: number; name?: string; }; keepFiringFor?: number; kind?: string; labels?: Record<string, string> | null; muteWindows?: string[] | null; noDataState?: string; panelId?: string; paused?: boolean; queries?: unknown[] | null; record?: { from?: string; metric?: string; } | null; title?: string; version?: number; };
+export type ObserveSLO = { alerting: { annotations: Record<string, string> | null; fastBurn: boolean; labels: Record<string, string> | null; slowBurn: boolean; }; createdBy: string; description: string; folderId: string; id: string; labels: Record<string, string> | null; name: string; rules: string[] | null; sli: { good: string; op: string; query: string; threshold: number; total: string; type: string; }; target: number; updatedAt: string; version: number; windowDays: number; };
+export type ObserveSLOInput = { alerting?: { annotations?: Record<string, string> | null; fastBurn?: boolean; labels?: Record<string, string> | null; slowBurn?: boolean; }; description?: string; folderId?: string; labels?: Record<string, string> | null; name?: string; sli?: { good?: string; op?: string; query?: string; threshold?: number; total?: string; type?: string; }; target?: number; version?: number; windowDays?: number; };
+export type ObserveSLOReport = { achieved: number | null; budgetRemaining: number | null; burnRates: Record<string, number | null> | null; errors: string[] | null; sli: { good: string; op: string; query: string; threshold: number; total: string; type: string; }; target: number; window: string; };
+export type ObserveScrapeJob = { agentServer: string; allowPrivate: boolean; auth: Record<string, boolean> | null; basicUser: string; discovery: { containers: boolean; httpSd: string; }; enabled: boolean; environmentId: string; honorLabels: boolean; id: string; intervalSeconds: number; lastError: string; lastScrape: string | null; metricRelabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; metricsPath: string; name: string; relabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; sampleLimit: number; scheme: string; scraper: string; targets: string[] | null; targetsDown: number; targetsUp: number; timeoutSeconds: number; version: number; };
+export type ObserveScrapeJobInput = { agentServer?: string; allowPrivate?: boolean; auth?: Record<string, boolean> | null; basicPassword?: string | null; basicUser?: string; bearerToken?: string | null; discovery?: { containers?: boolean; httpSd?: string; }; enabled?: boolean; environmentId?: string; honorLabels?: boolean; id?: string; intervalSeconds?: number; lastError?: string; lastScrape?: string | null; metricRelabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; metricsPath?: string; name: string; relabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; sampleLimit?: number; scheme?: string; scraper: string; targets?: string[] | null; targetsDown?: number; targetsUp?: number; timeoutSeconds?: number; version?: number; };
+export type ObserveSettings = { agentLogs?: string; backends?: { logs?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; metrics?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; traces?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; }; budgets?: { concurrentPerInstance?: number; concurrentPerUser?: number; maxLines?: number; maxPoints?: number; maxSamples?: number; maxSeries?: number; seriesPerSender?: number; timeoutSeconds?: number; }; enabled?: boolean; grafanaCom?: boolean; localTraces?: boolean; retention?: { fiveMinDays?: number; hourDays?: number; logDays?: number; rawDays?: number; traceDays?: number; }; selfMetrics?: boolean; version?: number; };
+export type ObserveSilence = { comment: string; createdAt: string; createdBy: string; endsAt: string; expiredAt: string | null; folderId: string; id: string; matchers: ({ name: string; op: string; value: string; })[] | null; startsAt: string; state: string; };
+export type ObserveSilenceInput = { comment?: string; endsAt?: string; folderId?: string; matchers?: ({ name?: string; op?: string; value?: string; })[] | null; startsAt?: string; };
+export type ObserveSnapshot = { createdAt: string; createdBy: string; expiresAt: string; id: string; name: string; };
+export type ObserveSnapshotCreated = { id: string; key: string; url: string; };
+export type ObserveSnapshotData = Record<string, unknown>;
+export type ObserveSnapshotInput = { acknowledgeDataSharing: boolean; dashboard?: unknown; expiresHours?: number; name: string; panels?: Record<string, ({ fields?: ({ config?: Record<string, unknown> | null; labels?: Record<string, string> | null; name?: string; type?: string; values?: unknown[] | null; })[] | null; meta?: { custom?: unknown; executedQueryString?: string; notices?: ({ severity?: string; text?: string; })[] | null; preferredVisualisationType?: string; stats?: ({ displayName?: string; unit?: string; value?: number; })[] | null; type?: string; }; name?: string; refId?: string; })[] | null> | null; };
+export type ObserveStorage = Record<string, unknown>;
+export type ObserveTarget = { at: string; durationSeconds: number; error: string; samples: number; target: string; up: boolean; };
+export type ObserveThresholdRule = { annotations?: Record<string, string> | null; datasourceUid?: string; folderId?: string; for?: number; group?: string; intervalSeconds?: number; labels?: Record<string, string> | null; op?: string; query?: unknown; reducer?: string; threshold?: number; title?: string; };
 export type Occurrence = { checkJobId: string; detail: string; due: string; handlerJobId: string; id: number; jobId: string; jobState: string; jobs: string[] | null; outcome: string; recordedAt: string; runState: string; };
 export type OffboardImpact = { apiKeys: number; applied: boolean; blocked: string; challenges: number; elevations: number; identities: number; invitations: number; jobs: number; owned: ({ count: number; label: string; table: string; })[] | null; role: string; sessions: number; status: string; terminals: number; userId: string; username: string; workspaces: number; };
 export type OffboardInput = { jobs?: string; providerId?: string; reason?: string; transferTo?: string; userIds: string[] | null; };
@@ -3347,6 +3402,636 @@ export interface Operations {
    * `GET /api/dashboards/{id}/data` · requires any role.
    */
   readDashboardSData(id: string, query?: Query): Promise<DashboardData>;
+  /**
+   * List a dashboard's versions.
+   * Newest first, the last 50. Needs view.
+   * `GET /api/dashboards/{id}/versions` · requires any role.
+   */
+  listDashboardSVersions(id: string, query?: Query): Promise<DashboardVersion[]>;
+  /**
+   * Read a dashboard version.
+   * With data. Needs view.
+   * `GET /api/dashboards/{id}/versions/{version}` · requires any role.
+   */
+  readDashboardVersion(id: string, version: string, query?: Query): Promise<DashboardVersion>;
+  /**
+   * Restore a dashboard version.
+   * Saves it as a new version; the folder stays. Needs edit.
+   * `POST /api/dashboards/{id}/versions/{version}/restore` · requires any role.
+   */
+  restoreDashboardVersion(id: string, version: string): Promise<Dashboard>;
+  /**
+   * List dashboard folders.
+   * Folders the caller can access, with access view, edit or admin.
+   * `GET /api/dashboard-folders` · requires any role.
+   */
+  listDashboardFolders(query?: Query): Promise<DashboardFolder[]>;
+  /**
+   * Create a dashboard folder.
+   * The creator owns it. parentId needs edit; 8 levels deep at most.
+   * `POST /api/dashboard-folders` · requires any role.
+   */
+  createDashboardFolder(body: DashboardFolderInput): Promise<DashboardFolder>;
+  /**
+   * Update a dashboard folder.
+   * Rename or move; needs folder admin.
+   * `PUT /api/dashboard-folders/{id}` · requires any role.
+   */
+  updateDashboardFolder(id: string, body: DashboardFolderInput): Promise<DashboardFolder>;
+  /**
+   * Delete a dashboard folder.
+   * Must be empty; needs folder admin.
+   * `DELETE /api/dashboard-folders/{id}` · requires any role.
+   */
+  deleteDashboardFolder(id: string): Promise<OK>;
+  /**
+   * Read folder permissions.
+   * Needs folder admin.
+   * `GET /api/dashboard-folders/{id}/permissions` · requires any role.
+   */
+  readFolderPermissions(id: string, query?: Query): Promise<DashboardFolderPermissions>;
+  /**
+   * Replace folder permissions.
+   * Up to 100 user or group entries with view, edit or admin, inherited by subfolders. Needs folder admin.
+   * `PUT /api/dashboard-folders/{id}/permissions` · requires any role.
+   */
+  replaceFolderPermissions(id: string, body: DashboardFolderPermissions): Promise<DashboardFolderPermissions>;
+  /**
+   * List library panels.
+   * folderId=, q= and type= filter them.
+   * `GET /api/dashboard-library-panels` · requires any role.
+   */
+  listLibraryPanels(query?: Query): Promise<DashboardLibraryPanel[]>;
+  /**
+   * Create a library panel.
+   * A folder needs edit.
+   * `POST /api/dashboard-library-panels` · requires any role.
+   */
+  createLibraryPanel(body: DashboardLibraryPanelInput): Promise<DashboardLibraryPanel>;
+  /**
+   * Read a library panel.
+   * Needs view on its folder.
+   * `GET /api/dashboard-library-panels/{uid}` · requires any role.
+   */
+  readLibraryPanel(uid: string, query?: Query): Promise<DashboardLibraryPanel>;
+  /**
+   * Update a library panel.
+   * Version required; 409 when stale. Every dashboard that uses it shows the change.
+   * `PUT /api/dashboard-library-panels/{uid}` · requires any role.
+   */
+  updateLibraryPanel(uid: string, body: DashboardLibraryPanelInput): Promise<DashboardLibraryPanel>;
+  /**
+   * Delete a library panel.
+   * 409 while dashboards use it.
+   * `DELETE /api/dashboard-library-panels/{uid}` · requires any role.
+   */
+  deleteLibraryPanel(uid: string): Promise<OK>;
+  /**
+   * List dashboards using a library panel.
+   * Only dashboards the caller can see are named.
+   * `GET /api/dashboard-library-panels/{uid}/connections` · requires any role.
+   */
+  listDashboardsUsingLibraryPanel(uid: string, query?: Query): Promise<DashboardLibraryConnections>;
+  /**
+   * Import a Grafana dashboard.
+   * A Grafana dashboard JSON, or gnetId and revision when fetching from grafana.com is on. inputs map its data source inputs to local data sources. dryRun returns the plan and a per-panel report only.
+   * `POST /api/dashboard-import/grafana` · requires any role.
+   */
+  importGrafanaDashboard(body: GrafanaImportInput): Promise<GrafanaImportResult>;
+  /**
+   * Export a dashboard as Grafana JSON.
+   * format=grafana. Needs view.
+   * `GET /api/dashboards/{id}/export` · requires any role.
+   */
+  exportDashboardAsGrafanaJSON(id: string, query?: Query): Promise<ObserveAny>;
+  /**
+   * List alert and recording rules.
+   * Rules with their group, state counts, health and last evaluation.
+   * `GET /api/observe/rules` · requires any role.
+   */
+  listAlertAndRecordingRules(query?: Query): Promise<ObserveRule[]>;
+  /**
+   * Create a rule.
+   * Queries (Grafana-shaped, with relativeTimeRange), expressions (math, reduce, resample, threshold, classic conditions), the condition, pending period, keep firing for, no data and error states, labels and annotations. The rule evaluates with the environments its editor can read, recorded on save. Firing instances raise alerts of type observability_rule (key obs:<fingerprint>) unless a silence matches; Alerters and Incidents' rules take them from there.
+   * `POST /api/observe/rules` · requires operator or administrator.
+   */
+  createRule(body: ObserveRuleInput): Promise<ObserveRule>;
+  /**
+   * Preview a rule.
+   * Evaluates once without saving: instances with state and value, and the frames.
+   * `POST /api/observe/rules/preview` · requires operator or administrator.
+   */
+  previewRule(body: ObserveRuleInput): Promise<ObserveAny>;
+  /**
+   * Import rules.
+   * A Prometheus rule file or Grafana alerting provisioning; dryRun returns the parsed rules and errors without saving.
+   * `POST /api/observe/rules/import` · requires operator or administrator.
+   */
+  importRules(body: ObserveRuleImport): Promise<ObserveAny>;
+  /**
+   * Create a rule from a threshold.
+   * A query, a reducer and a threshold (gt, lt, ge, le, eq, ne) become a rule; used to migrate imported Zabbix triggers.
+   * `POST /api/observe/rules/from-threshold` · requires operator or administrator.
+   */
+  createRuleFromThreshold(body: ObserveThresholdRule): Promise<ID>;
+  /**
+   * Read a rule.
+   * With its queries and state counts.
+   * `GET /api/observe/rules/{uid}` · requires any role.
+   */
+  readRule(uid: string, query?: Query): Promise<ObserveRule>;
+  /**
+   * Update a rule.
+   * Current version required. SLO rules change through their SLO.
+   * `PUT /api/observe/rules/{uid}` · requires operator or administrator.
+   */
+  updateRule(uid: string, body: ObserveRuleInput): Promise<ObserveRule>;
+  /**
+   * Delete a rule.
+   * Resolves the alerts it raised.
+   * `DELETE /api/observe/rules/{uid}` · requires operator or administrator.
+   */
+  deleteRule(uid: string): Promise<OK>;
+  /**
+   * Pause a rule.
+   * Stops evaluation and resolves the alerts it raised.
+   * `POST /api/observe/rules/{uid}/pause` · requires operator or administrator.
+   */
+  pauseRule(uid: string): Promise<OK>;
+  /**
+   * Resume a rule.
+   * Evaluation starts again at the next interval.
+   * `POST /api/observe/rules/{uid}/resume` · requires operator or administrator.
+   */
+  resumeRule(uid: string): Promise<OK>;
+  /**
+   * Read a rule's instances.
+   * Each instance's labels, state, value, since and whether it is silenced.
+   * `GET /api/observe/rules/{uid}/state` · requires any role.
+   */
+  readRuleSInstances(uid: string, query?: Query): Promise<ObserveAny>;
+  /**
+   * Read a rule's state history.
+   * State changes of the last 30 days.
+   * `GET /api/observe/rules/{uid}/history` · requires any role.
+   */
+  readRuleSStateHistory(uid: string, query?: Query): Promise<ObserveAny>;
+  /**
+   * List silences.
+   * Active, pending and expired silences.
+   * `GET /api/observe/silences` · requires any role.
+   */
+  listSilences(query?: Query): Promise<ObserveSilence[]>;
+  /**
+   * Create a silence.
+   * Label matchers (=, !=, =~, !~) and a time range; matching instances update their state but raise no alert.
+   * `POST /api/observe/silences` · requires operator or administrator.
+   */
+  createSilence(body: ObserveSilenceInput): Promise<ObserveSilence>;
+  /**
+   * Update a silence.
+   * Change the matchers, end or comment.
+   * `PUT /api/observe/silences/{id}` · requires operator or administrator.
+   */
+  updateSilence(id: string, body: ObserveSilenceInput): Promise<ObserveSilence>;
+  /**
+   * Expire a silence.
+   * It stops at once.
+   * `DELETE /api/observe/silences/{id}` · requires operator or administrator.
+   */
+  expireSilence(id: string): Promise<OK>;
+  /**
+   * List SLOs.
+   * Service level objectives with their targets and windows.
+   * `GET /api/observe/slos` · requires any role.
+   */
+  listSLOs(query?: Query): Promise<ObserveSLO[]>;
+  /**
+   * Create an SLO.
+   * A ratio (good and total) or threshold SLI, a target and a window of 7, 28 or 30 days. Recording rules and multi-window burn-rate alert rules are generated.
+   * `POST /api/observe/slos` · requires operator or administrator.
+   */
+  createSLO(body: ObserveSLOInput): Promise<ObserveSLO>;
+  /**
+   * Read an SLO.
+   * With its generated rules.
+   * `GET /api/observe/slos/{id}` · requires any role.
+   */
+  readSLO(id: string, query?: Query): Promise<ObserveSLO>;
+  /**
+   * Update an SLO.
+   * Its generated rules are replaced.
+   * `PUT /api/observe/slos/{id}` · requires operator or administrator.
+   */
+  updateSLO(id: string, body: ObserveSLOInput): Promise<ObserveSLO>;
+  /**
+   * Delete an SLO.
+   * Its generated rules are removed.
+   * `DELETE /api/observe/slos/{id}` · requires operator or administrator.
+   */
+  deleteSLO(id: string): Promise<OK>;
+  /**
+   * Read an SLO's report.
+   * Achieved over the window, error budget remaining and burn rates over 1 h, 6 h, 1 d and 3 d.
+   * `GET /api/observe/slos/{id}/report` · requires any role.
+   */
+  readSLOSReport(id: string, query?: Query): Promise<ObserveSLOReport>;
+  /**
+   * List annotations.
+   * Native annotations in a range (from, to in ms), by dashboard or tags; those tied to a server need read on it.
+   * `GET /api/observe/annotations` · requires any role.
+   */
+  listAnnotations(query?: Query): Promise<ObserveAnnotation[]>;
+  /**
+   * Create an annotation.
+   * A point or region with text and tags, on a dashboard or for the organization (organization-wide needs alerting rights).
+   * `POST /api/observe/annotations` · requires any role.
+   */
+  createAnnotation(body: ObserveAnnotationInput): Promise<ObserveAnnotation>;
+  /**
+   * Update an annotation.
+   * Its author or an operator.
+   * `PUT /api/observe/annotations/{id}` · requires any role.
+   */
+  updateAnnotation(id: string, body: ObserveAnnotationInput): Promise<ObserveAnnotation>;
+  /**
+   * Delete an annotation.
+   * Its author or an operator.
+   * `DELETE /api/observe/annotations/{id}` · requires any role.
+   */
+  deleteAnnotation(id: string): Promise<OK>;
+  /**
+   * List correlations.
+   * Links from a field of one data source to a query of another.
+   * `GET /api/observe/correlations` · requires any role.
+   */
+  listCorrelations(query?: Query): Promise<ObserveCorrelation[]>;
+  /**
+   * Create a correlation.
+   * Source data source and field, target data source and query template, and transformations (regex, logfmt).
+   * `POST /api/observe/correlations` · requires administrator.
+   */
+  createCorrelation(body: ObserveCorrelationInput): Promise<ObserveCorrelation>;
+  /**
+   * Update a correlation.
+   * Current version required.
+   * `PUT /api/observe/correlations/{id}` · requires administrator.
+   */
+  updateCorrelation(id: string, body: ObserveCorrelationInput): Promise<ObserveCorrelation>;
+  /**
+   * Delete a correlation.
+   * Links that used it disappear.
+   * `DELETE /api/observe/correlations/{id}` · requires administrator.
+   */
+  deleteCorrelation(id: string): Promise<OK>;
+  /**
+   * Run observability queries.
+   * Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series.
+   * `POST /api/observe/query` · requires any role.
+   */
+  runObservabilityQueries(body: ObserveQueryRequest): Promise<ObserveQueryResult>;
+  /**
+   * Follow logs live.
+   * Server-sent events: line (a log line) and end, for a LogQL log query over WeManageIt's logs (query=). Needs the logs permission on each server; at most 2 per person, 30 minutes each.
+   * `GET /api/observe/tail` · requires any role.
+   */
+  followLogsLive(query?: Query): Promise<ObserveEvents>;
+  /**
+   * Read a trace.
+   * The spans of one trace in WeManageIt's trace store that the caller may see, as a trace frame.
+   * `GET /api/observe/traces/{traceId}` · requires any role.
+   */
+  readTrace(traceId: string, query?: Query): Promise<ObserveFrames>;
+  /**
+   * List your query history.
+   * Queries you ran in Explore, starred first (q= filters). Unstarred entries are kept 14 days.
+   * `GET /api/observe/history` · requires any role.
+   */
+  listYourQueryHistory(query?: Query): Promise<ObserveHistory[]>;
+  /**
+   * Save a query to your history.
+   * datasource and queries (as run).
+   * `POST /api/observe/history` · requires any role.
+   */
+  saveQueryToYourHistory(body: ObserveHistoryInput): Promise<ID>;
+  /**
+   * Star or comment a history entry.
+   * starred and comment (up to 500 characters).
+   * `PUT /api/observe/history/{id}` · requires any role.
+   */
+  starOrCommentHistoryEntry(id: string, body: ObserveHistoryUpdate): Promise<OK>;
+  /**
+   * Delete a history entry.
+   * Only your own.
+   * `DELETE /api/observe/history/{id}` · requires any role.
+   */
+  deleteHistoryEntry(id: string): Promise<OK>;
+  /**
+   * List data source kinds.
+   * Built-in and external kinds with their capabilities, query language, credential fields and settings.
+   * `GET /api/observe/datasource-kinds` · requires any role.
+   */
+  listDataSourceKinds(query?: Query): Promise<ObserveKind[]>;
+  /**
+   * List data sources.
+   * Built-in sources and those the caller may query. Credentials appear only as has-flags in secrets; non-administrators do not see addresses or access lists.
+   * `GET /api/observe/datasources` · requires any role.
+   */
+  listDataSources(query?: Query): Promise<ObserveDatasource[]>;
+  /**
+   * Add a data source.
+   * Needs observability administration. Credentials are sealed and never returned. Addresses go through the outbound guard: private addresses only with allowPrivate, metadata addresses never. Credentials, allowPrivate, viaAgent and a plugin connection link need a recent step-up sign-in.
+   * `POST /api/observe/datasources` · requires administrator.
+   */
+  addDataSource(body: ObserveDatasourceInput): Promise<ObserveDatasource>;
+  /**
+   * Read a data source.
+   * 404 when the caller may not query it.
+   * `GET /api/observe/datasources/{uid}` · requires any role.
+   */
+  readDataSource(uid: string, query?: Query): Promise<ObserveDatasource>;
+  /**
+   * Update a data source.
+   * Current version required (409 otherwise). An empty secret keeps the stored value; null removes it. Provisioned sources are changed where they are provisioned.
+   * `PUT /api/observe/datasources/{uid}` · requires administrator.
+   */
+  updateDataSource(uid: string, body: ObserveDatasourceInput): Promise<ObserveDatasource>;
+  /**
+   * Delete a data source.
+   * Panels that use it then show an error.
+   * `DELETE /api/observe/datasources/{uid}` · requires administrator.
+   */
+  deleteDataSource(uid: string): Promise<OK>;
+  /**
+   * Test a data source.
+   * Runs the health check now and records it.
+   * `POST /api/observe/datasources/{uid}/test` · requires administrator.
+   */
+  testDataSource(uid: string): Promise<ObserveHealth>;
+  /**
+   * Read data source metadata.
+   * For query editors and variables: what= metrics, labels, values (label=), services, tables and the like, with match= and q= filters; cut to the caller's scope.
+   * `GET /api/observe/datasources/{uid}/metadata` · requires any role.
+   */
+  readDataSourceMetadata(uid: string, query?: Query): Promise<Names>;
+  /**
+   * Read observability settings.
+   * Whether it is on and the retention; administrators also see budgets and storage engines.
+   * `GET /api/observe/settings` · requires any role.
+   */
+  readObservabilitySettings(query?: Query): Promise<ObserveSettings>;
+  /**
+   * Update observability settings.
+   * Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces. Current version required. Storage engines change through /storage/backends.
+   * `PUT /api/observe/settings` · requires administrator.
+   */
+  updateObservabilitySettings(body: ObserveSettings): Promise<ObserveSettings>;
+  /**
+   * Read telemetry storage.
+   * Sizes, active series, counters, whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, and installed engine add-ons.
+   * `GET /api/observe/storage` · requires administrator.
+   */
+  readTelemetryStorage(query?: Query): Promise<ObserveStorage>;
+  /**
+   * Choose a storage engine.
+   * signal is metrics, logs or traces; kind postgres, victoriametrics, victorialogs, jaeger or victoriatraces (experimental: true required). An installed add-on can be named instead of a URL. migrate copies history while writing to both. Needs a recent step-up sign-in.
+   * `POST /api/observe/storage/backends/{signal}` · requires administrator.
+   */
+  chooseStorageEngine(signal: string, body: ObserveBackendInput): Promise<ObserveBackends>;
+  /**
+   * Read series cardinality.
+   * Active series by metric and distinct values by label for the last hour (metric= narrows it).
+   * `GET /api/observe/cardinality` · requires administrator.
+   */
+  readSeriesCardinality(query?: Query): Promise<ObserveCardinality>;
+  /**
+   * List ingest tokens.
+   * Tokens for OTLP, remote write and text import, without their values.
+   * `GET /api/observe/ingest-tokens` · requires administrator.
+   */
+  listIngestTokens(query?: Query): Promise<ObserveIngestToken[]>;
+  /**
+   * Create an ingest token.
+   * Needs a recent step-up sign-in. The token is shown once and stored hashed. Data sent with it is labelled with its server and workspace whatever the payload says.
+   * `POST /api/observe/ingest-tokens` · requires administrator.
+   */
+  createIngestToken(body: ObserveIngestTokenInput): Promise<ObserveIngestTokenCreated>;
+  /**
+   * Revoke an ingest token.
+   * Takes effect within 5 seconds on every Core.
+   * `DELETE /api/observe/ingest-tokens/{id}` · requires administrator.
+   */
+  revokeIngestToken(id: string): Promise<OK>;
+  /**
+   * Read ingestion statistics.
+   * Samples, lines and spans written and dropped, and active series by sender.
+   * `GET /api/observe/ingest/stats` · requires administrator.
+   */
+  readIngestionStatistics(query?: Query): Promise<ObserveIngestStats>;
+  /**
+   * List agent log collection.
+   * Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.
+   * `GET /api/observe/agent-logs` · requires any role.
+   */
+  listAgentLogCollection(query?: Query): Promise<ObserveAgentLogs[]>;
+  /**
+   * Set a server's log collection.
+   * Needs write access to the server. File sources must be under allowed paths; secret files are never readable.
+   * `PUT /api/observe/agent-logs/{environmentId}` · requires any role.
+   */
+  setServerSLogCollection(environmentId: string, body: ObserveAgentLogs): Promise<OK>;
+  /**
+   * List scrape jobs.
+   * Prometheus scrape jobs run by Core or by an agent, with their last result.
+   * `GET /api/observe/scrape-jobs` · requires administrator.
+   */
+  listScrapeJobs(query?: Query): Promise<ObserveScrapeJob[]>;
+  /**
+   * Create a scrape job.
+   * Targets are host:port; Core-side targets go through the outbound guard. Credentials and allowPrivate need a recent step-up sign-in.
+   * `POST /api/observe/scrape-jobs` · requires administrator.
+   */
+  createScrapeJob(body: ObserveScrapeJobInput): Promise<ObserveScrapeJob>;
+  /**
+   * Update a scrape job.
+   * Current version required.
+   * `PUT /api/observe/scrape-jobs/{id}` · requires administrator.
+   */
+  updateScrapeJob(id: string, body: ObserveScrapeJobInput): Promise<ObserveScrapeJob>;
+  /**
+   * Delete a scrape job.
+   * Removes the job; its stored series stay until retention.
+   * `DELETE /api/observe/scrape-jobs/{id}` · requires administrator.
+   */
+  deleteScrapeJob(id: string): Promise<OK>;
+  /**
+   * Read scrape targets.
+   * Each target's last scrape on this Core.
+   * `GET /api/observe/scrape-jobs/{id}/targets` · requires administrator.
+   */
+  readScrapeTargets(id: string, query?: Query): Promise<ObserveTarget[]>;
+  /**
+   * List snapshots.
+   * Your snapshots (all for administrators) that have not expired.
+   * `GET /api/observe/snapshots` · requires any role.
+   */
+  listSnapshots(query?: Query): Promise<ObserveSnapshot[]>;
+  /**
+   * Create a snapshot.
+   * Stores the data you see now; any signed-in person with the link can read it until it expires (at most 30 days). acknowledgeDataSharing must be true.
+   * `POST /api/observe/snapshots` · requires any role.
+   */
+  createSnapshot(body: ObserveSnapshotInput): Promise<ObserveSnapshotCreated>;
+  /**
+   * Read a snapshot.
+   * Signed-in users only.
+   * `GET /api/observe/snapshots/{key}` · requires any role.
+   */
+  readSnapshot(key: string, query?: Query): Promise<ObserveSnapshotData>;
+  /**
+   * Delete a snapshot.
+   * Its creator or an administrator.
+   * `DELETE /api/observe/snapshots/{id}` · requires any role.
+   */
+  deleteSnapshot(id: string): Promise<OK>;
+  /**
+   * List scheduled reports.
+   * Your reports (all for administrators); dashboard= narrows them.
+   * `GET /api/observe/reports` · requires any role.
+   */
+  listScheduledReports(query?: Query): Promise<ObserveReport[]>;
+  /**
+   * Create a scheduled report.
+   * A link to a snapshot of the dashboard and CSV of chosen panels, sent to Alerters on a schedule (hourly, daily HH:MM or weekly DAY HH:MM, UTC). The report runs with your access.
+   * `POST /api/observe/reports` · requires any role.
+   */
+  createScheduledReport(body: ObserveReport): Promise<ID>;
+  /**
+   * Update a scheduled report.
+   * Current version required.
+   * `PUT /api/observe/reports/{id}` · requires any role.
+   */
+  updateScheduledReport(id: string, body: ObserveReport): Promise<ID>;
+  /**
+   * Delete a scheduled report.
+   * Its creator or an administrator.
+   * `DELETE /api/observe/reports/{id}` · requires any role.
+   */
+  deleteScheduledReport(id: string): Promise<OK>;
+  /**
+   * Run a report now.
+   * Returns the snapshot link.
+   * `POST /api/observe/reports/{id}/run` · requires any role.
+   */
+  runReportNow(id: string): Promise<URL>;
+  /**
+   * Start a migration from Grafana.
+   * Reads folders, dashboards, data sources (without secrets), library panels, alert rules, contact points, policies and mute timings with a Grafana service account token, through the outbound guard. Needs a recent step-up sign-in.
+   * `POST /api/observe/migrations/grafana` · requires administrator.
+   */
+  startMigrationFromGrafana(body: ObserveMigrationInput): Promise<Job>;
+  /**
+   * Read a migration.
+   * Its state, plan and report.
+   * `GET /api/observe/migrations/{id}` · requires administrator.
+   */
+  readMigration(id: string, query?: Query): Promise<ObserveMigration>;
+  /**
+   * Apply a migration.
+   * Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.
+   * `POST /api/observe/migrations/{id}/apply` · requires administrator.
+   */
+  applyMigration(id: string, body: ObserveMigrationApply): Promise<ObserveAny>;
+  /**
+   * Fetch a dashboard from grafana.com.
+   * When grafana.com fetching is on: the dashboard JSON (revision= or the latest), its title and inputs.
+   * `GET /api/observe/grafana-com/{id}` · requires any role.
+   */
+  fetchDashboardFromGrafanaCom(id: string, query?: Query): Promise<ObserveAny>;
+  /**
+   * Prometheus-compatible instant query.
+   * For Grafana and other Prometheus clients during migration; results are cut to the caller's servers.
+   * `GET /api/prom/api/v1/query` · requires any role.
+   */
+  prometheusCompatibleInstantQuery(query?: Query): Promise<ObserveAny>;
+  /**
+   * Prometheus-compatible instant query (form).
+   * As the GET form.
+   * `POST /api/prom/api/v1/query` · requires any role.
+   */
+  prometheusCompatibleInstantQueryForm(): Promise<ObserveAny>;
+  /**
+   * Prometheus-compatible range query.
+   * start, end and step as Prometheus takes them.
+   * `GET /api/prom/api/v1/query_range` · requires any role.
+   */
+  prometheusCompatibleRangeQuery(query?: Query): Promise<ObserveAny>;
+  /**
+   * Prometheus-compatible range query (form).
+   * As the GET form.
+   * `POST /api/prom/api/v1/query_range` · requires any role.
+   */
+  prometheusCompatibleRangeQueryForm(): Promise<ObserveAny>;
+  /**
+   * Prometheus-compatible series.
+   * match[] selectors.
+   * `GET /api/prom/api/v1/series` · requires any role.
+   */
+  prometheusCompatibleSeries(query?: Query): Promise<ObserveAny>;
+  /**
+   * Prometheus-compatible series (form).
+   * As the GET form.
+   * `POST /api/prom/api/v1/series` · requires any role.
+   */
+  prometheusCompatibleSeriesForm(): Promise<ObserveAny>;
+  /**
+   * Prometheus-compatible label names.
+   * Label names of the caller's series.
+   * `GET /api/prom/api/v1/labels` · requires any role.
+   */
+  prometheusCompatibleLabelNames(query?: Query): Promise<ObserveAny>;
+  /**
+   * Prometheus-compatible label names (form).
+   * As the GET form.
+   * `POST /api/prom/api/v1/labels` · requires any role.
+   */
+  prometheusCompatibleLabelNamesForm(): Promise<ObserveAny>;
+  /**
+   * Prometheus-compatible label values.
+   * Values of one label in the caller's series.
+   * `GET /api/prom/api/v1/label/{name}/values` · requires any role.
+   */
+  prometheusCompatibleLabelValues(name: string, query?: Query): Promise<ObserveAny>;
+  /**
+   * Prometheus-compatible build information.
+   * For clients that check the server's version.
+   * `GET /api/prom/api/v1/status/buildinfo` · requires any role.
+   */
+  prometheusCompatibleBuildInformation(query?: Query): Promise<ObserveAny>;
+  /**
+   * Loki-compatible range query.
+   * LogQL over WeManageIt's logs, cut to the caller's servers; needs the logs permission.
+   * `GET /api/loki/loki/api/v1/query_range` · requires any role.
+   */
+  lokiCompatibleRangeQuery(query?: Query): Promise<ObserveAny>;
+  /**
+   * Loki-compatible instant query.
+   * As the range query, at one time.
+   * `GET /api/loki/loki/api/v1/query` · requires any role.
+   */
+  lokiCompatibleInstantQuery(query?: Query): Promise<ObserveAny>;
+  /**
+   * Loki-compatible label names.
+   * Label names of the caller's log streams.
+   * `GET /api/loki/loki/api/v1/labels` · requires any role.
+   */
+  lokiCompatibleLabelNames(query?: Query): Promise<ObserveAny>;
+  /**
+   * Loki-compatible label values.
+   * Values of one label in the caller's log streams.
+   * `GET /api/loki/loki/api/v1/label/{name}/values` · requires any role.
+   */
+  lokiCompatibleLabelValues(name: string, query?: Query): Promise<ObserveAny>;
   /**
    * List your web view boards.
    * The caller's own boards, in their order, with their pages. Boards are private: nobody else, administrators included, sees them. blocked on a page says why the current embed policy no longer allows its address; it stays on the board.
@@ -6829,6 +7514,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   actOnUptimeMonitor: ["POST","/api/uptime/monitors/{id}/{action}",["id","action"],true],
   addAlerterToEveryMonitor: ["POST","/api/uptime/alerters/{id}/apply",["id"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
+  addDataSource: ["POST","/api/observe/datasources",[],true],
   addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
@@ -6842,6 +7528,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   applyInstanceConfiguration: ["POST","/api/instance/config/apply",[],true],
   applyKubernetesManifests: ["POST","/api/environments/{id}/kubernetes/apply",["id"],true],
   applyKubernetesRoleBindings: ["POST","/api/environments/{id}/kubernetes/access/sync",["id"],false],
+  applyMigration: ["POST","/api/observe/migrations/{id}/apply",["id"],true],
   applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   applyUptimeKumaImport: ["POST","/api/uptime/imports/{id}/apply",["id"],true],
@@ -6916,6 +7603,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
   chooseDataTablesDatabase: ["PUT","/api/workspaces/{id}/datatables",["id"],true],
+  chooseStorageEngine: ["POST","/api/observe/storage/backends/{signal}",["signal"],true],
   chooseWorkspaceSObjectStorage: ["PUT","/api/workspaces/{id}/storage",["id"],true],
   chooseWorkspaceSSharedValues: ["PUT","/api/workspaces/{id}/shared-values",["id"],true],
   clearMonitorSHistory: ["DELETE","/api/uptime/monitors/{id}/beats",["id"],false],
@@ -6936,6 +7624,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createAdmissionPolicy: ["POST","/api/environments/{id}/kubernetes/policies",["id"],true],
   createAgentInstallCommand: ["POST","/api/agents/install",[],true],
   createAlerter: ["POST","/api/alerters",[],true],
+  createAnnotation: ["POST","/api/observe/annotations",[],true],
   createApp: ["POST","/api/apps",[],true],
   createApplicationTemplate: ["POST","/api/templates",[],true],
   createApplicationWebhook: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks",["id","ns","name"],true],
@@ -6950,7 +7639,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createConnectionResource: ["POST","/api/connection-resources",[],true],
   createContainerGroup: ["POST","/api/aci/connections/{id}/groups",["id"],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
+  createCorrelation: ["POST","/api/observe/correlations",[],true],
   createDashboard: ["POST","/api/dashboards",[],true],
+  createDashboardFolder: ["POST","/api/dashboard-folders",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
@@ -6969,9 +7660,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createGroup: ["POST","/api/workspaces/{id}/groups",["id"],true],
   createHTTPRoute: ["POST","/api/http-routes",[],true],
   createImageBuild: ["POST","/api/builds",[],true],
+  createIngestToken: ["POST","/api/observe/ingest-tokens",[],true],
   createIngress: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses",["id","ns"],true],
   createKubernetesApplication: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/applications",["id","ns"],true],
   createKubernetesNamespace: ["POST","/api/environments/{id}/kubernetes/namespaces",["id"],true],
+  createLibraryPanel: ["POST","/api/dashboard-library-panels",[],true],
   createMaintenanceWindow: ["POST","/api/uptime/maintenance",[],true],
   createOnboardingKey: ["POST","/api/agent-keys",[],true],
   createOrImportStack: ["POST","/api/stacks",[],true],
@@ -6981,10 +7674,17 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createProcedure: ["POST","/api/procedures",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createResourceType: ["POST","/api/resource-types",[],true],
+  createRule: ["POST","/api/observe/rules",[],true],
+  createRuleFromThreshold: ["POST","/api/observe/rules/from-threshold",[],true],
+  createSLO: ["POST","/api/observe/slos",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
+  createScheduledReport: ["POST","/api/observe/reports",[],true],
+  createScrapeJob: ["POST","/api/observe/scrape-jobs",[],true],
   createSecret: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets",["id","ns"],true],
   createSecretBackend: ["POST","/api/secret-backends",[],true],
   createService: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/services",["id","ns"],true],
+  createSilence: ["POST","/api/observe/silences",[],true],
+  createSnapshot: ["POST","/api/observe/snapshots",[],true],
   createStatusPage: ["POST","/api/uptime/pages",[],true],
   createSwarmConfig: ["POST","/api/swarms/{id}/configs",["id"],true],
   createSwarmSecret: ["POST","/api/swarms/{id}/secrets",["id"],true],
@@ -7004,6 +7704,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
   deleteAdmissionPolicy: ["DELETE","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],false],
   deleteAlerter: ["DELETE","/api/alerters/{id}",["id"],false],
+  deleteAnnotation: ["DELETE","/api/observe/annotations/{id}",["id"],false],
   deleteApp: ["DELETE","/api/apps/{id}",["id"],true],
   deleteApplicationTemplate: ["DELETE","/api/templates/{id}",["id"],false],
   deleteApplicationWebhook: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}/webhooks/{hook}",["id","ns","name","hook"],false],
@@ -7017,7 +7718,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteConnectionResource: ["DELETE","/api/connection-resources/{id}",["id"],false],
   deleteContainerGroup: ["DELETE","/api/aci/connections/{id}/groups/{rg}/{name}",["id","rg","name"],false],
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
+  deleteCorrelation: ["DELETE","/api/observe/correlations/{id}",["id"],false],
   deleteDashboard: ["DELETE","/api/dashboards/{id}",["id"],false],
+  deleteDashboardFolder: ["DELETE","/api/dashboard-folders/{id}",["id"],false],
+  deleteDataSource: ["DELETE","/api/observe/datasources/{uid}",["uid"],false],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
   deleteDockerSocketHost: ["DELETE","/api/uptime/docker-hosts/{id}",["id"],false],
@@ -7034,12 +7738,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteGovernancePolicy: ["DELETE","/api/fleets/policies/{id}",["id"],false],
   deleteGroup: ["DELETE","/api/workspaces/{id}/groups/{group}",["id","group"],true],
   deleteHTTPRoute: ["DELETE","/api/http-routes/{id}",["id"],true],
+  deleteHistoryEntry: ["DELETE","/api/observe/history/{id}",["id"],false],
   deleteImageBuild: ["DELETE","/api/builds/{id}",["id"],false],
   deleteImport: ["DELETE","/api/imports/{id}",["id"],false],
   deleteIncident: ["DELETE","/api/uptime/incidents/{id}",["id"],false],
   deleteItemForGood: ["DELETE","/api/workspaces/{id}/trash/{entry}",["id","entry"],false],
   deleteKubernetesNamespace: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}",["id","ns"],false],
   deleteKubernetesObject: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/objects/{kind}/{name}",["id","ns","kind","name"],false],
+  deleteLibraryPanel: ["DELETE","/api/dashboard-library-panels/{uid}",["uid"],false],
   deleteMaintenanceWindow: ["DELETE","/api/uptime/maintenance/{id}",["id"],false],
   deletePipeline: ["DELETE","/api/pipelines/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
@@ -7047,11 +7753,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
   deleteResourceType: ["DELETE","/api/resource-types/{id}",["id"],false],
   deleteRow: ["DELETE","/api/workspaces/{id}/datatables/rows",["id"],true],
+  deleteRule: ["DELETE","/api/observe/rules/{uid}",["uid"],false],
   deleteSBOM: ["DELETE","/api/vulnerabilities/artifacts/{id}",["id"],false],
+  deleteSLO: ["DELETE","/api/observe/slos/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
+  deleteScheduledReport: ["DELETE","/api/observe/reports/{id}",["id"],false],
+  deleteScrapeJob: ["DELETE","/api/observe/scrape-jobs/{id}",["id"],false],
   deleteSecretBackend: ["DELETE","/api/secret-backends/{id}",["id"],false],
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
+  deleteSnapshot: ["DELETE","/api/observe/snapshots/{id}",["id"],false],
   deleteStatusPage: ["DELETE","/api/uptime/pages/{id}",["id"],false],
   deleteStatusPageFile: ["DELETE","/api/uptime/pages/{id}/assets/{asset}",["id","asset"],false],
   deleteStoredFile: ["DELETE","/api/workspaces/{id}/storage/file",["id"],false],
@@ -7094,14 +7805,18 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   dryRunRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/dry-run",["id"],false],
   duplicateContainer: ["POST","/api/environments/{id}/containers/{container}/duplicate",["id","container"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
+  expireSilence: ["DELETE","/api/observe/silences/{id}",["id"],false],
   explainUserSAccess: ["GET","/api/authentication/users/{id}/access",["id"],false],
   exportActivityHistory: ["GET","/api/audit/export",[],false],
+  exportDashboardAsGrafanaJSON: ["GET","/api/dashboards/{id}/export",["id"],false],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
   exportInstanceConfiguration: ["GET","/api/instance/config",[],false],
   exportMonitorsInUptimeKumaSFormat: ["GET","/api/uptime/export",[],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
+  fetchDashboardFromGrafanaCom: ["GET","/api/observe/grafana-com/{id}",["id"],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
+  followLogsLive: ["GET","/api/observe/tail",[],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
   forkWorkspace: ["POST","/api/workspaces/{id}/fork",["id"],true],
@@ -7113,8 +7828,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
   importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
+  importGrafanaDashboard: ["POST","/api/dashboard-import/grafana",[],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
   importRepositorySSnapshots: ["POST","/api/backup-repositories/{id}/import",["id"],true],
+  importRules: ["POST","/api/observe/rules/import",[],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   insertRow: ["POST","/api/workspaces/{id}/datatables/rows",["id"],true],
   inspectContainer: ["GET","/api/environments/{id}/containers/{container}/inspect",["id","container"],false],
@@ -7138,10 +7855,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
   listAdmissionPolicies: ["GET","/api/environments/{id}/kubernetes/policies",["id"],false],
+  listAgentLogCollection: ["GET","/api/observe/agent-logs",[],false],
+  listAlertAndRecordingRules: ["GET","/api/observe/rules",[],false],
   listAlertDeliveries: ["GET","/api/alert-deliveries",[],false],
   listAlerterDestinationKinds: ["GET","/api/alerters/kinds",[],false],
   listAlerters: ["GET","/api/alerters",[],false],
   listAlerts: ["GET","/api/alerts",[],false],
+  listAnnotations: ["GET","/api/observe/annotations",[],false],
   listAppSBuilds: ["GET","/api/apps/{id}/builds",["id"],false],
   listApplicationDeployments: ["GET","/api/templates/deployments",[],false],
   listApplicationTemplates: ["GET","/api/templates",[],false],
@@ -7167,8 +7887,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listContentExtractionProposals: ["GET","/api/websites/sites/{id}/extractions",["id"],false],
   listCoreDownWatchers: ["GET","/api/uptime/watchers",[],false],
   listCoreSReplicas: ["GET","/api/instance/replicas",[],false],
+  listCorrelations: ["GET","/api/observe/correlations",[],false],
+  listDashboardFolders: ["GET","/api/dashboard-folders",[],false],
+  listDashboardSVersions: ["GET","/api/dashboards/{id}/versions",["id"],false],
   listDashboardTemplates: ["GET","/api/dashboards/templates",[],false],
   listDashboardWidgets: ["GET","/api/dashboards/widgets",[],false],
+  listDashboardsUsingLibraryPanel: ["GET","/api/dashboard-library-panels/{uid}/connections",["uid"],false],
+  listDataSourceKinds: ["GET","/api/observe/datasource-kinds",[],false],
+  listDataSources: ["GET","/api/observe/datasources",[],false],
   listDataTableSchemas: ["GET","/api/workspaces/{id}/datatables/schema",["id"],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
@@ -7215,6 +7941,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listImageBuilds: ["GET","/api/builds",[],false],
   listImports: ["GET","/api/imports",[],false],
   listIncidents: ["GET","/api/uptime/incidents",[],false],
+  listIngestTokens: ["GET","/api/observe/ingest-tokens",[],false],
   listIngressClasses: ["GET","/api/environments/{id}/kubernetes/ingressclasses",["id"],false],
   listInstalledPlugins: ["GET","/api/plugins",[],false],
   listIntegrationsWaitingForTheirPlugin: ["GET","/api/plugins/legacy",[],false],
@@ -7229,6 +7956,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listKubernetesServices: ["GET","/api/environments/{id}/kubernetes/services",["id"],false],
   listKubernetesVolumes: ["GET","/api/environments/{id}/kubernetes/storage",["id"],false],
   listKubernetesWorkloads: ["GET","/api/environments/{id}/kubernetes/workloads",["id"],false],
+  listLibraryPanels: ["GET","/api/dashboard-library-panels",[],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listMaintenanceWindows: ["GET","/api/uptime/maintenance",[],false],
   listManagedServers: ["GET","/api/agents",[],false],
@@ -7263,8 +7991,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRoleMappingHistory: ["GET","/api/authentication/mappings/versions",[],false],
   listRoleMappings: ["GET","/api/authentication/mappings",[],false],
   listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
+  listSLOs: ["GET","/api/observe/slos",[],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
+  listScheduledReports: ["GET","/api/observe/reports",[],false],
   listSchedules: ["GET","/api/schedules",[],false],
+  listScrapeJobs: ["GET","/api/observe/scrape-jobs",[],false],
   listSecretBackends: ["GET","/api/secret-backends",[],false],
   listSecurityPolicyChanges: ["GET","/api/authentication/policy/history",[],false],
   listSentReports: ["GET","/api/vulnerabilities/reports",[],false],
@@ -7272,6 +8003,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listServiceLogSources: ["GET","/api/service-logs/sources",[],false],
   listSharedConfigurationValues: ["GET","/api/shared-values",[],false],
   listSharedStackValues: ["GET","/api/stack-values",[],false],
+  listSilences: ["GET","/api/observe/silences",[],false],
+  listSnapshots: ["GET","/api/observe/snapshots",[],false],
   listStaticRouteSFiles: ["GET","/api/http-routes/{id}/files",["id"],false],
   listStatusPageSDesignVersions: ["GET","/api/uptime/pages/{id}/design/versions",["id"],false],
   listStatusPageSDomains: ["GET","/api/uptime/pages/{id}/domains",["id"],false],
@@ -7310,8 +8043,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWorkspaceSSharedValues: ["GET","/api/workspaces/{id}/shared-values",["id"],false],
   listWorkspaces: ["GET","/api/workspaces",[],false],
   listYourDashboards: ["GET","/api/dashboards",[],false],
+  listYourQueryHistory: ["GET","/api/observe/history",[],false],
   listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
+  lokiCompatibleInstantQuery: ["GET","/api/loki/loki/api/v1/query",[],false],
+  lokiCompatibleLabelNames: ["GET","/api/loki/loki/api/v1/labels",[],false],
+  lokiCompatibleLabelValues: ["GET","/api/loki/loki/api/v1/label/{name}/values",["name"],false],
+  lokiCompatibleRangeQuery: ["GET","/api/loki/loki/api/v1/query_range",[],false],
   mCPServerStream: ["GET","/api/mcp",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
   mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
@@ -7328,6 +8066,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   openTerminal: ["POST","/api/terminals",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   patchThroughKubernetesAPIProxy: ["PATCH","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  pauseRule: ["POST","/api/observe/rules/{uid}/pause",["uid"],false],
   planBackupRestore: ["POST","/api/backup-restores/plan",[],true],
   planBareMetalRestore: ["POST","/api/backup-recovery/machine/plan",[],true],
   planContainerRestore: ["POST","/api/backup-recovery/container/plan",[],true],
@@ -7350,10 +8089,21 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewPromotion: ["POST","/api/promotions/preview",[],true],
   previewRenamingGeneratedAccountNames: ["GET","/api/authentication/providers/{id}/renames",["id"],false],
   previewRenderedTemplate: ["POST","/api/templates/{id}/preview",["id"],true],
+  previewRule: ["POST","/api/observe/rules/preview",[],true],
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   previewStatusPageDesign: ["POST","/api/uptime/pages/{id}/design/preview",["id"],true],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
   previewWebsite: ["POST","/api/websites/sites/{id}/previews",["id"],true],
+  prometheusCompatibleBuildInformation: ["GET","/api/prom/api/v1/status/buildinfo",[],false],
+  prometheusCompatibleInstantQuery: ["GET","/api/prom/api/v1/query",[],false],
+  prometheusCompatibleInstantQueryForm: ["POST","/api/prom/api/v1/query",[],false],
+  prometheusCompatibleLabelNames: ["GET","/api/prom/api/v1/labels",[],false],
+  prometheusCompatibleLabelNamesForm: ["POST","/api/prom/api/v1/labels",[],false],
+  prometheusCompatibleLabelValues: ["GET","/api/prom/api/v1/label/{name}/values",["name"],false],
+  prometheusCompatibleRangeQuery: ["GET","/api/prom/api/v1/query_range",[],false],
+  prometheusCompatibleRangeQueryForm: ["POST","/api/prom/api/v1/query_range",[],false],
+  prometheusCompatibleSeries: ["GET","/api/prom/api/v1/series",[],false],
+  prometheusCompatibleSeriesForm: ["POST","/api/prom/api/v1/series",[],false],
   proposeContentFilesWithAI: ["POST","/api/websites/sites/{id}/extractions",["id"],false],
   provisionTalosClusterWithOmni: ["POST","/api/kubernetes/omni/clusters",[],true],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],
@@ -7414,6 +8164,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDashboard: ["GET","/api/dashboards/{id}",["id"],false],
   readDashboardSData: ["GET","/api/dashboards/{id}/data",["id"],false],
   readDashboardSummary: ["GET","/api/summary",[],false],
+  readDashboardVersion: ["GET","/api/dashboards/{id}/versions/{version}",["id","version"],false],
+  readDataSource: ["GET","/api/observe/datasources/{uid}",["uid"],false],
+  readDataSourceMetadata: ["GET","/api/observe/datasources/{uid}/metadata",["uid"],false],
   readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
   readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
   readDeployedVersion: ["GET","/api/actions/{id}/versions/{version}",["id","version"],false],
@@ -7435,6 +8188,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readFlow: ["GET","/api/flows/{id}",["id"],false],
   readFlowRun: ["GET","/api/flow-runs/{job}",["job"],false],
+  readFolderPermissions: ["GET","/api/dashboard-folders/{id}/permissions",["id"],false],
   readGatekeeperSState: ["GET","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   readGitOpsDeploymentWebhook: ["GET","/api/environments/{id}/kubernetes/gitops/{sync}/hook",["id","sync"],false],
   readGuestUpdateRules: ["GET","/api/proxmox-updates/settings",[],false],
@@ -7446,6 +8200,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readImageLayers: ["GET","/api/environments/{id}/images/{image}/history",["id","image"],false],
   readImageUpdateStatus: ["GET","/api/image-updates",[],false],
   readImportPlan: ["GET","/api/imports/{id}",["id"],false],
+  readIngestionStatistics: ["GET","/api/observe/ingest/stats",[],false],
   readIngressForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],false],
   readInstalledPlugin: ["GET","/api/plugins/{id}",["id"],false],
   readInstanceHealth: ["GET","/api/health/instance",[],false],
@@ -7463,11 +8218,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readLastPackageUpdateCheck: ["GET","/api/environments/{id}/host/updates",["id"],false],
   readLastSavedResponse: ["GET","/api/uptime/monitors/{id}/response",["id"],false],
   readLastScreenshot: ["GET","/api/uptime/monitors/{id}/screenshot",["id"],false],
+  readLibraryPanel: ["GET","/api/dashboard-library-panels/{uid}",["uid"],false],
   readMailServer: ["GET","/api/authentication/mail",[],false],
   readMarketplace: ["GET","/api/marketplace",[],false],
+  readMigration: ["GET","/api/observe/migrations/{id}",["id"],false],
   readMonitorSHistory: ["GET","/api/uptime/monitors/{id}/stats",["id"],false],
   readMonitorSVantagePoints: ["GET","/api/uptime/monitors/{id}/vantage",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
+  readObservabilitySettings: ["GET","/api/observe/settings",[],false],
   readOneWidgetSData: ["GET","/api/dashboards/data",[],false],
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readOpenTelemetryExportSettings: ["GET","/api/opentelemetry",[],false],
@@ -7487,18 +8245,26 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readRepositorySKeys: ["GET","/api/backup-repositories/{id}/keys",["id"],false],
   readRepositorySReplication: ["GET","/api/backup-repositories/{id}/replication",["id"],false],
   readResourceSyncPlan: ["GET","/api/gitops/syncs/{id}/plan",["id"],false],
+  readRule: ["GET","/api/observe/rules/{uid}",["uid"],false],
+  readRuleSInstances: ["GET","/api/observe/rules/{uid}/state",["uid"],false],
+  readRuleSStateHistory: ["GET","/api/observe/rules/{uid}/history",["uid"],false],
   readSBOM: ["GET","/api/vulnerabilities/artifacts/{id}",["id"],false],
+  readSLO: ["GET","/api/observe/slos/{id}",["id"],false],
+  readSLOSReport: ["GET","/api/observe/slos/{id}/report",["id"],false],
   readScheduleHistory: ["GET","/api/schedules/{id}/history",["id"],false],
   readScheduleTimeline: ["GET","/api/schedules/timeline",[],false],
+  readScrapeTargets: ["GET","/api/observe/scrape-jobs/{id}/targets",["id"],false],
   readScriptIsolation: ["GET","/api/actions/isolation",[],false],
   readSecret: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],false],
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
+  readSeriesCardinality: ["GET","/api/observe/cardinality",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
   readServiceForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],false],
   readServiceLogArchive: ["GET","/api/service-logs/archive",[],false],
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
   readServiceLogs: ["GET","/api/service-logs",[],false],
   readSideroOmniConnection: ["GET","/api/kubernetes/omni",[],false],
+  readSnapshot: ["GET","/api/observe/snapshots/{key}",["key"],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
   readStatusOverview: ["GET","/api/uptime/overview",[],false],
   readStatusPage: ["GET","/api/uptime/pages/{id}",["id"],false],
@@ -7512,9 +8278,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSwarmStack: ["GET","/api/swarms/{id}/stacks/{stack}",["id","stack"],false],
   readTablesHistory: ["GET","/api/workspaces/{id}/datatables/assets",["id"],false],
   readTelemetrySettings: ["GET","/api/telemetry",[],false],
+  readTelemetryStorage: ["GET","/api/observe/storage",[],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  readTrace: ["GET","/api/observe/traces/{traceId}",["traceId"],false],
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
   readUptimeKuma: ["POST","/api/uptime/imports",[],true],
   readUptimeKumaImportPlan: ["GET","/api/uptime/imports/{id}",["id"],false],
@@ -7595,6 +8363,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reorderYourDashboards: ["PUT","/api/dashboards/order",[],true],
   reorderYourWebViewBoards: ["PUT","/api/web-views/board-order",[],true],
   replaceCoreDownWatchers: ["PUT","/api/uptime/watchers",[],true],
+  replaceFolderPermissions: ["PUT","/api/dashboard-folders/{id}/permissions",["id"],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
@@ -7608,11 +8377,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restartFlowRunFromStep: ["POST","/api/flow-runs/{job}/restart",["job"],true],
   restartOrScaleWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}",["id","ns","kind","name","action"],true],
   restartSwarmService: ["POST","/api/swarms/{id}/services/{service}/restart",["id","service"],false],
+  restoreDashboardVersion: ["POST","/api/dashboards/{id}/versions/{version}/restore",["id","version"],false],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   restoreFromBackupRepository: ["POST","/api/backup-repositories/{id}/restore",["id"],true],
   restoreProxmoxBackup: ["POST","/api/proxmox/{id}/backups/restore",["id"],true],
   restoreSnapshotSet: ["POST","/api/kubernetes-protection/{plan}/restore",["plan"],true],
   restoreStatusPageDesignVersion: ["POST","/api/uptime/pages/{id}/design/versions/{version}/restore",["id","version"],false],
+  resumeRule: ["POST","/api/observe/rules/{uid}/resume",["uid"],false],
   retryAlertDelivery: ["POST","/api/alert-deliveries/{id}/retry",["id"],false],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
@@ -7621,6 +8392,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
   reviewWebsiteDraft: ["POST","/api/websites/sites/{id}/draft/review",["id"],true],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],
+  revokeIngestToken: ["DELETE","/api/observe/ingest-tokens/{id}",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokeRepositoryKey: ["POST","/api/backup-repositories/{id}/keys/{key}/remove",["id","key"],true],
   revokeRunSPublicLinks: ["DELETE","/api/jobs/{id}/links",["id"],false],
@@ -7652,9 +8424,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runFlowAndWaitForItsResult: ["POST","/api/flows/{id}/call",["id"],true],
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
   runKubectlCommand: ["POST","/api/environments/{id}/kubernetes/kubectl",["id"],true],
+  runObservabilityQueries: ["POST","/api/observe/query",[],true],
   runPackageUpdatePlan: ["POST","/api/host-update-plans/{id}/run",["id"],true],
   runPipeline: ["POST","/api/pipelines/{id}/run",["id"],true],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
+  runReportNow: ["POST","/api/observe/reports/{id}/run",["id"],false],
   runRestoreDrill: ["POST","/api/kubernetes-protection/{plan}/drill",["plan"],true],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
   runReviewedContainerOrMachineRestore: ["POST","/api/backup-recovery/plans/{id}/run",["id"],true],
@@ -7670,6 +8444,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
+  saveQueryToYourHistory: ["POST","/api/observe/history",[],true],
   saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],
@@ -7709,6 +8484,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setRepositorySReplication: ["PUT","/api/backup-repositories/{id}/replication",["id"],true],
   setScriptIsolation: ["PUT","/api/actions/isolation",[],true],
   setSecurityRestrictions: ["PUT","/api/environments/{id}/security",["id"],true],
+  setServerSLogCollection: ["PUT","/api/observe/agent-logs/{environmentId}",["environmentId"],true],
   setServerSWebAddress: ["PUT","/api/environments/{id}/web-address",["id"],true],
   setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
   setWorkspaceSErrorHandler: ["PUT","/api/workspaces/{id}/error-handler",["id"],true],
@@ -7716,6 +8492,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],
+  starOrCommentHistoryEntry: ["PUT","/api/observe/history/{id}",["id"],true],
+  startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
@@ -7729,6 +8507,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
   testConnectionResource: ["POST","/api/connection-resources/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
+  testDataSource: ["POST","/api/observe/datasources/{uid}/test",["uid"],false],
   testDockerSocketHost: ["POST","/api/uptime/docker-hosts/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
@@ -7746,6 +8525,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uninstallPlugin: ["DELETE","/api/plugins/{id}",["id"],false],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
+  updateAnnotation: ["PUT","/api/observe/annotations/{id}",["id"],true],
   updateApp: ["PUT","/api/apps/{id}",["id"],true],
   updateApplicationTemplate: ["PUT","/api/templates/{id}",["id"],true],
   updateAuditDestination: ["PUT","/api/audit/destinations/{id}",["id"],true],
@@ -7760,7 +8540,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateComposeStack: ["PUT","/api/stacks/{id}",["id"],true],
   updateConnectionResource: ["PUT","/api/connection-resources/{id}",["id"],true],
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
+  updateCorrelation: ["PUT","/api/observe/correlations/{id}",["id"],true],
   updateDashboard: ["PUT","/api/dashboards/{id}",["id"],true],
+  updateDashboardFolder: ["PUT","/api/dashboard-folders/{id}",["id"],true],
+  updateDataSource: ["PUT","/api/observe/datasources/{uid}",["uid"],true],
   updateDependencySet: ["PUT","/api/action-dependency-sets/{id}",["id"],true],
   updateDependencySettings: ["PUT","/api/action-dependencies/settings",[],true],
   updateDockerSocketHost: ["PUT","/api/uptime/docker-hosts/{id}",["id"],true],
@@ -7783,7 +8566,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
   updateIncident: ["PUT","/api/uptime/incidents/{id}",["id"],true],
+  updateLibraryPanel: ["PUT","/api/dashboard-library-panels/{uid}",["uid"],true],
   updateMaintenanceWindow: ["PUT","/api/uptime/maintenance/{id}",["id"],true],
+  updateObservabilitySettings: ["PUT","/api/observe/settings",[],true],
   updatePipeline: ["PUT","/api/pipelines/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
@@ -7791,9 +8576,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateResourceType: ["PUT","/api/resource-types/{id}",["id"],true],
   updateRow: ["PUT","/api/workspaces/{id}/datatables/rows",["id"],true],
+  updateRule: ["PUT","/api/observe/rules/{uid}",["uid"],true],
+  updateSLO: ["PUT","/api/observe/slos/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
+  updateScheduledReport: ["PUT","/api/observe/reports/{id}",["id"],true],
+  updateScrapeJob: ["PUT","/api/observe/scrape-jobs/{id}",["id"],true],
   updateSecretBackend: ["PUT","/api/secret-backends/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
+  updateSilence: ["PUT","/api/observe/silences/{id}",["id"],true],
   updateStatusPage: ["PUT","/api/uptime/pages/{id}",["id"],true],
   updateStatusSettings: ["PUT","/api/uptime/settings",[],true],
   updateUptimeMonitor: ["PUT","/api/uptime/monitors/{id}",["id"],true],

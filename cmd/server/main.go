@@ -176,6 +176,7 @@ func main() {
 	log.SetOutput(io.MultiWriter(os.Stderr, app.ServiceLogs.Writer("core")))
 	logsDone := make(chan struct{})
 	go func() { defer close(logsDone); app.ServiceLogs.Run(workerCtx) }()
+	go app.Observability.Run(workerCtx)
 	// Traces and logs go out in batches; settings changed on another Core
 	// apply within 30 seconds.
 	exportDone, otelDone := make(chan struct{}), make(chan struct{})
