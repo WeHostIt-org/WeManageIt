@@ -229,6 +229,12 @@ func (m *Module) Rebuild(ctx context.Context) error {
 // behind (and covers changes made outside the API).
 func (m *Module) reconcile(ctx context.Context) {
 	m.syncPlugins(ctx)
+	for _, ix := range m.indexStates(ctx) {
+		if !ix.Ready {
+			m.foreignIndexes(ctx)
+			break
+		}
+	}
 	var failed []string
 	for _, t := range m.types.all() {
 		if err := m.refresh(ctx, t, nil); err != nil {

@@ -31,6 +31,20 @@ func (m *Module) foreignIndexList() []foreignIndex {
 }
 
 func (m *Module) foreignIndexes(ctx context.Context) {
+	// Builds hold the schema's migration lock, so a Core starting meanwhile
+	// waits for them instead of altering these tables mid-build (which
+	// deadlocks). When a migration holds it, try again at the next
+	// reconcile.
+	conn, err := m.DB.Acquire(ctx)
+	if err != nil {
+		return
+	}
+	defer conn.Release()
+	var locked bool
+	if conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext(current_schema() || ':wmi.migrations'))`).Scan(&locked) != nil || !locked {
+		return
+	}
+	defer conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtext(current_schema() || ':wmi.migrations'))`)
 	for _, ix := range m.foreignIndexList() {
 		if !hasTable(ctx, m.DB, ix.table) {
 			continue
