@@ -9,6 +9,7 @@ export const workspaceAreas = [
   "Websites",
   "Web views",
   "Status",
+  "Observe",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 export const pageAreas = {
@@ -96,8 +97,46 @@ export const pageAreas = {
   "Vantage points": "Status",
   "Status settings": "Status",
   "Uptime import": "Status",
+  Explore: "Observe",
+  "Metrics browser": "Observe",
+  "Logs browser": "Observe",
+  Traces: "Observe",
+  "Alert rules": "Observe",
+  Silences: "Observe",
+  SLOs: "Observe",
+  "Data sources": "Observe",
+  Ingestion: "Observe",
+  "Telemetry storage": "Observe",
+  Correlations: "Observe",
+  Snapshots: "Observe",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
+
+// Observe pages have their own links, #observe/<slug>, which may carry the
+// page's state after "?" (Explore keeps its queries there).
+export const observeSlugs: Record<string, Page> = {
+  explore: "Explore",
+  metrics: "Metrics browser",
+  logs: "Logs browser",
+  traces: "Traces",
+  rules: "Alert rules",
+  silences: "Silences",
+  slos: "SLOs",
+  datasources: "Data sources",
+  ingestion: "Ingestion",
+  storage: "Telemetry storage",
+  correlations: "Correlations",
+  snapshots: "Snapshots",
+  snapshot: "Snapshots",
+};
+
+// pageHash is the link of a page: #observe/<slug> for Observe pages.
+export function pageHash(p: Page) {
+  const slug = Object.keys(observeSlugs).find(
+    (s) => observeSlugs[s] === p && s !== "snapshot",
+  );
+  return slug ? "#observe/" + slug : "#" + encodeURIComponent(p);
+}
 /** A provider link's outcome (?auth=linked or link-…), shown on Account &
  * security. */
 export function isLinkOutcome(auth: string | null) {
@@ -129,6 +168,10 @@ export function pageFromLocation(): Page {
   if (location.hash.startsWith("#monitor/")) return "Monitors";
   // A status page's editor opens over the Status pages list.
   if (location.hash.startsWith("#page/")) return "Status pages";
+  if (location.hash.startsWith("#observe/")) {
+    const slug = location.hash.slice("#observe/".length).split(/[/?]/)[0];
+    return observeSlugs[slug] ?? "Explore";
+  }
   try {
     // A page may keep its own state after "?", as Executions keeps filters.
     const value = decodeURIComponent(location.hash.slice(1).split("?")[0]);

@@ -16,6 +16,7 @@ import "./upgrade.css";
 import "./webviews.css";
 import "./status.css";
 import "./dashboard.css";
+import "./modules/observe/observe.css";
 import { applyAppearance } from "./lib/theme";
 import { ApprovalPage } from "./modules/approvals/Approvals";
 import AppHost from "./modules/apps/AppHost";

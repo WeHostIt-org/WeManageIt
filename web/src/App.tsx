@@ -75,6 +75,13 @@ import {
   GitMerge,
   Settings2,
   ScrollText,
+  Telescope,
+  BellOff,
+  Target,
+  Database,
+  Inbox,
+  Link2,
+  Camera,
 } from "lucide-react";
 import {
   api,
@@ -91,6 +98,7 @@ import {
 import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
 import {
   pageAreas,
+  pageHash,
   pageFromLocation,
   workspaceAreas,
   detailFromLocation,
@@ -216,6 +224,32 @@ import Triggers from "./modules/triggers/Triggers";
 import { wikiFromLocation, type WikiRoute } from "./lib/wiki";
 // The Wiki carries every page of the documentation, so it loads on first use.
 const Wiki = lazy(() => import("./modules/wiki/Wiki"));
+// Observe pages load on first use; Explore and the panels pull in Monaco,
+// uPlot and Apache Arrow, which stay out of the main bundle.
+const ObserveExplore = lazy(() => import("./modules/observe/pages/Explore"));
+const ObserveMetrics = lazy(
+  () => import("./modules/observe/pages/MetricsBrowser"),
+);
+const ObserveLogs = lazy(() => import("./modules/observe/pages/LogsBrowser"));
+const ObserveTraces = lazy(() => import("./modules/observe/pages/Traces"));
+const ObserveRules = lazy(() => import("./modules/observe/pages/AlertRules"));
+const ObserveSilences = lazy(() => import("./modules/observe/pages/Silences"));
+const ObserveSLOs = lazy(() => import("./modules/observe/pages/SLOs"));
+const ObserveSources = lazy(
+  () => import("./modules/observe/pages/DataSources"),
+);
+const ObserveIngestion = lazy(
+  () => import("./modules/observe/pages/Ingestion"),
+);
+const ObserveStorage = lazy(
+  () => import("./modules/observe/pages/TelemetryStorage"),
+);
+const ObserveCorrelations = lazy(
+  () => import("./modules/observe/pages/Correlations"),
+);
+const ObserveSnapshots = lazy(
+  () => import("./modules/observe/pages/Snapshots"),
+);
 import Workers from "./modules/workers/Workers";
 import ServiceLogs from "./modules/workers/ServiceLogs";
 import Versions from "./modules/delivery/Versions";
@@ -406,6 +440,9 @@ export default function App() {
         "Delivery settings",
         "Marketplace",
         "Plugin",
+        "Ingestion",
+        "Telemetry storage",
+        "Correlations",
       ].includes(page)
     )
       go("Overview");
@@ -703,8 +740,9 @@ export default function App() {
       setArea(pageAreas[p]);
       lastPages.current[pageAreas[p]] = p;
     }
-    if (location.hash !== "#" + encodeURIComponent(p))
-      history.pushState(null, "", "#" + encodeURIComponent(p));
+    const hash = pageHash(p);
+    if (location.hash.split("?")[0] !== hash)
+      history.pushState(null, "", hash);
     setMobile(false);
   }
   // closeWiki returns to the page the Wiki was opened over.
@@ -714,7 +752,7 @@ export default function App() {
       ? detailHash(detail)
       : page === "Plugin" && pluginRoute
         ? pluginHash(pluginRoute.id, pluginRoute.tab)
-        : "#" + encodeURIComponent(page);
+        : pageHash(page);
     history.pushState(null, "", hash);
     window.scrollTo(0, 0);
   }
@@ -1083,6 +1121,24 @@ export default function App() {
     ["Vantage points", RadioTower],
     ["Status settings", SlidersHorizontal],
     ...(admin ? [["Uptime import", ImportIcon] as [Page, typeof Server]] : []),
+    // Observe: everyone explores and reads; administrators run ingestion,
+    // storage and correlations.
+    ["Explore", Telescope],
+    ["Metrics browser", Gauge],
+    ["Logs browser", ScrollText],
+    ["Traces", Waypoints],
+    ["Alert rules", BellRing],
+    ["Silences", BellOff],
+    ["SLOs", Target],
+    ["Data sources", Database],
+    ...(admin
+      ? ([
+          ["Ingestion", Inbox],
+          ["Telemetry storage", HardDrive],
+          ["Correlations", Link2],
+        ] as [Page, typeof Server][])
+      : []),
+    ["Snapshots", Camera],
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -1770,6 +1826,36 @@ export default function App() {
               />
             )}
             {page === "Identity & access" && admin && <Identity />}
+            {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (
+              <Suspense
+                fallback={
+                  <p className="muted" role="status">
+                    Opening {page}…
+                  </p>
+                }
+              >
+                {page === "Explore" && <ObserveExplore user={user} />}
+                {page === "Metrics browser" && <ObserveMetrics user={user} />}
+                {page === "Logs browser" && <ObserveLogs user={user} />}
+                {page === "Traces" && <ObserveTraces user={user} />}
+                {page === "Alert rules" && <ObserveRules user={user} />}
+                {page === "Silences" && <ObserveSilences user={user} />}
+                {page === "SLOs" && <ObserveSLOs user={user} />}
+                {page === "Data sources" && (
+                  <ObserveSources user={user} environments={environments} />
+                )}
+                {page === "Ingestion" && admin && (
+                  <ObserveIngestion user={user} environments={environments} />
+                )}
+                {page === "Telemetry storage" && admin && (
+                  <ObserveStorage user={user} />
+                )}
+                {page === "Correlations" && admin && (
+                  <ObserveCorrelations user={user} />
+                )}
+                {page === "Snapshots" && <ObserveSnapshots user={user} />}
+              </Suspense>
+            )}
             {page === "Import" && admin && (
               <Import environments={environments} />
             )}
