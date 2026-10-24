@@ -63,6 +63,7 @@ import {
   Factory,
   Cloud,
   BellRing,
+  AlertOctagon as AlertOctagonIcon,
   Siren,
   Tags,
   DatabaseBackup,
@@ -175,6 +176,17 @@ import StatusOverview from "./modules/status/Overview";
 import Monitors from "./modules/status/Monitors";
 import StatusPages from "./modules/status/StatusPages";
 import Incidents from "./modules/status/Incidents";
+import {
+  EscalationPolicies,
+  IncidentIntegrations,
+  IncidentReports,
+  IncidentRules,
+  IncidentSettings,
+  IncidentsOverview,
+  IncidentsRoute,
+  MyOnCall,
+  OnCall,
+} from "./modules/incidents";
 import UptimeMaintenance from "./modules/status/Maintenance";
 import StatusSettings from "./modules/status/StatusSettings";
 import DockerSockets from "./modules/status/DockerSockets";
@@ -1199,12 +1211,26 @@ export default function App() {
     ["Status overview", Activity],
     ["Monitors", HeartPulse],
     ["Status pages", MonitorSmartphone],
-    ["Incidents", Megaphone],
+    ["Status page incidents", Megaphone],
     ["Maintenance", CalendarClock],
     ...(admin ? [["Docker sockets", Cable] as [Page, typeof Server]] : []),
     ["Vantage points", RadioTower],
     ["Status settings", SlidersHorizontal],
     ...(admin ? [["Uptime import", ImportIcon] as [Page, typeof Server]] : []),
+    // Incidents and on-call, for everyone to read; management for admins.
+    ["Incidents overview", Siren],
+    ["Incidents", AlertOctagonIcon],
+    ["On-call", CalendarClock],
+    ["Escalation policies", Workflow],
+    ["My on-call", BellRing],
+    ["Incident reports", Gauge],
+    ...(admin
+      ? ([
+          ["Incident rules", SlidersHorizontal],
+          ["Inbound integrations", Plug],
+          ["Incident settings", Settings2],
+        ] as [Page, typeof Server][])
+      : []),
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -1814,7 +1840,16 @@ export default function App() {
               <Monitors role={user.role} environments={environments} />
             )}
             {page === "Status pages" && <StatusPages role={user.role} />}
-            {page === "Incidents" && <Incidents role={user.role} />}
+            {page === "Status page incidents" && <Incidents role={user.role} />}
+            {page === "Incidents overview" && <IncidentsOverview role={user.role} />}
+            {page === "Incidents" && <IncidentsRoute role={user.role} />}
+            {page === "On-call" && <OnCall role={user.role} />}
+            {page === "Escalation policies" && <EscalationPolicies role={user.role} />}
+            {page === "My on-call" && <MyOnCall />}
+            {page === "Incident reports" && <IncidentReports />}
+            {page === "Incident rules" && admin && <IncidentRules />}
+            {page === "Inbound integrations" && admin && <IncidentIntegrations />}
+            {page === "Incident settings" && admin && <IncidentSettings />}
             {page === "Maintenance" && <UptimeMaintenance role={user.role} />}
             {page === "Vantage points" && <VantagePoints role={user.role} />}
             {page === "Status settings" && <StatusSettings role={user.role} />}

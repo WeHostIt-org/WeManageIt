@@ -30,6 +30,18 @@ import (
 type Notification struct {
 	Event string `json:"event"`
 	Alert Alert  `json:"alert"`
+	// Links are actions for the reader, such as an incident's acknowledge
+	// and open links: every kind lists them in the text, ntfy shows them as
+	// buttons and webhooks receive them as links.
+	Links []Link `json:"links,omitempty"`
+}
+
+// Link is an action in a notification. Kind is acknowledge, open or
+// runbook; an acknowledge link may be POSTed to (ntfy's http action).
+type Link struct {
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+	URL   string `json:"url"`
 }
 
 func (n Notification) title() string {
@@ -64,6 +76,9 @@ func (n Notification) body() string {
 		at = *n.Alert.ResolvedAt
 	}
 	lines = append(lines, "Time: "+at.UTC().Format(time.RFC1123))
+	for _, l := range n.Links {
+		lines = append(lines, l.Label+": "+l.URL)
+	}
 	return strings.Join(lines, "\n")
 }
 
@@ -207,6 +222,9 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 		if n.Event == "resolve" {
 			headers["Priority"] = "3"
 		}
+		if actions := ntfyActions(n.Links); actions != "" {
+			headers["Actions"] = actions
+		}
 		if d.Token != "" {
 			headers["Authorization"] = "Bearer " + d.Token
 		} else if d.Username != "" {
@@ -232,7 +250,11 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 		}
 		return postJSON(ctx, m, d.URL, nil, payload)
 	case "webhook":
-		payload, _ := json.Marshal(map[string]any{"event": n.Event, "title": title, "body": body, "alert": n.Alert, "sentAt": m.now().UTC()})
+		fields := map[string]any{"event": n.Event, "title": title, "body": body, "alert": n.Alert, "sentAt": m.now().UTC()}
+		if len(n.Links) > 0 {
+			fields["links"] = n.Links
+		}
+		payload, _ := json.Marshal(fields)
 		headers := map[string]string{"X-WMI-Event": "alert." + n.Event}
 		for k, v := range d.Headers {
 			headers[k] = v
@@ -250,6 +272,27 @@ func (m *Module) send(ctx context.Context, a Alerter, n Notification) error {
 		return k.Send(ctx, m, d.Fields, n)
 	}
 	return fmt.Errorf("unsupported destination %q", a.Kind)
+}
+
+// ntfyActions renders links as ntfy action buttons: acknowledge links as
+// an http POST (one tap acknowledges), the others as view actions.
+func ntfyActions(links []Link) string {
+	out := []string{}
+	for _, l := range links {
+		label := strings.NewReplacer(";", " ", ",", " ").Replace(l.Label)
+		if strings.ContainsAny(l.URL, ";, ") {
+			continue
+		}
+		if l.Kind == "acknowledge" {
+			out = append(out, "http, "+label+", "+l.URL+", method=POST, headers.X-WMI-Ack=1, clear=true")
+		} else {
+			out = append(out, "view, "+label+", "+l.URL)
+		}
+		if len(out) == 3 {
+			break
+		}
+	}
+	return strings.Join(out, "; ")
 }
 
 // SendMail sends a plain-text message through an SMTP server described as

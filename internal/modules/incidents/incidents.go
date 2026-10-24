@@ -1,0 +1,233 @@
+// Package incidents turns signals (alerts, failed executions, findings,
+// inbound events, compliance findings) into incidents a person owns: with
+// a severity, a state, responders and a timeline. On-call schedules and
+// escalation policies decide who is paged and when, and post-incident
+// reviews close the loop. See docs/design/incidents-oncall.md.
+//
+// Alerts stay the signal store and Alerters keep delivering them: this
+// module adds ownership, paging and review on top, and reaches people
+// through the alerts module's destination kinds.
+package incidents
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/platform"
+)
+
+// States, in order.
+var States = []string{"triggered", "acknowledged", "investigating", "mitigated", "resolved"}
+
+// Sources an incident can come from.
+var Sources = []string{"alert", "execution", "vulnerability", "event", "compliance", "manual", "agent"}
+
+// ManageRight is the Incident management right: rules, integrations,
+// schedules, policies, paging providers and asset settings across teams.
+const ManageRight = "incidents.manage"
+
+// Asset is an inventory asset as the service map describes it; Incidents
+// uses its ID, owner group, stage and project for routing and visibility.
+type Asset struct {
+	ID, Key, Kind, Name string
+	OwnerGroup          string
+	Stage, Project      string
+}
+
+// Window is a maintenance window that is on now, with what it covers.
+type Window struct {
+	ID, Title string
+	// Monitors are uptime monitor IDs; Targets name services, servers,
+	// stacks and incident rules ({kind, id}).
+	Monitors []string
+	Targets  []Target
+	// SuppressPaging silences paging for what it covers; PageAfter pages
+	// for incidents still open when it ends.
+	SuppressPaging, PageAfter bool
+	Ends                      *time.Time
+}
+
+// Target is one thing a maintenance window covers.
+type Target struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
+type Module struct {
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	// Alerts delivers pages through its destination kinds and raises the
+	// incident_unrouted alert.
+	Alerts *alerts.Module
+	Now    func() time.Time
+	// Base is the public URL people open incidents and links at.
+	Base func(ctx context.Context) string
+	// HasRight reports whether a person holds a right (Incident management,
+	// Auditing); nil means only administrators.
+	HasRight func(ctx context.Context, userID, right string) bool
+	// CanRead reports whether a person may read a resource of a permission
+	// kind, for checks made without their request (responders, pages).
+	CanRead func(ctx context.Context, userID, kind, id string) bool
+	// Windows lists the maintenance windows on at a time (uptime).
+	Windows func(ctx context.Context, at time.Time) ([]Window, error)
+	// Assets resolves inventory keys (server:<id>, stack:<id> …) to assets;
+	// nil until the inventory ships, and asset features stay hidden.
+	Assets func(ctx context.Context, keys []string) (map[string]Asset, error)
+	// Impact is the inventory's impact analysis (operation down) for the
+	// incident page's blast radius, as the viewer.
+	Impact func(r *http.Request, assetIDs []string) (any, error)
+	// Changed is told about incident events for the event trigger, plugin
+	// events and live updates.
+	Changed func(ctx context.Context, e Change)
+	// Timeline readers from other modules, filtered as the viewer.
+	Related func(r *http.Request, in RelatedQuery) ([]TimelineItem, error)
+	// SendMail sends email through the instance's mail settings, for email
+	// pages when no paging provider applies.
+	SendMail func(ctx context.Context, to, subject, body string) error
+	hooks
+
+	wake chan struct{}
+}
+
+// Change is an incident event other modules hear about.
+type Change struct {
+	Event    string    `json:"event"` // incident.triggered, incident.acknowledged …
+	ID       string    `json:"id"`
+	Number   int64     `json:"number"`
+	Title    string    `json:"title"`
+	Severity int       `json:"severity"`
+	State    string    `json:"state"`
+	URL      string    `json:"url"`
+	At       time.Time `json:"at"`
+}
+
+// Settings are the instance's incident settings.
+type Settings struct {
+	GroupMinutes         int       `json:"groupMinutes"`
+	ReopenMinutes        int       `json:"reopenMinutes"`
+	LinkHours            int       `json:"linkHours"`
+	RetentionDays        int       `json:"retentionDays"`
+	TimelineAuditDetails bool      `json:"timelineAuditDetails"`
+	// PrivateHosts are hosts on private addresses people may page through
+	// (a private ntfy server), which the SSRF guard otherwise refuses.
+	PrivateHosts []string `json:"privateHosts"`
+	Version      int      `json:"version"`
+	UpdatedAt            time.Time `json:"updatedAt"`
+}
+
+// New migrates the module's tables.
+func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.incidents.schema'))`); err != nil {
+		return nil, err
+	}
+	for i, sql := range migrations {
+		var applied bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='incidents' AND version=$1)`, i+1).Scan(&applied); err != nil {
+			return nil, err
+		}
+		if applied {
+			continue
+		}
+		if _, err = tx.Exec(ctx, sql); err != nil {
+			return nil, fmt.Errorf("incidents migration %d: %w", i+1, err)
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO module_migrations VALUES('incidents',$1)`, i+1); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &Module{DB: db, Vault: vault, wake: make(chan struct{}, 1)}, nil
+}
+
+func (m *Module) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
+
+func (m *Module) base(ctx context.Context) string {
+	if m.Base == nil {
+		return ""
+	}
+	return strings.TrimRight(m.Base(ctx), "/")
+}
+
+// signal wakes the background loop.
+func (m *Module) signal() {
+	if m.wake == nil {
+		return
+	}
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+}
+
+// URL is an incident's address in the app.
+func (m *Module) URL(ctx context.Context, number int64) string {
+	return fmt.Sprintf("%s/#incident/%d", m.base(ctx), number)
+}
+
+func (m *Module) settings(ctx context.Context, q querier) (Settings, error) {
+	var s Settings
+	err := q.QueryRow(ctx, `SELECT group_minutes,reopen_minutes,link_hours,retention_days,timeline_audit_details,private_hosts,version,updated_at FROM incident_settings WHERE id=1`).
+		Scan(&s.GroupMinutes, &s.ReopenMinutes, &s.LinkHours, &s.RetentionDays, &s.TimelineAuditDetails, &s.PrivateHosts, &s.Version, &s.UpdatedAt)
+	if s.PrivateHosts == nil {
+		s.PrivateHosts = []string{}
+	}
+	return s, err
+}
+
+type querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+var (
+	errNotFound = errors.New("incident not found")
+	errChanged  = errors.New("the incident changed since you loaded it; reload and try again")
+)
+
+// severityOf maps an alert level or event severity to an incident
+// severity: SEV1 is never automatic.
+func severityOf(level string) int {
+	switch strings.ToLower(level) {
+	case "critical":
+		return 2
+	case "error", "warning":
+		return 3
+	}
+	return 4
+}
+
+// urgencyOf is high for SEV1–2 and low for SEV3–4.
+func urgencyOf(severity int) string {
+	if severity <= 2 {
+		return "high"
+	}
+	return "low"
+}
+
+func stateIndex(s string) int {
+	for i, x := range States {
+		if x == s {
+			return i
+		}
+	}
+	return -1
+}

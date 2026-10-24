@@ -43,8 +43,38 @@ type Window struct {
 	Cron            string    `json:"cron"`
 	DurationMinutes int       `json:"durationMinutes"`
 	MonitorIDs      []string  `json:"monitorIds"`
-	Version         int       `json:"version"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	// Targets are what else the window covers for incidents: servers,
+	// stacks, services (inventory assets) and incident rules. Incidents
+	// about them still open, but nobody is paged while SuppressPaging (the
+	// default); PageAfter pages for those still open when the window ends.
+	Targets        []WindowTarget `json:"targets"`
+	SuppressPaging *bool          `json:"suppressPaging"`
+	PageAfter      *bool          `json:"pageAfter"`
+	Version        int            `json:"version"`
+	UpdatedAt      time.Time      `json:"updatedAt"`
+}
+
+// WindowTarget is one thing a window covers besides monitors.
+type WindowTarget struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
+// schemaIncidentTargets lets windows cover servers, stacks, services and
+// incident rules, and silence paging (the incidents module).
+const schemaIncidentTargets = `ALTER TABLE uptime_maintenance ADD COLUMN targets jsonb NOT NULL DEFAULT '[]',
+ ADD COLUMN suppress_paging boolean NOT NULL DEFAULT true, ADD COLUMN page_after boolean NOT NULL DEFAULT true;`
+
+// ActiveWindows lists the windows on at t, for incidents.
+func (m *Module) ActiveWindows(ctx context.Context, t time.Time) ([]Window, error) {
+	all, err := m.windows(ctx)
+	out := []Window{}
+	for _, w := range all {
+		if w.On(t) {
+			out = append(out, w)
+		}
+	}
+	return out, err
 }
 
 // WindowStatus is a window that is on now or comes up soon.
@@ -242,16 +272,21 @@ func (w *Window) validate() error {
 	return nil
 }
 
-const windowColumns = `id::text,title,description,strategy,active,timezone,starts,ends,start_time,end_time,weekdays,days_of_month,interval_days,cron,duration_minutes,monitor_ids::text[],version,updated_at`
+const windowColumns = `id::text,title,description,strategy,active,timezone,starts,ends,start_time,end_time,weekdays,days_of_month,interval_days,cron,duration_minutes,monitor_ids::text[],version,updated_at,targets,suppress_paging,page_after`
 
 func scanWindow(row pgx.Row) (Window, error) {
 	var w Window
 	var weekdays, days []int32
+	var suppress, after bool
 	err := row.Scan(&w.ID, &w.Title, &w.Description, &w.Strategy, &w.Active, &w.Timezone, &w.Starts, &w.Ends, &w.StartTime, &w.EndTime,
-		&weekdays, &days, &w.IntervalDays, &w.Cron, &w.DurationMinutes, &w.MonitorIDs, &w.Version, &w.UpdatedAt)
+		&weekdays, &days, &w.IntervalDays, &w.Cron, &w.DurationMinutes, &w.MonitorIDs, &w.Version, &w.UpdatedAt, &w.Targets, &suppress, &after)
 	w.Weekdays, w.DaysOfMonth = ints(weekdays), ints(days)
+	w.SuppressPaging, w.PageAfter = &suppress, &after
 	if w.MonitorIDs == nil {
 		w.MonitorIDs = []string{}
+	}
+	if w.Targets == nil {
+		w.Targets = []WindowTarget{}
 	}
 	return w, err
 }
@@ -425,6 +460,40 @@ func (m *Module) saveMaintenance(w http.ResponseWriter, r *http.Request) {
 	if unreached(w, r, touched, nil) {
 		return
 	}
+	// Servers and stacks a window silences paging for must be the person's
+	// to run.
+	run := platform.Reaching(r, "execute")
+	if in.Targets == nil {
+		in.Targets = []WindowTarget{}
+	}
+	if len(in.Targets) > 100 {
+		platform.Error(w, 400, "A window covers at most 100 targets")
+		return
+	}
+	for _, t := range in.Targets {
+		switch t.Kind {
+		case "server", "stack":
+			if !run(t.Kind, t.ID) {
+				platform.Error(w, 403, "You do not have execute access to every server and stack this names")
+				return
+			}
+		case "service", "incident_rule":
+		default:
+			platform.Error(w, 400, "Targets are servers, stacks, services or incident rules")
+			return
+		}
+		if t.ID == "" || len(t.ID) > 100 {
+			platform.Error(w, 400, "Each target needs an ID")
+			return
+		}
+	}
+	suppress, after := true, true
+	if in.SuppressPaging != nil {
+		suppress = *in.SuppressPaging
+	}
+	if in.PageAfter != nil {
+		after = *in.PageAfter
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the window")
@@ -447,6 +516,9 @@ func (m *Module) saveMaintenance(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, "This window changed or was deleted since you opened it; reload and try again")
 			return
 		}
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE uptime_maintenance SET targets=$2,suppress_paging=$3,page_after=$4 WHERE id::text=$1`, id, in.Targets, suppress, after)
 	}
 	if err == nil {
 		err = platform.AuditTx(ctx, tx, r, "uptime.maintenance.save", "uptime-maintenance:"+id, "success", nil, in)

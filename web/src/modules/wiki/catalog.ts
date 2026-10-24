@@ -299,7 +299,22 @@ const specs: SectionSpec[] = [
       {
         file: "STATUS-PAGES.md",
         label: "Status pages",
-        pages: ["Status pages", "Incidents"],
+        pages: ["Status pages", "Status page incidents"],
+      },
+      {
+        file: "INCIDENTS.md",
+        label: "Incidents and on-call",
+        pages: [
+          "Incidents overview",
+          "Incidents",
+          "On-call",
+          "Escalation policies",
+          "My on-call",
+          "Incident reports",
+          "Incident rules",
+          "Inbound integrations",
+          "Incident settings",
+        ],
       },
     ],
   },

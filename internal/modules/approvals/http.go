@@ -39,7 +39,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 // when set.
 func (m *Module) Visible(ctx context.Context, u platform.User, workspace, state, run string) ([]Approval, error) {
 	rows, err := m.DB.Query(ctx, `SELECT `+columns+` FROM approvals a
- WHERE ($1='admin' OR EXISTS(SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=a.workspace_id AND wm.user_id::text=$2))
+ WHERE ($1='admin' OR EXISTS(SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=a.workspace_id AND wm.user_id::text=$2) OR (a.kind='incident' AND $1='operator'))
  AND ($3='' OR a.workspace_id::text=$3) AND ($4='all' OR (a.state='waiting' AND a.expires_at>=now())) AND ($5='' OR a.run_id=$5)
  ORDER BY a.created_at DESC LIMIT 200`, u.Role, u.ID, workspace, state, run)
 	if err != nil {
@@ -65,7 +65,9 @@ func (m *Module) Visible(ctx context.Context, u platform.User, workspace, state,
 func (m *Module) load(w http.ResponseWriter, r *http.Request) (Approval, bool) {
 	a, err := m.ByID(r.Context(), r.PathValue("id"))
 	u := platform.CurrentUser(r)
-	if err == nil && u.Role != "admin" {
+	// Incident proposals are answered by operators and administrators,
+	// whatever their workspaces (their roles are on the approval).
+	if err == nil && u.Role != "admin" && !(a.Kind == "incident" && u.Role == "operator") {
 		var member bool
 		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id::text=$1 AND user_id::text=$2)`, a.WorkspaceID, u.ID).Scan(&member)
 		if !member {

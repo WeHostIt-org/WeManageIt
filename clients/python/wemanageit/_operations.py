@@ -9845,6 +9845,715 @@ class Operations:
         """
         return self.call("POST", self._path("/api/alerts/{id}/resolve", {"id": id}), None, None)
 
+    def list_incidents_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List incidents.
+
+        state open (default), resolved or all; severity 1–4; asset; team; mine=true (you are a responder or were paged); q (title or number); from and to (RFC 3339); before (a number, the cursor) and limit (1–200, default 50). Only incidents you may read: every resource they name must be readable to you, unless you are a responder or on the owning team.
+
+        ``GET /api/incidents`` · requires any role.
+        """
+        return self.call("GET", "/api/incidents", query, None)
+
+    def open_incident_2(self, body: Any) -> Any:
+        """Open an incident.
+
+        title (1–200), severity 1–4, optional summary (Markdown), resources ([{kind,id}], each readable to you), assetIds, escalationPolicyId (pages at once), responders ([{userId,role}]). source is manual.
+
+        ``POST /api/incidents`` · requires operator or administrator.
+        Body schema: ``IncidentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/incidents", None, body)
+
+    def read_incident_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read incident settings.
+
+        ``GET /api/incidents/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/incidents/settings", query, None)
+
+    def save_incident_settings(self, body: Any) -> Any:
+        """Save incident settings.
+
+        groupMinutes and reopenMinutes 0–1440, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. Current version required.
+
+        ``PUT /api/incidents/settings`` · requires administrator.
+        Body schema: ``IncidentSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/incidents/settings", None, body)
+
+    def read_incident(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an incident.
+
+        id is the UUID or the number (INC-142 or 142). Includes responders, resources, runbooks, the pages summary and can (acknowledge, resolve, edit, note, merge, review, manage). 404 when you may not read it.
+
+        ``GET /api/incidents/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/incidents/{id}", {"id": id}), query, None)
+
+    def change_incident(self, id: str, body: Any) -> Any:
+        """Change an incident.
+
+        Responders, operators, team managers and Incident management. title, summary, severity, urgency, assetIds, escalationPolicyId. Current version required; 409 when it changed.
+
+        ``PATCH /api/incidents/{id}`` · requires any role.
+        Body schema: ``IncidentPatch`` in the OpenAPI contract.
+        """
+        return self.call("PATCH", self._path("/api/incidents/{id}", {"id": id}), None, body)
+
+    def acknowledge_incident(self, id: str, body: Any) -> Any:
+        """Acknowledge an incident.
+
+        Stops escalation and cancels scheduled pages. Responders, people paged for it, operators. 409 when resolved.
+
+        ``POST /api/incidents/{id}/acknowledge`` · requires any role.
+        Body schema: ``IncidentTransition`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/acknowledge", {"id": id}), None, body)
+
+    def mark_incident_investigating(self, id: str, body: Any) -> Any:
+        """Mark an incident investigating.
+
+        ``POST /api/incidents/{id}/investigate`` · requires any role.
+        Body schema: ``IncidentTransition`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/investigate", {"id": id}), None, body)
+
+    def mark_incident_mitigated(self, id: str, body: Any) -> Any:
+        """Mark an incident mitigated.
+
+        Impact has stopped; the cause may remain.
+
+        ``POST /api/incidents/{id}/mitigate`` · requires any role.
+        Body schema: ``IncidentTransition`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/mitigate", {"id": id}), None, body)
+
+    def resolve_incident(self, id: str, body: Any) -> Any:
+        """Resolve an incident.
+
+        Cancels pending pages, notifies channels, and opens a draft review for SEV1–2.
+
+        ``POST /api/incidents/{id}/resolve`` · requires any role.
+        Body schema: ``IncidentTransition`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/resolve", {"id": id}), None, body)
+
+    def reopen_incident(self, id: str, body: Any) -> Any:
+        """Reopen an incident.
+
+        Within 7 days of resolving. Escalation restarts at step 0.
+
+        ``POST /api/incidents/{id}/reopen`` · requires any role.
+        Body schema: ``IncidentTransition`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/reopen", {"id": id}), None, body)
+
+    def add_responder(self, id: str, body: Any) -> Any:
+        """Add a responder.
+
+        userId, role commander, responder or subscriber; page=true pages them by their high-urgency rules. 422 when the person cannot read what the incident names.
+
+        ``POST /api/incidents/{id}/responders`` · requires any role.
+        Body schema: ``ResponderInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/responders", {"id": id}), None, body)
+
+    def remove_responder(self, id: str, user: str) -> Any:
+        """Remove a responder.
+
+        ``DELETE /api/incidents/{id}/responders/{user}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/incidents/{id}/responders/{user}", {"id": id, "user": user}), None, None)
+
+    def add_note(self, id: str, body: Any) -> Any:
+        """Add a note.
+
+        body Markdown (1–20,000), pinned optional.
+
+        ``POST /api/incidents/{id}/notes`` · requires any role.
+        Body schema: ``NoteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/notes", {"id": id}), None, body)
+
+    def edit_note(self, id: str, event: str, body: Any) -> Any:
+        """Edit a note.
+
+        Author only, within 24 hours.
+
+        ``PATCH /api/incidents/{id}/notes/{event}`` · requires any role.
+        Body schema: ``NoteInput`` in the OpenAPI contract.
+        """
+        return self.call("PATCH", self._path("/api/incidents/{id}/notes/{event}", {"id": id, "event": event}), None, body)
+
+    def delete_note(self, id: str, event: str) -> Any:
+        """Delete a note.
+
+        Author or Incident management; leaves a tombstone on the timeline.
+
+        ``DELETE /api/incidents/{id}/notes/{event}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/incidents/{id}/notes/{event}", {"id": id, "event": event}), None, None)
+
+    def pin_timeline_event(self, id: str, event: str, body: Any) -> Any:
+        """Pin a timeline event.
+
+        pinned true or false. Pinned events seed the review.
+
+        ``POST /api/incidents/{id}/events/{event}/pin`` · requires any role.
+        Body schema: ``PinInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/events/{event}/pin", {"id": id, "event": event}), None, body)
+
+    def read_incident_s_timeline(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an incident's timeline.
+
+        Newest first, at most 200; before (RFC 3339, the cursor); sources (events, signals, executions, changes, uptime, drift, services). Each related entry is filtered by your access to it; change details need the Auditing right.
+
+        ``GET /api/incidents/{id}/timeline`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/incidents/{id}/timeline", {"id": id}), query, None)
+
+    def merge_incident_into_another(self, id: str, body: Any) -> Any:
+        """Merge an incident into another.
+
+        into is the incident that remains; both must be readable and open. Signals, resources and responders move; this one resolves as merged. Operators, team managers and Incident management.
+
+        ``POST /api/incidents/{id}/merge`` · requires any role.
+        Body schema: ``MergeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/merge", {"id": id}), None, body)
+
+    def attach_alert(self, id: str, body: Any) -> Any:
+        """Attach an alert.
+
+        alertId; an alert belongs to one incident (409 when it is attached elsewhere).
+
+        ``POST /api/incidents/{id}/signals`` · requires any role.
+        Body schema: ``SignalInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/signals", {"id": id}), None, body)
+
+    def detach_signal(self, id: str, signal: str) -> Any:
+        """Detach a signal.
+
+        ``DELETE /api/incidents/{id}/signals/{signal}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/incidents/{id}/signals/{signal}", {"id": id, "signal": signal}), None, None)
+
+    def list_incident_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List incident rules.
+
+        In evaluation order. Also the Incident management right.
+
+        ``GET /api/incident-rules`` · requires administrator.
+        """
+        return self.call("GET", "/api/incident-rules", query, None)
+
+    def create_incident_rule(self, body: Any) -> Any:
+        """Create an incident rule.
+
+        source alert, execution, vulnerability, event or compliance; conditions (types, minLevel, environments, stacks, monitors, monitorTags, assets, projects, stages, owners, labelMatchers [{label, op =|!=|=~|!~, value}], workspace, items, folders, tags, minCvss, kev, fixAvailable, integrations, minSeverity, sourceMatches, detailEquals); action incident, suppress or ignore; severity, assetId, escalationPolicyId, groupKey and title (placeholders such as {{.Title}} and {{.Details.name}}), groupMinutes, autoResolve, stop.
+
+        ``POST /api/incident-rules`` · requires administrator.
+        Body schema: ``IncidentRule`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/incident-rules", None, body)
+
+    def update_incident_rule(self, id: str, body: Any) -> Any:
+        """Update an incident rule.
+
+        Current version required.
+
+        ``PUT /api/incident-rules/{id}`` · requires administrator.
+        Body schema: ``IncidentRule`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/incident-rules/{id}", {"id": id}), None, body)
+
+    def delete_incident_rule(self, id: str, body: Any) -> Any:
+        """Delete an incident rule.
+
+        Open incidents it made stay.
+
+        ``DELETE /api/incident-rules/{id}`` · requires administrator.
+        Body schema: ``Version`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/incident-rules/{id}", {"id": id}), None, body)
+
+    def reorder_incident_rules(self, body: Any) -> Any:
+        """Reorder incident rules.
+
+        Every rule's ID, in the new order.
+
+        ``POST /api/incident-rules/reorder`` · requires administrator.
+        Body schema: ``IDList`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/incident-rules/reorder", None, body)
+
+    def test_incident_rules(self, body: Any) -> Any:
+        """Test incident rules.
+
+        alertId or a sample signal (source, type, level, title, details); returns the matching rule, the incident it would open or join, its severity and policy. Nothing is changed or sent.
+
+        ``POST /api/incident-rules/test`` · requires administrator.
+        Body schema: ``RuleTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/incident-rules/test", None, body)
+
+    def list_a_p_i_key_scopes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List API key scopes.
+
+        Every scope the catalog uses (group:verb, read for GET and write otherwise, or a finer verb a route declares) with how many routes it covers; explicit scopes are allowed only by their exact entry. Keys take scopes, group:* or *:read; a key without scopes keeps its role as its only limit.
+
+        ``GET /api/auth/scopes`` · requires any role.
+        """
+        return self.call("GET", "/api/auth/scopes", query, None)
+
+    def list_inbound_integrations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List inbound integrations.
+
+        Tokens are never returned; tokenHint is the last four characters. Also the Incident management right.
+
+        ``GET /api/incident-integrations`` · requires administrator.
+        """
+        return self.call("GET", "/api/incident-integrations", query, None)
+
+    def create_inbound_integration(self, body: Any) -> Any:
+        """Create an inbound integration.
+
+        format events_v2, alertmanager, grafana or generic; defaultSeverity 1–4; assetId and escalationPolicyId route triggers no event rule matches. The token and endpoint are returned once.
+
+        ``POST /api/incident-integrations`` · requires administrator.
+        Body schema: ``IncidentIntegration`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/incident-integrations", None, body)
+
+    def update_inbound_integration(self, id: str, body: Any) -> Any:
+        """Update an inbound integration.
+
+        Current version required.
+
+        ``PUT /api/incident-integrations/{id}`` · requires administrator.
+        Body schema: ``IncidentIntegration`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/incident-integrations/{id}", {"id": id}), None, body)
+
+    def delete_inbound_integration(self, id: str) -> Any:
+        """Delete an inbound integration.
+
+        ``DELETE /api/incident-integrations/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/incident-integrations/{id}", {"id": id}), None, None)
+
+    def rotate_integration_token(self, id: str) -> Any:
+        """Rotate an integration token.
+
+        The old token stops at once; the new one is returned once.
+
+        ``POST /api/incident-integrations/{id}/token`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/incident-integrations/{id}/token", {"id": id}), None, None)
+
+    def read_asset_s_incident_settings(self, asset: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an asset's incident settings.
+
+        Escalation policy, default severity and runbooks of an inventory asset.
+
+        ``GET /api/incident-assets/{asset}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/incident-assets/{asset}", {"asset": asset}), query, None)
+
+    def save_asset_s_incident_settings(self, asset: str, body: Any) -> Any:
+        """Save an asset's incident settings.
+
+        Incident management, administrators, or a manager of the asset's owner group. Current version required.
+
+        ``PUT /api/incident-assets/{asset}`` · requires any role.
+        Body schema: ``IncidentAssetSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/incident-assets/{asset}", {"asset": asset}), None, body)
+
+    def list_asset_s_runbooks(self, asset: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an asset's runbooks.
+
+        ``GET /api/incident-assets/{asset}/runbooks`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/incident-assets/{asset}/runbooks", {"asset": asset}), query, None)
+
+    def replace_asset_s_runbooks(self, asset: str, body: Any) -> Any:
+        """Replace an asset's runbooks.
+
+        kind url (https or this instance), wiki, action, flow or procedure (refId); alertTypes put a runbook first for incidents from those alert types. At most 30.
+
+        ``PUT /api/incident-assets/{asset}/runbooks`` · requires any role.
+        Body schema: ``RunbookList`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/incident-assets/{asset}/runbooks", {"asset": asset}), None, body)
+
+    def read_review(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a review.
+
+        With the incident's pinned timeline entries; 404 when none exists yet.
+
+        ``GET /api/incidents/{id}/review`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/incidents/{id}/review", {"id": id}), query, None)
+
+    def save_review(self, id: str, body: Any) -> Any:
+        """Save a review.
+
+        sections summary, impact, rootCause, trigger, resolution, wentWell, wentBadly and lucky (Markdown); ownerId; state draft or in_review. Current version required; published reviews are read-only.
+
+        ``PUT /api/incidents/{id}/review`` · requires any role.
+        Body schema: ``IncidentReview`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/incidents/{id}/review", {"id": id}), None, body)
+
+    def publish_review(self, id: str) -> Any:
+        """Publish a review.
+
+        The commander, the review's owner or Incident management.
+
+        ``POST /api/incidents/{id}/review/publish`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/review/publish", {"id": id}), None, None)
+
+    def reopen_review(self, id: str) -> Any:
+        """Reopen a review.
+
+        ``POST /api/incidents/{id}/review/reopen`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/review/reopen", {"id": id}), None, None)
+
+    def list_action_items(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List action items.
+
+        ``GET /api/incidents/{id}/action-items`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/incidents/{id}/action-items", {"id": id}), query, None)
+
+    def add_action_item(self, id: str, body: Any) -> Any:
+        """Add an action item.
+
+        title, ownerId, dueOn (YYYY-MM-DD), priority high, normal or low, externalUrl (https).
+
+        ``POST /api/incidents/{id}/action-items`` · requires any role.
+        Body schema: ``ActionItemInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/action-items", {"id": id}), None, body)
+
+    def change_action_item(self, id: str, item: str, body: Any) -> Any:
+        """Change an action item.
+
+        Current version required; state open, done or wontfix.
+
+        ``PATCH /api/incidents/{id}/action-items/{item}`` · requires any role.
+        Body schema: ``ActionItemInput`` in the OpenAPI contract.
+        """
+        return self.call("PATCH", self._path("/api/incidents/{id}/action-items/{item}", {"id": id, "item": item}), None, body)
+
+    def delete_action_item(self, id: str, item: str) -> Any:
+        """Delete an action item.
+
+        ``DELETE /api/incidents/{id}/action-items/{item}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/incidents/{id}/action-items/{item}", {"id": id, "item": item}), None, None)
+
+    def list_action_items_across_incidents(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List action items across incidents.
+
+        owner (me or a user ID), state open (default), done, wontfix or all; only items of incidents you may read.
+
+        ``GET /api/action-items`` · requires any role.
+        """
+        return self.call("GET", "/api/action-items", query, None)
+
+    def link_status_page_incident(self, id: str, body: Any) -> Any:
+        """Link a status page incident.
+
+        uptimeIncidentId links an existing one; otherwise title, body, state, pageIds (write access needed) and monitorIds create one. The public text is what you send, never the internal title or notes.
+
+        ``POST /api/incidents/{id}/status-page`` · requires any role.
+        Body schema: ``StatusPageLink`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/status-page", {"id": id}), None, body)
+
+    def incident_metrics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Incident metrics.
+
+        from and to (RFC 3339, at most 400 days; default 30 days), groupBy severity, source, team, week or asset. MTTA, MTTR and time to mitigate (mean, median, p90) in seconds, the share acknowledged within 5 minutes, and pages per person with off-hours pages, over incidents you may read. Merged, wholly suppressed and retroactive incidents are left out.
+
+        ``GET /api/incidents/reports`` · requires any role.
+        """
+        return self.call("GET", "/api/incidents/reports", query, None)
+
+    def list_proposals(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List proposals.
+
+        ``GET /api/incidents/{id}/proposals`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/incidents/{id}/proposals", {"id": id}), query, None)
+
+    def propose_action(self, id: str, body: Any) -> Any:
+        """Propose an action.
+
+        kind run (target {kind action|flow, id}, arguments), transition (target {state mitigated|resolved}), severity (target {severity}) or merge (target {id}); rationale required; expiresMinutes 5–120 (30). Opens an approval (kind incident, sign-in, no self-approval, operators and administrators); approving carries it out as the approver, under their own permissions. At most 10 open per incident.
+
+        ``POST /api/incidents/{id}/proposals`` · requires any role.
+        Body schema: ``ProposalInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/proposals", {"id": id}), None, body)
+
+    def withdraw_proposal(self, id: str, proposal: str) -> Any:
+        """Withdraw a proposal.
+
+        The proposer only; closes its approval.
+
+        ``POST /api/incidents/{id}/proposals/{proposal}/withdraw`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/incidents/{id}/proposals/{proposal}/withdraw", {"id": id, "proposal": proposal}), None, None)
+
+    def read_incident_s_responder_context(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an incident's responder context.
+
+        One bundle for responders and automated agents: the incident with resources, responders and runbooks; attached alerts with details; who each policy step pages now; the last 100 timeline entries; similar incidents of 90 days with their published review summaries; proposals; and blast radius when the inventory provides it. Filtered like the separate reads; never secrets or contact methods.
+
+        ``GET /api/incidents/{id}/context`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/incidents/{id}/context", {"id": id}), query, None)
+
+    def list_incident_s_pages(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an incident's pages.
+
+        Each page's person or Alerter, contact kind, provider, step, state, attempts and last error (addresses scrubbed). Only the paged person sees their own method's hint.
+
+        ``GET /api/incidents/{id}/pages`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/incidents/{id}/pages", {"id": id}), query, None)
+
+    def retry_page(self, id: str) -> Any:
+        """Retry a page.
+
+        A failed or exhausted page, with a fresh set of attempts; 409 when the incident no longer waits for an acknowledgement.
+
+        ``POST /api/incident-pages/{id}/retry`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/incident-pages/{id}/retry", {"id": id}), None, None)
+
+    def list_on_call_schedules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List on-call schedules.
+
+        With who is on call now, the next handoff and gap warnings for 14 days.
+
+        ``GET /api/oncall/schedules`` · requires any role.
+        """
+        return self.call("GET", "/api/oncall/schedules", query, None)
+
+    def create_on_call_schedule(self, body: Any) -> Any:
+        """Create an on-call schedule.
+
+        Incident management, administrators, or a manager of teamId. name, timezone (IANA), layers [{name, rotation daily|weekly|custom, shiftMinutes (custom, 60–525600), handoff, participants (user IDs in order), restrictions [{days 1–7, from HH:MM, to HH:MM}], starts, ends}] (1–10). Daily and weekly shifts follow the wall clock across daylight saving changes.
+
+        ``POST /api/oncall/schedules`` · requires any role.
+        Body schema: ``OnCallSchedule`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/oncall/schedules", None, body)
+
+    def read_on_call_schedule(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an on-call schedule.
+
+        Includes overrides and gap warnings for the next 14 days.
+
+        ``GET /api/oncall/schedules/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/oncall/schedules/{id}", {"id": id}), query, None)
+
+    def update_on_call_schedule(self, id: str, body: Any) -> Any:
+        """Update an on-call schedule.
+
+        Current version required; layers are replaced.
+
+        ``PUT /api/oncall/schedules/{id}`` · requires any role.
+        Body schema: ``OnCallSchedule`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/oncall/schedules/{id}", {"id": id}), None, body)
+
+    def delete_on_call_schedule(self, id: str) -> Any:
+        """Delete an on-call schedule.
+
+        409 while an escalation policy uses it.
+
+        ``DELETE /api/oncall/schedules/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/oncall/schedules/{id}", {"id": id}), None, None)
+
+    def list_shifts(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List shifts.
+
+        from and to (RFC 3339, at most 93 days apart; default the next 14 days): each layer's shifts and the final schedule with overrides applied.
+
+        ``GET /api/oncall/schedules/{id}/shifts`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/oncall/schedules/{id}/shifts", {"id": id}), query, None)
+
+    def list_overrides(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List overrides.
+
+        ``GET /api/oncall/schedules/{id}/overrides`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/oncall/schedules/{id}/overrides", {"id": id}), query, None)
+
+    def add_override(self, id: str, body: Any) -> Any:
+        """Add an override.
+
+        userId (default you), starts, ends (future, at most 93 days), reason. Participants may cover shifts themselves; managers and Incident management for anyone.
+
+        ``POST /api/oncall/schedules/{id}/overrides`` · requires any role.
+        Body schema: ``OverrideInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/oncall/schedules/{id}/overrides", {"id": id}), None, body)
+
+    def remove_override(self, id: str, override: str) -> Any:
+        """Remove an override.
+
+        Its creator, the people it concerns, managers or Incident management.
+
+        ``DELETE /api/oncall/schedules/{id}/overrides/{override}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/oncall/schedules/{id}/overrides/{override}", {"id": id, "override": override}), None, None)
+
+    def turn_on_i_c_s_feed(self, id: str) -> Any:
+        """Turn on the ICS feed.
+
+        Returns the feed URL with its token once; again rotates it.
+
+        ``POST /api/oncall/schedules/{id}/ics`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/oncall/schedules/{id}/ics", {"id": id}), None, None)
+
+    def turn_off_i_c_s_feed(self, id: str) -> Any:
+        """Turn off the ICS feed.
+
+        ``DELETE /api/oncall/schedules/{id}/ics`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/oncall/schedules/{id}/ics", {"id": id}), None, None)
+
+    def who_is_on_call(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Who is on call.
+
+        schedule, policy or asset: each step's people now, and problems (nobody on call, no verified contact method).
+
+        ``GET /api/oncall/now`` · requires any role.
+        """
+        return self.call("GET", "/api/oncall/now", query, None)
+
+    def your_on_call(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Your on-call.
+
+        Your shifts for 30 days, open incidents you are on, and your open action items.
+
+        ``GET /api/me/oncall`` · requires any role.
+        """
+        return self.call("GET", "/api/me/oncall", query, None)
+
+    def list_escalation_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List escalation policies.
+
+        ``GET /api/escalation-policies`` · requires any role.
+        """
+        return self.call("GET", "/api/escalation-policies", query, None)
+
+    def create_escalation_policy(self, body: Any) -> Any:
+        """Create an escalation policy.
+
+        Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|group, id}] (1–10)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.
+
+        ``POST /api/escalation-policies`` · requires any role.
+        Body schema: ``EscalationPolicy`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/escalation-policies", None, body)
+
+    def read_escalation_policy(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an escalation policy.
+
+        With who each step would page now, and warnings (a step nobody can be paged on).
+
+        ``GET /api/escalation-policies/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/escalation-policies/{id}", {"id": id}), query, None)
+
+    def update_escalation_policy(self, id: str, body: Any) -> Any:
+        """Update an escalation policy.
+
+        Current version required. Open incidents continue from their current step.
+
+        ``PUT /api/escalation-policies/{id}`` · requires any role.
+        Body schema: ``EscalationPolicy`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/escalation-policies/{id}", {"id": id}), None, body)
+
+    def delete_escalation_policy(self, id: str) -> Any:
+        """Delete an escalation policy.
+
+        409 while rules, integrations or assets use it.
+
+        ``DELETE /api/escalation-policies/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/escalation-policies/{id}", {"id": id}), None, None)
+
+    def read_whether_person_can_be_paged(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read whether a person can be paged.
+
+        Kinds, verification and last result only.
+
+        ``GET /api/users/{id}/contact-summary`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/users/{id}/contact-summary", {"id": id}), query, None)
+
+    def list_paging_providers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List paging providers.
+
+        The instance, team and workspace providers you may manage: administrators and Incident management see all, team managers their teams', workspace admins their workspaces'. Secrets are never returned.
+
+        ``GET /api/incident-providers`` · requires any role.
+        """
+        return self.call("GET", "/api/incident-providers", query, None)
+
+    def add_paging_provider(self, body: Any) -> Any:
+        """Add a paging provider.
+
+        scope instance, team or workspace with scopeId; channel email or sms; kind (email for SMTP, an email kind such as sendgrid, or an SMS kind such as twilio) and its destination without recipients. One enabled provider per scope and channel. Addresses pass the SSRF guard for non-administrators.
+
+        ``POST /api/incident-providers`` · requires any role.
+        Body schema: ``PagingProviderInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/incident-providers", None, body)
+
+    def update_paging_provider(self, id: str, body: Any) -> Any:
+        """Update a paging provider.
+
+        Current version required. Empty secret fields keep the stored values; the scope cannot change.
+
+        ``PUT /api/incident-providers/{id}`` · requires any role.
+        Body schema: ``PagingProviderInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/incident-providers/{id}", {"id": id}), None, body)
+
+    def delete_paging_provider(self, id: str) -> Any:
+        """Delete a paging provider.
+
+        ``DELETE /api/incident-providers/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/incident-providers/{id}", {"id": id}), None, None)
+
+    def test_paging_provider(self, id: str) -> Any:
+        """Test a paging provider.
+
+        Sends one message to your own verified method of its channel; at most 5 an hour.
+
+        ``POST /api/incident-providers/{id}/test`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/incident-providers/{id}/test", {"id": id}), None, None)
+
     def list_alerter_destination_kinds(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Alerter destination kinds.
 

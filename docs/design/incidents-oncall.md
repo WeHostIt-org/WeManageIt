@@ -1,6 +1,6 @@
 # Incidents and on-call
 
-Status: design, for review before the build. Nothing here is built. Each phase in [Delivery](#11-phased-delivery) is its own merge request, and none starts until this design is approved.
+Status: **approved 2026-10-22**. The user's answers to the open questions are recorded in [Decisions](#14-decisions) and are reflected throughout. Each phase in [Delivery](#11-phased-delivery) is its own commit series.
 
 **Goal.** WeManageIt already knows when something breaks: alerts, uptime monitors, failed executions and vulnerability findings. It tells Alerters about them, but it cannot get a person to take ownership. This design adds the missing layer. **Incidents** collect related signals into one thing a person owns. **On-call schedules** and **escalation policies** decide who is paged, and when the page goes to the next person. **Post-incident reviews** close the loop. The result covers what most teams use PagerDuty, Opsgenie, Grafana OnCall or incident.io for. It lives inside Core, under the same permissions, audit trail and secret handling as everything else.
 
@@ -15,10 +15,10 @@ Sibling designs this one interlocks with, without duplicating them:
 
 | Sibling | What it owns | What incidents take from it |
 |---|---|---|
-| Service map and inventory (`docs/design/service-map.md`, in review alongside this one) | The **service** catalog, dependencies, ownership and blast radius | Services as routing targets, "affected services", grouping across dependencies, and the impact panel on an incident (§4.6) |
-| Compliance and drift | Drift findings and change records | Drift as an incident source (opt-in rule), and changes as timeline entries |
-| Fast search | The global search index | Incidents, reviews and schedules as search providers, under the visibility rule of §7 |
-| Observability workspace | Metric and log alert rules, panels and annotations | Its alert rules raise ordinary alerts, so they reach incidents through rules. Its panels show incidents as annotations, using `GET /api/incidents?from=&to=` |
+| [Service map and inventory](service-map-inventory.md) | **Inventory assets** (servers, stacks, containers, monitors, the manual `service` kind …), edges, ownership (`inventory_attributes.owner_group`), the optional **project** label, and impact analysis (`POST /api/inventory/impact`) | Assets as routing targets and "affected services", grouping across edges, the blast radius panel (§4.6). Incidents provides the adapters `Incidents(ctx, assetIDs)` and `OnCall(ctx, groupID)` back to it |
+| [Compliance and drift](compliance-drift.md) | Findings, waivers and drift | Compliance opens incidents through the injected `OpenIncident(ctx, IncidentRequest)` and posts timeline events with `AddTimelineEvent`. It never closes incidents (§4.1) |
+| [Search everything](search.md) | The global search index | An `incident` / `incident-update` record type with a tsvector GIN index added in this module's migration. ACL keys follow §7.1. Commands: *Declare incident*, *Acknowledge*, *Page on-call* |
+| [Observability workspace](observability-workspace.md) | Metric and log alert rules, silences before raising, panels and annotations | Its rules raise ordinary alerts of type `observability_rule` (key `obs:<fingerprint>`, with labels, annotations and the generator URL in `Details`). Incidents takes them through alert rules, matching labels with `labelMatchers` (§4.2). Its panels show incidents as annotations through `GET /api/incidents?from=&to=` |
 | [Dashboard workspace](dashboard-workspace.md) | The widget catalog | Four widgets: open incidents, on-call now, MTTA/MTTR, and my shifts (§5.4) |
 | [Status monitoring](status-monitoring.md) | Monitors, maintenance windows and **public status page incidents** (`uptime_incidents`) | Monitor alerts as a source. The maintenance engine, extended in §3.6. Publishing to a status page (§4.8) |
 
@@ -58,8 +58,9 @@ Sibling designs this one interlocks with, without duplicating them:
 | **Signal** | Something that happened: an alert opening or resolving, a failed execution, a new finding, or an inbound event. Signals are stored where they already live (`alerts`, `jobs`, findings). Incidents link to them. |
 | **Incident rule** | An ordered rule that matches signals and decides: ignore, or open or attach to an incident with a severity, a service, an escalation policy and a grouping key. |
 | **Incident** | One problem that a person owns. It has a number (`INC-142`), severity, state, linked signals, affected resources and services, responders, a timeline and, after it resolves, a review. |
-| **Service** | From the service map. Incidents name zero or more services. A service's **incident settings** (escalation policy, default severity and runbooks) live in this module, keyed by the service's ID. |
-| **Team** | An existing IAM **group** ([Permissions](../PERMISSIONS.md#groups)). Schedules and escalation policies may belong to a team, and that team's managers edit them. No new team concept is added. |
+| **Service** | An **inventory asset** from the service map: usually the manual `service` kind, but any asset (a stack, a website) can be routed to. Incidents name zero or more assets. An asset's **incident settings** (escalation policy, default severity and runbooks) live in this module, keyed by the inventory asset ID. |
+| **Team** | An existing IAM **group** ([Permissions](../PERMISSIONS.md#groups)). Schedules, escalation policies and paging providers may belong to a team, and that team's managers edit them. An asset's team is its inventory `owner_group`. No new team concept is added, and Automation workspaces do not own schedules (decision 5). |
+| **Paging provider** | The email or SMS account that sends a team's (or a workspace's) pages, so a team can bring its own Twilio or mail account (decision 3, §6.2). |
 | **Schedule** | Who is on call when: layers of rotations plus overrides, in an IANA time zone. |
 | **Escalation policy** | Ordered steps. Each step pages its targets, then waits a delay for an acknowledgement before the next step. The steps repeat up to N times, then the fallback applies. |
 | **Contact method** | A person's own destination: an ntfy topic, Pushover user key, email address, phone number for SMS, Slack or Discord webhook, Teams workflow URL, or a generic webhook. |
@@ -82,7 +83,6 @@ CREATE TABLE incident_settings(id integer PRIMARY KEY CHECK(id=1),
  group_minutes integer NOT NULL DEFAULT 5 CHECK(group_minutes BETWEEN 0 AND 1440),       -- default time window for grouping
  reopen_minutes integer NOT NULL DEFAULT 30 CHECK(reopen_minutes BETWEEN 0 AND 1440),    -- re-alert within this reopens instead of opening a new one
  link_hours integer NOT NULL DEFAULT 24 CHECK(link_hours BETWEEN 1 AND 168),             -- acknowledge link lifetime
- resolve_links boolean NOT NULL DEFAULT false,                                            -- may links also resolve?
  retention_days integer NOT NULL DEFAULT 730 CHECK(retention_days BETWEEN 90 AND 3650),
  timeline_audit_details boolean NOT NULL DEFAULT false,                                   -- see §7.4
  version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now());
@@ -117,10 +117,12 @@ CREATE INDEX incidents_time ON incidents(triggered_at DESC);
 
 -- What the incident is about. Visibility (§7.1) is decided from these rows.
 CREATE TABLE incident_resources(incident_id uuid NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
- kind text NOT NULL,          -- server, stack, container, swarm, uptime_monitor, backup_policy, workspace_item, service, plugin_connection
+ kind text NOT NULL,          -- a permission kind (server, stack, swarm, uptime-monitor, backup-policy …), workspace_item, or asset
  resource_id text NOT NULL, name text NOT NULL DEFAULT '', environment_id uuid,
+ asset_id uuid,               -- the inventory asset, when known (§4.6); the service map's incident↔asset link
  PRIMARY KEY(incident_id, kind, resource_id));
 CREATE INDEX incident_resources_lookup ON incident_resources(kind, resource_id);
+CREATE INDEX incident_resources_asset ON incident_resources(asset_id) WHERE asset_id IS NOT NULL;
 
 -- Signals attached to the incident. Exactly one of the references is set.
 CREATE TABLE incident_signals(id bigserial PRIMARY KEY, incident_id uuid NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
@@ -167,7 +169,7 @@ CREATE TABLE incident_rules(id uuid PRIMARY KEY, name text NOT NULL UNIQUE, posi
  conditions jsonb NOT NULL DEFAULT '{}',   -- §4.2
  action text NOT NULL CHECK(action IN ('incident','suppress','ignore')),
  severity smallint CHECK(severity BETWEEN 1 AND 4),   -- NULL: map from the signal's level
- service_id uuid,                                     -- a service-map service; NULL: resolve from resources
+ asset_id uuid,                                       -- an inventory asset (usually kind service); NULL: resolve from resources
  escalation_policy_id uuid,                           -- NULL: from the service, else none (no paging)
  group_key text NOT NULL DEFAULT '',                  -- template; empty: the signal's own key
  group_minutes integer,                               -- NULL: settings default
@@ -180,7 +182,7 @@ CREATE TABLE incident_integrations(id uuid PRIMARY KEY, name text NOT NULL UNIQU
  token_digest bytea NOT NULL,              -- SHA-256 of the 32-byte token; the token is shown once
  token_hint text NOT NULL DEFAULT '',      -- last 4 characters, to tell tokens apart
  enabled boolean NOT NULL DEFAULT true, default_severity smallint NOT NULL DEFAULT 3,
- service_id uuid, escalation_policy_id uuid,
+ asset_id uuid, escalation_policy_id uuid,
  last_event_at timestamptz, events_total bigint NOT NULL DEFAULT 0, last_error text NOT NULL DEFAULT '',
  created_by uuid REFERENCES users(id) ON DELETE SET NULL, version integer NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now());
 
@@ -192,7 +194,7 @@ CREATE TABLE incident_inbound(id bigserial PRIMARY KEY, integration_id uuid NOT 
 CREATE INDEX incident_inbound_key ON incident_inbound(integration_id, dedup_key, received_at DESC);
 ```
 
-A fresh installation gets **one rule, disabled**: *Critical alerts*. It matches every alert at critical level and opens a SEV2 incident with no escalation policy. Enabling it changes nothing for Alerters: alerts keep notifying them exactly as today. See open question 1.
+A fresh installation gets **one rule, disabled**: *Critical alerts*. It matches every alert at critical level and opens a SEV2 incident with no escalation policy. Enabling it changes nothing for Alerters: alerts keep notifying them exactly as today. It stays off on upgrade, and the empty Incidents overview offers a one-click **Turn on** (decision 1).
 
 ### 3.3 Schedules (version 3, phase B)
 
@@ -278,9 +280,21 @@ CREATE INDEX incident_pages_incident ON incident_pages(incident_id);
 -- Acknowledge links: only digests are stored.
 CREATE TABLE incident_links(token_digest bytea PRIMARY KEY, incident_id uuid NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, page_id bigint REFERENCES incident_pages(id) ON DELETE SET NULL,
- actions text[] NOT NULL,                  -- {acknowledge} or {acknowledge,resolve}
- expires_at timestamptz NOT NULL, used_at timestamptz, used_from text NOT NULL DEFAULT '');
+ expires_at timestamptz NOT NULL, used_at timestamptz, used_from text NOT NULL DEFAULT '');   -- links only acknowledge (decision 7)
 CREATE INDEX incident_links_expiry ON incident_links(expires_at);
+
+-- Email and SMS accounts that send pages, per team or workspace (decision 3, §6.2).
+CREATE TABLE incident_paging_providers(id uuid PRIMARY KEY, name text NOT NULL,
+ scope text NOT NULL CHECK(scope IN ('instance','team','workspace')),
+ scope_id uuid,                            -- iam_groups.id or workspaces.id; NULL for instance
+ channel text NOT NULL CHECK(channel IN ('email','sms')),
+ kind text NOT NULL,                       -- an alerts kind: email (SMTP), sendgrid, resend, brevo, twilio, the SMS presets …
+ destination text NOT NULL,                -- Vault.SealFor("incidents.provider", id) of the kind's fields, without recipients
+ enabled boolean NOT NULL DEFAULT true, last_sent_at timestamptz, last_error text NOT NULL DEFAULT '',
+ created_by uuid REFERENCES users(id) ON DELETE SET NULL, version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now(),
+ CHECK((scope='instance') = (scope_id IS NULL)));
+CREATE UNIQUE INDEX incident_paging_providers_one ON incident_paging_providers(scope, coalesce(scope_id,'00000000-0000-0000-0000-000000000000'), channel) WHERE enabled;
+ALTER TABLE incident_pages ADD COLUMN provider_id uuid REFERENCES incident_paging_providers(id) ON DELETE SET NULL;
 ```
 
 Pages use the same backoff as `alerts/deliveries.go` (`backoff(attempts)`, 8 attempts). An admin can retry a page. **Scheduled** pages are the delayed steps of a person's notification rules. They are cancelled when the incident is acknowledged or resolved, so nobody gets an SMS for an incident a colleague already took.
@@ -301,19 +315,19 @@ The uptime module exports `ActiveWindows(ctx, at) []WindowTargets`. The incident
 ### 3.7 Services, runbooks and reviews (version 5, phases E and F)
 
 ```sql
--- Incident settings of a service-map service (the service map owns `services`).
-CREATE TABLE incident_service_settings(service_id uuid PRIMARY KEY,   -- REFERENCES services(id) ON DELETE CASCADE once the service map ships
+-- Incident settings of an inventory asset (the service map owns `inventory_assets`).
+CREATE TABLE incident_asset_settings(asset_id uuid PRIMARY KEY,   -- REFERENCES inventory_assets(id) ON DELETE CASCADE once the inventory ships
  escalation_policy_id uuid REFERENCES escalation_policies(id) ON DELETE SET NULL,
  default_severity smallint CHECK(default_severity BETWEEN 1 AND 4),
  version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now());
 
-CREATE TABLE service_runbooks(id uuid PRIMARY KEY, service_id uuid NOT NULL, position integer NOT NULL,
+CREATE TABLE asset_runbooks(id uuid PRIMARY KEY, asset_id uuid NOT NULL, position integer NOT NULL,
  title text NOT NULL CHECK(length(title) BETWEEN 1 AND 120),
  kind text NOT NULL CHECK(kind IN ('url','wiki','action','flow','procedure')),
  url text NOT NULL DEFAULT '',             -- https only (or the instance's own origin) for kind url
  ref_id text NOT NULL DEFAULT '',          -- wiki page or Automation item ID
  alert_types text[] NOT NULL DEFAULT '{}', -- show for incidents from these alert types only; empty = always
- UNIQUE(service_id, position));
+ UNIQUE(asset_id, position));
 
 CREATE TABLE incident_reviews(incident_id uuid PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE,
  state text NOT NULL DEFAULT 'draft' CHECK(state IN ('draft','in_review','published')),
@@ -332,7 +346,7 @@ CREATE TABLE incident_action_items(id uuid PRIMARY KEY, incident_id uuid NOT NUL
 CREATE INDEX incident_action_items_owner ON incident_action_items(owner_id) WHERE state='open';
 ```
 
-`service_id` stays a soft reference until the service map's `services` table ships. The foreign key is added in the migration that follows it, so the two features can land in either order.
+`asset_id` (here, in `incident_rules`, `incident_integrations` and `incident_resources`) stays a soft reference until the inventory's `inventory_assets` table exists. The foreign keys are added by a migration that checks for the table at start, so the two features can land in either order. A removed asset (`state='removed'`) keeps its settings for 30 days, then they are pruned.
 
 ### 3.8 Changes to other modules' tables
 
@@ -361,7 +375,8 @@ compliance drift ────────┘       possible)         └─ igno
 - **Failed executions.** The workspace error-handler sweep already finds each failed run **once**, even across Cores (`TestWorkspaceErrorHandler`). It gains a second consumer: execution incident rules, whose conditions name a workspace and optionally items, folders or tags. The incident gets `workspace_id` and a `workspace_item` resource. Test runs are excluded, as for the handler.
 - **Vulnerability findings.** The vulnerabilities module emits `FindingOpened(finding)` for new findings above a severity, after triage rules and exceptions apply. Rules may match on CVSS, on KEV listing (known exploited) and on whether a fix is available. The default is no rule: findings are not incidents unless someone asks for that.
 - **Inbound events.** §5.3.
-- **Compliance drift.** The compliance sibling raises drift as alerts of its own type, so drift reaches incidents through alert rules. This module adds no separate path for it.
+- **Compliance findings and drift.** The compliance module decides which findings deserve an incident, using its own settings and a 15-minute window per asset. It then calls the injected `OpenIncident(ctx, IncidentRequest) (id string, err error)`, which this module exports as `incidents.Open`. The request carries title, severity, asset IDs, resources and a dedup key (`compliance:<asset>`), and passes through `source='compliance'` rules, so a rule can still route or suppress it. Compliance posts later facts (rescanned, waived) with `incidents.AddTimelineEvent(ctx, id, Event)` and never closes an incident.
+- **Observability rules.** These are ordinary alerts of type `observability_rule`, with the rule's labels in `Details`, matched with `labelMatchers`.
 
 `incident_signal_queue(id bigserial, kind, ref, event, at)` is a small work queue: one row per signal, deleted once handled. It survives restarts and lets several replicas share the work.
 
@@ -375,7 +390,9 @@ Rules are evaluated in `position` order. The first rule that matches decides, un
 |---|---|---|
 | `types` | alert | Alert types (`uptime_monitor`, `container`, `backup_run`, plugin types ...) |
 | `minLevel` | alert | info, warning, critical |
-| `environments`, `stacks`, `monitors`, `monitorTags`, `services` | alert, event | The resource is, or is on, one of these |
+| `environments`, `stacks`, `monitors`, `monitorTags`, `assets` | alert, event | The resource is, or is on, one of these |
+| `projects`, `stages`, `owners` | alert, event, execution | The resource's inventory asset carries one of these project labels (service map decision 2), stages or owner groups. Ignored until the inventory ships |
+| `labelMatchers` | alert, event | `[{label, op, value}]` with `op` one of `=`, `!=`, `=~`, `!~` (RE2, anchored, at most 256 characters, compiled once on save) over alert `Details` (observability labels) or event custom details. All must match. A missing label is the empty string, as in Prometheus |
 | `workspace`, `items`, `folders`, `tags` | execution | Which failures |
 | `minCvss`, `kev`, `fixAvailable` | vulnerability | Which findings |
 | `integrations`, `minSeverity`, `sourceMatches` (exact or prefix) | event | Which inbound events |
@@ -385,7 +402,7 @@ Rules are evaluated in `position` order. The first rule that matches decides, un
 
 **Templates** for `title` and `group_key` use the alerts module's guarded `text/template` (`tmplCompile`, `tmplGuard`) over `{{.Type}} {{.Level}} {{.Resource}} {{.Environment}} {{.Service}} {{.Details.x}}`, so there is one template engine with one set of limits.
 
-**Service and policy resolution.** The rule's service is used if it has one. Otherwise the service map's `ServicesFor(kind, id)` maps the signal's resources to services (§4.6). The escalation policy is the rule's, else the first resolved service's incident settings, else none. An incident with no policy pages nobody: it is listed, it reaches inboxes, and its channel posts go nowhere. The incident page says so: "Not paged: no escalation policy".
+**Asset and policy resolution.** The rule's asset is used if it has one. Otherwise the inventory resolves the signal's resources to assets by key (`server:<id>`, `stack:<id>`, `monitor:<id>` …), and the assets' `part-of` edges lead to their `service` assets (§4.6). The escalation policy is the rule's, else the first resolved asset's incident settings (the service before its parts), else the policy of the asset's owner team when that team has exactly one, else none. An incident with no policy pages nobody: it is listed, it reaches inboxes, and its channel posts go nowhere. The incident page says so: "Not paged: no escalation policy".
 
 ### 4.3 Deduplication and grouping
 
@@ -437,20 +454,22 @@ The merge is done in Go across per-source queries. Each source uses its own modu
 
 ### 4.6 Service map hooks
 
-This design needs four things from the service map, and nothing more:
+The two designs meet through small functions that `server.go` wires, so each module builds and tests without the other ([service-map-inventory.md §13](service-map-inventory.md#13-interlocks-with-sibling-designs)):
 
-| Hook | Used for |
-|---|---|
-| `services(id, name, owner_team_id, tier)` and the `services` table's ID | Routing, incident settings, filters and reports |
-| `ServicesFor(ctx, kind, id) []ServiceID` | Turning an alert's resource into services (§4.2) |
-| `Impact(ctx, serviceIDs, reach) {upstream, downstream, depth}` | The incident page's **Blast radius** panel (affected services, with their open incidents and runbooks), and the grouping suggestion (§4.3 step 4) |
-| A change feed `Changes(ctx, serviceIDs, from, to, reach)` | Timeline entries ("checkout now depends on payments-v2") |
+| Direction | Hook | Used for |
+|---|---|---|
+| Inventory → Incidents | Asset lookup by key (`server:<id>`, `stack:<id>`, `container:<env>/<name>`, `monitor:<id>` …) and each asset's `owner_group`, stage and project | Routing (§4.2), `incident_resources.asset_id`, team visibility (§7.1), filters and reports |
+| Inventory → Incidents | `POST /api/inventory/impact` (in process, operation `down`), called with the viewer's reach | The incident page's **Blast radius** panel: affected assets, their owners and on-call, open incidents, maintenance and recent changes, plus "+ N more you cannot see" with no names (service map decision 3). Also the grouping suggestion (§4.3 step 4) |
+| Inventory → Incidents | `GET /api/inventory/graph?focus=<asset>&depth=2` | The map tab on the incident page, using the inventory's `GraphView` |
+| Inventory → Incidents | `inventory.asset.*` and `inventory.health.changed` events, and the asset timeline | Timeline entries ("checkout now depends on payments-v2") |
+| Incidents → Inventory | `Incidents(ctx, assetIDs) map[assetID][]IncidentRef` | Open incidents per asset, for the health overlay, impact context and asset timeline |
+| Incidents → Inventory | `OnCall(ctx, groupID) []Person` | Who is on call for an owner team, for impact's people and the asset page |
 
-Until the service map ships, every service-dependent feature is hidden. That covers rules naming services, incident settings, runbooks and blast radius. Incidents still work by resources, rules and policies. The incident page's **Affected** panel lists resources. When services are available it groups them by service, and adds the downstream services the map says are impacted, marked *possibly affected*.
+Until the inventory ships, every asset-dependent feature is hidden. That covers rules naming assets, projects or stages, asset incident settings, runbooks and blast radius. Incidents still work by resources, rules and policies. The incident page's **Affected** panel lists resources. With the inventory, it groups them by service asset and adds what impact says is downstream, marked *possibly affected*.
 
 ### 4.7 Runbooks
 
-A service's runbooks appear on every incident naming that service. Runbooks whose `alert_types` match the incident's signals are listed first.
+An asset's runbooks appear on every incident naming that asset, or an asset that is `part-of` it. Runbooks whose `alert_types` match the incident's signals are listed first.
 
 - **URL.** Opened in a new tab with `rel=noopener noreferrer`. Only `https:` URLs are saved, or paths on the instance's own origin. `javascript:`, `data:` and other schemes are refused at save time.
 - **Wiki.** A page of the existing wiki module, shown inline in a drawer.
@@ -511,16 +530,17 @@ All routes are under the existing session, API key and CSRF handling. Changes fo
 | GET | `/hooks/oncall/{schedule}.ics?token=` | public | The ICS feed: names and times only |
 | GET | `/api/oncall/now?schedule=&policy=&service=` | user | Who is on call now, and who is next |
 | GET, POST | `/api/escalation-policies` · GET/PUT/DELETE `…/{id}` | user / team† | Policies |
-| GET, PUT | `/api/incident-services/{service}` · GET, PUT `…/{service}/runbooks` | user / team† | A service's incident settings and runbooks |
+| GET, PUT | `/api/incident-assets/{asset}` · GET, PUT `…/{asset}/runbooks` | user / team† | An asset's incident settings and runbooks |
 | GET, POST | `/api/me/contact-methods` · PUT/DELETE `…/{id}` · POST `…/{id}/verify` · POST `…/{id}/test` | session | Your contact methods. Adding a phone or email sends a 6-digit code; `verify` checks it |
 | GET, PUT | `/api/me/notification-rules` | session | Your rules, both urgencies |
 | GET | `/api/me/oncall` | user | Your upcoming shifts, open incidents paged to you, and your action items |
 | GET | `/api/users/{id}/contact-summary` | admin | Kinds, verification and last page result: no addresses. Used for the "can this person be paged?" check |
+| GET, POST | `/api/incident-providers` · PUT/DELETE `…/{id}` · POST `…/{id}/test` | user (scoped) | Paging providers you may manage (§6.2). Secrets are never returned. Deleting needs step-up |
 | GET, PUT | `/api/incidents/settings` | admin† | §3.1 settings |
 | POST | `/api/incident-pages/{id}/retry` | admin | Retry an exhausted page |
 | POST | `/hooks/incidents/events/{integration}` | public (token) | Inbound events (§5.3) |
 | GET | `/hooks/incidents/ack/{token}` | public | The acknowledge page (renders, changes nothing) |
-| POST | `/hooks/incidents/ack/{token}` | public | Acknowledge (or resolve, when the link allows it). Also the target of ntfy's `http` action |
+| POST | `/hooks/incidents/ack/{token}` | public | Acknowledge. Links never resolve (decision 7). Also the target of ntfy's `http` action |
 
 \* The person must be able to read the incident, and be an operator, a responder, a person paged for it, or a holder of Incident management (§7.2). They are raised through `serveAs` with the reason recorded.
 † Admins, or holders of the new **Incident management** right. Team-owned schedules, policies and services are also editable by the IAM group's managers.
@@ -570,7 +590,7 @@ Added to `catalog` in the order above. Schemas reuse the module's exported wire 
 {"POST", "/api/incidents/{id}/proposals/{p}/withdraw", "Withdraw a proposal", "", "IncidentProposal", "user", 200, "The proposer only; cancels its approval."},
 // rules and integrations
 {"GET", "/api/incident-rules", "List incident rules", "", "IncidentRule[]", "admin", 200, "In evaluation order. Also the Incident management right."},
-{"POST", "/api/incident-rules", "Create an incident rule", "IncidentRuleInput", "IncidentRule", "admin", 201, "source alert, execution, vulnerability, event or compliance; conditions (closed vocabulary); action incident, suppress or ignore; severity, serviceId, escalationPolicyId, groupKey and title (guarded templates), groupMinutes, stop."},
+{"POST", "/api/incident-rules", "Create an incident rule", "IncidentRuleInput", "IncidentRule", "admin", 201, "source alert, execution, vulnerability, event or compliance; conditions (closed vocabulary); action incident, suppress or ignore; severity, assetId, escalationPolicyId, groupKey and title (guarded templates), groupMinutes, stop."},
 {"PUT", "/api/incident-rules/{id}", "Update an incident rule", "IncidentRuleInput", "IncidentRule", "admin", 200, "Current version required."},
 {"DELETE", "/api/incident-rules/{id}", "Delete an incident rule", "Version", "OK", "admin", 200, "Open incidents it made stay."},
 {"POST", "/api/incident-rules/reorder", "Reorder incident rules", "IDList", "IncidentRule[]", "admin", 200, "Every rule's ID, in the new order."},
@@ -600,10 +620,10 @@ Added to `catalog` in the order above. Schemas reuse the module's exported wire 
 {"GET", "/api/escalation-policies/{id}", "Read an escalation policy", "", "EscalationPolicy", "user", 200, "With who each step would page now, and warnings (a step nobody can be paged on)."},
 {"PUT", "/api/escalation-policies/{id}", "Update an escalation policy", "EscalationPolicyInput", "EscalationPolicy", "user", 200, "Current version required. Open incidents continue from their current step under the new steps."},
 {"DELETE", "/api/escalation-policies/{id}", "Delete an escalation policy", "Version", "OK", "user", 200, "Step-up required. 409 while rules, integrations or services use it."},
-{"GET", "/api/incident-services/{service}", "Read a service's incident settings", "", "IncidentServiceSettings", "user", 200, "Escalation policy, default severity and runbooks."},
-{"PUT", "/api/incident-services/{service}", "Save a service's incident settings", "IncidentServiceSettings", "IncidentServiceSettings", "user", 200, "Incident management, or a manager of the service's owner team."},
-{"GET", "/api/incident-services/{service}/runbooks", "List a service's runbooks", "", "Runbook[]", "user", 200, ""},
-{"PUT", "/api/incident-services/{service}/runbooks", "Replace a service's runbooks", "RunbookList", "Runbook[]", "user", 200, "kind url (https or this instance), wiki, action, flow or procedure; alertTypes optional. At most 30."},
+{"GET", "/api/incident-assets/{asset}", "Read an asset's incident settings", "", "IncidentAssetSettings", "user", 200, "Escalation policy, default severity and runbooks."},
+{"PUT", "/api/incident-assets/{asset}", "Save an asset's incident settings", "IncidentAssetSettings", "IncidentAssetSettings", "user", 200, "Incident management, or a manager of the asset's owner group. 404 when you may not read the asset."},
+{"GET", "/api/incident-assets/{asset}/runbooks", "List an asset's runbooks", "", "Runbook[]", "user", 200, ""},
+{"PUT", "/api/incident-assets/{asset}/runbooks", "Replace an asset's runbooks", "RunbookList", "Runbook[]", "user", 200, "kind url (https or this instance), wiki, action, flow or procedure; alertTypes optional. At most 30."},
 // personal
 {"GET", "/api/me/contact-methods", "List your contact methods", "", "ContactMethod[]", "session", 200, "Kinds, labels, hints and verification; destinations are never returned."},
 {"POST", "/api/me/contact-methods", "Add a contact method", "ContactMethodInput", "ContactMethod", "session", 201, "kind (ntfy, pushover, email, twilio and the SMS presets, slack, discord, teams, webhook …) and its fields. Email and SMS send a code to verify; others are verified by a test that succeeds. Outbound addresses pass the SSRF guard."},
@@ -615,11 +635,16 @@ Added to `catalog` in the order above. Schemas reuse the module's exported wire 
 {"PUT", "/api/me/notification-rules", "Save your notification rules", "NotificationRules", "NotificationRules", "session", 200, "high and low: [{delayMinutes 0–120, contactMethodId}]; high needs at least one verified method at 0 minutes when you are on any schedule."},
 {"GET", "/api/me/oncall", "Your on-call", "", "MyOnCall", "user", 200, "Your shifts for 30 days, incidents paged to you that are open, and your open action items."},
 {"GET", "/api/users/{id}/contact-summary", "Read whether a person can be paged", "", "ContactSummary", "admin", 200, "Kinds, verification and last result only."},
+{"GET", "/api/incident-providers", "List paging providers", "", "PagingProvider[]", "user", 200, "The instance, team and workspace providers you may manage: administrators and Incident management see all; team managers their teams'; workspace admins their workspaces'. Secrets are never returned."},
+{"POST", "/api/incident-providers", "Add a paging provider", "PagingProviderInput", "PagingProvider", "user", 201, "scope instance, team or workspace with scopeId; channel email or sms; kind (an alerts kind able to send that channel) and its fields without recipients. One enabled provider per scope and channel. Addresses pass the SSRF guard."},
+{"PUT", "/api/incident-providers/{id}", "Update a paging provider", "PagingProviderInput", "PagingProvider", "user", 200, "Current version required. Leave secret fields empty to keep them; scope cannot change."},
+{"DELETE", "/api/incident-providers/{id}", "Delete a paging provider", "Version", "OK", "user", 200, "Step-up required. Pages already sent keep their record."},
+{"POST", "/api/incident-providers/{id}/test", "Test a paging provider", "", "TestResult", "user", 200, "Sends one message to your own verified method on its channel; at most 5 an hour."},
 {"GET", "/api/incidents/settings", "Read incident settings", "", "IncidentSettings", "admin", 200, ""},
-{"PUT", "/api/incidents/settings", "Save incident settings", "IncidentSettings", "IncidentSettings", "admin", 200, "groupMinutes, reopenMinutes, linkHours 1–168, resolveLinks, retentionDays 90–3650, timelineAuditDetails. Current version required."},
+{"PUT", "/api/incidents/settings", "Save incident settings", "IncidentSettings", "IncidentSettings", "admin", 200, "groupMinutes, reopenMinutes, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. Current version required."},
 {"POST", "/api/incident-pages/{id}/retry", "Retry a page", "", "IncidentPageDelivery", "admin", 200, "A failed or exhausted page, with a fresh set of attempts; 409 when the incident is no longer open for a paging event."},
 {"GET", "/hooks/incidents/ack/{token}", "Show an acknowledge page", "", "", "public", 200, "Renders the incident's number, title and state for the link's person and a button; changes nothing."},
-{"POST", "/hooks/incidents/ack/{token}", "Acknowledge from a link", "AckLinkInput", "AckLinkResult", "public", 200, "action acknowledge (default) or resolve when the link allows it. Acts as the link's person, who must still be able to read the incident. 410 when expired or the incident resolved; 429 beyond 20 a minute per address."},
+{"POST", "/hooks/incidents/ack/{token}", "Acknowledge from a link", "", "AckLinkResult", "public", 200, "Acknowledges; links never resolve. Acts as the link's person, who must still be able to read the incident. 410 when expired or the incident resolved; 429 beyond 20 a minute per address."},
 ```
 
 Route coverage tests (`spec_test.go`) fail until every handler has its entry, as today. `web/src/lib/api.ts` types come from `typescript.go`.
@@ -679,11 +704,16 @@ People add their own methods under **My on-call → Contact methods**. A contact
 |---|---|
 | Push | ntfy (priority 5 for high urgency, 3 for low, with an action button), Pushover (priority 1 for high; 2 "emergency" with retry and expire, when the person asks for it), Gotify, Bark |
 | Email | SMTP through the instance's mail settings (the person gives only the address), SendGrid, Resend, Brevo |
-| SMS | Twilio, and the SMS presets (46elks, Plivo, Telnyx, seven.io, ClickSend …), using the **instance's** SMS provider configured by an admin. The person gives only the number |
+| SMS | Twilio, and the SMS presets (46elks, Plivo, Telnyx, seven.io, ClickSend …), sent through the **paging provider** that applies to the page. The person gives only the number |
 | Chat (direct) | Slack and Discord incoming webhooks, Teams workflow URLs, Telegram (bot plus chat ID), Matrix, Signal (signal-cli REST) |
 | Other | Webhook and template webhook |
 
-**Provider credentials stay with administrators.** For email and SMS, an admin chooses one **paging provider** Alerter in Incident settings (an SMTP or Twilio Alerter they already have). A person's method then holds just the recipient. People never handle Twilio keys, and the instance pays for one SMS account.
+**Paging providers, per team or workspace** (decision 3). Email and SMS go out through a **paging provider**: an account with an SMTP server or SMS service, stored in `incident_paging_providers`. A person's contact method holds only the recipient, so people never handle provider keys. A team can bring its own Twilio or mail account and pay for its own messages:
+
+- **Who manages them.** Instance providers: administrators and Incident management. Team providers: the IAM group's managers and Incident management. Workspace providers: that workspace's admins and Incident management. Credentials are sealed with `Vault.SealFor("incidents.provider", id)`, declared in `audit_secrets.go`, never returned (empty fields keep the stored value, as for Alerters), and their addresses pass the SSRF guard at save and at send. Changes are audited, and deleting a provider needs step-up.
+- **Which provider sends a page.** For a page about incident *I* to person *P* by channel *c*, the engine takes the first enabled provider for *c* of: the team that owns *I*'s escalation policy; the owner team of *I*'s first asset; *I*'s workspace (execution incidents); the instance. The page records `provider_id`, and the **Pages** tab shows which provider sent it. Teams are never charged for other teams' incidents.
+- **When none applies**, email falls back to the instance's mail settings (the ones password resets use). SMS has no fallback: the page is recorded as "no SMS provider for team Shop", the person's next notification rule still runs, and the policy shows a warning.
+- **Test** sends one message to the tester's own verified method through the provider, at most five an hour.
 
 **Verification.** Email and SMS send a 6-digit code. The code is stored as a digest for 15 minutes, with 5 attempts, and sends are rate-limited to 5 an hour. Push and chat methods count as verified after a test page succeeds. Unverified methods never receive pages.
 
@@ -717,7 +747,7 @@ Kinds render the links in their own way. Links are a new field on `alerts.Notifi
 - **Token.** 32 random bytes, base64url. Only its SHA-256 is stored (`incident_links`). It is bound to one incident, one person and the actions allowed. It expires after `link_hours` (24 by default) or when the incident resolves.
 - **GET changes nothing.** Chat apps and mail scanners open links to preview them. A `GET` therefore renders a small page from Core: number, title, state, "Acknowledge as Kim Lee" and a button. The page is served with `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, a strict CSP and no session. The button `POST`s the same URL with a per-render nonce, which is checked to block cross-site posts. ntfy's action `POST`s directly, with the header `X-WMI-Ack: 1`.
 - **POST acknowledges as the person.** The person must still be active and still able to read the incident (re-checked at use). The link does not sign them in and grants nothing else. The audit entry is `incident.acknowledge` with actor *Kim Lee (acknowledge link)*, the address and the user agent. The timeline shows "acknowledged by Kim Lee from a notification".
-- **Repeated use** is harmless: acknowledging an acknowledged incident answers 200 "already acknowledged by …". Resolve links (off by default, `resolve_links`) are single-use.
+- **Repeated use** is harmless: acknowledging an acknowledged incident answers 200 "already acknowledged by …". Links only acknowledge. There are no resolve links (decision 7), so resolving always needs a signed-in session.
 - **Limits.** 20 POSTs a minute per address, and failures are recorded as authentication refusals. A leaked link lets someone acknowledge one incident as that person for at most a day. That is the accepted trade-off, the same one PagerDuty's email links make. Admins can shorten the lifetime to 1 hour.
 
 ### 6.5 Channels
@@ -749,13 +779,13 @@ Hidden incidents answer **404**, in lists, numbers, merges, links and WebSocket 
 | Open by hand, merge, attach signals, status page link | No | Yes | No | Their team's | Yes | Yes |
 | Reviews and action items | Read | Edit | Edit their incidents | Their team's | Yes | Yes |
 | Overrides | Their own shifts | Their own shifts | — | Their schedules | Yes | Yes |
-| Schedules, policies, service incident settings, runbooks | No | No | No | Their team's | Yes | Yes |
+| Schedules, policies, asset incident settings, runbooks, paging providers | No | No | No | Their team's | Yes | Yes |
 | Rules, integrations, settings, page retries | No | No | No | No | Yes (not settings) | Yes |
 | Own contact methods and notification rules | Yes | Yes | Yes | Yes | Yes | Yes |
 
 **Responders are raised, not promoted.** A viewer on call can acknowledge and resolve the incident they were paged for. The request goes through `serveAs` to operator for that one incident, with the reason `incident responder` recorded in the audit `delegation`, exactly as a resource permission raises today ([Permissions](../PERMISSIONS.md#what-a-permission-allows)). Nothing else gets raised. Running a runbook Action still needs the person's own right to run it.
 
-**The new right.** **Incident management** is added to the rights catalog and to two built-in templates: *Deployment operator* (no; see open question 4) and a new built-in template, **Incident manager**. It covers rules, integrations, schedules, policies, service settings and runbooks across all teams. It never grants reading incidents the holder could not otherwise see: §7.1 still applies to them, except for metadata such as rule names.
+**The new right.** **Incident management** is added to the rights catalog. It is given by a new built-in template, **Incident manager**, and also by the built-in **Deployment operator** and **DevOps** templates (decision 4). It covers rules, integrations, schedules, policies, paging providers, asset incident settings and runbooks across all teams. It never grants reading incidents the holder could not otherwise see: §7.1 still applies to them, except for metadata such as rule names.
 
 **Step-up** ([AUTHENTICATION.md](../AUTHENTICATION.md)). These go into the default `stepUpOperations`: deleting schedules, policies and integrations, rotating an integration token, and changing incident settings. Acknowledging and resolving never need step-up: a 3 a.m. page must not stall on a passkey prompt. Contact-method changes need a recent sign-in (5 minutes), like API keys, because a contact method decides where pages about your infrastructure go.
 
@@ -763,7 +793,7 @@ Hidden incidents answer **404**, in lists, numbers, merges, links and WebSocket 
 
 - **Teams are IAM groups.** A schedule, policy or service names one group. That group's **managers** edit it. Its members see it in **My team's on-call** and match rule 3 of §7.1.
 - **Automation workspaces** are namespaces for Automation items. They do not own incidents in general. Execution incidents carry `workspace_id`, which gives that workspace's members sight of them (rule 5). A workspace's own **Error handler** keeps working beside execution rules: one runs the workspace's Action, the other opens an incident.
-- An open question (5) asks whether workspaces should later get their own schedules and policies, so that a tenant workspace runs its own on-call.
+- Workspaces do not own schedules or policies (decision 5). Paging providers can be set per workspace (decision 3).
 
 ### 7.4 What the timeline reveals
 
@@ -775,7 +805,7 @@ Audit entries in the timeline show **action, resource, actor, time and outcome**
 
 **No changes to the agent binary or protocol.** Paging is entirely Core-side.
 
-When Core is down, nothing in Core can page anyone. That case belongs to the existing **watchers**: trusted uptime agents that notify through Alerters when Core stops answering. They are documented in [STATUS.md](../STATUS.md#watchers), with the same trade-off of keeping a copy of the Alerter's credentials on the agent. To make the on-call person hear about it, the guidance (in INCIDENTS.md, written in phase C) is: give the watchers a dedicated ntfy topic or Pushover group, and subscribe the on-call phone to it. Watchers are deliberately **not** given people's contact methods. Those are personal secrets, and copying them to agent servers would widen exposure for every person on a schedule. Open question 6 asks whether that should change.
+When Core is down, nothing in Core can page anyone. That case belongs to the existing **watchers**: trusted uptime agents that notify through Alerters when Core stops answering. They are documented in [STATUS.md](../STATUS.md#watchers), with the same trade-off of keeping a copy of the Alerter's credentials on the agent. To make the on-call person hear about it, the guidance (in INCIDENTS.md, written in phase C) is: give the watchers a dedicated ntfy topic or Pushover group, and subscribe the on-call phone to it. Watchers are deliberately **not** given people's contact methods. Those are personal secrets, and copying them to agent servers would widen exposure for every person on a schedule (decision 6: a dedicated ntfy or Pushover target only).
 
 ---
 
@@ -786,17 +816,40 @@ The agent itself is not designed here. These are the surfaces it would need. The
 ### 9.1 Identity and scopes
 
 - The agent is a **service account** ([Permissions](../PERMISSIONS.md#service-accounts)) with an accountable owner, a purpose and an expiry, and it authenticates with its keys or a trusted JWT issuer.
-- **API key scopes** are a new, general feature, kept minimal. `auth_api_keys.scopes` lists allowed operation groups. An empty list keeps today's meaning: everything the key's role allows. A scoped key may call only routes whose catalog entry carries one of its scopes. The check happens in the same middleware that checks roles, before any module runs. Scopes are added to `route` as an optional field. The first scopes are:
+- **API key scopes** are one model for **every module** (decision 10), built in phase G before the responder hooks. They are described here because incidents are the first consumer.
+
+**The model.**
+
+- **Every catalog route has exactly one scope**, `<group>:<verb>`.
+  - The **group** is the route's area. By default it is the first path segment after `/api/`, normalised through one alias table in `spec.go` (`me/contact-methods` → `incidents`, `oncall` → `incidents`, `incident-rules` → `incidents`, `alert-deliveries` → `alerts`, `flow-runs` → `flows` …). The table is the single place where groups are decided.
+  - The **verb** is `read` for `GET`/`HEAD`, and `write` for everything else.
+- **Finer verbs** are declared on the route where an area needs them, as an optional `scope` field on `route`. Incidents declares `incidents:acknowledge`, `incidents:note`, `incidents:triage`, `incidents:propose` and `incidents:resolve`. Other modules can add theirs later (`stacks:deploy`, for example) without changing the model.
+- **A key's scopes** are a list in `auth_api_keys.scopes`. Each entry is one of:
+  - an exact scope (`incidents:read`);
+  - a group wildcard (`incidents:*`);
+  - a verb wildcard (`*:read`).
+  
+  `write` implies every finer verb in its group except those marked **explicit**. Only `incidents:resolve` is explicit today, so `incidents:write` does not include it.
+- **An empty list keeps today's meaning**: the key can do everything its role allows. Existing keys, Action run tokens, sessions and the CLI are unchanged.
+- **Enforcement** is in the same middleware that checks roles, after authentication and before any module runs. A route outside the key's scopes answers 403 with `{"error":"scope","need":"incidents:resolve"}`, and is recorded as an `authorization` refusal.
+- **Routes without a catalog entry.** WebSockets, hooks and agent routes are not callable by scoped keys, except the WebSocket API with `*:read`, `<group>:read` topics only.
+- **Scopes never add access.** The key's role, the owner's permissions and each module's visibility rules (§7.1 here) still apply. A scope can only narrow a key.
+- **Where they are set.** Keys created under **Account → API keys**, service-account keys and federation exchanges (`POST /api/auth/federation/token` with `scopes`, capped by the issuer rule's new optional `scopes`) take a scope list. The key list shows each key's scopes. `GET /api/auth/scopes` lists every group and verb from the catalog, so the UI and CLI never hard-code them.
+- **Coverage.** `spec_test.go` fails if a route's group is not in the generated list, or if a finer scope is declared but never used.
+
+**The incident scopes.**
 
 | Scope | Allows |
 |---|---|
 | `incidents:read` | Read incidents, timeline, context, schedules, on-call now, runbooks, reports |
 | `incidents:note` | Add notes (shown with an *automated* badge and the service account's name) |
-| `incidents:triage` | Acknowledge, change severity and services, attach signals, suggest merges (as proposals) |
-| `incidents:propose` | Create proposals (§9.3) |
-| `incidents:resolve` | Mitigate and resolve directly; off unless the owner grants it |
+| `incidents:acknowledge` | Acknowledge, investigate and mitigate |
+| `incidents:triage` | Change severity and assets, attach signals, add responders |
+| `incidents:propose` | Create and withdraw proposals (§9.3) |
+| `incidents:resolve` | Resolve and reopen directly. Explicit: off unless the owner grants it |
+| `incidents:write` | Everything above except `resolve`, plus rules, schedules, policies and providers when the role allows them |
 
-A scope never adds access. The service account's role, permissions and §7.1 visibility still apply. Routes outside a key's scopes answer 403 `scope`.
+Routes outside a key's scopes answer 403 `scope`.
 
 ### 9.2 Context in one read
 
@@ -844,7 +897,7 @@ The existing MCP module ([MCP.md](../MCP.md)) exposes tools that map one-to-one 
 
 ### 10.1 Where it lives
 
-A new header area, **Incidents** ("Incidents, on-call and reviews"), assigned in `web/src/lib/workspaces.ts` like Status and Websites. Pages live in `web/src/modules/incidents/`, with styles in `incidents.css` under the prefix `inc-` and the Graphite components (see [DESIGN.md](../../DESIGN.md)). Alerts stay in Overview, and each alert row gains an **Incident INC-142** chip when it is attached. Status → Incidents (the public status page incidents) is renamed **Status page incidents** to avoid two things called "Incidents". See open question 2.
+A new header area, **Incidents** ("Incidents, on-call and reviews"), assigned in `web/src/lib/workspaces.ts` like Status and Websites. Pages live in `web/src/modules/incidents/`, with styles in `incidents.css` under the prefix `inc-` and the Graphite components (see [DESIGN.md](../../DESIGN.md)). Alerts stay in Overview, and each alert row gains an **Incident INC-142** chip when it is attached. Status → Incidents (the public status page incidents) is renamed **Status page incidents** to avoid two things called "Incidents" (decision 2).
 
 | Page | Route | Contents | Who |
 |---|---|---|---|
@@ -858,7 +911,7 @@ A new header area, **Incidents** ("Incidents, on-call and reviews"), assigned in
 | **Integrations** | `#incidents/integrations` | Inbound endpoints, format, last event, token rotate, copy-paste snippets for Alertmanager and Grafana | Incident management |
 | **Reports** | `#incidents/reports` | MTTA, MTTR and time to mitigate (mean, median, p90) over time, by service, team or severity; on-call load per person (pages, off-hours pages); table view for every chart | Everyone (visible incidents) |
 | **My on-call** | `#oncall/me` | Your next shifts (with "add to calendar"), incidents paged to you, action items, **Contact methods** (add, verify, test) and **Notification rules** ("High urgency: push at once, SMS after 5 min, call after …" built from rows) | Everyone |
-| **Settings** | `#incidents/settings` | §3.1 settings and the paging provider | Admins |
+| **Settings** | `#incidents/settings` | §3.1 settings, and **Paging providers** (instance, team and workspace providers, with each one's last result) | Admins; providers also for team managers and workspace admins |
 
 Maintenance stays under **Status → Maintenance**. Its form gains the scope picker (services, servers, stacks) and the paging switches, and the Incidents overview links there with "Maintenance now or within 7 days".
 
@@ -874,20 +927,20 @@ Maintenance stays under **Status → Maintenance**. Its form gains the scope pic
 
 ## 11. Phased delivery
 
-Each phase is one MR. Each phase is usable on its own and documented as it lands: `docs/INCIDENTS.md`, `docs/ONCALL.md`, API.md, METRICS.md and FEATURE-CHECKLIST.md entries. Each includes its tests (§13).
+Each phase is one commit series on the build branch; the orchestrator combines the Core features into one MR. Each phase is usable on its own and documented as it lands: `docs/INCIDENTS.md`, `docs/ONCALL.md`, API.md, METRICS.md and FEATURE-CHECKLIST.md entries. Each includes its tests (§13).
 
 | Phase | MR | Contents | Depends on |
 |---|---|---|---|
 | **A** | Incidents core | Module and migrations v1–2 (incidents, resources, signals, responders, events, rules). The alerts hook and signal queue, alert rules, dedup and reopen, state machine, manual incidents, notes, visibility (§7.1), responder raise, Incident management right, the catalog entries, the area with Overview, list and incident page (Overview, Timeline with own events and signals, Signals tabs), and WebSocket topics. No paging yet | — |
 | **B** | On-call schedules | Schedules, layers, restrictions, overrides, the shift calculator with DST tests, **On-call** pages, **My on-call** shifts, ICS feed, `oncall/now`, offboarding impact | A (area) |
-| **C** | Paging | Escalation policies, contact methods (verification, sealing, SSRF), notification rules, the escalation engine and pages, `alerts.Kind.Pageable`, `Notification.Links` and each kind's link rendering, acknowledge links, channels, fallback, the `incident_unrouted` alert, the **Incident escalation** health check, maintenance scope (uptime migration), INCIDENTS.md guidance for Core-down | A, B |
+| **C** | Paging | Escalation policies, contact methods (verification, sealing, SSRF), paging providers per team and workspace, notification rules, the escalation engine and pages, `alerts.Kind.Pageable`, `Notification.Links` and each kind's link rendering, acknowledge links, channels, fallback, the `incident_unrouted` alert, the **Incident escalation** health check, maintenance scope (uptime migration), INCIDENTS.md guidance for Core-down | A, B |
 | **D** | More sources | Execution rules (error-handler sweep), vulnerability rules, inbound integrations (events v2, Alertmanager, Grafana, generic), time-window grouping, merge, attach and detach, rule **Test** | C |
-| **E** | Context | Timeline enrichment (executions, audit changes, deployments, uptime events), service incident settings, runbooks (URL, wiki, runnable items), service-map grouping suggestions and blast radius, when the service map has shipped (hidden otherwise) | A; service map for its parts |
+| **E** | Context | Timeline enrichment (executions, audit changes, deployments, uptime events), asset incident settings, runbooks (URL, wiki, runnable items), the inventory adapters (`Incidents`, `OnCall`), project, stage and owner conditions, grouping suggestions and blast radius, when the inventory has shipped (hidden otherwise) | A; service map for its parts |
 | **F** | Learn | Reviews and action items, status page link and publish, reports with MTTA, MTTR and time to mitigate, Prometheus metrics, dashboard widgets, `incident` event trigger and plugin events, search provider (with the search sibling) | A–C |
-| **G** | Responder hooks | API key scopes (auth), approvals kind `incident`, proposals, `/context`, MCP tools | A, F (events) |
-| **H** (later, not planned) | Interactive chat and voice | Slack and Teams apps with in-chat acknowledge, SMS reply acknowledgement, voice calls through Twilio, stakeholder subscriptions | User decision |
+| **G** | Responder hooks | The API key scope model for every module (§9.1), approvals kind `incident`, proposals, `/context`, MCP tools | A, F (events) |
+| **H** (deferred, decision 9) | Interactive chat and voice | Slack and Teams apps with in-chat acknowledge, SMS reply acknowledgement, voice calls through Twilio, stakeholder subscriptions | User decision |
 
-Phases A–C are the minimum that replaces a hosted pager. D–G can follow in any order once C has landed.
+Phases A–C are the minimum that replaces a hosted pager. D–G follow once C has landed; G needs the scope model first. Phase H is deferred and not built.
 
 ---
 
@@ -981,15 +1034,54 @@ Real ntfy (one-tap acknowledge from Android and iOS), Pushover emergency priorit
 
 ---
 
-## 14. Open questions for the user
+## 14. Decisions
 
-1. **Default rule.** Should *Critical alerts → SEV2 incident* ship **enabled** on upgrade? It pages nobody until a policy exists, but every critical alert would start appearing as an incident. Recommendation: disabled, with a one-click "Turn on" in the empty Incidents overview.
-2. **Navigation.** Should there be a new **Incidents** header area (the recommendation), or should incidents live under Overview beside Alerts? And should Status's public incidents be renamed **Status page incidents**?
-3. **SMS and email provider.** Is one instance-wide paging provider, configured by admins (the recommendation), enough? Or should teams bring their own Twilio account?
-4. **Who gets Incident management.** Only the new *Incident manager* template, or also the *Deployment operator* and *DevOps* templates?
-5. **Workspace-owned on-call.** Should Automation workspaces later own schedules and policies (tenant on-call), or are IAM groups enough as teams?
-6. **Watchers and people.** Should Core-down watchers be able to page the current on-call person directly? This would copy their contact method onto trusted agents. Recommendation: no; use a dedicated ntfy or Pushover target.
-7. **Resolve from links.** Off by default (only acknowledge). Do you want resolve links available at all?
-8. **Retention.** Keep incidents 2 years by default, separately from alerts' 90 days? Reviews are kept for as long as their incident.
-9. **Phase H.** Are voice calls, SMS-reply acknowledgement, or Slack and Teams in-chat buttons needed soon enough to plan now? Each needs a provider-specific inbound endpoint and, for Slack and Teams, an installed app.
-10. **API key scopes.** §9.1 introduces scopes as a general auth feature. Should they be designed more broadly (for every module) before phase G, or start with the incident scopes only?
+The user answered every open question on 2026-10-22. Each answer below is reflected in the sections it names.
+
+1. **Default rule.** *Critical alerts → SEV2 incident* ships **off** on upgrade. The empty Incidents overview offers a one-click **Turn on** (§3.2, §10.1).
+2. **Navigation.** A new **Incidents** header area. Status's public incidents are renamed **Status page incidents** (§10.1).
+3. **Paging providers, per team or workspace.** Teams can bring their own Twilio, SMS or mail account. The provider is chosen from the incident's team, then its asset's owner team, then its workspace, then the instance (§3.5, §6.2). *This differs from the recommendation.*
+4. **Incident management** is given by the new *Incident manager* template **and** by *Deployment operator* and *DevOps* (§7.2).
+5. **On-call ownership.** IAM groups are the teams. Workspaces do not own schedules for now (§2, §7.3).
+6. **Core-down watchers** page a dedicated ntfy or Pushover target only. People's contact methods are never copied to agents (§8).
+7. **Notification links acknowledge only.** There are no resolve links (§3.5, §6.4).
+8. **Retention.** Incidents and their reviews are kept for **2 years** by default (90–3650 days), separately from alerts' 90 days (§3.1).
+9. **Phase H is deferred.** No voice calls, SMS-reply acknowledgement, or Slack and Teams in-chat buttons (§11, §12).
+10. **API key scopes.** One scope model for every module is built before phase G (§9.1). *This differs from the recommendation.*
+
+Decisions from sibling designs that change this one:
+
+- **`labelMatchers`** (observability decision 14): label conditions with `=`, `!=`, `=~` and `!~` over alert `Details` (§4.2).
+- **Project label** (service map decision 2): rules, filters and reports can use the inventory's optional project label (§4.2).
+- **Hidden impact** (service map decision 3): blast radius shows "+ N more you cannot see", without names (§4.6).
+- **Observability alert type** (observability §3.4): one path, alerts of type `observability_rule` keyed `obs:<fingerprint>`. Silences before raising live in Observability, and mute timings are the shared maintenance windows (§4.1).
+- **Grafana import** (observability): its importer maps notification policies to incident rules and escalation policies through this module's API. Incidents adds no importer.
+- **Compliance** opens incidents through `incidents.Open` and posts with `AddTimelineEvent`. It never closes them (§4.1).
+- **Zabbix write-back** (migration decision 6): acknowledgements, closes and notes made in WeManageIt are written back by the Zabbix plugin, which subscribes to the `incident.*` plugin events (§5.5). Incidents adds no Zabbix-specific code.
+- **OVH support tickets** (cloud decision O2): plugins may offer actions on the incident page through plugin API 6. Incidents shows a plugin's incident actions next to its runbooks, and they run under the plugin's own approval rules.
+
+## 15. Implementation notes
+
+What the build does differently from the sections above, and what it has not built yet:
+
+- **Rule templates** (§4.2) take placeholders only (`{{.Title}}`, `{{.Details.team}}` …), not Go templates. This is simpler and safe by construction.
+- **Page-capable kinds** (§6.2) are listed in the incidents module. `alerts.Kind` has no `Pageable` field.
+- **Links in notifications** (§6.3):
+  - Every kind lists them in the text.
+  - ntfy shows them as action buttons (acknowledge is a POST).
+  - Webhooks receive them as `links`.
+  - Slack Block Kit and Teams card buttons are not built yet.
+- **Off-hours pages** in reports are counted against 08:00–20:00 UTC, not each person's own time zone.
+- **Failed executions and vulnerability findings** (§4.1) are swept every 30 seconds rather than pushed by their modules. Each failed run or new finding is still claimed once. Neither path has an integration test yet.
+- **Inventory hooks** (`Assets`, `AssetsByID`, `Impact`) are wired once the service map build merges. Until then, asset features are hidden, as §4.6 says.
+- **API key scopes**:
+  - Personal keys take them.
+  - Service-account keys and federation exchanges do not yet.
+  - Scoped keys cannot use the WebSocket API.
+- **Not built yet**:
+  - MCP tools (§9.5)
+  - Prometheus incident metrics (§4.9)
+  - dashboard widgets (§5.4)
+  - the `incident` event trigger and plugin events (§5.5)
+  - the search provider
+  - adding the listed operations to the default step-up list (§7.2)

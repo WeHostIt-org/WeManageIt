@@ -1,0 +1,32 @@
+import { useEffect, useState } from "react";
+import type { Role } from "../../lib/api";
+import IncidentPage from "./IncidentPage";
+import { IncidentList } from "./Incidents";
+import { incidentFromLocation } from "./model";
+import "./incidents.css";
+
+export { IncidentsOverview, IncidentList } from "./Incidents";
+export { OnCall, EscalationPolicies } from "./OnCall";
+export {
+  IncidentIntegrations,
+  IncidentReports,
+  IncidentRules,
+  IncidentSettings,
+  MyOnCall,
+} from "./Manage";
+
+// IncidentsRoute shows one incident (#incident/<number>/<tab>) over the
+// list, following the address as it changes.
+export function IncidentsRoute({ role }: { role: Role }) {
+  const [at, setAt] = useState(incidentFromLocation());
+  useEffect(() => {
+    const update = () => setAt(incidentFromLocation());
+    addEventListener("hashchange", update);
+    addEventListener("popstate", update);
+    return () => {
+      removeEventListener("hashchange", update);
+      removeEventListener("popstate", update);
+    };
+  }, []);
+  return at ? <IncidentPage number={at.number} tab={at.tab} /> : <IncidentList role={role} />;
+}

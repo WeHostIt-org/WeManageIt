@@ -45,6 +45,7 @@ import (
 	"wemanageit/internal/modules/health"
 	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/imports"
+	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/instanceconfig"
 	"wemanageit/internal/modules/inventory"
 	"wemanageit/internal/modules/jobs"
@@ -147,6 +148,8 @@ type App struct {
 	Delivery *delivery.Module
 	// Builders cleans up temporary build instances.
 	Builders *builders.Module
+	// Incidents owns incidents, on-call and paging.
+	Incidents *incidents.Module
 	// Certificates holds the certificate Core serves over HTTPS.
 	Certificates *certificates.Module
 	// OpenTelemetry exports traces and service logs to a collector.
@@ -1078,6 +1081,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	actionModule.PrepareFlow = flowModule.PrepareCall
 	a.RunTokens = actionModule.VerifyToken
 	a.Operations = apimodule.AuthOperations
+	// API key scopes come from the catalog (one model for every module).
+	a.ScopeOf, a.ExplicitScopes, a.ValidScope = apimodule.ScopeOf, apimodule.ExplicitScopes, apimodule.ValidScope
 	// Executions queued through a permission or right are checked again
 	// when they start.
 	queue.Delegated = a.Permits
@@ -1222,6 +1227,56 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	pluginModule.Host.ResolveServer = func(ctx context.Context, identifier string) (string, error) {
 		return resolveServer(ctx, db, identifier)
 	}
+	// Incidents turn alerts and other signals into incidents people own,
+	// and page the people on call.
+	incidentModule, err := incidents.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	incidentModule.Alerts = alertModule
+	incidentModule.Base = actionModule.PublicURL
+	incidentModule.HasRight = a.HasRight
+	incidentModule.CanRead = a.CanRead
+	incidentModule.SendMail = a.SendInstanceMail
+	incidentModule.Windows = func(ctx context.Context, at time.Time) ([]incidents.Window, error) {
+		list, err := uptimeModule.ActiveWindows(ctx, at)
+		out := []incidents.Window{}
+		for _, w := range list {
+			iw := incidents.Window{ID: w.ID, Title: w.Title, Monitors: w.MonitorIDs, SuppressPaging: w.SuppressPaging == nil || *w.SuppressPaging, PageAfter: w.PageAfter == nil || *w.PageAfter}
+			for _, t := range w.Targets {
+				iw.Targets = append(iw.Targets, incidents.Target{Kind: t.Kind, ID: t.ID})
+			}
+			out = append(out, iw)
+		}
+		return out, err
+	}
+	alertModule.OnChange = incidentModule.QueueAlert
+	incidentModule.Related = incidentRelated(db)
+	// Proposals from responders wait in approvals and run as the approver.
+	incidentModule.OpenApproval, incidentModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	approvalModule.RegisterKind("incident", approvals.Kind{Resolved: incidentModule.ApprovalResolved})
+	incidentModule.PrepareRun = func(ctx context.Context, kind, id string, args map[string]any) (incidents.Starter, error) {
+		prepare := actionModule.PrepareScheduled
+		if kind == "flow" {
+			prepare = flowModule.PrepareScheduled
+		}
+		start, _, err := prepare(ctx, id, args, true)
+		if err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context, tx pgx.Tx, u platform.User) (string, error) {
+			job, _, err := start(ctx, tx, u, false)
+			return job, err
+		}, nil
+	}
+	incidentModule.CanRun = func(ctx context.Context, u platform.User, kind, id string) bool {
+		if u.Role == "admin" {
+			return true
+		}
+		level, _ := workspaces.ItemLevel(ctx, db, u, kind, id)
+		return level >= 2
+	}
+	incidentModule.Register(private, public)
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
 		out := []resources.WaitingApproval{}
@@ -1443,7 +1498,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
-	app := &App{leader: leader, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule}
+	app := &App{leader: leader, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

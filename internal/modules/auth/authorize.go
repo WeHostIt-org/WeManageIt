@@ -40,6 +40,10 @@ import (
 // stay in force.
 func (m *Module) authorize(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A scoped key's scopes come first: they only ever narrow it.
+		if m.Operations != nil && !m.scoped(w, r) {
+			return
+		}
 		if m.Operations == nil {
 			next.ServeHTTP(w, r)
 			return
