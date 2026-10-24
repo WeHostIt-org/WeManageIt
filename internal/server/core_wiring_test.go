@@ -23,3 +23,17 @@ func TestPluginBatch(t *testing.T) {
 		t.Fatalf("metadata %+v", b.Metadata)
 	}
 }
+
+func TestPluginAssetsContribution(t *testing.T) {
+	// The plugins module's JSON (pluginkit types, a time.Duration interval)
+	// must read as the inventory's contribution and pass its checks.
+	raw := []byte(`{"plugin":"unifi","types":[{"id":"device","label":"Device","category":"network","icon":"router","facts":[{"key":"model","label":"Model","track":true}],"identifiers":["mac","serial"]}],"relations":[{"id":"uplink","type":"depends-on","label":"Uplink"}],"interval":900000000000}`)
+	a := pluginAssets{}
+	c, err := a.contribution(raw)
+	if err != nil || c.Interval != 15*time.Minute || len(c.Types) != 1 || !c.Types[0].Facts[0].Tracked {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if err := a.ValidateAssets(raw); err != nil {
+		t.Fatal(err)
+	}
+}
