@@ -1,0 +1,39 @@
+{
+  "id": "garage",
+  "name": "Garage",
+  "category": "storage",
+  "summary": "A lightweight S3-compatible object store designed for self-hosting on modest servers.",
+  "improves": "A local S3 target for backups, the service log archive and Automation object storage, without a cloud account.",
+  "upstream": "https://garagehq.deuxfleurs.fr/",
+  "source": "https://git.deuxfleurs.fr/Deuxfleurs/garage",
+  "license": "AGPL-3.0",
+  "version": "2.4.1",
+  "footprint": {
+    "cpu": "0.25 vCPU",
+    "memory": "100–300 MB",
+    "disk": "What you store, plus a small metadata database",
+    "note": "One node with replication factor 1: put backups for this server's own data on another server."
+  },
+  "integration": {
+    "state": "available",
+    "summary": "Works with Core today: every S3 setting in Core accepts a custom endpoint, so point it at this server.",
+    "usedBy": [
+      {"feature": "Backups › Repositories: S3 repository, provider \"Other S3-compatible\"", "state": "available"},
+      {"feature": "Settings › Service logs › Archive: S3 endpoint, path-style addressing", "state": "available"},
+      {"feature": "Automation › Connections: S3 connection resource for object storage", "state": "available"}
+    ]
+  },
+  "connect": [
+    "Assign the node a layout once: docker exec <container> /garage status, then /garage layout assign -z dc1 -c 100G <node id> and /garage layout apply --version 1",
+    "Create a bucket and key: /garage bucket create wmi-backups, /garage key create wmi, /garage bucket allow --read --write wmi-backups --key wmi",
+    "In Core use endpoint http://<server>:${S3_PORT}, region garage, path-style addressing, and that key"
+  ],
+  "note": "The S3 API needs a key for every request. The admin API listens on 127.0.0.1 only; its token is generated and sealed with the deployment.",
+  "secrets": {"RPC_SECRET": 32, "ADMIN_TOKEN": 32},
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address for the S3 API. Use the server's private address so Core and other servers can reach it.", "default": "127.0.0.1", "required": true},
+    {"name": "S3_PORT", "label": "S3 API port", "type": "number", "default": "3900", "required": true},
+    {"name": "RPC_SECRET", "label": "RPC secret", "type": "password", "description": "Generated when left empty (64 hex characters)."},
+    {"name": "ADMIN_TOKEN", "label": "Admin API token", "type": "password", "description": "Generated when left empty."}
+  ]
+}

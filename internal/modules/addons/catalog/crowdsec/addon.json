@@ -1,0 +1,36 @@
+{
+  "id": "crowdsec",
+  "name": "CrowdSec Traefik bouncer",
+  "category": "security",
+  "summary": "The CrowdSec engine reads your Traefik access logs and bans abusive addresses; a ForwardAuth bouncer enforces the bans in Traefik.",
+  "improves": "Protects WeManageIt's own sign-in page and API from credential stuffing and scanners, with community blocklists, before requests reach Core.",
+  "upstream": "https://www.crowdsec.net/",
+  "source": "https://github.com/crowdsecurity/crowdsec",
+  "license": "MIT",
+  "version": "1.8.1",
+  "footprint": {
+    "cpu": "0.25 vCPU",
+    "memory": "100–250 MB",
+    "disk": "Under 1 GB",
+    "note": "Install it on the server that runs the Traefik in front of WeManageIt."
+  },
+  "integration": {
+    "state": "available",
+    "summary": "Works with Core today, in front of it: Core needs no change. Add the bouncer as a ForwardAuth middleware on the Traefik router that serves WeManageIt. Core's own sign-in rate limits stay on.",
+    "usedBy": [
+      {"feature": "WeManageIt sign-in and API, through the Traefik router in front of Core", "state": "available"}
+    ]
+  },
+  "connect": [
+    "Write Traefik's access log as files in ${TRAEFIK_LOG_DIR} (accessLog.filePath)",
+    "Add a middleware to the WeManageIt router: forwardAuth.address = http://<server>:${PORT}/api/v1/forwardAuth, trustForwardHeader = true"
+  ],
+  "note": "The bouncer's API key is generated, registered with the engine at start and sealed with the deployment.",
+  "secrets": {"BOUNCER_KEY": 24},
+  "parameters": [
+    {"name": "TRAEFIK_LOG_DIR", "label": "Traefik access log folder", "description": "Folder on the server with Traefik's access log files (*.log).", "default": "/var/log/traefik", "required": true},
+    {"name": "BIND_ADDRESS", "label": "Bouncer listen address", "description": "Where Traefik reaches the bouncer; keep it private.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "Bouncer port", "type": "number", "default": "8081", "required": true},
+    {"name": "BOUNCER_KEY", "label": "Bouncer API key", "type": "password", "description": "Generated when left empty."}
+  ]
+}

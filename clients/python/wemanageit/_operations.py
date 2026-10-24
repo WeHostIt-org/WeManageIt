@@ -6383,6 +6383,44 @@ class Operations:
         """
         return self.call("POST", self._path("/api/templates/deployments/{id}/reject", {"id": id}), None, body)
 
+    def list_core_add_ons(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Core add-ons.
+
+        The add-on catalog (version changes with any entry): optional services WeManageIt deploys and uses itself, unlike plugins, which manage an outside product. Each entry has what it improves, its footprint, upstream links, images pinned by digest, its Compose definition and parameters, integration (state available, partial, planned or none; usedBy lists the Core features that consume it; design is the repository path of a planned integration's design), and its installations. status is not-installed or the most pressing installation status: unhealthy, installing, pending, installed or running, from the deployment's execution and its stack's containers (read from each server for at most 5 seconds).
+
+        ``GET /api/addons`` · requires administrator.
+        """
+        return self.call("GET", "/api/addons", query, None)
+
+    def get_core_add_on(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get a Core add-on.
+
+        One catalog entry with its installations and their status.
+
+        ``GET /api/addons/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/addons/{id}", {"id": id}), query, None)
+
+    def install_core_add_on(self, id: str, body: Any) -> Any:
+        """Install a Core add-on.
+
+        Deploys the add-on's pinned Compose definition as a stack named name (default wmi-<id>) on a Docker environment, as an application deployment: values are checked against the parameters and sealed, enforced governance policies check the rendered definition, and the deploy runs as an execution. Generated secrets left empty are generated (hex) and never returned; entered ones need 16 characters without $, quotes or backslashes. Values are redacted in the audit trail. 409 when a stack of that name exists.
+
+        ``POST /api/addons/{id}/install`` · requires administrator.
+        Body schema: ``AddonInstallInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/addons/{id}/install", {"id": id}), None, body)
+
+    def uninstall_core_add_on(self, id: str, installation: str) -> Any:
+        """Uninstall a Core add-on.
+
+        Takes the stack down (Compose down; volumes are kept) and forgets it, or withdraws a pending deployment. jobId is the execution taking it down.
+
+        ``DELETE /api/addons/{id}/installations/{installation}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/addons/{id}/installations/{installation}", {"id": id, "installation": installation}), None, None)
+
     def list_container_registries(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List container registries.
 

@@ -33,6 +33,11 @@ export type ActionSummary = { description: string; folderId: string | null; id: 
 export type ActionVersion = { arguments: Record<string, unknown> | null; codebase: string; deployedAt: string; deployedBy: string; description: string; message: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; debounceSeconds: number; dialect: string; env: Record<string, string> | null; environmentId: string; image: string; inventory: string; priority: number; sandbox: { cpus: number; hosts: string[] | null; memoryMb: number; mode: string; network: string; pids: number; readOnlyRoot: boolean; readPaths: string[] | null; runtime: string; user: string; writePaths: string[] | null; } | null; ssh: string; tag: string; volumes: ({ name: string; path: string; })[] | null; }; version: number; };
 export type ActionWindmillImport = { scripts: ({ description: string; dialect: string; folder: string; language: string; name: string; path: string; runtime: string; schema: Record<string, unknown> | null; script: string; warnings: string[] | null; })[] | null; skipped: ({ path: string; reason: string; })[] | null; };
 export type ActionWindmillImportInput = { files: ({ content?: string; path?: string; })[] | null; };
+export type Addon = { category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; source: string; status: string; summary: string; upstream: string; version: string; };
+export type AddonInstallInput = { environmentId: string; name?: string; values?: Record<string, string> | null; };
+export type AddonInstallation = { containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; };
+export type AddonList = { addons: ({ category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; source: string; status: string; summary: string; upstream: string; version: string; })[] | null; version: number; };
+export type AddonUninstall = { id: string; jobId: string; state: string; };
 export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: boolean; toUserId: string; };
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; };
@@ -4920,6 +4925,30 @@ export interface Operations {
    */
   rejectApplicationDeployment(id: string, body: AppReject): Promise<AppDeployment>;
   /**
+   * List Core add-ons.
+   * The add-on catalog (version changes with any entry): optional services WeManageIt deploys and uses itself, unlike plugins, which manage an outside product. Each entry has what it improves, its footprint, upstream links, images pinned by digest, its Compose definition and parameters, integration (state available, partial, planned or none; usedBy lists the Core features that consume it; design is the repository path of a planned integration's design), and its installations. status is not-installed or the most pressing installation status: unhealthy, installing, pending, installed or running, from the deployment's execution and its stack's containers (read from each server for at most 5 seconds).
+   * `GET /api/addons` · requires administrator.
+   */
+  listCoreAddOns(query?: Query): Promise<AddonList>;
+  /**
+   * Get a Core add-on.
+   * One catalog entry with its installations and their status.
+   * `GET /api/addons/{id}` · requires administrator.
+   */
+  getCoreAddOn(id: string, query?: Query): Promise<Addon>;
+  /**
+   * Install a Core add-on.
+   * Deploys the add-on's pinned Compose definition as a stack named name (default wmi-<id>) on a Docker environment, as an application deployment: values are checked against the parameters and sealed, enforced governance policies check the rendered definition, and the deploy runs as an execution. Generated secrets left empty are generated (hex) and never returned; entered ones need 16 characters without $, quotes or backslashes. Values are redacted in the audit trail. 409 when a stack of that name exists.
+   * `POST /api/addons/{id}/install` · requires administrator.
+   */
+  installCoreAddOn(id: string, body: AddonInstallInput): Promise<Job>;
+  /**
+   * Uninstall a Core add-on.
+   * Takes the stack down (Compose down; volumes are kept) and forgets it, or withdraws a pending deployment. jobId is the execution taking it down.
+   * `DELETE /api/addons/{id}/installations/{installation}` · requires administrator.
+   */
+  uninstallCoreAddOn(id: string, installation: string): Promise<AddonUninstall>;
+  /**
    * List container registries.
    * Passwords, tokens and CA certificates are never returned; secretFile shows only the path on Core.
    * `GET /api/registries` · requires administrator.
@@ -7109,6 +7138,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   generateCertificate: ["POST","/api/tls/generate",[],true],
   generateRemediationPlan: ["POST","/api/vulnerabilities/plans",[],true],
   getBackupRepositoryQueueSettings: ["GET","/api/backup-repositories/settings",[],false],
+  getCoreAddOn: ["GET","/api/addons/{id}",["id"],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
@@ -7125,6 +7155,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   inspectSwarmNode: ["GET","/api/swarms/{id}/nodes/{node}",["id","node"],false],
   inspectSwarmService: ["GET","/api/swarms/{id}/services/{service}/inspect",["id","service"],false],
   inspectWhoCanUseResource: ["GET","/api/authentication/access",[],false],
+  installCoreAddOn: ["POST","/api/addons/{id}/install",["id"],true],
   installHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases",["id","ns"],true],
   installOrUpdatePlugin: ["POST","/api/plugins/install",[],true],
   installOrUpgradeGatekeeper: ["POST","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
@@ -7165,6 +7196,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listContainerSOrMachineSRecoveryPoints: ["GET","/api/backup-recovery/timeline",[],false],
   listContainerSProcesses: ["GET","/api/environments/{id}/containers/{container}/processes",["id","container"],false],
   listContentExtractionProposals: ["GET","/api/websites/sites/{id}/extractions",["id"],false],
+  listCoreAddOns: ["GET","/api/addons",[],false],
   listCoreDownWatchers: ["GET","/api/uptime/watchers",[],false],
   listCoreSReplicas: ["GET","/api/instance/replicas",[],false],
   listDashboardTemplates: ["GET","/api/dashboards/templates",[],false],
@@ -7742,6 +7774,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
+  uninstallCoreAddOn: ["DELETE","/api/addons/{id}/installations/{installation}",["id","installation"],false],
   uninstallHelmRelease: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
   uninstallPlugin: ["DELETE","/api/plugins/{id}",["id"],false],
   updateAction: ["PUT","/api/actions/{id}",["id"],true],

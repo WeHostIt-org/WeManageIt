@@ -1,0 +1,36 @@
+{
+  "id": "ntfy",
+  "name": "ntfy",
+  "category": "notifications",
+  "summary": "A self-hosted push notification server with Android, iOS and web apps.",
+  "improves": "Phone push notifications for alerts and on-call pages, with acknowledge buttons on the notification.",
+  "upstream": "https://ntfy.sh/",
+  "source": "https://github.com/binwiederhier/ntfy",
+  "license": "Apache-2.0 / GPL-2.0",
+  "version": "2.32.0",
+  "footprint": {
+    "cpu": "0.1 vCPU",
+    "memory": "30–100 MB",
+    "disk": "Under 1 GB (message cache and attachments)",
+    "note": "Phones must reach it: publish it through your reverse proxy at the base URL."
+  },
+  "integration": {
+    "state": "partial",
+    "summary": "Alerts can send to ntfy today: add an ntfy Alerter pointing at this server. Acknowledge buttons on pages come with incidents and on-call.",
+    "design": "docs/design/incidents-oncall.md",
+    "usedBy": [
+      {"feature": "Alerts › Alerters: the ntfy kind sends alert notifications", "state": "available"},
+      {"feature": "Incidents and on-call: personal contact methods with an Acknowledge action", "state": "planned"}
+    ]
+  },
+  "connect": [
+    "Create a user and token on the server: docker exec <container> ntfy user add --role=admin wmi, then ntfy token add wmi",
+    "Alerts › Alerters › New › ntfy: server ${BASE_URL}, a topic such as wmi-alerts, and the token"
+  ],
+  "note": "Access is deny-all until you add users, so nobody can read or publish topics anonymously.",
+  "parameters": [
+    {"name": "BASE_URL", "label": "Public base URL", "description": "The https address phones use, such as https://ntfy.example.com. Route it to the port below with your reverse proxy.", "required": true},
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on. Keep 127.0.0.1 behind a reverse proxy on the same server.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "HTTP port", "type": "number", "default": "8090", "required": true}
+  ]
+}

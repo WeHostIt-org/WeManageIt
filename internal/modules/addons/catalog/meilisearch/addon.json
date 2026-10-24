@@ -1,0 +1,34 @@
+{
+  "id": "meilisearch",
+  "name": "Meilisearch",
+  "category": "search",
+  "summary": "A search engine with typo tolerance and instant results, behind a key-protected HTTP API.",
+  "improves": "An optional search engine, only for instances where Postgres full-text search is not enough.",
+  "upstream": "https://www.meilisearch.com/",
+  "source": "https://github.com/meilisearch/meilisearch",
+  "license": "MIT",
+  "version": "1.55.0",
+  "optIn": true,
+  "footprint": {
+    "cpu": "0.5 vCPU",
+    "memory": "256 MB–2 GB, growing with the index",
+    "disk": "2–5× the size of the indexed documents",
+    "note": "Single node."
+  },
+  "integration": {
+    "state": "none",
+    "summary": "Not used by Core. The search design keeps search in Postgres (trigram and full-text indexes) and does not plan a Meilisearch backend; install it only for your own applications or if that changes.",
+    "design": "docs/design/search.md",
+    "usedBy": []
+  },
+  "connect": [
+    "API: http://<server>:${PORT} with the generated master key (in the stack definition)"
+  ],
+  "note": "Runs in production mode: every request needs a key derived from the generated master key.",
+  "secrets": {"MASTER_KEY": 24},
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on; use a private address.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "Port", "type": "number", "default": "7700", "required": true},
+    {"name": "MASTER_KEY", "label": "Master key", "type": "password", "description": "Generated when left empty (at least 16 bytes)."}
+  ]
+}

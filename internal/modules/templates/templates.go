@@ -47,6 +47,9 @@ type Module struct {
 	// HTTP fetches community template lists; nil uses a client with a
 	// timeout.
 	HTTP *http.Client
+	// Addon resolves "addon:<id>" templates: Core add-ons deploy through
+	// the same path as templates but are not listed with them.
+	Addon func(id string) (Template, bool)
 }
 
 // Template is an application definition with parameters.
@@ -167,6 +170,9 @@ func Builtin() ([]Template, error) {
 	}
 	return list, nil
 }
+
+// Validate checks a template and fills its defaults.
+func (t *Template) Validate() error { return t.validate() }
 
 func (t *Template) validate() error {
 	t.Name, t.Title, t.Description, t.Logo, t.Note = strings.TrimSpace(t.Name), strings.TrimSpace(t.Title), strings.TrimSpace(t.Description), strings.TrimSpace(t.Logo), strings.TrimSpace(t.Note)
@@ -323,6 +329,8 @@ func (m *Module) all(ctx context.Context) ([]Template, error) {
 }
 
 // template finds one template by ID.
+// Add-ons ("addon:<id>") are not templates here: only DeployAddon finds
+// them, so catalogs and the template deploy cannot reach them.
 func (m *Module) template(ctx context.Context, id string) (Template, error) {
 	if strings.HasPrefix(id, "builtin:") {
 		list, _ := Builtin()

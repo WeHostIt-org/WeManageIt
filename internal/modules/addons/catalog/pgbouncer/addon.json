@@ -1,0 +1,40 @@
+{
+  "id": "pgbouncer",
+  "name": "PgBouncer",
+  "category": "database",
+  "summary": "A connection pooler for PostgreSQL that keeps many client connections on a few server connections.",
+  "improves": "Postgres connection pooling for high availability and many workers: more Core replicas and job workers on the same database.",
+  "upstream": "https://www.pgbouncer.org/",
+  "source": "https://github.com/pgbouncer/pgbouncer",
+  "license": "ISC",
+  "version": "1.26.1",
+  "footprint": {
+    "cpu": "0.1 vCPU",
+    "memory": "10–50 MB",
+    "disk": "None",
+    "note": "Run it next to the database, or next to the Core replicas."
+  },
+  "integration": {
+    "state": "available",
+    "summary": "Works with Core today in session pooling mode: point each Core replica's DATABASE_URL at PgBouncer. Transaction pooling is not supported, because Core holds session advisory locks.",
+    "usedBy": [
+      {"feature": "Core replicas and workers: DATABASE_URL through the pooler (session mode)", "state": "available"}
+    ]
+  },
+  "connect": [
+    "Set DATABASE_URL on each Core replica to postgres://<user>:<password>@<server>:${PORT}/<database>",
+    "Keep the pool mode at session: Core's leader election and job locks use session advisory locks"
+  ],
+  "note": "The upstream database URL holds a password; it is sealed with the deployment and in the stack definition.",
+  "parameters": [
+    {"name": "DATABASE_URL", "label": "Upstream database URL", "type": "password", "description": "postgres://user:password@host:5432/database of the PostgreSQL server to pool.", "required": true},
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on; use a private address.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "Port", "type": "number", "default": "6432", "required": true},
+    {"name": "POOL_MODE", "label": "Pool mode", "type": "select", "default": "session", "options": [
+      {"label": "Session (required for Core)", "value": "session"},
+      {"label": "Transaction (other applications only)", "value": "transaction"}
+    ]},
+    {"name": "MAX_CLIENT_CONN", "label": "Maximum client connections", "type": "number", "default": "500", "required": true},
+    {"name": "DEFAULT_POOL_SIZE", "label": "Server connections per database", "type": "number", "default": "40", "required": true}
+  ]
+}

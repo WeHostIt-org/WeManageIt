@@ -1,0 +1,378 @@
+package addons
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/templates"
+	"wemanageit/internal/platform"
+)
+
+// Generated secrets and entered passwords are request values: the audit
+// trail's copy of an install request never shows them.
+var _ = platform.AuditSecrets("POST /api/addons/{id}/install", "values.*")
+
+// Module serves the add-on catalog and installs add-ons.
+type Module struct {
+	DB        *pgxpool.Pool
+	Templates *templates.Module
+	Stacks    *stacks.Module
+	// Containers lists an environment's containers (containers.Module.List
+	// rows), for the health of installed add-ons.
+	Containers func(ctx context.Context, environmentID string) ([]map[string]any, error)
+	catalog    Catalog
+}
+
+// New loads the catalog and lets the templates module resolve add-ons.
+func New(db *pgxpool.Pool, t *templates.Module, s *stacks.Module) (*Module, error) {
+	c, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	m := &Module{DB: db, Templates: t, Stacks: s, catalog: c}
+	t.Addon = func(id string) (templates.Template, bool) {
+		a, ok := m.find(id)
+		if !ok {
+			return templates.Template{}, false
+		}
+		return a.Template(), true
+	}
+	return m, nil
+}
+
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/addons", m.list)
+	mux.HandleFunc("GET /api/addons/{id}", m.get)
+	mux.HandleFunc("POST /api/addons/{id}/install", m.install)
+	mux.HandleFunc("DELETE /api/addons/{id}/installations/{installation}", m.uninstall)
+}
+
+func (m *Module) find(id string) (Addon, bool) {
+	for _, a := range m.catalog.Addons {
+		if a.ID == id {
+			return a, true
+		}
+	}
+	return Addon{}, false
+}
+
+// Installation is an add-on deployed to a server.
+type Installation struct {
+	// ID is the application deployment's ID.
+	ID            string `json:"id"`
+	EnvironmentID string `json:"environmentId"`
+	Environment   string `json:"environment"`
+	// Name is the Compose project.
+	Name string `json:"name"`
+	// Status is pending (awaiting approval), installing, running,
+	// unhealthy or installed (deployed, not running or not readable);
+	// Detail says why.
+	Status      string    `json:"status"`
+	Detail      string    `json:"detail,omitempty"`
+	Running     int       `json:"running"`
+	Containers  int       `json:"containers"`
+	JobID       string    `json:"jobId,omitempty"`
+	Execution   string    `json:"execution,omitempty"`
+	RequestedBy string    `json:"requestedBy"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+// View is a catalog entry with its installations. Status is
+// not-installed, or the most pressing status of its installations.
+type View struct {
+	Addon
+	Status        string         `json:"status"`
+	Installations []Installation `json:"installations"`
+}
+
+// List is the catalog with installations.
+type List struct {
+	Version int    `json:"version"`
+	Addons  []View `json:"addons"`
+}
+
+// InstallInput installs an add-on on a Docker environment. Name is the
+// Compose project (default wmi-<id>); values fill parameters, and empty
+// generated secrets are generated.
+type InstallInput struct {
+	EnvironmentID string            `json:"environmentId"`
+	Name          string            `json:"name"`
+	Values        map[string]string `json:"values"`
+}
+
+func (m *Module) list(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	installs, err := m.installations(r.Context(), "")
+	if err != nil {
+		platform.Error(w, 500, "Could not load add-on installations")
+		return
+	}
+	out := List{Version: m.catalog.Version, Addons: []View{}}
+	for _, a := range m.catalog.Addons {
+		out.Addons = append(out.Addons, m.view(a, installs[a.ID]))
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) get(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	a, ok := m.find(r.PathValue("id"))
+	if !ok {
+		platform.Error(w, 404, "Add-on not found")
+		return
+	}
+	installs, err := m.installations(r.Context(), a.ID)
+	if err != nil {
+		platform.Error(w, 500, "Could not load add-on installations")
+		return
+	}
+	platform.JSON(w, 200, m.view(a, installs[a.ID]))
+}
+
+func (m *Module) view(a Addon, installs []Installation) View {
+	a.Note = a.display(a.Note)
+	a.Footprint.Note = a.display(a.Footprint.Note)
+	connect := make([]string, len(a.Connect))
+	for i, c := range a.Connect {
+		connect[i] = a.display(c)
+	}
+	a.Connect = connect
+	if installs == nil {
+		installs = []Installation{}
+	}
+	return View{Addon: a, Status: overall(installs), Installations: installs}
+}
+
+// rank orders statuses by how much they need attention.
+var rank = map[string]int{"unhealthy": 5, "installing": 4, "pending": 3, "installed": 2, "running": 1}
+
+func overall(list []Installation) string {
+	out := "not-installed"
+	for _, i := range list {
+		if rank[i.Status] > rank[out] {
+			out = i.Status
+		}
+	}
+	return out
+}
+
+func (m *Module) install(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	a, ok := m.find(r.PathValue("id"))
+	if !ok {
+		platform.Error(w, 404, "Add-on not found")
+		return
+	}
+	var in InstallInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.Name = strings.TrimSpace(in.Name); in.Name == "" {
+		in.Name = "wmi-" + a.ID
+	}
+	values, err := a.values(in.Values)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	u := platform.CurrentUser(r)
+	d, err := m.Templates.DeployAddon(r.Context(), u, templates.DeployInput{TemplateID: "addon:" + a.ID, EnvironmentID: in.EnvironmentID, Name: in.Name, Values: values})
+	if err != nil {
+		platform.Error(w, templates.ErrorStatus(err), err.Error())
+		return
+	}
+	platform.Audit(m.DB, r, "addon.install", a.ID+"/"+d.ID, d.State)
+	installs, _ := m.installations(r.Context(), a.ID)
+	for _, i := range installs[a.ID] {
+		if i.ID == d.ID {
+			platform.JSON(w, 202, i)
+			return
+		}
+	}
+	platform.JSON(w, 202, Installation{ID: d.ID, EnvironmentID: d.EnvironmentID, Environment: d.Environment, Name: d.Name, Status: "installing", JobID: d.JobID, RequestedBy: d.RequestedBy, CreatedAt: d.CreatedAt})
+}
+
+// values checks entered values and generates empty secrets as hex, which
+// never needs escaping in Compose or configuration files.
+func (a Addon) values(entered map[string]string) (map[string]string, error) {
+	out := map[string]string{}
+	for k, v := range entered {
+		out[k] = v
+	}
+	for _, name := range a.Generated {
+		v := out[name]
+		if v == "" {
+			b := make([]byte, a.secrets[name])
+			if _, err := rand.Read(b); err != nil {
+				return nil, err
+			}
+			out[name] = hex.EncodeToString(b)
+			continue
+		}
+		if len(v) < 16 || strings.ContainsAny(v, "$\"'\\\n") {
+			return nil, &inputError{name + ": enter at least 16 characters without $, quotes, backslashes or line breaks, or leave it empty to generate one"}
+		}
+	}
+	return out, nil
+}
+
+type inputError struct{ msg string }
+
+func (e *inputError) Error() string { return e.msg }
+
+func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	a, ok := m.find(r.PathValue("id"))
+	if !ok {
+		platform.Error(w, 404, "Add-on not found")
+		return
+	}
+	d, err := m.Templates.Deployment(r.Context(), r.PathValue("installation"))
+	if err != nil || d.TemplateID != "addon:"+a.ID {
+		platform.Error(w, 404, "Installation not found")
+		return
+	}
+	if d, err = m.Templates.RemoveDeployment(r.Context(), platform.CurrentUser(r), d); err != nil {
+		platform.Error(w, templates.ErrorStatus(err), err.Error())
+		return
+	}
+	platform.Audit(m.DB, r, "addon.uninstall", a.ID+"/"+d.ID, "success")
+	platform.JSON(w, 200, map[string]any{"id": d.ID, "state": d.State, "jobId": d.JobID})
+}
+
+// installations reads pending and active add-on deployments (of one
+// add-on, or all), by add-on ID, with their status.
+func (m *Module) installations(ctx context.Context, id string) (map[string][]Installation, error) {
+	pattern := "addon:%"
+	if id != "" {
+		pattern = "addon:" + id
+	}
+	rows, err := m.DB.Query(ctx, `SELECT d.template_id,d.id::text,d.environment_id::text,e.name,d.name,d.state,coalesce(d.job_id::text,''),coalesce(j.state,''),d.requested_by_name,d.created_at
+ FROM app_deployments d JOIN environments e ON e.id=d.environment_id LEFT JOIN jobs j ON j.id=d.job_id
+ WHERE d.template_id LIKE $1 AND d.state IN ('pending','active') ORDER BY e.name,d.name`, pattern)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type row struct {
+		addon, state string
+		Installation
+	}
+	list := []row{}
+	for rows.Next() {
+		var x row
+		if err = rows.Scan(&x.addon, &x.ID, &x.EnvironmentID, &x.Environment, &x.Name, &x.state, &x.JobID, &x.Execution, &x.RequestedBy, &x.CreatedAt); err != nil {
+			return nil, err
+		}
+		x.addon = strings.TrimPrefix(x.addon, "addon:")
+		list = append(list, x)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	// Read each server's containers once, in parallel, briefly.
+	need := map[string]bool{}
+	for _, x := range list {
+		if x.state == "active" && (x.Execution == "succeeded" || x.Execution == "") {
+			need[x.EnvironmentID] = true
+		}
+	}
+	health := m.health(ctx, need)
+	out := map[string][]Installation{}
+	for _, x := range list {
+		i := x.Installation
+		switch {
+		case x.state == "pending":
+			i.Status, i.Detail = "pending", "Waiting for an administrator to approve the deployment"
+		case x.Execution == "pending" || x.Execution == "running":
+			i.Status, i.Detail = "installing", "The deployment is running"
+		case x.Execution == "failed" || x.Execution == "cancelled":
+			i.Status, i.Detail = "unhealthy", "The deployment "+x.Execution+"; open its execution for the output"
+		default:
+			i.Status, i.Detail, i.Running, i.Containers = health[x.EnvironmentID].status(x.Name)
+		}
+		out[x.addon] = append(out[x.addon], i)
+	}
+	return out, nil
+}
+
+// serverHealth is one environment's stack health, or why it is unknown.
+type serverHealth struct {
+	stacks map[string]stacks.StackHealth
+	err    error
+}
+
+func (h serverHealth) status(project string) (string, string, int, int) {
+	if h.err != nil {
+		return "installed", "Could not read the server's containers: " + h.err.Error(), 0, 0
+	}
+	s, ok := h.stacks[project]
+	switch {
+	case !ok || s.Containers == 0:
+		return "installed", "No containers: the stack is stopped or was removed outside WeManageIt", 0, 0
+	case s.Health == "healthy":
+		return "running", "", s.Running, s.Containers
+	case s.Health == "starting":
+		return "installing", "Containers are starting", s.Running, s.Containers
+	case s.Health == "unhealthy":
+		return "unhealthy", "A container is stopped, restarting or failing its health check", s.Running, s.Containers
+	}
+	return "installed", "", s.Running, s.Containers
+}
+
+func (m *Module) health(ctx context.Context, envs map[string]bool) map[string]serverHealth {
+	out := map[string]serverHealth{}
+	if len(envs) == 0 {
+		return out
+	}
+	if m.Containers == nil || m.Stacks == nil {
+		for id := range envs {
+			out[id] = serverHealth{err: errUnavailable}
+		}
+		return out
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for id := range envs {
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			c, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			h := serverHealth{stacks: map[string]stacks.StackHealth{}}
+			rows, err := m.Containers(c, id)
+			if err == nil {
+				var list []stacks.StackHealth
+				if list, err = m.Stacks.Health(c, id, rows); err == nil {
+					for _, s := range list {
+						h.stacks[s.Name] = s
+					}
+				}
+			}
+			h.err = err
+			mu.Lock()
+			out[id] = h
+			mu.Unlock()
+		}(id)
+	}
+	wg.Wait()
+	return out
+}
+
+var errUnavailable = &inputError{"container listing is unavailable"}

@@ -7,6 +7,7 @@ import {
   ArrowRight,
   BadgeCheck,
   BookMarked,
+  Boxes,
   Compass,
   Download,
   ExternalLink,
@@ -59,6 +60,12 @@ import {
   hostLabels,
 } from "./types";
 import { LandsIn } from "./Preview";
+import {
+  AddonDetail,
+  AddonsSection,
+  matchesAddon,
+  type AddonList,
+} from "./Addons";
 import "./marketplace.css";
 
 type View =
@@ -66,6 +73,7 @@ type View =
   | { kind: "installed" }
   | { kind: "updates" }
   | { kind: "catalogs" }
+  | { kind: "addons" }
   | { kind: "category"; id: string }
   | { kind: "tier"; id: Tier };
 
@@ -138,6 +146,9 @@ export default function Marketplace({
     [query, setQuery] = useState(""),
     [sort, setSort] = useState<"name" | "trust">("name"),
     [selected, setSelected] = useState<string | null>(null),
+    [addons, setAddons] = useState<AddonList | null>(null),
+    [addonError, setAddonError] = useState(""),
+    [selectedAddon, setSelectedAddon] = useState<string | null>(null),
     [reviewing, setReviewing] = useState<{
       offer: Offer;
       installed?: Installed;
@@ -151,35 +162,62 @@ export default function Marketplace({
       setError(message(e));
     }
   }
+  // Core add-ons load on their own: a failure there leaves plugins usable.
+  async function loadAddons() {
+    try {
+      setAddons(await api<AddonList>("/addons"));
+      setAddonError("");
+    } catch (e) {
+      setAddonError(message(e));
+    }
+  }
   useEffect(() => {
     void load();
+    void loadAddons();
   }, []);
 
   // Plugin pages open over the list and add a history entry, so browser
   // Back returns to the list as it was.
   useEffect(() => {
     const onPop = () => {
-      const id = (history.state as { marketplacePlugin?: string } | null)
-        ?.marketplacePlugin;
+      const state = history.state as {
+        marketplacePlugin?: string;
+        marketplaceAddon?: string;
+      } | null;
+      const id = state?.marketplacePlugin,
+        addon = state?.marketplaceAddon;
       setSelected(id ?? null);
-      if (!id) requestAnimationFrame(() => window.scrollTo(0, scroll.current));
+      setSelectedAddon(addon ?? null);
+      if (!id && !addon)
+        requestAnimationFrame(() => window.scrollTo(0, scroll.current));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   function open(id: string) {
-    if (!selected) scroll.current = window.scrollY;
+    if (!selected && !selectedAddon) scroll.current = window.scrollY;
     history.pushState({ marketplacePlugin: id }, "", location.hash);
     setSelected(id);
+    setSelectedAddon(null);
+    window.scrollTo(0, 0);
+  }
+  function openAddon(id: string) {
+    if (!selected && !selectedAddon) scroll.current = window.scrollY;
+    history.pushState({ marketplaceAddon: id }, "", location.hash);
+    setSelectedAddon(id);
+    setSelected(null);
     window.scrollTo(0, 0);
   }
   function close() {
-    if (
-      (history.state as { marketplacePlugin?: string } | null)
-        ?.marketplacePlugin
-    )
-      history.back();
-    else setSelected(null);
+    const state = history.state as {
+      marketplacePlugin?: string;
+      marketplaceAddon?: string;
+    } | null;
+    if (state?.marketplacePlugin || state?.marketplaceAddon) history.back();
+    else {
+      setSelected(null);
+      setSelectedAddon(null);
+    }
   }
 
   const entries = useMemo<Entry[]>(() => {
@@ -199,6 +237,8 @@ export default function Marketplace({
   }, [market]);
 
   const entry = entries.find((e) => e.manifest.id === selected) ?? null;
+  const addon = addons?.addons.find((a) => a.id === selectedAddon) ?? null;
+  const detail = !!entry || !!addon;
   const review = (e: Entry) =>
     e.offer && setReviewing({ offer: e.offer, installed: e.installed });
 
@@ -224,7 +264,10 @@ export default function Marketplace({
           }}
         />
       )}
-      <div hidden={!!entry}>
+      {addon && (
+        <AddonDetail addon={addon} onBack={close} onChanged={loadAddons} />
+      )}
+      <div hidden={detail}>
         <MarketHead query={query} onQuery={setQuery} />
         {market?.notes.map((n) => (
           <p className="market-note" key={n}>
@@ -237,10 +280,18 @@ export default function Marketplace({
             onView={setView}
             entries={entries}
             catalogs={market?.catalogs.length ?? 0}
+            addons={addons?.addons.length ?? 0}
           />
           <div className="market-main">
             {!market ? (
               <p className="muted">Loading the Marketplace…</p>
+            ) : view.kind === "addons" ? (
+              <AddonsSection
+                list={addons}
+                error={addonError}
+                query={query.trim()}
+                onOpen={openAddon}
+              />
             ) : view.kind === "catalogs" && !query ? (
               <Catalogs
                 catalogs={market.catalogs}
@@ -263,18 +314,35 @@ export default function Marketplace({
                 }
               />
             ) : (
-              <Listing
-                view={view}
-                entries={entries}
-                query={query.trim()}
-                sort={sort}
-                onSort={setSort}
-                onView={setView}
-                onOpen={open}
-                onReview={review}
-                onLaunch={onOpenPlugin}
-                onClear={() => setQuery("")}
-              />
+              <>
+                <Listing
+                  view={view}
+                  entries={entries}
+                  query={query.trim()}
+                  sort={sort}
+                  onSort={setSort}
+                  onView={setView}
+                  onOpen={open}
+                  onReview={review}
+                  onLaunch={onOpenPlugin}
+                  onClear={() => setQuery("")}
+                />
+                {/* Core add-ons stay apart from plugins: on Discover below
+                    the plugin shelves, and in search results when they
+                    match. */}
+                {(view.kind === "discover" ||
+                  (query.trim() &&
+                    addons?.addons.some((a) =>
+                      matchesAddon(a, query.trim()),
+                    ))) && (
+                  <AddonsSection
+                    list={addons}
+                    error={addonError}
+                    query={query.trim()}
+                    onOpen={openAddon}
+                  />
+                )}
+              </>
             )}
           </div>
         </div>
@@ -309,7 +377,10 @@ function MarketHead({
     <header className="market-head">
       <div>
         <h1>Marketplace</h1>
-        <p>Plugins that add integrations to WeManageIt.</p>
+        <p>
+          Plugins that add integrations to WeManageIt, and Core add-ons that
+          extend it.
+        </p>
       </div>
       <label className="market-search">
         <Search size={18} aria-hidden="true" />
@@ -330,11 +401,13 @@ function Rail({
   onView,
   entries,
   catalogs,
+  addons,
 }: {
   view: View;
   onView: (v: View) => void;
   entries: Entry[];
   catalogs: number;
+  addons: number;
 }) {
   const is = (v: View) =>
     v.kind === view.kind &&
@@ -374,6 +447,8 @@ function Rail({
         )}
         {item({ kind: "catalogs" }, "Catalogs", BookMarked, catalogs)}
       </ul>
+      <h2>WeManageIt Core</h2>
+      <ul>{item({ kind: "addons" }, "Core add-ons", Boxes, addons)}</ul>
       {used.length > 0 && (
         <>
           <h2>Categories</h2>
