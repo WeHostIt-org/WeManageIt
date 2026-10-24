@@ -79,7 +79,7 @@ func (m *Module) attention(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := m.openAlerts(ctx)
 	if add("alerts", err) {
-		out.Items = append(out.Items, items...)
+		out.Items = append(out.Items, scopedAlerts(items, platform.Reaching(r, "read"))...)
 	}
 	if m.Approvals != nil {
 		list, err := m.Approvals(ctx, u)
@@ -144,6 +144,33 @@ func (m *Module) attention(w http.ResponseWriter, r *http.Request) {
 		return a.At.After(b.At)
 	})
 	platform.JSON(w, 200, out)
+}
+
+// alertKinds maps alert resource kinds to permission kinds, as the alerts
+// list does.
+var alertKinds = map[string]string{"environment": "server", "stack": "stack", "swarm": "swarm", "monitor": "uptime-monitor"}
+
+// scopedAlerts keeps the alerts the person may read, by the rule of GET
+// /api/alerts: the server an alert names, and the stack, swarm or monitor it
+// is about. An alert's title, message and resource name can name its
+// server, so an alert about a stack on a server the person cannot read is
+// left out even when they may read the stack. Alerts about no resource
+// (Core itself) stay.
+func scopedAlerts(items []AttentionItem, reach platform.Reach) []AttentionItem {
+	if platform.Everything(reach) {
+		return items
+	}
+	out := []AttentionItem{}
+	for _, i := range items {
+		if i.EnvironmentID != "" && !reach("server", i.EnvironmentID) {
+			continue
+		}
+		if kind, ok := alertKinds[i.ResourceKind]; ok && i.ResourceID != "" && !reach(kind, i.ResourceID) {
+			continue
+		}
+		out = append(out, i)
+	}
+	return out
 }
 
 // openAlerts lists open warning and critical alerts, including usage

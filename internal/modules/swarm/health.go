@@ -278,8 +278,34 @@ func (m *Module) health(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not check the Swarm")
 	default:
 		logError("record health", err)
+		if s, err := m.Get(r.Context(), r.PathValue("id")); err == nil {
+			h.hideServers(s.hiddenManagers(platform.Reaching(r, "read")))
+		}
 		platform.JSON(w, 200, h)
 	}
+}
+
+// hideServers leaves out the hidden manager servers (see Swarm.hideServers)
+// and their names from the problems and summary.
+func (h *Health) hideServers(hidden []Manager) {
+	if len(hidden) == 0 {
+		return
+	}
+	gone := map[string]bool{}
+	for _, mgr := range hidden {
+		gone[mgr.EnvironmentID] = true
+	}
+	kept := []ManagerHealth{}
+	for _, mh := range h.Managers {
+		if !gone[mh.EnvironmentID] {
+			kept = append(kept, mh)
+		}
+	}
+	h.Managers = kept
+	for i := range h.Problems {
+		h.Problems[i] = conceal(h.Problems[i], hidden)
+	}
+	h.Summary, h.Via = conceal(h.Summary, hidden), conceal(h.Via, hidden)
 }
 
 // Run checks every Swarm on an interval.

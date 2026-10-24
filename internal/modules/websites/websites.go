@@ -273,9 +273,22 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 500, "Could not load sites")
 			return
 		}
+		s.hideServers(r)
 		out = append(out, s)
 	}
 	platform.JSON(w, 200, out)
+}
+
+// hideServers empties the servers a site runs and previews on for a member
+// who may not read them: site membership does not reveal the server.
+func (s *Site) hideServers(r *http.Request) {
+	reach := platform.Reaching(r, "read")
+	if s.EnvironmentID != "" && !reach("server", s.EnvironmentID) {
+		s.EnvironmentID, s.Environment = "", ""
+	}
+	if s.PreviewEnvironmentID != "" && !reach("server", s.PreviewEnvironmentID) {
+		s.PreviewEnvironmentID = ""
+	}
 }
 
 // Search finds the sites u can open whose name, domains or repository
@@ -302,6 +315,7 @@ func (m *Module) Search(ctx context.Context, u platform.User, q string, limit in
 
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	if s, ok := m.access(w, r, RoleEditor); ok {
+		s.hideServers(r)
 		platform.JSON(w, 200, s)
 	}
 }

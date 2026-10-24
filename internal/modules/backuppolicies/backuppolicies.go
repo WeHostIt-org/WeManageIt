@@ -218,6 +218,15 @@ type Policy struct {
 	Healthcheck *Healthcheck `json:"healthcheck"`
 }
 
+// hideServer empties the policy's server for someone who may read the
+// policy but not the server it backs up: a permission on a backup policy
+// does not reveal its server.
+func (p *Policy) hideServer(reach platform.Reach) {
+	if !reach("server", p.EnvironmentID) {
+		p.EnvironmentID, p.Server = "", ""
+	}
+}
+
 // Recovery tries a backup interrupted by a lost connection to its server
 // again, up to Attempts more times, each after the server reconnects
 // within WaitMinutes. Only backups are tried again: restores and other

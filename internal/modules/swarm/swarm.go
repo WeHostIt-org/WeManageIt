@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -209,6 +210,10 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load Swarms")
 		return
 	}
+	reach := platform.Reaching(r, "read")
+	for i := range list {
+		list[i].hideServers(reach)
+	}
 	platform.JSON(w, 200, list)
 }
 
@@ -218,7 +223,50 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Swarm not found")
 		return
 	}
+	s.hideServers(platform.Reaching(r, "read"))
 	platform.JSON(w, 200, s)
+}
+
+// hiddenWord stands in for a manager server's name the person may not read.
+const hiddenWord = "a manager server"
+
+// hiddenManagers are the Swarm's managers on servers reach does not allow.
+func (s Swarm) hiddenManagers(reach platform.Reach) []Manager {
+	out := []Manager{}
+	for _, mgr := range s.Managers {
+		if !reach("server", mgr.EnvironmentID) {
+			out = append(out, mgr)
+		}
+	}
+	return out
+}
+
+// conceal replaces the names of hidden managers in text.
+func conceal(text string, hidden []Manager) string {
+	for _, mgr := range hidden {
+		if mgr.Name != "" {
+			text = strings.ReplaceAll(text, mgr.Name, hiddenWord)
+		}
+	}
+	return text
+}
+
+// hideServers leaves out the manager servers the person may not read, and
+// their names from the health summary: a permission on a Swarm does not
+// reveal its manager servers.
+func (s *Swarm) hideServers(reach platform.Reach) {
+	hidden := s.hiddenManagers(reach)
+	if len(hidden) == 0 {
+		return
+	}
+	kept := []Manager{}
+	for _, mgr := range s.Managers {
+		if reach("server", mgr.EnvironmentID) {
+			kept = append(kept, mgr)
+		}
+	}
+	s.Managers = kept
+	s.HealthSummary = conceal(s.HealthSummary, hidden)
 }
 
 // swarmInfo is the Swarm part of Docker's /info.
@@ -394,12 +442,36 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	id := r.PathValue("id")
+	ctx := r.Context()
+	// Someone who may change the Swarm but not read some of its manager
+	// servers does not see them (hideServers): they stay managers. New
+	// managers must be servers the person may read.
+	reach := platform.Reaching(r, "read")
+	existing, hidden := map[string]bool{}, []Manager{}
+	if id != "" {
+		if s, err := m.Get(ctx, id); err == nil {
+			hidden = s.hiddenManagers(reach)
+			for _, mgr := range hidden {
+				if !slices.Contains(in.Managers, mgr.EnvironmentID) {
+					in.Managers = append(in.Managers, mgr.EnvironmentID)
+				}
+			}
+			for _, mgr := range s.Managers {
+				existing[mgr.EnvironmentID] = true
+			}
+		}
+	}
+	for _, envID := range in.Managers {
+		if !existing[envID] && !reach("server", envID) {
+			platform.Error(w, 403, "You do not have read access to that manager server")
+			return
+		}
+	}
 	if err := in.validate(); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	id := r.PathValue("id")
-	ctx := r.Context()
 	// Every reachable manager must be an active manager of one Swarm; at
 	// least one must answer so the Swarm's identity is known.
 	cluster, warnings := "", []string{}
@@ -411,19 +483,19 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if env.Kind == "kubernetes" || strings.Contains(err.Error(), "Podman") {
-				platform.Error(w, 400, err.Error())
+				platform.Error(w, 400, conceal(err.Error(), hidden))
 				return
 			}
-			warnings = append(warnings, env.Name+" is unreachable now: "+err.Error())
+			warnings = append(warnings, conceal(env.Name+" is unreachable now: "+err.Error(), hidden))
 			continue
 		}
 		e.Close()
 		if p := managerProblem(env.Name, info); p != "" {
-			platform.Error(w, 400, p)
+			platform.Error(w, 400, conceal(p, hidden))
 			return
 		}
 		if cluster != "" && info.Cluster.ID != cluster {
-			platform.Error(w, 400, env.Name+" belongs to a different Swarm than the other managers")
+			platform.Error(w, 400, conceal(env.Name+" belongs to a different Swarm than the other managers", hidden))
 			return
 		}
 		cluster = info.Cluster.ID
@@ -485,6 +557,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "swarm.save", id, "success")
 	s, _ := m.Get(ctx, id)
+	s.hideServers(reach)
 	status := 200
 	if r.Method == "POST" {
 		status = 201

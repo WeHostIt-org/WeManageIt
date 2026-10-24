@@ -75,7 +75,7 @@ type State struct {
 	LatencyMs  *int        `json:"latencyMs"`
 	Message    string      `json:"message"`
 	Cert       *probe.Cert `json:"cert"`
-	// Uptime is the share of up checks, 0–1, over 24 hours, 30 days and a
+	// Uptime is the share of up checks, 0â€“1, over 24 hours, 30 days and a
 	// year; nil when nothing was checked.
 	Uptime24h *float64 `json:"uptime24h"`
 	Uptime30d *float64 `json:"uptime30d"`
@@ -678,6 +678,42 @@ func (m *Module) one(ctx context.Context, id string) (Monitor, error) {
 	return list[0], nil
 }
 
+// hideServers empties, in each monitor's resource, the server it is on and
+// the picker's label (which names the server) for someone who may read the
+// monitor but not that server: a permission on a monitor does not reveal
+// its server.
+func hideServers(list []Monitor, reach platform.Reach) {
+	for i := range list {
+		if res := list[i].Resource; res != nil && res.EnvironmentID != "" && !reach("server", res.EnvironmentID) {
+			hidden := *res
+			hidden.EnvironmentID, hidden.Label = "", ""
+			list[i].Resource = &hidden
+		}
+	}
+}
+
+// visible is one monitor as the person making r may see it (hideServers).
+func visible(r *http.Request, mon Monitor) Monitor {
+	list := []Monitor{mon}
+	hideServers(list, platform.Reaching(r, "read"))
+	return list[0]
+}
+
+// keepHiddenServer puts back the server and label of a saved monitor's
+// resource that hideServers emptied, when someone who cannot read that
+// server saves the monitor without choosing another resource.
+func keepHiddenServer(in, before *Resource, reach platform.Reach) {
+	if in == nil || before == nil || before.EnvironmentID == "" || reach("server", before.EnvironmentID) {
+		return
+	}
+	if in.EnvironmentID == "" && in.Kind == before.Kind {
+		in.EnvironmentID = before.EnvironmentID
+		if in.Label == "" {
+			in.Label = before.Label
+		}
+	}
+}
+
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	where, args := []string{}, []any{}
@@ -718,6 +754,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if q.Get("recent") != "" {
 		m.addRecent(r.Context(), list, 40)
 	}
+	hideServers(list, platform.Reaching(r, "read"))
 	platform.JSON(w, 200, list)
 }
 
@@ -729,6 +766,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	}
 	list := []Monitor{mon}
 	m.addRecent(r.Context(), list, 100)
+	hideServers(list, platform.Reaching(r, "read"))
 	platform.JSON(w, 200, list[0])
 }
 
@@ -779,6 +817,9 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		id = platform.ID()
+	}
+	if before != nil {
+		keepHiddenServer(in.Resource, before.Resource, platform.Reaching(r, "read"))
 	}
 	spec, secrets, err := m.validate(ctx, tx, id, &in, stored)
 	if err != nil {
@@ -874,7 +915,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mon.PushToken = token
-	platform.JSON(w, 200, mon)
+	platform.JSON(w, 200, visible(r, mon))
 }
 
 func (m *Module) saveTags(ctx context.Context, tx pgx.Tx, id string, tags []Tagged) error {
@@ -991,7 +1032,7 @@ func (m *Module) action(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 500, "Could not clone the monitor")
 			return
 		}
-		platform.JSON(w, 200, clone)
+		platform.JSON(w, 200, visible(r, clone))
 		return
 	case "push-token":
 		if mon.Type != TypePush {
@@ -1006,11 +1047,11 @@ func (m *Module) action(w http.ResponseWriter, r *http.Request) {
 		platform.Audit(m.DB, r, "uptime.monitor.push-token", "uptime-monitor:"+id, "success")
 		mon, _ = m.one(ctx, id)
 		mon.PushToken = token
-		platform.JSON(w, 200, mon)
+		platform.JSON(w, 200, visible(r, mon))
 		return
 	}
 	mon, _ = m.one(ctx, id)
-	platform.JSON(w, 200, mon)
+	platform.JSON(w, 200, visible(r, mon))
 }
 
 func (m *Module) setActive(ctx context.Context, r *http.Request, ids []string, active bool) error {

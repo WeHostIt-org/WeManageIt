@@ -3,6 +3,7 @@ package uptime
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -121,12 +122,13 @@ func (m *Module) vantagePoints(w http.ResponseWriter, r *http.Request) {
 	for _, x := range watchers {
 		priority[x.AgentID] = x.Priority
 	}
+	reach := platform.Reaching(r, "read")
 	m.vs.mu.Lock()
 	counts, names := map[string]int{}, map[string][]string{}
 	for id, p := range m.vs.agentP {
 		counts[id] = len(p.Monitors)
 		for _, mon := range p.Monitors {
-			if len(names[id]) < 20 {
+			if len(names[id]) < 20 && reach("uptime-monitor", mon.ID) {
 				names[id] = append(names[id], mon.Name)
 			}
 		}
@@ -182,6 +184,7 @@ func (m *Module) vantagePoints(w http.ResponseWriter, r *http.Request) {
 			Late: a.late, CoreAddress: a.core, Monitors: counts[a.id], Names: list, Watcher: priority[a.id],
 			Enabled: a.enabled, Trusted: a.trusted, EnabledAt: a.enabledAt, EnabledBy: a.enabledBy})
 	}
+	scopeVantage(&out, reach)
 	platform.JSON(w, 200, out)
 }
 
@@ -334,7 +337,7 @@ func (m *Module) watchers(w http.ResponseWriter, r *http.Request) {
 	if kinds == nil {
 		kinds = []string{}
 	}
-	platform.JSON(w, 200, map[string]any{"watchers": list, "kinds": kinds})
+	platform.JSON(w, 200, map[string]any{"watchers": scopeWatchers(list, platform.Reaching(r, "read")), "kinds": kinds})
 }
 
 // saveWatchers replaces the watchers: 0–3 uptime agents, in priority
@@ -508,5 +511,60 @@ func (m *Module) monitorVantage(w http.ResponseWriter, r *http.Request) {
 			out.Points = append(out.Points, VantagePoint{ID: a, Name: m.agentName(a), Assigned: true, Online: m.agentOnline(ctx, a)})
 		}
 	}
+	hidePoints(out.Points, platform.Reaching(r, "read"))
 	platform.JSON(w, 200, out)
+}
+
+// hidePoints replaces the ID and name of each vantage point (an agent's
+// server) the person may not read: a permission on a monitor does not
+// reveal the servers that check it. Their results stay, under a
+// placeholder.
+func hidePoints(points []VantagePoint, reach platform.Reach) {
+	if platform.Everything(reach) {
+		return
+	}
+	n := 0
+	for i := range points {
+		if points[i].ID != "core" && !reach("server", points[i].ID) {
+			n++
+			points[i].ID, points[i].Name = fmt.Sprintf("hidden-%d", n), "Another server"
+		}
+	}
+}
+
+// scopeVantage keeps the uptime agents, requests and watchers on servers
+// the person may read, and the names of the monitors they may read.
+func scopeVantage(out *VantagePoints, reach platform.Reach) {
+	if platform.Everything(reach) {
+		return
+	}
+	agents := []VantageAgent{}
+	for _, a := range out.Agents {
+		if reach("server", a.ID) {
+			agents = append(agents, a)
+		}
+	}
+	out.Agents = agents
+	requests := []VantageRequest{}
+	for _, q := range out.Requests {
+		if reach("server", q.ID) {
+			requests = append(requests, q)
+		}
+	}
+	out.Requests = requests
+	out.Watchers = scopeWatchers(out.Watchers, reach)
+}
+
+// scopeWatchers keeps the watchers on servers the person may read.
+func scopeWatchers(list []Watcher, reach platform.Reach) []Watcher {
+	if platform.Everything(reach) {
+		return list
+	}
+	out := []Watcher{}
+	for _, x := range list {
+		if reach("server", x.AgentID) {
+			out = append(out, x)
+		}
+	}
+	return out
 }

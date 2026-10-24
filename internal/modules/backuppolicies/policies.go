@@ -327,11 +327,13 @@ func (m *Module) listPolicies(w http.ResponseWriter, r *http.Request) {
 		out = append(out, p)
 	}
 	rows.Close()
+	servers := platform.Reaching(r, "read")
 	for i := range out {
 		if err = m.fill(r.Context(), &out[i]); err != nil {
 			platform.Error(w, 500, "Could not load backup policies")
 			return
 		}
+		out[i].hideServer(servers)
 	}
 	platform.JSON(w, 200, out)
 }
@@ -354,6 +356,7 @@ func (m *Module) getPolicy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load the policy's runs")
 		return
 	}
+	p.hideServer(platform.Reaching(r, "read"))
 	platform.JSON(w, 200, PolicyDetail{Policy: p, Runs: runs})
 }
 
