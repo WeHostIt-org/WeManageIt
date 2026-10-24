@@ -36,6 +36,7 @@ func (f coreFeatures) wire() {
 	f.pluginsInventory()
 	f.pluginsCompliance()
 	f.pluginsIncidents()
+	f.inventoryCompliance()
 }
 
 // pluginsObservability lets plugins write logs and metrics to the Observe
@@ -187,3 +188,33 @@ func (f coreFeatures) pluginsIncidents() {
 		return u.ID != "" && f.auth.CanExecute(ctx, u.ID, "server", environmentID)
 	}
 }
+
+// inventoryCompliance shares the inventory's view of assets with
+// Compliance (owner, project label, stage, criticality and relations, for
+// selectors and scores: Compliance decision Q2) and counts compliance
+// findings and drift in the inventory's health and impact.
+func (f coreFeatures) inventoryCompliance() {
+	inv, c := f.inventory, f.compliance
+	c.Inventory = func(ctx context.Context, key string) (compliance.AssetInfo, bool) {
+		a, err := inv.Describe(ctx, key)
+		if err != nil {
+			return compliance.AssetInfo{}, false
+		}
+		out := compliance.AssetInfo{Name: a.Name, Owner: a.OwnerGroup, Project: a.ProjectName, Stage: a.Stage, Criticality: a.EffectiveCriticality, Tags: a.Tags}
+		if rel, err := inv.Relations(ctx, key, 2, nil); err == nil {
+			for _, r := range rel {
+				out.Relations = append(out.Relations, r.Key)
+			}
+		}
+		return out, true
+	}
+	inv.Findings = func(ctx context.Context, keys []string) map[string]inventory.FindingCounts {
+		counts, _ := c.Findings(ctx, keys)
+		out := make(map[string]inventory.FindingCounts, len(counts))
+		for k, n := range counts {
+			out[k] = inventory.FindingCounts{Critical: n.Critical, High: n.High, Medium: n.Medium, Low: n.Low, Drift: n.Drift}
+		}
+		return out
+	}
+}
+

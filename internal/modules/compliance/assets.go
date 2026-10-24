@@ -99,6 +99,14 @@ func (m *Module) describe(ctx context.Context, key string) AssetInfo {
 				a.Tags = []string{}
 			}
 			a.Key, a.Kind = key, kindOf(key)
+			// Scans reach the asset through its server, whatever the
+			// inventory says about it.
+			if a.Environment == "" {
+				a.Environment = environmentOf(key)
+			}
+			if m.Fleets != nil && a.Environment != "" && a.Groups == nil {
+				a.Groups, _ = m.Fleets.GroupsOf(ctx, a.Environment)
+			}
 			return a
 		}
 	}
