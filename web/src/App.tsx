@@ -63,6 +63,7 @@ import {
   Factory,
   Cloud,
   BellRing,
+  AlertOctagon as AlertOctagonIcon,
   Siren,
   Tags,
   DatabaseBackup,
@@ -75,6 +76,14 @@ import {
   GitMerge,
   Settings2,
   ScrollText,
+  Search as SearchIcon,
+  Telescope,
+  BellOff,
+  Target,
+  Database,
+  Inbox,
+  Link2,
+  Camera,
 } from "lucide-react";
 import {
   api,
@@ -91,6 +100,7 @@ import {
 import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
 import {
   pageAreas,
+  pageHash,
   pageFromLocation,
   workspaceAreas,
   detailFromLocation,
@@ -103,7 +113,14 @@ import {
   type WorkspaceArea,
   clearAuthOutcome,
   isLinkOutcome,
+  adminPages,
 } from "./lib/workspaces";
+import {
+  parseSearchHash,
+  searchHash,
+  type Destination,
+  type Hit,
+} from "./lib/search";
 import ServerWorkspace from "./modules/infrastructure/ServerWorkspace";
 import StackWorkspace from "./modules/infrastructure/StackWorkspace";
 import ContainerWorkspace from "./modules/infrastructure/ContainerWorkspace";
@@ -114,10 +131,12 @@ import {
 } from "./modules/kubernetes/KubeDetail";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
-import Resources from "./modules/resources/Resources";
-import GlobalSearch, {
-  type Destination,
-} from "./modules/resources/GlobalSearch";
+import Inventory from "./modules/inventory/Inventory";
+import ServiceMap from "./modules/inventory/ServiceMap";
+import Hardware from "./modules/inventory/Hardware";
+import RelatedPanel from "./modules/inventory/RelatedPanel";
+import GlobalSearch from "./modules/resources/GlobalSearch";
+import SearchPage from "./modules/search/SearchPage";
 import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
@@ -165,6 +184,17 @@ import StatusOverview from "./modules/status/Overview";
 import Monitors from "./modules/status/Monitors";
 import StatusPages from "./modules/status/StatusPages";
 import Incidents from "./modules/status/Incidents";
+import {
+  EscalationPolicies,
+  IncidentIntegrations,
+  IncidentReports,
+  IncidentRules,
+  IncidentSettings,
+  IncidentsOverview,
+  IncidentsRoute,
+  MyOnCall,
+  OnCall,
+} from "./modules/incidents";
 import UptimeMaintenance from "./modules/status/Maintenance";
 import StatusSettings from "./modules/status/StatusSettings";
 import DockerSockets from "./modules/status/DockerSockets";
@@ -206,6 +236,7 @@ import Backups from "./modules/backups/Backups";
 import Identity from "./modules/auth/Identity";
 import StepUp from "./modules/auth/StepUp";
 import Vulnerabilities from "./modules/vulnerabilities/Vulnerabilities";
+import Compliance from "./modules/compliance/Compliance";
 import Import from "./modules/imports/Import";
 import Alerts from "./modules/alerts/Alerts";
 import WorkspaceHome from "./modules/workspaces/WorkspaceHome";
@@ -213,9 +244,35 @@ import WorkspaceFolders from "./modules/workspaces/Folders";
 import WorkspaceTrash from "./modules/workspaces/Trash";
 import WorkspaceSettings from "./modules/workspaces/Settings";
 import Triggers from "./modules/triggers/Triggers";
-import { wikiFromLocation, type WikiRoute } from "./lib/wiki";
+import { wikiFromLocation, wikiHash, type WikiRoute } from "./lib/wiki";
 // The Wiki carries every page of the documentation, so it loads on first use.
 const Wiki = lazy(() => import("./modules/wiki/Wiki"));
+// Observe pages load on first use; Explore and the panels pull in Monaco,
+// uPlot and Apache Arrow, which stay out of the main bundle.
+const ObserveExplore = lazy(() => import("./modules/observe/pages/Explore"));
+const ObserveMetrics = lazy(
+  () => import("./modules/observe/pages/MetricsBrowser"),
+);
+const ObserveLogs = lazy(() => import("./modules/observe/pages/LogsBrowser"));
+const ObserveTraces = lazy(() => import("./modules/observe/pages/Traces"));
+const ObserveRules = lazy(() => import("./modules/observe/pages/AlertRules"));
+const ObserveSilences = lazy(() => import("./modules/observe/pages/Silences"));
+const ObserveSLOs = lazy(() => import("./modules/observe/pages/SLOs"));
+const ObserveSources = lazy(
+  () => import("./modules/observe/pages/DataSources"),
+);
+const ObserveIngestion = lazy(
+  () => import("./modules/observe/pages/Ingestion"),
+);
+const ObserveStorage = lazy(
+  () => import("./modules/observe/pages/TelemetryStorage"),
+);
+const ObserveCorrelations = lazy(
+  () => import("./modules/observe/pages/Correlations"),
+);
+const ObserveSnapshots = lazy(
+  () => import("./modules/observe/pages/Snapshots"),
+);
 import Workers from "./modules/workers/Workers";
 import ServiceLogs from "./modules/workers/ServiceLogs";
 import Versions from "./modules/delivery/Versions";
@@ -312,7 +369,11 @@ export default function App() {
     [sites, setSites] = useState<Site[]>([]),
     [siteId, setSiteId] = useState(""),
     // The content file to open, from the onboarding report.
-    [contentFile, setContentFile] = useState("");
+    [contentFile, setContentFile] = useState(""),
+    // The search page's query and time range, from #Search?q=….
+    [searchRoute, setSearchRoute] = useState(() =>
+      parseSearchHash(location.hash),
+    );
   const lastPages = useRef<Partial<Record<WorkspaceArea, Page>>>({});
   // retryNow ends the wait before the next start-up attempt.
   const retryNow = useRef<() => void>(() => {});
@@ -358,6 +419,7 @@ export default function App() {
         return null;
       });
       setPage(next);
+      if (next === "Search") setSearchRoute(parseSearchHash(location.hash));
       if (next !== "Settings") {
         setArea(pageAreas[next]);
         lastPages.current[pageAreas[next]] = next;
@@ -371,43 +433,7 @@ export default function App() {
     };
   }, []);
   useEffect(() => {
-    if (
-      user &&
-      user.role !== "admin" &&
-      [
-        "Activity",
-        "Backups",
-        "Identity & access",
-        "Import",
-        "Shared configuration",
-        "Compose stacks",
-        "Registries",
-        "Executions",
-        "Git repositories",
-        "Checkouts",
-        "Image builds",
-        "Builders",
-        "Resource syncs",
-        "GitOps automation",
-        "Procedures",
-        "Actions",
-        "Flows",
-        "Apps",
-        "Dependencies",
-        "Terminals",
-        "Schedules",
-        "HTTP routes",
-        "Git webhooks",
-        "Triggers",
-        "Workers",
-        "Service logs",
-        "Versions",
-        "Changes & promotion",
-        "Delivery settings",
-        "Marketplace",
-        "Plugin",
-      ].includes(page)
-    )
+    if (user && user.role !== "admin" && adminPages.includes(page))
       go("Overview");
   }, [user, page]);
   useEffect(() => {
@@ -699,12 +725,15 @@ export default function App() {
     setWiki(null);
     setDetail(null);
     setPage(p);
+    // #Search alone is an empty search; openSearch carries a query.
+    if (p === "Search") setSearchRoute({ q: "", from: "", to: "" });
     if (p !== "Settings") {
       setArea(pageAreas[p]);
       lastPages.current[pageAreas[p]] = p;
     }
-    if (location.hash !== "#" + encodeURIComponent(p))
-      history.pushState(null, "", "#" + encodeURIComponent(p));
+    const hash = pageHash(p);
+    if (location.hash.split("?")[0] !== hash)
+      history.pushState(null, "", hash);
     setMobile(false);
   }
   // closeWiki returns to the page the Wiki was opened over.
@@ -714,7 +743,7 @@ export default function App() {
       ? detailHash(detail)
       : page === "Plugin" && pluginRoute
         ? pluginHash(pluginRoute.id, pluginRoute.tab)
-        : "#" + encodeURIComponent(page);
+        : pageHash(page);
     history.pushState(null, "", hash);
     window.scrollTo(0, 0);
   }
@@ -752,23 +781,147 @@ export default function App() {
     if (r.kind === "stack") setStackFocus({ stack: r.id });
     go(kindPages[r.kind]);
   }
-  function open(d: Destination) {
-    if (d.kind === "page") return go(d.page as Page);
-    const r = d.result;
-    if (r.kind === "container")
-      return openDetail({
-        kind: "container",
-        environment: r.environmentId!,
-        container: r.name,
-        tab: "overview",
-      });
-    if (r.kind === "service")
-      return openDetail({ kind: "stack", stack: r.stackId!, tab: "overview" });
-    if (r.kind === "website") {
-      setSiteId(r.id);
-      return go("Content");
+  // openLink follows an in-app link (#monitor/…, #wiki/…, a page) the way
+  // the address bar would.
+  function openLink(hash: string) {
+    if (!hash.startsWith("#")) return;
+    history.pushState(null, "", hash);
+    dispatchEvent(new PopStateEvent("popstate"));
+    window.scrollTo(0, 0);
+  }
+  // openSearch opens the search page on a query.
+  function openSearch(q: string) {
+    const route = { q, from: "", to: "" };
+    setSearchRoute(route);
+    setWiki(null);
+    setDetail(null);
+    setPage("Search");
+    setArea("Overview");
+    lastPages.current.Overview = "Search";
+    const hash = searchHash(route);
+    if (location.hash !== hash) history.pushState(null, "", hash);
+    setMobile(false);
+  }
+  // Workspace items open on their editor's page, in their workspace.
+  const itemPages: Record<string, Page> = {
+    action: "Actions",
+    flow: "Flows",
+    app: "Apps",
+    procedure: "Procedures",
+    schedule: "Schedules",
+    resource: "Connections",
+    pipeline: "Pipelines",
+    route: "HTTP routes",
+  };
+  const catalogKinds = new Set<string>([
+    "environment",
+    "repository",
+    "checkout",
+    "build",
+    "builder",
+    "sync",
+    "automation",
+    "registry",
+    "webhook",
+  ]);
+  // openHit opens a search result of any type where it lives.
+  function openHit(h: Hit) {
+    const nav = h.nav ?? {};
+    switch (h.type) {
+      case "server":
+        return openServer(h.id);
+      case "container":
+        return nav.environmentId
+          ? openDetail({
+              kind: "container",
+              environment: nav.environmentId,
+              container: nav.container || h.name,
+              tab: "overview",
+            })
+          : go("Containers");
+      case "stack":
+        return openDetail({ kind: "stack", stack: h.id, tab: "overview" });
+      case "service":
+        return openDetail({
+          kind: "stack",
+          stack: nav.stackId || h.id.split("/")[0],
+          tab: "overview",
+        });
+      case "website":
+        setSiteId(h.id);
+        return go("Content");
+      case "workspace":
+        setWorkspaceId(h.id);
+        setHomeFolder(undefined);
+        return go("Workspace home");
+      case "monitor":
+        return openLink("#monitor/" + encodeURIComponent(h.id));
+      case "status-page":
+        return openLink("#page/" + encodeURIComponent(h.id));
+      case "user":
+      case "group":
+        return go(user?.role === "admin" ? "Identity & access" : "Security");
+      case "plugin":
+        return openPlugin(nav.plugin || h.id, nav.tab ?? "");
+      case "plugin-page": {
+        const [id, tab = ""] = h.id.split("/");
+        return openPlugin(nav.plugin || id, nav.tab ?? tab);
+      }
+      case "swarm":
+        return go("Docker Swarm");
+      case "backup-policy":
+        return go("Backups");
     }
-    openResource(r as Resource);
+    // A plugin's own types (plugin:<id>:<type>) open its page at a tab.
+    if (h.type.startsWith("plugin:"))
+      return openPlugin(nav.plugin || h.type.split(":")[1], nav.tab ?? "");
+    if (itemPages[h.type]) {
+      if (nav.workspaceId) setWorkspaceId(nav.workspaceId);
+      if (h.type === "action") setOpenAction(h.id);
+      return go(itemPages[h.type]);
+    }
+    if (catalogKinds.has(h.type))
+      return openResource({ kind: h.type as ResourceKind, id: h.id });
+    if (nav.link) openLink(nav.link);
+  }
+  // open goes wherever the palette or the search page points.
+  function open(d: Destination) {
+    switch (d.kind) {
+      case "page":
+        go(d.page as Page);
+        if (d.section) {
+          // A Settings section: bring its heading into view and focus.
+          const section = d.section;
+          setTimeout(() => {
+            const h = [
+              ...document.querySelectorAll<HTMLElement>("main h3"),
+            ].find((x) => x.textContent?.trim() === section);
+            if (!h) return;
+            h.tabIndex = -1;
+            h.scrollIntoView({ block: "start" });
+            h.focus({ preventScroll: true });
+          }, 300);
+        }
+        return;
+      case "hit":
+        return openHit(d.hit);
+      case "doc":
+        return openLink(wikiHash(d.slug, d.anchor));
+      case "search":
+        return openSearch(d.query);
+      case "terminal":
+        return openTerminal({
+          environmentId: d.serverId,
+          target: "server",
+          name: d.name,
+        });
+      case "run":
+        if (d.workspaceId) setWorkspaceId(d.workspaceId);
+        if (d.type === "action") setOpenAction(d.id);
+        return go(itemPages[d.type] ?? "Actions");
+      case "link":
+        return openLink(d.hash);
+    }
   }
   function openTerminal(request: TerminalRequest) {
     setTerminal(request);
@@ -799,31 +952,34 @@ export default function App() {
           />
         );
       return (
-        <ServerWorkspace
-          key={e.id}
-          environment={e}
-          health={health[e.id]}
-          failure={failures[e.id]}
-          checkedAt={checkedAt}
-          tab={d.tab}
-          user={user!}
-          settings={settings}
-          environments={docker}
-          refreshSeconds={settings.refreshSeconds}
-          crumbs={[{ label: "Infrastructure" }, ...back, { label: e.name }]}
-          onTab={detailTab}
-          onOpen={openDetail}
-          onTerminal={openTerminal}
-          onRefresh={refresh}
-          onFindings={(f) => {
-            setFindingFocus(f);
-            go("Vulnerabilities");
-          }}
-          onBackups={(server) => {
-            setBackupServer(server);
-            go("Backups");
-          }}
-        />
+        <>
+          <ServerWorkspace
+            key={e.id}
+            environment={e}
+            health={health[e.id]}
+            failure={failures[e.id]}
+            checkedAt={checkedAt}
+            tab={d.tab}
+            user={user!}
+            settings={settings}
+            environments={docker}
+            refreshSeconds={settings.refreshSeconds}
+            crumbs={[{ label: "Infrastructure" }, ...back, { label: e.name }]}
+            onTab={detailTab}
+            onOpen={openDetail}
+            onTerminal={openTerminal}
+            onRefresh={refresh}
+            onFindings={(f) => {
+              setFindingFocus(f);
+              go("Vulnerabilities");
+            }}
+            onBackups={(server) => {
+              setBackupServer(server);
+              go("Backups");
+            }}
+          />
+          <RelatedPanel assetKey={"server:" + e.id} />
+        </>
       );
     }
     if (d.kind === "stack") {
@@ -838,30 +994,35 @@ export default function App() {
         );
       const e = environments.find((e) => e.id === s.environmentId);
       return (
-        <StackWorkspace
-          key={s.id}
-          stack={s}
-          tab={d.tab}
-          environments={docker}
-          crumbs={[
-            { label: "Infrastructure" },
-            ...(e ? [{ label: e.name, onClick: () => openServer(e.id) }] : []),
-            ...back,
-            { label: s.name },
-          ]}
-          onTab={detailTab}
-          onOpen={openDetail}
-          onTerminal={openTerminal}
-          onPage={(p) => go(p as Page)}
-          onFindings={(f) => {
-            setFindingFocus(f);
-            go("Vulnerabilities");
-          }}
-          onBackups={(server) => {
-            setBackupServer(server);
-            go("Backups");
-          }}
-        />
+        <>
+          <StackWorkspace
+            key={s.id}
+            stack={s}
+            tab={d.tab}
+            environments={docker}
+            crumbs={[
+              { label: "Infrastructure" },
+              ...(e
+                ? [{ label: e.name, onClick: () => openServer(e.id) }]
+                : []),
+              ...back,
+              { label: s.name },
+            ]}
+            onTab={detailTab}
+            onOpen={openDetail}
+            onTerminal={openTerminal}
+            onPage={(p) => go(p as Page)}
+            onFindings={(f) => {
+              setFindingFocus(f);
+              go("Vulnerabilities");
+            }}
+            onBackups={(server) => {
+              setBackupServer(server);
+              go("Backups");
+            }}
+          />
+          <RelatedPanel assetKey={"stack:" + s.id} />
+        </>
       );
     }
     if (d.kind === "workload" || d.kind === "pod") {
@@ -914,34 +1075,37 @@ export default function App() {
         />
       );
     return (
-      <ContainerWorkspace
-        key={e.id + "/" + d.container}
-        environment={e}
-        name={d.container}
-        tab={d.tab}
-        user={user!}
-        settings={settings}
-        environments={docker}
-        stacks={stacks}
-        onFindings={(f) => {
-          setFindingFocus(f);
-          go("Vulnerabilities");
-        }}
-        onBackups={(server) => {
-          setBackupServer(server);
-          go("Backups");
-        }}
-        refreshSeconds={settings.refreshSeconds}
-        crumbs={[
-          { label: "Infrastructure" },
-          { label: e.name, onClick: () => openServer(e.id) },
-          ...back,
-          { label: d.container },
-        ]}
-        onTab={detailTab}
-        onOpen={openDetail}
-        onTerminal={openTerminal}
-      />
+      <>
+        <ContainerWorkspace
+          key={e.id + "/" + d.container}
+          environment={e}
+          name={d.container}
+          tab={d.tab}
+          user={user!}
+          settings={settings}
+          environments={docker}
+          stacks={stacks}
+          onFindings={(f) => {
+            setFindingFocus(f);
+            go("Vulnerabilities");
+          }}
+          onBackups={(server) => {
+            setBackupServer(server);
+            go("Backups");
+          }}
+          refreshSeconds={settings.refreshSeconds}
+          crumbs={[
+            { label: "Infrastructure" },
+            { label: e.name, onClick: () => openServer(e.id) },
+            ...back,
+            { label: d.container },
+          ]}
+          onTab={detailTab}
+          onOpen={openDetail}
+          onTerminal={openTerminal}
+        />
+        <RelatedPanel assetKey={"container:" + e.id + "/" + d.container} />
+      </>
     );
   }
   async function logout() {
@@ -1004,8 +1168,12 @@ export default function App() {
     ["Dashboard", LayoutGrid],
     ["Manage dashboards", SlidersHorizontal],
     ["Overview", LayoutDashboard],
-    ["Resources", Tags],
+    ["Search", SearchIcon],
     ["Environments", Server],
+    // The inventory replaces Resources (decision 6).
+    ["Inventory", Tags],
+    ["Service map", Network],
+    ["Hardware", Cpu],
     ["Fleets", Satellite],
     ["App templates", LayoutTemplate],
     ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
@@ -1024,6 +1192,7 @@ export default function App() {
     ["Image updates", BellRing],
     ["Azure containers", Cloud],
     ["Vulnerabilities", ShieldAlert],
+    ["Compliance", ShieldCheck],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -1077,12 +1246,44 @@ export default function App() {
     ["Status overview", Activity],
     ["Monitors", HeartPulse],
     ["Status pages", MonitorSmartphone],
-    ["Incidents", Megaphone],
+    ["Status page incidents", Megaphone],
     ["Maintenance", CalendarClock],
     ...(admin ? [["Docker sockets", Cable] as [Page, typeof Server]] : []),
     ["Vantage points", RadioTower],
     ["Status settings", SlidersHorizontal],
     ...(admin ? [["Uptime import", ImportIcon] as [Page, typeof Server]] : []),
+    // Incidents and on-call, for everyone to read; management for admins.
+    ["Incidents overview", Siren],
+    ["Incidents", AlertOctagonIcon],
+    ["On-call", CalendarClock],
+    ["Escalation policies", Workflow],
+    ["My on-call", BellRing],
+    ["Incident reports", Gauge],
+    ...(admin
+      ? ([
+          ["Incident rules", SlidersHorizontal],
+          ["Inbound integrations", Plug],
+          ["Incident settings", Settings2],
+        ] as [Page, typeof Server][])
+      : []),
+    // Observe: everyone explores and reads; administrators run ingestion,
+    // storage and correlations.
+    ["Explore", Telescope],
+    ["Metrics browser", Gauge],
+    ["Logs browser", ScrollText],
+    ["Traces", Waypoints],
+    ["Alert rules", BellRing],
+    ["Silences", BellOff],
+    ["SLOs", Target],
+    ["Data sources", Database],
+    ...(admin
+      ? ([
+          ["Ingestion", Inbox],
+          ["Telemetry storage", HardDrive],
+          ["Correlations", Link2],
+        ] as [Page, typeof Server][])
+      : []),
+    ["Snapshots", Camera],
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -1254,6 +1455,8 @@ export default function App() {
           />
           <GlobalSearch
             pages={[...allNav.map(([p]) => p), "Settings"]}
+            admin={admin}
+            userId={user.id}
             onOpen={open}
           />
           {admin && (
@@ -1339,9 +1542,14 @@ export default function App() {
                 }}
               />
             )}
-            {page === "Resources" && (
-              <Resources admin={admin} onOpen={openResource} />
+            {page === "Search" && (
+              <SearchPage route={searchRoute} onOpen={open} />
             )}
+            {(page === "Inventory" || page === "Resources") && (
+              <Inventory admin={admin} />
+            )}
+            {page === "Service map" && <ServiceMap />}
+            {page === "Hardware" && <Hardware />}
             {page === "Environments" && (
               <Environments
                 environments={environments}
@@ -1685,7 +1893,16 @@ export default function App() {
               <Monitors role={user.role} environments={environments} />
             )}
             {page === "Status pages" && <StatusPages role={user.role} />}
-            {page === "Incidents" && <Incidents role={user.role} />}
+            {page === "Status page incidents" && <Incidents role={user.role} />}
+            {page === "Incidents overview" && <IncidentsOverview role={user.role} />}
+            {page === "Incidents" && <IncidentsRoute role={user.role} />}
+            {page === "On-call" && <OnCall role={user.role} />}
+            {page === "Escalation policies" && <EscalationPolicies role={user.role} />}
+            {page === "My on-call" && <MyOnCall />}
+            {page === "Incident reports" && <IncidentReports />}
+            {page === "Incident rules" && admin && <IncidentRules />}
+            {page === "Inbound integrations" && admin && <IncidentIntegrations />}
+            {page === "Incident settings" && admin && <IncidentSettings />}
             {page === "Maintenance" && <UptimeMaintenance role={user.role} />}
             {page === "Vantage points" && <VantagePoints role={user.role} />}
             {page === "Status settings" && <StatusSettings role={user.role} />}
@@ -1734,6 +1951,9 @@ export default function App() {
             )}
             {page === "Image updates" && <ImageUpdates admin={admin} />}
             {page === "Azure containers" && <AzureContainers user={user} />}
+            {page === "Compliance" && (
+              <Compliance role={user.role} userId={user.id} />
+            )}
             {page === "Vulnerabilities" && (
               <Vulnerabilities
                 role={user.role}
@@ -1770,6 +1990,36 @@ export default function App() {
               />
             )}
             {page === "Identity & access" && admin && <Identity />}
+            {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (
+              <Suspense
+                fallback={
+                  <p className="muted" role="status">
+                    Opening {page}…
+                  </p>
+                }
+              >
+                {page === "Explore" && <ObserveExplore user={user} />}
+                {page === "Metrics browser" && <ObserveMetrics user={user} />}
+                {page === "Logs browser" && <ObserveLogs user={user} />}
+                {page === "Traces" && <ObserveTraces user={user} />}
+                {page === "Alert rules" && <ObserveRules user={user} />}
+                {page === "Silences" && <ObserveSilences user={user} />}
+                {page === "SLOs" && <ObserveSLOs user={user} />}
+                {page === "Data sources" && (
+                  <ObserveSources user={user} environments={environments} />
+                )}
+                {page === "Ingestion" && admin && (
+                  <ObserveIngestion user={user} environments={environments} />
+                )}
+                {page === "Telemetry storage" && admin && (
+                  <ObserveStorage user={user} />
+                )}
+                {page === "Correlations" && admin && (
+                  <ObserveCorrelations user={user} />
+                )}
+                {page === "Snapshots" && <ObserveSnapshots user={user} />}
+              </Suspense>
+            )}
             {page === "Import" && admin && (
               <Import environments={environments} />
             )}

@@ -193,31 +193,41 @@ func TestResourceOrganization(t *testing.T) {
 		t.Fatalf("stack services %s", listed)
 	}
 
-	// Global search.
+	// Global search (the search module; see search_test.go for scoping).
+	if err := app.Search.Rebuild(ctx); err != nil {
+		t.Fatal(err)
+	}
 	type results struct {
-		Results []struct {
-			Kind, Name, Context, Detail, EnvironmentID, StackID string
+		Groups []struct {
+			Type string
+			Hits []struct {
+				Name, Detail string
+				Nav          struct{ EnvironmentID, StackID string }
+			}
 		}
-		Unreachable []string
 	}
-	var found results
-	json.Unmarshal(call(admin, "GET", "/api/search?q=redis", nil, 200), &found)
-	kinds := []string{}
-	for _, r := range found.Results {
-		kinds = append(kinds, r.Kind+":"+r.Name)
+	hits := func(c *http.Client, q string) map[string]string {
+		var found results
+		json.Unmarshal(call(c, "GET", "/api/search?q="+q, nil, 200), &found)
+		out := map[string]string{}
+		for _, g := range found.Groups {
+			for _, h := range g.Hits {
+				out[g.Type+":"+h.Name] = h.Detail + "|" + h.Nav.StackID + "|" + h.Nav.EnvironmentID
+			}
+		}
+		return out
 	}
-	if strings.Join(kinds, ",") != "service:cache,container:redis-cache" || found.Results[0].StackID != stack || found.Results[1].EnvironmentID != env || found.Results[1].Detail != "redis:7 · running" {
+	found := hits(admin, "redis")
+	if found["service:cache"] != "redis:7|"+stack+"|"+env || found["container:redis-cache"] != "redis:7 · running||"+env {
 		t.Fatalf("search %+v", found)
 	}
-	json.Unmarshal(call(admin, "GET", "/api/search?q=team-a", nil, 200), &found)
-	if len(found.Results) != 1 || found.Results[0].Detail != "Tag: team-a" {
+	if found = hits(admin, "team-a"); len(found) != 1 {
 		t.Fatalf("tag search %+v", found)
 	}
-	json.Unmarshal(call(viewer, "GET", "/api/search?q=redis", nil, 200), &found)
-	if len(found.Results) != 1 || found.Results[0].Kind != "container" {
+	if found = hits(viewer, "redis"); len(found) != 1 || found["container:redis-cache"] == "" {
 		t.Fatalf("viewer search %+v", found)
 	}
-	call(viewer, "GET", "/api/search?q=r", nil, 400)
+	call(viewer, "GET", "/api/search?q=", nil, 400)
 
 	// Deleted resources lose their details.
 	call(admin, "DELETE", "/api/stacks/"+old, nil, 200)

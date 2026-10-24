@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -271,9 +272,17 @@ func (c *CLI) pluginIndex(dir, keyFile, name, channel, days string) error {
 	return nil
 }
 
+// pluginSDK types the handler context; plugin init writes it as
+// handlers/wmi-plugin.d.ts.
+//
+//go:embed sdk/wmi-plugin.d.ts
+var pluginSDK string
+
 const scaffoldHandler = `// Handlers receive their input and a context with the plugin's connection,
 // and return JSON. They may only reach the hosts plugin.json declares.
-type Ctx = { connection: { url: string; token: string } };
+// Types of ctx are in wmi-plugin.d.ts, next to this file.
+import type { Context } from "./wmi-plugin.d.ts";
+type Ctx = Context<{ url: string; token: string }>;
 
 export async function status(_: unknown, ctx: Ctx) {
   const res = await fetch(ctx.connection.url, { headers: { Authorization: ` + "`Bearer ${ctx.connection.token}`" + ` } });
@@ -337,6 +346,9 @@ func (c *CLI) pluginInit(dir, id, name string) error {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, pluginkit.ManifestFile), append(raw, '\n'), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "handlers", "wmi-plugin.d.ts"), []byte(pluginSDK), 0o644); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "handlers", "main.ts"), []byte(scaffoldHandler), 0o644); err != nil {

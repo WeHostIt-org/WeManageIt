@@ -89,6 +89,9 @@ type Config struct {
 	// plans and reviewed package updates, and restarting the host after
 	// them; it needs HostRoot.
 	OSUpdates bool
+	// ComplianceTools allows running Lynis, OpenSCAP and kube-bench when
+	// they are installed on the host (they run as root); it needs HostRoot.
+	ComplianceTools bool
 	// OSCommand starts package managers and the restart; nil runs them on
 	// the system. Tests replace it.
 	OSCommand func(ctx context.Context, name string, args ...string) *exec.Cmd
@@ -148,6 +151,9 @@ type Client struct {
 	artifacts   map[string]string
 	// trusted is when Core's authority and task key were last refreshed.
 	trusted time.Time
+	// obs collects metrics and logs once Core sends collection settings.
+	obs     *observer
+	obsOnce sync.Once
 }
 
 // coreState reports when Core last answered and the last failure.
@@ -663,6 +669,7 @@ func (c *Client) Run(ctx context.Context) error {
 		go func() { defer close(done); c.uptime.run(uctx) }()
 		defer func() { stop(); <-done }()
 	}
+	defer c.stopObserving()
 	if c.config.Async {
 		return c.runAsync(ctx)
 	}
@@ -687,7 +694,7 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 			return nil
 		}
 		var task agentprotocol.Task
-		status, err := c.post(ctx, "poll", struct{ Mode string }{mode}, &task, true)
+		status, err := c.post(ctx, "poll", agentprotocol.Poll{Mode: mode, Observe: c.observeDigest()}, &task, true)
 		if err != nil {
 			<-slots
 			if ctx.Err() != nil {
@@ -909,12 +916,26 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	case "packages":
 		out.header.Set("Content-Type", "application/x-tar")
 		err = c.packages(out)
+	case "facts", "compliance-tool":
+		var result any
+		if task.Kind == "facts" {
+			result = c.facts(ctx, task)
+		} else {
+			result = c.complianceTool(ctx, task)
+		}
+		var body []byte
+		if body, err = json.Marshal(result); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case "http":
 		err = c.relay(ctx, task, out)
 	case agentprotocol.PreviewTask:
 		err = c.previewHTTP(ctx, task, out)
 	case agentprotocol.UptimePlanTask, agentprotocol.UptimeProbeTask:
 		err = c.uptimeTask(ctx, task, out)
+	case agentprotocol.ObserveConfigTask:
+		err = c.observeTask(task, out)
 	case "host":
 		var body []byte
 		out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)

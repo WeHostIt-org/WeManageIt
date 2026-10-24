@@ -74,9 +74,12 @@ type Tracer struct {
 	wake   chan struct{}
 
 	spansSent, logsSent, spansDropped, logsDropped atomic.Int64
-	statsMu                                        sync.Mutex
-	last                                           time.Time
-	lastErr                                        string
+	// local receives finished sampled spans for WeManageIt's own trace
+	// store (SetLocal), whether or not export to a collector is on.
+	local   atomic.Pointer[localSink]
+	statsMu sync.Mutex
+	last    time.Time
+	lastErr string
 }
 
 // New makes a tracer that exports nothing until configured. client sends
@@ -102,6 +105,33 @@ func (t *Tracer) Configure(c Config) {
 }
 
 func (t *Tracer) config() *Config { return t.cfg.Load() }
+
+// LocalSpan is a finished span handed to the local sink.
+type LocalSpan struct {
+	TraceID, SpanID, ParentSpanID string
+	Name                          string
+	Kind                          int
+	Start, End                    time.Time
+	Attrs                         map[string]string
+	Status                        int
+	StatusMessage                 string
+	Service                       string
+}
+
+type localSink struct {
+	ratio float64
+	fn    func([]LocalSpan)
+}
+
+// SetLocal sends sampled spans (at least ratio of new traces) to fn as
+// well as to any collector; nil fn turns it off.
+func (t *Tracer) SetLocal(ratio float64, fn func([]LocalSpan)) {
+	if fn == nil {
+		t.local.Store(nil)
+		return
+	}
+	t.local.Store(&localSink{ratio: ratio, fn: fn})
+}
 
 // Stats reports this process's exports.
 func (t *Tracer) Stats() Stats {
@@ -219,10 +249,14 @@ func (t *Tracer) Start(ctx context.Context, name string, kind Kind) (context.Con
 		randomBytes(s.ctx.Trace[:])
 		// The ratio applies to the trace ID, so every service that sees
 		// the trace decides the same way.
-		s.ctx.Sampled = float64(binary.BigEndian.Uint64(s.ctx.Trace[8:])>>11)/float64(1<<53) < c.Ratio
+		ratio := c.Ratio
+		if l := t.local.Load(); l != nil && l.ratio > ratio {
+			ratio = l.ratio
+		}
+		s.ctx.Sampled = float64(binary.BigEndian.Uint64(s.ctx.Trace[8:])>>11)/float64(1<<53) < ratio
 	}
 	randomBytes(s.ctx.Span[:])
-	s.export = s.ctx.Sampled && c.Enabled && c.Traces
+	s.export = s.ctx.Sampled && (c.Enabled && c.Traces || t.local.Load() != nil)
 	return context.WithValue(ctx, spanKey{}, s), s
 }
 
@@ -230,7 +264,7 @@ func (t *Tracer) Start(ctx context.Context, name string, kind Kind) (context.Con
 func (s *Span) Force() {
 	c := s.t.config()
 	s.ctx.Sampled = true
-	s.export = c.Enabled && c.Traces
+	s.export = c.Enabled && c.Traces || s.t.local.Load() != nil
 }
 
 // Context is the span's identity.
@@ -353,7 +387,10 @@ func (t *Tracer) Flush(ctx context.Context) error {
 			return first
 		}
 		c := t.config()
-		if len(spans) > 0 {
+		if l := t.local.Load(); l != nil && len(spans) > 0 {
+			l.fn(t.localSpans(c, spans))
+		}
+		if len(spans) > 0 && c.Enabled && c.Traces {
 			if err := t.send(ctx, c, "/v1/traces", t.tracesJSON(c, spans)); err != nil {
 				t.spansDropped.Add(int64(len(spans)))
 				first = errors.Join(first, err)
@@ -488,4 +525,27 @@ func (t *Tracer) logsJSON(c *Config, logs []record) []byte {
 	}
 	b, _ := json.Marshal(map[string]any{"resourceLogs": []any{map[string]any{"resource": t.resource(c), "scopeLogs": []any{map[string]any{"scope": scope, "logRecords": out}}}}})
 	return b
+}
+
+// localSpans converts spans for the local sink.
+func (t *Tracer) localSpans(c *Config, spans []*Span) []LocalSpan {
+	out := make([]LocalSpan, 0, len(spans))
+	for _, s := range spans {
+		s.mu.Lock()
+		attrs := make(map[string]string, len(s.attrs))
+		for _, a := range s.attrs {
+			attrs[a.key] = fmt.Sprint(a.value)
+		}
+		ls := LocalSpan{TraceID: hex.EncodeToString(s.ctx.Trace[:]), SpanID: hex.EncodeToString(s.ctx.Span[:]), Name: s.name, Kind: int(s.kind),
+			Start: s.start, End: s.end, Attrs: attrs, Status: s.status, StatusMessage: s.msg, Service: c.Service}
+		if s.parent != [8]byte{} {
+			ls.ParentSpanID = hex.EncodeToString(s.parent[:])
+		}
+		s.mu.Unlock()
+		if ls.Service == "" {
+			ls.Service = "wemanageit"
+		}
+		out = append(out, ls)
+	}
+	return out
 }

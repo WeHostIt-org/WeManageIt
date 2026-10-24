@@ -177,6 +177,11 @@ const server = http.createServer((q, r) => {
       "aria-label",
       "Workspace area: Infrastructure",
     );
+    // The header box opens the command palette.
+    await page
+      .locator(".topbar")
+      .getByRole("button", { name: "Search…" })
+      .click();
     await page
       .getByRole("combobox", { name: "Search the workspace" })
       .fill("Backups");

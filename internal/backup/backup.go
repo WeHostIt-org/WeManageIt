@@ -66,13 +66,39 @@ var recreated = map[string]bool{
 	"trigger users_username_unique": true,
 }
 
+// derived are tables Core rebuilds from the others (the search index):
+// snapshots leave them out, with their sequences and indexes, and Core
+// recreates them empty on start and rebuilds them.
+var derived = map[string]bool{
+	"search_docs": true, "search_outbox": true, "search_state": true, "search_recent": true, "search_blind": true,
+}
+
+// rebuiltIndex reports an index Core creates again on start: the
+// _wmi_trgm indexes name pg_trgm's schema, which the database a snapshot
+// is restored into may not have.
+func rebuiltIndex(name string) bool { return strings.HasSuffix(name, "_wmi_trgm") }
+
+// skipped lists the derived tables and rebuilt indexes, for the queries
+// below.
+func skipped() (tables, suffix string) {
+	names := make([]string, 0, len(derived))
+	for n := range derived {
+		names = append(names, literal(n))
+	}
+	return "(" + strings.Join(names, ",") + ")", "%\\_wmi\\_trgm"
+}
+
 // unsupported reports objects in the schema that a snapshot would not carry.
+// Objects that belong to an extension (pg_trgm's functions when it was
+// created in Core's schema) are the extension's, not the schema's.
 func unsupported(ctx context.Context, tx pgx.Tx) error {
 	rows, err := tx.Query(ctx, `SELECT kind,name FROM (
  SELECT 'view' AS kind,c.relname::text AS name FROM pg_class c WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind IN ('v','m','f','p')
  UNION ALL SELECT 'function',p.proname::text FROM pg_proc p WHERE p.pronamespace=current_schema()::regnamespace
+  AND NOT EXISTS(SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')
  UNION ALL SELECT 'trigger',t.tgname::text FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace=current_schema()::regnamespace AND NOT t.tgisinternal
  UNION ALL SELECT 'type',t.typname::text FROM pg_type t WHERE t.typnamespace=current_schema()::regnamespace AND t.typtype IN ('e','d','c') AND t.typrelid=0
+  AND NOT EXISTS(SELECT 1 FROM pg_depend d WHERE d.classid='pg_type'::regclass AND d.objid=t.oid AND d.deptype='e')
  UNION ALL SELECT 'generated column',c.relname||'.'||a.attname FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
   WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped AND (a.attidentity<>'' OR a.attgenerated<>'')
 ) o ORDER BY 1,2`)
@@ -108,6 +134,9 @@ func tables(ctx context.Context, tx pgx.Tx) ([]table, error) {
 		if err = rows.Scan(&name, &c.name, &c.kind, &c.notNull, &c.def); err != nil {
 			return nil, err
 		}
+		if derived[name] {
+			continue
+		}
 		if len(out) == 0 || out[len(out)-1].name != name {
 			out = append(out, table{name: name})
 		}
@@ -133,6 +162,9 @@ func sequences(ctx context.Context, tx pgx.Tx) ([]sequence, error) {
 		if err = rows.Scan(&s.name, &s.kind, &s.start, &s.increment, &s.min, &s.max, &s.cache, &s.cycle, &s.owner, &s.column); err != nil {
 			return nil, err
 		}
+		if derived[s.owner] {
+			continue
+		}
 		out = append(out, s)
 	}
 	return out, rows.Err()
@@ -141,6 +173,7 @@ func sequences(ctx context.Context, tx pgx.Tx) ([]sequence, error) {
 // definitions returns constraints (primary, unique, check and exclusion
 // before foreign keys) and the indexes that do not back a constraint.
 func definitions(ctx context.Context, tx pgx.Tx) ([]string, error) {
+	tables, suffix := skipped()
 	rows, err := tx.Query(ctx, `SELECT stmt FROM (
  SELECT CASE WHEN co.contype='f' THEN 2 ELSE 1 END AS phase,c.relname AS rel,co.conname AS name,
   'ALTER TABLE ONLY '||quote_ident(c.relname)||' ADD CONSTRAINT '||quote_ident(co.conname)||' '||pg_get_constraintdef(co.oid)||';' AS stmt
@@ -153,7 +186,8 @@ func definitions(ctx context.Context, tx pgx.Tx) ([]string, error) {
   FROM pg_index x JOIN pg_class i ON i.oid=x.indexrelid JOIN pg_class c ON c.oid=x.indrelid
   WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r'
   AND NOT EXISTS(SELECT 1 FROM pg_constraint co WHERE co.conindid=x.indexrelid AND co.contype IN ('p','u','x'))
-) d ORDER BY phase,rel,name`)
+  AND i.relname NOT LIKE '`+suffix+`'
+) d WHERE rel NOT IN `+tables+` ORDER BY phase,rel,name`)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,431 @@
+// Building blocks the Observe pages share: data loading, a measured panel,
+// the time picker, label editors, frame tables and copy buttons.
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Check, Clock, Copy, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { message } from "../../../lib/api";
+import PanelView from "../panels/PanelView";
+import {
+  absolute,
+  cellText,
+  describeRange,
+  presets,
+  rowsOf,
+  toMs,
+  type Frame,
+  type Range,
+} from "./api";
+import type { Completions } from "./CodeField";
+
+export const CodeField = lazy(() => import("./CodeField"));
+
+// LazyCode shows a plain text area until Monaco has loaded.
+export function Code(props: {
+  value: string;
+  onChange: (v: string) => void;
+  language: string;
+  label: string;
+  onRun?: () => void;
+  completions?: Completions;
+  readOnly?: boolean;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <textarea
+          className="ox-code-fallback"
+          aria-label={props.label}
+          value={props.value}
+          readOnly={props.readOnly}
+          onChange={(e) => props.onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && e.shiftKey && props.onRun) {
+              e.preventDefault();
+              props.onRun();
+            }
+          }}
+        />
+      }
+    >
+      <CodeField {...props} />
+    </Suspense>
+  );
+}
+
+// useLoad reads once and on reload, keeping the last answer and error.
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const latest = useRef(load);
+  latest.current = load;
+  const reload = useCallback(() => {
+    setLoading(true);
+    return latest
+      .current()
+      .then((d) => {
+        setData(d);
+        setError("");
+      })
+      .catch((e) => setError(message(e)))
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(() => {
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return { data, error, loading, reload, setData, setError };
+}
+
+// useWidth measures an element's width.
+export function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    setWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+// Viz draws frames with the panel library at the container's width.
+export function Viz({
+  type,
+  frames,
+  title,
+  range,
+  height = 280,
+  options,
+  fieldConfig,
+  error,
+  status,
+  loading,
+  onRange,
+  onOpenTrace,
+  onSelect,
+}: {
+  type: string;
+  frames: Frame[];
+  title: string;
+  range: Range | { from: number; to: number };
+  height?: number;
+  options?: unknown;
+  fieldConfig?: unknown;
+  error?: string;
+  status?: number;
+  loading?: boolean;
+  onRange?: (r: Range) => void;
+  onOpenTrace?: (id: string) => void;
+  onSelect?: (kind: string, id: string) => void;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const timeRange =
+    typeof range.from === "number"
+      ? (range as { from: number; to: number })
+      : absolute(range as Range);
+  return (
+    <div className="ox-viz" ref={ref} style={{ minHeight: height }}>
+      {width > 0 && (
+        <PanelView
+          type={type}
+          title={title}
+          frames={frames}
+          options={options ?? {}}
+          fieldConfig={
+            (fieldConfig as never) ?? { defaults: {}, overrides: [] }
+          }
+          width={width}
+          height={height}
+          timeRange={timeRange}
+          error={error}
+          status={status}
+          loading={loading}
+          onChangeTimeRange={
+            onRange
+              ? (r) => onRange({ from: String(Math.round(r.from)), to: String(Math.round(r.to)) })
+              : undefined
+          }
+          onOpenTrace={onOpenTrace}
+          onSelect={onSelect}
+        />
+      )}
+    </div>
+  );
+}
+
+// TimePicker chooses a relative preset or an absolute range, in the
+// strings the query API accepts.
+export function TimePicker({
+  value,
+  onChange,
+  onRefresh,
+  busy,
+}: {
+  value: Range;
+  onChange: (r: Range) => void;
+  onRefresh?: () => void;
+  busy?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState(value.from);
+  const [to, setTo] = useState(value.to);
+  const id = useId();
+  useEffect(() => {
+    setFrom(value.from);
+    setTo(value.to);
+  }, [value.from, value.to]);
+  const local = (t: string) => {
+    const d = new Date(toMs(t));
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  return (
+    <div className="ox-time">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        <Clock size={16} aria-hidden="true" />
+        {describeRange(value)}
+      </button>
+      {onRefresh && (
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={busy}
+          aria-label="Refresh"
+          title="Refresh"
+        >
+          <RefreshCw size={16} aria-hidden="true" />
+        </button>
+      )}
+      {open && (
+        <div className="ox-time-menu" id={id} role="group" aria-label="Time range">
+          <ul>
+            {presets.map((p) => (
+              <li key={p.from}>
+                <button
+                  type="button"
+                  aria-pressed={value.from === p.from && value.to === "now"}
+                  onClick={() => {
+                    onChange({ from: p.from, to: "now" });
+                    setOpen(false);
+                  }}
+                >
+                  {p.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onChange({ from: from.trim() || "now-1h", to: to.trim() || "now" });
+              setOpen(false);
+            }}
+          >
+            <label>
+              From
+              <input
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+                placeholder="now-6h"
+              />
+            </label>
+            <label>
+              To
+              <input
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+                placeholder="now"
+              />
+            </label>
+            <label>
+              Or pick the start
+              <input
+                type="datetime-local"
+                value={local(from)}
+                onChange={(e) =>
+                  setFrom(String(new Date(e.target.value).getTime()))
+                }
+              />
+            </label>
+            <label>
+              And the end
+              <input
+                type="datetime-local"
+                value={local(to)}
+                onChange={(e) =>
+                  setTo(String(new Date(e.target.value).getTime()))
+                }
+              />
+            </label>
+            <p className="muted">
+              Relative times such as now-6h, milliseconds or RFC 3339.
+            </p>
+            <button type="submit" className="primary">
+              Apply time range
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Pairs edits a map of names to values (labels, annotations).
+export function Pairs({
+  label,
+  value,
+  onChange,
+  names,
+  placeholder = ["name", "value"],
+}: {
+  label: string;
+  value: [string, string][];
+  onChange: (v: [string, string][]) => void;
+  names?: string[];
+  placeholder?: [string, string];
+}) {
+  const list = useId();
+  return (
+    <fieldset className="ox-pairs">
+      <legend>{label}</legend>
+      {names && (
+        <datalist id={list}>
+          {names.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      )}
+      {value.map(([k, v], i) => (
+        <div className="ox-pair" key={i}>
+          <input
+            aria-label={`${label}: ${placeholder[0]} ${i + 1}`}
+            placeholder={placeholder[0]}
+            value={k}
+            list={names ? list : undefined}
+            onChange={(e) =>
+              onChange(value.map((p, j) => (j === i ? [e.target.value, p[1]] : p)))
+            }
+          />
+          <input
+            aria-label={`${label}: ${placeholder[1]} ${i + 1}`}
+            placeholder={placeholder[1]}
+            value={v}
+            onChange={(e) =>
+              onChange(value.map((p, j) => (j === i ? [p[0], e.target.value] : p)))
+            }
+          />
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`Remove ${k || placeholder[0] + " " + (i + 1)}`}
+            onClick={() => onChange(value.filter((_, j) => j !== i))}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      ))}
+      <button type="button" onClick={() => onChange([...value, ["", ""]])}>
+        <Plus size={16} aria-hidden="true" /> Add
+      </button>
+    </fieldset>
+  );
+}
+
+// Copy copies text and says so.
+export function Copy_({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setDone(true);
+          setTimeout(() => setDone(false), 2000);
+        });
+      }}
+    >
+      {done ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+      {done ? "Copied" : label}
+    </button>
+  );
+}
+export { Copy_ as CopyButton };
+
+// FrameTable shows a frame's rows as a data table.
+export function FrameTable({ frame, max = 500 }: { frame: Frame; max?: number }) {
+  const n = rowsOf(frame);
+  const shown = Math.min(n, max);
+  const caption =
+    frame.name ||
+    (frame.refId ? `Query ${frame.refId}` : "Results") +
+      (frame.fields.find((f) => f.labels && Object.keys(f.labels).length)
+        ? " " +
+          JSON.stringify(
+            frame.fields.find((f) => f.labels && Object.keys(f.labels).length)!
+              .labels,
+          )
+        : "");
+  return (
+    <div className="table-scroll" tabIndex={0} role="region" aria-label={caption}>
+      <table className="ox-table">
+        <caption className="ox-caption">
+          {caption} · {n} {n === 1 ? "row" : "rows"}
+          {n > shown ? `, the first ${shown} shown` : ""}
+        </caption>
+        <thead>
+          <tr>
+            {frame.fields.map((f, i) => (
+              <th scope="col" key={i}>
+                {f.config?.displayName ?? f.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: shown }, (_, r) => (
+            <tr key={r}>
+              {frame.fields.map((f, i) => (
+                <td key={i} className={f.type === "number" ? "num" : undefined}>
+                  {cellText(f.values[r], f.type)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// Note is a quiet inset line.
+export function Note({ children }: { children: ReactNode }) {
+  return (
+    <p className="ox-note" role="note">
+      {children}
+    </p>
+  );
+}
+
+// splitList reads a comma or newline separated list.
+export const splitList = (s: string) =>
+  s
+    .split(/[\n,]/)
+    .map((x) => x.trim())
+    .filter(Boolean);

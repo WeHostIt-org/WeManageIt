@@ -1,0 +1,85 @@
+# Drift detectors and other synthetic checks. They have no expression:
+# their findings come from the detectors (drift.go) and the admission log,
+# and these entries carry their titles and framework mappings.
+checks:
+  - id: drift.stack
+    asset: stack
+    source: drift
+    severity: medium
+    title: The running containers match the saved stack
+    fix:
+      text: 'Redeploy the saved definition, or change the definition to what should run.'
+    controls: ["iso27001-2022 A.8.9", "iso27001-2022 A.8.32 partial", "soc2-2017 CC7.1 partial", "soc2-2017 CC8.1 partial", "cis-controls-v8 4.1 partial"]
+  - id: drift.container
+    asset: container
+    source: drift
+    severity: medium
+    title: The container matches what WeManageIt deployed
+    fix:
+      text: 'Recreate the container from its saved deployment.'
+    controls: ["iso27001-2022 A.8.9", "soc2-2017 CC7.1 partial"]
+  - id: drift.gitops
+    asset: sync
+    source: drift
+    severity: medium
+    title: What runs matches Git
+    fix:
+      text: 'Apply the sync''s plan, or propose the running configuration to Git.'
+    controls: ["iso27001-2022 A.8.9", "iso27001-2022 A.8.32 partial", "soc2-2017 CC8.1 partial"]
+  - id: drift.kube-git
+    asset: k8s-cluster
+    source: drift
+    severity: medium
+    title: Cluster objects match their Git deployment
+    fix:
+      text: 'Sync now, or propose the change to Git.'
+    controls: ["iso27001-2022 A.8.9", "soc2-2017 CC8.1 partial"]
+  - id: drift.helm
+    asset: k8s-cluster
+    source: drift
+    severity: medium
+    title: Helm releases match their deployed revision and source
+    fix:
+      text: 'Upgrade the release from its source.'
+    controls: ["iso27001-2022 A.8.9", "soc2-2017 CC8.1 partial"]
+  - id: drift.fleet
+    asset: fleet
+    source: drift
+    severity: medium
+    title: Fleet deployments match their targets
+    fix:
+      text: 'Remediate the fleet''s drift.'
+    controls: ["iso27001-2022 A.8.9", "soc2-2017 CC8.1 partial"]
+  - id: drift.host
+    asset: server
+    source: drift
+    severity: medium
+    title: The server matches its approved baseline
+    rationale: New users, listening ports and services outside a reviewed change are signs of an unmanaged change or a compromise.
+    fix:
+      text: 'Undo the change, or accept it into the baseline.'
+    controls: ["iso27001-2022 A.8.9", "iso27001-2022 A.8.19 partial", "soc2-2017 CC7.1 partial", "cis-controls-v8 4.1 partial", "cis-controls-v8 2.1 partial"]
+  - id: drift.policy-object
+    asset: k8s-cluster
+    source: drift
+    severity: high
+    title: Admission policies in the cluster were not changed outside WeManageIt
+    fix:
+      text: 'WeManageIt restored them; find out who changed them.'
+    controls: ["iso27001-2022 A.8.9", "soc2-2017 CC8.1 partial"]
+  - id: admission.change
+    asset: server
+    source: policy
+    severity: info
+    title: Changes pass admission policies or are approved
+    fix:
+      text: 'Review blocked and approved changes in the admission log.'
+    controls: ["soc2-2017 CC8.1", "iso27001-2022 A.8.32", "cis-controls-v8 16.1 partial"]
+  - id: vuln.sla
+    asset: server
+    source: policy
+    severity: high
+    title: Vulnerabilities are fixed within their due dates
+    fix:
+      text: 'Open the Vulnerabilities page and remediate overdue findings.'
+    controls: ["soc2-2017 CC7.1", "iso27001-2022 A.8.8", "cis-controls-v8 7.1"]

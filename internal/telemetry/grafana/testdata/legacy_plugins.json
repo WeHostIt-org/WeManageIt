@@ -1,0 +1,95 @@
+{
+  "annotations": {"list": []},
+  "panels": [
+    {
+      "id": 1, "type": "grafana-piechart-panel", "title": "Share",
+      "gridPos": {"x": 0, "y": 0, "w": 8, "h": 8},
+      "datasource": "Prometheus",
+      "pieType": "donut",
+      "valueName": "total",
+      "format": "short",
+      "legendType": "Under graph",
+      "legend": {"show": true, "values": true, "percentage": true},
+      "aliasColors": {"api": "#7EB26D"},
+      "combine": {"threshold": 0.05, "label": "Others"},
+      "strokeWidth": 1,
+      "targets": [{"refId": "A", "expr": "sum by (job) (up)"}]
+    },
+    {
+      "id": 2, "type": "grafana-worldmap-panel", "title": "Sites",
+      "gridPos": {"x": 8, "y": 0, "w": 8, "h": 8},
+      "datasource": "Prometheus",
+      "mapCenter": "Europe",
+      "initialZoom": 3,
+      "circleMinSize": 2,
+      "circleMaxSize": 30,
+      "locationData": "countries",
+      "thresholds": "0,10",
+      "colors": ["rgba(245, 54, 54, 0.9)", "rgba(237, 129, 40, 0.89)", "rgba(50, 172, 45, 0.97)"],
+      "valueName": "current",
+      "showLegend": true,
+      "targets": [{"refId": "A", "expr": "sum by (country) (site_up)"}]
+    },
+    {
+      "id": 3, "type": "heatmap", "title": "Latency",
+      "gridPos": {"x": 16, "y": 0, "w": 8, "h": 8},
+      "datasource": "Prometheus",
+      "dataFormat": "tsbuckets",
+      "color": {"mode": "spectrum", "colorScheme": "interpolateSpectral", "exponent": 0.5, "cardColor": "#b4ff00"},
+      "cards": {"cardPadding": 2, "cardRound": 4},
+      "yAxis": {"show": true, "format": "s", "decimals": 1, "logBase": 1},
+      "yBucketBound": "upper",
+      "hideZeroBuckets": true,
+      "legend": {"show": true},
+      "tooltip": {"show": true, "showHistogram": true},
+      "reverseYBuckets": false,
+      "targets": [{"refId": "A", "expr": "sum by (le) (rate(http_request_duration_seconds_bucket[5m]))", "format": "heatmap"}]
+    },
+    {
+      "id": 4, "type": "table-old", "title": "Hosts",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "datasource": "Prometheus",
+      "transform": "timeseries_to_columns",
+      "styles": [
+        {"pattern": "Value", "type": "number", "unit": "percent", "colorMode": "value", "thresholds": "50,80", "colors": ["green", "yellow", "red"]},
+        {"pattern": "job", "type": "hidden"}
+      ],
+      "targets": [{"refId": "A", "expr": "up"}]
+    },
+    {
+      "id": 5, "type": "grafana-singlestat-panel", "title": "Requests",
+      "gridPos": {"x": 12, "y": 8, "w": 6, "h": 4},
+      "datasource": "Prometheus",
+      "format": "reqps",
+      "valueName": "max",
+      "prefix": "≈",
+      "sparkline": {"show": true},
+      "colorValue": true,
+      "thresholds": "",
+      "rangeMaps": [{"from": "0", "to": "10", "text": "Quiet"}],
+      "mappingType": 2,
+      "targets": [{"refId": "A", "expr": "sum(rate(http_requests_total[5m]))"}]
+    },
+    {
+      "id": 6, "type": "graph", "title": "Response size histogram",
+      "gridPos": {"x": 18, "y": 8, "w": 6, "h": 4},
+      "datasource": "Prometheus",
+      "xaxis": {"mode": "histogram", "buckets": 20},
+      "yaxes": [{"format": "short"}, {"format": "short"}],
+      "targets": [{"refId": "A", "expr": "http_response_size_bytes"}]
+    },
+    {
+      "id": 7, "type": "text", "title": "Legacy markdown",
+      "gridPos": {"x": 12, "y": 12, "w": 12, "h": 4},
+      "mode": "markdown",
+      "content": "Plain **markdown**"
+    }
+  ],
+  "refresh": false,
+  "schemaVersion": 27,
+  "tags": [],
+  "templating": {"list": []},
+  "time": {"from": "now-6h", "to": "now"},
+  "title": "Legacy plugins",
+  "uid": "legacy-plugins"
+}

@@ -45,9 +45,17 @@ func (c *Client) runAsync(ctx context.Context) error {
 			log.Printf("Certificate renewal: %v", err)
 		}
 		var reply agentprotocol.CheckinReply
-		_, err := c.post(ctx, "checkin", agentprotocol.Checkin{Mode: "async", Interval: int(interval / time.Second), Snapshot: c.snapshot(ctx)}, &reply, true)
-		if err != nil && ctx.Err() == nil {
-			log.Printf("Check-in: %v", err)
+		snapshot := c.snapshot(ctx)
+		telemetry, restore := c.snapshotTelemetry()
+		if telemetry != nil {
+			snapshot[agentprotocol.TelemetrySnapshot] = telemetry
+		}
+		_, err := c.post(ctx, "checkin", agentprotocol.Checkin{Mode: "async", Interval: int(interval / time.Second), Snapshot: snapshot, Observe: c.observeDigest()}, &reply, true)
+		if err != nil {
+			restore()
+			if ctx.Err() == nil {
+				log.Printf("Check-in: %v", err)
+			}
 		}
 		if err == nil && reply.Wake {
 			if err = c.serve(ctx, "async"); err != nil {

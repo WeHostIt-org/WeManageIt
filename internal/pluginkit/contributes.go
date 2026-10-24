@@ -83,6 +83,18 @@ type Contributes struct {
 	// Images are the images the plugin's own deployment runs, so a catalog
 	// version that runs other images can fix their findings (API 5).
 	Images []PluginImage `json:"images,omitempty"`
+	// API 6 (see api6.go): assets and relations for the inventory,
+	// provisioners for Core's editors, import providers, and compliance
+	// fact collectors, checks and benchmarks.
+	Assets               *AssetsContribution   `json:"assets,omitempty"`
+	Provisioners         []Provisioner         `json:"provisioners,omitempty"`
+	Imports              []ImportProvider      `json:"imports,omitempty"`
+	ComplianceFacts      []ComplianceFact      `json:"complianceFacts,omitempty"`
+	ComplianceChecks     []ComplianceCheck     `json:"complianceChecks,omitempty"`
+	ComplianceBenchmarks []ComplianceBenchmark `json:"complianceBenchmarks,omitempty"`
+	// Search are types the plugin makes searchable in Core's search
+	// (search.go).
+	Search []SearchType `json:"search,omitempty"`
 }
 
 // App is an application a plugin manages. Core matches it to Compose
@@ -164,8 +176,11 @@ var HostFunctions = map[string]string{
 	"backups.restore": "Read and run reviewed backup restore plans",
 	"containers":      "Deploy, replace and remove containers on servers, as the administrator using it",
 	"exposure":        "Tell vulnerability priorities how workloads are reached",
+	"search":          "Add documents to Core's search, seen only by those its search types allow",
 	"identity.read":   "Read people, their status, identity-provider subjects and groups",
 	"identity.roles":  "Grant and revoke viewer or operator roles (never administrator)",
+	"logs":            "Write log lines to the Observability log store, labelled with the plugin and connection",
+	"metrics":         "Write metric samples to the Observability metric store, labelled with the plugin and connection",
 	"legacy":          "Read its settings from an earlier WeManageIt that had it built in, and recreate its connections",
 }
 
@@ -208,6 +223,8 @@ func (m *Manifest) Grants() []string {
 			out = append(out, "hook:"+h.ID+":actAs:"+h.ActAs)
 		}
 	}
+	out = append(out, m.grants6()...)
+	out = append(out, m.grantsCore()...)
 	sort.Strings(out)
 	return out
 }
@@ -234,6 +251,9 @@ func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, 
 	for _, h := range m.Host {
 		if _, ok := HostFunctions[h]; !ok || seen[h] {
 			bad("host %q: use each of %s once", h, strings.Join(sortedKeys(HostFunctions), ", "))
+		}
+		if (h == "logs" || h == "metrics") && m.API < 6 {
+			bad("host %q needs api 6", h)
 		}
 		seen[h] = true
 	}
@@ -333,6 +353,7 @@ func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, 
 		}
 	}
 	m.appProblems(c, handler, steps, bad)
+	m.searchProblems(c, handler, bad)
 	if x := c.Containment; x != nil {
 		if strings.TrimSpace(x.Label) == "" {
 			bad("contributes.containment: label is required")

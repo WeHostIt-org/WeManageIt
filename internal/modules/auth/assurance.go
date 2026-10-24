@@ -75,6 +75,10 @@ type SecurityPolicy struct {
 var DefaultStepUp = []string{
 	"POST /api/backup-restores/{id}/run", "POST /api/backup-repositories/{id}/restore", "DELETE /api/backup-repositories/{id}",
 	"DELETE /api/backups/{name}", "DELETE /api/backup-snapshots/{id}", "POST /api/proxmox/{id}/backups/restore", "POST /api/kubernetes-protection/{plan}/restore",
+	// Compliance: settings, policy deletion, running fixes, baselines and
+	// privileged tool assignments (kube-bench, Lynis, OpenSCAP run as root).
+	"PUT /api/compliance/settings", "DELETE /api/compliance/policies/{id}", "POST /api/compliance/plans/{id}/run", "DELETE /api/compliance/baselines/{id}",
+	"POST /api/compliance/assignments", "PUT /api/compliance/assignments/{id}",
 }
 
 func (p *SecurityPolicy) defaults(fresh bool) {

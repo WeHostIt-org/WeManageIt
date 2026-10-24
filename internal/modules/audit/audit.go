@@ -50,12 +50,15 @@ type Module struct {
 	Vault *platform.Vault
 	// Operations lists the API catalog, to record each request's operation.
 	Operations func() []Operation
-	key        []byte
-	signer     ed25519.PrivateKey
-	started    time.Time
-	wake       chan struct{}
-	ops        func() []Operation
-	limits     limiter
+	// QueryFilter rewrites a request's recorded query parameters (search
+	// redacts the text people search for, or leaves it out).
+	QueryFilter func(ctx context.Context, path string, query map[string]any)
+	key         []byte
+	signer      ed25519.PrivateKey
+	started     time.Time
+	wake        chan struct{}
+	ops         func() []Operation
+	limits      limiter
 	// dial is replaced in tests.
 	client *http.Client
 }

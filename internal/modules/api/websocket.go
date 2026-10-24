@@ -45,6 +45,7 @@ type Reply struct {
 
 func (m *Module) Register(private *http.ServeMux) {
 	private.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) { platform.JSON(w, 200, Specification()) })
+	private.HandleFunc("GET /api/auth/scopes", scopesHandler)
 	private.HandleFunc("GET /api/ws", m.socket)
 }
 

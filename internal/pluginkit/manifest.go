@@ -24,8 +24,9 @@ import (
 // what lets a plugin extend Core (see contributes.go); version 4 adds
 // charts, row details, events, Flow steps and files (see api4.go);
 // version 5 adds richer fields and results, paged tables and capabilities
-// (see api5.go).
-const API = 5
+// (see api5.go); version 6 adds workspaces, scopes, approvals, Core-held
+// credentials and contributions to Core's own features (see api6.go).
+const API = 6
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -95,6 +96,12 @@ type Connection struct {
 	Test   string  `json:"test,omitempty"`
 	// Multiple allows several named connections (API 3).
 	Multiple bool `json:"multiple,omitempty"`
+	// Scopes split a connection into parts bound to workspaces, and Auth
+	// are credentials Core holds and adds on egress (API 6, api6.go).
+	Scopes *Scopes `json:"scopes,omitempty"`
+	Auth   []Auth  `json:"auth,omitempty"`
+	// Share offers fields to Core data sources of one kind (API 6).
+	Share *Share `json:"share,omitempty"`
 }
 
 // Field is one input: in the setup panel, or asked for by an action.
@@ -124,6 +131,8 @@ type Field struct {
 	Language    string           `json:"language,omitempty"`
 	Accept      string           `json:"accept,omitempty"`
 	MaxBytes    int              `json:"maxBytes,omitempty"`
+	// AllowAll lets a cidr field take 0.0.0.0/0 and ::/0 (API 6).
+	AllowAll bool `json:"allowAll,omitempty"`
 }
 
 // Option is one choice of a select field.
@@ -143,6 +152,11 @@ type Handler struct {
 	// sign-in before the handler runs (API 3).
 	Timeout int  `json:"timeout,omitempty"`
 	StepUp  bool `json:"stepUp,omitempty"`
+	// Approval makes a call wait for someone else's approval, and
+	// WorkspaceRole is the least workspace role that may call it on a
+	// workspace's connection (API 6).
+	Approval      *Approval `json:"approval,omitempty"`
+	WorkspaceRole string    `json:"workspaceRole,omitempty"`
 }
 
 // Page is the plugin's page under Integrations.
@@ -207,6 +221,9 @@ type View struct {
 	Danger   bool   `json:"danger,omitempty"`
 	Confirm  string `json:"confirm,omitempty"`
 	Requires string `json:"requires,omitempty"`
+	// ConfirmText is what a form asks the person to type, such as
+	// "{name}" (API 6).
+	ConfirmText string `json:"confirmText,omitempty"`
 }
 
 // Column is a value in a table row or a fact. Tones colour a status: value
@@ -234,6 +251,9 @@ type Action struct {
 	// row key), and Then is what follows: refresh, open, replace or none.
 	Values map[string]string `json:"values,omitempty"`
 	Then   string            `json:"then,omitempty"`
+	// ConfirmText is what the person types before a danger action runs,
+	// such as "{name}" for the bound name (API 6).
+	ConfirmText string `json:"confirmText,omitempty"`
 }
 
 var (
@@ -247,10 +267,10 @@ var (
 )
 
 // Categories are the Marketplace's shelves.
-var Categories = []string{"mail", "dns", "monitoring", "storage", "notifications", "identity", "billing", "support", "other"}
+var Categories = []string{"mail", "dns", "monitoring", "storage", "notifications", "identity", "billing", "support", "cloud", "security", "access", "other"}
 
-// newCategories need api 4: earlier Cores refuse them.
-var newCategories = map[string]bool{"billing": true, "support": true}
+// newCategories need the api they name: earlier Cores refuse them.
+var newCategories = map[string]int{"billing": 4, "support": 4, "cloud": 6, "security": 6, "access": 6}
 
 var fieldTypes = map[string]bool{"text": true, "url": true, "secret": true, "number": true, "select": true, "textarea": true, "boolean": true, "email": true}
 var formats = map[string]bool{"": true, "text": true, "mono": true, "number": true, "bytes": true, "date": true, "status": true, "bool": true, "list": true, "link": true}
@@ -281,8 +301,8 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	}
 	if !contains(Categories, m.Category) {
 		bad("category must be one of %s", strings.Join(Categories, ", "))
-	} else if newCategories[m.Category] && m.API < 4 {
-		bad("category %s needs api 4", m.Category)
+	} else if need := newCategories[m.Category]; m.API < need {
+		bad("category %s needs api %d", m.Category, need)
 	}
 	if m.API < 1 || m.API > API {
 		bad("api must be 1-%d; this WeManageIt implements plugin API %d", API, API)
@@ -356,8 +376,15 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 				bad("%s: fingerprint fields belong in the connection, with api 4", w)
 			case fieldTypes5[f.Type]:
 				// Checked with the rest of API 5 below.
+			case fieldTypes6[f.Type]:
+				if m.API < 6 || where == "connection" {
+					bad("%s: cidr fields need api 6, and belong in dialogs, forms, filters and Flow step inputs", w)
+				}
 			case !fieldTypes[f.Type] && f.Type != "agent" && f.Type != "fingerprint" && !(where == "connection" && connectionFieldTypes[f.Type]):
-				bad("%s: type must be text, url, secret, number, select, textarea, boolean, email, list, code, file or agent", w)
+				bad("%s: type must be text, url, secret, number, select, textarea, boolean, email, list, code, file, cidr or agent", w)
+			}
+			if f.AllowAll && f.Type != "cidr" {
+				bad("%s: allowAll is for cidr fields", w)
 			}
 			m.fieldProblems5(where, w, f, seen, handler, fields, bad)
 			if f.OptionsFrom != "" {
@@ -381,6 +408,10 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	}
 	targets := map[string]bool{}
 	for _, e := range m.Egress {
+		if m.egress6(e, conn, targets, bad) {
+			// API 6: a list's items, or a pattern of bounded values.
+			continue
+		}
 		target, via, relayed := strings.Cut(e, " via ")
 		if t, pin, pinned := strings.Cut(target, " pin "); pinned {
 			// API 4: Core makes the requests, trusting only the
@@ -511,6 +542,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	}
 	m.extensionProblems(conn, handler, fields, bad)
 	m.api4Problems(handler, fields, bad)
+	m.api6Problems(conn, handler, fields, bad)
 	sort.Strings(out)
 	return out
 }
@@ -591,7 +623,21 @@ func (m *Manifest) Digest() string {
 // host is reached directly.
 func (m *Manifest) Routes(values map[string]string) []Route {
 	out := []Route{}
+	seen := map[string]bool{}
+	add := func(r Route) {
+		// A host listed twice (two list items) keeps its first route.
+		if !seen[strings.ToLower(r.Host)] {
+			seen[strings.ToLower(r.Host)] = true
+			out = append(out, r)
+		}
+	}
 	for _, e := range m.Egress {
+		if rs, ok := m.routes6(e, values); ok {
+			for _, r := range rs {
+				add(r)
+			}
+			continue
+		}
 		target, via, _ := strings.Cut(e, " via ")
 		target, pin, _ := strings.Cut(target, " pin ")
 		host := target
@@ -609,7 +655,7 @@ func (m *Manifest) Routes(values map[string]string) []Route {
 			// An empty fingerprint leaves the host to the usual roots.
 			r.Pin = Fingerprint(values[strings.Trim(pin, "{}")])
 		}
-		out = append(out, r)
+		add(r)
 	}
 	return out
 }

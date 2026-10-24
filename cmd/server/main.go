@@ -176,6 +176,7 @@ func main() {
 	log.SetOutput(io.MultiWriter(os.Stderr, app.ServiceLogs.Writer("core")))
 	logsDone := make(chan struct{})
 	go func() { defer close(logsDone); app.ServiceLogs.Run(workerCtx) }()
+	go app.Observability.Run(workerCtx)
 	// Traces and logs go out in batches; settings changed on another Core
 	// apply within 30 seconds.
 	exportDone, otelDone := make(chan struct{}), make(chan struct{})
@@ -322,6 +323,8 @@ func leaderWork(ctx context.Context, app *server.App, tlsOn bool, stop func()) {
 	run(func(ctx context.Context) { app.Automation.Run(ctx, 30*time.Second) })
 	run(app.Terminals.Run)
 	run(func(ctx context.Context) { app.Alerts.Run(ctx, time.Minute) })
+	// Incidents: signals become incidents, escalations page people.
+	run(app.Incidents.Run)
 	run(app.Backups.Run)
 	run(app.Policies.Run)
 	run(func(ctx context.Context) { app.Updates.Run(ctx, time.Minute) })

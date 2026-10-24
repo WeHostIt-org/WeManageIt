@@ -78,6 +78,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	// A permission on a stack does not reveal its server: someone who may
+	// read the stack but not the server it runs on gets no server ID.
+	servers := platform.Reaching(r, "read")
 	out := []Stack{}
 	for rows.Next() {
 		var s Stack
@@ -85,6 +88,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		if rows.Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &configuration, &s.Version) != nil {
 			platform.Error(w, 500, "Could not read stack")
 			return
+		}
+		if !servers("server", s.EnvironmentID) {
+			s.EnvironmentID = ""
 		}
 		s.Definition, err = m.Vault.Open(s.Definition)
 		if err != nil {

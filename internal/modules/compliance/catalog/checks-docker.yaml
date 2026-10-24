@@ -1,0 +1,229 @@
+# Docker host, daemon and container checks over the docker facts
+# (re-implemented in the spirit of docker-bench-security; WeManageIt does
+# not run docker-bench, which needs a privileged container). Container
+# checks evaluate facts.container, one container at a time.
+checks:
+  - id: docker.daemon.live-restore
+    asset: server
+    severity: low
+    title: Live restore keeps containers running while the daemon restarts
+    facts: [docker]
+    applies: has(facts.docker.installed) && facts.docker.installed
+    expr: facts.docker.info.liveRestore
+    evidence: '{"liveRestore": facts.docker.info.liveRestore}'
+    fix:
+      text: 'Set "live-restore": true in /etc/docker/daemon.json and reload Docker (not with Swarm).'
+      procedure: builtin/docker-daemon-defaults
+    controls: ["cis-docker 2", "iso27001-2022 A.8.9 partial"]
+  - id: docker.daemon.icc
+    asset: server
+    severity: medium
+    title: Containers on the default bridge cannot talk to each other
+    facts: [docker]
+    applies: has(facts.docker.installed) && facts.docker.installed
+    expr: has(facts.docker.daemon.icc) && facts.docker.daemon.icc == false
+    evidence: '{"icc": has(facts.docker.daemon.icc) ? facts.docker.daemon.icc : true}'
+    fix:
+      text: 'Set "icc": false in /etc/docker/daemon.json; use user-defined networks for containers that must talk.'
+      procedure: builtin/docker-daemon-defaults
+    controls: ["cis-docker 2", "cis-controls-v8 12.2 partial", "iso27001-2022 A.8.22 partial"]
+  - id: docker.daemon.no-new-privileges
+    asset: server
+    severity: medium
+    title: Containers cannot gain new privileges by default
+    facts: [docker]
+    applies: has(facts.docker.installed) && facts.docker.installed
+    expr: '"no-new-privileges" in facts.docker.daemon && facts.docker.daemon["no-new-privileges"] == true'
+    fix:
+      text: 'Set "no-new-privileges": true in /etc/docker/daemon.json.'
+      procedure: builtin/docker-daemon-defaults
+    controls: ["cis-docker 2", "cis-controls-v8 4.1 partial"]
+  - id: docker.daemon.userns
+    asset: server
+    severity: low
+    title: User namespace remapping is on
+    level: L2
+    facts: [docker]
+    applies: has(facts.docker.installed) && facts.docker.installed
+    expr: facts.docker.info.securityOptions.exists(o, o.contains("userns"))
+    evidence: '{"securityOptions": facts.docker.info.securityOptions}'
+    fix:
+      text: 'Set "userns-remap": "default" in /etc/docker/daemon.json. Check volumes and bind mounts first: ownership changes.'
+    controls: ["cis-docker 2"]
+  - id: docker.daemon.tcp-tls
+    asset: server
+    severity: critical
+    title: The Docker API is not exposed over TCP without TLS
+    facts: [docker]
+    applies: has(facts.docker.installed) && facts.docker.installed
+    expr: '!has(facts.docker.daemon.hosts) || facts.docker.daemon.hosts.all(h, !h.startsWith("tcp://") || (has(facts.docker.daemon.tlsverify) && facts.docker.daemon.tlsverify == true))'
+    evidence: '{"hosts": has(facts.docker.daemon.hosts) ? facts.docker.daemon.hosts : []}'
+    fix:
+      text: 'Remove tcp:// hosts from the daemon, or require client certificates (tlsverify). WeManageIt agents use the local socket.'
+    controls: ["cis-docker 2", "cis-controls-v8 3.10 partial", "iso27001-2022 A.8.24 partial", "soc2-2017 CC6.7 partial"]
+  - id: docker.daemon.logging
+    asset: server
+    severity: low
+    title: Container logs are rotated
+    facts: [docker]
+    applies: has(facts.docker.installed) && facts.docker.installed
+    expr: 'facts.docker.info.loggingDriver != "json-file" || ("log-opts" in facts.docker.daemon && "max-size" in facts.docker.daemon["log-opts"])'
+    evidence: '{"loggingDriver": facts.docker.info.loggingDriver}'
+    fix:
+      text: 'Set "log-opts": {"max-size": "10m", "max-file": "3"} in /etc/docker/daemon.json, or use the local driver.'
+      procedure: builtin/docker-daemon-defaults
+    controls: ["cis-docker 2", "iso27001-2022 A.8.15 partial"]
+  - id: docker.files.socket
+    asset: server
+    severity: high
+    title: The Docker socket is owned by root and the docker group only
+    facts: [files, docker]
+    applies: has(facts.docker.installed) && facts.docker.installed && "/var/run/docker.sock" in facts.files && facts.files["/var/run/docker.sock"].exists
+    expr: facts.files["/var/run/docker.sock"].uid == 0 && facts.files["/var/run/docker.sock"].mode.endsWith("0")
+    evidence: facts.files["/var/run/docker.sock"]
+    fix:
+      text: 'chown root:docker /var/run/docker.sock && chmod 660 /var/run/docker.sock'
+    controls: ["cis-docker 3", "iso27001-2022 A.8.2 partial"]
+  - id: docker.files.daemon-json
+    asset: server
+    severity: medium
+    title: daemon.json is owned by root and not writable by others
+    facts: [files, docker]
+    applies: '"/etc/docker/daemon.json" in facts.files && facts.files["/etc/docker/daemon.json"].exists'
+    expr: facts.files["/etc/docker/daemon.json"].uid == 0 && !(facts.files["/etc/docker/daemon.json"].mode.substring(2, 4).matches("[2367]"))
+    evidence: facts.files["/etc/docker/daemon.json"]
+    fix:
+      text: 'chown root:root /etc/docker/daemon.json && chmod 644 /etc/docker/daemon.json'
+    controls: ["cis-docker 3", "iso27001-2022 A.8.9 partial"]
+  - id: docker.container.privileged
+    asset: container
+    severity: critical
+    title: The container is not privileged
+    rationale: A privileged container has all capabilities and every device; escaping it is trivial.
+    facts: [docker]
+    expr: '!facts.container.privileged'
+    evidence: '{"privileged": facts.container.privileged}'
+    fix:
+      text: 'Remove privileged mode; add only the capabilities or devices the service needs.'
+    controls: ["cis-docker 5", "cis-controls-v8 4.1 partial", "iso27001-2022 A.8.2 partial", "soc2-2017 CC6.8 partial"]
+  - id: docker.container.host-namespaces
+    asset: container
+    severity: high
+    title: The container does not share the host's network, PID or IPC namespaces
+    facts: [docker]
+    expr: facts.container.networkMode != "host" && facts.container.pidMode != "host" && facts.container.ipcMode != "host" && facts.container.utsMode != "host"
+    evidence: '{"network": facts.container.networkMode, "pid": facts.container.pidMode, "ipc": facts.container.ipcMode, "uts": facts.container.utsMode}'
+    fix:
+      text: 'Use a bridge or user-defined network and publish only the ports needed.'
+    controls: ["cis-docker 5", "iso27001-2022 A.8.22 partial"]
+  - id: docker.container.capabilities
+    asset: container
+    severity: medium
+    title: The container adds no dangerous capabilities
+    facts: [docker]
+    expr: '!facts.container.capAdd.exists(c, c.upperAscii().replace("CAP_", "") in ["SYS_ADMIN", "NET_ADMIN", "SYS_PTRACE", "SYS_MODULE", "DAC_READ_SEARCH", "ALL"])'
+    evidence: '{"capAdd": facts.container.capAdd}'
+    fix:
+      text: 'Remove the added capabilities, or replace SYS_ADMIN with the specific capability needed.'
+    controls: ["cis-docker 5", "cis-controls-v8 4.1 partial"]
+  - id: docker.container.sensitive-mounts
+    asset: container
+    severity: high
+    title: The container does not mount sensitive host paths
+    facts: [docker]
+    expr: '!facts.container.mounts.exists(m, m.type == "bind" && (m.source in ["/", "/etc", "/boot", "/dev", "/proc", "/sys", "/usr", "/lib", "/root", "/var/run/docker.sock", "/run/docker.sock"]) )'
+    evidence: '{"mounts": facts.container.mounts.filter(m, m.type == "bind").map(m, m.source + ":" + m.destination)}'
+    fix:
+      text: 'Mount only the directories the service needs; use the WeManageIt socket proxy instead of the Docker socket.'
+    controls: ["cis-docker 5", "iso27001-2022 A.8.2 partial", "soc2-2017 CC6.8 partial"]
+  - id: docker.container.memory-limit
+    asset: container
+    severity: low
+    title: The container has a memory limit
+    facts: [docker]
+    expr: facts.container.memory > 0
+    evidence: '{"memory": facts.container.memory}'
+    fix:
+      text: 'Set mem_limit (Compose) or --memory.'
+    controls: ["cis-docker 5"]
+  - id: docker.container.pids-limit
+    asset: container
+    severity: low
+    title: The container has a process limit
+    level: L2
+    facts: [docker]
+    expr: facts.container.pidsLimit > 0
+    evidence: '{"pidsLimit": facts.container.pidsLimit}'
+    fix:
+      text: 'Set pids_limit (Compose) or --pids-limit.'
+    controls: ["cis-docker 5"]
+  - id: docker.container.non-root
+    asset: container
+    severity: medium
+    title: The container runs as a non-root user
+    level: L2
+    facts: [docker]
+    expr: facts.container.user != "" && facts.container.user != "root" && facts.container.user != "0" && !facts.container.user.startsWith("0:")
+    evidence: '{"user": facts.container.user}'
+    fix:
+      text: 'Set user in the image or Compose file.'
+    controls: ["cis-docker 4", "cis-controls-v8 5.4 partial"]
+  - id: docker.container.seccomp
+    asset: container
+    severity: high
+    title: Seccomp and AppArmor are not turned off
+    facts: [docker]
+    expr: '!facts.container.securityOpt.exists(o, o in ["seccomp=unconfined", "seccomp:unconfined", "apparmor=unconfined", "apparmor:unconfined"])'
+    evidence: '{"securityOpt": facts.container.securityOpt}'
+    fix:
+      text: 'Remove the unconfined security options.'
+    controls: ["cis-docker 5", "cis-controls-v8 4.1 partial"]
+  - id: docker.container.restart
+    asset: container
+    severity: info
+    title: The container restarts after failures
+    facts: [docker]
+    expr: facts.container.restart in ["always", "unless-stopped", "on-failure"]
+    evidence: '{"restart": facts.container.restart}'
+    fix:
+      text: 'Set restart to unless-stopped or on-failure.'
+    controls: ["cis-docker 5", "soc2-2017 A1.2 partial"]
+  - id: docker.container.healthcheck
+    asset: container
+    severity: info
+    title: The container has a health check
+    facts: [docker]
+    expr: facts.container.healthcheck
+    fix:
+      text: 'Add a healthcheck to the image or Compose service.'
+    controls: ["cis-docker 4", "soc2-2017 CC7.2 partial"]
+  - id: docker.container.image-pinned
+    asset: container
+    severity: low
+    title: The container's image is pinned to a version
+    facts: [docker]
+    expr: facts.container.image.contains("@sha256:") || (facts.container.image.contains(":") && !facts.container.image.endsWith(":latest") && facts.container.image.lastIndexOf(":") > facts.container.image.lastIndexOf("/"))
+    evidence: '{"image": facts.container.image}'
+    fix:
+      text: 'Use a version tag or a digest instead of latest.'
+    controls: ["cis-docker 4", "cis-controls-v8 2.1 partial", "iso27001-2022 A.8.19 partial"]
+benchmarks:
+  - id: docker-host
+    name: Docker host and daemon
+    asset: server
+    checks: [docker.daemon.live-restore, docker.daemon.icc, docker.daemon.no-new-privileges, docker.daemon.tcp-tls, docker.daemon.logging, docker.files.socket, docker.files.daemon-json]
+  - id: docker-host-l2
+    name: Docker host and daemon L2
+    asset: server
+    extends: docker-host
+    checks: [docker.daemon.userns]
+  - id: docker-containers
+    name: Docker containers
+    asset: container
+    checks: [docker.container.privileged, docker.container.host-namespaces, docker.container.capabilities, docker.container.sensitive-mounts,
+      docker.container.memory-limit, docker.container.seccomp, docker.container.restart, docker.container.healthcheck, docker.container.image-pinned]
+  - id: docker-containers-l2
+    name: Docker containers L2
+    asset: container
+    extends: docker-containers
+    checks: [docker.container.pids-limit, docker.container.non-root]

@@ -1,0 +1,148 @@
+# Compliance and drift
+
+**Security & access → Compliance** scores servers, containers, clusters and TLS endpoints against hardening benchmarks and against policies you write in CEL. It also detects configuration drift, holds or blocks changes that break policies, records accepted risk as waivers with owners and expiry dates, fixes findings through reviewed plans, and produces reports for auditors. The design is in [design/compliance-drift.md](design/compliance-drift.md).
+
+> Automated checks support framework controls; they do not establish compliance. Control owners and auditors decide.
+
+## Scans and benchmarks
+
+| Benchmark | Assets | How it is checked |
+|---|---|---|
+| Linux server hardening L1 / L2 | servers | Facts from the server's agent (SSH settings, accounts, sudo rules, kernel parameters, mounts, units, firewall, listening ports), evaluated in Core |
+| Docker host and daemon (L1 / L2) | servers | `daemon.json`, `docker info`, socket permissions |
+| Docker containers (L1 / L2) | containers | Each container's inspect: privileged mode, host namespaces, capabilities, mounts, limits, user, seccomp, health check, pinned image |
+| Kubernetes cluster (L1 / L2) | clusters | RBAC, Pod Security labels and levels, network policies, tokens and pinned images, through the cluster's connection (agent clusters too) |
+| Kubernetes CIS (kube-bench) | clusters | kube-bench as a Job (namespace `wmi-compliance`, `hostPID`, read-only host mounts), or on a node's agent when the cluster is reached through one |
+| Lynis, OpenSCAP | servers | Run on the server when installed and the agent runs with `-compliance-tools` |
+| TLS endpoints | endpoints | Certificate days left, host name, chain, key, signature, protocol versions, weak suites, HSTS and OCSP stapling, through Core's guarded prober |
+
+On first start, Core creates default assignments: Linux L1, Docker host, Docker containers, Kubernetes cluster and TLS endpoints, each running daily. Change them on the **Benchmarks** tab. Servers waiting for approval are never scanned.
+
+**Agent facts are read-only and allowlisted.**
+
+- Password hashes are reduced to a state (`locked`, `password`, `no-password`).
+- SSH keys are reduced to their fingerprints.
+- Environment variables are reported by name only.
+- Configuration is redacted on the agent, and again in Core.
+- Facts that need the host's files require `-host-root`.
+
+`-compliance-tools` lets the agent run Lynis, OpenSCAP and kube-bench as root. They must be installed by you, owned by root and not writable by others; the agent never downloads them.
+
+## Scores
+
+A score is the weighted share of passing checks: critical 10, high 5, medium 3, low 1. Checks that are not applicable or could not be evaluated are left out.
+
+- **Effective** counts waived findings as neither passing nor failing.
+- **Raw** counts them as failures.
+
+Scores for a server, project or framework are the mean of their assets' scores. History is kept daily. People with server-scoped access see scores recomputed on what they may see.
+
+Projects come from the service map's project label or, until it is installed, from a `project:<name>` tag.
+
+## Frameworks
+
+Built in, cited by identifier with WeManageIt's own short titles:
+
+- CIS Controls v8
+- SOC 2 Trust Services Criteria
+- ISO/IEC 27001:2022 Annex A
+- CIS Linux, Docker and Kubernetes benchmark sections
+
+A control is **passing** when every direct check passes, **failing** when any mapped check fails, and **manual** for organisational controls. Record evidence for manual controls per period. Administrators import custom frameworks as JSON (`PUT /api/compliance/frameworks/{id}`).
+
+## Policies
+
+A policy is a [CEL](https://cel.dev) condition that is true when the subject passes, with a message expression. The subjects are:
+
+- `compose`, `container`, `manifest`, `image`
+- `server`, `endpoint`, `asset`
+- `promotion`, `flow`, `action`
+
+Templates cover common rules: privileged containers need an approval, approved registries, backups for prod, certificates with more than 14 days left, and every Fleets and Kubernetes rule. **Preview on inventory** shows which assets would fail before you save.
+
+At admission, each policy has one of these modes:
+
+| Mode | Effect |
+|---|---|
+| off | Not evaluated at admission |
+| audit | Recorded in the admission log |
+| warn | The change goes ahead with a warning in its output |
+| approve | The change waits for an approval of exactly that content (its digest), valid for 24 hours on that server only. Deploy again once it is approved. The approval also waives the resulting finding for 30 days. |
+| enforce | Refused, unless an admission waiver covers it. A policy that cannot be evaluated refuses the change. |
+
+Admission covers:
+
+- Compose deploys (including fleet deployments, Git and Resource Syncs);
+- container image pulls and builds;
+- Kubernetes manifests (forms, YAML, Helm, GitOps, kubectl proxy);
+- delivery promotions.
+
+It runs after Fleets governance and the vulnerability gate.
+
+Continuous policies are evaluated after scans, every 6 hours, and when you save them. Fleets governance policies are shown read-only. **Convert** creates equivalent CEL policies, but only when they report the same as Fleets on current stacks, and then switches the Fleets policy to report only.
+
+## Drift
+
+| Detector | Compares |
+|---|---|
+| stack | Saved Compose definitions with running containers: missing and extra services, image, privileged mode, restart policy, declared environment names, published ports |
+| gitops | Resource Syncs with Git, in a plan that is computed but never applied |
+| kube-git | Kubernetes Git deployments with the cluster, by dry run (deployments with *heal* are skipped) |
+| helm | Releases with their deployed revision and source |
+| fleet | Fleet deployments' drift, from Fleets |
+| host | A server with its approved baseline: packages, accounts, privileged groups, sudo rules, listening ports, enabled units, SSH keys and firewall |
+| policy-object | In-cluster admission policies that WeManageIt had to restore |
+
+Package versions changed by reviewed host update plans or remediation runs advance the baseline automatically. Any other change is either undone or accepted into the baseline.
+
+## Waivers
+
+A waiver needs a reason, a kind (accept, compensating, false positive, admission), an owner and an expiry date. Waivers last at most 365 days, and at most 90 for critical findings. High and critical waivers wait for an approval by someone else.
+
+- Owners are reminded 14 days and 1 day before expiry.
+- On expiry the findings reopen.
+- Waivers whose owner left are flagged.
+- Vulnerability exceptions are listed read-only beside waivers.
+
+## Remediation
+
+**Fix selected** builds a plan with one step per asset and fix. A step can be:
+
+- a Procedure (for example *Compliance: harden-sshd*);
+- an Action;
+- a reconcile action (stack redeploy, Kubernetes sync);
+- adopting a change into a baseline;
+- a fix by hand.
+
+The plan then goes through these stages:
+
+1. **Dry run.**
+2. **Request approval.**
+3. **Run.** Administrators run it, with step-up.
+4. **Verify.** Each step is verified by rescanning the checks it fixed. A step whose findings changed since the plan was built is skipped as stale.
+
+## Alerts and incidents
+
+Assets with critical open findings raise one alert of type `compliance` each. The alert carries the labels severity, source, check, asset, project and stage, and resolves when the findings are fixed or waived. Incident rules turn these alerts into incidents. Blocked changes can also raise an alert (`alerts.onBlocked`).
+
+## Reports
+
+The **Reports** tab downloads framework, asset, waivers, drift, admissions and executive reports in PDF, CSV (a ZIP when there are several tables) or JSON.
+
+- Reports are generated as you, so they cover only the assets you may see.
+- Each download is recorded with its SHA-256, so an auditor can match a file to its record.
+- CSV cells that start with `=`, `+`, `-` or `@` are escaped.
+
+## Permissions
+
+| Who | May |
+|---|---|
+| Viewers | Read scores, findings, drift, policies, waivers, admissions and reports for what they may see |
+| Operators | Scan, check drift, request waivers, test policies, propose baselines, build plans and dry runs, request approvals |
+| Administrators | Policies, assignments, frameworks and settings; approve baselines, waivers and plans; run plans |
+
+Two rights are separated from administration under separation of duties: **Compliance approval** (waivers, baselines, held changes) and **Compliance remediation** (running plans). Step-up is required by default for these operations: changing compliance settings, deleting policies or baselines, running plans and saving assignments.
+
+## API
+
+See the [OpenAPI contract](openapi.json), `/api/compliance/*`.

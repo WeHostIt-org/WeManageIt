@@ -59,6 +59,18 @@ type Module struct {
 	// point, inside the enrolment's transaction (the uptime module's
 	// EnableVantage, wired by the server). Nil skips it.
 	EnableVantage func(ctx context.Context, tx pgx.Tx, environmentID string) error
+	// OnTelemetry receives what an agent collected (the observability
+	// module's AgentPayload as JSON) from /agent/v1/telemetry and from
+	// asynchronous check-ins; environmentID is the authenticated agent's.
+	// Nil discards it.
+	OnTelemetry func(ctx context.Context, environmentID string, raw []byte)
+	// TelemetryConfig returns a server's collection settings (the
+	// observability module's AgentConfig as JSON; empty when nothing is
+	// collected). Core sends them as a signed "observe.config" task when
+	// the agent connects or wakes and after PushTelemetryConfig. Nil sends
+	// nothing.
+	TelemetryConfig func(ctx context.Context, environmentID string) ([]byte, error)
+	observe         observeState
 }
 
 const schema = `

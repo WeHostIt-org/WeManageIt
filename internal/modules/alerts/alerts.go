@@ -74,11 +74,22 @@ const (
 	// workers, unserved tags, a nearly full data volume (open until it
 	// clears), or executions a restart interrupted.
 	InstanceHealth = "instance_health"
-	Test           = "test"
+	// Compliance is an asset with critical compliance findings (benchmark,
+	// policy or drift), open until they are fixed or waived; incident rules
+	// turn it into incidents (compliance-drift.md §13.2).
+	Compliance = "compliance"
+	// IncidentUnrouted is an incident nobody acknowledged and nobody could
+	// be paged for (critical), open until the incident is acknowledged or
+	// resolved.
+	IncidentUnrouted = "incident_unrouted"
+	// ObservabilityRule is an Observe alert rule firing (key obs:<fingerprint>;
+	// details are label.<name>, annotation.<name>, rule_uid and value).
+	ObservabilityRule = "observability_rule"
+	Test              = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -222,6 +233,10 @@ type Module struct {
 	// reconnected since a restart get a full window from then.
 	started time.Time
 	fails   map[string]int
+	// OnChange is told about each alert that opens ("open"), rises to a
+	// higher level ("escalate") or resolves ("resolve"), inside the
+	// transaction that writes it. Incidents queues its signals here.
+	OnChange func(ctx context.Context, tx pgx.Tx, id int64, event string) error
 }
 
 const schema = `CREATE TABLE alerters(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,kind text NOT NULL,enabled boolean NOT NULL DEFAULT true,
@@ -474,11 +489,17 @@ func (m *Module) Raise(ctx context.Context, e Event) error {
 		if err == nil {
 			err = m.queue(ctx, tx, id, e, "open")
 		}
+		if err == nil && m.OnChange != nil {
+			err = m.OnChange(ctx, tx, id, "open")
+		}
 	case err != nil:
 	case current != e.Level:
 		_, err = tx.Exec(ctx, `UPDATE alerts SET level=$2,title=$3,message=$4,details=$5,route=$6::uuid[],tags=$7 WHERE id=$1`, id, e.Level, e.Title, e.Message, details(e), list(e.Route), list(e.Tags))
 		if err == nil && levels[e.Level] > levels[current] {
 			err = m.queue(ctx, tx, id, e, "open")
+		}
+		if err == nil && m.OnChange != nil {
+			err = m.OnChange(ctx, tx, id, "escalate")
 		}
 	default:
 		return nil
@@ -515,6 +536,11 @@ func (m *Module) Resolve(ctx context.Context, key, message string) error {
 	}
 	if err = m.queue(ctx, tx, id, e, "resolve"); err != nil {
 		return err
+	}
+	if m.OnChange != nil {
+		if err = m.OnChange(ctx, tx, id, "resolve"); err != nil {
+			return err
+		}
 	}
 	if err = tx.Commit(ctx); err == nil {
 		m.signal()

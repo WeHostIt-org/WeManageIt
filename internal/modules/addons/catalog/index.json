@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "addons": [
+    "victoriametrics",
+    "victorialogs",
+    "victoriatraces",
+    "jaeger",
+    "ntfy",
+    "garage",
+    "pgbouncer",
+    "guacd",
+    "ollama",
+    "crowdsec",
+    "meilisearch"
+  ]
+}

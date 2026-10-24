@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
@@ -69,6 +70,16 @@ type Module struct {
 	Agents Relayer
 	// Host is what Core lends API 3 plugins (host.go).
 	Host Host
+	// Approvals keeps the approvals gated handlers wait for (API 6,
+	// approvals.go); set by RegisterApprovals.
+	Approvals *approvals.Module
+	// Links reports whether a Core data source of kind is linked to a
+	// plugin connection (Observability), for SharedSecret; nil refuses.
+	Links func(ctx context.Context, kind, pluginID, connID string) bool
+	// API is Core's API router, called in-process as the person an
+	// import or a provisioner's consumer acts for (corecalls.go).
+	API       http.Handler
+	consumers map[string]Consumer
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module) (*Module, error) {
@@ -80,7 +91,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.plugins.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema+api6Schema+credentialsSchema+approvalsSchema+importsSchema+managedSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -92,6 +103,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
+	auditModule.Store(m)
 	mux.HandleFunc("GET /api/marketplace", m.marketplace)
 	mux.HandleFunc("GET /api/marketplace/catalogs", m.listCatalogs)
 	mux.HandleFunc("POST /api/marketplace/catalogs", m.addCatalog)
@@ -210,8 +222,10 @@ func (m *Module) Plugin(ctx context.Context, id string) (Installed, map[string]s
 
 var errNotInstalled = errors.New("This plugin is not installed")
 
+// list lists installed plugins: every one for administrators, and for
+// others the API 6 plugins enabled for a workspace they belong to.
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !platform.RequireRole(w, r, "admin", "operator", "viewer") {
 		return
 	}
 	out, err := m.Plugins(r.Context())
@@ -219,14 +233,35 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load plugins")
 		return
 	}
+	if !ownAdmin(r.Context()) {
+		mine, err := m.memberPlugins(r.Context())
+		if err != nil {
+			platform.Error(w, 500, "Could not load plugins")
+			return
+		}
+		kept := []Installed{}
+		for _, p := range out {
+			if len(mine[p.ID]) > 0 && p.Manifest.API >= 6 {
+				kept = append(kept, forMember(p))
+			}
+		}
+		out = kept
+	}
 	platform.JSON(w, 200, out)
 }
 
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !platform.RequireRole(w, r, "admin", "operator", "viewer") {
 		return
 	}
 	p, _, err := m.Plugin(r.Context(), r.PathValue("id"))
+	if err == nil && !ownAdmin(r.Context()) {
+		mine, merr := m.memberPlugins(r.Context())
+		if merr != nil || len(mine[p.ID]) == 0 || p.Manifest.API < 6 {
+			err = errNotInstalled
+		}
+		p = forMember(p)
+	}
 	if err != nil {
 		status := 500
 		if errors.Is(err, errNotInstalled) {
@@ -254,6 +289,7 @@ func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, errNotInstalled.Error())
 		return
 	}
+	m.unregisterAssets(context.WithoutCancel(r.Context()), id, "*")
 	platform.Audit(m.DB, r, "plugin.uninstall", id, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

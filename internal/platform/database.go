@@ -238,19 +238,42 @@ func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return db, nil
 }
 
+// migrate runs ddl under the migration lock. It polls for the lock rather
+// than waiting in SQL: a transaction blocked on the lock keeps a snapshot,
+// and search's CREATE INDEX CONCURRENTLY, run while another connection of
+// the active Core holds the lock, waits for every older snapshot to end. A
+// starting Core and the index build then waited on each other for ever, a
+// cycle PostgreSQL cannot see because one side is two connections in Go.
 func migrate(ctx context.Context, db *pgxpool.Pool, ddl string) error {
+	for {
+		done, err := migrateLocked(ctx, db, ddl)
+		if done || err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
+// migrateLocked runs ddl if the migration lock is free, and reports whether
+// it did.
+func migrateLocked(ctx context.Context, db *pgxpool.Pool, ddl string) (bool, error) {
 	tx, err := db.Begin(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+migrationLock+`)`); err != nil {
-		return err
+	var locked bool
+	if err = tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(`+migrationLock+`)`).Scan(&locked); err != nil || !locked {
+		return false, err
 	}
 	if _, err = tx.Exec(ctx, ddl); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit(ctx)
+	return true, tx.Commit(ctx)
 }
 
 const schema = `

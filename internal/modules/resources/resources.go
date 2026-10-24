@@ -92,29 +92,41 @@ const schema = `CREATE TABLE resource_metadata(kind text NOT NULL,id text NOT NU
  PRIMARY KEY(kind,id));
 CREATE INDEX resource_metadata_tags ON resource_metadata USING gin(tags);`
 
-// catalog joins every resource table with its organization details.
+// catalogFor joins every resource table with its organization details.
 // Environment tags stay in the environments table, which servers and
 // onboarding keys already use; the rest live in resource_metadata.
-const catalog = `WITH base(kind,id,name,context,tags,description) AS (
- SELECT 'environment',e.id::text,e.name,CASE WHEN e.kind='kubernetes' THEN 'Kubernetes cluster' WHEN e.endpoint LIKE 'agent://%' THEN 'Server' ELSE 'Docker engine' END,e.tags,'' FROM environments e
- UNION ALL SELECT 'stack',s.id::text,s.name,e.name,NULL::text[],'' FROM stacks s JOIN environments e ON e.id=s.environment_id
- UNION ALL SELECT 'repository',id::text,name,url,NULL,'' FROM git_repositories
- UNION ALL SELECT 'checkout',c.id::text,c.name,COALESCE(e.name,'Builder '||bl.name),NULL,'' FROM checkouts c LEFT JOIN environments e ON e.id=c.environment_id LEFT JOIN builders bl ON bl.id=c.builder_id
- UNION ALL SELECT 'build',b.id::text,b.name,COALESCE(e.name,'Builder '||bl.name),NULL,'' FROM builds b LEFT JOIN environments e ON e.id=b.environment_id LEFT JOIN builders bl ON bl.id=b.builder_id
- UNION ALL SELECT 'builder',id::text,name,CASE kind WHEN 'aws' THEN 'AWS instances' ELSE 'Server pool' END,NULL,'' FROM builders
- UNION ALL SELECT 'sync',id::text,name,path,NULL,'' FROM gitops_syncs
- UNION ALL SELECT 'automation',a.id::text,COALESCE(r.name,g.name,''),CASE a.target_kind WHEN 'sync' THEN 'Resource sync' ELSE 'Git repository' END,NULL,'' FROM gitops_automations a
+//
+// A stack, checkout or build is placed by its server's name, and server
+// holds that server's ID. servers is the parameter holding the servers the
+// person may read (NULL for all): the context of an entry on any other
+// server is empty, so it is never shown, matched, sorted on or counted. A
+// grant on a stack does not reveal its server.
+func catalogFor(servers string) string {
+	return `WITH base(kind,id,name,context,tags,description,server) AS (
+ SELECT 'environment',e.id::text,e.name,CASE WHEN e.kind='kubernetes' THEN 'Kubernetes cluster' WHEN e.endpoint LIKE 'agent://%' THEN 'Server' ELSE 'Docker engine' END,e.tags,'',NULL::text FROM environments e
+ UNION ALL SELECT 'stack',s.id::text,s.name,e.name,NULL::text[],'',e.id::text FROM stacks s JOIN environments e ON e.id=s.environment_id
+ UNION ALL SELECT 'repository',id::text,name,url,NULL,'',NULL FROM git_repositories
+ UNION ALL SELECT 'checkout',c.id::text,c.name,COALESCE(e.name,'Builder '||bl.name),NULL,'',e.id::text FROM checkouts c LEFT JOIN environments e ON e.id=c.environment_id LEFT JOIN builders bl ON bl.id=c.builder_id
+ UNION ALL SELECT 'build',b.id::text,b.name,COALESCE(e.name,'Builder '||bl.name),NULL,'',e.id::text FROM builds b LEFT JOIN environments e ON e.id=b.environment_id LEFT JOIN builders bl ON bl.id=b.builder_id
+ UNION ALL SELECT 'builder',id::text,name,CASE kind WHEN 'aws' THEN 'AWS instances' ELSE 'Server pool' END,NULL,'',NULL FROM builders
+ UNION ALL SELECT 'sync',id::text,name,path,NULL,'',NULL FROM gitops_syncs
+ UNION ALL SELECT 'automation',a.id::text,COALESCE(r.name,g.name,''),CASE a.target_kind WHEN 'sync' THEN 'Resource sync' ELSE 'Git repository' END,NULL,'',NULL FROM gitops_automations a
   LEFT JOIN git_repositories r ON a.target_kind='repository' AND r.id=a.target_id LEFT JOIN gitops_syncs g ON a.target_kind='sync' AND g.id=a.target_id
- UNION ALL SELECT 'procedure',id::text,name,'',NULL,description FROM procedures
- UNION ALL SELECT 'action',id::text,name,'',NULL,description FROM actions
- UNION ALL SELECT 'flow',id::text,name,'',NULL,description FROM flows
- UNION ALL SELECT 'schedule',id::text,name,expression,NULL,'' FROM schedules
- UNION ALL SELECT 'registry',id::text,name,address,NULL,'' FROM registries
- UNION ALL SELECT 'webhook',id::text,name,action,NULL,'' FROM webhook_triggers
+ UNION ALL SELECT 'procedure',id::text,name,'',NULL,description,NULL FROM procedures
+ UNION ALL SELECT 'action',id::text,name,'',NULL,description,NULL FROM actions
+ UNION ALL SELECT 'flow',id::text,name,'',NULL,description,NULL FROM flows
+ UNION ALL SELECT 'schedule',id::text,name,expression,NULL,'',NULL FROM schedules
+ UNION ALL SELECT 'registry',id::text,name,address,NULL,'',NULL FROM registries
+ UNION ALL SELECT 'webhook',id::text,name,action,NULL,'',NULL FROM webhook_triggers
 ), catalog AS (
- SELECT b.kind,b.id,b.name,b.context,COALESCE(b.tags,m.tags,'{}'::text[]) AS tags,COALESCE(NULLIF(m.description,''),b.description) AS description,COALESCE(m.links,'[]'::jsonb) AS links
+ SELECT b.kind,b.id,b.name,CASE WHEN b.server IS NULL OR ` + servers + `::text[] IS NULL OR b.server=ANY(` + servers + `::text[]) THEN b.context ELSE '' END AS context,
+  COALESCE(b.tags,m.tags,'{}'::text[]) AS tags,COALESCE(NULLIF(m.description,''),b.description) AS description,COALESCE(m.links,'[]'::jsonb) AS links
  FROM base b LEFT JOIN resource_metadata m ON m.kind=b.kind AND m.id=b.id
 )`
+}
+
+// catalog is the catalog with every context, for administrators.
+var catalog = catalogFor("NULL")
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -140,7 +152,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/resources", m.list)
 	mux.HandleFunc("PUT /api/resources/{kind}/{id}", m.update)
-	mux.HandleFunc("GET /api/search", m.search)
+
 	mux.HandleFunc("GET /api/summary", m.summary)
 	mux.HandleFunc("GET /api/attention", m.attention)
 }
@@ -166,30 +178,35 @@ func filter(scope string) string {
 // them in resource mode; other kinds keep the role's access.
 var permissionKinds = map[string]string{"environment": "server", "stack": "stack", "repository": "repository", "checkout": "checkout", "build": "build", "procedure": "procedure", "registry": "registry"}
 
-// scope lists the catalog entries (kind/id) the person may read, or nil
-// when their role's view is not narrowed (outside resource mode, and for
-// administrators).
-func (m *Module) scope(r *http.Request, admin bool) ([]string, error) {
+// scope lists the catalog entries (kind/id) the person may read, and the
+// servers (environment IDs) they may read, whose names may place other
+// entries. Both are nil when their role's view is not narrowed (outside
+// resource mode, and for administrators).
+func (m *Module) scope(r *http.Request, admin bool) (entries, servers []string, err error) {
 	reach := platform.Reaching(r, "read")
 	if platform.Everything(reach) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	rows, err := m.DB.Query(r.Context(), catalog+`SELECT kind,id FROM base WHERE $1::boolean OR kind='environment'`, admin)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
-	out := []string{}
+	entries, servers = []string{}, []string{}
 	for rows.Next() {
 		var kind, id string
 		if err := rows.Scan(&kind, &id); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if p, ok := permissionKinds[kind]; !ok || reach(p, id) {
-			out = append(out, kind+"/"+id)
+		p, ok := permissionKinds[kind]
+		if !ok || reach(p, id) {
+			entries = append(entries, kind+"/"+id)
+		}
+		if kind == "environment" && reach("server", id) {
+			servers = append(servers, id)
 		}
 	}
-	return out, rows.Err()
+	return entries, servers, rows.Err()
 }
 
 func scan(rows pgx.Rows) (Resource, error) {
@@ -227,7 +244,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		pattern = like(text)
 	}
 	admin := platform.CurrentUser(r).Role == "admin"
-	scope, err := m.scope(r, admin)
+	scope, servers, err := m.scope(r, admin)
 	if err != nil {
 		platform.Error(w, 500, "Could not load resources")
 		return
@@ -237,8 +254,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if desc {
 		direction = " DESC"
 	}
-	rows, err := m.DB.Query(r.Context(), catalog+`SELECT kind,id,name,context,tags,description,links FROM catalog`+filter("$7")+
-		` ORDER BY `+order+direction+`,lower(name)`+direction+`,id LIMIT $5 OFFSET $6`, kind, admin, tag, pattern, limit, offset, scope)
+	rows, err := m.DB.Query(r.Context(), catalogFor("$8")+`SELECT kind,id,name,context,tags,description,links FROM catalog`+filter("$7")+
+		` ORDER BY `+order+direction+`,lower(name)`+direction+`,id LIMIT $5 OFFSET $6`, kind, admin, tag, pattern, limit, offset, scope, servers)
 	if err != nil {
 		platform.Error(w, 500, "Could not load resources")
 		return
@@ -259,15 +276,19 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Kind counts for the current tag and text, and every tag in use.
-	if err = m.DB.QueryRow(r.Context(), catalog+`SELECT COALESCE(jsonb_object_agg(kind,n),'{}'),COALESCE(sum(n) FILTER (WHERE $1='' OR kind=$1),0)::int,
+	if err = m.DB.QueryRow(r.Context(), catalogFor("$6")+`SELECT COALESCE(jsonb_object_agg(kind,n),'{}'),COALESCE(sum(n) FILTER (WHERE $1='' OR kind=$1),0)::int,
  COALESCE((SELECT array_agg(DISTINCT t ORDER BY t) FROM catalog, unnest(tags) t WHERE ($2::boolean OR kind='environment') AND ($5::text[] IS NULL OR kind||'/'||id=ANY($5))),'{}')
  FROM (SELECT kind,count(*) n FROM catalog`+strings.Replace(filter("$5"), "($1='' OR kind=$1) AND ", "", 1)+` GROUP BY kind) k`,
-		kind, admin, tag, pattern, scope).Scan(&out.Kinds, &out.Total, &out.Tags); err != nil {
+		kind, admin, tag, pattern, scope, servers).Scan(&out.Kinds, &out.Total, &out.Tags); err != nil {
 		platform.Error(w, 500, "Could not count resources")
 		return
 	}
 	platform.JSON(w, 200, out)
 }
+
+// Validate checks and normalizes details, for other modules that keep
+// them (the inventory).
+func (in *Details) Validate() error { return in.validate() }
 
 func (in *Details) validate() error {
 	in.Description = strings.TrimSpace(in.Description)
@@ -355,8 +376,9 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save details")
 		return
 	}
-	// Forget details of resources that no longer exist.
-	if _, err = tx.Exec(r.Context(), catalog+`DELETE FROM resource_metadata m WHERE NOT EXISTS(SELECT 1 FROM base b WHERE b.kind=m.kind AND b.id=m.id)`); err != nil {
+	// Forget details of catalog resources that no longer exist. Rows of
+	// other kinds belong to the inventory, keyed by its asset keys.
+	if _, err = tx.Exec(r.Context(), catalog+`DELETE FROM resource_metadata m WHERE m.kind=ANY($1) AND NOT EXISTS(SELECT 1 FROM base b WHERE b.kind=m.kind AND b.id=m.id)`, Kinds); err != nil {
 		platform.Error(w, 500, "Could not save details")
 		return
 	}

@@ -250,6 +250,10 @@ func TestDatabaseBackups(t *testing.T) {
 	if list, err := backups.List(cliDir); err != nil || len(list) != 1 || list[0].Trigger != "cli" {
 		t.Fatalf("direct backups %+v %v", list, err)
 	}
+	// Count the audit rows the copy must hold before copying: the running
+	// Core may audit more afterwards, which the copy rightly lacks.
+	var a, b int
+	db.QueryRow(ctx, `SELECT count(*) FROM audit`).Scan(&a)
 	if code, out := wmi("", "admin", "database", "copy", "--to", copyURL, "--yes"); code != 0 || !strings.Contains(out, "Copied") {
 		t.Fatalf("copy %d %s", code, out)
 	}
@@ -272,8 +276,6 @@ func TestDatabaseBackups(t *testing.T) {
 		t.Fatalf("sign in on the copy: %v %v", res, err)
 	}
 	res.Body.Close()
-	var a, b int
-	db.QueryRow(ctx, `SELECT count(*) FROM audit`).Scan(&a)
 	copied.QueryRow(ctx, `SELECT count(*) FROM audit`).Scan(&b)
 	if a == 0 || b < a {
 		t.Fatalf("copied audit rows %d of %d", b, a)

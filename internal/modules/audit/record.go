@@ -85,6 +85,9 @@ func (m *Module) Inner(next http.Handler) http.Handler {
 			for k, v := range r.URL.Query() {
 				query[k] = strings.Join(v, ",")
 			}
+			if m.QueryFilter != nil {
+				m.QueryFilter(r.Context(), r.URL.Path, query)
+			}
 			details["query"] = query
 		}
 		if unrecorded[r.Method+" "+template] {
@@ -92,7 +95,7 @@ func (m *Module) Inner(next http.Handler) http.Handler {
 		} else if body, ok := captureBody(r); ok {
 			// Write-only fields the operation declared are redacted
 			// whatever their names; the rest by name when stored.
-			details["body"] = platform.RedactRoute(r.Method+" "+template, body)
+			details["body"] = platform.RedactRequest(r, r.Method+" "+template, body)
 		}
 		// A request raised by a permission or right says which one, and
 		// the caller's own role.

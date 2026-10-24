@@ -88,7 +88,7 @@ func matchText(v any) (string, bool) {
 }
 
 // CodeLanguages are the languages of code fields.
-var CodeLanguages = []string{"python", "yaml", "json", "javascript", "shell", "sql", "text"}
+var CodeLanguages = []string{"python", "yaml", "json", "javascript", "shell", "sql", "text", "hujson"}
 
 // Thens are what follows a table action (API 5) or a block action.
 var Thens = []string{"refresh", "open", "replace", "none"}
@@ -139,12 +139,13 @@ func (m *Manifest) fieldProblems5(where, w string, f Field, earlier map[string]F
 		return
 	}
 	if where == "connection" {
-		bad("%s: connection fields keep the types and properties of api 4", w)
+		// API 6 allows lists, multiple selects and when (api6.go).
+		m.connectionFieldProblems6(w, f, earlier, bad)
 		return
 	}
 	filter, step := strings.HasSuffix(where, " filter"), strings.Contains(where, "flow step")
-	if (f.Multiple || f.Search) && f.Type != "select" {
-		bad("%s: multiple and search are for select fields", w)
+	if (f.Multiple && f.Type != "select" && f.Type != "cidr") || (f.Search && f.Type != "select") {
+		bad("%s: multiple and search are for select fields (and multiple for cidr fields)", w)
 	}
 	if f.Search && f.OptionsFrom == "" {
 		bad("%s: search needs optionsFrom: the handler gets the query", w)
@@ -203,6 +204,9 @@ func (m *Manifest) fieldProblems5(where, w string, f Field, earlier map[string]F
 	case "code":
 		if f.Language != "" && !contains(CodeLanguages, f.Language) {
 			bad("%s: language is one of %s", w, strings.Join(CodeLanguages, ", "))
+		}
+		if f.Language == "hujson" && m.API < 6 {
+			bad("%s: language hujson needs api 6", w)
 		}
 	case "file":
 		if filter || step {

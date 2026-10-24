@@ -158,7 +158,8 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	}
 	var u platform.User
 	var keyRole, id, keyAssurance, source string
-	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id,k.assurance,k.source FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id, &keyAssurance, &source)
+	var scopes []string
+	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id,k.assurance,k.source,k.scopes FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id, &keyAssurance, &source, &scopes)
 	if err != nil {
 		platform.Error(w, 401, "API key is expired or revoked")
 		return
@@ -183,13 +184,16 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 		// raise it.
 		ctx = context.WithValue(ctx, keyCapped{}, true)
 	}
+	if len(scopes) > 0 {
+		ctx = platform.WithScopes(ctx, scopes)
+	}
 	next.ServeHTTP(w, r.WithContext(ctx))
 }
 
 type keyCapped struct{}
 
 func (m *Module) apiKeys(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), `SELECT id,name,role,expires_at,COALESCE(last_used::text,'') FROM auth_api_keys WHERE user_id=$1 ORDER BY created_at DESC`, platform.CurrentUser(r).ID)
+	rows, err := m.DB.Query(r.Context(), `SELECT id,name,role,expires_at,COALESCE(last_used::text,''),scopes FROM auth_api_keys WHERE user_id=$1 ORDER BY created_at DESC`, platform.CurrentUser(r).ID)
 	if err != nil {
 		platform.Error(w, 500, "Could not load API keys")
 		return
@@ -199,11 +203,15 @@ func (m *Module) apiKeys(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var id, name, role, last string
 		var expires time.Time
-		if rows.Scan(&id, &name, &role, &expires, &last) != nil {
+		var scopes []string
+		if rows.Scan(&id, &name, &role, &expires, &last, &scopes) != nil {
 			platform.Error(w, 500, "Could not read API keys")
 			return
 		}
-		out = append(out, map[string]any{"id": id, "name": name, "role": role, "expiresAt": expires, "lastUsed": last})
+		if scopes == nil {
+			scopes = []string{}
+		}
+		out = append(out, map[string]any{"id": id, "name": name, "role": role, "expiresAt": expires, "lastUsed": last, "scopes": scopes})
 	}
 	if rows.Err() != nil {
 		platform.Error(w, 500, "Could not load API keys")
@@ -218,6 +226,7 @@ func (m *Module) createAPIKey(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name, Role string
 		Days       int
+		Scopes     []string
 	}
 	if !platform.Decode(w, r, &in) {
 		return
@@ -226,6 +235,11 @@ func (m *Module) createAPIKey(w http.ResponseWriter, r *http.Request) {
 	in.Name = strings.TrimSpace(in.Name)
 	if len(in.Name) < 1 || len(in.Name) > 80 || in.Days < 1 || in.Days > 365 || roleRank(in.Role) == 0 || roleRank(in.Role) > roleRank(u.Role) {
 		platform.Error(w, 400, "Use a name, expiry of 1–365 days and a role no higher than your own")
+		return
+	}
+	scopes, ok := m.cleanScopes(in.Scopes)
+	if !ok {
+		platform.Error(w, 400, "Scopes are group:verb entries the API uses (see GET /api/auth/scopes), group:* or *:read; at most 50")
 		return
 	}
 	// A key carries the assurance of the session that made it: a session
@@ -246,7 +260,7 @@ func (m *Module) createAPIKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	_, err = tx.Exec(r.Context(), `INSERT INTO auth_api_keys(id,user_id,name,digest,role,expires_at,assurance) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, u.ID, in.Name, digest(token), in.Role, time.Now().Add(time.Duration(in.Days)*24*time.Hour), assurance)
+	_, err = tx.Exec(r.Context(), `INSERT INTO auth_api_keys(id,user_id,name,digest,role,expires_at,assurance,scopes) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, id, u.ID, in.Name, digest(token), in.Role, time.Now().Add(time.Duration(in.Days)*24*time.Hour), assurance, scopes)
 	if err != nil {
 		platform.Error(w, 500, "Could not create API key")
 		return

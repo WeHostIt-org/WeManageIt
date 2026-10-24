@@ -15,6 +15,7 @@ import (
 	"time"
 	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
+	"wemanageit/internal/modules/addons"
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
 	apimodule "wemanageit/internal/modules/api"
@@ -29,6 +30,7 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/checkouts"
+	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/dashboards"
@@ -43,13 +45,16 @@ import (
 	"wemanageit/internal/modules/health"
 	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/imports"
+	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/instanceconfig"
+	"wemanageit/internal/modules/inventory"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/mcp"
 	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/observability"
 	"wemanageit/internal/modules/opentelemetry"
 	"wemanageit/internal/modules/pipelines"
 	"wemanageit/internal/modules/plugins"
@@ -60,6 +65,7 @@ import (
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/schedules"
+	"wemanageit/internal/modules/search"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/stacks"
@@ -79,6 +85,7 @@ import (
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
+	"wemanageit/internal/telemetry/grafana"
 	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
@@ -111,11 +118,14 @@ type App struct {
 	// Fleets manages environment groups, fleet deployments and Edge jobs.
 	Fleets *fleets.Module
 	// Templates is the application catalog.
-	Templates  *templates.Module
-	Imports    *imports.Module
-	Moves      *moves.Module
-	Policies   *backuppolicies.Module
-	Vulns      *vulnerabilities.Module
+	Templates *templates.Module
+	Imports   *imports.Module
+	Moves     *moves.Module
+	Policies  *backuppolicies.Module
+	Vulns     *vulnerabilities.Module
+	// Compliance scores benchmarks and policies, detects drift and keeps
+	// waivers.
+	Compliance *compliance.Module
 	Hosts      *hosts.Module
 	Kubernetes *kubernetes.Module
 	// Swarm manages Docker Swarms through their manager servers.
@@ -132,20 +142,28 @@ type App struct {
 	// remote workers.
 	ServiceLogs *servicelogs.Module
 	Workers     *workers.Module
+	// Search keeps the search index (on the active Core) and answers it.
+	Search *search.Module
 	// Triggers start runs from events and messages.
 	Triggers *triggers.Module
 	// Delivery versions, synchronizes, forks and promotes definitions.
 	Delivery *delivery.Module
 	// Builders cleans up temporary build instances.
 	Builders *builders.Module
+	// Incidents owns incidents, on-call and paging.
+	Incidents *incidents.Module
 	// Certificates holds the certificate Core serves over HTTPS.
 	Certificates *certificates.Module
 	// OpenTelemetry exports traces and service logs to a collector.
 	OpenTelemetry *opentelemetry.Module
+	Observability *observability.Module
 	// Metrics serves Prometheus metrics and records Core's own.
 	Metrics *metricsmodule.Module
 	// Health raises alerts for critical failures of Core and its workers.
 	Health *health.Module
+
+	// Inventory is the asset inventory and service map.
+	Inventory *inventory.Module
 
 	// Replicas registers this Core among those sharing the database.
 	Replicas *replicas.Module
@@ -414,6 +432,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	templateModule.KubeGate = kubernetesModule.TemplateGate
 	templateModule.Delete = kubernetesModule.Delete
 	templateModule.Register(private)
+	// Core add-ons deploy through the templates module, as stacks.
+	addonModule, err := addons.New(db, templateModule, stackModule)
+	if err != nil {
+		return nil, errors.New("add-on catalog: " + err.Error())
+	}
+	addonModule.Containers = containerModule.List
+	addonModule.Register(private)
 	automationModule, err := automation.New(migrationCtx, db, queue, gitModule, syncModule)
 	if err != nil {
 		return nil, err
@@ -1059,6 +1084,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	actionModule.PrepareFlow = flowModule.PrepareCall
 	a.RunTokens = actionModule.VerifyToken
 	a.Operations = apimodule.AuthOperations
+	// API key scopes come from the catalog (one model for every module).
+	a.ScopeOf, a.ExplicitScopes, a.ValidScope = apimodule.ScopeOf, apimodule.ExplicitScopes, apimodule.ValidScope
 	// Executions queued through a permission or right are checked again
 	// when they start.
 	queue.Delegated = a.Permits
@@ -1087,6 +1114,42 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return s.Policies, s.Attention, s.Failing, err
 	}
 	resourceModule.Register(private)
+	// Search: one index of everything, every query scoped to the caller.
+	searchModule, err := search.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	searchModule.Containers = containerModule.List
+	searchModule.Services = stackModule.Services
+	searchModule.ContainerLogs = containerModule.TailLines
+	searchModule.CanRun = a.Can
+	searchModule.Live = a.LivePermits
+	searchModule.Legacy = resourceModule.Search
+	searchModule.RunPlugin = func(ctx context.Context, plugin, handler string, args map[string]any) (json.RawMessage, error) {
+		res, err := pluginModule.Run(ctx, plugin, handler, args)
+		if err == nil && res.Error != "" {
+			err = errors.New(res.Error)
+		}
+		return res.Result, err
+	}
+	pluginModule.Host.SearchUpsert = func(ctx context.Context, plugin, typ string, raw json.RawMessage) error {
+		var docs []search.PluginDoc
+		if err := json.Unmarshal(raw, &docs); err != nil {
+			return errors.New("search.upsert takes a type and a list of documents")
+		}
+		// A workspace connection's documents carry its workspace, whatever
+		// the plugin sent.
+		for i := range docs {
+			docs[i].Workspace = plugins.ConnectionWorkspace(ctx)
+		}
+		return searchModule.PluginUpsert(ctx, plugin, typ, docs)
+	}
+	pluginModule.Host.SearchRemove = searchModule.PluginRemove
+	searchModule.Start()
+	searchModule.RegisterRoutes(private)
+	auditModule.QueryFilter = searchModule.AuditQuery
+	// The index is kept on the active Core.
+	leader = append(leader, func(ctx context.Context) error { go searchModule.Run(ctx); return nil })
 	// Workspaces extend the Action, Procedure and Schedule tables, so they
 	// start after those modules.
 	workspaceModule, err := workspaces.New(migrationCtx, db, vault, queue)
@@ -1163,6 +1226,65 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Remediation plans can wait for an approval too.
 	vulnModule.OpenApproval, approvalModule.Resolved = approvalModule.Open, vulnModule.ApprovalResolved
 	approvalModule.Separated = a.Separated
+	// Plugin API 6: gated plugin calls wait for approvals, given with step-up.
+	approvalModule.StepUp = a.Recent
+	pluginModule.RegisterApprovals(approvalModule)
+	pluginModule.API = private
+	pluginModule.RegisterConsumer("backup-repository", pluginModule.BackupRepositoryConsumer)
+	pluginModule.Host.WorkspaceExists = func(ctx context.Context, id string) bool { return workspaces.Exists(ctx, db, id) }
+	pluginModule.Host.ResolveServer = func(ctx context.Context, identifier string) (string, error) {
+		return resolveServer(ctx, db, identifier)
+	}
+	// Incidents turn alerts and other signals into incidents people own,
+	// and page the people on call.
+	incidentModule, err := incidents.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	incidentModule.Alerts = alertModule
+	incidentModule.Base = actionModule.PublicURL
+	incidentModule.HasRight = a.HasRight
+	incidentModule.CanRead = a.CanRead
+	incidentModule.SendMail = a.SendInstanceMail
+	incidentModule.Windows = func(ctx context.Context, at time.Time) ([]incidents.Window, error) {
+		list, err := uptimeModule.ActiveWindows(ctx, at)
+		out := []incidents.Window{}
+		for _, w := range list {
+			iw := incidents.Window{ID: w.ID, Title: w.Title, Monitors: w.MonitorIDs, SuppressPaging: w.SuppressPaging == nil || *w.SuppressPaging, PageAfter: w.PageAfter == nil || *w.PageAfter}
+			for _, t := range w.Targets {
+				iw.Targets = append(iw.Targets, incidents.Target{Kind: t.Kind, ID: t.ID})
+			}
+			out = append(out, iw)
+		}
+		return out, err
+	}
+	alertModule.OnChange = incidentModule.QueueAlert
+	incidentModule.Related = incidentRelated(db)
+	// Proposals from responders wait in approvals and run as the approver.
+	incidentModule.OpenApproval, incidentModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	approvalModule.RegisterKind("incident", approvals.Kind{Resolved: incidentModule.ApprovalResolved})
+	incidentModule.PrepareRun = func(ctx context.Context, kind, id string, args map[string]any) (incidents.Starter, error) {
+		prepare := actionModule.PrepareScheduled
+		if kind == "flow" {
+			prepare = flowModule.PrepareScheduled
+		}
+		start, _, err := prepare(ctx, id, args, true)
+		if err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context, tx pgx.Tx, u platform.User) (string, error) {
+			job, _, err := start(ctx, tx, u, false)
+			return job, err
+		}, nil
+	}
+	incidentModule.CanRun = func(ctx context.Context, u platform.User, kind, id string) bool {
+		if u.Role == "admin" {
+			return true
+		}
+		level, _ := workspaces.ItemLevel(ctx, db, u, kind, id)
+		return level >= 2
+	}
+	incidentModule.Register(private, public)
 	resourceModule.Approvals = func(ctx context.Context, u platform.User) ([]resources.WaitingApproval, error) {
 		list, err := approvalModule.Visible(ctx, u, "", "", "")
 		out := []resources.WaitingApproval{}
@@ -1270,6 +1392,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	certificateModule.Register(private)
 	certificateModule.PublicURL = actionModule.PublicURL
+	// Compliance and drift: benchmarks, CEL policies at admission and
+	// continuously, drift, waivers, remediation and reports.
+	complianceModule, err := compliance.New(migrationCtx, db, vault, queue)
+	if err != nil {
+		return nil, err
+	}
+	complianceSources{db: db, queue: queue, env: env, agents: agentModule, kubernetes: kubernetesModule, stacks: stackModule, containers: containerModule, builds: buildModule,
+		gitops: syncModule, fleets: fleetModule, alerts: alertModule, approvals: approvalModule, procedures: procedureModule, policies: &policyModule,
+		certificates: certificateModule, delivery: deliveryModule}.wire(complianceModule)
+	complianceModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { complianceModule.Start(ctx); return nil })
 	uptimeSources{db: db, env: env, agents: agentModule, containers: containerModule, stacks: stackModule, kubernetes: kubernetesModule, swarm: swarmModule, alerts: alertModule, certs: certificateModule}.wire(uptimeModule)
 	// Agents trust Core's authority from enrolment, and connect with mutual
 	// TLS when they reach Core directly.
@@ -1288,8 +1421,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	aciModule.Register(private)
 	resourceModule.CoreCertificate = certificateModule.Expiry
 	resourceModule.Unencrypted = encryptionModule.Unencrypted
+	// The inventory projects every module above into one asset graph, so
+	// it starts after them; collection runs on the active Core only.
+	inventoryModule, err := inventory.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	inventorySources{db: db, auth: a, env: env, agents: agentModule, containers: containerModule, kubernetes: kubernetesModule, stacks: stackModule, alerts: alertModule, git: gitModule}.wire(inventoryModule)
+	inventoryModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { inventoryModule.Start(ctx); return nil })
 	// Every API operation is recorded before it runs (see the audit module).
-	recorded := auditModule.Inner(guarded)
+	recorded := auditModule.Inner(searchModule.Watch(guarded))
 	(&apimodule.Module{Handler: Security(a.Protect(recorded)), Secure: secure}).Register(private)
 	// Dashboards read their widgets' data in process, through the same
 	// authentication, authorization and filtering as the API.
@@ -1299,6 +1441,63 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	dashboardModule.API = Security(a.Protect(recorded))
 	dashboardModule.Register(private)
+	// Observe: WeManageIt's own metrics, logs and traces, data sources,
+	// ingestion, rules and Grafana import (observability-workspace.md).
+	obsModule, err := observability.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	obsModule.API = Security(a.Protect(recorded))
+	obsModule.Recent = a.Recent
+	toAlert := func(e observability.Event) alerts.Event {
+		return alerts.Event{Key: e.Key, Type: e.Type, Level: e.Level, EnvironmentID: e.EnvironmentID, Title: e.Message, Message: e.Message, Details: e.Details}
+	}
+	obsModule.Raise = func(ctx context.Context, e observability.Event) error { return alertModule.Raise(ctx, toAlert(e)) }
+	obsModule.Resolve = alertModule.Resolve
+	obsModule.Notify = func(ctx context.Context, e observability.Event) error { return alertModule.Notify(ctx, toAlert(e)) }
+	obsModule.SelfMetrics = func(ctx context.Context, w io.Writer) error { return metricsModule.Registry.Write(ctx, w) }
+	obsModule.Instance, _ = os.Hostname()
+	otelModule.Tracer.SetLocal(0.1, obsModule.LocalSpans)
+	logExport := serviceLogs.Export
+	serviceLogs.Export = func(l servicelogs.Line) {
+		if logExport != nil {
+			logExport(l)
+		}
+		obsModule.ServiceLog(l.At, l.Level, l.Source, l.Message)
+	}
+	dashboardModule.FetchGrafanaCom = obsModule.FetchGrafanaCom
+	observability.MaintenanceActive = uptimeModule.MaintenanceActive
+	agentModule.OnTelemetry = obsModule.AgentCheckin
+	agentModule.TelemetryConfig = func(ctx context.Context, env string) ([]byte, error) {
+		return json.Marshal(obsModule.AgentConfigFor(ctx, env))
+	}
+	obsModule.PushAgentConfig = agentModule.PushTelemetryConfig
+	obsModule.Addons = func(ctx context.Context) []observability.AddonState {
+		engines, err := addonModule.Engines(ctx)
+		if err != nil {
+			return nil
+		}
+		var out []observability.AddonState
+		for _, e := range engines {
+			out = append(out, observability.AddonState{ID: e.Installation, Name: e.Addon, Signal: e.Signal, Installed: e.URL != "" && e.Status == "running",
+				Server: e.Environment, URL: e.URL, State: strings.TrimSpace(e.Status + " " + e.Detail)})
+		}
+		return out
+	}
+	obsModule.Dashboard = dashboardModule.Read
+	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, _ string, keep bool) (string, []grafana.PanelReport, error) {
+		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, "", keep)
+	}
+	obsModule.ReachOf = func(ctx context.Context, userID string) (platform.Reach, platform.User, error) {
+		var u platform.User
+		if err := db.QueryRow(ctx, `SELECT id::text, username, role FROM users WHERE id::text=$1 AND status='active'`, userID).Scan(&u.ID, &u.Username, &u.Role); err != nil {
+			return nil, u, err
+		}
+		req, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "GET", "/", nil)
+		return a.Reach(req, "read"), u, nil
+	}
+	obsModule.Register(private, public)
+	leader = append(leader, obsModule.Start)
 	public.Handle("/api/", a.Protect(recorded))
 	replicaModule, err := replicas.New(migrationCtx, db, vault, opts.HighAvailability)
 	if err != nil {
@@ -1364,7 +1563,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
-	app := &App{leader: leader, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}
+	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
+	app := &App{leader: leader, Observability: obsModule, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Compliance: complianceModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -65,6 +66,8 @@ type FiredEvent struct {
 
 // incoming is an event as a handler returns it.
 type incoming struct {
+	// API 6: resource, asset, cause, scope and labels (incidents6.go).
+	incidentFields
 	Type          string          `json:"type"`
 	ID            string          `json:"id"`
 	Key           string          `json:"key"`
@@ -77,8 +80,10 @@ type incoming struct {
 
 // sourceResult is what a source's handler returns.
 type sourceResult struct {
-	Events []incoming       `json:"events"`
-	Cursor json.RawMessage  `json:"cursor"`
+	Events []incoming      `json:"events"`
+	Cursor json.RawMessage `json:"cursor"`
+	// More asks Core to poll again at once (API 6).
+	More   bool             `json:"more"`
 	Status int              `json:"status"`
 	Body   *json.RawMessage `json:"body"`
 }
@@ -149,7 +154,11 @@ func (m *Module) RecordEvents(ctx context.Context, p *Installed, conn, source st
 			case level == "":
 				done = append(done, "no alert at this level")
 			default:
-				err = m.Host.Raise(ctx, p.ID, Alert{Key: key, Type: e.Type, Title: e.Title, Message: e.Message, EnvironmentID: e.EnvironmentID, Level: level})
+				alert := Alert{Key: key, Type: e.Type, Title: e.Title, Message: e.Message, EnvironmentID: e.EnvironmentID, Level: level}
+				owner, _ := m.connectionOwner(ctx, p.ID, conn)
+				if err = m.place(ctx, invocation{Plugin: &p.Manifest, Connection: conn, Owner: owner}, e.incidentFields, &alert); err == nil {
+					err = m.Host.Raise(ctx, p.ID, alert)
+				}
 				done = append(done, level+" alert raised")
 			}
 			if err != nil {
@@ -220,21 +229,30 @@ func (m *Module) poll(ctx context.Context, running *sync.Map, p *Installed, conn
 			args["cursor"] = cursor
 		}
 		msg := ""
-		res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, Log: &logs}), p.ID, s.Poll, args)
-		var out sourceResult
-		switch {
-		case err != nil:
-			msg = err.Error()
-		case res.Error != "":
-			msg = res.Error
-		case json.Unmarshal(res.Result, &out) != nil:
-			msg = "The poll handler must return {events, cursor}"
-		}
-		if msg == "" {
+		// API 6 (item 50): a poll returning more: true runs again at once
+		// with its new cursor, up to 10 times per tick.
+		for round := 0; round < 10; round++ {
+			res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, Log: &logs}), p.ID, s.Poll, args)
+			var out sourceResult
+			switch {
+			case err != nil:
+				msg = err.Error()
+			case res.Error != "":
+				msg = res.Error
+			case json.Unmarshal(res.Result, &out) != nil:
+				msg = "The poll handler must return {events, cursor}"
+			}
+			if msg != "" {
+				break
+			}
 			_, problems := m.RecordEvents(context.WithoutCancel(ctx), p, conn, s.ID, out.Events)
 			msg = strings.Join(problems, "; ")
 			if len(out.Cursor) > 0 && string(out.Cursor) != "null" && len(out.Cursor) <= 4096 {
 				_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE plugin_event_sources SET cursor=$4 WHERE plugin=$1 AND connection=$2 AND source=$3`, p.ID, conn, s.ID, out.Cursor)
+				args["cursor"] = out.Cursor
+			}
+			if !out.More || p.Manifest.API < 6 || msg != "" || ctx.Err() != nil {
+				break
 			}
 		}
 		if msg != "" && ctx.Err() == nil {
@@ -363,14 +381,17 @@ func verifyWebhook(h *pluginkit.Webhook, secret string, r *http.Request, body []
 	switch h.Verify {
 	case "hmac-sha256":
 		got := strings.TrimSpace(r.Header.Get(h.Header))
-		got = strings.TrimPrefix(strings.TrimPrefix(got, "sha256="), "SHA256=")
-		sig, err := hex.DecodeString(got)
-		if err != nil {
-			return false
+		if h.Prefix != "" {
+			if !strings.HasPrefix(got, h.Prefix) {
+				return false
+			}
+			got = strings.TrimPrefix(got, h.Prefix)
+		} else {
+			got = strings.TrimPrefix(strings.TrimPrefix(got, "sha256="), "SHA256=")
 		}
-		mac := hmac.New(sha256.New, []byte(secret))
-		mac.Write(body)
-		return hmac.Equal(sig, mac.Sum(nil))
+		return signatureMatches(h.Encoding, got, secret, body)
+	case "timestamped-hmac-sha256":
+		return verifyTimestamped(h, secret, r.Header.Get(h.Header), body, time.Now())
 	case "token":
 		got := strings.TrimSpace(r.Header.Get(tokenHeader(h)))
 		if strings.EqualFold(tokenHeader(h), "Authorization") {
@@ -608,4 +629,55 @@ func (m *Module) CheckEvent(ctx context.Context, plugin, event string) error {
 		return errNoEvent
 	}
 	return nil
+}
+
+// signatureMatches checks an HMAC-SHA256 signature of body, hex or (API 6)
+// base64.
+func signatureMatches(encoding, got, secret string, body []byte) bool {
+	var sig []byte
+	var err error
+	if encoding == "base64" {
+		sig, err = base64.StdEncoding.DecodeString(got)
+	} else {
+		sig, err = hex.DecodeString(got)
+	}
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	return hmac.Equal(sig, mac.Sum(nil))
+}
+
+// verifyTimestamped checks a Stripe-style signature (API 6): the header,
+// in the manifest's format ("t={t},v1={sig}" by default), signs
+// "{t}.{body}"; t must be within five minutes.
+func verifyTimestamped(h *pluginkit.Webhook, secret, header string, body []byte, now time.Time) bool {
+	format := h.Format
+	if format == "" {
+		format = "t={t},v1={sig}"
+	}
+	tKey, _, _ := strings.Cut(format, "{t}")
+	tKey = tKey[strings.LastIndexAny(tKey, ",;")+1:]
+	sigPart := format[strings.Index(format, "{t}")+3:]
+	sigKey, _, _ := strings.Cut(sigPart, "{sig}")
+	sigKey = strings.TrimLeft(sigKey, ",; ")
+	var ts, sig string
+	for _, part := range strings.FieldsFunc(header, func(r rune) bool { return r == ',' || r == ';' }) {
+		part = strings.TrimSpace(part)
+		switch {
+		case tKey != "" && strings.HasPrefix(part, tKey):
+			ts = strings.TrimPrefix(part, tKey)
+		case sigKey != "" && strings.HasPrefix(part, sigKey) && sig == "":
+			sig = strings.TrimPrefix(part, sigKey)
+		}
+	}
+	sec, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil || sig == "" {
+		return false
+	}
+	if d := now.Sub(time.Unix(sec, 0)); d > 5*time.Minute || d < -5*time.Minute {
+		return false
+	}
+	return signatureMatches(h.Encoding, strings.TrimPrefix(sig, h.Prefix), secret, append([]byte(ts+"."), body...))
 }

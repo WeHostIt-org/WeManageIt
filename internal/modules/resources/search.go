@@ -36,10 +36,11 @@ type Results struct {
 
 const perGroup = 20
 
-// search finds resources, stack services and containers matching q. Live
+// Search finds resources, stack services and containers matching q. Live
 // container lists are read concurrently with a short deadline, so one slow
-// engine cannot hold up the rest.
-func (m *Module) search(w http.ResponseWriter, r *http.Request) {
+// engine cannot hold up the rest. The search module answers GET /api/search
+// with it while its index is first being built.
+func (m *Module) Search(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if n := utf8.RuneCountInString(q); n < 2 || n > 100 {
 		platform.Error(w, 400, "Search for 2 to 100 characters")
@@ -48,15 +49,15 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 	admin := platform.CurrentUser(r).Role == "admin"
 	needle := strings.ToLower(q)
 	out := Results{Results: []Result{}, Unreachable: []string{}}
-	scope, err := m.scope(r, admin)
+	scope, readable, err := m.scope(r, admin)
 	if err != nil {
 		platform.Error(w, 500, "Search failed")
 		return
 	}
 	// Services and containers belong to the server they run on.
 	servers := platform.Reaching(r, "read")
-	rows, err := m.DB.Query(r.Context(), catalog+`SELECT kind,id,name,context,tags,description,links FROM catalog`+filter("$8")+
-		` ORDER BY (lower(name)=lower($6)) DESC,(name ILIKE $7) DESC,lower(name),kind LIMIT $5`, "", admin, "", like(q), perGroup+1, q, escape(q)+"%", scope)
+	rows, err := m.DB.Query(r.Context(), catalogFor("$9")+`SELECT kind,id,name,context,tags,description,links FROM catalog`+filter("$8")+
+		` ORDER BY (lower(name)=lower($6)) DESC,(name ILIKE $7) DESC,lower(name),kind LIMIT $5`, "", admin, "", like(q), perGroup+1, q, escape(q)+"%", scope, readable)
 	if err != nil {
 		platform.Error(w, 500, "Search failed")
 		return

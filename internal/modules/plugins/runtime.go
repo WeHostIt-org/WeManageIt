@@ -75,6 +75,29 @@ if (core && core.relay.length > 0) {
     return new Response(empty ? null : fromBase64(out.body), { status: out.status, headers: out.headers });
   };
 }
+// WebSockets to pinned or credentialed hosts go through Core's socket
+// relay (API 6), which trusts only the pinned certificate and adds the
+// credential it holds; the call's token is the sub-protocol.
+if (core && (core.sockets ?? []).length > 0 && globalThis.WebSocket) {
+  const Native = globalThis.WebSocket;
+  globalThis.WebSocket = class extends Native {
+    constructor(address, protocols) {
+      const u = new URL(String(address));
+      if (!core.sockets.includes(u.host) && !core.sockets.includes(u.hostname)) {
+        super(address, protocols);
+        return;
+      }
+      const relay = new URL(core.base);
+      relay.protocol = relay.protocol === "https:" ? "wss:" : "ws:";
+      relay.pathname = "/hooks/plugin-runtime/socket";
+      relay.search = "";
+      relay.searchParams.set("url", u.toString());
+      const asked = protocols === undefined ? [] : [].concat(protocols);
+      if (asked.length) relay.searchParams.set("protocols", asked.join(","));
+      super(relay.toString(), [core.token]);
+    }
+  };
+}
 // ctx.wmi.<operation>(params, body) calls a declared WeManageIt operation
 // as the administrator using the plugin: params fill the path, the rest
 // become the query, and body is sent as JSON.
@@ -163,7 +186,7 @@ function host(fn, ...args) {
 function makeContext(call) {
   const ctx = { connection: call.connection, handler: call.handler, wmi: wmiClient() };
   if (!call.host) return ctx;
-  return Object.assign(ctx, {
+  Object.assign(ctx, {
     connectionId: call.host.connectionId ?? "",
     caller: call.host.caller ?? null,
     store: {
@@ -180,7 +203,17 @@ function makeContext(call) {
     log: (...a) => void send({ rpc: 0, fn: "log", args: [a.map((x) => typeof x === "string" ? x : JSON.stringify(x)).join(" ")] }),
     hookUrl: (id) => call.host.hooks?.[id] ?? "",
     webhookUrl: (id) => call.host.webhooks?.[id] ?? "",
-    alerts: { raise: (a) => host("alerts.raise", a), resolve: (key, message = "") => host("alerts.resolve", key, message) },
+    alerts: {
+      raise: (a) => host("alerts.raise", a), resolve: (key, message = "") => host("alerts.resolve", key, message),
+      acknowledge: (key, o = {}) => host("alerts.acknowledge", key, o), unacknowledge: (key, o = {}) => host("alerts.unacknowledge", key, o),
+    },
+    scope: call.host.scope ?? null,
+    connectionMeta: call.host.connectionMeta ?? {},
+    workspace: call.host.workspace ?? null,
+    logs: { write: (lines) => host("logs.write", lines) },
+    session: { baseUrl: (forHost) => host("session.baseUrl", forHost) },
+    metrics: { write: (samples) => host("metrics.write", samples) },
+    search: { upsert: (type, docs) => host("search.upsert", type, docs), remove: (type, ids = null) => host("search.remove", type, ids) },
     audit: (e) => host("audit", e),
     exposureChanged: () => host("exposure.changed"),
     identity: {
@@ -204,6 +237,9 @@ function makeContext(call) {
       connection: (id, name, values) => host("legacy.connection", id, name, values),
     },
   });
+  // ctx.wmi.logs and ctx.wmi.metrics name the same writers (API 6).
+  for (const k of ["logs", "metrics"]) if (!(k in ctx.wmi)) Object.defineProperty(ctx.wmi, k, { value: ctx[k], enumerable: false });
+  return ctx;
 }
 let outcome;
 try {
@@ -258,7 +294,16 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 	}
 	inv, _ := invocationFrom(ctx)
 	inv.Tier, inv.Mode = p.Tier, h.Mode
-	if inv.Hook != nil && inv.Hook.ActAs != "installer" {
+	if err := m.placeRun(ctx, &p, &inv); err != nil {
+		return Result{}, err
+	}
+	if inv.Owner != "" && platform.ContextUser(ctx).ID == "" {
+		// A workspace's connection never acts as the administrator who
+		// installed the plugin: its background runs and hooks act for
+		// nobody, so ctx.wmi is empty and relayed hosts use an egress-only
+		// token (access.go).
+		ctx = platform.WithUser(ctx, platform.User{})
+	} else if inv.Hook != nil && inv.Hook.ActAs != "installer" {
 		// A hook acts for nobody unless its manifest asks to act for the
 		// administrator who installed the plugin.
 		ctx = platform.WithUser(ctx, platform.User{})
@@ -451,6 +496,9 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 
 // fieldValue gives handlers numbers and booleans as such.
 func fieldValue(f pluginkit.Field, v string) any {
+	if x, ok := connectionValue6(f, v); ok {
+		return x
+	}
 	switch f.Type {
 	case "number":
 		if n, err := strconv.ParseFloat(v, 64); err == nil {
@@ -494,12 +542,18 @@ type CallInput struct {
 	Args map[string]any `json:"args"`
 	// Connection names the connection of a plugin with several (API 3).
 	Connection string `json:"connection,omitempty"`
+	// Scope names the connection's scope the call is for, and Confirmed
+	// is the text the person typed for a confirmText (API 6).
+	Scope     string `json:"scope,omitempty"`
+	Confirmed string `json:"confirmed,omitempty"`
 }
 
 // call runs a handler for the plugin's page. Write handlers are recorded
-// in Activity with their outcome.
+// in Activity with their outcome. Instance administrators may call any
+// handler; with API 6, members of a connection's workspace may call what
+// their own role there allows (workspaces.go).
 func (m *Module) call(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !platform.RequireRole(w, r, "admin", "operator", "viewer") {
 		return
 	}
 	var in CallInput
@@ -509,6 +563,11 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	id, handler := r.PathValue("id"), r.PathValue("handler")
 	p, _, err := m.Plugin(r.Context(), id)
 	if err != nil {
+		if !ownAdmin(r.Context()) {
+			// Others learn nothing about what is installed.
+			platform.Error(w, 403, "Only administrators may call plugins")
+			return
+		}
 		platform.Error(w, 404, err.Error())
 		return
 	}
@@ -517,20 +576,48 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, fmt.Sprintf("%s has no handler %q", p.Manifest.Name, handler))
 		return
 	}
+	g, err := m.authorize(r.Context(), &p, in.Connection, in.Scope, neededRole(h))
+	if err != nil {
+		writeErr(w, err, "Could not check the connection")
+		return
+	}
+	if p.Manifest.API >= 6 {
+		if err := checkCallFields(&p.Manifest, handler, in.Args); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		if err := p.Manifest.CheckConfirmed(handler, in.Args, in.Confirmed); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
 	if h.StepUp && m.Host.StepUp != nil && !m.Host.StepUp(w, r) {
 		return
 	}
-	u := platform.CurrentUser(r)
-	ctx := withInvocation(r.Context(), invocation{Connection: in.Connection, Caller: &Caller{ID: u.ID, Username: u.Username, Role: u.Role}})
+	inv := invocation{Connection: in.Connection, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope}
+	if !g.Admin {
+		inv.WorkspaceRole = g.Role
+	}
+	if h.Approval != nil && p.Manifest.API >= 6 {
+		// Item 3: the call waits for someone else's approval (approvals.go).
+		if m.requestApproval(w, r, &p, handler, h, in, inv) {
+			return
+		}
+	}
+	ctx := withInvocation(r.Context(), inv)
 	if h.Mode == "job" {
 		// Jobs run as Executions (background.go).
-		m.queueJob(w, r, p, handler, in)
+		m.queueJob(w, r, p, handler, in, inv)
 		return
 	}
 	res, err := m.Run(ctx, id, handler, in.Args)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return
+	}
+	if !g.Admin {
+		// The handler's logs are for administrators.
+		res.Logs = ""
 	}
 	if h.Mode == "write" || res.File != nil || res.Secret != "" {
 		// Writes are recorded, and so is every file and secret that
@@ -615,13 +702,25 @@ func checkValues(fields []pluginkit.Field, in, old map[string]string) (map[strin
 		if f.Type == "secret" && v == "" {
 			v = old[f.ID]
 		}
+		if !shownByWhen(f, out) {
+			// Hidden by its when (API 6): neither required nor saved.
+			continue
+		}
 		if len(v) > 16<<10 {
 			return nil, fmt.Errorf("%s is too long", f.Label)
 		}
-		if v == "" {
+		if v == "" || (f.Type == "list" && v == "[]") {
 			if f.Required {
 				return nil, fmt.Errorf("%s is required", f.Label)
 			}
+			continue
+		}
+		if f.Type == "list" || (f.Type == "select" && f.Multiple) {
+			checked, err := checkConnectionValue(f, v)
+			if err != nil {
+				return nil, err
+			}
+			out[f.ID] = checked
 			continue
 		}
 		switch f.Type {

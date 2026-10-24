@@ -1,0 +1,41 @@
+{
+  "id": "jaeger",
+  "name": "Jaeger",
+  "category": "observability",
+  "summary": "Distributed tracing (Jaeger v2) with local Badger storage: receives OpenTelemetry spans and answers trace searches.",
+  "improves": "Trace storage beyond what Postgres keeps comfortably: more spans per second and longer retention for the Observe workspace.",
+  "upstream": "https://www.jaegertracing.io/",
+  "source": "https://github.com/jaegertracing/jaeger",
+  "license": "Apache-2.0",
+  "version": "2.22.0",
+  "footprint": {
+    "cpu": "0.5 vCPU",
+    "memory": "200–600 MB",
+    "disk": "Grows with span volume; a few GB per week for a small fleet at 10% sampling",
+    "note": "Single node with Badger on a volume. The stable choice for traces; VictoriaTraces is offered as an experiment."
+  },
+  "integration": {
+    "state": "available",
+    "summary": "Connected: choose it under Observe › Telemetry storage as the trace store. Core sends spans to its OTLP port; trace search stays fast through Core's own index.",
+    "design": "docs/design/observability-workspace.md",
+    "usedBy": [
+      {"feature": "Observe › Telemetry storage: trace store (stable engine)", "state": "available"},
+      {"feature": "Observe › Data sources: a Jaeger data source for the Jaeger query API", "state": "available"}
+    ]
+  },
+  "connect": [
+    "OpenTelemetry (OTLP/HTTP) for spans: http://<server>:${OTLP_PORT}",
+    "Jaeger query API and UI: http://<server>:${QUERY_PORT}"
+  ],
+  "note": "The HTTP APIs have no authentication. They listen on ${BIND_ADDRESS}; keep them on a private address.",
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on. Use the server's private address so Core can reach it; 0.0.0.0 publishes it everywhere.", "default": "127.0.0.1", "required": true},
+    {"name": "OTLP_PORT", "label": "OTLP/HTTP port", "type": "number", "default": "4318", "required": true},
+    {"name": "QUERY_PORT", "label": "Query port", "type": "number", "default": "16686", "required": true},
+    {"name": "RETENTION", "label": "Keep traces for", "type": "select", "default": "168h", "options": [
+      {"label": "3 days", "value": "72h"},
+      {"label": "7 days", "value": "168h"},
+      {"label": "30 days", "value": "720h"}
+    ]}
+  ]
+}

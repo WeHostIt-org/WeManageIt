@@ -182,6 +182,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	// A permission on a build does not reveal the server it builds on.
+	servers := platform.Reaching(r, "read")
 	out := []Build{}
 	for rows.Next() {
 		b, err := m.get(r.Context(), rows)
@@ -190,6 +192,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		b.Secrets = nil
+		if b.EnvironmentID != "" && !servers("server", b.EnvironmentID) {
+			b.EnvironmentID, b.Environment = "", ""
+		}
 		out = append(out, b)
 	}
 	platform.JSON(w, 200, out)

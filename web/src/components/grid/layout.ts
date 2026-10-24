@@ -28,8 +28,12 @@ export const breakpoints: {
   { id: "sm", min: 560, cols: 4, label: "Small tablets" },
   { id: "xs", min: 0, cols: 1, label: "Phones" },
 ];
-export const columns = (bp: Breakpoint) =>
-  breakpoints.find((b) => b.id === bp)!.cols;
+// columns is a breakpoint's column count. wide is the dashboard's grid
+// width at lg and xl: 12, or 24 for Grafana's grid.
+export const columns = (bp: Breakpoint, wide = 12) =>
+  (bp === "lg" || bp === "xl") && wide === 24
+    ? 24
+    : breakpoints.find((b) => b.id === bp)!.cols;
 // breakpointFor picks the breakpoint for the dashboard's own width.
 export const breakpointFor = (width: number): Breakpoint =>
   breakpoints.find((b) => width >= b.min)!.id;
@@ -191,8 +195,9 @@ export function layoutFor(
   bp: Breakpoint,
   ids: string[],
   limits: Limits,
+  wide = 12,
 ): { layout: Layout; custom: boolean } {
-  const cols = columns(bp);
+  const cols = columns(bp, wide);
   const own = layouts[bp];
   if (own && own.length) {
     let l = own
@@ -217,8 +222,8 @@ export function layoutFor(
       .reverse()
       .find((b) => b === "lg" || (layouts[b]?.length ?? 0) > 0) ?? "lg";
   const source =
-    wider === bp ? [] : layoutFor(layouts, wider, ids, limits).layout;
-  const lgCols = columns(wider);
+    wider === bp ? [] : layoutFor(layouts, wider, ids, limits, wide).layout;
+  const lgCols = columns(wider, wide);
   return {
     layout: lgCols === cols ? source : derive(source, lgCols, cols, limits),
     custom: false,

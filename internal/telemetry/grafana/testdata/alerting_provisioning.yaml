@@ -1,0 +1,84 @@
+# Hand-written Grafana alerting provisioning file for the importer tests.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: web
+    folder: Production
+    interval: 1m
+    rules:
+      - uid: web-error-rate
+        title: Web error rate
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prom-main
+            model:
+              expr: sum(rate(http_requests_total{code=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    params: [0.05]
+                    type: gt
+              refId: C
+        noDataState: NoData
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Error rate above 5%
+        isPaused: false
+contactPoints:
+  - orgId: 1
+    name: ops
+    receivers:
+      - uid: ops-email
+        type: email
+        settings:
+          addresses: ops@example.test
+          singleEmail: true
+      - uid: ops-slack
+        type: slack
+        settings:
+          recipient: "#ops"
+          url: $SLACK_WEBHOOK
+policies:
+  - orgId: 1
+    receiver: ops
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    routes:
+      - receiver: ops
+        object_matchers:
+          - [severity, "=", critical]
+        continue: true
+        mute_time_intervals: [weekends]
+muteTimes:
+  - orgId: 1
+    name: weekends
+    time_intervals:
+      - weekdays: [saturday, sunday]
+        times:
+          - start_time: "00:00"
+            end_time: "23:59"
+templates:
+  - orgId: 1
+    name: short
+    template: '{{ define "short" }}{{ .CommonLabels.alertname }}{{ end }}'

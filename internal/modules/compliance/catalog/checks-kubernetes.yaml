@@ -1,0 +1,136 @@
+# Kubernetes checks through the cluster connection (facts.cluster). They
+# run for every cluster, including clusters reached through an agent.
+# kube-bench results arrive as kube-bench.<id> checks with their own titles.
+checks:
+  - id: k8s.rbac.cluster-admin
+    asset: k8s-cluster
+    severity: high
+    title: cluster-admin is bound only to administrators and system components
+    rationale: Every extra cluster-admin binding is a full takeover path.
+    facts: [cluster]
+    expr: 'facts.cluster.bindings.filter(b, b.role == "cluster-admin" && b.subjects.exists(s, !s.startsWith("Group:system:masters") && !s.startsWith("User:system:") && !s.startsWith("ServiceAccount:kube-system/"))).size() <= params.maxClusterAdmins'
+    evidence: '{"bindings": facts.cluster.bindings.filter(b, b.role == "cluster-admin").map(b, b.name + " " + b.subjects.join(","))}'
+    fix:
+      text: 'Bind people and automation to narrower ClusterRoles or namespace Roles.'
+    controls: ["cis-kubernetes 5", "cis-controls-v8 5.4 partial", "iso27001-2022 A.8.2 partial", "soc2-2017 CC6.3 partial"]
+  - id: k8s.rbac.anonymous
+    asset: k8s-cluster
+    severity: critical
+    title: No role is bound to anonymous or every authenticated user
+    facts: [cluster]
+    expr: '!facts.cluster.bindings.exists(b, !b.name.startsWith("system:") && b.subjects.exists(s, s in ["User:system:anonymous", "Group:system:unauthenticated", "Group:system:authenticated"]))'
+    evidence: '{"bindings": facts.cluster.bindings.filter(b, b.subjects.exists(s, s in ["User:system:anonymous", "Group:system:unauthenticated", "Group:system:authenticated"])).map(b, b.name)}'
+    fix:
+      text: 'Remove the bindings, or bind specific users and groups.'
+    controls: ["cis-kubernetes 5", "iso27001-2022 A.5.15 partial", "soc2-2017 CC6.1 partial"]
+  - id: k8s.rbac.wildcards
+    asset: k8s-cluster
+    severity: medium
+    title: Roles do not grant wildcard access
+    facts: [cluster]
+    expr: facts.cluster.roles.filter(r, r.wildcard && !r.name.startsWith("system:") && r.name != "cluster-admin" && r.name != "admin" && r.name != "edit").size() == 0
+    evidence: '{"roles": facts.cluster.roles.filter(r, r.wildcard && !r.name.startsWith("system:")).map(r, r.namespace + "/" + r.name)}'
+    fix:
+      text: 'List the resources and verbs the role needs instead of *.'
+    controls: ["cis-kubernetes 5", "cis-controls-v8 6.8 partial", "iso27001-2022 A.5.18 partial"]
+  - id: k8s.pss.labels
+    asset: k8s-cluster
+    severity: medium
+    title: Application namespaces enforce a Pod Security level
+    facts: [cluster]
+    expr: 'facts.cluster.namespaces.filter(n, !n.system && !("pod-security.kubernetes.io/enforce" in n.labels)).size() == 0'
+    evidence: '{"namespaces": facts.cluster.namespaces.filter(n, !n.system && !("pod-security.kubernetes.io/enforce" in n.labels)).map(n, n.name)}'
+    fix:
+      text: 'Set pod-security.kubernetes.io/enforce to baseline or restricted on the namespaces (Kubernetes → Policies → Pod Security).'
+    controls: ["cis-kubernetes 5", "cis-controls-v8 4.1 partial", "iso27001-2022 A.8.9 partial"]
+  - id: k8s.pss.baseline
+    asset: k8s-cluster
+    severity: high
+    title: Workloads meet the Pod Security baseline level
+    facts: [cluster]
+    expr: facts.cluster.workloads.filter(w, w.baseline.size() > 0).size() == 0
+    evidence: '{"workloads": facts.cluster.workloads.filter(w, w.baseline.size() > 0).map(w, w.namespace + "/" + w.kind + "/" + w.name + ": " + w.baseline.join("; "))}'
+    fix:
+      text: 'Remove privileged mode, host namespaces, host paths and added capabilities from the workloads.'
+    controls: ["cis-kubernetes 5", "cis-controls-v8 4.1 partial", "iso27001-2022 A.8.2 partial", "soc2-2017 CC6.8 partial"]
+  - id: k8s.pss.restricted
+    asset: k8s-cluster
+    severity: low
+    title: Workloads meet the Pod Security restricted level
+    level: L2
+    facts: [cluster]
+    expr: facts.cluster.workloads.filter(w, w.restricted.size() > 0).size() == 0
+    evidence: '{"workloads": facts.cluster.workloads.filter(w, w.restricted.size() > 0).map(w, w.namespace + "/" + w.kind + "/" + w.name)}'
+    fix:
+      text: 'Run as non-root, drop all capabilities, disallow privilege escalation and use the RuntimeDefault seccomp profile.'
+    controls: ["cis-kubernetes 5"]
+  - id: k8s.network-policies
+    asset: k8s-cluster
+    severity: medium
+    title: Application namespaces have network policies
+    level: L2
+    facts: [cluster]
+    expr: facts.cluster.namespaces.filter(n, !n.system && n.networkPolicies == 0).size() == 0
+    evidence: '{"namespaces": facts.cluster.namespaces.filter(n, !n.system && n.networkPolicies == 0).map(n, n.name)}'
+    fix:
+      text: 'Add a default-deny NetworkPolicy and allow the traffic each workload needs.'
+    controls: ["cis-kubernetes 5", "cis-controls-v8 12.2 partial", "iso27001-2022 A.8.22 partial", "soc2-2017 CC6.6 partial"]
+  - id: k8s.serviceaccount-tokens
+    asset: k8s-cluster
+    severity: low
+    title: Workloads do not mount service account tokens they do not need
+    level: L2
+    facts: [cluster]
+    expr: facts.cluster.workloads.filter(w, w.automountToken && !w.usesServiceAccount).size() == 0
+    evidence: '{"workloads": facts.cluster.workloads.filter(w, w.automountToken && !w.usesServiceAccount).map(w, w.namespace + "/" + w.name)}'
+    fix:
+      text: 'Set automountServiceAccountToken false on workloads that do not call the API.'
+    controls: ["cis-kubernetes 5"]
+  - id: k8s.secrets-in-env
+    asset: k8s-cluster
+    severity: low
+    title: Secrets are mounted as files rather than environment variables
+    level: L2
+    facts: [cluster]
+    expr: facts.cluster.workloads.filter(w, w.secretEnv).size() == 0
+    evidence: '{"workloads": facts.cluster.workloads.filter(w, w.secretEnv).map(w, w.namespace + "/" + w.name)}'
+    fix:
+      text: 'Mount Secrets as volumes; environment variables leak into logs and child processes.'
+    controls: ["cis-kubernetes 5", "iso27001-2022 A.8.24 partial"]
+  - id: k8s.images-pinned
+    asset: k8s-cluster
+    severity: low
+    title: Workload images are pinned
+    facts: [cluster]
+    expr: '!facts.cluster.workloads.exists(w, w.images.exists(i, !i.contains("@sha256:") && (i.endsWith(":latest") || i.lastIndexOf(":") <= i.lastIndexOf("/"))))'
+    evidence: '{"images": facts.cluster.workloads.map(w, w.images).flatten().filter(i, !i.contains("@sha256:") && (i.endsWith(":latest") || i.lastIndexOf(":") <= i.lastIndexOf("/")))}'
+    fix:
+      text: 'Use version tags or digests in the manifests.'
+    controls: ["cis-kubernetes 5", "iso27001-2022 A.8.19 partial"]
+benchmarks:
+  - id: kubernetes-api
+    name: Kubernetes cluster
+    asset: k8s-cluster
+    params: {maxClusterAdmins: 0}
+    checks: [k8s.rbac.cluster-admin, k8s.rbac.anonymous, k8s.rbac.wildcards, k8s.pss.labels, k8s.pss.baseline, k8s.images-pinned]
+  - id: kubernetes-api-l2
+    name: Kubernetes cluster L2
+    asset: k8s-cluster
+    extends: kubernetes-api
+    checks: [k8s.pss.restricted, k8s.network-policies, k8s.serviceaccount-tokens, k8s.secrets-in-env]
+  - id: kube-bench
+    name: Kubernetes CIS (kube-bench)
+    asset: k8s-cluster
+    source: kube-bench
+    checks: []
+  - id: lynis
+    name: Lynis
+    asset: server
+    source: lynis
+    checks: []
+  - id: openscap
+    name: OpenSCAP (SCAP Security Guide)
+    asset: server
+    source: openscap
+    params: {profile: "xccdf_org.ssgproject.content_profile_cis_level1_server"}
+    checks: []

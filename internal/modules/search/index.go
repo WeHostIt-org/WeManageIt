@@ -1,0 +1,376 @@
+package search
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Touch queues documents to be re-read: a type and an id, or a whole type
+// with id "". Pass the caller's transaction so the queue entry commits (or
+// rolls back) with the change; tx may be nil.
+func (m *Module) Touch(ctx context.Context, tx pgx.Tx, typ, id string) {
+	var err error
+	if tx != nil {
+		_, err = tx.Exec(ctx, `INSERT INTO search_outbox(type,id) VALUES($1,$2)`, typ, id)
+	} else {
+		_, err = m.DB.Exec(ctx, `INSERT INTO search_outbox(type,id) VALUES($1,$2)`, typ, id)
+	}
+	if err != nil {
+		log.Printf("Search: could not queue %s %s: %v", typ, id, err)
+	}
+	m.nudge()
+}
+
+// Sync re-reads a document now, inside the caller's transaction, for
+// changes to who may see it (moving an item to another workspace or a
+// restricted folder, deleting it): visibility never waits for the indexer.
+func (m *Module) Sync(ctx context.Context, tx pgx.Tx, typ, id string) error {
+	t := m.types.get(typ)
+	if t == nil {
+		return nil
+	}
+	docs, err := t.Load(ctx, []string{id})
+	if err != nil {
+		return err
+	}
+	m.annotate(ctx, docs)
+
+	exec := func(sql string, args ...any) error {
+		var err error
+		if tx != nil {
+			_, err = tx.Exec(ctx, sql, args...)
+		} else {
+			_, err = m.DB.Exec(ctx, sql, args...)
+		}
+		return err
+	}
+	if len(docs) == 0 {
+		return exec(`DELETE FROM search_docs WHERE type=$1 AND id=$2`, typ, id)
+	}
+	for _, d := range docs {
+		d = normalize(d)
+		if err := exec(upsertSQL, m.docArgs(d)...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const upsertSQL = `INSERT INTO search_docs(type,id,name,keywords,body,facets,acl_any,acl_all,min_role,grantable,refs,link,source,hash,generation,words,updated_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now())
+ ON CONFLICT(type,id) DO UPDATE SET name=$3,keywords=$4,body=$5,facets=$6,acl_any=$7,acl_all=$8,min_role=$9,grantable=$10,refs=$11,link=$12,source=$13,hash=$14,generation=$15,words=$16,updated_at=now()
+ WHERE search_docs.hash<>$14 OR search_docs.generation<>$15`
+
+func (m *Module) docArgs(d Doc) []any {
+	facets, _ := json.Marshal(d.Facets)
+	// words is lower case and starts with a space, so " web" finds a word
+	// that starts with web, through the trigram index.
+	words := " " + strings.ToLower(d.Name+" "+strings.Join(d.Keywords, " ")+" "+d.Body)
+	return []any{d.Type, d.ID, d.Name, d.Keywords, d.Body, facets, d.ACLAny, d.ACLAll, d.MinRole, d.Grantable, d.Refs, d.Link, d.Source, d.hash(), m.generation(), words}
+}
+
+func (m *Module) generation() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.gen
+}
+
+// write upserts documents in batches and, for a full load of a type,
+// deletes the type's documents that are gone.
+func (m *Module) write(ctx context.Context, typ string, docs []Doc, full bool, ids []string) error {
+	batch := &pgx.Batch{}
+	seen := make([]string, 0, len(docs))
+	for _, d := range docs {
+		d = normalize(d)
+		d.Type = typ
+		seen = append(seen, d.ID)
+		batch.Queue(upsertSQL, m.docArgs(d)...)
+		if batch.Len() >= 500 {
+			if err := m.DB.SendBatch(ctx, batch).Close(); err != nil {
+				return err
+			}
+			batch = &pgx.Batch{}
+		}
+	}
+	if batch.Len() > 0 {
+		if err := m.DB.SendBatch(ctx, batch).Close(); err != nil {
+			return err
+		}
+	}
+	switch {
+	case full:
+		_, err := m.DB.Exec(ctx, `DELETE FROM search_docs WHERE type=$1 AND NOT id=ANY($2)`, typ, seen)
+		return err
+	case len(ids) > 0:
+		// Ids asked for and not loaded are gone.
+		var gone []string
+		for _, id := range ids {
+			found := false
+			for _, s := range seen {
+				if s == id {
+					found = true
+					break
+				}
+			}
+			if !found {
+				gone = append(gone, id)
+			}
+		}
+		if len(gone) > 0 {
+			_, err := m.DB.Exec(ctx, `DELETE FROM search_docs WHERE type=$1 AND id=ANY($2)`, typ, gone)
+			return err
+		}
+	}
+	return nil
+}
+
+// refresh loads a type (all of it when ids is nil) and writes it.
+func (m *Module) refresh(ctx context.Context, t *Type, ids []string) error {
+	if t.Load == nil {
+		return nil
+	}
+	c, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	docs, err := t.Load(c, ids)
+	if err != nil {
+		return err
+	}
+	m.annotate(c, docs)
+	return m.write(c, t.Name, docs, ids == nil, ids)
+}
+
+// drain applies the queued changes, a batch at a time.
+func (m *Module) drain(ctx context.Context) error {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `DELETE FROM search_outbox WHERE seq IN (SELECT seq FROM search_outbox ORDER BY seq LIMIT 500 FOR UPDATE SKIP LOCKED) RETURNING type,id`)
+	if err != nil {
+		return err
+	}
+	byType := map[string][]string{}
+	whole := map[string]bool{}
+	for rows.Next() {
+		var typ, id string
+		if rows.Scan(&typ, &id) == nil {
+			if id == "" {
+				whole[typ] = true
+			} else {
+				byType[typ] = append(byType[typ], id)
+			}
+		}
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	var first error
+	if whole["*rebuild"] {
+		delete(whole, "*rebuild")
+		if err := m.Rebuild(ctx); err != nil {
+			first = err
+		}
+	}
+	for typ := range whole {
+		if t := m.types.get(typ); t != nil {
+			if err := m.refresh(ctx, t, nil); err != nil && first == nil {
+				first = fmt.Errorf("%s: %w", typ, err)
+			}
+		}
+		delete(byType, typ)
+	}
+	for typ, ids := range byType {
+		if t := m.types.get(typ); t != nil {
+			if err := m.refresh(ctx, t, ids); err != nil && first == nil {
+				first = fmt.Errorf("%s: %w", typ, err)
+			}
+		}
+	}
+	return first
+}
+
+// Rebuild reloads every type under a new generation; search keeps
+// answering from the current rows meanwhile.
+func (m *Module) Rebuild(ctx context.Context) error {
+	var gen int
+	if err := m.DB.QueryRow(ctx, `UPDATE search_state SET generation=generation+1,rebuilding=true,rebuild_started=now(),last_error='' RETURNING generation`).Scan(&gen); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.gen = gen
+	m.mu.Unlock()
+	var failed []string
+	for _, t := range m.types.all() {
+		if err := m.refresh(ctx, t, nil); err != nil {
+			failed = append(failed, t.Name+": "+err.Error())
+		}
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	m.reindexBlind(ctx, true)
+	msg := strings.Join(failed, "; ")
+	_, err := m.DB.Exec(ctx, `UPDATE search_state SET rebuilding=false,rebuild_done=now(),last_reconcile=now(),last_error=$1`, msg)
+	return err
+}
+
+// reconcile reloads every type, which repairs anything a missed Touch left
+// behind (and covers changes made outside the API).
+func (m *Module) reconcile(ctx context.Context) {
+	m.syncPlugins(ctx)
+	for _, ix := range m.indexStates(ctx) {
+		if !ix.Ready {
+			m.foreignIndexes(ctx)
+			break
+		}
+	}
+	var failed []string
+	for _, t := range m.types.all() {
+		if err := m.refresh(ctx, t, nil); err != nil {
+			failed = append(failed, t.Name+": "+err.Error())
+		}
+	}
+	_, _ = m.DB.Exec(ctx, `UPDATE search_state SET last_reconcile=now(),last_error=$1`, strings.Join(failed, "; "))
+	_, _ = m.DB.Exec(ctx, `DELETE FROM search_recent r WHERE NOT EXISTS(SELECT 1 FROM search_docs d WHERE d.type=r.type AND d.id=r.id)`)
+}
+
+func (m *Module) nudge() {
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Run keeps the index current on the active Core: it rebuilds when the
+// index is new or was restored, applies queued changes as they come, and
+// reconciles every ten minutes.
+func (m *Module) Run(ctx context.Context) {
+	m.trigramIndexes(ctx)
+	m.syncPlugins(ctx)
+	m.foreignIndexes(ctx)
+	var rebuilding bool
+	var gen int
+	_ = m.DB.QueryRow(ctx, `SELECT rebuilding,generation FROM search_state`).Scan(&rebuilding, &gen)
+	m.mu.Lock()
+	m.gen = gen
+	m.mu.Unlock()
+	if rebuilding || gen == 0 {
+		if err := m.Rebuild(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("Search: rebuilding the index: %v", err)
+		}
+	}
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	reconcile := time.NewTicker(10 * time.Minute)
+	defer reconcile.Stop()
+	live := time.NewTicker(time.Minute)
+	defer live.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.wake:
+		case <-tick.C:
+		case <-live.C:
+			// Types read from live sources (containers) refresh on their own.
+			for _, t := range m.types.all() {
+				if t.Paths == nil && t.Load != nil && m.liveTypes[t.Name] {
+					_ = m.refresh(ctx, t, nil)
+				}
+			}
+			m.reindexBlind(ctx, false)
+			continue
+		case <-reconcile.C:
+			m.reconcile(ctx)
+			continue
+		}
+		for i := 0; i < 20; i++ {
+			var pending bool
+			if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM search_outbox)`).Scan(&pending) != nil || !pending {
+				break
+			}
+			if err := m.drain(ctx); err != nil {
+				if ctx.Err() == nil {
+					log.Printf("Search: indexing: %v", err)
+				}
+				break
+			}
+		}
+	}
+}
+
+// Watch queues the types an API write may have changed, by path, once the
+// write has succeeded.
+func (m *Module) Watch(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || !strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/api/search") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r)
+		if sw.status >= 400 {
+			return
+		}
+		// Installing, updating or removing a plugin changes its search types.
+		if strings.HasPrefix(r.URL.Path, "/api/plugins") {
+			m.syncPlugins(context.WithoutCancel(r.Context()))
+		}
+		for _, typ := range m.typesFor(r.URL.Path) {
+			// Queued after the response, so the change is committed.
+			m.Touch(context.WithoutCancel(r.Context()), nil, typ, "")
+		}
+	})
+}
+
+func (m *Module) typesFor(path string) []string {
+	var out []string
+	for _, t := range m.types.all() {
+		for _, p := range t.Paths {
+			if strings.HasPrefix(path, p) {
+				out = append(out, t.Name)
+				break
+			}
+		}
+	}
+	return out
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusWriter) WriteHeader(code int) {
+	if s.status == 0 {
+		s.status = code
+	}
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusWriter) Write(b []byte) (int, error) {
+	if s.status == 0 {
+		s.status = 200
+	}
+	return s.ResponseWriter.Write(b)
+}
+
+func (s *statusWriter) Flush() {
+	if f, ok := s.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }

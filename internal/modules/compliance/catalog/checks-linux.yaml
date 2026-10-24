@@ -1,0 +1,358 @@
+# Linux server hardening checks. Each is a CEL expression over facts the
+# agent collects (facts:); applies (optional) gives "na" when false;
+# expr true is a pass. Titles and rationale are WeManageIt's own.
+# controls: "<framework> <control> [direct|partial]".
+checks:
+  - id: linux.ssh.password-auth
+    asset: server
+    severity: high
+    title: SSH does not accept passwords
+    rationale: Passwords can be guessed and phished; keys or certificates cannot be brute-forced over the network.
+    facts: [sshd]
+    applies: has(facts.sshd.passwordauthentication)
+    expr: facts.sshd.passwordauthentication == "no"
+    evidence: '{"passwordauthentication": facts.sshd.passwordauthentication}'
+    fix:
+      text: Set "PasswordAuthentication no" in /etc/ssh/sshd_config.d/ and reload sshd. Check that key sign-in works first.
+      procedure: builtin/harden-sshd
+    controls: ["cis-linux 5.1", "cis-controls-v8 4.1 partial", "iso27001-2022 A.8.5 partial", "soc2-2017 CC6.1 partial"]
+  - id: linux.ssh.root-login
+    asset: server
+    severity: high
+    title: SSH does not allow root to sign in with a password
+    rationale: Direct root sign-in removes accountability and is the first account attackers try.
+    facts: [sshd]
+    applies: has(facts.sshd.permitrootlogin)
+    expr: facts.sshd.permitrootlogin in ["no", "prohibit-password", "without-password", "forced-commands-only"]
+    evidence: '{"permitrootlogin": facts.sshd.permitrootlogin}'
+    fix:
+      text: Set "PermitRootLogin prohibit-password" (or no) and reload sshd.
+      procedure: builtin/harden-sshd
+    controls: ["cis-linux 5.1", "cis-controls-v8 5.4 partial", "iso27001-2022 A.8.2 partial", "soc2-2017 CC6.1 partial"]
+  - id: linux.ssh.empty-passwords
+    asset: server
+    severity: critical
+    title: SSH refuses accounts with empty passwords
+    facts: [sshd]
+    applies: has(facts.sshd.permitemptypasswords)
+    expr: facts.sshd.permitemptypasswords == "no"
+    evidence: '{"permitemptypasswords": facts.sshd.permitemptypasswords}'
+    fix:
+      text: 'Set "PermitEmptyPasswords no" and reload sshd.'
+      procedure: builtin/harden-sshd
+    controls: ["cis-linux 5.1", "cis-controls-v8 5.2 partial", "iso27001-2022 A.8.5 partial", "soc2-2017 CC6.1 partial"]
+  - id: linux.ssh.max-auth-tries
+    asset: server
+    severity: low
+    title: SSH limits authentication attempts per connection
+    facts: [sshd]
+    applies: has(facts.sshd.maxauthtries)
+    expr: int(facts.sshd.maxauthtries) <= 4
+    evidence: '{"maxauthtries": facts.sshd.maxauthtries}'
+    fix:
+      text: 'Set "MaxAuthTries 4" or lower and reload sshd.'
+      procedure: builtin/harden-sshd
+    controls: ["cis-linux 5.1", "iso27001-2022 A.8.5 partial"]
+  - id: linux.ssh.x11-forwarding
+    asset: server
+    severity: low
+    title: SSH X11 forwarding is off
+    facts: [sshd]
+    applies: has(facts.sshd.x11forwarding)
+    expr: facts.sshd.x11forwarding == "no"
+    evidence: '{"x11forwarding": facts.sshd.x11forwarding}'
+    fix:
+      text: 'Set "X11Forwarding no" and reload sshd.'
+      procedure: builtin/harden-sshd
+    controls: ["cis-linux 5.1", "cis-controls-v8 4.8 partial"]
+  - id: linux.ssh.config-permissions
+    asset: server
+    severity: medium
+    title: sshd_config is owned by root and not writable by others
+    facts: [files]
+    applies: '"/etc/ssh/sshd_config" in facts.files && facts.files["/etc/ssh/sshd_config"].exists'
+    expr: facts.files["/etc/ssh/sshd_config"].uid == 0 && !(facts.files["/etc/ssh/sshd_config"].mode.substring(2, 4).matches("[2367]"))
+    evidence: facts.files["/etc/ssh/sshd_config"]
+    fix:
+      text: 'chown root:root /etc/ssh/sshd_config && chmod 600 /etc/ssh/sshd_config'
+    controls: ["cis-linux 5.1", "cis-controls-v8 4.1 partial", "iso27001-2022 A.8.9 partial"]
+  - id: linux.files.shadow
+    asset: server
+    severity: high
+    title: /etc/shadow is not readable by other users
+    facts: [files]
+    applies: '"/etc/shadow" in facts.files && facts.files["/etc/shadow"].exists'
+    expr: facts.files["/etc/shadow"].mode.endsWith("0") && facts.files["/etc/shadow"].uid == 0
+    evidence: facts.files["/etc/shadow"]
+    fix:
+      text: 'chown root:shadow /etc/shadow && chmod 640 /etc/shadow (0000 on the RHEL family).'
+    controls: ["cis-linux 6.1", "iso27001-2022 A.8.5 partial", "soc2-2017 CC6.1 partial"]
+  - id: linux.files.passwd
+    asset: server
+    severity: medium
+    title: /etc/passwd is owned by root and not writable by others
+    facts: [files]
+    applies: '"/etc/passwd" in facts.files && facts.files["/etc/passwd"].exists'
+    expr: facts.files["/etc/passwd"].uid == 0 && !(facts.files["/etc/passwd"].mode.substring(2, 4).matches("[2367]"))
+    evidence: facts.files["/etc/passwd"]
+    fix:
+      text: 'chown root:root /etc/passwd && chmod 644 /etc/passwd'
+    controls: ["cis-linux 6.1", "iso27001-2022 A.8.9 partial"]
+  - id: linux.users.uid0
+    asset: server
+    severity: critical
+    title: Only root has user ID 0
+    rationale: Another account with UID 0 is a second, often unnoticed, root account.
+    facts: [users]
+    expr: facts.users.filter(u, u.uid == 0 && u.name != "root").size() == 0
+    evidence: '{"uid0": facts.users.filter(u, u.uid == 0).map(u, u.name)}'
+    fix:
+      text: 'Give the extra accounts their own UIDs or remove them.'
+    controls: ["cis-linux 6.2", "cis-controls-v8 5.4 partial", "iso27001-2022 A.8.2 partial", "soc2-2017 CC6.3 partial"]
+  - id: linux.users.empty-password
+    asset: server
+    severity: critical
+    title: No account has an empty password
+    facts: [users]
+    expr: facts.users.filter(u, u.passwordState == "no-password").size() == 0
+    evidence: '{"accounts": facts.users.filter(u, u.passwordState == "no-password").map(u, u.name)}'
+    fix:
+      text: 'Lock the accounts (passwd -l <user>) or set passwords.'
+    controls: ["cis-linux 6.2", "cis-controls-v8 5.2", "iso27001-2022 A.8.5 partial", "soc2-2017 CC6.1 partial"]
+  - id: linux.users.system-shells
+    asset: server
+    severity: low
+    title: System accounts have no login shell
+    facts: [users]
+    expr: 'facts.users.filter(u, u.uid > 0 && u.uid < 1000 && !(u.shell.endsWith("nologin") || u.shell.endsWith("false") || u.shell == "/bin/sync" || u.shell == "/sbin/shutdown" || u.shell == "/sbin/halt") && u.passwordState != "locked").size() == 0'
+    evidence: '{"accounts": facts.users.filter(u, u.uid > 0 && u.uid < 1000 && !(u.shell.endsWith("nologin") || u.shell.endsWith("false"))).map(u, u.name + " " + u.shell)}'
+    fix:
+      text: 'usermod -s /usr/sbin/nologin <account> for service accounts.'
+    controls: ["cis-linux 5.4", "cis-controls-v8 4.7 partial"]
+  - id: linux.sudo.nopasswd
+    asset: server
+    severity: medium
+    title: Sudo rules ask for a password
+    rationale: NOPASSWD rules turn any compromise of the account into root.
+    facts: [sudoers]
+    expr: facts.sudoers.filter(r, r.nopasswd).size() == 0
+    evidence: '{"rules": facts.sudoers.filter(r, r.nopasswd).map(r, r.who + " -> " + r.commands)}'
+    fix:
+      text: 'Remove NOPASSWD from the rules, or limit them to specific commands for automation accounts.'
+    controls: ["cis-linux 5.2", "cis-controls-v8 5.4 partial", "iso27001-2022 A.8.2 partial", "soc2-2017 CC6.3 partial"]
+  - id: linux.sysctl.ip-forward
+    asset: server
+    severity: low
+    title: IP forwarding is off unless the server routes or runs containers
+    facts: [sysctl, packages, docker]
+    applies: '"net.ipv4.ip_forward" in facts.sysctl && !(has(facts.docker.installed) && facts.docker.installed) && !("docker-ce" in facts.packages || "docker.io" in facts.packages || "podman" in facts.packages || "k3s" in facts.packages)'
+    expr: facts.sysctl["net.ipv4.ip_forward"] == "0"
+    evidence: '{"net.ipv4.ip_forward": facts.sysctl["net.ipv4.ip_forward"]}'
+    fix:
+      text: 'Set net.ipv4.ip_forward = 0 in /etc/sysctl.d/.'
+      procedure: builtin/set-sysctl
+    controls: ["cis-linux 3.3", "cis-controls-v8 4.2 partial", "iso27001-2022 A.8.20 partial"]
+  - id: linux.sysctl.redirects
+    asset: server
+    severity: low
+    title: ICMP redirects are not accepted
+    facts: [sysctl]
+    applies: '"net.ipv4.conf.all.accept_redirects" in facts.sysctl'
+    expr: facts.sysctl["net.ipv4.conf.all.accept_redirects"] == "0"
+    evidence: '{"net.ipv4.conf.all.accept_redirects": facts.sysctl["net.ipv4.conf.all.accept_redirects"]}'
+    fix:
+      text: 'Set net.ipv4.conf.all.accept_redirects = 0 and net.ipv4.conf.default.accept_redirects = 0.'
+      procedure: builtin/set-sysctl
+    controls: ["cis-linux 3.3", "iso27001-2022 A.8.20 partial"]
+  - id: linux.sysctl.syncookies
+    asset: server
+    severity: low
+    title: TCP SYN cookies are on
+    facts: [sysctl]
+    applies: '"net.ipv4.tcp_syncookies" in facts.sysctl'
+    expr: facts.sysctl["net.ipv4.tcp_syncookies"] == "1"
+    evidence: '{"net.ipv4.tcp_syncookies": facts.sysctl["net.ipv4.tcp_syncookies"]}'
+    fix:
+      text: 'Set net.ipv4.tcp_syncookies = 1.'
+      procedure: builtin/set-sysctl
+    controls: ["cis-linux 3.3", "iso27001-2022 A.8.20 partial"]
+  - id: linux.sysctl.aslr
+    asset: server
+    severity: medium
+    title: Address space layout randomisation is fully on
+    facts: [sysctl]
+    applies: '"kernel.randomize_va_space" in facts.sysctl'
+    expr: facts.sysctl["kernel.randomize_va_space"] == "2"
+    evidence: '{"kernel.randomize_va_space": facts.sysctl["kernel.randomize_va_space"]}'
+    fix:
+      text: 'Set kernel.randomize_va_space = 2.'
+      procedure: builtin/set-sysctl
+    controls: ["cis-linux 1.5", "cis-controls-v8 4.1 partial"]
+  - id: linux.sysctl.ptrace
+    asset: server
+    severity: low
+    title: ptrace is restricted to parent processes
+    facts: [sysctl]
+    applies: '"kernel.yama.ptrace_scope" in facts.sysctl'
+    expr: int(facts.sysctl["kernel.yama.ptrace_scope"]) >= 1
+    evidence: '{"kernel.yama.ptrace_scope": facts.sysctl["kernel.yama.ptrace_scope"]}'
+    fix:
+      text: 'Set kernel.yama.ptrace_scope = 1.'
+      procedure: builtin/set-sysctl
+    controls: ["cis-linux 1.5"]
+  - id: linux.sysctl.core-dumps
+    asset: server
+    severity: low
+    title: Set-user-ID programs do not dump core
+    facts: [sysctl]
+    applies: '"fs.suid_dumpable" in facts.sysctl'
+    expr: facts.sysctl["fs.suid_dumpable"] == "0"
+    evidence: '{"fs.suid_dumpable": facts.sysctl["fs.suid_dumpable"]}'
+    fix:
+      text: 'Set fs.suid_dumpable = 0.'
+      procedure: builtin/set-sysctl
+    controls: ["cis-linux 1.5"]
+  - id: linux.mounts.tmp
+    asset: server
+    severity: low
+    title: /tmp is mounted nodev, nosuid and noexec
+    level: L2
+    facts: [mounts]
+    applies: '"/tmp" in facts.mounts'
+    expr: '["nodev", "nosuid", "noexec"].all(o, o in facts.mounts["/tmp"])'
+    evidence: '{"/tmp": facts.mounts["/tmp"]}'
+    fix:
+      text: 'Mount /tmp as tmpfs with nodev,nosuid,noexec (systemd tmp.mount or /etc/fstab).'
+      procedure: builtin/mount-options
+    controls: ["cis-linux 1.1"]
+  - id: linux.mounts.shm
+    asset: server
+    severity: low
+    title: /dev/shm is mounted nodev, nosuid and noexec
+    facts: [mounts]
+    applies: '"/dev/shm" in facts.mounts'
+    expr: '["nodev", "nosuid", "noexec"].all(o, o in facts.mounts["/dev/shm"])'
+    evidence: '{"/dev/shm": facts.mounts["/dev/shm"]}'
+    fix:
+      text: 'Add nodev,nosuid,noexec to the /dev/shm entry in /etc/fstab and remount.'
+      procedure: builtin/mount-options
+    controls: ["cis-linux 1.1"]
+  - id: linux.modules.unused-filesystems
+    asset: server
+    severity: low
+    title: Unused filesystem modules are disabled
+    level: L2
+    facts: [modules]
+    expr: '["cramfs", "freevxfs", "hfs", "hfsplus", "jffs2", "udf"].all(m, !(m in facts.modules.loaded))'
+    evidence: '{"loaded": facts.modules.loaded.filter(m, m in ["cramfs", "freevxfs", "hfs", "hfsplus", "jffs2", "udf"])}'
+    fix:
+      text: 'Add "install <module> /bin/false" and "blacklist <module>" in /etc/modprobe.d/ and unload them.'
+    controls: ["cis-linux 1.1", "cis-controls-v8 4.8 partial"]
+  - id: linux.modules.usb-storage
+    asset: server
+    severity: low
+    title: USB storage is disabled
+    level: L2
+    facts: [modules]
+    expr: '!("usb_storage" in facts.modules.loaded)'
+    fix:
+      text: 'Add "install usb-storage /bin/false" in /etc/modprobe.d/.'
+    controls: ["cis-linux 1.1", "cis-controls-v8 4.1 partial"]
+  - id: linux.firewall.active
+    asset: server
+    severity: high
+    title: A host firewall filters incoming traffic
+    rationale: A default-deny inbound policy limits what a newly started service exposes.
+    facts: [firewall]
+    expr: facts.firewall.backend != "none" && facts.firewall.chains.exists(c, c.hook == "input" && c.policy == "drop") || facts.firewall.inputRules > 0
+    evidence: facts.firewall
+    fix:
+      text: 'Enable nftables, ufw or firewalld with a default drop policy on input and allow only the services you publish.'
+    controls: ["cis-linux 4.1", "cis-controls-v8 4.4", "iso27001-2022 A.8.20 partial", "soc2-2017 CC6.6 partial"]
+  - id: linux.time.sync
+    asset: server
+    severity: medium
+    title: The clock is synchronised
+    rationale: Logs from different servers can only be correlated when clocks agree.
+    facts: [time]
+    applies: has(facts.time.ntpSynchronized)
+    expr: facts.time.ntpSynchronized
+    evidence: facts.time
+    fix:
+      text: 'Enable systemd-timesyncd or chrony (timedatectl set-ntp true).'
+    controls: ["cis-linux 2.1", "cis-controls-v8 8.4", "iso27001-2022 A.8.17", "soc2-2017 CC7.2 partial"]
+  - id: linux.audit.auditd
+    asset: server
+    severity: medium
+    title: The audit daemon runs
+    level: L2
+    facts: [units]
+    expr: '"auditd.service" in facts.units.enabled'
+    fix:
+      text: 'Install auditd and enable it (systemctl enable --now auditd).'
+    controls: ["cis-controls-v8 8.2", "iso27001-2022 A.8.15", "soc2-2017 CC7.2 partial"]
+  - id: linux.services.legacy
+    asset: server
+    severity: high
+    title: Legacy cleartext services are not running
+    facts: [units]
+    expr: '["telnet.socket", "rsh.socket", "rlogin.socket", "tftp.socket", "vsftpd.service", "xinetd.service", "nis.service", "ypserv.service"].all(u, !(u in facts.units.enabled))'
+    evidence: '{"enabled": facts.units.enabled.filter(u, u in ["telnet.socket", "rsh.socket", "rlogin.socket", "tftp.socket", "vsftpd.service", "xinetd.service", "nis.service", "ypserv.service"])}'
+    fix:
+      text: 'Disable and remove the services (systemctl disable --now <unit>).'
+      procedure: builtin/disable-unit
+    controls: ["cis-linux 2.2", "cis-controls-v8 4.8", "iso27001-2022 A.8.21 partial", "soc2-2017 CC6.7 partial"]
+  - id: linux.services.avahi
+    asset: server
+    severity: low
+    title: Avahi and CUPS are not running on servers
+    facts: [units]
+    expr: '!("avahi-daemon.service" in facts.units.enabled) && !("cups.service" in facts.units.enabled)'
+    fix:
+      text: 'systemctl disable --now avahi-daemon cups'
+      procedure: builtin/disable-unit
+    controls: ["cis-linux 2.2", "cis-controls-v8 4.8 partial"]
+  - id: linux.mac.enabled
+    asset: server
+    severity: medium
+    title: AppArmor or SELinux is enabled
+    level: L2
+    facts: [files, units]
+    expr: '("/sys/module/apparmor/parameters/enabled" in facts.files && facts.files["/sys/module/apparmor/parameters/enabled"].exists) || ("/sys/fs/selinux/enforce" in facts.files && facts.files["/sys/fs/selinux/enforce"].exists)'
+    fix:
+      text: 'Enable AppArmor (Debian, Ubuntu, SUSE) or SELinux in enforcing mode (RHEL family).'
+    controls: ["cis-linux 1.6", "cis-controls-v8 4.1 partial", "iso27001-2022 A.8.9 partial"]
+  - id: linux.packages.updates-tool
+    asset: server
+    severity: low
+    title: Automatic security updates are configured
+    facts: [packages, units]
+    expr: '"unattended-upgrades" in facts.packages || "dnf-automatic" in facts.packages || "dnf-automatic.timer" in facts.units.enabled || "yum-cron" in facts.packages'
+    fix:
+      text: 'Install unattended-upgrades (Debian, Ubuntu) or dnf-automatic (RHEL family), or patch through WeManageIt''s host update plans.'
+    controls: ["cis-controls-v8 7.3", "iso27001-2022 A.8.8 partial", "soc2-2017 CC7.1 partial"]
+  - id: linux.ports.listening-wildcard-db
+    asset: server
+    severity: high
+    title: Databases do not listen on every address
+    rationale: Databases reachable from any network are a common data leak.
+    facts: [ports]
+    expr: 'facts.ports.filter(p, p.port in [3306, 5432, 6379, 27017, 9200, 11211] && (p.address == "0.0.0.0" || p.address == "::") && !(p.process in ["docker-proxy", "dockerd", "rootlesskit", "containerd"])).size() == 0'
+    evidence: '{"listening": facts.ports.filter(p, p.port in [3306, 5432, 6379, 27017, 9200, 11211] && (p.address == "0.0.0.0" || p.address == "::")).map(p, p.proto + " " + p.address + ":" + string(p.port) + " " + p.process)}'
+    fix:
+      text: 'Bind the database to 127.0.0.1 or a private address, or restrict it with the firewall.'
+    controls: ["cis-controls-v8 12.2 partial", "iso27001-2022 A.8.22 partial", "soc2-2017 CC6.6 partial"]
+benchmarks:
+  - id: linux-l1
+    name: Linux server hardening L1
+    asset: server
+    checks: [linux.ssh.password-auth, linux.ssh.root-login, linux.ssh.empty-passwords, linux.ssh.max-auth-tries, linux.ssh.x11-forwarding, linux.ssh.config-permissions,
+      linux.files.shadow, linux.files.passwd, linux.users.uid0, linux.users.empty-password, linux.users.system-shells, linux.sudo.nopasswd,
+      linux.sysctl.ip-forward, linux.sysctl.redirects, linux.sysctl.syncookies, linux.sysctl.aslr, linux.sysctl.ptrace, linux.sysctl.core-dumps,
+      linux.mounts.shm, linux.firewall.active, linux.time.sync, linux.services.legacy, linux.services.avahi, linux.packages.updates-tool,
+      linux.ports.listening-wildcard-db]
+  - id: linux-l2
+    name: Linux server hardening L2
+    asset: server
+    extends: linux-l1
+    checks: [linux.mounts.tmp, linux.modules.unused-filesystems, linux.modules.usb-storage, linux.audit.auditd, linux.mac.enabled]

@@ -37,3 +37,7 @@ The [Websites editor concept](websites/README.md) and its [interactive prototype
 Keep editable HTML beside its PNG exports and update them together. Use relative links so the library works after cloning; do not reference temporary files or developer-machine paths. Keep previews separate from production routes and from the actual application screenshots in ../screenshots. Sample data must stay fictional and actions must remain simulated.
 
 Earlier concept studies (the Automation studio, product-area navigation, reading clarity and the first Graphite theme screenshots) were removed once their designs shipped or were superseded by the Graphite evolution package; they remain in Git history.
+
+## Plugin API 6
+
+[plugin-api-6.md](plugin-api-6.md) merges the API 6 needs of the network, storage, cloud, security and migration plugin designs and of the service map, search, dashboard, observability and compliance designs into one numbered list: workspace-owned connections and scopes, approval-gated handlers, credentials Core holds, pinned WebSockets, the Core-to-plugin call path, import providers, and plugin assets, search documents, facts and alerts for Core's own features, with the security model and the phase plan.

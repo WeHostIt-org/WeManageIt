@@ -497,3 +497,35 @@ func (m *Module) checkPolicies(ctx context.Context) {
 		m.saveReport(ctx, p.ID, rep)
 	}
 }
+
+// ListPolicies lists every governance policy (for compliance, which shows
+// them as read-only sources and converts them to CEL policies).
+func (m *Module) ListPolicies(ctx context.Context) ([]Policy, error) {
+	return m.loadPolicies(ctx, "")
+}
+
+// MemberEnvironments lists the environment IDs in groups.
+func (m *Module) MemberEnvironments(ctx context.Context, groupIDs []string) ([]string, error) {
+	members, err := m.Members(ctx, groupIDs, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(members))
+	for _, mem := range members {
+		out = append(out, mem.ID)
+	}
+	return out, nil
+}
+
+// ReportOnly stops a policy from enforcing, once compliance policies
+// converted from it enforce instead.
+func (m *Module) ReportOnly(ctx context.Context, id, actor string) error {
+	tag, err := m.DB.Exec(ctx, `UPDATE fleet_policies SET enforce=false,version=version+1,updated_at=now(),updated_by=$2 WHERE id::text=$1`, id, actor)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = errors.New("Policy not found")
+	}
+	if err == nil {
+		err = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: actor, Action: "fleet.policy.report-only", Resource: id, Outcome: "success"})
+	}
+	return err
+}

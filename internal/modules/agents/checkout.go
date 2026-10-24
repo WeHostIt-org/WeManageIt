@@ -301,3 +301,27 @@ func (m *Module) OSInstall(ctx context.Context, id string, spec agentprotocol.OS
 	_, err = io.Copy(out, response.Body)
 	return err
 }
+
+// Facts collects compliance facts from a server's agent (read-only).
+// Servers waiting for approval are not asked.
+func (m *Module) Facts(ctx context.Context, id string, in agentprotocol.FactsRequest) (agentprotocol.Facts, error) {
+	var res agentprotocol.Facts
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	err = m.agentJSON(ctx, id, agentprotocol.Task{Kind: "facts", Body: body}, "compliance facts", &res)
+	return res, err
+}
+
+// ComplianceTool runs Lynis, OpenSCAP or kube-bench on a server whose agent
+// runs with -compliance-tools.
+func (m *Module) ComplianceTool(ctx context.Context, id string, in agentprotocol.ComplianceToolRequest) (agentprotocol.ComplianceToolResult, error) {
+	var res agentprotocol.ComplianceToolResult
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	err = m.agentJSON(ctx, id, agentprotocol.Task{Kind: "compliance-tool", Body: body}, "compliance tools", &res)
+	return res, err
+}

@@ -9,16 +9,23 @@ export const workspaceAreas = [
   "Websites",
   "Web views",
   "Status",
+  "Incidents",
+  "Observe",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 export const pageAreas = {
   Dashboard: "Dashboard",
   "Manage dashboards": "Dashboard",
   Overview: "Overview",
+  // Search everything: #Search?q=… (docs/design/search.md §8.3).
+  Search: "Overview",
   Resources: "Overview",
   Activity: "Overview",
   "Service logs": "Overview",
   Alerts: "Overview",
+  Inventory: "Infrastructure",
+  "Service map": "Infrastructure",
+  Hardware: "Infrastructure",
   Environments: "Infrastructure",
   Fleets: "Infrastructure",
   "App templates": "Infrastructure",
@@ -66,6 +73,7 @@ export const pageAreas = {
   Backups: "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
+  Compliance: "Security & access",
   "Identity & access": "Security & access",
   Marketplace: "Integrations",
   // An installed plugin's page: #plugin/<id>/<tab>.
@@ -90,14 +98,174 @@ export const pageAreas = {
   "Status overview": "Status",
   Monitors: "Status",
   "Status pages": "Status",
-  Incidents: "Status",
+  "Status page incidents": "Status",
   Maintenance: "Status",
   "Docker sockets": "Status",
   "Vantage points": "Status",
   "Status settings": "Status",
   "Uptime import": "Status",
+  "Incidents overview": "Incidents",
+  Incidents: "Incidents",
+  "On-call": "Incidents",
+  "Escalation policies": "Incidents",
+  "Incident rules": "Incidents",
+  "Inbound integrations": "Incidents",
+  "Incident reports": "Incidents",
+  "My on-call": "Incidents",
+  "Incident settings": "Incidents",
+  Explore: "Observe",
+  "Metrics browser": "Observe",
+  "Logs browser": "Observe",
+  Traces: "Observe",
+  "Alert rules": "Observe",
+  Silences: "Observe",
+  SLOs: "Observe",
+  "Data sources": "Observe",
+  Ingestion: "Observe",
+  "Telemetry storage": "Observe",
+  Correlations: "Observe",
+  Snapshots: "Observe",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
+
+// Pages only administrators open; others are sent to Overview, and search
+// leaves them out of everyone else's results.
+export const adminPages: Page[] = [
+  "Activity",
+  "Backups",
+  "Identity & access",
+  "Import",
+  "Shared configuration",
+  "Compose stacks",
+  "Registries",
+  "Executions",
+  "Git repositories",
+  "Checkouts",
+  "Image builds",
+  "Builders",
+  "Resource syncs",
+  "GitOps automation",
+  "Procedures",
+  "Actions",
+  "Flows",
+  "Apps",
+  "Dependencies",
+  "Terminals",
+  "Schedules",
+  "HTTP routes",
+  "Git webhooks",
+  "Triggers",
+  "Workers",
+  "Service logs",
+  "Versions",
+  "Changes & promotion",
+  "Delivery settings",
+  "Marketplace",
+  "Plugin",
+  "Ingestion",
+  "Telemetry storage",
+  "Correlations",
+];
+
+// Other words people search for a page by. scripts/search-static.mjs reads
+// these, with the page names, into the palette's static index.
+export const pageKeywords: Partial<Record<Page, string[]>> = {
+  Dashboard: ["home", "widgets"],
+  Overview: ["home", "summary", "health"],
+  Search: ["find", "query", "logs", "everything"],
+  Resources: ["catalog", "tags", "inventory"],
+  Activity: ["audit", "history", "trail", "events"],
+  "Service logs": ["logs", "core", "workers"],
+  Alerts: ["notifications", "problems", "warnings"],
+  Environments: ["servers", "docker", "endpoints", "hosts"],
+  Servers: ["agents", "enrol", "machines"],
+  Hosts: ["files", "packages", "reboot"],
+  Monitoring: ["metrics", "cpu", "memory", "disk"],
+  Containers: ["docker", "running"],
+  "Compose stacks": ["stacks", "compose", "deploy"],
+  Terminals: ["shell", "ssh", "console"],
+  Executions: ["runs", "jobs", "output"],
+  Actions: ["scripts", "run"],
+  Flows: ["workflows", "pipelines"],
+  Schedules: ["cron", "timers"],
+  Backups: ["restore", "snapshots", "restic"],
+  Security: ["account", "password", "mfa", "passkeys", "2fa"],
+  "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
+  Vulnerabilities: ["cve", "scan", "findings"],
+  Marketplace: ["plugins", "extensions"],
+  API: ["tokens", "openapi", "keys"],
+  Registries: ["docker registry", "images"],
+  "Git repositories": ["git", "repos"],
+  "Shared configuration": ["variables", "secrets", "env"],
+  "Status pages": ["public", "uptime"],
+  Monitors: ["uptime", "checks", "ping"],
+  Incidents: ["outages", "status"],
+};
+
+// Sections of the Settings page, by heading, for the palette.
+export const settingsSections: {
+  title: string;
+  keywords: string[];
+  admin: boolean;
+}[] = [
+  {
+    title: "Workspace",
+    keywords: ["name", "refresh", "logs role"],
+    admin: true,
+  },
+  { title: "Access boundaries", keywords: ["roles"], admin: false },
+  { title: "People", keywords: ["users", "accounts", "invite"], admin: true },
+  { title: "Encryption", keywords: ["keys", "vault"], admin: true },
+  { title: "HTTPS certificate", keywords: ["tls", "ssl", "acme"], admin: true },
+  { title: "Core replicas", keywords: ["ha", "cluster"], admin: true },
+  { title: "Mail server", keywords: ["smtp", "email", "mail"], admin: true },
+  {
+    title: "Versions",
+    keywords: ["upgrade", "update", "release"],
+    admin: true,
+  },
+  { title: "OpenTelemetry", keywords: ["otel", "traces"], admin: true },
+  { title: "Prometheus metrics", keywords: ["scrape"], admin: true },
+  {
+    title: "Workspaces across the instance",
+    keywords: ["automation workspaces"],
+    admin: true,
+  },
+  { title: "Configuration as code", keywords: ["export", "yaml"], admin: true },
+  { title: "Anonymous telemetry", keywords: ["usage"], admin: true },
+  {
+    title: "Search",
+    keywords: ["index", "rebuild", "reindex", "audit query"],
+    admin: true,
+  },
+  { title: "Your password", keywords: ["change password"], admin: false },
+];
+
+// Observe pages have their own links, #observe/<slug>, which may carry the
+// page's state after "?" (Explore keeps its queries there).
+export const observeSlugs: Record<string, Page> = {
+  explore: "Explore",
+  metrics: "Metrics browser",
+  logs: "Logs browser",
+  traces: "Traces",
+  rules: "Alert rules",
+  silences: "Silences",
+  slos: "SLOs",
+  datasources: "Data sources",
+  ingestion: "Ingestion",
+  storage: "Telemetry storage",
+  correlations: "Correlations",
+  snapshots: "Snapshots",
+  snapshot: "Snapshots",
+};
+
+// pageHash is the link of a page: #observe/<slug> for Observe pages.
+export function pageHash(p: Page) {
+  const slug = Object.keys(observeSlugs).find(
+    (s) => observeSlugs[s] === p && s !== "snapshot",
+  );
+  return slug ? "#observe/" + slug : "#" + encodeURIComponent(p);
+}
 /** A provider link's outcome (?auth=linked or link-…), shown on Account &
  * security. */
 export function isLinkOutcome(auth: string | null) {
@@ -127,13 +295,25 @@ export function pageFromLocation(): Page {
   if (location.hash.startsWith("#dashboard/")) return "Dashboard";
   // A monitor's page opens over the Monitors list.
   if (location.hash.startsWith("#monitor/")) return "Monitors";
+  // An incident's page opens over the Incidents list.
+  if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.
   if (location.hash.startsWith("#page/")) return "Status pages";
+  // The inventory: #inventory/map is the service map, #inventory/asset/<id>
+  // an asset page; Resources was replaced by Inventory (decision 6).
+  if (location.hash.startsWith("#inventory/map")) return "Service map";
+  if (location.hash.startsWith("#inventory/hardware")) return "Hardware";
+  if (location.hash.startsWith("#inventory")) return "Inventory";
+  if (location.hash.startsWith("#observe/")) {
+    const slug = location.hash.slice("#observe/".length).split(/[/?]/)[0];
+    return observeSlugs[slug] ?? "Explore";
+  }
   try {
     // A page may keep its own state after "?", as Executions keeps filters.
     const value = decodeURIComponent(location.hash.slice(1).split("?")[0]);
     // Proxmox Backup Server moved to a plugin; Backups says where it went.
     if (value === "Proxmox Backup Server") return "Backups";
+    if (value === "Resources") return "Inventory";
     if (value === "Settings" || Object.hasOwn(pageAreas, value))
       return value as Page;
   } catch {

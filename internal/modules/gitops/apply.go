@@ -290,3 +290,39 @@ func (m *Module) syncSource(ctx context.Context, ws *workspace, name string, out
 	}
 	fmt.Fprintf(out, "Synced repository %s at %s.\n", name, tree.Commit())
 }
+
+// SyncRef names a Resource Sync.
+type SyncRef struct{ ID, Name string }
+
+// SyncRefs lists the Resource Syncs (for compliance drift).
+func (m *Module) SyncRefs(ctx context.Context) ([]SyncRef, error) {
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM gitops_syncs ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SyncRef{}
+	for rows.Next() {
+		var s SyncRef
+		if err = rows.Scan(&s.ID, &s.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// DriftPlan computes what applying a sync would change now, at its
+// branch head, without saving the plan or changing anything.
+func (m *Module) DriftPlan(ctx context.Context, id string) (*Plan, error) {
+	s, err := m.getSync(ctx, id)
+	if err != nil {
+		return nil, errors.New("Resource sync not found")
+	}
+	plan, ws, err := m.build(ctx, s, map[string]string{"": ""})
+	if err != nil {
+		return nil, err
+	}
+	ws.Close()
+	return plan, nil
+}

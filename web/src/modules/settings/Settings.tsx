@@ -20,6 +20,7 @@ import { ResetMFA } from "./ResetMFA";
 import { HTTPS } from "./HTTPS";
 import { Encryption } from "./Encryption";
 import { Replicas } from "./Replicas";
+import { SearchSettings } from "../search/SearchSettings";
 export default function Settings({
   settings,
   onSaved,
@@ -326,6 +327,7 @@ export default function Settings({
         {admin && <InstanceWorkspaces />}
         {admin && <InstanceConfig />}
         {admin && <Telemetry />}
+        {admin && <SearchSettings />}
         <section className="panel">
           <h3>
             <KeyRound size={20} />
