@@ -110,6 +110,16 @@ func (m *Module) approve(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	// Some kinds, such as plugin calls, need a recent sign-in to approve.
+	if k, ok := m.kinds[a.Kind]; ok && k.StepUp && a.CanRespond {
+		if m.StepUp == nil {
+			platform.Error(w, 503, "Step-up is unavailable, so this approval cannot be given")
+			return
+		}
+		if !m.StepUp(w, r) {
+			return
+		}
+	}
 	m.answer(w, r, a, true, in.Payload, "")
 }
 

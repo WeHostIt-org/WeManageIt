@@ -248,3 +248,24 @@ func redact(v any, parent string) any {
 	}
 	return Redact(generic)
 }
+
+var auditHooks sync.Map // route → func(*http.Request) []string
+
+// AuditPaths adds write-only paths a route's body has per request, for
+// routes whose secret fields depend on what is called (a plugin
+// handler's secret fields, by its manifest).
+func AuditPaths(route string, fn func(r *http.Request) []string) bool {
+	auditHooks.Store(route, fn)
+	return true
+}
+
+// RedactRequest redacts a request body of route by the paths its hook
+// names for this request, then as RedactRoute does.
+func RedactRequest(r *http.Request, route string, body any) any {
+	if h, ok := auditHooks.Load(route); ok {
+		for _, path := range h.(func(*http.Request) []string)(r) {
+			body = redactPath(body, strings.Split(path, "."))
+		}
+	}
+	return RedactRoute(route, body)
+}

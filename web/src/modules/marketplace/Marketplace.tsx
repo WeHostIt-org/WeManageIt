@@ -1259,6 +1259,36 @@ function grants(m: Manifest) {
     for (const g of h.host ?? []) out.push(`hook:${h.id}:host:${g}`);
     if (h.actAs) out.push(`hook:${h.id}:actAs:${h.actAs}`);
   }
+  // API 6 (pluginkit grants6 and grantsCore).
+  const six = m as Manifest & {
+    connection: {
+      auth?: { host: string; type: string }[];
+      scopes?: unknown;
+      share?: { kind: string; fields: Record<string, string> };
+    };
+    contributes?: {
+      assets?: unknown;
+      provisioners?: { id: string }[];
+      imports?: { id: string }[];
+      complianceFacts?: { family: string }[];
+      complianceChecks?: unknown[];
+    };
+  };
+  for (const a of six.connection.auth ?? [])
+    out.push(`auth:${a.host}:${a.type}`);
+  if (six.connection.scopes) out.push("scopes");
+  for (const [name, h] of Object.entries(m.handlers))
+    if ((h as { approval?: unknown }).approval) out.push(`approval:${name}`);
+  const c = six.contributes;
+  if (c?.assets) out.push("assets");
+  for (const p of c?.provisioners ?? []) out.push(`provisioner:${p.id}`);
+  for (const x of c?.imports ?? []) out.push(`import:${x.id}`);
+  const share = six.connection.share;
+  if (share)
+    for (const [target, source] of Object.entries(share.fields))
+      out.push(`share:${share.kind}:${target}=${source}`);
+  for (const f of c?.complianceFacts ?? []) out.push(`compliance:${f.family}`);
+  if ((c?.complianceChecks ?? []).length > 0) out.push("compliance:checks");
   return out.sort();
 }
 

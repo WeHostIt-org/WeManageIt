@@ -2,15 +2,12 @@ package plugins
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net/http"
-	"time"
 
 	"wemanageit/internal/pluginkit"
 )
@@ -38,51 +35,28 @@ func checkRoutes(mf *pluginkit.Manifest, values map[string]string) error {
 	return nil
 }
 
-// pinnedRequest makes one request trusting only the server certificate
-// with the fingerprint pin. Redirects are returned, not followed, as the
+// pinnedTLS trusts only the server certificate with the fingerprint pin.
+// The chain is not checked against roots: the pin is what is trusted.
+// Core's requests to pinned hosts go through coreRequest (credentials.go),
+// dialed through the probe guard and never following redirects, as the
 // agent relay does.
-func pinnedRequest(ctx context.Context, pin, method, target string, header http.Header, body []byte) (*http.Response, error) {
+func pinnedTLS(pin string) (*tls.Config, error) {
 	want, err := hex.DecodeString(pin)
 	if err != nil || len(want) != sha256.Size {
 		return nil, errors.New("The pinned fingerprint is not valid")
 	}
-	transport := &http.Transport{
-		Proxy: nil,
-		TLSClientConfig: &tls.Config{
-			MinVersion: tls.VersionTLS12,
-			// The chain is not checked against roots: the pin is what is
-			// trusted, and it is checked below.
-			InsecureSkipVerify: true,
-			VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-				if len(raw) == 0 {
-					return errors.New("the server sent no certificate")
-				}
-				got := sha256.Sum256(raw[0])
-				if !bytes.Equal(got[:], want) {
-					return fmt.Errorf("the server's certificate (SHA-256 %s) is not the pinned one", hex.EncodeToString(got[:]))
-				}
-				return nil
-			},
+	return &tls.Config{
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: true,
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			if len(raw) == 0 {
+				return errors.New("the server sent no certificate")
+			}
+			got := sha256.Sum256(raw[0])
+			if !bytes.Equal(got[:], want) {
+				return fmt.Errorf("the server's certificate (SHA-256 %s) is not the pinned one", hex.EncodeToString(got[:]))
+			}
+			return nil
 		},
-		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 60 * time.Second,
-		DisableKeepAlives:     true,
-	}
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	if req.URL.Scheme != "https" {
-		return nil, errors.New("A pinned host is reached over https")
-	}
-	for k, vs := range header {
-		if http.CanonicalHeaderKey(k) == "Host" {
-			continue
-		}
-		for _, v := range vs {
-			req.Header.Add(k, v)
-		}
-	}
-	return client.Do(req)
+	}, nil
 }

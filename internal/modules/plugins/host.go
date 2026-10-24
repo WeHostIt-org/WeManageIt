@@ -35,6 +35,9 @@ type Caller struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
 	Role     string `json:"role"`
+	// IP is the caller's address as Core's trusted-proxy handling sees
+	// it, for page calls (API 6).
+	IP string `json:"ip,omitempty"`
 }
 
 // invocation is what a handler run needs beyond execute's arguments. It
@@ -63,6 +66,19 @@ type invocation struct {
 	// those the connection names, those an administrator chose for this
 	// call, and those one chose for the connection before.
 	Environments []string
+	// API 6: Workspace is the workspace the run is for (the scope's, else
+	// the connection's) and WorkspaceRole the caller's own role there;
+	// Owner is the connection's own workspace ("" for an instance
+	// connection); Private says its hosts may be on private networks;
+	// Scope is the scope the call names.
+	Workspace, WorkspaceRole, Owner string
+	Private                         bool
+	Scope                           *Scope
+	// Purpose names why Core itself runs a handler (item 35).
+	Purpose string
+	// Login runs a session's login handler, which alone sees the fields
+	// Core holds (credentials.go).
+	Login bool
 }
 
 type invocationKey struct{}
@@ -84,6 +100,8 @@ type Alert struct {
 	Message       string `json:"message"`
 	EnvironmentID string `json:"environmentId"`
 	Level         string `json:"level"`
+	// Details are the alert's named facts Core adds (API 6, incidents6.go).
+	Details map[string]string `json:"-"`
 }
 
 // Host is what Core lends plugins beyond their storage. Server wiring
@@ -118,6 +136,24 @@ type Host struct {
 	// Fire starts the triggers listening for a plugin's event and says
 	// how many started (API 4, events.go).
 	Fire func(ctx context.Context, e FiredEvent) (int, error)
+	// API 6. WorkspaceRole is the caller's own role in a workspace (nil
+	// asks the workspaces tables); WorkspaceExists checks a workspace;
+	// CanUseServer says whether the caller may run things on a server, for
+	// agent fields of a workspace's connection.
+	WorkspaceRole   func(ctx context.Context, workspaceID string) string
+	WorkspaceExists func(ctx context.Context, workspaceID string) bool
+	CanUseServer    func(ctx context.Context, environmentID string) bool
+	// Assets is the inventory's plugin intake, ComplianceCheck the
+	// compliance module's check of plugin checks, and Telemetry the
+	// Observability writer (core6.go, telemetry.go).
+	Assets          AssetIntake
+	ComplianceCheck ComplianceCheck
+	Telemetry       Telemetry
+	// ResolveServer finds the server an alert's resource identifier
+	// (hostname:, fqdn:, ip:, environment:) names; Acknowledge tells
+	// Incidents a plugin's alert was acknowledged in its service (item 4).
+	ResolveServer func(ctx context.Context, identifier string) (string, error)
+	Acknowledge   func(ctx context.Context, key, actor, message string, acknowledged bool) error
 }
 
 // hostCall is one request from a handler.
@@ -179,7 +215,16 @@ func (inv invocation) allowed(fn string) error {
 		return fmt.Errorf("%s changes things, which a read handler may not do; use a write or job handler", fn)
 	}
 	if inv.Caller != nil && inv.Caller.Role != "admin" {
+		// API 6: a workspace's member whose role the handler accepts may
+		// change the plugin's own data, never Core or its servers.
+		if inv.WorkspaceRole != "" && !changesCore[fn] {
+			return nil
+		}
 		return fmt.Errorf("%s changes things, so it needs an administrator; this call is for a %s", fn, inv.Caller.Role)
+	}
+	if inv.Owner != "" && changesCore[fn] {
+		// A workspace's connection never changes Core or its servers.
+		return fmt.Errorf("%s changes WeManageIt itself, which a workspace's connection may not do", fn)
 	}
 	return nil
 }
@@ -232,6 +277,32 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 		return nil, m.SecretPut(ctx, plugin, c.str(0), c.str(1))
 	case "secrets.delete":
 		return nil, m.SecretPut(ctx, plugin, c.str(0), "")
+	case "alerts.acknowledge", "alerts.unacknowledge":
+		if err := need("alerts"); err != nil {
+			return nil, err
+		}
+		if inv.Plugin.API < 6 {
+			return nil, fmt.Errorf("%s needs plugin API 6", c.Fn)
+		}
+		var raw json.RawMessage
+		if len(c.Args) > 1 {
+			raw = c.Args[1]
+		}
+		return nil, m.acknowledge(ctx, inv, c.str(0), raw, c.Fn == "alerts.acknowledge")
+	case "session.baseUrl":
+		if inv.Plugin.API < 6 {
+			return nil, errors.New("session.baseUrl needs plugin API 6")
+		}
+		return m.sessionBase(ctx, inv, c.str(0))
+	case "logs.write", "metrics.write":
+		if err := need(strings.TrimSuffix(c.Fn, ".write")); err != nil {
+			return nil, err
+		}
+		var raw json.RawMessage
+		if len(c.Args) > 0 {
+			raw = c.Args[0]
+		}
+		return m.writeTelemetry(ctx, inv, c.Fn, raw)
 	case "alerts.raise", "alerts.resolve":
 		if err := need("alerts"); err != nil {
 			return nil, err
@@ -257,6 +328,9 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 		}
 		if a.Level != "critical" && a.Level != "info" {
 			a.Level = "warning"
+		}
+		if err := m.place(ctx, inv, raiseFields(c.Args[0]), &a); err != nil {
+			return nil, fmt.Errorf("alerts.raise: %v", err)
 		}
 		a.Key = alertKey(plugin, a.Key)
 		return nil, m.Host.Raise(ctx, plugin, a)
@@ -721,8 +795,14 @@ func (m *Module) legacyRows(ctx context.Context, prefix, table string, offset in
 func (m *Module) connectionInput(ctx context.Context, manifest *pluginkit.Manifest, values map[string]string, dir string) (map[string]any, string, error) {
 	connection := map[string]any{}
 	var pem []string
+	held := manifest.HeldFields()
+	inv, _ := invocationFrom(ctx)
 	for _, f := range manifest.Connection.Fields {
 		v := values[f.ID]
+		if held[f.ID] && !inv.Login && manifest.API >= 6 {
+			// Core adds it to requests itself (credentials.go).
+			continue
+		}
 		switch f.Type {
 		case "sharedValue":
 			if v != "" {
@@ -778,7 +858,23 @@ func (m *Module) hostInput(ctx context.Context, inv invocation) map[string]any {
 			}
 		}
 	}
-	return map[string]any{"connectionId": inv.Connection, "caller": inv.Caller, "hooks": hooks, "webhooks": webhooks}
+	out := map[string]any{"connectionId": inv.Connection, "caller": inv.Caller, "hooks": hooks, "webhooks": webhooks}
+	if inv.Plugin.API >= 6 {
+		// ctx.scope and ctx.workspace (API 6).
+		out["scope"] = inv.Scope
+		if inv.Connection != "" {
+			out["connectionMeta"] = m.connectionMeta(ctx, inv.Plugin.ID, inv.Connection)
+		}
+		if inv.Workspace != "" {
+			out["workspace"] = map[string]string{"id": inv.Workspace, "role": inv.WorkspaceRole}
+		}
+	} else if inv.Caller != nil {
+		// The caller's address is API 6's.
+		c := *inv.Caller
+		c.IP = ""
+		out["caller"] = &c
+	}
+	return out
 }
 
 // maxLine bounds one line from a handler: an 8 MiB result and its framing.

@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -134,6 +135,28 @@ type Module struct {
 	// administration (always, while duties are not separated); nil does
 	// not check.
 	Separated func(ctx context.Context, userID, right string) bool
+	// StepUp requires a recent sign-in before approving kinds that ask for
+	// it (Kind); it answers the request when not.
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	kinds  map[string]Kind
+}
+
+// Kind is what a module that opens approvals of its own kind adds: who
+// else may not answer them (Permit, after the usual checks), whether
+// approving needs step-up, and what to do once one is answered.
+type Kind struct {
+	Permit   func(ctx context.Context, a Approval, u platform.User) (bool, string)
+	StepUp   bool
+	Resolved func(ctx context.Context, a Approval)
+}
+
+// RegisterKind adds a kind of approval opened by another module, such as
+// plugin calls (plugin API 6).
+func (m *Module) RegisterKind(kind string, k Kind) {
+	if m.kinds == nil {
+		m.kinds = map[string]Kind{}
+	}
+	m.kinds[kind] = k
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -174,6 +197,17 @@ INSERT INTO module_migrations VALUES('approvals',2);`); err != nil {
 	if !exists {
 		if _, err = tx.Exec(ctx, `ALTER TABLE approvals ADD COLUMN approvers uuid[];
 INSERT INTO module_migrations VALUES('approvals',3);`); err != nil {
+			return nil, err
+		}
+	}
+	// Version 4: plugin calls wait for approvals too (plugin API 6).
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='approvals' AND version=4)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, `ALTER TABLE approvals DROP CONSTRAINT approvals_kind_check;
+ALTER TABLE approvals ADD CONSTRAINT approvals_kind_check CHECK(kind IN ('workflow','flow','remediation','plugin'));
+INSERT INTO module_migrations VALUES('approvals',4);`); err != nil {
 			return nil, err
 		}
 	}
@@ -407,6 +441,9 @@ func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool,
 			return false, "Only members of " + strings.Join(a.Groups, ", ") + " when it opened may respond"
 		}
 	}
+	if k, ok := m.kinds[a.Kind]; ok && k.Permit != nil {
+		return k.Permit(ctx, a, u)
+	}
 	return true, ""
 }
 
@@ -461,6 +498,9 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 	out, err := m.ByID(ctx, a.ID)
 	if err == nil && m.Resolved != nil {
 		m.Resolved(ctx, out)
+	}
+	if k, ok := m.kinds[out.Kind]; err == nil && ok && k.Resolved != nil {
+		k.Resolved(ctx, out)
 	}
 	return out, err
 }

@@ -654,6 +654,55 @@ The `capabilities` read handler returns `{ <flag>: boolean }` for the chosen con
 
 The level comes from the event's `data.severity`: `map` turns a value into `info`, `warning`, `critical` or `none` (the event is recorded and triggers fire, but no alert is raised); a value that is already a level is used as it is; anything else falls back to `level`, or `warning` without it. The review names the alert as "level from severity".
 
+## Plugins inside Core (API 6)
+
+`"api": 6` lets a plugin take part in Core's workspaces, approvals and features. The design, with every item's status,
+is [plugin-api-6.md](design/plugin-api-6.md); `wmi plugin init` writes `handlers/wmi-plugin.d.ts` with the types of
+`ctx`.
+
+### Workspaces and scopes
+
+An administrator enables a plugin with several connections for a workspace (the plugin's **Workspaces** settings, with
+step-up; optionally letting its connections reach private networks). That workspace's administrators then keep their
+own connections, and its members use them by their role there: operators run reads and writes marked
+`"workspaceRole": "operator"`; other writes, step-up and approval actions need the workspace's admin role. A
+workspace's connection never acts as the administrator who installed the plugin and never changes WeManageIt itself.
+
+`connection.scopes: { label, source }` splits a connection into parts (UniFi sites, tailnets): the source handler lists
+them, an administrator binds each to a workspace, and a call naming a scope is checked before the handler runs.
+Handlers see `ctx.scope` and `ctx.workspace`.
+
+### Approvals and confirmation
+
+`"approval": { "approvers": "admins" | "workspace-admins" | "group:<name>", "when": "<read handler>", "expires": "24h" }`
+on a write or job handler makes each call wait for someone else, who steps up to approve; it then runs as the person
+who asked, with exactly the input the approver saw. `"confirmText": "{name}"` on an action or form makes the person type
+the bound value, checked again by WeManageIt. `"type": "cidr"` fields are checked as address prefixes.
+
+### Credentials WeManageIt holds
+
+`connection.auth` names, per host, a `bearer`, `header`, `basic`, `query`, `oauth2-client-credentials` or `session`
+credential from the connection's fields. Those fields never reach `ctx.connection`; WeManageIt adds them to requests to
+that host, exchanges and caches OAuth tokens and sessions, and never follows a redirect with them. Egress may name list
+items (`"{mgrs[].url} pin {mgrs[].pin}"`) and bounded selects (`"ec2.{regions}.amazonaws.com"`). A `new WebSocket()`
+to a pinned host goes through WeManageIt, which trusts only the pinned certificate.
+
+### Contributing to Core
+
+| Manifest | Feeds |
+| --- | --- |
+| `contributes.assets` | The service map's inventory: asset types, relations and a collection handler |
+| `contributes.search` | Search (indexed documents with `ctx.search.upsert`, or live) |
+| `connection.share` | Observability data sources that reuse the connection's credential |
+| `contributes.provisioners` | "Create with <plugin>" in Core's editors, such as backup repositories |
+| `contributes.imports` | Core's import wizard: a scan Core plans and applies through its own API |
+| `contributes.complianceFacts`, `complianceChecks`, `complianceBenchmarks` | Compliance facts and checks |
+| host `logs`, `metrics` | `ctx.logs.write` and `ctx.metrics.write` into Observability |
+
+Alerts and events may name a `resource` (`{ identifier: "hostname:web1" }`), `asset`, `cause`, `scope` and `labels`
+for Incidents, and `ctx.alerts.acknowledge` reports an acknowledgement made in the service. A poll may return
+`more: true` to run again at once.
+
 ## API
 
 | Route | Does |
@@ -675,6 +724,13 @@ The level comes from the event's `data.severity`: `map` turns a value into `info
 | `POST /api/plugins/{id}/sources/{source}/secret` | Make a webhook's secret, shown once (`{ connection }`; recent sign-in) |
 | `GET /api/plugins/{id}/events?limit=` | The latest events and what WeManageIt did |
 | `POST /hooks/plugin-events/{plugin}/{source}/{conn}` | A webhook source (no WeManageIt sign-in; WeManageIt checks the secret) |
+| `GET /api/plugins/{id}/workspaces`, `PUT/DELETE …/workspaces/{ws}` | Workspaces a plugin is enabled for (API 6) |
+| `GET …/connections/{conn}/scopes`, `POST …/scopes/refresh`, `PUT …/scopes` | A connection's scopes and their workspaces |
+| `GET /api/plugins/{id}/approvals` | Calls waiting for, or past, their approval |
+| `GET /api/plugins/shared-connections?kind=` | Connections a data source may reuse |
+| `GET /api/plugins/provisioners?consumer=`, `POST /api/plugins/{id}/provisioners/{prov}` | Provisioners for Core's editors |
+| `POST /api/plugins/{id}/imports/{imp}`, `GET …/{importId}`, `POST …/{importId}/apply` | Import providers |
+| `GET /hooks/plugin-runtime/socket` | A running handler's WebSocket to a pinned host (its call's token as the sub-protocol) |
 
 See [openapi.json](openapi.json).
 
