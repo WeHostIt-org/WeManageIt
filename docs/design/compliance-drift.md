@@ -1,6 +1,6 @@
 # Compliance and drift
 
-Status: **design, awaiting approval.** Nothing here is built. Facts about today's code are from `main` at `4eea9450`.
+Status: **approved 2026-10-22** (see [Decisions](#19-decisions)); being built. Facts about today's code are from `main` at `4eea9450`.
 
 **Goal.** WeManageIt tells you, per server, stack, container, cluster, endpoint and workspace, how far your infrastructure is from the hardening benchmarks and the rules you wrote, what changed since it was deployed, and what to do about it. It blocks or flags changes that break your rules before they land, fixes what can be fixed through reviewed Procedures and Actions, records accepted risk with an owner and an expiry date, and produces reports an auditor can use.
 
@@ -9,7 +9,7 @@ Five examples drive the design:
 - `web-01` scores 71% on the *Linux server hardening* benchmark. Failing checks include *SSH allows password authentication* (CIS 5.2.x, ISO 27001 A.8.5, SOC 2 CC6.1), each with the evidence (`sshd -T` says `passwordauthentication yes`) and a **Fix** that runs the *Harden sshd* Procedure after approval, then rescans.
 - An operator deploys a stack with `privileged: true`. The policy *no-privileged-without-approval* stops the deploy and opens an approval. When an administrator approves it, that exact definition deploys, and the approval is recorded as a time-limited waiver.
 - Someone runs `docker update --restart=no` and edits a Compose file on the server. Drift shows *shop/web: restart policy changed outside WeManageIt* and *saved definition differs from Git*. You can either re-apply the desired state or adopt the change through a merge request.
-- `nginx` on `web-02` starts listening on port 8080, which is not in the server's approved baseline. A drift finding opens. The finding is critical by policy, so it opens an incident.
+- `nginx` on `web-02` starts listening on port 8080, which is not in the server's approved baseline. A drift finding opens. The finding is critical by policy, so it raises a `compliance` alert, which an incident rule turns into an incident.
 - `shop.example.com` has a certificate with 9 days left. The policy *certificates-14-days* fails, the finding links to the route that serves the domain, and it is listed in the SOC 2 CC7.1 evidence of the monthly report.
 
 Rules for the whole design. They follow the security model that main now enforces:
@@ -54,19 +54,20 @@ All of this stays. The design builds on it.
 
 ## 2. Concepts
 
-**Asset.** Anything a finding is about, named `kind:id`:
+**Asset.** Anything a finding is about, named by the **inventory key** of the [service map and inventory](service-map-inventory.md) design (§4.1 there):
 
-| Kind | ID | Source |
+| Kind | Key | Source |
 |---|---|---|
-| `server` | environment ID | `environments` |
-| `container` | environment ID + container name | engine inspection |
-| `stack` | environment ID + Compose project | `stacks` |
-| `cluster`, `k8s-object` | environment ID [+ namespace/kind/name] | `kubernetes` |
-| `endpoint` | normalised `host:port` (SNI name) | routes, websites, uptime monitors, Pangolin resources, Core |
-| `gitops-sync`, `kube-git-sync`, `helm-release`, `fleet-deployment` | their IDs | their modules |
-| `workspace` | workspace ID | `workspaces` (for workspace-level policies such as *Flows must not use mocked steps in production*) |
+| `server` | `server:<environment id>` | `environments` |
+| `container` | `container:<environment id>/<name>` | engine inspection |
+| `stack` | `stack:<stack id>` | `stacks` |
+| `k8s-cluster`, `k8s-workload` | `k8s:<environment id>`, `k8s-wl:<env>/<ns>/<kind>/<name>` | `kubernetes` |
+| `domain`, `certificate` | `domain:<fqdn>`, `cert:<sha256 of DER>` | derived, as in the inventory |
+| `endpoint` | `endpoint:<host>:<port>`, compliance's own probe target; it attaches to its `domain:` asset | routes, websites, uptime monitors, Pangolin resources, Core |
+| `sync`, `kube-git-sync`, `helm-release`, `fleet` | `sync:<id>`, `kube-git:<id>`, `helm:<env>/<ns>/<release>`, `fleet:<group id>` | their modules |
+| `workspace` | `workspace:<id>` | `workspaces` (for workspace-level policies such as *Flows must not use mocked steps in production*) |
 
-These keys match the [service map](service-map.md) asset identifiers: that design owns the asset graph, relationships and ownership. Compliance stores the key and asks the service map for names, owners and relationships; it keeps no inventory of its own (§13.1).
+The inventory owns the asset graph, relationships, ownership and the optional **project label**. Compliance stores the key, asks the inventory for names, owners, project and relationships, and keeps no inventory of its own (§13.1). Keys the inventory does not list yet (`endpoint`, `kube-git`, `helm`) are compliance's own and resolve through their modules.
 
 **Check.** One testable statement about one asset kind, with a severity, a rationale written in WeManageIt's own words, a suggested fix, optional remediation bindings, and framework mappings. Each check has a **source**:
 
@@ -174,12 +175,12 @@ CREATE TABLE compliance_findings(
   state text NOT NULL CHECK(state IN ('open','resolved','waived','muted')),
   title text NOT NULL, evidence jsonb NOT NULL DEFAULT '{}', key text NOT NULL DEFAULT '', -- key: sub-item, e.g. port "tcp/8080"
   first_seen timestamptz NOT NULL DEFAULT now(), last_seen timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz,
-  waiver_id uuid, incident_id uuid, last_scan uuid,
+  waiver_id uuid, alert_id uuid, last_scan uuid,
   UNIQUE(check_id, asset, key));
 CREATE INDEX compliance_findings_open ON compliance_findings(state, severity) WHERE state='open';
 CREATE TABLE compliance_events(
   id bigserial PRIMARY KEY, finding_id uuid NOT NULL REFERENCES compliance_findings(id) ON DELETE CASCADE,
-  at timestamptz NOT NULL DEFAULT now(), kind text NOT NULL,   -- opened|resolved|reopened|waived|unwaived|remediated|incident|note
+  at timestamptz NOT NULL DEFAULT now(), kind text NOT NULL,   -- opened|resolved|reopened|waived|unwaived|remediated|alert|note
   actor text NOT NULL DEFAULT '', detail jsonb NOT NULL DEFAULT '{}');
 
 -- Daily score snapshots for history and trends (one row per scope, framework and day; kept 2 years).
@@ -316,7 +317,7 @@ Mappings come from three places: checks (crosswalk), policies (`controls` column
 - **Per asset and benchmark:** `weighted = Σ w(pass) / Σ w(pass + fail)`, with weights critical 10, high 5, medium 3, low 1, info 0. `na`, `error` and `manual` are excluded. `error` is shown separately, because a scan that cannot read is not a pass.
 - **Raw versus effective:** *raw* counts waived findings as failures. *Effective* counts them as neither passes nor failures. Both are always shown, and reports print both.
 - **Per environment, group, workspace and framework:** the mean of the asset scores (each asset counts once, whatever its number of checks), plus the totals. A framework score uses only the checks mapped to it. A control is *passing* only when every `direct` check on every in-scope asset passes.
-- **Workspace scope:** the assets a workspace owns according to the service map's ownership (§13.1). Until that design lands, it is the environments and stacks whose `resource_metadata` names the workspace.
+- **Project and workspace scope:** project scores cover the assets carrying the inventory's optional **project label** (§13.1); until it exists, a `project` key in `resource_metadata`. Workspace scores cover workspace-owned items (flows, actions, routes).
 - **History:** `compliance_scores` holds a snapshot per day, written at 00:30 UTC by the leader loop. Trends (30, 90 and 365 days) and the *new failures this week* list read from it, so they are cheap.
 
 ## 5. Scanning
@@ -463,7 +464,7 @@ input.certificate.daysLeft > 14
 | `off` | nothing | nothing (unless `continuous`) |
 | `audit` | evaluated and recorded in `compliance_admissions`, with no message to the user | findings |
 | `warn` | the deploy continues, and the execution output and UI show the breach | findings |
-| `approve` | **stops the change and opens an approval** (kind `compliance`, key = the policy plus `subject_digest`). After approval, the same actor or job may apply **exactly that content** (same digest) within the approval's validity (default 24 hours). The approval also creates a waiver for the resulting finding, lasting `approval.waiverDays` (default 30), owned by the requester. | findings |
+| `approve` | **stops the change and opens an approval** (kind `compliance`, key = the policy plus `subject_digest`). After approval, the same actor or job may apply **exactly that content** (same digest) on **the same environment only**, within 24 hours. The approval also creates a waiver for the resulting finding, lasting `approval.waiverDays` (default 30), owned by the requester. | findings |
 | `enforce` | refused, with the policy name and message (409, the same shape as the Fleets `policyError`). Only a pre-existing **admission waiver** matching the subject lets it through. | findings |
 
 **Wiring.** The current single hooks become small chains, assembled in `server.go`. Each step keeps its own messages and logs:
@@ -614,7 +615,7 @@ A finding's **Fix** offers what its check or detector binds:
 4. **Run:** *Run now* or *Run in the next maintenance window* (the windows from the vulnerability policy are reused, so there is one place for windows). Running is a **step-up operation**. Before each step the inputs digest is rechecked, and a step whose finding changed is skipped as *stale*.
 5. **Verify:** each step's assets are rescanned for the affected checks only, through a `facts` task limited to those facts. A finding that no longer fails is `resolved`, with the plan, run and step as evidence. One that still fails marks the step *Still failing*, with the new evidence.
 
-**Automatic remediation** is not part of the first version. Drift re-apply already has its own automatic switches where they exist (Kubernetes `heal`, Fleets *Remediate drift automatically*, GitOps reconciliation), and compliance does not add a second one (§19).
+**Automatic remediation** is not part of the first build. A later opt-in phase (I1) allows it for low-risk bindings only, off by default, with the limits of vulnerability *auto rules*: maintenance windows, at most one plan per rule and asset per day, never on assets tagged prod or criticality 1 unless the rule says so, and never after a failed run on the asset in the last 14 days.
 
 ## 10. Exceptions and waivers
 
@@ -687,8 +688,7 @@ All routes are under `/api/compliance`, in `internal/modules/api/spec.go`, `open
 {"GET", "/api/compliance/scans/{id}/raw", "Download a scan's raw tool report", "", "file", "admin", 200, "ARF, Lynis report or kube-bench JSON, unsealed for the download; audited."},
 // Findings
 {"GET", "/api/compliance/findings", "List findings", "", "ComplianceFinding[]", "user", 200, "Filter by state, severity, source, check, policy, framework, control, asset, environment, group and workspace; paged."},
-{"GET", "/api/compliance/findings/{id}", "Read a finding", "", "ComplianceFinding", "user", 200, "With evidence, history, mapped controls, the fix, the waiver and the linked incident."},
-{"POST", "/api/compliance/findings/{id}/incident", "Open an incident for a finding", "", "Incident", "operator", 201, "Through the incidents module; 409 when one is linked already."},
+{"GET", "/api/compliance/findings/{id}", "Read a finding", "", "ComplianceFinding", "user", 200, "With evidence, history, mapped controls, the fix, the waiver and the compliance alert."},
 // Policies
 {"GET", "/api/compliance/policies", "List policies", "", "CompliancePolicy[]", "user", 200, "Compliance policies and, read-only, Fleets and Kubernetes rules as sources (origin)."},
 {"POST", "/api/compliance/policies", "Create a policy", "CompliancePolicyInput", "CompliancePolicy", "admin", 201, "CEL is type-checked against the subjects' inputs; 400 with positions on errors. Workspace admins may create policies in their workspace. Step-up when admission is enforce or approve."},
@@ -741,25 +741,31 @@ CLI: `wmi compliance score [--framework]`, `wmi compliance findings`, `wmi compl
 
 These are references only. Each sibling design owns its side.
 
-### 13.1 Service map and inventory ([service-map.md](service-map.md))
+### 13.1 Service map and inventory ([service-map-inventory.md](service-map-inventory.md))
 
-- Compliance uses the service map's **asset keys** (§2) and does not keep its own inventory. Asset pages in the service map show a **Compliance** panel (score, open findings by severity, drift), served by `GET /api/compliance/assets/{asset}`.
-- **Ownership** in the service map decides workspace scores (§4.4) and the default waiver owner and incident assignee.
-- **Relationships** provide policy inputs that are not available otherwise: *an endpoint served by a stack tagged prod*, or *a stack that depends on a database without backups*. They come through the `asset` subject's `relations`, precomputed with a bounded depth of 2.
-- Until the service map lands, assets resolve through the existing modules and tags. Phase H switches the resolver.
+- Compliance uses the inventory's **asset keys** (§2) and does not keep its own inventory. The inventory's asset page, health overlay and map badges read the adapter it expects, `Findings(ctx, assetIDs) map[id]FindingCounts`, which compliance implements over open findings, with drift counts included. The full panel is served by `GET /api/compliance/assets/{asset}`.
+- **Project label** (inventory decision Q2): the optional project label on infrastructure decides **project scores** and project-scoped policy selectors (`selector.projects`). Until the label exists, a `project` key in `resource_metadata` is used instead.
+- **Owner team** in the inventory is the default waiver owner and the routing hint on compliance alerts.
+- **Criticality and stage** are policy inputs (`input.asset.criticality`, `input.asset.stage`).
+- **Relationships** provide inputs that are not otherwise available: *an endpoint served by a stack tagged prod*, or *a stack that depends on a database without backups*. They come through the `asset` subject's `relations`, precomputed with a bounded depth of 2.
+- Until the inventory module lands, assets resolve through the existing modules and tags. The resolver switches when the inventory's adapter is present, with no migration, because the keys are the same.
 
 ### 13.2 Incidents and on-call ([incidents-oncall.md](incidents-oncall.md))
 
-- The settings decide which findings open incidents. The default is any **critical** finding (benchmark, policy or drift) on assets tagged `prod`, plus every `blocked` admission in a protected environment when `incidents.onBlocked` is on. One incident covers all of an asset's new critical findings in a 15-minute window, to avoid storms.
-- The incident links back to the finding(s), and the finding stores `incident_id`. Resolving the finding (rescan) posts a timeline event to the incident. Compliance never closes an incident itself.
-- Waiving a finding with an open incident adds a timeline note. It does not resolve the incident.
-- Compliance calls only the incidents module's documented create and timeline APIs, through an injected function (`OpenIncident func(ctx, IncidentRequest) (string, error)`), so the module builds and tests without the sibling.
+The Incidents design takes compliance signals **as alerts**: drift and findings reach incidents through alert rules, and Incidents adds no separate path for them. Accordingly:
+
+- Compliance raises and resolves alerts of type **`compliance`** through `alerts.Raise`/`alerts.Resolve`. This covers new critical findings (benchmark, policy or drift), by default on assets whose stage is production or that are tagged `prod`, and `blocked` admissions in protected environments when `alerts.onBlocked` is on. One alert per asset groups that asset's critical findings. Its labels are `severity`, `source`, `check`, `asset`, `project` and `stage`, so incident rules (source `alert`, with the label matchers from the Incidents decisions) choose what pages. The alert resolves when the asset has no qualifying open finding left.
+- The incident rules' `compliance` source is for **change records**: compliance publishes resolved drift and executed remediation plans as change entries for incident timelines.
+- Compliance never opens or closes incidents itself, and keeps no `incident_id`. The finding drawer shows open incidents for its asset through the Incidents module's per-asset API.
+- Waiving a finding resolves its alert only when no other qualifying finding remains, and the waiver is recorded in the alert's message.
 
 ### 13.3 Search ([search.md](search.md))
 
-Compliance registers search documents for findings (title, check, asset, controls), policies (name, description), waivers (reason, owner), drift items (asset, key), frameworks and controls (ID, title) and generated reports. They are filtered at query time by the same rules as §11.2. Evidence and diffs are **not** indexed. Documents update on the same change hooks that write the rows.
+- Findings and drift items register as the **`finding` type** in the record corpus, with expression GIN indexes added on `compliance_findings` (title, check, asset) and `compliance_drift` (asset, key) in compliance's own migration. The scope predicate is the one in §11.2: the asset's server, stack or workspace reach.
+- Policies, waivers and controls register as entity types (`compliance-policy`, `waiver`, `control`). Only names, IDs, reasons and owners are indexed. Evidence, diffs and CEL source are never indexed.
+- The fields `is:drifted`, `has:finding` and `finding.severity` are added to the server, stack and container types.
 
-### 13.4 Observability ([observability.md](observability.md))
+### 13.4 Observability ([observability-workspace.md](observability-workspace.md))
 
 Metrics are exported through the Platform metrics registry:
 
@@ -789,7 +795,7 @@ Labels carry no asset names, so cardinality stays bounded. Per-asset data stays 
 
 ### 13.6 Plugins
 
-Plugin API 5 contributions are unchanged in this design. A later plugin API version could let plugins contribute **fact collectors** (for example Mailcow's DKIM/SPF/DMARC posture as `endpoint` facts) and **check bundles**. That is listed under §19 rather than designed here, because the plugin designs are in progress alongside this one.
+**Plugin API 6** adds two contributions, agreed with that work: **fact collectors** (a plugin supplies facts for an asset kind, for example Mailcow's DKIM, SPF and DMARC posture as `domain` facts, through its sandboxed host calls) and **check bundles** (CEL checks, benchmarks and crosswalk mappings in the manifest, validated and type-checked at install). Plugin facts are typed by the manifest, size-capped and redacted like agent facts, and plugin checks can only read the facts their bundle declares.
 
 ## 14. UI
 
@@ -798,7 +804,7 @@ A new **Compliance** page in the Security area (beside Vulnerabilities), in Grap
 | Tab | Shows |
 |---|---|
 | **Overview** | Effective and raw scores with a 90-day trend line. Scores per framework (tiles). Lowest-scoring environments and assets. New failures this week. Drift counts by detector. Waivers expiring in 14 days. Admission blocks in 7 days. Every number links to a filtered list. |
-| **Findings** | A table filtered by severity, source, framework/control, asset, environment, group, workspace and state. Bulk actions: *Fix selected* (plan), *Request waiver*, *Open incident*. The finding drawer shows evidence, mapped controls, the fix text and binding, history, the linked waiver and the incident. |
+| **Findings** | A table filtered by severity, source, framework/control, asset, environment, group, workspace and state. Bulk actions: *Fix selected* (plan), *Request waiver*. The finding drawer shows evidence, mapped controls, the fix text and binding, history, the linked waiver, the alert and the open incidents for the asset. |
 | **Frameworks** | A framework picker, then the control tree with pass/fail/manual per control, the checks and policies behind each control, and manual evidence entries per period. The disclaimer line sits on top. |
 | **Benchmarks** | Benchmarks and assignments (selector, schedule, params), the last runs, *Scan now*, tool adapters (Lynis, OpenSCAP, kube-bench) with their status per server or cluster |
 | **Policies** | Compliance policies plus read-only Fleets and Kubernetes sources. The editor has the CEL source, subject picker, typed autocomplete, message expression, admission mode, continuous flag, controls and approval settings. **Test** has a pasted input and an *against inventory* preview. Templates. Versions with diff. |
@@ -807,7 +813,7 @@ A new **Compliance** page in the Security area (beside Vulnerabilities), in Grap
 | **Waivers** | Active, pending, expiring and expired waivers, with owner, reason, kind, scope and expiry. *Renew* and *Revoke*. *Owner left* flags. Vulnerability exceptions appear read-only in their own section. |
 | **Remediation** | Plans with steps, dry runs, approval state and runs with verification evidence |
 | **Reports** | Generate (kind, framework, scope, period, format), generated reports with SHA-256, schedules |
-| **Settings** | Schedules, retention, severities for drift, waiver limits and approvals, incident rules, TLS profile and thresholds, tool adapters, the approval workspace |
+| **Settings** | Schedules, retention, severities for drift, waiver limits and approvals, alert rules (§13.2), TLS profile and thresholds, tool adapters, the approval workspace |
 
 **Elsewhere in the UI:**
 
@@ -828,7 +834,7 @@ A new **Compliance** page in the Security area (beside Vulnerabilities), in Grap
 - **Period:** each report covers a period (from/to) and reads `compliance_scores`, findings with their events, admissions and waivers as they were in that period, so a report for last quarter is reproducible.
 - **CSV:** one file per table (findings, results, waivers, admissions, drift) in a ZIP for multi-table kinds, with stable column names, documented in docs/COMPLIANCE.md. Formula injection is prevented: cells starting with `= + - @` are prefixed with `'`.
 - **PDF:** generated server-side in Go with a pure-Go PDF library (candidate `github.com/go-pdf/fpdf`, MIT), with the embedded Graphite fonts. The layout is a cover with scope (*assets visible to <user>*), period, generation time, the instance's name and the report's SHA-256 in the footer of each page. There are tables and short charts drawn as vector graphics. Server-side PDF keeps the output identical for schedules and API calls, without a headless browser.
-- **Integrity:** each report is recorded (`compliance_reports`) with its SHA-256, size, actor and parameters, and its download is audited. The *Reports* tab lets anyone check a file's hash against the record. Signing reports with the instance's release signing key is open (§19).
+- **Integrity:** each report is recorded (`compliance_reports`) with its SHA-256, size, actor and parameters, and its download is audited. The *Reports* tab lets anyone check a file's hash against the record. Reports are not signed: the hash record is the integrity check (§19).
 
 ## 16. Comparison with other tools
 
@@ -877,7 +883,8 @@ Each phase is its own branch from the latest `main` and its own MR, with tests i
 | **F1. Remediation** | Migration 4 (plans); bindings; starter Procedure library; plans, dry run, approval, run in windows, step-up, verification; reconcile and adopt fixes for drift; Remediation tab | C2, D1 |
 | **G1. Reports** | CSV (ZIP) and PDF for every kind; report records and hashes; schedule target `compliance-report`; Reports tab | A1, C3 |
 | **G2. SOC 2 and ISO 27001 crosswalks, manual evidence** | Full mappings, manual controls with evidence per period, custom framework import | A1, G1 |
-| **H1. Interlocks** | Service-map resolver and panels; incident opening rules; search documents; metrics; dashboard widget | the sibling designs' first phases |
+| **H1. Interlocks** | Inventory resolver, `Findings` adapter and project label; `compliance` alerts and change records for Incidents; Search `finding` type and fields; metrics; dashboard widget | the sibling designs' first phases |
+| **I1. Automatic remediation (later, opt-in)** | Auto rules for low-risk bindings, off by default, with windows and rate limits | F1 |
 
 Phases C and D can run in parallel after A1 and B1. E and G depend only on A, B and C.
 
@@ -921,16 +928,40 @@ The development machine has no Docker. Tests use fakes locally, and anything tha
 
 **Security review before C2 and F1 merge:** admission bypasses (hooks not covered), approval digest binding, step-up coverage, evidence redaction, and filterList coverage of every list route (the existing route-coverage test fails on any unregistered list route).
 
-## 19. Open questions
+## 19. Decisions
 
-1. **Sibling filenames and APIs.** This design links to `service-map.md`, `incidents-oncall.md`, `search.md` and `observability.md`, and assumes the asset key format `kind:id`, an incident-create function, a search-document registration and the metrics registry. The links and names need to be aligned once the four sibling designs are merged together with this one.
-2. **Workspace ownership of infrastructure.** Servers and stacks are Core-level today. Workspace scores depend on the service map's ownership model (§4.4). Is the `resource_metadata` fallback acceptable until then?
-3. **`approve` mode digest validity.** Is 24 hours right? Should an approved digest also be valid on *other* environments of the same group (fleet deployments), or strictly one environment?
-4. **Waiver limits.** 365 days maximum, 90 for critical, and approvals for high and critical by default. Is that right for the user's auditors?
-5. **Converting Fleets rules.** Should conversion stay opt-in per policy indefinitely, or should a later release convert automatically and retire the Fleets rule editor?
-6. **PDF library.** Use server-side `go-pdf/fpdf` (no browser, deterministic) or print the web report to PDF in the browser (less code, not schedulable)? The recommendation is server-side.
-7. **Report signing.** Should reports be signed with the instance's release signing key (sec-04) so auditors can verify them offline, or is the hash record enough?
-8. **Lynis and OpenSCAP as root.** The `-compliance-tools` flag runs third-party scripts and binaries as root on request. Is a per-server flag enough, or should each run also need an administrator's step-up?
-9. **kube-bench privileges.** It needs `hostPID` and host mounts, and some organisations will refuse that. Is agent-side kube-bench enough of an alternative?
-10. **Automatic remediation.** It is left out of the first version (§9.2). Should a later phase allow policy-driven auto-fix for low-risk bindings, such as re-applying drift on non-prod, as vulnerability *auto rules* do?
-11. **Plugin fact collectors and check bundles** (§13.6). Should they go in the next plugin API version, coordinated with the plugin designs in progress?
+The user answered the open questions on 2026-10-22. The design above already reflects these answers.
+
+1. **Sibling designs.** Links and names follow the merged designs: [service-map-inventory.md](service-map-inventory.md), [incidents-oncall.md](incidents-oncall.md), [search.md](search.md) and [observability-workspace.md](observability-workspace.md). Asset keys are the inventory's keys (§2). Incidents receive compliance signals as alerts of type `compliance` (§13.2). Search gets a `finding` record type (§13.3).
+2. **Ownership and scoping of infrastructure.** Scores and selectors use the inventory's new optional **project label** (§4.4, §13.1). Until the label exists, a `project` key in `resource_metadata` is used instead. Workspace scores cover only workspace-owned items (flows, actions and routes).
+3. **`approve` mode.** An approved digest is valid for **24 hours** and on **one environment only**. A fleet deployment to several environments needs one approval per environment.
+4. **Waivers.** As designed: at most 365 days, at most 90 for critical findings, and approvals required for high and critical waivers.
+5. **Fleets rules.** Conversion is opt-in now. A later release converts the remaining rules and retires the Fleets rule editor.
+6. **PDF.** Generated server-side with `github.com/go-pdf/fpdf`, and schedulable.
+7. **Report integrity.** Hash record only. Core holds no report signing key.
+8. **Lynis and OpenSCAP.** The per-server agent flag `-compliance-tools` is enough, with no step-up per run.
+9. **kube-bench.** Runs as a privileged Job where the cluster allows it, and falls back to the agent on the node otherwise.
+10. **Automatic remediation.** A later, opt-in phase (I1) for low-risk bindings, off by default. It is not part of the first build.
+11. **Plugin fact collectors and check bundles.** Part of plugin API 6, with the interface agreed with that work.
+
+## 20. As built
+
+Built on branch `claude/compliance-drift-build`. User documentation: [COMPLIANCE.md](../COMPLIANCE.md). The build differs from this design as follows:
+
+- **Asset keys** follow the service map's final scheme: `cluster:<env>` and `k8s-object:<env>/<ns>/<Kind>/<name>`, not `k8s:` and `k8s-wl:`.
+- **One migration set.** The module applies versions 1–4 in one migration set.
+- **Kept facts.** A `compliance_facts` table keeps each asset's latest redacted facts, for continuous policies, previews and baselines.
+- **Approvals.** Version 4 drops the kind check, and `RegisterKind` validates kinds in Go (shared with Incidents).
+- **CEL typing.** Policy inputs are dynamic in CEL. A policy is type-checked by compiling it and running it against a sample input of every subject when it is saved, so a misspelt field fails then, not at a deploy.
+- **Stack drift** compares each saved service with its container's inspect output. Compose's config hash is not used, and single-container deployments are not compared yet.
+- **Containers for drift** are listed through the server's agent, so stack drift needs an agent server.
+- **Endpoint discovery** covers Core's own names, HTTPS uptime monitors and website domains. Ingress hosts and Pangolin resources come later, and agent vantage points are not wired yet.
+- **kube-bench image.** The default is pinned by tag (`aquasec/kube-bench:v0.10.7`). Administrators should pin it by digest in the settings.
+- **Starter Procedures.** The starter library is not shipped yet. Fix bindings resolve to Procedures named `Compliance: <name>` when they exist, and are otherwise steps fixed by hand. Action bindings and the vulnerability maintenance windows are not wired: windows read as open.
+- **Report schedules** and the `compliance-report` schedule target are not built. Reports are downloaded on demand.
+- **PDF fonts.** PDFs use the core Helvetica fonts, not the Graphite fonts.
+- **Step-up defaults** apply to new security policies only, and every assignment save needs step-up, not only tool assignments. Policy saves with admission `enforce` or `approve` do not need step-up: the operation list cannot depend on the request body.
+- **Not built yet:**
+  - Search registration, metrics and the dashboard widget (§13.3–13.4): they wait for those modules to be merged.
+  - The inventory adapter: `Findings(ctx, keys)` is exported, and server wiring waits for the inventory module.
+  - Plugin API 6 fact collectors and check bundles: the interface has been sent to the plugin API 6 work.

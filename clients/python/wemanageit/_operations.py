@@ -9241,6 +9241,512 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/vulnerabilities/drafts/{id}/review", {"id": id}), None, body)
 
+    def compliance_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Compliance overview.
+
+        Effective and raw scores for the visible assets, per framework, server and project, with open findings by severity, drift counts, waivers expiring within 14 days, blocked admissions and the last scans. Scores are recomputed on the assets the caller may see.
+
+        ``GET /api/compliance/overview`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/overview", query, None)
+
+    def score_history(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Score history.
+
+        Daily snapshots for scope (global, asset:<key>, environment:<id>, project:<name>) and framework, from–to (at most two years). Global and project history is for unrestricted readers only.
+
+        ``GET /api/compliance/scores`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/scores", query, None)
+
+    def compliance_of_one_asset(self, asset: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Compliance of one asset.
+
+        asset is an inventory key (server:<id>, container:<env>/<name>, stack:<id>, cluster:<id>, k8s-object:<env>/<ns>/<kind>/<name>, endpoint:<host>:<port>). Latest scan per benchmark with results and evidence, open findings, drift and waivers.
+
+        ``GET /api/compliance/assets/{asset}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/compliance/assets/{asset}", {"asset": asset}), query, None)
+
+    def list_frameworks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List frameworks.
+
+        Built-in and imported frameworks with their controls.
+
+        ``GET /api/compliance/frameworks`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/frameworks", query, None)
+
+    def read_framework(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a framework.
+
+        Each control's state over the visible assets (passing, supported, failing, manual, unknown), its checks and policies, pass and failure counts and manual evidence.
+
+        ``GET /api/compliance/frameworks/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/compliance/frameworks/{id}", {"id": id}), query, None)
+
+    def import_or_replace_custom_framework(self, id: str, body: Any) -> Any:
+        """Import or replace a custom framework.
+
+        Custom frameworks only; built-ins are read-only. Validates control IDs and mappings to existing checks.
+
+        ``PUT /api/compliance/frameworks/{id}`` · requires administrator.
+        Body schema: ``ComplianceFrameworkImport`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/compliance/frameworks/{id}", {"id": id}), None, body)
+
+    def delete_custom_framework(self, id: str) -> Any:
+        """Delete a custom framework.
+
+        ``DELETE /api/compliance/frameworks/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/compliance/frameworks/{id}", {"id": id}), None, None)
+
+    def record_evidence_for_manual_control(self, id: str, control: str, body: Any) -> Any:
+        """Record evidence for a manual control.
+
+        For organisational controls no check covers: evidence and an optional https link per period (2026, 2026-Q3, 2026-H2 or 2026-10). Audited.
+
+        ``PUT /api/compliance/frameworks/{id}/controls/{control}/evidence`` · requires operator or administrator.
+        Body schema: ``ComplianceEvidence`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/compliance/frameworks/{id}/controls/{control}/evidence", {"id": id, "control": control}), None, body)
+
+    def list_checks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List checks.
+
+        Built-in, tool and drift checks with their CEL, facts, fix and mappings; filter by source, asset, framework and control.
+
+        ``GET /api/compliance/checks`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/checks", query, None)
+
+    def list_benchmarks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List benchmarks.
+
+        ``GET /api/compliance/benchmarks`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/benchmarks", query, None)
+
+    def list_benchmark_assignments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List benchmark assignments.
+
+        ``GET /api/compliance/assignments`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/assignments", query, None)
+
+    def assign_benchmark(self, body: Any) -> Any:
+        """Assign a benchmark.
+
+        A benchmark on a selector of assets (kinds, environments, groups, tags, projects, assets) with params and a schedule (hourly, daily, weekly or manual). kube-bench, Lynis and OpenSCAP need step-up.
+
+        ``POST /api/compliance/assignments`` · requires administrator.
+        Body schema: ``ComplianceAssignmentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/assignments", None, body)
+
+    def change_assignment(self, id: str, body: Any) -> Any:
+        """Change an assignment.
+
+        Version-checked.
+
+        ``PUT /api/compliance/assignments/{id}`` · requires administrator.
+        Body schema: ``ComplianceAssignmentInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/compliance/assignments/{id}", {"id": id}), None, body)
+
+    def remove_assignment(self, id: str) -> Any:
+        """Remove an assignment.
+
+        Results and findings stay until they age out or resolve.
+
+        ``DELETE /api/compliance/assignments/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/compliance/assignments/{id}", {"id": id}), None, None)
+
+    def scan_now(self, body: Any) -> Any:
+        """Scan now.
+
+        {asset | assignmentId, benchmarks?, checks?}; execution compliance.scan. Servers waiting for approval are refused (409). Tool benchmarks are for administrators.
+
+        ``POST /api/compliance/scans`` · requires operator or administrator.
+        Body schema: ``ComplianceScanRequest`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/compliance/scans", None, body)
+
+    def list_scans(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List scans.
+
+        Newest first; asset, assignment and status filters (limit 1–500).
+
+        ``GET /api/compliance/scans`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/scans", query, None)
+
+    def read_scan(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a scan.
+
+        With its results and evidence.
+
+        ``GET /api/compliance/scans/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/compliance/scans/{id}", {"id": id}), query, None)
+
+    def download_scan_s_raw_tool_report(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download a scan's raw tool report.
+
+        OpenSCAP ARF, Lynis report or kube-bench JSON, unsealed for the download; audited.
+
+        ``GET /api/compliance/scans/{id}/raw`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/compliance/scans/{id}/raw", {"id": id}), query, None)
+
+    def list_findings_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List findings.
+
+        Filter by state (open by default, all, resolved, waived, muted), severity, source, check, asset, key, environment, framework and control, q; limit 1–500 and offset.
+
+        ``GET /api/compliance/findings`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/findings", query, None)
+
+    def read_finding_2(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a finding.
+
+        With evidence, history, mapped controls, the fix, the waiver and the compliance alert.
+
+        ``GET /api/compliance/findings/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/compliance/findings/{id}", {"id": id}), query, None)
+
+    def list_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List policies.
+
+        Compliance policies and, read-only, Fleets governance policies as sources (origin fleets), with open finding counts.
+
+        ``GET /api/compliance/policies`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/policies", query, None)
+
+    def create_policy(self, body: Any) -> Any:
+        """Create a policy.
+
+        CEL compiled and run on a sample input of every subject; 400 with positions on errors. A template fills what is empty. Administrators write instance policies; workspace administrators their workspace's flow, action and promotion policies. Step-up when admission is enforce or approve.
+
+        ``POST /api/compliance/policies`` · requires operator or administrator.
+        Body schema: ``CompliancePolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/policies", None, body)
+
+    def list_policy_templates(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List policy templates.
+
+        The design's examples and one template per Fleets and Kubernetes rule.
+
+        ``GET /api/compliance/policies/templates`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/policies/templates", query, None)
+
+    def test_policy(self, body: Any) -> Any:
+        """Test a policy.
+
+        Evaluates draft CEL against a pasted input, Compose file or manifest, or (inventory=true) every visible asset of the subject. Changes nothing.
+
+        ``POST /api/compliance/policies/test`` · requires operator or administrator.
+        Body schema: ``CompliancePolicyTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/policies/test", None, body)
+
+    def convert_fleets_policy(self, body: Any) -> Any:
+        """Convert a Fleets policy.
+
+        The equivalent CEL policies and a side-by-side check on current stacks; apply=true creates them and switches the Fleets policy to report only (refused, 409, when they disagree).
+
+        ``POST /api/compliance/policies/convert`` · requires administrator.
+        Body schema: ``CompliancePolicyConvert`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/policies/convert", None, body)
+
+    def read_policy(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a policy.
+
+        With its versions and open finding count.
+
+        ``GET /api/compliance/policies/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/compliance/policies/{id}", {"id": id}), query, None)
+
+    def change_policy(self, id: str, body: Any) -> Any:
+        """Change a policy.
+
+        Version-checked; refused for policies a Resource Sync owns. Step-up when admission is enforce or approve.
+
+        ``PUT /api/compliance/policies/{id}`` · requires operator or administrator.
+        Body schema: ``CompliancePolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/compliance/policies/{id}", {"id": id}), None, body)
+
+    def delete_policy(self, id: str) -> Any:
+        """Delete a policy.
+
+        Its findings resolve. Step-up.
+
+        ``DELETE /api/compliance/policies/{id}`` · requires operator or administrator.
+        """
+        return self.call("DELETE", self._path("/api/compliance/policies/{id}", {"id": id}), None, None)
+
+    def list_admission_decisions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List admission decisions.
+
+        Newest first (limit 1–500), outcome filter: hook, server, subject, content digest, outcome, breaches, waivers, approval and approval validity (24 hours, that server only).
+
+        ``GET /api/compliance/admissions`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/admissions", query, None)
+
+    def list_waivers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List waivers.
+
+        With owner (and whether still active), expiry and status; vulnerability exceptions are included read-only (source vulnerabilities).
+
+        ``GET /api/compliance/waivers`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/waivers", query, None)
+
+    def request_waiver(self, body: Any) -> Any:
+        """Request a waiver.
+
+        Reason, kind, owner and expiry are required; at most 365 days, 90 for critical findings. High and critical waivers wait for an approval. Admission waivers are for administrators.
+
+        ``POST /api/compliance/waivers`` · requires operator or administrator.
+        Body schema: ``ComplianceWaiverInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/waivers", None, body)
+
+    def renew_waiver(self, id: str, body: Any) -> Any:
+        """Renew a waiver.
+
+        A new waiver linked to the old one, which ends when the new one is active.
+
+        ``POST /api/compliance/waivers/{id}/renew`` · requires operator or administrator.
+        Body schema: ``ComplianceWaiverInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/compliance/waivers/{id}/renew", {"id": id}), None, body)
+
+    def approve_or_reject_waiver(self, id: str, body: Any) -> Any:
+        """Approve or reject a waiver.
+
+        For pending waivers; not by the requester. Under separation of duties it needs the Compliance approval right.
+
+        ``POST /api/compliance/waivers/{id}/decision`` · requires administrator.
+        Body schema: ``ComplianceWaiverDecision`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/compliance/waivers/{id}/decision", {"id": id}), None, body)
+
+    def revoke_waiver(self, id: str) -> Any:
+        """Revoke a waiver.
+
+        Administrators and the owner revoke; the requester withdraws a pending request. Covered findings reopen.
+
+        ``DELETE /api/compliance/waivers/{id}`` · requires operator or administrator.
+        """
+        return self.call("DELETE", self._path("/api/compliance/waivers/{id}", {"id": id}), None, None)
+
+    def list_drift(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List drift.
+
+        Filter by asset, detector and state (open, resolved, all). Diffs are redacted.
+
+        ``GET /api/compliance/drift`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/drift", query, None)
+
+    def check_for_drift_now(self, body: Any) -> Any:
+        """Check for drift now.
+
+        {asset?, detector?}; execution compliance.drift. Everything needs unrestricted access.
+
+        ``POST /api/compliance/drift/check`` · requires operator or administrator.
+        Body schema: ``ComplianceDriftCheck`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/compliance/drift/check", None, body)
+
+    def list_host_baselines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List host baselines.
+
+        ``GET /api/compliance/baselines`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/baselines", query, None)
+
+    def create_baseline(self, body: Any) -> Any:
+        """Create a baseline.
+
+        From a server's latest facts (scan it first); pending until an administrator approves it.
+
+        ``POST /api/compliance/baselines`` · requires operator or administrator.
+        Body schema: ``ComplianceBaselineInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/baselines", None, body)
+
+    def approve_baseline(self, id: str) -> Any:
+        """Approve a baseline.
+
+        Not by its creator under separation of duties.
+
+        ``POST /api/compliance/baselines/{id}/approve`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/compliance/baselines/{id}/approve", {"id": id}), None, None)
+
+    def accept_drift_into_baseline(self, id: str, body: Any) -> Any:
+        """Accept drift into a baseline.
+
+        {drift: [ids]}; a new version, pending approval unless an administrator accepts without separation of duties.
+
+        ``POST /api/compliance/baselines/{id}/accept`` · requires operator or administrator.
+        Body schema: ``ComplianceBaselineAccept`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/compliance/baselines/{id}/accept", {"id": id}), None, body)
+
+    def delete_baseline(self, id: str) -> Any:
+        """Delete a baseline.
+
+        Step-up.
+
+        ``DELETE /api/compliance/baselines/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/compliance/baselines/{id}", {"id": id}), None, None)
+
+    def list_t_l_s_endpoints(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List TLS endpoints.
+
+        Discovered (Core, HTTPS monitors, websites) and added endpoints with their latest posture and certificate days left.
+
+        ``GET /api/compliance/endpoints`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/endpoints", query, None)
+
+    def add_t_l_s_endpoint(self, body: Any) -> Any:
+        """Add a TLS endpoint.
+
+        host and port (443); internal (private addresses) needs an administrator.
+
+        ``POST /api/compliance/endpoints`` · requires operator or administrator.
+        Body schema: ``ComplianceEndpointInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/endpoints", None, body)
+
+    def remove_added_endpoint(self, id: str) -> Any:
+        """Remove an added endpoint.
+
+        Discovered endpoints are excluded in the settings instead.
+
+        ``DELETE /api/compliance/endpoints/{id}`` · requires operator or administrator.
+        """
+        return self.call("DELETE", self._path("/api/compliance/endpoints/{id}", {"id": id}), None, None)
+
+    def build_remediation_plan(self, body: Any) -> Any:
+        """Build a remediation plan.
+
+        {findings} or a filter (severity, check, asset); one step per asset and fix binding: a Procedure, an Action, a reconcile action, adopting into a baseline, or by hand.
+
+        ``POST /api/compliance/plans`` · requires operator or administrator.
+        Body schema: ``CompliancePlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/plans", None, body)
+
+    def list_remediation_plans_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List remediation plans.
+
+        ``GET /api/compliance/plans`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/plans", query, None)
+
+    def read_remediation_plan_2(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a remediation plan.
+
+        stale is set when a scan changed its findings since it was built.
+
+        ``GET /api/compliance/plans/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/compliance/plans/{id}", {"id": id}), query, None)
+
+    def dry_run_plan(self, id: str) -> Any:
+        """Dry-run a plan.
+
+        Execution compliance.dryrun; the result is saved on the plan.
+
+        ``POST /api/compliance/plans/{id}/dry-run`` · requires operator or administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/compliance/plans/{id}/dry-run", {"id": id}), None, None)
+
+    def request_approval_for_plan(self, id: str) -> Any:
+        """Request approval for a plan.
+
+        409 when it is not a draft or rejected.
+
+        ``POST /api/compliance/plans/{id}/approval`` · requires operator or administrator.
+        """
+        return self.call("POST", self._path("/api/compliance/plans/{id}/approval", {"id": id}), None, None)
+
+    def run_approved_plan(self, id: str, body: Any) -> Any:
+        """Run an approved plan.
+
+        {when: now|window}. Step-up; under separation of duties the Compliance remediation right. Stale steps are skipped; each step is verified by a targeted rescan.
+
+        ``POST /api/compliance/plans/{id}/run`` · requires administrator.
+        Body schema: ``CompliancePlanRun`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/compliance/plans/{id}/run", {"id": id}), None, body)
+
+    def delete_plan(self, id: str) -> Any:
+        """Delete a plan.
+
+        Refused while it runs.
+
+        ``DELETE /api/compliance/plans/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/compliance/plans/{id}", {"id": id}), None, None)
+
+    def list_generated_reports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List generated reports.
+
+        The caller's own, or every report for administrators: kind, format, parameters, SHA-256 and size.
+
+        ``GET /api/compliance/reports`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/reports", query, None)
+
+    def download_compliance_report(self, kind: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download a compliance report.
+
+        kind framework|asset|waivers|drift|admissions|executive; format pdf|csv|json; framework, asset, from, to. Generated as the caller; CSV is a ZIP for several tables. The file's SHA-256 is recorded (X-WMI-Report-SHA256) and the download audited.
+
+        ``GET /api/compliance/reports/{kind}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/compliance/reports/{kind}", {"kind": kind}), query, None)
+
+    def read_compliance_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read compliance settings.
+
+        ``GET /api/compliance/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/compliance/settings", query, None)
+
+    def change_compliance_settings(self, body: Any) -> Any:
+        """Change compliance settings.
+
+        Version-checked. Step-up.
+
+        ``PUT /api/compliance/settings`` · requires administrator.
+        Body schema: ``ComplianceSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/compliance/settings", None, body)
+
     def list_alert_deliveries(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List alert deliveries.
 

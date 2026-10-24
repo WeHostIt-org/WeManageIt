@@ -71,6 +71,7 @@ export const pageAreas = {
   Backups: "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
+  Compliance: "Security & access",
   "Identity & access": "Security & access",
   Marketplace: "Integrations",
   // An installed plugin's page: #plugin/<id>/<tab>.

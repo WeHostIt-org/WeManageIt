@@ -89,6 +89,9 @@ type Config struct {
 	// plans and reviewed package updates, and restarting the host after
 	// them; it needs HostRoot.
 	OSUpdates bool
+	// ComplianceTools allows running Lynis, OpenSCAP and kube-bench when
+	// they are installed on the host (they run as root); it needs HostRoot.
+	ComplianceTools bool
 	// OSCommand starts package managers and the restart; nil runs them on
 	// the system. Tests replace it.
 	OSCommand func(ctx context.Context, name string, args ...string) *exec.Cmd
@@ -909,6 +912,18 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	case "packages":
 		out.header.Set("Content-Type", "application/x-tar")
 		err = c.packages(out)
+	case "facts", "compliance-tool":
+		var result any
+		if task.Kind == "facts" {
+			result = c.facts(ctx, task)
+		} else {
+			result = c.complianceTool(ctx, task)
+		}
+		var body []byte
+		if body, err = json.Marshal(result); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case "http":
 		err = c.relay(ctx, task, out)
 	case agentprotocol.PreviewTask:
