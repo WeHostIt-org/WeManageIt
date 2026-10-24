@@ -84,12 +84,19 @@ func TestGrantsDoNotRevealTheServer(t *testing.T) {
 	clean("monitor", f.call(viewer, "GET", "/api/uptime/monitors/"+monitor.ID, nil, 200), monitor.ID)
 	clean("vantage points", f.call(viewer, "GET", "/api/uptime/monitors/"+monitor.ID+"/vantage", nil, 200), "points")
 	clean("attention", f.call(viewer, "GET", "/api/attention", nil, 200), "items")
-	clean("search", f.call(viewer, "GET", "/api/search?q=canary", nil, 200), "results")
+	// Search answers from its index once it is built.
+	if err := f.app.Search.Rebuild(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	clean("search", f.call(viewer, "GET", "/api/search?q=canary", nil, 200), `"groups"`)
 	clean("catalog", f.call(viewer, "GET", "/api/resources", nil, 200), "items")
 
 	// Administrators, and anyone who may read the server, still see it.
 	if body := f.call(f.admin, "GET", "/api/stacks", nil, 200); !strings.Contains(string(body), hidden) {
 		t.Fatalf("admin stacks %s", body)
+	}
+	if body := f.call(f.admin, "GET", "/api/search?q=canary", nil, 200); !strings.Contains(string(body), canary) {
+		t.Fatalf("admin search %s", body)
 	}
 	if body := f.call(f.admin, "GET", "/api/attention", nil, 200); !strings.Contains(string(body), canary) {
 		t.Fatalf("admin attention %s", body)
