@@ -672,3 +672,12 @@ func slug(name string) string {
 	}
 	return s + "-" + uuid.NewString()[:6]
 }
+
+// LinkedTo reports whether a data source of kind uses a plugin
+// connection's credentials (plugin API 6 item 18): the plugins module
+// opens a shared connection secret only while one does.
+func (m *Module) LinkedTo(ctx context.Context, kind, pluginID, connID string) bool {
+	var linked bool
+	err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM obs_datasources WHERE kind=$1 AND plugin_id=$2 AND plugin_connection=$3)`, kind, pluginID, connID).Scan(&linked)
+	return err == nil && linked
+}

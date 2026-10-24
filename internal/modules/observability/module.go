@@ -362,3 +362,13 @@ func (m *Module) Stats() map[string]int64 {
 }
 
 var _ = model.MetricName
+
+// WriteFor stores telemetry written on behalf of a source that is not an
+// agent, such as a plugin (source "plugin:<id>"), in a workspace's tenant
+// when tenant is set.
+func (m *Module) WriteFor(ctx context.Context, source, tenant string, b ingest.Batch) error {
+	if !m.Current().Enabled {
+		return nil
+	}
+	return m.write(ctx, ingest.Sender{Source: source, Tenant: tenant}, b)
+}
