@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -185,7 +186,7 @@ func (m *Module) drain(ctx context.Context) error {
 	for typ := range whole {
 		if t := m.types.get(typ); t != nil {
 			if err := m.refresh(ctx, t, nil); err != nil && first == nil {
-				first = err
+				first = fmt.Errorf("%s: %w", typ, err)
 			}
 		}
 		delete(byType, typ)
@@ -193,7 +194,7 @@ func (m *Module) drain(ctx context.Context) error {
 	for typ, ids := range byType {
 		if t := m.types.get(typ); t != nil {
 			if err := m.refresh(ctx, t, ids); err != nil && first == nil {
-				first = err
+				first = fmt.Errorf("%s: %w", typ, err)
 			}
 		}
 	}

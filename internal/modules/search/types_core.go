@@ -208,7 +208,7 @@ func (m *Module) coreTypes() {
 		fields: []Field{{Name: "kind", Kind: "enum", Facet: true}, {Name: "active", Kind: "enum", Facet: true}, {Name: "state", Kind: "enum", Facet: true}},
 		// Only the monitor's address is a keyword; its spec may hold more.
 		query: `SELECT m.id::text,m.name,ARRAY[COALESCE(m.spec->>'url',m.spec->>'hostname','')],m.description,'{}'::text[],'{}'::text[],
- jsonb_strip_nulls(jsonb_build_object('kind',m.type,'active',CASE WHEN m.active THEN 'yes' ELSE 'no' END,'state',(SELECT CASE st.status WHEN 0 THEN 'down' WHEN 1 THEN 'up' WHEN 2 THEN 'pending' WHEN 3 THEN 'maintenance' END FROM uptime_state st WHERE st.monitor_id=m.id)))
+ jsonb_strip_nulls(jsonb_build_object('kind',m.type,'active',CASE WHEN m.active THEN 'yes' ELSE 'no' END,'state',(SELECT NULLIF(st.status,'unknown') FROM uptime_state st WHERE st.monitor_id=m.id)))
  FROM uptime_monitors m WHERE $1::text[] IS NULL OR m.id::text=ANY($1)`,
 		acl: own("uptime-monitor"), minRole: "viewer"}))
 	add(m.sqlType(sqlSpec{name: "status-page", label: "Status pages", icon: "panels-top-left", table: "uptime_pages", paths: []string{"/api/uptime/pages"},
