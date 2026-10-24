@@ -15,12 +15,12 @@
     "note": "Pre-1.0 upstream. Jaeger v2 with Badger storage is the alternative if you need a stable release."
   },
   "integration": {
-    "state": "partial",
-    "summary": "Core can send its own traces here today through OpenTelemetry export. The observability design plans it as the optional trace store, behind a flag.",
+    "state": "available",
+    "summary": "Connected, as an experiment: choose it under Observe › Telemetry storage as the trace store (confirm the experimental flag). Jaeger is the stable choice.",
     "design": "docs/design/observability-workspace.md",
     "usedBy": [
-      {"feature": "Settings › OpenTelemetry: export Core's own traces over OTLP/HTTP", "state": "available"},
-      {"feature": "Observability workspace: trace search and trace view", "state": "planned"}
+      {"feature": "Observe › Telemetry storage: trace store (experimental)", "state": "available"},
+      {"feature": "Settings › OpenTelemetry: export Core's own traces over OTLP/HTTP", "state": "available"}
     ]
   },
   "connect": [

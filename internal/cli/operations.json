@@ -5973,6 +5973,1374 @@
     "Status": 200
   },
   {
+    "Name": "listDashboardSVersions",
+    "Method": "GET",
+    "Path": "/api/dashboards/{id}/versions",
+    "Title": "List a dashboard's versions",
+    "Note": "Newest first, the last 50. Needs view.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardVersion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDashboardVersion",
+    "Method": "GET",
+    "Path": "/api/dashboards/{id}/versions/{version}",
+    "Title": "Read a dashboard version",
+    "Note": "With data. Needs view.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardVersion",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreDashboardVersion",
+    "Method": "POST",
+    "Path": "/api/dashboards/{id}/versions/{version}/restore",
+    "Title": "Restore a dashboard version",
+    "Note": "Saves it as a new version; the folder stays. Needs edit.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Dashboard",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDashboardFolders",
+    "Method": "GET",
+    "Path": "/api/dashboard-folders",
+    "Title": "List dashboard folders",
+    "Note": "Folders the caller can access, with access view, edit or admin.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardFolder[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDashboardFolder",
+    "Method": "POST",
+    "Path": "/api/dashboard-folders",
+    "Title": "Create a dashboard folder",
+    "Note": "The creator owns it. parentId needs edit; 8 levels deep at most.",
+    "Access": "user",
+    "Input": "DashboardFolderInput",
+    "Output": "DashboardFolder",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateDashboardFolder",
+    "Method": "PUT",
+    "Path": "/api/dashboard-folders/{id}",
+    "Title": "Update a dashboard folder",
+    "Note": "Rename or move; needs folder admin.",
+    "Access": "user",
+    "Input": "DashboardFolderInput",
+    "Output": "DashboardFolder",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteDashboardFolder",
+    "Method": "DELETE",
+    "Path": "/api/dashboard-folders/{id}",
+    "Title": "Delete a dashboard folder",
+    "Note": "Must be empty; needs folder admin.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readFolderPermissions",
+    "Method": "GET",
+    "Path": "/api/dashboard-folders/{id}/permissions",
+    "Title": "Read folder permissions",
+    "Note": "Needs folder admin.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardFolderPermissions",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "replaceFolderPermissions",
+    "Method": "PUT",
+    "Path": "/api/dashboard-folders/{id}/permissions",
+    "Title": "Replace folder permissions",
+    "Note": "Up to 100 user or group entries with view, edit or admin, inherited by subfolders. Needs folder admin.",
+    "Access": "user",
+    "Input": "DashboardFolderPermissions",
+    "Output": "DashboardFolderPermissions",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listLibraryPanels",
+    "Method": "GET",
+    "Path": "/api/dashboard-library-panels",
+    "Title": "List library panels",
+    "Note": "folderId=, q= and type= filter them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardLibraryPanel[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createLibraryPanel",
+    "Method": "POST",
+    "Path": "/api/dashboard-library-panels",
+    "Title": "Create a library panel",
+    "Note": "A folder needs edit.",
+    "Access": "user",
+    "Input": "DashboardLibraryPanelInput",
+    "Output": "DashboardLibraryPanel",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readLibraryPanel",
+    "Method": "GET",
+    "Path": "/api/dashboard-library-panels/{uid}",
+    "Title": "Read a library panel",
+    "Note": "Needs view on its folder.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardLibraryPanel",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateLibraryPanel",
+    "Method": "PUT",
+    "Path": "/api/dashboard-library-panels/{uid}",
+    "Title": "Update a library panel",
+    "Note": "Version required; 409 when stale. Every dashboard that uses it shows the change.",
+    "Access": "user",
+    "Input": "DashboardLibraryPanelInput",
+    "Output": "DashboardLibraryPanel",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteLibraryPanel",
+    "Method": "DELETE",
+    "Path": "/api/dashboard-library-panels/{uid}",
+    "Title": "Delete a library panel",
+    "Note": "409 while dashboards use it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDashboardsUsingLibraryPanel",
+    "Method": "GET",
+    "Path": "/api/dashboard-library-panels/{uid}/connections",
+    "Title": "List dashboards using a library panel",
+    "Note": "Only dashboards the caller can see are named.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardLibraryConnections",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importGrafanaDashboard",
+    "Method": "POST",
+    "Path": "/api/dashboard-import/grafana",
+    "Title": "Import a Grafana dashboard",
+    "Note": "A Grafana dashboard JSON, or gnetId and revision when fetching from grafana.com is on. inputs map its data source inputs to local data sources. dryRun returns the plan and a per-panel report only.",
+    "Access": "user",
+    "Input": "GrafanaImportInput",
+    "Output": "GrafanaImportResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "exportDashboardAsGrafanaJSON",
+    "Method": "GET",
+    "Path": "/api/dashboards/{id}/export",
+    "Title": "Export a dashboard as Grafana JSON",
+    "Note": "format=grafana. Needs view.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAlertAndRecordingRules",
+    "Method": "GET",
+    "Path": "/api/observe/rules",
+    "Title": "List alert and recording rules",
+    "Note": "Rules with their group, state counts, health and last evaluation.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createRule",
+    "Method": "POST",
+    "Path": "/api/observe/rules",
+    "Title": "Create a rule",
+    "Note": "Queries (Grafana-shaped, with relativeTimeRange), expressions (math, reduce, resample, threshold, classic conditions), the condition, pending period, keep firing for, no data and error states, labels and annotations. The rule evaluates with the environments its editor can read, recorded on save. Firing instances raise alerts of type observability_rule (key obs:\u003cfingerprint\u003e) unless a silence matches; Alerters and Incidents' rules take them from there.",
+    "Access": "operator",
+    "Input": "ObserveRuleInput",
+    "Output": "ObserveRule",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "previewRule",
+    "Method": "POST",
+    "Path": "/api/observe/rules/preview",
+    "Title": "Preview a rule",
+    "Note": "Evaluates once without saving: instances with state and value, and the frames.",
+    "Access": "operator",
+    "Input": "ObserveRuleInput",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importRules",
+    "Method": "POST",
+    "Path": "/api/observe/rules/import",
+    "Title": "Import rules",
+    "Note": "A Prometheus rule file or Grafana alerting provisioning; dryRun returns the parsed rules and errors without saving.",
+    "Access": "operator",
+    "Input": "ObserveRuleImport",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createRuleFromThreshold",
+    "Method": "POST",
+    "Path": "/api/observe/rules/from-threshold",
+    "Title": "Create a rule from a threshold",
+    "Note": "A query, a reducer and a threshold (gt, lt, ge, le, eq, ne) become a rule; used to migrate imported Zabbix triggers.",
+    "Access": "operator",
+    "Input": "ObserveThresholdRule",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readRule",
+    "Method": "GET",
+    "Path": "/api/observe/rules/{uid}",
+    "Title": "Read a rule",
+    "Note": "With its queries and state counts.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveRule",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateRule",
+    "Method": "PUT",
+    "Path": "/api/observe/rules/{uid}",
+    "Title": "Update a rule",
+    "Note": "Current version required. SLO rules change through their SLO.",
+    "Access": "operator",
+    "Input": "ObserveRuleInput",
+    "Output": "ObserveRule",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteRule",
+    "Method": "DELETE",
+    "Path": "/api/observe/rules/{uid}",
+    "Title": "Delete a rule",
+    "Note": "Resolves the alerts it raised.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "pauseRule",
+    "Method": "POST",
+    "Path": "/api/observe/rules/{uid}/pause",
+    "Title": "Pause a rule",
+    "Note": "Stops evaluation and resolves the alerts it raised.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "resumeRule",
+    "Method": "POST",
+    "Path": "/api/observe/rules/{uid}/resume",
+    "Title": "Resume a rule",
+    "Note": "Evaluation starts again at the next interval.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readRuleSInstances",
+    "Method": "GET",
+    "Path": "/api/observe/rules/{uid}/state",
+    "Title": "Read a rule's instances",
+    "Note": "Each instance's labels, state, value, since and whether it is silenced.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readRuleSStateHistory",
+    "Method": "GET",
+    "Path": "/api/observe/rules/{uid}/history",
+    "Title": "Read a rule's state history",
+    "Note": "State changes of the last 30 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSilences",
+    "Method": "GET",
+    "Path": "/api/observe/silences",
+    "Title": "List silences",
+    "Note": "Active, pending and expired silences.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSilence[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createSilence",
+    "Method": "POST",
+    "Path": "/api/observe/silences",
+    "Title": "Create a silence",
+    "Note": "Label matchers (=, !=, =~, !~) and a time range; matching instances update their state but raise no alert.",
+    "Access": "operator",
+    "Input": "ObserveSilenceInput",
+    "Output": "ObserveSilence",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateSilence",
+    "Method": "PUT",
+    "Path": "/api/observe/silences/{id}",
+    "Title": "Update a silence",
+    "Note": "Change the matchers, end or comment.",
+    "Access": "operator",
+    "Input": "ObserveSilenceInput",
+    "Output": "ObserveSilence",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "expireSilence",
+    "Method": "DELETE",
+    "Path": "/api/observe/silences/{id}",
+    "Title": "Expire a silence",
+    "Note": "It stops at once.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSLOs",
+    "Method": "GET",
+    "Path": "/api/observe/slos",
+    "Title": "List SLOs",
+    "Note": "Service level objectives with their targets and windows.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSLO[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createSLO",
+    "Method": "POST",
+    "Path": "/api/observe/slos",
+    "Title": "Create an SLO",
+    "Note": "A ratio (good and total) or threshold SLI, a target and a window of 7, 28 or 30 days. Recording rules and multi-window burn-rate alert rules are generated.",
+    "Access": "operator",
+    "Input": "ObserveSLOInput",
+    "Output": "ObserveSLO",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readSLO",
+    "Method": "GET",
+    "Path": "/api/observe/slos/{id}",
+    "Title": "Read an SLO",
+    "Note": "With its generated rules.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSLO",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateSLO",
+    "Method": "PUT",
+    "Path": "/api/observe/slos/{id}",
+    "Title": "Update an SLO",
+    "Note": "Its generated rules are replaced.",
+    "Access": "operator",
+    "Input": "ObserveSLOInput",
+    "Output": "ObserveSLO",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSLO",
+    "Method": "DELETE",
+    "Path": "/api/observe/slos/{id}",
+    "Title": "Delete an SLO",
+    "Note": "Its generated rules are removed.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSLOSReport",
+    "Method": "GET",
+    "Path": "/api/observe/slos/{id}/report",
+    "Title": "Read an SLO's report",
+    "Note": "Achieved over the window, error budget remaining and burn rates over 1 h, 6 h, 1 d and 3 d.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSLOReport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAnnotations",
+    "Method": "GET",
+    "Path": "/api/observe/annotations",
+    "Title": "List annotations",
+    "Note": "Native annotations in a range (from, to in ms), by dashboard or tags; those tied to a server need read on it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAnnotation[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createAnnotation",
+    "Method": "POST",
+    "Path": "/api/observe/annotations",
+    "Title": "Create an annotation",
+    "Note": "A point or region with text and tags, on a dashboard or for the organization (organization-wide needs alerting rights).",
+    "Access": "user",
+    "Input": "ObserveAnnotationInput",
+    "Output": "ObserveAnnotation",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateAnnotation",
+    "Method": "PUT",
+    "Path": "/api/observe/annotations/{id}",
+    "Title": "Update an annotation",
+    "Note": "Its author or an operator.",
+    "Access": "user",
+    "Input": "ObserveAnnotationInput",
+    "Output": "ObserveAnnotation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteAnnotation",
+    "Method": "DELETE",
+    "Path": "/api/observe/annotations/{id}",
+    "Title": "Delete an annotation",
+    "Note": "Its author or an operator.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCorrelations",
+    "Method": "GET",
+    "Path": "/api/observe/correlations",
+    "Title": "List correlations",
+    "Note": "Links from a field of one data source to a query of another.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveCorrelation[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createCorrelation",
+    "Method": "POST",
+    "Path": "/api/observe/correlations",
+    "Title": "Create a correlation",
+    "Note": "Source data source and field, target data source and query template, and transformations (regex, logfmt).",
+    "Access": "admin",
+    "Input": "ObserveCorrelationInput",
+    "Output": "ObserveCorrelation",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateCorrelation",
+    "Method": "PUT",
+    "Path": "/api/observe/correlations/{id}",
+    "Title": "Update a correlation",
+    "Note": "Current version required.",
+    "Access": "admin",
+    "Input": "ObserveCorrelationInput",
+    "Output": "ObserveCorrelation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteCorrelation",
+    "Method": "DELETE",
+    "Path": "/api/observe/correlations/{id}",
+    "Title": "Delete a correlation",
+    "Note": "Links that used it disappear.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runObservabilityQueries",
+    "Method": "POST",
+    "Path": "/api/observe/query",
+    "Title": "Run observability queries",
+    "Note": "Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series.",
+    "Access": "user",
+    "Input": "ObserveQueryRequest",
+    "Output": "ObserveQueryResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "followLogsLive",
+    "Method": "GET",
+    "Path": "/api/observe/tail",
+    "Title": "Follow logs live",
+    "Note": "Server-sent events: line (a log line) and end, for a LogQL log query over WeManageIt's logs (query=). Needs the logs permission on each server; at most 2 per person, 30 minutes each.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveEvents",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readTrace",
+    "Method": "GET",
+    "Path": "/api/observe/traces/{traceId}",
+    "Title": "Read a trace",
+    "Note": "The spans of one trace in WeManageIt's trace store that the caller may see, as a trace frame.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveFrames",
+    "Params": [
+      "traceId"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listYourQueryHistory",
+    "Method": "GET",
+    "Path": "/api/observe/history",
+    "Title": "List your query history",
+    "Note": "Queries you ran in Explore, starred first (q= filters). Unstarred entries are kept 14 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveHistory[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveQueryToYourHistory",
+    "Method": "POST",
+    "Path": "/api/observe/history",
+    "Title": "Save a query to your history",
+    "Note": "datasource and queries (as run).",
+    "Access": "user",
+    "Input": "ObserveHistoryInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "starOrCommentHistoryEntry",
+    "Method": "PUT",
+    "Path": "/api/observe/history/{id}",
+    "Title": "Star or comment a history entry",
+    "Note": "starred and comment (up to 500 characters).",
+    "Access": "user",
+    "Input": "ObserveHistoryUpdate",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteHistoryEntry",
+    "Method": "DELETE",
+    "Path": "/api/observe/history/{id}",
+    "Title": "Delete a history entry",
+    "Note": "Only your own.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDataSourceKinds",
+    "Method": "GET",
+    "Path": "/api/observe/datasource-kinds",
+    "Title": "List data source kinds",
+    "Note": "Built-in and external kinds with their capabilities, query language, credential fields and settings.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveKind[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDataSources",
+    "Method": "GET",
+    "Path": "/api/observe/datasources",
+    "Title": "List data sources",
+    "Note": "Built-in sources and those the caller may query. Credentials appear only as has-flags in secrets; non-administrators do not see addresses or access lists.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveDatasource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addDataSource",
+    "Method": "POST",
+    "Path": "/api/observe/datasources",
+    "Title": "Add a data source",
+    "Note": "Needs observability administration. Credentials are sealed and never returned. Addresses go through the outbound guard: private addresses only with allowPrivate, metadata addresses never. Credentials, allowPrivate, viaAgent and a plugin connection link need a recent step-up sign-in.",
+    "Access": "admin",
+    "Input": "ObserveDatasourceInput",
+    "Output": "ObserveDatasource",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDataSource",
+    "Method": "GET",
+    "Path": "/api/observe/datasources/{uid}",
+    "Title": "Read a data source",
+    "Note": "404 when the caller may not query it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveDatasource",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateDataSource",
+    "Method": "PUT",
+    "Path": "/api/observe/datasources/{uid}",
+    "Title": "Update a data source",
+    "Note": "Current version required (409 otherwise). An empty secret keeps the stored value; null removes it. Provisioned sources are changed where they are provisioned.",
+    "Access": "admin",
+    "Input": "ObserveDatasourceInput",
+    "Output": "ObserveDatasource",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteDataSource",
+    "Method": "DELETE",
+    "Path": "/api/observe/datasources/{uid}",
+    "Title": "Delete a data source",
+    "Note": "Panels that use it then show an error.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testDataSource",
+    "Method": "POST",
+    "Path": "/api/observe/datasources/{uid}/test",
+    "Title": "Test a data source",
+    "Note": "Runs the health check now and records it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveHealth",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDataSourceMetadata",
+    "Method": "GET",
+    "Path": "/api/observe/datasources/{uid}/metadata",
+    "Title": "Read data source metadata",
+    "Note": "For query editors and variables: what= metrics, labels, values (label=), services, tables and the like, with match= and q= filters; cut to the caller's scope.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Names",
+    "Params": [
+      "uid"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readObservabilitySettings",
+    "Method": "GET",
+    "Path": "/api/observe/settings",
+    "Title": "Read observability settings",
+    "Note": "Whether it is on and the retention; administrators also see budgets and storage engines.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateObservabilitySettings",
+    "Method": "PUT",
+    "Path": "/api/observe/settings",
+    "Title": "Update observability settings",
+    "Note": "Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces. Current version required. Storage engines change through /storage/backends.",
+    "Access": "admin",
+    "Input": "ObserveSettings",
+    "Output": "ObserveSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readTelemetryStorage",
+    "Method": "GET",
+    "Path": "/api/observe/storage",
+    "Title": "Read telemetry storage",
+    "Note": "Sizes, active series, counters, whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, and installed engine add-ons.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveStorage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "chooseStorageEngine",
+    "Method": "POST",
+    "Path": "/api/observe/storage/backends/{signal}",
+    "Title": "Choose a storage engine",
+    "Note": "signal is metrics, logs or traces; kind postgres, victoriametrics, victorialogs, jaeger or victoriatraces (experimental: true required). An installed add-on can be named instead of a URL. migrate copies history while writing to both. Needs a recent step-up sign-in.",
+    "Access": "admin",
+    "Input": "ObserveBackendInput",
+    "Output": "ObserveBackends",
+    "Params": [
+      "signal"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSeriesCardinality",
+    "Method": "GET",
+    "Path": "/api/observe/cardinality",
+    "Title": "Read series cardinality",
+    "Note": "Active series by metric and distinct values by label for the last hour (metric= narrows it).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveCardinality",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listIngestTokens",
+    "Method": "GET",
+    "Path": "/api/observe/ingest-tokens",
+    "Title": "List ingest tokens",
+    "Note": "Tokens for OTLP, remote write and text import, without their values.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveIngestToken[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createIngestToken",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-tokens",
+    "Title": "Create an ingest token",
+    "Note": "Needs a recent step-up sign-in. The token is shown once and stored hashed. Data sent with it is labelled with its server and workspace whatever the payload says.",
+    "Access": "admin",
+    "Input": "ObserveIngestTokenInput",
+    "Output": "ObserveIngestTokenCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "revokeIngestToken",
+    "Method": "DELETE",
+    "Path": "/api/observe/ingest-tokens/{id}",
+    "Title": "Revoke an ingest token",
+    "Note": "Takes effect within 5 seconds on every Core.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readIngestionStatistics",
+    "Method": "GET",
+    "Path": "/api/observe/ingest/stats",
+    "Title": "Read ingestion statistics",
+    "Note": "Samples, lines and spans written and dropped, and active series by sender.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveIngestStats",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAgentLogCollection",
+    "Method": "GET",
+    "Path": "/api/observe/agent-logs",
+    "Title": "List agent log collection",
+    "Note": "Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAgentLogs[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setServerSLogCollection",
+    "Method": "PUT",
+    "Path": "/api/observe/agent-logs/{environmentId}",
+    "Title": "Set a server's log collection",
+    "Note": "Needs write access to the server. File sources must be under allowed paths; secret files are never readable.",
+    "Access": "user",
+    "Input": "ObserveAgentLogs",
+    "Output": "OK",
+    "Params": [
+      "environmentId"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listScrapeJobs",
+    "Method": "GET",
+    "Path": "/api/observe/scrape-jobs",
+    "Title": "List scrape jobs",
+    "Note": "Prometheus scrape jobs run by Core or by an agent, with their last result.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveScrapeJob[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createScrapeJob",
+    "Method": "POST",
+    "Path": "/api/observe/scrape-jobs",
+    "Title": "Create a scrape job",
+    "Note": "Targets are host:port; Core-side targets go through the outbound guard. Credentials and allowPrivate need a recent step-up sign-in.",
+    "Access": "admin",
+    "Input": "ObserveScrapeJobInput",
+    "Output": "ObserveScrapeJob",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateScrapeJob",
+    "Method": "PUT",
+    "Path": "/api/observe/scrape-jobs/{id}",
+    "Title": "Update a scrape job",
+    "Note": "Current version required.",
+    "Access": "admin",
+    "Input": "ObserveScrapeJobInput",
+    "Output": "ObserveScrapeJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteScrapeJob",
+    "Method": "DELETE",
+    "Path": "/api/observe/scrape-jobs/{id}",
+    "Title": "Delete a scrape job",
+    "Note": "Removes the job; its stored series stay until retention.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readScrapeTargets",
+    "Method": "GET",
+    "Path": "/api/observe/scrape-jobs/{id}/targets",
+    "Title": "Read scrape targets",
+    "Note": "Each target's last scrape on this Core.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveTarget[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSnapshots",
+    "Method": "GET",
+    "Path": "/api/observe/snapshots",
+    "Title": "List snapshots",
+    "Note": "Your snapshots (all for administrators) that have not expired.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSnapshot[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createSnapshot",
+    "Method": "POST",
+    "Path": "/api/observe/snapshots",
+    "Title": "Create a snapshot",
+    "Note": "Stores the data you see now; any signed-in person with the link can read it until it expires (at most 30 days). acknowledgeDataSharing must be true.",
+    "Access": "user",
+    "Input": "ObserveSnapshotInput",
+    "Output": "ObserveSnapshotCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readSnapshot",
+    "Method": "GET",
+    "Path": "/api/observe/snapshots/{key}",
+    "Title": "Read a snapshot",
+    "Note": "Signed-in users only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSnapshotData",
+    "Params": [
+      "key"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSnapshot",
+    "Method": "DELETE",
+    "Path": "/api/observe/snapshots/{id}",
+    "Title": "Delete a snapshot",
+    "Note": "Its creator or an administrator.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listScheduledReports",
+    "Method": "GET",
+    "Path": "/api/observe/reports",
+    "Title": "List scheduled reports",
+    "Note": "Your reports (all for administrators); dashboard= narrows them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveReport[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createScheduledReport",
+    "Method": "POST",
+    "Path": "/api/observe/reports",
+    "Title": "Create a scheduled report",
+    "Note": "A link to a snapshot of the dashboard and CSV of chosen panels, sent to Alerters on a schedule (hourly, daily HH:MM or weekly DAY HH:MM, UTC). The report runs with your access.",
+    "Access": "user",
+    "Input": "ObserveReport",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateScheduledReport",
+    "Method": "PUT",
+    "Path": "/api/observe/reports/{id}",
+    "Title": "Update a scheduled report",
+    "Note": "Current version required.",
+    "Access": "user",
+    "Input": "ObserveReport",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteScheduledReport",
+    "Method": "DELETE",
+    "Path": "/api/observe/reports/{id}",
+    "Title": "Delete a scheduled report",
+    "Note": "Its creator or an administrator.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runReportNow",
+    "Method": "POST",
+    "Path": "/api/observe/reports/{id}/run",
+    "Title": "Run a report now",
+    "Note": "Returns the snapshot link.",
+    "Access": "user",
+    "Input": "",
+    "Output": "URL",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startMigrationFromGrafana",
+    "Method": "POST",
+    "Path": "/api/observe/migrations/grafana",
+    "Title": "Start a migration from Grafana",
+    "Note": "Reads folders, dashboards, data sources (without secrets), library panels, alert rules, contact points, policies and mute timings with a Grafana service account token, through the outbound guard. Needs a recent step-up sign-in.",
+    "Access": "admin",
+    "Input": "ObserveMigrationInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "readMigration",
+    "Method": "GET",
+    "Path": "/api/observe/migrations/{id}",
+    "Title": "Read a migration",
+    "Note": "Its state, plan and report.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveMigration",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyMigration",
+    "Method": "POST",
+    "Path": "/api/observe/migrations/{id}/apply",
+    "Title": "Apply a migration",
+    "Note": "Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.",
+    "Access": "admin",
+    "Input": "ObserveMigrationApply",
+    "Output": "ObserveAny",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "fetchDashboardFromGrafanaCom",
+    "Method": "GET",
+    "Path": "/api/observe/grafana-com/{id}",
+    "Title": "Fetch a dashboard from grafana.com",
+    "Note": "When grafana.com fetching is on: the dashboard JSON (revision= or the latest), its title and inputs.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleInstantQuery",
+    "Method": "GET",
+    "Path": "/api/prom/api/v1/query",
+    "Title": "Prometheus-compatible instant query",
+    "Note": "For Grafana and other Prometheus clients during migration; results are cut to the caller's servers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleInstantQueryForm",
+    "Method": "POST",
+    "Path": "/api/prom/api/v1/query",
+    "Title": "Prometheus-compatible instant query (form)",
+    "Note": "As the GET form.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleRangeQuery",
+    "Method": "GET",
+    "Path": "/api/prom/api/v1/query_range",
+    "Title": "Prometheus-compatible range query",
+    "Note": "start, end and step as Prometheus takes them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleRangeQueryForm",
+    "Method": "POST",
+    "Path": "/api/prom/api/v1/query_range",
+    "Title": "Prometheus-compatible range query (form)",
+    "Note": "As the GET form.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleSeries",
+    "Method": "GET",
+    "Path": "/api/prom/api/v1/series",
+    "Title": "Prometheus-compatible series",
+    "Note": "match[] selectors.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleSeriesForm",
+    "Method": "POST",
+    "Path": "/api/prom/api/v1/series",
+    "Title": "Prometheus-compatible series (form)",
+    "Note": "As the GET form.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleLabelNames",
+    "Method": "GET",
+    "Path": "/api/prom/api/v1/labels",
+    "Title": "Prometheus-compatible label names",
+    "Note": "Label names of the caller's series.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleLabelNamesForm",
+    "Method": "POST",
+    "Path": "/api/prom/api/v1/labels",
+    "Title": "Prometheus-compatible label names (form)",
+    "Note": "As the GET form.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleLabelValues",
+    "Method": "GET",
+    "Path": "/api/prom/api/v1/label/{name}/values",
+    "Title": "Prometheus-compatible label values",
+    "Note": "Values of one label in the caller's series.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "prometheusCompatibleBuildInformation",
+    "Method": "GET",
+    "Path": "/api/prom/api/v1/status/buildinfo",
+    "Title": "Prometheus-compatible build information",
+    "Note": "For clients that check the server's version.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "lokiCompatibleRangeQuery",
+    "Method": "GET",
+    "Path": "/api/loki/loki/api/v1/query_range",
+    "Title": "Loki-compatible range query",
+    "Note": "LogQL over WeManageIt's logs, cut to the caller's servers; needs the logs permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "lokiCompatibleInstantQuery",
+    "Method": "GET",
+    "Path": "/api/loki/loki/api/v1/query",
+    "Title": "Loki-compatible instant query",
+    "Note": "As the range query, at one time.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "lokiCompatibleLabelNames",
+    "Method": "GET",
+    "Path": "/api/loki/loki/api/v1/labels",
+    "Title": "Loki-compatible label names",
+    "Note": "Label names of the caller's log streams.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "lokiCompatibleLabelValues",
+    "Method": "GET",
+    "Path": "/api/loki/loki/api/v1/label/{name}/values",
+    "Title": "Loki-compatible label values",
+    "Note": "Values of one label in the caller's log streams.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveAny",
+    "Params": [
+      "name"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listYourWebViewBoards",
     "Method": "GET",
     "Path": "/api/web-views/boards",

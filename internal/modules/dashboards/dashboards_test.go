@@ -65,7 +65,7 @@ func TestWidgetSettings(t *testing.T) {
 func TestLayouts(t *testing.T) {
 	ws := []Widget{widget("a", "clock", ""), widget("b", "alerts", "")}
 	good := Layouts{"lg": {{ID: "a", X: 0, Y: 0, W: 3, H: 4}, {ID: "b", X: 3, Y: 0, W: 9, H: 8}}, "xs": {{ID: "b", X: 0, Y: 0, W: 1, H: 8}}}
-	if err := good.check(ws); err != nil {
+	if err := good.check(ws, 12); err != nil {
 		t.Fatal(err)
 	}
 	cases := map[string]Layouts{
@@ -79,12 +79,12 @@ func TestLayouts(t *testing.T) {
 		"negative position": {"lg": {{ID: "a", X: -1, W: 3, H: 4}, {ID: "b", W: 6, H: 8}}},
 	}
 	for name, l := range cases {
-		if l.check(ws) == nil {
+		if l.check(ws, 12) == nil {
 			t.Errorf("%s was accepted", name)
 		}
 	}
 	// One column is enough on a phone, whatever the widget's minimum.
-	if err := (Layouts{"lg": good["lg"], "xs": {{ID: "a", W: 1, H: 4}}}).check(ws); err != nil {
+	if err := (Layouts{"lg": good["lg"], "xs": {{ID: "a", W: 1, H: 4}}}).check(ws, 12); err != nil {
 		t.Fatal(err)
 	}
 }

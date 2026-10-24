@@ -1,0 +1,15 @@
+services:
+  jaeger:
+    image: jaegertracing/jaeger:2.22.0@sha256:836b967b5abcf1f7758066aa6b348619267a2f1459f72d472840570f9bd88a17
+    restart: unless-stopped
+    # Badger writes to the volume, which Docker creates owned by root.
+    user: "0:0"
+    command:
+      - "--config=yaml:{service: {extensions: [jaeger_storage, jaeger_query, healthcheckv2], pipelines: {traces: {receivers: [otlp], processors: [batch], exporters: [jaeger_storage_exporter]}}}, extensions: {healthcheckv2: {use_v2: true, http: {endpoint: '0.0.0.0:13133'}}, jaeger_query: {storage: {traces: badger_store}, http: {endpoint: '0.0.0.0:16686'}}, jaeger_storage: {backends: {badger_store: {badger: {directories: {keys: /badger/keys, values: /badger/values}, ephemeral: false, ttl: {spans: ${RETENTION}}}}}}}, receivers: {otlp: {protocols: {http: {endpoint: '0.0.0.0:4318'}}}}, processors: {batch: {}}, exporters: {jaeger_storage_exporter: {trace_storage: badger_store}}}"
+    ports:
+      - "${BIND_ADDRESS}:${OTLP_PORT}:4318"
+      - "${BIND_ADDRESS}:${QUERY_PORT}:16686"
+    volumes:
+      - data:/badger
+volumes:
+  data:

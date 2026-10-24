@@ -1,6 +1,6 @@
 # Observability: Grafana parity inside WeManageIt
 
-Status: design, for review before the build. Nothing here is built until it is approved. Built in phases (see [§13](#13-phases-and-merge-requests)), each phase its own merge request.
+Status: approved 2026-10-22 (see [Decisions](#15-decisions)). Built in phases (see [§13](#13-phases-and-merge-requests)), each phase its own merge request.
 
 **Goal.** People who run Grafana next to WeManageIt can stop doing so. WeManageIt stores its own metrics, logs and traces and queries them. It reads the systems people already have (Prometheus, Loki, VictoriaMetrics, InfluxDB, SQL databases, Elasticsearch/OpenSearch, CloudWatch, Zabbix, JSON APIs). It draws them with Grafana's panel types, variables, transformations and overrides, alerts on them, and imports Grafana dashboards, including dashboards from Grafana.com by ID. All of this runs inside WeManageIt's permission model and on the modest VPS it already runs on.
 
@@ -8,7 +8,7 @@ Five rules shape the design:
 
 1. **One dashboard system.** Observability panels are widget types of the existing [Dashboard workspace](dashboard-workspace.md) (`internal/modules/dashboards`). There is no second dashboard list, grid, sharing model or JSON format. A new **Observe** area holds what dashboards are not: Explore, alert rules, data sources, ingestion and storage.
 2. **Everything is read as the viewer.** WeManageIt's own telemetry carries reserved `wmi_*` labels. The query engine injects the viewer's reach into every selector after parsing, so no query text can widen it. External data sources are resources with their own grants. Every outbound connection goes through the SSRF guard (`internal/probe/guard.go`), and every credential is sealed with `Vault.Seal`/`SealFor`.
-3. **Postgres first, optional engines later.** A fresh install needs nothing beyond Postgres. VictoriaMetrics and VictoriaLogs (and, behind a flag, VictoriaTraces) are optional services that Core deploys and manages once an instance outgrows Postgres. Redis, Elasticsearch and OpenSearch are never required.
+3. **Postgres first, optional engines later.** A fresh install needs nothing beyond Postgres. VictoriaMetrics, VictoriaLogs and Jaeger v2 (with VictoriaTraces behind an experimental flag) are optional services that Core deploys and manages once an instance outgrows Postgres. Redis, Elasticsearch and OpenSearch are never required.
 4. **Alerting evaluates here and pages elsewhere.** Observability evaluates rules and raises and resolves ordinary WeManageIt alerts (`alerts.Raise`/`Resolve`). Alerters deliver them, and [Incidents and on-call](incidents-oncall.md) (sibling design) groups, escalates and pages through its incident rules. Silences before raising live here; routing, escalation and on-call live in Incidents.
 5. **Small dependencies.** This follows the Platform rule ([platform.md](platform.md)): no Prometheus server library, OpenTelemetry SDK or AWS SDK. Core gets hand-written parsers and encoders over `net/http`. The agent binary keeps passing its size guard. The web app adds one small charting library, uPlot (§7.4).
 
@@ -28,7 +28,7 @@ Five rules shape the design:
 12. [Grafana import and migration](#12-grafana-import-and-migration)
 13. [Phases and merge requests](#13-phases-and-merge-requests)
 14. [Test plan](#14-test-plan)
-15. [Open questions](#15-open-questions)
+15. [Decisions](#15-decisions)
 
 ## 1. Where it fits
 
@@ -81,7 +81,7 @@ These interfaces were sent to the sibling sessions as proposals (shared notes: `
 | Rows (collapsible, repeating) | **Match** | Section heading widget becomes a row that collapses and contains panels, with "repeat for" | O3 |
 | Time series | **Match** | uPlot: lines, bars, points, stacking, fill, gradient by value only, not decoration (Graphite), log/linear/symlog axes, multiple axes, thresholds as lines or bands, legend as list or table with calcs, tooltip single/all, series overrides | O3 |
 | Stat | **Match** | Value, sparkline, colour mode (value, background is offered as "tone" with icon and words), text mode, reduce calcs, multiple values | O3 |
-| Gauge | **Partial** | Graphite has no dials. The gauge is drawn as a 270° arc **with** the value and threshold name as text. The default for imports is the arc. The "Meter" style (horizontal bar) is offered and recommended | O3 |
+| Gauge | **Match** | Drawn as a 270° arc **with** the value and the threshold name as text (decision 12), so state never depends on colour. The "Meter" style (horizontal bar) is offered as an alternative | O3 |
 | Bar gauge | **Match** | Basic, LCD-style becomes segmented, gradient; horizontal and vertical; min/max/thresholds | O3 |
 | Bar chart | **Match** | Categorical x, grouped or stacked, horizontal; value labels | O8 |
 | Table | **Match** | Cell types (auto, colour text, colour background tone, gauge, sparkline, JSON, image, data links, actions), column filters, sort, pagination, footer reducers, column width, overrides by field | O3 |
@@ -152,7 +152,7 @@ These interfaces were sent to the sibling sessions as proposals (shared notes: `
 | PostgreSQL, MySQL/MariaDB | **Match** | Text SQL with macros, read-only enforcement (§7.4) | O11 |
 | Elasticsearch / OpenSearch | **Partial** | Read-only: Lucene query string with metric aggregations (count, avg, sum, min, max, percentiles, cardinality) and date histogram or terms group-by; raw documents and logs mode. No PPL/SQL modes in the first cut | O11 |
 | CloudWatch | **Partial** | Metrics (`GetMetricData` with metric search and math expressions) and Logs Insights queries; SigV4 hand-written; static keys or assume-role. Cross-account observability **Defer** | O11 |
-| Zabbix | **Match** for metrics | JSON-RPC: host group → host → application/tag → item, history and trends, problems as annotations and table. Coordinates with the Zabbix plugin (§15 Q6) | O11 |
+| Zabbix | **Match** for metrics | JSON-RPC: host group → host → application/tag → item, history and trends, problems as annotations and table. Can reuse the Zabbix plugin's connection (§7.5) | O11 |
 | JSON/HTTP (Infinity-like) | **Match** | GET/POST JSON, CSV, XML with JSONPath/columns, backend-side fetch only | O5 |
 | Tempo, Jaeger, Zipkin (external traces) | **Partial** | Jaeger and Tempo (TraceQL passthrough) trace lookup and search. Zipkin **Defer** | O7 |
 | Mixed data source per panel, `-- Dashboard --` (reuse another panel's results) | **Match** | | O3 |
@@ -185,7 +185,7 @@ These interfaces were sent to the sibling sessions as proposals (shared notes: `
 | Dashboard permissions | **Match** | Dashboard phase j shares, plus folder inheritance | O10 |
 | Playlists | **Match** | Dashboard design §5.4 (phase i); adds "by tag" playlists | (dashboards i) |
 | Snapshots | **Match** | Frozen data and JSON, explicit warning that the data is visible to whoever has the link, expiry (1 h – 30 d), deletable, audited (§11.5). External snapshot servers **Skip** | O13 |
-| Public dashboards ("shared dashboards") | **Partial** | Off by default. Admin enables per instance; per-dashboard token URL; runs stored panel queries only with a fixed scope chosen at publish time (§11.6); time picker optional; no variables with free text; rate limited. Email-restricted sharing **Defer** | O13 |
+| Public dashboards ("shared dashboards") | **Skip** | Decision 7: sharing is signed-in only. Dashboards are shared with people and groups; Status pages cover public health (§11.6) | — |
 | Reporting / PDF | **Partial** | No server-side PNG or PDF rendering: it needs headless Chromium, too heavy for small VPSs (Grafana Image Renderer needs ~1 GB). Instead: a print stylesheet so the browser's "Save as PDF" gives a clean report, and scheduled reports that email a **snapshot link** plus CSV attachments of chosen panels. Server-side PNG/PDF **Defer**, as an optional renderer container if people ask | O13 |
 | Dashboard JSON import (Grafana model, schema v16+) | **Match** | §12 | O10 |
 | Grafana.com dashboards by ID | **Match** | Fetched by Core through the guard when external fetches are on and `grafana.com` is allowlisted (dashboard design decision 6) | O10 |
@@ -242,7 +242,7 @@ New Go packages:
 | `internal/telemetry/ingest` | Agent, OTLP (protobuf and JSON), remote_write, scrape, self, service logs, tracing sink |
 | `internal/telemetry/query` | Parsers and evaluators: PromQL subset, LogQL subset, TraceQL subset; reach injection; budgets |
 | `internal/telemetry/sources` | Data source interface and implementations (§7) |
-| `internal/modules/observability` | HTTP handlers, settings, data sources, rules, evaluator loop, SLOs, correlations, snapshots, public dashboards, Grafana import |
+| `internal/modules/observability` | HTTP handlers, settings, data sources, rules, evaluator loop, SLOs, correlations, snapshots, Grafana import |
 | `internal/modules/dashboards` (extended) | Panel widget types, variables, folders, library panels, versions |
 
 ### 3.2 Data flow for a panel
@@ -269,7 +269,7 @@ There is **one path**, agreed with the Incidents design (`incidents-oncall.md` �
   - level `critical`, `warning` or `info`, from the rule's `severity` label, with `warning` as the default;
   - `Details` holding the instance's labels and annotations, `rule_uid`, `generatorURL` and the value.
 - **Alerts is the signal store.** Alerters, the notification inbox and alert history work for observability alerts as for every other source, before and after Incidents ships.
-- **Incidents picks them up** through its `alerts.OnChange` hook and its incident rules. Its rules do the grouping, escalation and on-call paging. Matching on observability labels uses the `labelMatchers` condition (`=`, `!=`, `=~`, `!~` over `Details`), which the Incidents design adds (§15 Q14).
+- **Incidents picks them up** through its `alerts.OnChange` hook and its incident rules. Its rules do the grouping, escalation and on-call paging. Matching on observability labels uses the `labelMatchers` condition (`=`, `!=`, `=~`, `!~` over `Details`), which the Incidents build adds (decision 14).
 - **Observability sends nothing itself.** It has no contact points and no routing tree.
 
 **Silences live here.** Suppressing an alert so that it is never raised has to happen before `alerts.Raise`, so it is evaluated in Observability. `obs_silences` holds label matchers, a start and end, a comment and the creator, and is audited.
@@ -294,12 +294,12 @@ There is **one path**, agreed with the Incidents design (`incidents-oncall.md` �
 | | Elasticsearch/OpenSearch | ≥ 1–2 GB heap | | **Ruled out** as a requirement; supported only as an external read-only source |
 | Traces | **Postgres (partitioned spans)** | Nothing new | Fine for Core's own spans and small services | Poor beyond ~100 spans/s sustained |
 | | **VictoriaTraces** (Apache-2.0) | One binary | Same family and ops model as VM/VL; OTLP in, Jaeger query API out | Newest of the three. **Behind an "experimental" flag** until it has a stable release we have tested |
-| | Jaeger v2 (Badger) | One binary | Mature, OTLP in, Jaeger UI API | Separate ops model; Badger needs care with disk. **Supported as an external data source**, not as a managed backend |
+| | **Jaeger v2** (Badger) | One binary | Mature, OTLP in, Jaeger query API | Separate ops model; Badger needs care with disk. **The stable managed trace engine** (decision 4), offered as a Core add-on |
 | | Tempo | Object storage | TraceQL | Heavier; external data source only |
 
 ### 4.2 Decision
 
-**Default: Postgres for all three signals.** Optional, Core-managed: **VictoriaMetrics** (metrics) and **VictoriaLogs** (logs), shipped as supported. **VictoriaTraces** is shipped as experimental. Jaeger and Tempo are external sources only.
+**Default: Postgres for all three signals.** Optional, Core-managed: **VictoriaMetrics** (metrics) and **VictoriaLogs** (logs), shipped as supported. For traces, **Jaeger v2** is the stable managed engine and **VictoriaTraces** is shipped behind an experimental flag. Tempo is an external source only.
 
 The Postgres stores are designed to be good enough for the common WeManageIt install: ≤ 50 servers, Core's own telemetry, a few scraped exporters.
 
@@ -319,7 +319,7 @@ The Postgres stores are designed to be good enough for the common WeManageIt ins
 - Every partition inside the **hot window** also gets a `pg_trgm` GIN index on `body`. The hot window is the log retention, capped at 30 days.
 - Default retention is 7 days on Postgres, to protect disk on a small VPS. Admins may raise it to 30 days. That is the window the Search design assumes, and the Storage page shows its disk cost before the change.
 - Partitions older than 30 days, when retention is longer, lose the trigram index and are searched by stream and time under the time budget (`partial` results, §6.3).
-- If `pg_trgm` cannot be created (no privilege), search falls back to a bounded `ILIKE` scan and the Storage page says so (§15 Q3).
+- If `pg_trgm` cannot be created (no privilege), search falls back to a bounded `ILIKE` scan and the Storage page says so (decision 3).
 
 **Traces in Postgres.**
 
@@ -343,14 +343,15 @@ On a 2 vCPU / 4 GiB VPS these thresholds keep the Postgres stores under about 20
 
 | Install type | How |
 |---|---|
-| Docker / Compose (Platform container platforms) | Core starts `victoriametrics/victoria-metrics` and `victoriametrics/victoria-logs` containers (pinned versions, digests verified like other release artifacts) on the Core host. They get a private network, a named volume and resource limits set from the Storage page. Ports are not published |
+| **Core add-ons** (the default) | The Core add-on catalog (`internal/modules/addons`) installs `victoriametrics`, `victorialogs`, `jaeger` and `victoriatraces` as stacks on a chosen server (pinned image digests). Observability **detects** an installed add-on (its installation, server and parameters), offers "Use as metrics/logs/traces backend" on the Storage page, and connects to it through the guard on the server's private address. The add-on cards then show the integration as **connected** |
+| Docker / Compose (Platform container platforms) | The same add-on stacks, placed on the Core host |
 | Native packages | Core downloads the release binary through the release-integrity path (signature or checksum pinned in Core's release manifest), runs it as a supervised child process bound to 127.0.0.1, with a data directory under Core's state directory |
 | Kubernetes (operator) | The operator adds a StatefulSet for each enabled engine from the `WeManageIt` resource |
 | External | The admin points Core at an existing VictoriaMetrics/VictoriaLogs URL (through the guard; private network allowed per setting) |
 
 Rules for every install type:
 
-- **Auth.** Core sets a random bearer token (sealed) on each engine (`-httpAuth.*` / `-search.*` flags or a reverse proxy in front) and is the only client. Users never reach the engines directly. Every read goes through the query layer and its reach injection.
+- **Auth.** The engines' HTTP APIs have no authentication of their own. Core is their only client: the add-on binds to a private address, Core may set a random bearer token (sealed) where the engine supports one (`-httpAuth.*`), and users never reach the engines directly. Every read goes through the query layer and its reach injection.
 - **Backups.** The existing backup policies get a "telemetry engines" source that snapshots the engines (their snapshot API) to the backup repository. The Core database backup stays small because telemetry is no longer in Postgres.
 - **Migration.** Turning an engine on starts dual-write. A background job then copies history out of the Postgres store (chunks re-encoded as remote_write, logs as JSON lines). When the copy is verified, reads switch and the Postgres partitions are dropped on the admin's confirmation (step-up). Turning an engine off reverses this, limited to what fits the Postgres retention.
 - **Health.** Each engine's own `/metrics` is self-scraped. A dead engine raises a critical alert (Platform critical alerts). Writes buffer to a bounded on-disk spool (default 1 GiB) and drop the oldest data with a counter when it is full.
@@ -386,7 +387,7 @@ Windows and macOS agents send the subset they can read. The Windows names follow
 
 ### 5.2 Agent logs
 
-Opt-in **per server** and **per source**, configured from Core (Observe → Ingestion → Agent logs) and pushed to the agent as signed configuration:
+**On by default at errors only** (decision 11): container logs and the journal are collected at level warning and above, detected from the line, the stream (stderr) or the journal priority. Each server and each source can be set to *all*, *errors only* or *off*. Settings are made from Core (Observe → Ingestion → Agent logs) and pushed to the agent as signed configuration:
 
 | Source | Collection |
 |---|---|
@@ -427,7 +428,7 @@ Lines are batched (≤ 1 MiB or 2 s), compressed and sent as `logs.v1` on the ag
 - **Settings** per job: interval (≥ 5 s), timeout, honor_labels (default false), relabel and metric_relabel rules, sample limit, TLS settings and basic/bearer auth (sealed).
 - **Formats:** Prometheus text and OpenMetrics, through a hand-written parser. Protobuf exposition is not supported.
 
-**remote_write receive.** `POST /api/v1/write` (Prometheus remote-write 1.0: snappy-compressed protobuf, using snappy from `klauspost/compress`, already in `go.mod`, and a hand-written protobuf decoder) and `POST /api/v1/import/prometheus` (text). Both use ingest tokens with the same scoping. This lets Prometheus, Alloy, vmagent, Telegraf and k6 push to WeManageIt. Remote-write 2.0 is **Defer**.
+**remote_write receive.** `POST /ingest/v1/write` (Prometheus remote-write 1.0: snappy-compressed protobuf, using snappy from `klauspost/compress`, already in `go.mod`, and a hand-written protobuf decoder) and `POST /ingest/v1/import/prometheus` (text). Both use ingest tokens with the same scoping. This lets Prometheus, Alloy, vmagent, Telegraf and k6 push to WeManageIt. Remote-write 2.0 is **Defer**.
 
 ### 5.5 Core's own metrics
 
@@ -619,6 +620,17 @@ Each kind registers a config schema (validated on save), a query editor (web), t
 - **Response limits.** 32 MiB per response, 30 s timeout, gzip bomb guard (decompressed limit).
 - **Health check.** It runs on save and every 5 minutes. Failures appear on the Data sources page and raise a warning alert after 3 failures.
 
+### 7.5 Reusing a plugin connection's credential
+
+Decision 6 allows a Core data source to use the credential of an installed plugin's connection (Zabbix, AWS, and others that declare it), so the secret is entered once. Core unsealing a plugin's secret crosses a boundary, so the rules are strict:
+
+- **The plugin declares it.** A connection is reusable only if the plugin's manifest declares it under plugin API 6 `contributes.datasourceCredentials`. The declaration lists the data source kind (`zabbix`, `cloudwatch`, …), the connection fields that map to the data source's URL and credential fields, and the fields that are never shared. Without it, nothing is reusable.
+- **The caller may use the connection.** Linking needs `observability.admin` **and** the plugin's connection-use permission for that connection, checked through the plugin module, including workspace scope and resources-mode grants on `plugin-connection`. Linking needs step-up and is audited as `observability.datasource.link` (data source, plugin, connection, fields, never values).
+- **Narrow unsealing.** Core unseals the connection's fields **at query time only**, in the data source's process, through a plugin-module function `plugins.ConnectionSecret(ctx, pluginID, connectionID, field, purpose)`. The function checks the declaration and the link, and records an audit event per (data source, connection) at most once per hour, with a counter. The value never enters `obs_datasources`, the API, logs or the inspector.
+- **The link follows the connection.** Rotating the plugin connection's secret takes effect on the next query. Deleting the connection, uninstalling the plugin or removing the declaration breaks the link: the data source shows "Connection unavailable" and its queries fail closed.
+- **Who may query is still the data source's rule** (§11.4). Linking does not widen who can read through the plugin. Plugin-side permissions are not consulted at query time, because the admin made that choice when linking.
+- **Guard.** The URL still goes through the SSRF guard and `allow_private` as for any source.
+
 ## 8. Data model and migrations
 
 ### 8.1 Telemetry tables (module `observability`, key `wmi.observability.telemetry`)
@@ -695,9 +707,6 @@ obs_query_history(id bigserial, user_id uuid, datasource_uid text, query jsonb,
   starred bool, comment text, at timestamptz)          -- unstarred kept 14 days
 obs_snapshots(id uuid pk, key_hash bytea unique, dashboard jsonb, frames bytea,  -- zstd-compressed frames
   created_by uuid, created_at, expires_at)
-obs_public_dashboards(id uuid pk, dashboard_id uuid unique, token_hash bytea unique,
-  scope jsonb, time_selection bool, annotations bool, enabled bool,
-  created_by uuid, created_at, revoked_at null)
 obs_report_schedules(id uuid pk, dashboard_id uuid, cron text, recipients jsonb,
   panels_csv text[], created_by uuid, enabled bool)
 obs_grafana_migrations(id uuid pk, source_url text, sealed jsonb, state text, report jsonb,
@@ -778,7 +787,7 @@ All routes go into `internal/modules/api/spec.go` with their access, so they app
 | Method and path | Purpose | Access |
 |---|---|---|
 | `POST /otlp/v1/metrics`, `/otlp/v1/logs`, `/otlp/v1/traces` | OTLP/HTTP ingest | Ingest token |
-| `POST /api/v1/write`, `POST /api/v1/import/prometheus` | Remote write and text import | Ingest token |
+| `POST /ingest/v1/write`, `POST /ingest/v1/import/prometheus` | Remote write and text import (outside /api/, so no session or request-protection header) | Ingest token |
 | `GET/POST /api/observe/ingest-tokens`, `DELETE …/{id}` | Tokens (shown once) | `observability.admin`, step-up on create |
 | `GET/POST/PUT/DELETE /api/observe/scrape-jobs[/{id}]`, `GET …/{id}/targets` | Scrape jobs and target state | `observability.admin` |
 | `GET/PUT /api/observe/agent-logs/{environmentId}` | Agent log sources | Admin, or `observability.admin` with a write grant on the server |
@@ -806,14 +815,13 @@ All routes go into `internal/modules/api/spec.go` with their access, so they app
 
 | Method and path | Purpose | Access |
 |---|---|---|
-| `GET/POST/PUT/DELETE /api/dashboards/folders[/{id}]`, `GET/PUT …/{id}/permissions` | Folders | Folder admin |
-| `GET/POST/PUT/DELETE /api/dashboards/library-panels[/{uid}]`, `GET …/{uid}/connections` | Library panels | Folder view/edit |
-| `GET /api/dashboards/{id}/versions`, `GET …/versions/{v}`, `POST …/versions/{v}/restore` | Versions | View / edit |
-| `POST /api/dashboards/{id}/snapshots`, `GET /api/snapshots/{key}` (public by key), `DELETE /api/dashboards/snapshots/{id}` | Snapshots | Create: view, with an explicit `acknowledgeDataSharing`. Read: key |
-| `POST/PUT/DELETE /api/dashboards/{id}/public`, `GET /public/dashboards/{token}`, `POST /public/dashboards/{token}/query` | Public dashboards | Admin enables per instance; dashboard admin, step-up. Public routes rate-limited |
-| `POST /api/dashboards/import/grafana` | Grafana JSON, or `{"gnetId":1860,"revision":…}` (`?dryRun=1` returns the conversion report and inputs) | User; external fetch setting for `gnetId` |
+| `GET/POST/PUT/DELETE /api/dashboard-folders[/{id}]`, `GET/PUT …/{id}/permissions` | Folders | Folder admin |
+| `GET/POST/PUT/DELETE /api/dashboard-library-panels[/{uid}]`, `GET …/{uid}/connections` | Library panels | Folder view/edit |
+| `GET /api/dashboards/{id}/versions`, `GET …/versions/{version}`, `POST …/versions/{version}/restore` | Versions | View / edit |
+| `POST /api/observe/snapshots`, `GET /api/observe/snapshots/{key}` (signed-in only), `DELETE /api/observe/snapshots/{id}` | Snapshots | Create: view, with an explicit `acknowledgeDataSharing`. Read: key |
+| `POST /api/dashboard-import/grafana` | Grafana JSON, or `{"gnetId":1860,"revision":…}` (`?dryRun=1` returns the conversion report and inputs) | User; external fetch setting for `gnetId` |
 | `POST /api/observe/migrations/grafana`, `GET …/{id}` | Bulk migration from a Grafana instance | Admin, step-up |
-| `GET/POST/PUT/DELETE /api/dashboards/{id}/reports[/{rid}]` | Scheduled reports | Dashboard edit |
+| `GET/POST /api/observe/reports`, `PUT/DELETE /api/observe/reports/{id}`, `POST …/{id}/run` | Scheduled reports | Dashboard edit |
 | `GET /api/dashboards/{id}/export?format=grafana` | Export as Grafana JSON (best effort) | View |
 
 ### 9.2 spec.go entries (form)
@@ -895,7 +903,7 @@ The panel editor opens from a panel's menu (**Edit**, `e` while the panel is foc
   - The PromQL builder has metric, label filters, operations (rate, sum by, histogram quantile…) and a "hints" line ("Consider rate() for counters").
   - The Code mode has autocompletion of metric names, labels and functions from the metadata endpoint, with syntax errors and unsupported-feature errors inline.
   - LogQL has a builder and code. SQL has a code editor with macros and a table/column browser. Lucene and Zabbix have field pickers. JSON/HTTP has a URL, parser and columns.
-  - The code editor is CodeMirror 6, already used by Automation. It is not Monaco.
+  - The code editor is the Monaco editor Automation already uses, with PromQL, LogQL and TraceQL tokenizers added.
 - **Transformations tab.** An ordered list of steps. Each step shows its output in a debug view (input → output table). Steps can be disabled and reordered.
 - **Alert tab.** "New alert rule from this panel" copies the queries, sets the dashboard and panel links, and lists the panel's rules with their state.
 - **Table view toggle.** Shows the raw frames in a table.
@@ -909,7 +917,7 @@ The panel editor opens from a panel's menu (**Edit**, `e` while the panel is foc
 - **Toolbar.** Time picker (relative and absolute, recent ranges, time zone, fiscal year), refresh picker (off, 5 s with a minimum the admin can raise, … 1 d), variables bar (pills; ad hoc filter pills) and the annotations toggles.
 - **Rows** that collapse and repeat. Panels can be **viewed** full-screen (`v`).
 - **Settings tabs.** General, Variables (editor with preview of values and the dependency graph), Annotations, Links, Versions (diff and restore), Permissions (folder inheritance shown), JSON model (edit, validated).
-- **Share menu.** Link (with time and variables, shortened), Snapshot, Public dashboard, Export (WeManageIt JSON, Grafana JSON), Embed (panel iframe for signed-in viewers only; public embedding uses public dashboards).
+- **Share menu.** Link (with time and variables, shortened), Snapshot (signed-in only), Export (WeManageIt JSON, Grafana JSON), Embed (panel iframe for signed-in viewers only).
 - **Import** (`#dashboard/import`): upload, paste, or Grafana.com ID/URL. Then the inputs step maps `${DS_*}` to local data sources, then the conversion report, then import into a folder.
 
 ### 10.4 Folders and library panels
@@ -924,13 +932,13 @@ Manage dashboards (dashboard design §1) gets a folder tree with breadcrumbs, a 
 - Heatmaps and geomaps rely on the data table for exact figures.
 - Palettes are limited to the contrast-checked categorical set and the sequential and diverging ramps from the dataviz rules.
 - "Gradient" fills are allowed only as value encodings, never as decoration.
-- Panel option values that cannot meet contrast (custom colours from imports) are mapped to the nearest palette entry on import, with a note in the conversion report. A "keep original colours" switch exists per dashboard for wall screens, and Graphite review is called out in §15 Q8.
+- Panel option values that cannot meet contrast (custom colours from imports) are mapped to the nearest palette entry on import, with a note in the conversion report. A "keep original colours" switch exists per dashboard for wall screens, and it is decision 8.
 
 ### 10.6 Rendering
 
 - **uPlot** (MIT, about 50 KB minified) draws time series, bar charts, histograms, heatmaps, state timeline and status history. It handles 100 k+ points smoothly on small laptops, where SVG `LineChart` would stall.
 - Canvas drawing is paired with an off-screen data table and an ARIA summary.
-- Data is decoded in a web worker (frames are sent as columnar JSON, or Arrow IPC later, §15 Q9), and transformations run in the same worker.
+- Frames are sent as **Apache Arrow IPC** streams (decision 9) and decoded in a web worker with the `apache-arrow` package (pinned version, loaded only by Observe and panel chunks). Transformations run in the same worker. JSON frames stay available (`Accept: application/json`) for API clients, MCP and tests.
 - Each panel type is a separate lazy chunk.
 
 ## 11. Permissions and scoping
@@ -975,31 +983,24 @@ External sources are not filterable per row, so access is per source:
 
 ### 11.5 Snapshots
 
-A snapshot holds **data**, not queries. Creating one shows exactly what will be readable by anyone with the link: the data the creator can see now. It needs `acknowledgeDataSharing: true` and is audited with the dashboard, the panel count and the expiry.
+A snapshot holds **data**, not queries. Creating one shows exactly what will be readable by any **signed-in** user with the link: the data the creator can see now. It needs `acknowledgeDataSharing: true` and is audited with the dashboard, the panel count and the expiry.
 
 - The key is 32 random bytes, stored hashed, with an expiry of at most 30 days.
 - The creator or an admin can delete it.
-- A snapshot can be limited to signed-in users (the default) or made public, which needs the instance setting "Allow public snapshots", off by default.
+- Reading a snapshot always needs a signed-in session (decision 7). There is no public snapshot setting.
 
-### 11.6 Public dashboards
+### 11.6 No public dashboards
 
-- The instance setting is off by default. An admin enables it, with step-up.
-- Publishing a dashboard records a **fixed scope**: the data sources and environments the publisher chooses, a subset of their own reach.
-- Queries run as a synthetic identity with exactly that scope, never with the publisher's live session.
-- Only the stored panel queries run. Free-text variables are disabled, and the other variables are limited to their saved options.
-- The time range is fixed unless "Allow time selection" is on (maximum range 30 days).
-- Rate limits: 60 queries per minute per IP and 1 000 per minute per dashboard.
-- Panels on sources outside the scope are hidden.
-- Revoking is immediate. Every publish and revoke is audited.
+Dashboards are shared only with signed-in people and groups, through the dashboard shares and folder permissions (decision 7). Anonymous, token-URL dashboards are not built. Status pages remain the way to publish health publicly.
 
 ### 11.7 Secrets and audit
 
 - Sealed: data source credentials, scrape auth, the bearer tokens of the optional engines, and the Grafana migration token. All use `Vault.Seal`/`SealFor` with a purpose string per kind.
-- Hashed: ingest tokens, snapshot keys and public tokens.
+- Hashed: ingest tokens and snapshot keys.
 - **Never logged or exported.** Errors from sources are scrubbed. The query inspector shows the interpolated query, not headers. Exports omit sealed fields. A test (§14.4) feeds known secrets through every path and greps logs, traces, audit and API output for them.
-- **Audit events** (`observability.*`): data source create, update and delete (fields changed, never values); `allow_private` and `via_agent` changes; ingest token create and revoke; scrape job changes; rule changes; silence create, update and expire; storage backend changes and data removal; snapshot create and delete; public dashboard publish and revoke; Grafana migration; agent log source changes.
+- **Audit events** (`observability.*`): data source create, update and delete (fields changed, never values); `allow_private` and `via_agent` changes; ingest token create and revoke; scrape job changes; rule changes; silence create, update and expire; storage backend changes and data removal; snapshot create and delete; plugin connection use by a data source (link, unlink and every unseal, §7.5); Grafana migration; agent log source changes.
 - Queries themselves are not audited (volume). Query history is per user and private.
-- **Step-up** is required for: creating ingest tokens; changing data source credentials, `allow_private` or `via_agent`; enabling public dashboards or public snapshots; storage backend changes and data deletion; and Grafana instance migration.
+- **Step-up** is required for: creating ingest tokens; changing data source credentials, `allow_private`, `via_agent` or a plugin connection link; storage backend changes and data deletion; and Grafana instance migration.
 
 ### 11.8 Abuse limits
 
@@ -1062,7 +1063,7 @@ The declarative instance YAML (Platform) gains an `observability:` section with 
 
 ## 13. Phases and merge requests
 
-Each phase is its own MR from the latest main, with Go tests, Playwright tests (`npm run test:observe`), `docs/OBSERVABILITY.md` (new) and `docs/DASHBOARDS.md` updated, OpenAPI regenerated from `spec.go`, screenshots in the Graphite matrix, the agent size guard green, and a check in the running app with `TLS=off`.
+Each phase is its own commit series on one build branch from the latest main, with Go tests, Playwright tests (`npm run test:observe`), `docs/OBSERVABILITY.md` (new) and `docs/DASHBOARDS.md` updated, OpenAPI regenerated from `spec.go`, screenshots in the Graphite matrix, the agent size guard green, and a check in the running app with `TLS=off`.
 
 Prerequisites: **dashboard phase b** (hub, cache, filtering) for O3. **Dashboard phase j** (shares, team and organization dashboards) for O10's folders and permissions. Dashboard phase h is **replaced** by O3 and O8 and is not built separately.
 
@@ -1081,7 +1082,7 @@ Prerequisites: **dashboard phase b** (hub, cache, filtering) for O3. **Dashboard
 | **O10** | Grafana import, folders, library panels | Grafana JSON import with conversion report, Grafana.com by ID, folders and folder permissions, library panels, Grafana instance migration, Grafana export | O3, O8, dashboards j |
 | **O11** | External sources II | InfluxDB, PostgreSQL, MySQL, Elasticsearch/OpenSearch, CloudWatch, Zabbix; ad hoc filters; access via agent | O5 |
 | **O12** | Optional engines | VictoriaMetrics and VictoriaLogs as Core-managed services (containers, native, operator); dual-write and migration jobs; LogQL → LogsQL translation; backups of engines; threshold recommendations; VictoriaTraces behind a flag | O4, O6 |
-| **O13** | Sharing and lifecycle | Snapshots, public dashboards, scheduled reports (link + CSV) and print stylesheet, provisioning as code (files, Git, declarative YAML), k6 Automation template and dashboard | O10 |
+| **O13** | Sharing and lifecycle | Signed-in snapshots, scheduled reports (link + CSV) and print stylesheet, provisioning as code (files, Git, declarative YAML), k6 Automation template and dashboard | O10 |
 | **O14** | Geomap | Offline world outline, markers, heatmap and route layers, optional tile URL | O8 |
 
 **Parallel work.** After O3, the panel phases O8 and O14 and the source phases O5 and O11 can run in parallel sessions, because each panel type and each source kind has its own directory and the registries are append-only. O4 and O6/O7 touch the ingest writer and should not overlap with each other.
@@ -1116,7 +1117,7 @@ Prerequisites: **dashboard phase b** (hub, cache, filtering) for O3. **Dashboard
 - Senders cannot forge labels: OTLP, remote_write and agent payloads carrying `wmi_environment`/`wmi_tenant` are overwritten, tested per path.
 - External sources: a non-permitted group gets 403 on query and "Not available to you" in panels. Variables return no options.
 - Rules evaluate with the saved scope, and a scope shrink on the editor's next save is reflected.
-- Public dashboards: only stored queries, only the fixed scope, rate limits, revocation.
+- Snapshots and shared links refuse anonymous requests.
 - Snapshots: expiry, deletion, the acknowledgement requirement.
 - Shared dashboards read as the viewer (the dashboard design's existing tests extended to panels).
 
@@ -1159,19 +1160,21 @@ Playwright suites for:
 
 They run in the Graphite matrix (widths, themes, high contrast, largest text) with axe checks. Keyboard-only paths cover the panel editor, the time picker and variables.
 
-## 15. Open questions
+## 15. Decisions
 
-1. **Separate Observe area or tabs inside Dashboard?** This design adds an Observe area for Explore, rules, sources, ingestion and storage, and keeps dashboards in Dashboard. The alternative is to fold Explore into Dashboard and put administration under Settings. Recommendation: the Observe area.
-2. **Default retention on Postgres.** Metrics: 15 d raw, 90 d at 5 m, 400 d at 1 h. Logs: 7 d. Traces: 3 d. Are these right for the target VPS, or should the logs default be lower (3 d) to protect disk?
-3. **`pg_trgm`.** It needs `CREATE EXTENSION` privilege, which some managed Postgres plans grant only to the owner. Is "use it when possible, fall back to bounded scans" acceptable, or should it be a documented requirement?
-4. **VictoriaTraces maturity.** Ship it behind an experimental flag (as proposed), or offer only Jaeger v2 as the managed trace engine until VictoriaTraces is stable?
-5. **No new Go modules.** `go-sql-driver/mysql` and `klauspost/compress` (snappy for remote_write, zstd for snapshots) are already in `go.mod`. OTLP and remote-write protobuf messages are decoded by small hand-written decoders, without `google.golang.org/protobuf` code generation. Is it acceptable to promote `klauspost/compress` from an indirect to a direct dependency?
-6. **Plugin connections as data sources.** The Zabbix and AWS plugins (sibling designs) hold connections with sealed credentials. Should a Core data source be able to **reference** a plugin connection, so the credential is entered once? That crosses the plugin/Core boundary for secrets: Core would unseal a plugin's secret. The proposal keeps them separate in the first cut and revisits after O11.
-7. **Public dashboards and snapshots.** Both are off by default here. Should public snapshots exist at all, or only signed-in snapshots?
-8. **Imported colours.** Imported dashboards often use free colours that miss Graphite contrast rules. Should they be mapped to the palette on import (proposed), with a per-dashboard "keep original colours" switch, or should the switch be removed?
-9. **Frame transport.** Columnar JSON first. Apache Arrow IPC would halve payloads and decoding time for big panels, at the cost of the `apache-arrow` JS package (~200 KB gz). Defer until the 60-panel budget is missed?
-10. **Server-side rendering for reports.** PDF and PNG reports need headless Chromium (~1 GB RAM). It is proposed as deferred, optional and container-only. Is a link plus CSV enough for now?
-11. **Agent log collection by default.** Proposed off per server, with an easy "Collect container logs" switch on each server page. Should new servers default to collecting container logs, given storage cost and secret exposure?
-12. **Gauge style.** Graphite says "no dials". This design draws gauges as arcs with the value and the threshold name as text, so imports look familiar, and recommends the meter style. Is the arc acceptable, or should every gauge become a meter on import?
-13. **Search ownership.** This design proposes that Observability owns the log store and the LogQL engine and that Search calls `query.Logs`. If the Search design prefers to own a shared query façade over both entity and log search, the interface stays the same and only the package's home moves. To be settled when both designs are reviewed together. (The Search design has since agreed that Observability owns them; §6.3 holds the agreed contract.)
-14. **`labelMatchers` in Incidents.** Routing observability alerts by label needs Incidents to add a `labelMatchers` rule condition (`=`, `!=`, `=~`, `!~` over alert `Details`). The Incidents design is willing to add it but waits for your agreement. Without it, observability alerts can be routed only by type and level.
+Approved 2026-10-22. Where the decision differs from what the design first proposed, the sections above have been revised to match.
+
+1. **Navigation.** A new **Observe** area; dashboards stay in Dashboard.
+2. **Retention on Postgres** as designed: metrics 15 d raw, 90 d at 5 m, 400 d at 1 h; logs 7 d; traces 3 d.
+3. **`pg_trgm`** is used when it can be created. Otherwise search falls back to bounded `ILIKE` scans (and `tsvector` where Search uses it), with a warning on the Storage page.
+4. **Trace store.** **Jaeger v2** is the stable managed trace engine. **VictoriaTraces** is offered behind an experimental flag. Both are Core add-ons (§4.3).
+5. **Go modules.** `klauspost/compress` is promoted to a direct dependency. OTLP and remote_write decoders are hand-written.
+6. **Plugin connections as data sources.** **Allowed.** A Core data source may reference a plugin connection's sealed credential, under the rules of §7.5 (audited, scoped, and only for connections the caller may use), designed with plugin API 6.
+7. **Sharing is signed-in only.** Snapshots are readable only by signed-in users. There are no public snapshots and no public (anonymous) dashboards (§11.5, §11.6).
+8. **Imported colours** are mapped to the palette, with a per-dashboard "Keep original colours" switch.
+9. **Frame transport.** **Apache Arrow IPC now.** The query API returns Arrow IPC streams (`Accept: application/vnd.apache.arrow.stream`), with JSON frames kept for API clients, MCP and tests. The web app adds the `apache-arrow` package at a pinned version (§10.6).
+10. **Reports** are a link plus CSV. Chromium rendering is deferred.
+11. **Agent and container log collection** is on by default at **errors only** (warnings and errors). Collecting everything is a per-server or per-source choice (§5.2).
+12. **Gauges** are arcs with the value and the threshold name as text.
+13. **Search ownership.** Observability owns the log store and the LogQL engine. Search calls `query.Logs` and `query.Tail` (§6.3).
+14. **`labelMatchers`** (`=`, `!=`, `=~`, `!~` over alert `Details`) is added to Incidents rules by the Incidents build.

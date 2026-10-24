@@ -186,11 +186,14 @@ var Container, Image string
 
 // Checkin is an asynchronous agent's periodic report. Snapshot holds the raw
 // responses for SnapshotPaths ("docker:" or "kubernetes:" prefixed) and
-// "stats" (a host usage sample).
+// "stats" (a host usage sample), and TelemetrySnapshot ("observability")
+// for what the agent collected since its last check-in. Observe is the
+// digest of the collection configuration it runs (see ObserveDigest).
 type Checkin struct {
 	Mode     string
 	Interval int
 	Snapshot map[string]json.RawMessage
+	Observe  string `json:",omitempty"`
 }
 
 // CheckinReply asks the agent to stay connected until Core lets it sleep.

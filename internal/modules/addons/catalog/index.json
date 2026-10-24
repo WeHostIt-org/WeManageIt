@@ -4,6 +4,7 @@
     "victoriametrics",
     "victorialogs",
     "victoriatraces",
+    "jaeger",
     "ntfy",
     "garage",
     "pgbouncer",

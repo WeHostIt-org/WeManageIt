@@ -10,6 +10,7 @@ export const workspaceAreas = [
   "Web views",
   "Status",
   "Incidents",
+  "Observe",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 export const pageAreas = {
@@ -112,6 +113,18 @@ export const pageAreas = {
   "Incident reports": "Incidents",
   "My on-call": "Incidents",
   "Incident settings": "Incidents",
+  Explore: "Observe",
+  "Metrics browser": "Observe",
+  "Logs browser": "Observe",
+  Traces: "Observe",
+  "Alert rules": "Observe",
+  Silences: "Observe",
+  SLOs: "Observe",
+  "Data sources": "Observe",
+  Ingestion: "Observe",
+  "Telemetry storage": "Observe",
+  Correlations: "Observe",
+  Snapshots: "Observe",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -149,6 +162,9 @@ export const adminPages: Page[] = [
   "Delivery settings",
   "Marketplace",
   "Plugin",
+  "Ingestion",
+  "Telemetry storage",
+  "Correlations",
 ];
 
 // Other words people search for a page by. scripts/search-static.mjs reads
@@ -224,6 +240,32 @@ export const settingsSections: {
   },
   { title: "Your password", keywords: ["change password"], admin: false },
 ];
+
+// Observe pages have their own links, #observe/<slug>, which may carry the
+// page's state after "?" (Explore keeps its queries there).
+export const observeSlugs: Record<string, Page> = {
+  explore: "Explore",
+  metrics: "Metrics browser",
+  logs: "Logs browser",
+  traces: "Traces",
+  rules: "Alert rules",
+  silences: "Silences",
+  slos: "SLOs",
+  datasources: "Data sources",
+  ingestion: "Ingestion",
+  storage: "Telemetry storage",
+  correlations: "Correlations",
+  snapshots: "Snapshots",
+  snapshot: "Snapshots",
+};
+
+// pageHash is the link of a page: #observe/<slug> for Observe pages.
+export function pageHash(p: Page) {
+  const slug = Object.keys(observeSlugs).find(
+    (s) => observeSlugs[s] === p && s !== "snapshot",
+  );
+  return slug ? "#observe/" + slug : "#" + encodeURIComponent(p);
+}
 /** A provider link's outcome (?auth=linked or link-…), shown on Account &
  * security. */
 export function isLinkOutcome(auth: string | null) {
@@ -262,6 +304,10 @@ export function pageFromLocation(): Page {
   if (location.hash.startsWith("#inventory/map")) return "Service map";
   if (location.hash.startsWith("#inventory/hardware")) return "Hardware";
   if (location.hash.startsWith("#inventory")) return "Inventory";
+  if (location.hash.startsWith("#observe/")) {
+    const slug = location.hash.slice("#observe/".length).split(/[/?]/)[0];
+    return observeSlugs[slug] ?? "Explore";
+  }
   try {
     // A page may keep its own state after "?", as Executions keeps filters.
     const value = decodeURIComponent(location.hash.slice(1).split("?")[0]);

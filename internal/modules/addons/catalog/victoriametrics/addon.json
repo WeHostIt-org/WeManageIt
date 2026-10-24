@@ -15,12 +15,12 @@
     "note": "Single node. Memory grows with active series (roughly 1 KB each)."
   },
   "integration": {
-    "state": "planned",
-    "summary": "Core integration planned: the observability workspace will write Core's metrics to VictoriaMetrics and query it as a backend.",
+    "state": "available",
+    "summary": "Connected: choose it under Observe › Telemetry storage as the metrics store. Core writes with remote write and queries it with PromQL (MetricsQL), scoped to each viewer.",
     "design": "docs/design/observability-workspace.md",
     "usedBy": [
-      {"feature": "Observability workspace: long-term metric storage and PromQL", "state": "planned"},
-      {"feature": "Dashboards and metric alerts over long ranges", "state": "planned"}
+      {"feature": "Observe › Telemetry storage: long-term metric storage, with history copied from Postgres", "state": "available"},
+      {"feature": "Dashboards and metric alert rules over long ranges", "state": "available"}
     ]
   },
   "connect": [

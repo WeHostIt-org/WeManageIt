@@ -154,7 +154,7 @@ func (m *Module) data(w http.ResponseWriter, r *http.Request) {
 	}
 	var widgets []Widget
 	if id := r.PathValue("id"); id != "" {
-		d, err := m.own(r.Context(), platform.CurrentUser(r).ID, id)
+		d, _, err := m.find(r.Context(), platform.CurrentUser(r), id)
 		if err != nil {
 			platform.Error(w, 404, "Dashboard not found")
 			return

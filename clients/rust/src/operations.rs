@@ -4188,6 +4188,1022 @@ impl Client {
         self.call("GET", &crate::path("/api/dashboards/{id}/data", &[("id", id)]), query, None).await
     }
 
+    /// List a dashboard's versions.
+    ///
+    /// Newest first, the last 50. Needs view.
+    ///
+    /// `GET /api/dashboards/{id}/versions` · requires any role.
+    pub async fn list_dashboard_s_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/dashboards/{id}/versions", &[("id", id)]), query, None).await
+    }
+
+    /// Read a dashboard version.
+    ///
+    /// With data. Needs view.
+    ///
+    /// `GET /api/dashboards/{id}/versions/{version}` · requires any role.
+    pub async fn read_dashboard_version(&self, id: &str, version: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/dashboards/{id}/versions/{version}", &[("id", id), ("version", version)]), query, None).await
+    }
+
+    /// Restore a dashboard version.
+    ///
+    /// Saves it as a new version; the folder stays. Needs edit.
+    ///
+    /// `POST /api/dashboards/{id}/versions/{version}/restore` · requires any role.
+    pub async fn restore_dashboard_version(&self, id: &str, version: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/dashboards/{id}/versions/{version}/restore", &[("id", id), ("version", version)]), &[], None).await
+    }
+
+    /// List dashboard folders.
+    ///
+    /// Folders the caller can access, with access view, edit or admin.
+    ///
+    /// `GET /api/dashboard-folders` · requires any role.
+    pub async fn list_dashboard_folders(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/dashboard-folders", query, None).await
+    }
+
+    /// Create a dashboard folder.
+    ///
+    /// The creator owns it. parentId needs edit; 8 levels deep at most.
+    ///
+    /// `POST /api/dashboard-folders` · requires any role.
+    ///
+    /// Body schema: `DashboardFolderInput` in the OpenAPI contract.
+    pub async fn create_dashboard_folder<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/dashboard-folders", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a dashboard folder.
+    ///
+    /// Rename or move; needs folder admin.
+    ///
+    /// `PUT /api/dashboard-folders/{id}` · requires any role.
+    ///
+    /// Body schema: `DashboardFolderInput` in the OpenAPI contract.
+    pub async fn update_dashboard_folder<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/dashboard-folders/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a dashboard folder.
+    ///
+    /// Must be empty; needs folder admin.
+    ///
+    /// `DELETE /api/dashboard-folders/{id}` · requires any role.
+    pub async fn delete_dashboard_folder(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/dashboard-folders/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read folder permissions.
+    ///
+    /// Needs folder admin.
+    ///
+    /// `GET /api/dashboard-folders/{id}/permissions` · requires any role.
+    pub async fn read_folder_permissions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/dashboard-folders/{id}/permissions", &[("id", id)]), query, None).await
+    }
+
+    /// Replace folder permissions.
+    ///
+    /// Up to 100 user or group entries with view, edit or admin, inherited by subfolders. Needs folder admin.
+    ///
+    /// `PUT /api/dashboard-folders/{id}/permissions` · requires any role.
+    ///
+    /// Body schema: `DashboardFolderPermissions` in the OpenAPI contract.
+    pub async fn replace_folder_permissions<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/dashboard-folders/{id}/permissions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List library panels.
+    ///
+    /// folderId=, q= and type= filter them.
+    ///
+    /// `GET /api/dashboard-library-panels` · requires any role.
+    pub async fn list_library_panels(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/dashboard-library-panels", query, None).await
+    }
+
+    /// Create a library panel.
+    ///
+    /// A folder needs edit.
+    ///
+    /// `POST /api/dashboard-library-panels` · requires any role.
+    ///
+    /// Body schema: `DashboardLibraryPanelInput` in the OpenAPI contract.
+    pub async fn create_library_panel<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/dashboard-library-panels", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a library panel.
+    ///
+    /// Needs view on its folder.
+    ///
+    /// `GET /api/dashboard-library-panels/{uid}` · requires any role.
+    pub async fn read_library_panel(&self, uid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/dashboard-library-panels/{uid}", &[("uid", uid)]), query, None).await
+    }
+
+    /// Update a library panel.
+    ///
+    /// Version required; 409 when stale. Every dashboard that uses it shows the change.
+    ///
+    /// `PUT /api/dashboard-library-panels/{uid}` · requires any role.
+    ///
+    /// Body schema: `DashboardLibraryPanelInput` in the OpenAPI contract.
+    pub async fn update_library_panel<B: Serialize + ?Sized>(&self, uid: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/dashboard-library-panels/{uid}", &[("uid", uid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a library panel.
+    ///
+    /// 409 while dashboards use it.
+    ///
+    /// `DELETE /api/dashboard-library-panels/{uid}` · requires any role.
+    pub async fn delete_library_panel(&self, uid: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/dashboard-library-panels/{uid}", &[("uid", uid)]), &[], None).await
+    }
+
+    /// List dashboards using a library panel.
+    ///
+    /// Only dashboards the caller can see are named.
+    ///
+    /// `GET /api/dashboard-library-panels/{uid}/connections` · requires any role.
+    pub async fn list_dashboards_using_library_panel(&self, uid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/dashboard-library-panels/{uid}/connections", &[("uid", uid)]), query, None).await
+    }
+
+    /// Import a Grafana dashboard.
+    ///
+    /// A Grafana dashboard JSON, or gnetId and revision when fetching from grafana.com is on. inputs map its data source inputs to local data sources. dryRun returns the plan and a per-panel report only.
+    ///
+    /// `POST /api/dashboard-import/grafana` · requires any role.
+    ///
+    /// Body schema: `GrafanaImportInput` in the OpenAPI contract.
+    pub async fn import_grafana_dashboard<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/dashboard-import/grafana", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a dashboard as Grafana JSON.
+    ///
+    /// format=grafana. Needs view.
+    ///
+    /// `GET /api/dashboards/{id}/export` · requires any role.
+    pub async fn export_dashboard_as_grafana_j_s_o_n(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/dashboards/{id}/export", &[("id", id)]), query, None).await
+    }
+
+    /// List alert and recording rules.
+    ///
+    /// Rules with their group, state counts, health and last evaluation.
+    ///
+    /// `GET /api/observe/rules` · requires any role.
+    pub async fn list_alert_and_recording_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/rules", query, None).await
+    }
+
+    /// Create a rule.
+    ///
+    /// Queries (Grafana-shaped, with relativeTimeRange), expressions (math, reduce, resample, threshold, classic conditions), the condition, pending period, keep firing for, no data and error states, labels and annotations. The rule evaluates with the environments its editor can read, recorded on save. Firing instances raise alerts of type observability_rule (key obs:<fingerprint>) unless a silence matches; Alerters and Incidents' rules take them from there.
+    ///
+    /// `POST /api/observe/rules` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveRuleInput` in the OpenAPI contract.
+    pub async fn create_rule<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/rules", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview a rule.
+    ///
+    /// Evaluates once without saving: instances with state and value, and the frames.
+    ///
+    /// `POST /api/observe/rules/preview` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveRuleInput` in the OpenAPI contract.
+    pub async fn preview_rule<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/rules/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import rules.
+    ///
+    /// A Prometheus rule file or Grafana alerting provisioning; dryRun returns the parsed rules and errors without saving.
+    ///
+    /// `POST /api/observe/rules/import` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveRuleImport` in the OpenAPI contract.
+    pub async fn import_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/rules/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Create a rule from a threshold.
+    ///
+    /// A query, a reducer and a threshold (gt, lt, ge, le, eq, ne) become a rule; used to migrate imported Zabbix triggers.
+    ///
+    /// `POST /api/observe/rules/from-threshold` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveThresholdRule` in the OpenAPI contract.
+    pub async fn create_rule_from_threshold<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/rules/from-threshold", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a rule.
+    ///
+    /// With its queries and state counts.
+    ///
+    /// `GET /api/observe/rules/{uid}` · requires any role.
+    pub async fn read_rule(&self, uid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/rules/{uid}", &[("uid", uid)]), query, None).await
+    }
+
+    /// Update a rule.
+    ///
+    /// Current version required. SLO rules change through their SLO.
+    ///
+    /// `PUT /api/observe/rules/{uid}` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveRuleInput` in the OpenAPI contract.
+    pub async fn update_rule<B: Serialize + ?Sized>(&self, uid: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/rules/{uid}", &[("uid", uid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a rule.
+    ///
+    /// Resolves the alerts it raised.
+    ///
+    /// `DELETE /api/observe/rules/{uid}` · requires operator or administrator.
+    pub async fn delete_rule(&self, uid: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/rules/{uid}", &[("uid", uid)]), &[], None).await
+    }
+
+    /// Pause a rule.
+    ///
+    /// Stops evaluation and resolves the alerts it raised.
+    ///
+    /// `POST /api/observe/rules/{uid}/pause` · requires operator or administrator.
+    pub async fn pause_rule(&self, uid: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/observe/rules/{uid}/pause", &[("uid", uid)]), &[], None).await
+    }
+
+    /// Resume a rule.
+    ///
+    /// Evaluation starts again at the next interval.
+    ///
+    /// `POST /api/observe/rules/{uid}/resume` · requires operator or administrator.
+    pub async fn resume_rule(&self, uid: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/observe/rules/{uid}/resume", &[("uid", uid)]), &[], None).await
+    }
+
+    /// Read a rule's instances.
+    ///
+    /// Each instance's labels, state, value, since and whether it is silenced.
+    ///
+    /// `GET /api/observe/rules/{uid}/state` · requires any role.
+    pub async fn read_rule_s_instances(&self, uid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/rules/{uid}/state", &[("uid", uid)]), query, None).await
+    }
+
+    /// Read a rule's state history.
+    ///
+    /// State changes of the last 30 days.
+    ///
+    /// `GET /api/observe/rules/{uid}/history` · requires any role.
+    pub async fn read_rule_s_state_history(&self, uid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/rules/{uid}/history", &[("uid", uid)]), query, None).await
+    }
+
+    /// List silences.
+    ///
+    /// Active, pending and expired silences.
+    ///
+    /// `GET /api/observe/silences` · requires any role.
+    pub async fn list_silences(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/silences", query, None).await
+    }
+
+    /// Create a silence.
+    ///
+    /// Label matchers (=, !=, =~, !~) and a time range; matching instances update their state but raise no alert.
+    ///
+    /// `POST /api/observe/silences` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveSilenceInput` in the OpenAPI contract.
+    pub async fn create_silence<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/silences", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a silence.
+    ///
+    /// Change the matchers, end or comment.
+    ///
+    /// `PUT /api/observe/silences/{id}` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveSilenceInput` in the OpenAPI contract.
+    pub async fn update_silence<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/silences/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Expire a silence.
+    ///
+    /// It stops at once.
+    ///
+    /// `DELETE /api/observe/silences/{id}` · requires operator or administrator.
+    pub async fn expire_silence(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/silences/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List SLOs.
+    ///
+    /// Service level objectives with their targets and windows.
+    ///
+    /// `GET /api/observe/slos` · requires any role.
+    pub async fn list_s_l_os(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/slos", query, None).await
+    }
+
+    /// Create an SLO.
+    ///
+    /// A ratio (good and total) or threshold SLI, a target and a window of 7, 28 or 30 days. Recording rules and multi-window burn-rate alert rules are generated.
+    ///
+    /// `POST /api/observe/slos` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveSLOInput` in the OpenAPI contract.
+    pub async fn create_s_l_o<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/slos", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an SLO.
+    ///
+    /// With its generated rules.
+    ///
+    /// `GET /api/observe/slos/{id}` · requires any role.
+    pub async fn read_s_l_o(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/slos/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update an SLO.
+    ///
+    /// Its generated rules are replaced.
+    ///
+    /// `PUT /api/observe/slos/{id}` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveSLOInput` in the OpenAPI contract.
+    pub async fn update_s_l_o<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/slos/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an SLO.
+    ///
+    /// Its generated rules are removed.
+    ///
+    /// `DELETE /api/observe/slos/{id}` · requires operator or administrator.
+    pub async fn delete_s_l_o(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/slos/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read an SLO's report.
+    ///
+    /// Achieved over the window, error budget remaining and burn rates over 1 h, 6 h, 1 d and 3 d.
+    ///
+    /// `GET /api/observe/slos/{id}/report` · requires any role.
+    pub async fn read_s_l_o_s_report(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/slos/{id}/report", &[("id", id)]), query, None).await
+    }
+
+    /// List annotations.
+    ///
+    /// Native annotations in a range (from, to in ms), by dashboard or tags; those tied to a server need read on it.
+    ///
+    /// `GET /api/observe/annotations` · requires any role.
+    pub async fn list_annotations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/annotations", query, None).await
+    }
+
+    /// Create an annotation.
+    ///
+    /// A point or region with text and tags, on a dashboard or for the organization (organization-wide needs alerting rights).
+    ///
+    /// `POST /api/observe/annotations` · requires any role.
+    ///
+    /// Body schema: `ObserveAnnotationInput` in the OpenAPI contract.
+    pub async fn create_annotation<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/annotations", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an annotation.
+    ///
+    /// Its author or an operator.
+    ///
+    /// `PUT /api/observe/annotations/{id}` · requires any role.
+    ///
+    /// Body schema: `ObserveAnnotationInput` in the OpenAPI contract.
+    pub async fn update_annotation<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/annotations/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an annotation.
+    ///
+    /// Its author or an operator.
+    ///
+    /// `DELETE /api/observe/annotations/{id}` · requires any role.
+    pub async fn delete_annotation(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/annotations/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List correlations.
+    ///
+    /// Links from a field of one data source to a query of another.
+    ///
+    /// `GET /api/observe/correlations` · requires any role.
+    pub async fn list_correlations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/correlations", query, None).await
+    }
+
+    /// Create a correlation.
+    ///
+    /// Source data source and field, target data source and query template, and transformations (regex, logfmt).
+    ///
+    /// `POST /api/observe/correlations` · requires administrator.
+    ///
+    /// Body schema: `ObserveCorrelationInput` in the OpenAPI contract.
+    pub async fn create_correlation<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/correlations", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a correlation.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/observe/correlations/{id}` · requires administrator.
+    ///
+    /// Body schema: `ObserveCorrelationInput` in the OpenAPI contract.
+    pub async fn update_correlation<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/correlations/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a correlation.
+    ///
+    /// Links that used it disappear.
+    ///
+    /// `DELETE /api/observe/correlations/{id}` · requires administrator.
+    pub async fn delete_correlation(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/correlations/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Run observability queries.
+    ///
+    /// Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series.
+    ///
+    /// `POST /api/observe/query` · requires any role.
+    ///
+    /// Body schema: `ObserveQueryRequest` in the OpenAPI contract.
+    pub async fn run_observability_queries<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/query", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Follow logs live.
+    ///
+    /// Server-sent events: line (a log line) and end, for a LogQL log query over WeManageIt's logs (query=). Needs the logs permission on each server; at most 2 per person, 30 minutes each.
+    ///
+    /// `GET /api/observe/tail` · requires any role.
+    pub async fn follow_logs_live(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/tail", query, None).await
+    }
+
+    /// Read a trace.
+    ///
+    /// The spans of one trace in WeManageIt's trace store that the caller may see, as a trace frame.
+    ///
+    /// `GET /api/observe/traces/{traceId}` · requires any role.
+    pub async fn read_trace(&self, trace_id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/traces/{traceId}", &[("traceId", trace_id)]), query, None).await
+    }
+
+    /// List your query history.
+    ///
+    /// Queries you ran in Explore, starred first (q= filters). Unstarred entries are kept 14 days.
+    ///
+    /// `GET /api/observe/history` · requires any role.
+    pub async fn list_your_query_history(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/history", query, None).await
+    }
+
+    /// Save a query to your history.
+    ///
+    /// datasource and queries (as run).
+    ///
+    /// `POST /api/observe/history` · requires any role.
+    ///
+    /// Body schema: `ObserveHistoryInput` in the OpenAPI contract.
+    pub async fn save_query_to_your_history<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/history", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Star or comment a history entry.
+    ///
+    /// starred and comment (up to 500 characters).
+    ///
+    /// `PUT /api/observe/history/{id}` · requires any role.
+    ///
+    /// Body schema: `ObserveHistoryUpdate` in the OpenAPI contract.
+    pub async fn star_or_comment_history_entry<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/history/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a history entry.
+    ///
+    /// Only your own.
+    ///
+    /// `DELETE /api/observe/history/{id}` · requires any role.
+    pub async fn delete_history_entry(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/history/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List data source kinds.
+    ///
+    /// Built-in and external kinds with their capabilities, query language, credential fields and settings.
+    ///
+    /// `GET /api/observe/datasource-kinds` · requires any role.
+    pub async fn list_data_source_kinds(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/datasource-kinds", query, None).await
+    }
+
+    /// List data sources.
+    ///
+    /// Built-in sources and those the caller may query. Credentials appear only as has-flags in secrets; non-administrators do not see addresses or access lists.
+    ///
+    /// `GET /api/observe/datasources` · requires any role.
+    pub async fn list_data_sources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/datasources", query, None).await
+    }
+
+    /// Add a data source.
+    ///
+    /// Needs observability administration. Credentials are sealed and never returned. Addresses go through the outbound guard: private addresses only with allowPrivate, metadata addresses never. Credentials, allowPrivate, viaAgent and a plugin connection link need a recent step-up sign-in.
+    ///
+    /// `POST /api/observe/datasources` · requires administrator.
+    ///
+    /// Body schema: `ObserveDatasourceInput` in the OpenAPI contract.
+    pub async fn add_data_source<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/datasources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a data source.
+    ///
+    /// 404 when the caller may not query it.
+    ///
+    /// `GET /api/observe/datasources/{uid}` · requires any role.
+    pub async fn read_data_source(&self, uid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/datasources/{uid}", &[("uid", uid)]), query, None).await
+    }
+
+    /// Update a data source.
+    ///
+    /// Current version required (409 otherwise). An empty secret keeps the stored value; null removes it. Provisioned sources are changed where they are provisioned.
+    ///
+    /// `PUT /api/observe/datasources/{uid}` · requires administrator.
+    ///
+    /// Body schema: `ObserveDatasourceInput` in the OpenAPI contract.
+    pub async fn update_data_source<B: Serialize + ?Sized>(&self, uid: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/datasources/{uid}", &[("uid", uid)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a data source.
+    ///
+    /// Panels that use it then show an error.
+    ///
+    /// `DELETE /api/observe/datasources/{uid}` · requires administrator.
+    pub async fn delete_data_source(&self, uid: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/datasources/{uid}", &[("uid", uid)]), &[], None).await
+    }
+
+    /// Test a data source.
+    ///
+    /// Runs the health check now and records it.
+    ///
+    /// `POST /api/observe/datasources/{uid}/test` · requires administrator.
+    pub async fn test_data_source(&self, uid: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/observe/datasources/{uid}/test", &[("uid", uid)]), &[], None).await
+    }
+
+    /// Read data source metadata.
+    ///
+    /// For query editors and variables: what= metrics, labels, values (label=), services, tables and the like, with match= and q= filters; cut to the caller's scope.
+    ///
+    /// `GET /api/observe/datasources/{uid}/metadata` · requires any role.
+    pub async fn read_data_source_metadata(&self, uid: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/datasources/{uid}/metadata", &[("uid", uid)]), query, None).await
+    }
+
+    /// Read observability settings.
+    ///
+    /// Whether it is on and the retention; administrators also see budgets and storage engines.
+    ///
+    /// `GET /api/observe/settings` · requires any role.
+    pub async fn read_observability_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/settings", query, None).await
+    }
+
+    /// Update observability settings.
+    ///
+    /// Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces. Current version required. Storage engines change through /storage/backends.
+    ///
+    /// `PUT /api/observe/settings` · requires administrator.
+    ///
+    /// Body schema: `ObserveSettings` in the OpenAPI contract.
+    pub async fn update_observability_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/observe/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read telemetry storage.
+    ///
+    /// Sizes, active series, counters, whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, and installed engine add-ons.
+    ///
+    /// `GET /api/observe/storage` · requires administrator.
+    pub async fn read_telemetry_storage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/storage", query, None).await
+    }
+
+    /// Choose a storage engine.
+    ///
+    /// signal is metrics, logs or traces; kind postgres, victoriametrics, victorialogs, jaeger or victoriatraces (experimental: true required). An installed add-on can be named instead of a URL. migrate copies history while writing to both. Needs a recent step-up sign-in.
+    ///
+    /// `POST /api/observe/storage/backends/{signal}` · requires administrator.
+    ///
+    /// Body schema: `ObserveBackendInput` in the OpenAPI contract.
+    pub async fn choose_storage_engine<B: Serialize + ?Sized>(&self, signal: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/observe/storage/backends/{signal}", &[("signal", signal)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read series cardinality.
+    ///
+    /// Active series by metric and distinct values by label for the last hour (metric= narrows it).
+    ///
+    /// `GET /api/observe/cardinality` · requires administrator.
+    pub async fn read_series_cardinality(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/cardinality", query, None).await
+    }
+
+    /// List ingest tokens.
+    ///
+    /// Tokens for OTLP, remote write and text import, without their values.
+    ///
+    /// `GET /api/observe/ingest-tokens` · requires administrator.
+    pub async fn list_ingest_tokens(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/ingest-tokens", query, None).await
+    }
+
+    /// Create an ingest token.
+    ///
+    /// Needs a recent step-up sign-in. The token is shown once and stored hashed. Data sent with it is labelled with its server and workspace whatever the payload says.
+    ///
+    /// `POST /api/observe/ingest-tokens` · requires administrator.
+    ///
+    /// Body schema: `ObserveIngestTokenInput` in the OpenAPI contract.
+    pub async fn create_ingest_token<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/ingest-tokens", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke an ingest token.
+    ///
+    /// Takes effect within 5 seconds on every Core.
+    ///
+    /// `DELETE /api/observe/ingest-tokens/{id}` · requires administrator.
+    pub async fn revoke_ingest_token(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/ingest-tokens/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read ingestion statistics.
+    ///
+    /// Samples, lines and spans written and dropped, and active series by sender.
+    ///
+    /// `GET /api/observe/ingest/stats` · requires administrator.
+    pub async fn read_ingestion_statistics(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/ingest/stats", query, None).await
+    }
+
+    /// List agent log collection.
+    ///
+    /// Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.
+    ///
+    /// `GET /api/observe/agent-logs` · requires any role.
+    pub async fn list_agent_log_collection(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/agent-logs", query, None).await
+    }
+
+    /// Set a server's log collection.
+    ///
+    /// Needs write access to the server. File sources must be under allowed paths; secret files are never readable.
+    ///
+    /// `PUT /api/observe/agent-logs/{environmentId}` · requires any role.
+    ///
+    /// Body schema: `ObserveAgentLogs` in the OpenAPI contract.
+    pub async fn set_server_s_log_collection<B: Serialize + ?Sized>(&self, environment_id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/agent-logs/{environmentId}", &[("environmentId", environment_id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List scrape jobs.
+    ///
+    /// Prometheus scrape jobs run by Core or by an agent, with their last result.
+    ///
+    /// `GET /api/observe/scrape-jobs` · requires administrator.
+    pub async fn list_scrape_jobs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/scrape-jobs", query, None).await
+    }
+
+    /// Create a scrape job.
+    ///
+    /// Targets are host:port; Core-side targets go through the outbound guard. Credentials and allowPrivate need a recent step-up sign-in.
+    ///
+    /// `POST /api/observe/scrape-jobs` · requires administrator.
+    ///
+    /// Body schema: `ObserveScrapeJobInput` in the OpenAPI contract.
+    pub async fn create_scrape_job<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/scrape-jobs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a scrape job.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/observe/scrape-jobs/{id}` · requires administrator.
+    ///
+    /// Body schema: `ObserveScrapeJobInput` in the OpenAPI contract.
+    pub async fn update_scrape_job<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/scrape-jobs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a scrape job.
+    ///
+    /// Removes the job; its stored series stay until retention.
+    ///
+    /// `DELETE /api/observe/scrape-jobs/{id}` · requires administrator.
+    pub async fn delete_scrape_job(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/scrape-jobs/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read scrape targets.
+    ///
+    /// Each target's last scrape on this Core.
+    ///
+    /// `GET /api/observe/scrape-jobs/{id}/targets` · requires administrator.
+    pub async fn read_scrape_targets(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/scrape-jobs/{id}/targets", &[("id", id)]), query, None).await
+    }
+
+    /// List snapshots.
+    ///
+    /// Your snapshots (all for administrators) that have not expired.
+    ///
+    /// `GET /api/observe/snapshots` · requires any role.
+    pub async fn list_snapshots(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/snapshots", query, None).await
+    }
+
+    /// Create a snapshot.
+    ///
+    /// Stores the data you see now; any signed-in person with the link can read it until it expires (at most 30 days). acknowledgeDataSharing must be true.
+    ///
+    /// `POST /api/observe/snapshots` · requires any role.
+    ///
+    /// Body schema: `ObserveSnapshotInput` in the OpenAPI contract.
+    pub async fn create_snapshot<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/snapshots", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a snapshot.
+    ///
+    /// Signed-in users only.
+    ///
+    /// `GET /api/observe/snapshots/{key}` · requires any role.
+    pub async fn read_snapshot(&self, key: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/snapshots/{key}", &[("key", key)]), query, None).await
+    }
+
+    /// Delete a snapshot.
+    ///
+    /// Its creator or an administrator.
+    ///
+    /// `DELETE /api/observe/snapshots/{id}` · requires any role.
+    pub async fn delete_snapshot(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/snapshots/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List scheduled reports.
+    ///
+    /// Your reports (all for administrators); dashboard= narrows them.
+    ///
+    /// `GET /api/observe/reports` · requires any role.
+    pub async fn list_scheduled_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/reports", query, None).await
+    }
+
+    /// Create a scheduled report.
+    ///
+    /// A link to a snapshot of the dashboard and CSV of chosen panels, sent to Alerters on a schedule (hourly, daily HH:MM or weekly DAY HH:MM, UTC). The report runs with your access.
+    ///
+    /// `POST /api/observe/reports` · requires any role.
+    ///
+    /// Body schema: `ObserveReport` in the OpenAPI contract.
+    pub async fn create_scheduled_report<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/reports", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a scheduled report.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/observe/reports/{id}` · requires any role.
+    ///
+    /// Body schema: `ObserveReport` in the OpenAPI contract.
+    pub async fn update_scheduled_report<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/reports/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a scheduled report.
+    ///
+    /// Its creator or an administrator.
+    ///
+    /// `DELETE /api/observe/reports/{id}` · requires any role.
+    pub async fn delete_scheduled_report(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/reports/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Run a report now.
+    ///
+    /// Returns the snapshot link.
+    ///
+    /// `POST /api/observe/reports/{id}/run` · requires any role.
+    pub async fn run_report_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/observe/reports/{id}/run", &[("id", id)]), &[], None).await
+    }
+
+    /// Start a migration from Grafana.
+    ///
+    /// Reads folders, dashboards, data sources (without secrets), library panels, alert rules, contact points, policies and mute timings with a Grafana service account token, through the outbound guard. Needs a recent step-up sign-in.
+    ///
+    /// `POST /api/observe/migrations/grafana` · requires administrator.
+    ///
+    /// Body schema: `ObserveMigrationInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn start_migration_from_grafana<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/migrations/grafana", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a migration.
+    ///
+    /// Its state, plan and report.
+    ///
+    /// `GET /api/observe/migrations/{id}` · requires administrator.
+    pub async fn read_migration(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/migrations/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Apply a migration.
+    ///
+    /// Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.
+    ///
+    /// `POST /api/observe/migrations/{id}/apply` · requires administrator.
+    ///
+    /// Body schema: `ObserveMigrationApply` in the OpenAPI contract.
+    pub async fn apply_migration<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/observe/migrations/{id}/apply", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Fetch a dashboard from grafana.com.
+    ///
+    /// When grafana.com fetching is on: the dashboard JSON (revision= or the latest), its title and inputs.
+    ///
+    /// `GET /api/observe/grafana-com/{id}` · requires any role.
+    pub async fn fetch_dashboard_from_grafana_com(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/grafana-com/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Prometheus-compatible instant query.
+    ///
+    /// For Grafana and other Prometheus clients during migration; results are cut to the caller's servers.
+    ///
+    /// `GET /api/prom/api/v1/query` · requires any role.
+    pub async fn prometheus_compatible_instant_query(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/prom/api/v1/query", query, None).await
+    }
+
+    /// Prometheus-compatible instant query (form).
+    ///
+    /// As the GET form.
+    ///
+    /// `POST /api/prom/api/v1/query` · requires any role.
+    pub async fn prometheus_compatible_instant_query_form(&self) -> Result<Value> {
+        self.call("POST", "/api/prom/api/v1/query", &[], None).await
+    }
+
+    /// Prometheus-compatible range query.
+    ///
+    /// start, end and step as Prometheus takes them.
+    ///
+    /// `GET /api/prom/api/v1/query_range` · requires any role.
+    pub async fn prometheus_compatible_range_query(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/prom/api/v1/query_range", query, None).await
+    }
+
+    /// Prometheus-compatible range query (form).
+    ///
+    /// As the GET form.
+    ///
+    /// `POST /api/prom/api/v1/query_range` · requires any role.
+    pub async fn prometheus_compatible_range_query_form(&self) -> Result<Value> {
+        self.call("POST", "/api/prom/api/v1/query_range", &[], None).await
+    }
+
+    /// Prometheus-compatible series.
+    ///
+    /// match[] selectors.
+    ///
+    /// `GET /api/prom/api/v1/series` · requires any role.
+    pub async fn prometheus_compatible_series(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/prom/api/v1/series", query, None).await
+    }
+
+    /// Prometheus-compatible series (form).
+    ///
+    /// As the GET form.
+    ///
+    /// `POST /api/prom/api/v1/series` · requires any role.
+    pub async fn prometheus_compatible_series_form(&self) -> Result<Value> {
+        self.call("POST", "/api/prom/api/v1/series", &[], None).await
+    }
+
+    /// Prometheus-compatible label names.
+    ///
+    /// Label names of the caller's series.
+    ///
+    /// `GET /api/prom/api/v1/labels` · requires any role.
+    pub async fn prometheus_compatible_label_names(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/prom/api/v1/labels", query, None).await
+    }
+
+    /// Prometheus-compatible label names (form).
+    ///
+    /// As the GET form.
+    ///
+    /// `POST /api/prom/api/v1/labels` · requires any role.
+    pub async fn prometheus_compatible_label_names_form(&self) -> Result<Value> {
+        self.call("POST", "/api/prom/api/v1/labels", &[], None).await
+    }
+
+    /// Prometheus-compatible label values.
+    ///
+    /// Values of one label in the caller's series.
+    ///
+    /// `GET /api/prom/api/v1/label/{name}/values` · requires any role.
+    pub async fn prometheus_compatible_label_values(&self, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/prom/api/v1/label/{name}/values", &[("name", name)]), query, None).await
+    }
+
+    /// Prometheus-compatible build information.
+    ///
+    /// For clients that check the server's version.
+    ///
+    /// `GET /api/prom/api/v1/status/buildinfo` · requires any role.
+    pub async fn prometheus_compatible_build_information(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/prom/api/v1/status/buildinfo", query, None).await
+    }
+
+    /// Loki-compatible range query.
+    ///
+    /// LogQL over WeManageIt's logs, cut to the caller's servers; needs the logs permission.
+    ///
+    /// `GET /api/loki/loki/api/v1/query_range` · requires any role.
+    pub async fn loki_compatible_range_query(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/loki/loki/api/v1/query_range", query, None).await
+    }
+
+    /// Loki-compatible instant query.
+    ///
+    /// As the range query, at one time.
+    ///
+    /// `GET /api/loki/loki/api/v1/query` · requires any role.
+    pub async fn loki_compatible_instant_query(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/loki/loki/api/v1/query", query, None).await
+    }
+
+    /// Loki-compatible label names.
+    ///
+    /// Label names of the caller's log streams.
+    ///
+    /// `GET /api/loki/loki/api/v1/labels` · requires any role.
+    pub async fn loki_compatible_label_names(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/loki/loki/api/v1/labels", query, None).await
+    }
+
+    /// Loki-compatible label values.
+    ///
+    /// Values of one label in the caller's log streams.
+    ///
+    /// `GET /api/loki/loki/api/v1/label/{name}/values` · requires any role.
+    pub async fn loki_compatible_label_values(&self, name: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/loki/loki/api/v1/label/{name}/values", &[("name", name)]), query, None).await
+    }
+
     /// List your web view boards.
     ///
     /// The caller's own boards, in their order, with their pages. Boards are private: nobody else, administrators included, sees them. blocked on a page says why the current embed policy no longer allows its address; it stays on the board.
