@@ -149,8 +149,13 @@ func snmpTestServer(t *testing.T, a *snmpTestAgent) int {
 }
 
 func TestSNMP(t *testing.T) {
+	// The test agent answers one packet at a time and localizes v3 keys
+	// (a megabyte of hashing) for each, which under -race on a busy runner
+	// took longer than a 100ms resend: three tries ran out before the first
+	// answer. Cases that get an answer return at once, so a longer resend
+	// only bounds how long a lost answer is waited for.
 	old := snmpResend
-	snmpResend = 100 * time.Millisecond
+	snmpResend = time.Second
 	defer func() { snmpResend = old }()
 	users := map[string]*SNMP{
 		"plain":     {Username: "plain"},
