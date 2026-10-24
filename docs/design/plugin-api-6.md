@@ -253,9 +253,9 @@ Adopted unchanged from `claude/build-search` (`internal/pluginkit/search.go`, ho
 [{ type, label, icon, fields: [{ name, kind, facet }], access: { kind: server|stack|uptime-monitor|backup-policy, from },
 link: "route/{id}", mode: indexed|live, handler }]`, at most 10 types and 20 fields; `ctx.search.upsert(type, docs)`
 (500 per call, 50,000 per plugin, 2 KiB bodies) and `ctx.search.remove(type, ids?)`; documents `plugin:<id>:<type>` in
-`search_plugin_docs`; live types for administrators within 300 ms. This branch does not define `contributes.search`,
-so the two merge cleanly. When they meet: live search handlers join item 42's step-up rule, and documents written by a
-workspace's connection should carry its workspace.
+`search_plugin_docs`; live types for administrators within 300 ms. Plugin API 6 does not define `contributes.search`
+itself. In the combined Core branch, live search handlers join item 42's step-up rule, and documents written by a
+workspace's connection carry its workspace (set by Core): only its members and administrators find them.
 
 ### 7. Metrics
 
