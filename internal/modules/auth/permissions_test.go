@@ -313,9 +313,10 @@ func TestGroupRolesAndSuperAdministrators(t *testing.T) {
 	p.call(t, "PUT", "/api/iam/users/"+aID+"/super-admin", map[string]bool{"superAdmin": true}, p.admin, 200)
 	p.call(t, "PUT", "/api/iam/users/"+aID+"/super-admin", map[string]bool{"superAdmin": false}, admin2, 200)
 	p.call(t, "PUT", "/api/iam/users/"+p.id+"/super-admin", map[string]bool{"superAdmin": false}, p.admin, 409)
-	// DevOps is the built-in template.
+	// DevOps is the built-in template: auditing, workers, instance settings
+	// and, with Incidents (decision Q4), incident management.
 	p.call(t, "PUT", "/api/iam/users/"+vID+"/devops", map[string]bool{"devops": true}, p.admin, 200)
-	if a := decode[EffectiveAccess](t, p.call(t, "GET", "/api/iam/users/"+vID+"/effective", nil, p.admin, 200)); !a.DevOps || len(a.Rights) != 3 {
+	if a := decode[EffectiveAccess](t, p.call(t, "GET", "/api/iam/users/"+vID+"/effective", nil, p.admin, 200)); !a.DevOps || len(a.Rights) != 4 {
 		t.Fatalf("%+v", a)
 	}
 }
