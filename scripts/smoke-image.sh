@@ -98,9 +98,20 @@ server)
     echo "the original password file is now $perms, want 0 600" >&2
     exit 1
   fi
-  core_uid=$(docker exec "$name-server" sh -c 'stat -c %u /proc/$(pgrep -x wemanageit | head -n 1)')
+  # Find Core by its command line and read its real uid from status. The
+  # check used to stat /proc/$(pgrep -x wemanageit), which reads /proc
+  # itself (root's) when pgrep matches nothing, and the owner of /proc/PID
+  # is root for a process that is not dumpable; status reports the uid either
+  # way, and an empty answer now fails as such.
+  core_uid=$(docker exec "$name-server" sh -c 'pid=$(pgrep -f "^/app/wemanageit" | head -n 1); [ -n "$pid" ] && awk "/^Uid:/ { print \$2 }" /proc/$pid/status')
+  if [ -z "$core_uid" ]; then
+    echo "Core's process was not found" >&2
+    docker exec "$name-server" ps -o pid,user,args >&2 || true
+    exit 1
+  fi
   if [ "$core_uid" != 10001 ]; then
     echo "Core runs as uid $core_uid, want 10001" >&2
+    docker exec "$name-server" ps -o pid,user,args >&2 || true
     exit 1
   fi
   echo "Core runs as wmi"
