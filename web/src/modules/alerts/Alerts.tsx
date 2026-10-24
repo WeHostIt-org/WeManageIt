@@ -97,6 +97,9 @@ export const alertTypes: [string, string][] = [
   ["uptime_monitor", "Uptime monitor down"],
   ["uptime_certificate", "Certificate or domain expiring"],
   ["instance_health", "Core or worker failure"],
+  ["compliance", "Critical compliance findings"],
+  ["incident_unrouted", "Incident nobody could be paged for"],
+  ["observability_rule", "Observe alert rule"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

@@ -132,7 +132,12 @@ func (c *Conditions) compile() error {
 }
 
 func (lm LabelMatcher) matches(details map[string]string) bool {
-	v := details[lm.Label]
+	// Observe alert rules and plugins put their labels in the details as
+	// label.<name>; a matcher names the label itself.
+	v, ok := details[lm.Label]
+	if !ok {
+		v = details["label."+lm.Label]
+	}
 	switch lm.Op {
 	case "=":
 		return v == lm.Value

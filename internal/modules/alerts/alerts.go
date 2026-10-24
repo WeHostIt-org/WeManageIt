@@ -82,11 +82,14 @@ const (
 	// be paged for (critical), open until the incident is acknowledged or
 	// resolved.
 	IncidentUnrouted = "incident_unrouted"
-	Test             = "test"
+	// ObservabilityRule is an Observe alert rule firing (key obs:<fingerprint>;
+	// details are label.<name>, annotation.<name>, rule_uid and value).
+	ObservabilityRule = "observability_rule"
+	Test              = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
