@@ -10,37 +10,44 @@ import {
   Globe,
   PanelsTopLeft,
   Activity,
+  Siren,
   Telescope,
   ChevronDown,
   Check,
+  type LucideIcon,
 } from "lucide-react";
 import { workspaceAreas, type WorkspaceArea } from "../lib/workspaces";
-const icons = [
-  LayoutGrid,
-  LayoutDashboard,
-  Server,
-  Workflow,
-  DatabaseBackup,
-  ShieldCheck,
-  Plug,
-  Globe,
-  PanelsTopLeft,
-  Activity,
-  Telescope,
-];
-const descriptions = [
-  "Your dashboards, arranged your way",
-  "Health, resources and activity",
-  "Servers, containers and deployments",
-  "Procedures, actions and schedules",
-  "Database backups and recovery",
-  "Account security and identity providers",
-  "Repositories, registries and APIs",
-  "Content, previews and publishing",
-  "Embedded pages and container web apps",
-  "Uptime monitors, maintenance and status",
-  "Explore metrics, logs and traces; alert rules and data sources",
-];
+// Keyed by area, so an area added to workspaceAreas without an icon or a
+// description fails the type check instead of rendering an undefined icon,
+// which blanked the page when the list was positional.
+const icons: Record<WorkspaceArea, LucideIcon> = {
+  Dashboard: LayoutGrid,
+  Overview: LayoutDashboard,
+  Infrastructure: Server,
+  Automation: Workflow,
+  "Backup & recovery": DatabaseBackup,
+  "Security & access": ShieldCheck,
+  Integrations: Plug,
+  Websites: Globe,
+  "Web views": PanelsTopLeft,
+  Status: Activity,
+  Incidents: Siren,
+  Observe: Telescope,
+};
+const descriptions: Record<WorkspaceArea, string> = {
+  Dashboard: "Your dashboards, arranged your way",
+  Overview: "Health, resources and activity",
+  Infrastructure: "Servers, containers and deployments",
+  Automation: "Procedures, actions and schedules",
+  "Backup & recovery": "Database backups and recovery",
+  "Security & access": "Account security and identity providers",
+  Integrations: "Repositories, registries and APIs",
+  Websites: "Content, previews and publishing",
+  "Web views": "Embedded pages and container web apps",
+  Status: "Uptime monitors, maintenance and status",
+  Incidents: "Incidents, on-call schedules and escalation",
+  Observe: "Explore metrics, logs and traces; alert rules and data sources",
+};
 export default function WorkspaceSwitcher({
   area,
   available,
@@ -60,7 +67,7 @@ export default function WorkspaceSwitcher({
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, []);
-  const Icon = icons[workspaceAreas.indexOf(area)];
+  const Icon = icons[area];
   return (
     <div
       className="workspace-switcher"
@@ -115,8 +122,8 @@ export default function WorkspaceSwitcher({
           className="workspace-options"
           aria-label="Workspace areas"
         >
-          {workspaceAreas.map((name, i) => {
-            const AreaIcon = icons[i],
+          {workspaceAreas.map((name) => {
+            const AreaIcon = icons[name],
               allowed = available.includes(name);
             return (
               <button
@@ -134,7 +141,7 @@ export default function WorkspaceSwitcher({
                   <strong>{name}</strong>
                   <small>
                     {allowed
-                      ? descriptions[i]
+                      ? descriptions[name]
                       : name === "Websites"
                         ? "An administrator adds you to a site"
                         : "Administrator access required"}
