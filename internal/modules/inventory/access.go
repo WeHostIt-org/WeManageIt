@@ -317,3 +317,19 @@ func (m *Module) managesGroup(ctx context.Context, userID, groupID string) bool 
 	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iam_groups WHERE id::text=$1 AND $2=ANY(managers))`, groupID, userID).Scan(&ok)
 	return ok
 }
+
+// Readable reports which of the asset IDs a person may read, as the
+// inventory's own lists decide; Search re-checks its hits with it.
+func (m *Module) Readable(ctx context.Context, u platform.User, ids []string) map[string]bool {
+	out := make(map[string]bool, len(ids))
+	vis, err := m.visible(ctx, m.viewerOf(ctx, u))
+	if err != nil {
+		return out
+	}
+	for _, id := range ids {
+		if vis.has(id) {
+			out[id] = true
+		}
+	}
+	return out
+}

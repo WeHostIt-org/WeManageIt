@@ -46,6 +46,7 @@ func (f coreFeatures) wire() {
 	f.inventoryCompliance()
 	f.inventoryIncidents()
 	f.searchLogs()
+	f.searchProviders()
 }
 
 // pluginsObservability lets plugins write logs and metrics to the Observe
@@ -289,4 +290,159 @@ func incidentLevel(severity int) string {
 // (Observability Q13) instead of Core's service logs alone.
 func (f coreFeatures) searchLogs() {
 	f.search.Logs = observeLogs{engine: f.observability.Engine, db: f.db}
+}
+
+// searchProviders makes incidents, compliance findings and inventory
+// assets searchable: in:oncall (Incidents; in:incidents stays the status
+// pages' incidents), in:findings, is:drifted and has:finding on servers,
+// stacks and containers, and the inventory's assets as the asset type.
+// Each re-checks what the caller may read with its own module's rules.
+func (f coreFeatures) searchProviders() {
+	s := f.search
+	before := func(q search.TextQuery) (time.Time, string) { return q.After.At, q.After.ID }
+	s.RegisterTextSource(&search.TextSource{Name: "oncall", Label: "Incidents",
+		Fields: []search.Field{{Name: "state", Kind: "enum"}, {Name: "severity", Kind: "number"}},
+		Search: func(ctx context.Context, sc *search.Scope, q search.TextQuery) ([]search.TextItem, error) {
+			r := sc.Request()
+			if r == nil {
+				return nil, nil
+			}
+			at, id := before(q)
+			var beforeAt *time.Time
+			if !at.IsZero() {
+				beforeAt = &at
+			}
+			hits, err := f.incidents.SearchText(r, q.Words, &q.From, &q.To, beforeAt, id, q.Limit)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]search.TextItem, 0, len(hits))
+			for _, h := range hits {
+				n := strconv.FormatInt(h.Number, 10)
+				out = append(out, search.TextItem{Source: "oncall", ID: h.ID, At: h.At, Title: "INC-" + n + " " + h.Title, Line: h.Snippet, Level: incidentLevel(h.Severity),
+					Fields: map[string]string{"state": h.State, "severity": "SEV" + strconv.Itoa(h.Severity)}, Link: "#incident/" + n})
+			}
+			return out, nil
+		}})
+	s.RegisterTextSource(&search.TextSource{Name: "findings", Label: "Compliance findings",
+		Fields: []search.Field{{Name: "severity", Kind: "enum"}, {Name: "state", Kind: "enum"}, {Name: "check", Kind: "keyword"}},
+		Search: func(ctx context.Context, sc *search.Scope, q search.TextQuery) ([]search.TextItem, error) {
+			r := sc.Request()
+			if r == nil {
+				return nil, nil
+			}
+			at, id := before(q)
+			hits, err := f.compliance.SearchFindings(r, q.Words, q.From, q.To, at, id, q.Limit)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]search.TextItem, 0, len(hits))
+			for _, h := range hits {
+				it := search.TextItem{Source: "findings", ID: h.ID, At: h.At, Title: h.Title, Line: h.AssetName + " · " + h.Check, Level: findingLevel(h.Severity),
+					Fields: map[string]string{"severity": h.Severity, "state": h.State, "check": h.Check, "asset": h.Asset}, Link: "#Compliance"}
+				if h.Environment != "" {
+					it.Server = &search.Ref{Type: "server", ID: h.Environment}
+				}
+				out = append(out, it)
+			}
+			return out, nil
+		}})
+	s.Annotate(func(ctx context.Context, docs []search.Doc) {
+		keys := make([]string, len(docs))
+		for i, d := range docs {
+			keys[i] = complianceKey(d)
+		}
+		drifted, findings := f.compliance.Flags(ctx, keys)
+		for i := range docs {
+			if drifted[keys[i]] {
+				docs[i].Facets["drifted"] = "yes"
+			}
+			if findings[keys[i]] {
+				docs[i].Facets["finding"] = "yes"
+			}
+		}
+	}, "drifted", "finding")
+	s.Register(&search.Type{Name: "asset", Label: "Inventory", Icon: "boxes", Weight: 0.7, Paths: []string{"/api/inventory"},
+		Fields: []search.Field{{Name: "kind", Kind: "keyword", Facet: true, Label: "Kind"}, {Name: "state", Kind: "enum", Facet: true, Label: "State"},
+			{Name: "identifier", Kind: "keyword", Label: "Identifier"}},
+		Load: func(ctx context.Context, ids []string) ([]search.Doc, error) {
+			return inventoryDocs(ctx, f.inventory, ids)
+		},
+		Visible: func(ctx context.Context, sc *search.Scope, ids []string) map[string]bool {
+			if sc.All {
+				out := make(map[string]bool, len(ids))
+				for _, id := range ids {
+					out[id] = true
+				}
+				return out
+			}
+			return f.inventory.Readable(ctx, sc.User, ids)
+		}})
+}
+
+// complianceKey is the compliance asset key of a search document, or "".
+func complianceKey(d search.Doc) string {
+	switch d.Type {
+	case "server":
+		return compliance.ServerKey(d.ID)
+	case "stack":
+		return compliance.StackKey(d.ID)
+	case "container":
+		if env, _, ok := strings.Cut(d.ID, "/"); ok {
+			return compliance.ContainerKey(env, d.Name)
+		}
+	}
+	return ""
+}
+
+// findingLevel is a finding severity as a level.
+func findingLevel(severity string) string {
+	switch severity {
+	case "critical", "high":
+		return "critical"
+	case "medium":
+		return "warning"
+	}
+	return "info"
+}
+
+// inventoryDocs reads inventory assets as search documents: every one
+// when ids is nil. Removed assets leave the index. The ACL keys are a
+// first filter (the server, stack or workspace that guards the asset);
+// Visible applies the inventory's own rules.
+func inventoryDocs(ctx context.Context, inv *inventory.Module, ids []string) ([]search.Doc, error) {
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	out := []search.Doc{}
+	since := time.Time{}
+	for {
+		page, err := inv.Documents(ctx, since, 5000)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range page {
+			if a.State == "removed" || (ids != nil && !want[a.ID]) {
+				continue
+			}
+			d := search.Doc{Type: "asset", ID: a.ID, Name: a.Name, Keywords: append([]string{a.Key}, a.Identifiers...), MinRole: "viewer", Grantable: true,
+				Facets: map[string]any{"kind": a.Kind, "state": a.State}, Link: "#inventory/asset/" + a.ID, Source: "core"}
+			for _, v := range a.Facts {
+				d.Keywords = append(d.Keywords, v)
+			}
+			switch {
+			case a.PermKind == "server" || a.PermKind == "stack" || a.PermKind == "swarm":
+				d.ACLAny = []string{a.PermKind + "/" + a.PermID}
+				d.Refs = []string{a.PermKind + "/" + a.PermID}
+			case a.WorkspaceID != "":
+				d.ACLAny = []string{"workspace/" + a.WorkspaceID}
+			}
+			out = append(out, d)
+		}
+		if len(page) < 5000 {
+			return out, nil
+		}
+		since = page[len(page)-1].UpdatedAt
+	}
 }
