@@ -114,7 +114,10 @@ import {
 } from "./modules/kubernetes/KubeDetail";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
-import Resources from "./modules/resources/Resources";
+import Inventory from "./modules/inventory/Inventory";
+import ServiceMap from "./modules/inventory/ServiceMap";
+import Hardware from "./modules/inventory/Hardware";
+import RelatedPanel from "./modules/inventory/RelatedPanel";
 import GlobalSearch, {
   type Destination,
 } from "./modules/resources/GlobalSearch";
@@ -799,31 +802,34 @@ export default function App() {
           />
         );
       return (
-        <ServerWorkspace
-          key={e.id}
-          environment={e}
-          health={health[e.id]}
-          failure={failures[e.id]}
-          checkedAt={checkedAt}
-          tab={d.tab}
-          user={user!}
-          settings={settings}
-          environments={docker}
-          refreshSeconds={settings.refreshSeconds}
-          crumbs={[{ label: "Infrastructure" }, ...back, { label: e.name }]}
-          onTab={detailTab}
-          onOpen={openDetail}
-          onTerminal={openTerminal}
-          onRefresh={refresh}
-          onFindings={(f) => {
-            setFindingFocus(f);
-            go("Vulnerabilities");
-          }}
-          onBackups={(server) => {
-            setBackupServer(server);
-            go("Backups");
-          }}
-        />
+        <>
+          <ServerWorkspace
+            key={e.id}
+            environment={e}
+            health={health[e.id]}
+            failure={failures[e.id]}
+            checkedAt={checkedAt}
+            tab={d.tab}
+            user={user!}
+            settings={settings}
+            environments={docker}
+            refreshSeconds={settings.refreshSeconds}
+            crumbs={[{ label: "Infrastructure" }, ...back, { label: e.name }]}
+            onTab={detailTab}
+            onOpen={openDetail}
+            onTerminal={openTerminal}
+            onRefresh={refresh}
+            onFindings={(f) => {
+              setFindingFocus(f);
+              go("Vulnerabilities");
+            }}
+            onBackups={(server) => {
+              setBackupServer(server);
+              go("Backups");
+            }}
+          />
+          <RelatedPanel assetKey={"server:" + e.id} />
+        </>
       );
     }
     if (d.kind === "stack") {
@@ -838,30 +844,35 @@ export default function App() {
         );
       const e = environments.find((e) => e.id === s.environmentId);
       return (
-        <StackWorkspace
-          key={s.id}
-          stack={s}
-          tab={d.tab}
-          environments={docker}
-          crumbs={[
-            { label: "Infrastructure" },
-            ...(e ? [{ label: e.name, onClick: () => openServer(e.id) }] : []),
-            ...back,
-            { label: s.name },
-          ]}
-          onTab={detailTab}
-          onOpen={openDetail}
-          onTerminal={openTerminal}
-          onPage={(p) => go(p as Page)}
-          onFindings={(f) => {
-            setFindingFocus(f);
-            go("Vulnerabilities");
-          }}
-          onBackups={(server) => {
-            setBackupServer(server);
-            go("Backups");
-          }}
-        />
+        <>
+          <StackWorkspace
+            key={s.id}
+            stack={s}
+            tab={d.tab}
+            environments={docker}
+            crumbs={[
+              { label: "Infrastructure" },
+              ...(e
+                ? [{ label: e.name, onClick: () => openServer(e.id) }]
+                : []),
+              ...back,
+              { label: s.name },
+            ]}
+            onTab={detailTab}
+            onOpen={openDetail}
+            onTerminal={openTerminal}
+            onPage={(p) => go(p as Page)}
+            onFindings={(f) => {
+              setFindingFocus(f);
+              go("Vulnerabilities");
+            }}
+            onBackups={(server) => {
+              setBackupServer(server);
+              go("Backups");
+            }}
+          />
+          <RelatedPanel assetKey={"stack:" + s.id} />
+        </>
       );
     }
     if (d.kind === "workload" || d.kind === "pod") {
@@ -914,34 +925,37 @@ export default function App() {
         />
       );
     return (
-      <ContainerWorkspace
-        key={e.id + "/" + d.container}
-        environment={e}
-        name={d.container}
-        tab={d.tab}
-        user={user!}
-        settings={settings}
-        environments={docker}
-        stacks={stacks}
-        onFindings={(f) => {
-          setFindingFocus(f);
-          go("Vulnerabilities");
-        }}
-        onBackups={(server) => {
-          setBackupServer(server);
-          go("Backups");
-        }}
-        refreshSeconds={settings.refreshSeconds}
-        crumbs={[
-          { label: "Infrastructure" },
-          { label: e.name, onClick: () => openServer(e.id) },
-          ...back,
-          { label: d.container },
-        ]}
-        onTab={detailTab}
-        onOpen={openDetail}
-        onTerminal={openTerminal}
-      />
+      <>
+        <ContainerWorkspace
+          key={e.id + "/" + d.container}
+          environment={e}
+          name={d.container}
+          tab={d.tab}
+          user={user!}
+          settings={settings}
+          environments={docker}
+          stacks={stacks}
+          onFindings={(f) => {
+            setFindingFocus(f);
+            go("Vulnerabilities");
+          }}
+          onBackups={(server) => {
+            setBackupServer(server);
+            go("Backups");
+          }}
+          refreshSeconds={settings.refreshSeconds}
+          crumbs={[
+            { label: "Infrastructure" },
+            { label: e.name, onClick: () => openServer(e.id) },
+            ...back,
+            { label: d.container },
+          ]}
+          onTab={detailTab}
+          onOpen={openDetail}
+          onTerminal={openTerminal}
+        />
+        <RelatedPanel assetKey={"container:" + e.id + "/" + d.container} />
+      </>
     );
   }
   async function logout() {
@@ -1004,8 +1018,11 @@ export default function App() {
     ["Dashboard", LayoutGrid],
     ["Manage dashboards", SlidersHorizontal],
     ["Overview", LayoutDashboard],
-    ["Resources", Tags],
     ["Environments", Server],
+    // The inventory replaces Resources (decision 6).
+    ["Inventory", Tags],
+    ["Service map", Network],
+    ["Hardware", Cpu],
     ["Fleets", Satellite],
     ["App templates", LayoutTemplate],
     ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
@@ -1339,9 +1356,11 @@ export default function App() {
                 }}
               />
             )}
-            {page === "Resources" && (
-              <Resources admin={admin} onOpen={openResource} />
+            {(page === "Inventory" || page === "Resources") && (
+              <Inventory admin={admin} />
             )}
+            {page === "Service map" && <ServiceMap />}
+            {page === "Hardware" && <Hardware />}
             {page === "Environments" && (
               <Environments
                 environments={environments}

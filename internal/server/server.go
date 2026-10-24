@@ -45,6 +45,7 @@ import (
 	"wemanageit/internal/modules/hosts"
 	"wemanageit/internal/modules/imports"
 	"wemanageit/internal/modules/instanceconfig"
+	"wemanageit/internal/modules/inventory"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/mcp"
@@ -147,6 +148,9 @@ type App struct {
 	Metrics *metricsmodule.Module
 	// Health raises alerts for critical failures of Core and its workers.
 	Health *health.Module
+
+	// Inventory is the asset inventory and service map.
+	Inventory *inventory.Module
 
 	// Replicas registers this Core among those sharing the database.
 	Replicas *replicas.Module
@@ -1305,6 +1309,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	aciModule.Register(private)
 	resourceModule.CoreCertificate = certificateModule.Expiry
 	resourceModule.Unencrypted = encryptionModule.Unencrypted
+	// The inventory projects every module above into one asset graph, so
+	// it starts after them; collection runs on the active Core only.
+	inventoryModule, err := inventory.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	inventorySources{db: db, auth: a, env: env, agents: agentModule, containers: containerModule, kubernetes: kubernetesModule, stacks: stackModule, alerts: alertModule, git: gitModule}.wire(inventoryModule)
+	inventoryModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { inventoryModule.Start(ctx); return nil })
 	// Every API operation is recorded before it runs (see the audit module).
 	recorded := auditModule.Inner(guarded)
 	(&apimodule.Module{Handler: Security(a.Protect(recorded)), Secure: secure}).Register(private)
@@ -1381,7 +1394,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Status domains reach only their status pages (see uptime.StatusHosts),
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public)))))), pattern)
-	app := &App{leader: leader, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule}
+	app := &App{leader: leader, Replicas: replicaModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Hosts: hostModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

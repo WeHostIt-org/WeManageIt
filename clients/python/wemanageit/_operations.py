@@ -9521,6 +9521,355 @@ class Operations:
         """
         return self.call("GET", "/api/search", query, None)
 
+    def list_inventory_assets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List inventory assets.
+
+        Assets the caller may read (resource mode, Automation workspaces, website membership and plugin asset rules apply); merged facets are shown once. Filters: kind (repeatable), q (name, key, identifiers, tags, description), tag, project, owner, criticality, effectiveCriticality, stage, lifecycle, health, source, warrantyBefore, state (present by default; missing, removed or any), automation=hide. groupBy returns counts per kind, project, owner, stage, server, workspace, site or tag:<key>. sort name, kind, criticality, health or location; order desc. offset; limit up to 500. attention counts what needs a look among readable assets.
+
+        ``GET /api/inventory/assets`` · requires any role.
+        """
+        return self.call("GET", "/api/inventory/assets", query, None)
+
+    def create_manual_asset(self, body: Any) -> Any:
+        """Create a manual asset.
+
+        kind service, hardware or external; name 1–120 characters; attributes as in PUT …/attributes. Needs the Inventory management right, or for a service, being a manager of its owner group. Audited.
+
+        ``POST /api/inventory/assets`` · requires any role.
+        Body schema: ``InventoryManualInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/inventory/assets", None, body)
+
+    def read_inventory_asset(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an inventory asset.
+
+        By ID or key. 404 when the caller may not read it. Facets the caller may not read are left out (a merged server shows its Proxmox facet only with Infrastructure administration). Facts never contain secrets.
+
+        ``GET /api/inventory/assets/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/inventory/assets/{id}", {"id": id}), query, None)
+
+    def remove_manual_asset(self, id: str) -> Any:
+        """Remove a manual asset.
+
+        Manual assets only (409 for discovered ones); needs the Inventory management right. Its edges go with it; history stays for the audit trail's retention. Audited.
+
+        ``DELETE /api/inventory/assets/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/inventory/assets/{id}", {"id": id}), None, None)
+
+    def update_asset_s_attributes(self, id: str, body: Any) -> Any:
+        """Update an asset's attributes.
+
+        Owner, project, criticality, stage, lifecycle, hardware and warranty fields, notes, tags, description and quick links. Needs write on the asset's resource, the right for its area (Infrastructure administration, Backup operations), the Inventory management right, or for criticality and stage being a manager of its owner group. version is required; 409 when it changed. A hardware field that differs from what discovery reports is kept as an override. Audited as inventory.attributes with the diff.
+
+        ``PUT /api/inventory/assets/{id}/attributes`` · requires any role.
+        Body schema: ``InventoryAttributes`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/inventory/assets/{id}/attributes", {"id": id}), None, body)
+
+    def list_asset_s_relationships(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an asset's relationships.
+
+        direction in, out or both (default); depth 1–4 (default 1); types filters edge types (comma-separated); state active (default), suggested or stale. Edges to assets the caller may not read are left out.
+
+        ``GET /api/inventory/assets/{id}/relationships`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/inventory/assets/{id}/relationships", {"id": id}), query, None)
+
+    def read_asset_s_change_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an asset's change history.
+
+        Newest first, 200 at a time; before (a change ID) pages. Diffs cover tracked facts, attributes and edges.
+
+        ``GET /api/inventory/assets/{id}/history`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/inventory/assets/{id}/history", {"id": id}), query, None)
+
+    def read_asset_s_timeline(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an asset's timeline.
+
+        History merged with the asset's alerts and open incidents, newest first. from and to (RFC 3339) bound it; the last 30 days by default.
+
+        ``GET /api/inventory/assets/{id}/timeline`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/inventory/assets/{id}/timeline", {"id": id}), query, None)
+
+    def add_note_to_asset(self, id: str, body: Any) -> Any:
+        """Add a note to an asset.
+
+        kind note or maintenance; text up to 4,000 characters. Needs the same access as attributes. Audited.
+
+        ``POST /api/inventory/assets/{id}/notes`` · requires any role.
+        Body schema: ``InventoryNoteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/inventory/assets/{id}/notes", {"id": id}), None, body)
+
+    def split_merged_asset(self, id: str, body: Any) -> Any:
+        """Split a merged asset.
+
+        Separates the named facets; the pairs are never merged again automatically. Needs the Inventory management or Infrastructure administration right. Audited.
+
+        ``POST /api/inventory/assets/{id}/split`` · requires any role.
+        Body schema: ``InventorySplitInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/inventory/assets/{id}/split", {"id": id}), None, body)
+
+    def change_several_assets(self, body: Any) -> Any:
+        """Change several assets.
+
+        Up to 500 asset IDs; sets owner group, project, criticality or stage, and adds or removes tags, on each asset the caller may change. refused says why the others were left. Audited.
+
+        ``PUT /api/inventory/bulk`` · requires any role.
+        Body schema: ``InventoryBulkInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/inventory/bulk", None, body)
+
+    def find_asset_by_key_or_identifier(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find an asset by key or identifier.
+
+        key (also environment:<id> and Compliance's stack:<environment>/<project>), or identifier as scheme:value (serial, mac, smbios-uuid, machine-id, cloud-instance:<provider>:<id>, fqdn, ip, s3-bucket …). 404 when none the caller may read matches.
+
+        ``GET /api/inventory/lookup`` · requires any role.
+        """
+        return self.call("GET", "/api/inventory/lookup", query, None)
+
+    def add_relationship(self, body: Any) -> Any:
+        """Add a relationship.
+
+        from and to are asset IDs or keys; type runs-on, part-of, depends-on, routes-to, backed-up-by, monitored-by, stores-on or provisions; via optional; reason required. Needs write (or the Inventory management right) on from and read on to. 409 for a runs-on or part-of cycle or a duplicate. Audited.
+
+        ``POST /api/inventory/edges`` · requires any role.
+        Body schema: ``InventoryEdgeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/inventory/edges", None, body)
+
+    def remove_relationship(self, id: str) -> Any:
+        """Remove a relationship.
+
+        Manual and imported relationships only; discovered and plugin ones go with their evidence. Same access as adding. Audited.
+
+        ``DELETE /api/inventory/edges/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/inventory/edges/{id}", {"id": id}), None, None)
+
+    def confirm_or_reject_suggested_relationship(self, id: str, body: Any) -> Any:
+        """Confirm or reject a suggested relationship.
+
+        decision confirm (it becomes manual, keeping its evidence) or reject (never suggested again); for a stale relationship, confirm keeps it and reject removes it. Same access as adding. Audited.
+
+        ``POST /api/inventory/edges/{id}/decision`` · requires any role.
+        Body schema: ``InventoryDecision`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/inventory/edges/{id}/decision", {"id": id}), None, body)
+
+    def list_identity_matches(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List identity matches.
+
+        Pairs of assets that may be the same machine (weak identifiers), and conflicting claims of strong ones (conflict). state suggested (default), accepted, rejected or all. Needs the Inventory management or Infrastructure administration right.
+
+        ``GET /api/inventory/matches`` · requires any role.
+        """
+        return self.call("GET", "/api/inventory/matches", query, None)
+
+    def accept_or_reject_identity_match(self, id: str, body: Any) -> Any:
+        """Accept or reject an identity match.
+
+        decision accept (merges, the primary facet chosen by precedence) or reject. Same right as listing. Audited as inventory.merge.accept or inventory.merge.reject.
+
+        ``POST /api/inventory/matches/{id}/decision`` · requires any role.
+        Body schema: ``InventoryDecision`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/inventory/matches/{id}/decision", {"id": id}), None, body)
+
+    def read_service_map(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the service map.
+
+        focus (an asset ID or key) with depth 1–4 (default 2) and direction, or the whole readable inventory. The list's filters, types (edge types) and automation=show (Automation and delivery kinds are hidden by default). Over 400 assets without a focus (or grouped=1) returns groups by groupBy (kind by default) with counts, health and edges between groups; expand names groups to open. layers adds incidents, findings or changes (last 24 hours); suggested=1 adds suggested edges. At most 1,500 assets (truncated).
+
+        ``GET /api/inventory/graph`` · requires any role.
+        """
+        return self.call("GET", "/api/inventory/graph", query, None)
+
+    def read_asset_health(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read asset health.
+
+        ids (up to 500, comma-separated or repeated). State down, degraded, maintenance, ok or unknown with its reasons, and the atRisk, unprotected and unwatched markers. Assets the caller may not read are left out.
+
+        ``GET /api/inventory/health`` · requires any role.
+        """
+        return self.call("GET", "/api/inventory/health", query, None)
+
+    def analyse_impact_of_operation(self, body: Any) -> Any:
+        """Analyse the impact of an operation.
+
+        targets (asset IDs or keys) with operation (stop, restart, reboot, upgrade, delete, restore, scale-down, disconnect, down), or route (a catalog method and actual path) resolved through the operation registry (404 when the route has no impact analysis). Down, interrupted, reduced capacity, at risk, unprotected and will-alert groups; owners and on-call; incidents, maintenance and recent changes. hidden counts affected assets the caller may not read, without naming them. incomplete when the depth or size cap was reached. policy says what the impact policy asks of the confirmation. Reads only; nothing is recorded.
+
+        ``POST /api/inventory/impact`` · requires any role.
+        Body schema: ``InventoryImpactInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/inventory/impact", None, body)
+
+    def export_inventory(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export the inventory.
+
+        format csv (default) or json; what assets (default) or graph (json: nodes and edges). The list's filters. Only assets the caller may read; facts as collected; never secrets. Up to 100,000 rows. Audited as inventory.export with the filters and the row count.
+
+        ``GET /api/inventory/export`` · requires any role.
+        """
+        return self.call("GET", "/api/inventory/export", query, None)
+
+    def import_manual_assets_from_c_s_v(self, body: Any) -> Any:
+        """Import manual assets from CSV.
+
+        csv (2 MiB, 5,000 rows) with a header row naming name and attribute fields (kind, manufacturer, model, serial, assetTag, supplier, orderRef, purchaseDate, cost, currency, warrantyEnd, supportEnd, endOfLife, site, location, rack, rackUnit, lifecycle, stage, criticality, notes, tags (;-separated), description). Rows update the manual asset with the same asset tag or serial, else create one. dryRun reports what would happen. Needs the Inventory management right. Audited.
+
+        ``POST /api/inventory/import`` · requires any role.
+        Body schema: ``InventoryImportInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/inventory/import", None, body)
+
+    def list_asset_kinds(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List asset kinds.
+
+        Core's and installed plugins' asset kinds with their category, icon, fact fields and whether the map hides them by default, and the edge types.
+
+        ``GET /api/inventory/kinds`` · requires any role.
+        """
+        return self.call("GET", "/api/inventory/kinds", query, None)
+
+    def list_inventory_sources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List inventory sources.
+
+        Each collector's last run, duration, asset and edge counts, error and unreachable scopes (environments, clusters, repositories).
+
+        ``GET /api/inventory/sources`` · requires administrator.
+        """
+        return self.call("GET", "/api/inventory/sources", query, None)
+
+    def collect_inventory_source_now(self, source: str) -> Any:
+        """Collect an inventory source now.
+
+        Runs the collector (up to 2 minutes), then correlation. 502 with why when it fails. Audited.
+
+        ``POST /api/inventory/sources/{source}/collect`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/inventory/sources/{source}/collect", {"source": source}), None, None)
+
+    def list_saved_inventory_views(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List saved inventory views.
+
+        The caller's own views and those shared with their groups or the organization. Data in a view is always read as the viewer.
+
+        ``GET /api/inventory/views`` · requires any role.
+        """
+        return self.call("GET", "/api/inventory/views", query, None)
+
+    def save_inventory_view(self, body: Any) -> Any:
+        """Save an inventory view.
+
+        kind map or list; ownerKind user (default), group (its managers) or organization (administrators); query and positions are JSON objects (256 KiB together). Up to 100 views per person. Sharing is audited.
+
+        ``POST /api/inventory/views`` · requires any role.
+        Body schema: ``InventoryViewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/inventory/views", None, body)
+
+    def update_saved_inventory_view(self, id: str, body: Any) -> Any:
+        """Update a saved inventory view.
+
+        Its owner, a manager of its group, or an administrator; version required, 409 when it changed.
+
+        ``PUT /api/inventory/views/{id}`` · requires any role.
+        Body schema: ``InventoryViewInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/inventory/views/{id}", {"id": id}), None, body)
+
+    def delete_saved_inventory_view(self, id: str) -> Any:
+        """Delete a saved inventory view.
+
+        Its owner, a manager of its group, or an administrator.
+
+        ``DELETE /api/inventory/views/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/inventory/views/{id}", {"id": id}), None, None)
+
+    def list_projects(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List projects.
+
+        Every project with the number of readable assets in it (their effective project). Projects group and scope assets; they grant no access.
+
+        ``GET /api/inventory/projects`` · requires any role.
+        """
+        return self.call("GET", "/api/inventory/projects", query, None)
+
+    def create_project(self, body: Any) -> Any:
+        """Create a project.
+
+        Needs the Inventory management right. name 1–80 characters, unique ignoring case. Audited.
+
+        ``POST /api/inventory/projects`` · requires any role.
+        Body schema: ``InventoryProjectInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/inventory/projects", None, body)
+
+    def update_project(self, id: str, body: Any) -> Any:
+        """Update a project.
+
+        Needs the Inventory management right. Audited.
+
+        ``PUT /api/inventory/projects/{id}`` · requires any role.
+        Body schema: ``InventoryProjectInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/inventory/projects/{id}", {"id": id}), None, body)
+
+    def delete_project(self, id: str) -> Any:
+        """Delete a project.
+
+        Needs the Inventory management right. Assets keep everything else; their project is cleared. Audited.
+
+        ``DELETE /api/inventory/projects/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/inventory/projects/{id}", {"id": id}), None, None)
+
+    def read_backstage_import_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Backstage import settings.
+
+        Repositories whose catalog-info.yaml files are imported, their paths and the last import's entity count and errors.
+
+        ``GET /api/inventory/backstage`` · requires administrator.
+        """
+        return self.call("GET", "/api/inventory/backstage", query, None)
+
+    def update_backstage_import_settings(self, body: Any) -> Any:
+        """Update the Backstage import settings.
+
+        repositories: [{repositoryId, paths}] (up to 100 repositories and 50 YAML paths each, inside the repository). A read-only import: Component and System become services, Resource an external asset (or the asset its wemanageit.io/asset annotation names), Domain a project, dependsOn and partOf edges; nothing is written to the repositories and no location URL is followed. Audited.
+
+        ``PUT /api/inventory/backstage`` · requires administrator.
+        Body schema: ``InventoryBackstage`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/inventory/backstage", None, body)
+
+    def read_inventory_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read inventory settings.
+
+        Collection interval, inference (network inference separately), DNS enrichment (on by default), warranty alert days, owner requirement and the impact policy. History retention follows the audit trail's.
+
+        ``GET /api/inventory/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/inventory/settings", query, None)
+
+    def update_inventory_settings(self, body: Any) -> Any:
+        """Update inventory settings.
+
+        collectSeconds 60–3600; warrantyAlertDays up to four of 1–730; requireOwnerFor and impactPolicy.typedConfirmation 0–4. DNS enrichment resolves domains through the probe guard's resolver and never connects. Audited.
+
+        ``PUT /api/inventory/settings`` · requires administrator.
+        Body schema: ``InventorySettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/inventory/settings", None, body)
+
     def read_dashboard_summary(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the dashboard summary.
 

@@ -336,6 +336,36 @@ export type InstanceWorkspacesChange = { addMembers?: ({ role?: string; userId?:
 export type InstanceWorkspacesChanged = { changed: number; instance: { defaults: { color: string; members: ({ role: string; userId: string; username: string; })[] | null; trashDays: number; version: number; }; superAdmin: boolean; workspaces: ({ admins: number; color: string; default: boolean; id: string; items: number; members: number; name: string; trashDays: number; version: number; })[] | null; }; };
 export type IntelFile = string;
 export type IntelLoaded = { loaded: string; };
+export type InventoryAsset = { atRisk: boolean; attributes: { assetTag: string; cost: number | null; criticality: number; currency: string; description: string; discovered: Record<string, string> | null; endOfLife: string; lifecycle: string; links: ({ title: string; url: string; })[] | null; location: string; manufacturer: string; model: string; notes: string; orderRef: string; overrides: string[] | null; ownerGroup: string; ownerUser: string; projectId: string; purchaseDate: string; rack: string; rackUnit: number; serial: string; site: string; stage: string; supplier: string; supportEnd: string; tags: string[] | null; updatedAt: string | null; updatedBy: string; version: number; warrantyEnd: string; }; canEdit: boolean; criticality: number; criticalityFrom: { id: string; name: string; } | null; description: string; effectiveCriticality: number; facets: ({ facts: Record<string, unknown> | null; id: string; key: string; kind: string; name: string; source: string; })[] | null; facts: Record<string, unknown> | null; findings: { critical: number; drift: number; high: number; low: number; medium: number; } | null; firstSeen: string; health: string; healthDetail: { atRisk: boolean; id: string; reasons: ({ level: string; signal: string; text: string; })[] | null; state: string; unprotected: boolean; unwatched: boolean; }; id: string; identifiers: ({ scheme: string; strength: number; trusted: boolean; value: string; })[] | null; incidents: ({ id: string; number: string; severity: string; title: string; })[] | null; key: string; kind: string; lastSeen: string; links: ({ title: string; url: string; })[] | null; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; source: string; stage: string; state: string; tags: string[] | null; workspace: { id: string; name: string; } | null; };
+export type InventoryAttributes = { assetTag?: string; cost?: number | null; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; };
+export type InventoryBackstage = { repositories?: ({ entities?: number; errors?: string[] | null; paths?: string[] | null; repositoryId?: string; })[] | null; };
+export type InventoryBulkInput = { addTags?: string[] | null; criticality?: number | null; ids?: string[] | null; ownerGroup?: string | null; projectId?: string | null; removeTags?: string[] | null; stage?: string | null; };
+export type InventoryBulkResult = { changed: number; refused: Record<string, string> | null; };
+export type InventoryChange = { actor: string; actorKind: string; assetId: string; assetName: string; at: string; change: string; diff: unknown; id: number; };
+export type InventoryDecision = { decision?: string; reason?: string; };
+export type InventoryEdge = { confidence: number; createdBy: string; evidence: Record<string, unknown> | null; firstSeen: string; from: string; id: string; label: string; lastSeen: string; origin: string; reason: string; source: string; state: string; to: string; type: string; via: string; };
+export type InventoryEdgeInput = { from?: string; reason?: string; to?: string; type?: string; via?: string; };
+export type InventoryExport = string;
+export type InventoryGraph = { edges: ({ confidence: number; createdBy: string; evidence: Record<string, unknown> | null; firstSeen: string; from: string; id: string; label: string; lastSeen: string; origin: string; reason: string; source: string; state: string; to: string; type: string; via: string; })[] | null; focus: string; groupEdges: ({ count: number; from: string; to: string; })[] | null; grouped: boolean; groups: ({ count: number; expanded: boolean; health: Record<string, number> | null; id: string; label: string; })[] | null; nodes: ({ atRisk: boolean; changed: string | null; criticality: number; effectiveCriticality: number; facets: number; findings: number; group: string; health: string; id: string; incidents: number; key: string; kind: string; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; stage: string; unprotected: boolean; unwatched: boolean; })[] | null; truncated: boolean; };
+export type InventoryHealth = { atRisk: boolean; id: string; reasons: ({ level: string; signal: string; text: string; })[] | null; state: string; unprotected: boolean; unwatched: boolean; };
+export type InventoryImpact = { atRisk: ({ criticality: number; id: string; key: string; kind: string; name: string; why: string; })[] | null; down: ({ criticality: number; id: string; key: string; kind: string; name: string; why: string; })[] | null; hidden: number; highestCriticality: number; incidents: ({ id: string; number: string; severity: string; title: string; })[] | null; incomplete: boolean; interrupted: ({ criticality: number; id: string; key: string; kind: string; name: string; why: string; })[] | null; maintenance: string[] | null; onCall: string[] | null; operation: string; owners: ({ id: string; name: string; })[] | null; policy: { requireReason: boolean; typedConfirmation: boolean; }; provisionedBy: ({ criticality: number; id: string; key: string; kind: string; name: string; why: string; })[] | null; recentChanges: ({ actor: string; actorKind: string; assetId: string; assetName: string; at: string; change: string; diff: unknown; id: number; })[] | null; reduced: ({ criticality: number; id: string; key: string; kind: string; name: string; why: string; })[] | null; targets: ({ criticality: number; id: string; key: string; kind: string; name: string; why: string; })[] | null; unprotected: ({ criticality: number; id: string; key: string; kind: string; name: string; why: string; })[] | null; willAlert: ({ criticality: number; id: string; key: string; kind: string; name: string; why: string; })[] | null; };
+export type InventoryImpactInput = { operation?: string; route?: { method?: string; path?: string; } | null; targets?: string[] | null; };
+export type InventoryImportInput = { csv?: string; dryRun?: boolean; };
+export type InventoryImportResult = { created: number; dryRun: boolean; errors: ({ message: string; row: number; })[] | null; updated: number; };
+export type InventoryKinds = { edgeTypes: string[] | null; kinds: ({ category: string; facts: ({ key: string; label: string; tracked: boolean; })[] | null; hardware: boolean; hidden: boolean; icon: string; kind: string; label: string; manual: boolean; plugin: string; })[] | null; };
+export type InventoryManualInput = { attributes?: { assetTag?: string; cost?: number | null; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; }; kind?: string; name?: string; };
+export type InventoryMatch = { a: { id: string; name: string; }; aKind: string; b: { id: string; name: string; }; bKind: string; conflict: boolean; createdAt: string; decidedBy: string; id: string; identifiers: (Record<string, string> | null)[] | null; state: string; };
+export type InventoryNoteInput = { kind?: string; text?: string; };
+export type InventoryPage = { attention: { conflicts: number; matches: number; noOwner: number; staleEdges: number; suggestedEdges: number; unprotected: number; unwatched: number; warrantyEnding: number; }; groups: ({ count: number; health: Record<string, number> | null; key: string; label: string; })[] | null; items: ({ atRisk: boolean; criticality: number; effectiveCriticality: number; facets: number; health: string; id: string; key: string; kind: string; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; source: string; stage: string; state: string; tags: string[] | null; })[] | null; kinds: Record<string, number> | null; limit: number; offset: number; total: number; };
+export type InventoryProject = { assets: number; createdAt: string; createdBy: string; description: string; id: string; name: string; ownerGroup: string; };
+export type InventoryProjectInput = { description?: string; name?: string; ownerGroup?: string; };
+export type InventoryRelationships = { asset: string; edges: ({ confidence: number; createdBy: string; evidence: Record<string, unknown> | null; firstSeen: string; from: string; id: string; label: string; lastSeen: string; origin: string; reason: string; source: string; state: string; to: string; type: string; via: string; })[] | null; nodes: ({ atRisk: boolean; changed: string | null; criticality: number; effectiveCriticality: number; facets: number; findings: number; group: string; health: string; id: string; incidents: number; key: string; kind: string; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; stage: string; unprotected: boolean; unwatched: boolean; })[] | null; truncated: boolean; };
+export type InventorySettings = { collectSeconds?: number; dnsEnrichment?: boolean; impactPolicy?: { blockUnattended?: boolean; requireReason?: boolean; typedConfirmation?: number; }; inference?: boolean; networkInference?: boolean; requireOwnerFor?: number; warrantyAlertDays?: number[] | null; };
+export type InventorySource = { assets: number; durationMs: number; edges: number; error: string; lastFinished: string | null; lastStarted: string | null; source: string; unreachable: string[] | null; };
+export type InventorySplitInput = { facets?: string[] | null; };
+export type InventoryTimelineEntry = { at: string; detail: unknown; kind: string; level: string; title: string; };
+export type InventoryView = { canEdit: boolean; createdBy: string; id: string; kind: string; name: string; ownerId: string; ownerKind: string; positions: unknown; query: unknown; updatedAt: string; version: number; };
+export type InventoryViewInput = { kind?: string; name?: string; ownerId?: string; ownerKind?: string; positions?: unknown; query?: unknown; version?: number; };
 export type Invitation = { acceptedAt: string | null; acceptedBy: string; accountDays: number; createdAt: string; createdBy: string; email: string; expiresAt: string; id: string; note: string; provider: string; providerId: string; revokedAt: string | null; role: string; state: string; workspaces: ({ id: string; role: string; })[] | null; };
 export type InvitationInput = { accountDays?: number; days: number; email?: string; note?: string; providerId?: string; role: string; workspaces?: ({ id?: string; role?: string; })[] | null; };
 export type InvitationOffer = { accountDays: number; expiresAt: string; note: string; provider: string; providerId: string; role: string; workspaces: number; };
@@ -578,7 +608,7 @@ export type ProxmoxBackupInput = { mode?: string; storage: string; vmid: number;
 export type ProxmoxBackups = { archives: ({ createdAt: string; format: string; node: string; notes: string; protected: boolean; size: number; storage: string; verification: string; verifiedAt: string | null; verifiedBy: string; vmid: number; volid: string; })[] | null; errors: string[] | null; records: ({ consistency: string; createdAt: string; evidence: string; finishedAt: string | null; id: string; jobId: string; kind: string; mode: string; node: string; requestedBy: string; status: string; storage: string; targetVmid: number; type: string; vmid: number; volid: string; })[] | null; };
 export type ProxmoxInput = { fingerprint?: string; name: string; tokenId: string; tokenSecret?: string; url: string; version?: number; };
 export type ProxmoxIntegration = { discoveredAt: string | null; error: string; fingerprint: string; guests: number; id: string; name: string; nodes: number; tokenId: string; url: string; version: number; };
-export type ProxmoxInventory = { discoveredAt: string; guests: ({ configOk: boolean; cpu: number; disk: number; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; })[] | null; nodes: ({ cpu: number; maxCpu: number; maxMem: number; mem: number; name: string; status: string; uptime: number; })[] | null; storage: ({ content: string; guests: number[] | null; name: string; node: string; shared: boolean; status: string; total: number; type: string; used: number; })[] | null; };
+export type ProxmoxInventory = { discoveredAt: string; guests: ({ configOk: boolean; cpu: number; disk: number; macs: string[] | null; maxCpu: number; maxDisk: number; maxMem: number; mem: number; name: string; node: string; smbiosUuid: string; status: string; tags: string[] | null; template: boolean; type: string; uptime: number; vmid: number; volumes: ({ key: string; size: string; storage: string; volume: string; })[] | null; })[] | null; nodes: ({ cpu: number; maxCpu: number; maxMem: number; mem: number; name: string; status: string; uptime: number; })[] | null; storage: ({ content: string; guests: number[] | null; name: string; node: string; shared: boolean; status: string; total: number; type: string; used: number; })[] | null; };
 export type ProxmoxRestoreInput = { node: string; overwrite?: boolean; start?: boolean; storage: string; targetVmid?: number; volid: string; };
 export type ProxmoxUpdateDecision = { approve: boolean; note?: string; };
 export type ProxmoxUpdatePlan = { approval: string; approvedAt: string | null; approvedBy: string; commands: string[] | null; createdAt: string; createdBy: string; digest: string; environmentId: string; family: string; guest: string; healthUrl: string; id: string; integrationId: string; method: string; node: string; note: string; reboot: string; rollback: boolean; runs: ({ createdAt: string; finishedAt: string | null; id: string; jobId: string; override: string; planId: string; report: { approval: string; gate: string; health: string[] | null; healthy: boolean; message: string; output: string; rebooted: boolean; recovered: boolean; rolledBack: boolean; seconds: number; snapshot: string; upgraded: boolean; }; requestedBy: string; startedAt: string | null; status: string; })[] | null; type: string; vmid: number; };
@@ -6923,6 +6953,228 @@ export interface Operations {
    */
   searchWorkspace(query?: Query): Promise<SearchResults>;
   /**
+   * List inventory assets.
+   * Assets the caller may read (resource mode, Automation workspaces, website membership and plugin asset rules apply); merged facets are shown once. Filters: kind (repeatable), q (name, key, identifiers, tags, description), tag, project, owner, criticality, effectiveCriticality, stage, lifecycle, health, source, warrantyBefore, state (present by default; missing, removed or any), automation=hide. groupBy returns counts per kind, project, owner, stage, server, workspace, site or tag:<key>. sort name, kind, criticality, health or location; order desc. offset; limit up to 500. attention counts what needs a look among readable assets.
+   * `GET /api/inventory/assets` · requires any role.
+   */
+  listInventoryAssets(query?: Query): Promise<InventoryPage>;
+  /**
+   * Create a manual asset.
+   * kind service, hardware or external; name 1–120 characters; attributes as in PUT …/attributes. Needs the Inventory management right, or for a service, being a manager of its owner group. Audited.
+   * `POST /api/inventory/assets` · requires any role.
+   */
+  createManualAsset(body: InventoryManualInput): Promise<InventoryAsset>;
+  /**
+   * Read an inventory asset.
+   * By ID or key. 404 when the caller may not read it. Facets the caller may not read are left out (a merged server shows its Proxmox facet only with Infrastructure administration). Facts never contain secrets.
+   * `GET /api/inventory/assets/{id}` · requires any role.
+   */
+  readInventoryAsset(id: string, query?: Query): Promise<InventoryAsset>;
+  /**
+   * Remove a manual asset.
+   * Manual assets only (409 for discovered ones); needs the Inventory management right. Its edges go with it; history stays for the audit trail's retention. Audited.
+   * `DELETE /api/inventory/assets/{id}` · requires any role.
+   */
+  removeManualAsset(id: string): Promise<OK>;
+  /**
+   * Update an asset's attributes.
+   * Owner, project, criticality, stage, lifecycle, hardware and warranty fields, notes, tags, description and quick links. Needs write on the asset's resource, the right for its area (Infrastructure administration, Backup operations), the Inventory management right, or for criticality and stage being a manager of its owner group. version is required; 409 when it changed. A hardware field that differs from what discovery reports is kept as an override. Audited as inventory.attributes with the diff.
+   * `PUT /api/inventory/assets/{id}/attributes` · requires any role.
+   */
+  updateAssetSAttributes(id: string, body: InventoryAttributes): Promise<InventoryAttributes>;
+  /**
+   * List an asset's relationships.
+   * direction in, out or both (default); depth 1–4 (default 1); types filters edge types (comma-separated); state active (default), suggested or stale. Edges to assets the caller may not read are left out.
+   * `GET /api/inventory/assets/{id}/relationships` · requires any role.
+   */
+  listAssetSRelationships(id: string, query?: Query): Promise<InventoryRelationships>;
+  /**
+   * Read an asset's change history.
+   * Newest first, 200 at a time; before (a change ID) pages. Diffs cover tracked facts, attributes and edges.
+   * `GET /api/inventory/assets/{id}/history` · requires any role.
+   */
+  readAssetSChangeHistory(id: string, query?: Query): Promise<InventoryChange[]>;
+  /**
+   * Read an asset's timeline.
+   * History merged with the asset's alerts and open incidents, newest first. from and to (RFC 3339) bound it; the last 30 days by default.
+   * `GET /api/inventory/assets/{id}/timeline` · requires any role.
+   */
+  readAssetSTimeline(id: string, query?: Query): Promise<InventoryTimelineEntry[]>;
+  /**
+   * Add a note to an asset.
+   * kind note or maintenance; text up to 4,000 characters. Needs the same access as attributes. Audited.
+   * `POST /api/inventory/assets/{id}/notes` · requires any role.
+   */
+  addNoteToAsset(id: string, body: InventoryNoteInput): Promise<InventoryChange>;
+  /**
+   * Split a merged asset.
+   * Separates the named facets; the pairs are never merged again automatically. Needs the Inventory management or Infrastructure administration right. Audited.
+   * `POST /api/inventory/assets/{id}/split` · requires any role.
+   */
+  splitMergedAsset(id: string, body: InventorySplitInput): Promise<OK>;
+  /**
+   * Change several assets.
+   * Up to 500 asset IDs; sets owner group, project, criticality or stage, and adds or removes tags, on each asset the caller may change. refused says why the others were left. Audited.
+   * `PUT /api/inventory/bulk` · requires any role.
+   */
+  changeSeveralAssets(body: InventoryBulkInput): Promise<InventoryBulkResult>;
+  /**
+   * Find an asset by key or identifier.
+   * key (also environment:<id> and Compliance's stack:<environment>/<project>), or identifier as scheme:value (serial, mac, smbios-uuid, machine-id, cloud-instance:<provider>:<id>, fqdn, ip, s3-bucket …). 404 when none the caller may read matches.
+   * `GET /api/inventory/lookup` · requires any role.
+   */
+  findAssetByKeyOrIdentifier(query?: Query): Promise<InventoryAsset>;
+  /**
+   * Add a relationship.
+   * from and to are asset IDs or keys; type runs-on, part-of, depends-on, routes-to, backed-up-by, monitored-by, stores-on or provisions; via optional; reason required. Needs write (or the Inventory management right) on from and read on to. 409 for a runs-on or part-of cycle or a duplicate. Audited.
+   * `POST /api/inventory/edges` · requires any role.
+   */
+  addRelationship(body: InventoryEdgeInput): Promise<InventoryEdge>;
+  /**
+   * Remove a relationship.
+   * Manual and imported relationships only; discovered and plugin ones go with their evidence. Same access as adding. Audited.
+   * `DELETE /api/inventory/edges/{id}` · requires any role.
+   */
+  removeRelationship(id: string): Promise<OK>;
+  /**
+   * Confirm or reject a suggested relationship.
+   * decision confirm (it becomes manual, keeping its evidence) or reject (never suggested again); for a stale relationship, confirm keeps it and reject removes it. Same access as adding. Audited.
+   * `POST /api/inventory/edges/{id}/decision` · requires any role.
+   */
+  confirmOrRejectSuggestedRelationship(id: string, body: InventoryDecision): Promise<InventoryEdge>;
+  /**
+   * List identity matches.
+   * Pairs of assets that may be the same machine (weak identifiers), and conflicting claims of strong ones (conflict). state suggested (default), accepted, rejected or all. Needs the Inventory management or Infrastructure administration right.
+   * `GET /api/inventory/matches` · requires any role.
+   */
+  listIdentityMatches(query?: Query): Promise<InventoryMatch[]>;
+  /**
+   * Accept or reject an identity match.
+   * decision accept (merges, the primary facet chosen by precedence) or reject. Same right as listing. Audited as inventory.merge.accept or inventory.merge.reject.
+   * `POST /api/inventory/matches/{id}/decision` · requires any role.
+   */
+  acceptOrRejectIdentityMatch(id: string, body: InventoryDecision): Promise<OK>;
+  /**
+   * Read the service map.
+   * focus (an asset ID or key) with depth 1–4 (default 2) and direction, or the whole readable inventory. The list's filters, types (edge types) and automation=show (Automation and delivery kinds are hidden by default). Over 400 assets without a focus (or grouped=1) returns groups by groupBy (kind by default) with counts, health and edges between groups; expand names groups to open. layers adds incidents, findings or changes (last 24 hours); suggested=1 adds suggested edges. At most 1,500 assets (truncated).
+   * `GET /api/inventory/graph` · requires any role.
+   */
+  readServiceMap(query?: Query): Promise<InventoryGraph>;
+  /**
+   * Read asset health.
+   * ids (up to 500, comma-separated or repeated). State down, degraded, maintenance, ok or unknown with its reasons, and the atRisk, unprotected and unwatched markers. Assets the caller may not read are left out.
+   * `GET /api/inventory/health` · requires any role.
+   */
+  readAssetHealth(query?: Query): Promise<InventoryHealth[]>;
+  /**
+   * Analyse the impact of an operation.
+   * targets (asset IDs or keys) with operation (stop, restart, reboot, upgrade, delete, restore, scale-down, disconnect, down), or route (a catalog method and actual path) resolved through the operation registry (404 when the route has no impact analysis). Down, interrupted, reduced capacity, at risk, unprotected and will-alert groups; owners and on-call; incidents, maintenance and recent changes. hidden counts affected assets the caller may not read, without naming them. incomplete when the depth or size cap was reached. policy says what the impact policy asks of the confirmation. Reads only; nothing is recorded.
+   * `POST /api/inventory/impact` · requires any role.
+   */
+  analyseImpactOfOperation(body: InventoryImpactInput): Promise<InventoryImpact>;
+  /**
+   * Export the inventory.
+   * format csv (default) or json; what assets (default) or graph (json: nodes and edges). The list's filters. Only assets the caller may read; facts as collected; never secrets. Up to 100,000 rows. Audited as inventory.export with the filters and the row count.
+   * `GET /api/inventory/export` · requires any role.
+   */
+  exportInventory(query?: Query): Promise<InventoryExport>;
+  /**
+   * Import manual assets from CSV.
+   * csv (2 MiB, 5,000 rows) with a header row naming name and attribute fields (kind, manufacturer, model, serial, assetTag, supplier, orderRef, purchaseDate, cost, currency, warrantyEnd, supportEnd, endOfLife, site, location, rack, rackUnit, lifecycle, stage, criticality, notes, tags (;-separated), description). Rows update the manual asset with the same asset tag or serial, else create one. dryRun reports what would happen. Needs the Inventory management right. Audited.
+   * `POST /api/inventory/import` · requires any role.
+   */
+  importManualAssetsFromCSV(body: InventoryImportInput): Promise<InventoryImportResult>;
+  /**
+   * List asset kinds.
+   * Core's and installed plugins' asset kinds with their category, icon, fact fields and whether the map hides them by default, and the edge types.
+   * `GET /api/inventory/kinds` · requires any role.
+   */
+  listAssetKinds(query?: Query): Promise<InventoryKinds>;
+  /**
+   * List inventory sources.
+   * Each collector's last run, duration, asset and edge counts, error and unreachable scopes (environments, clusters, repositories).
+   * `GET /api/inventory/sources` · requires administrator.
+   */
+  listInventorySources(query?: Query): Promise<InventorySource[]>;
+  /**
+   * Collect an inventory source now.
+   * Runs the collector (up to 2 minutes), then correlation. 502 with why when it fails. Audited.
+   * `POST /api/inventory/sources/{source}/collect` · requires administrator.
+   */
+  collectInventorySourceNow(source: string): Promise<InventorySource>;
+  /**
+   * List saved inventory views.
+   * The caller's own views and those shared with their groups or the organization. Data in a view is always read as the viewer.
+   * `GET /api/inventory/views` · requires any role.
+   */
+  listSavedInventoryViews(query?: Query): Promise<InventoryView[]>;
+  /**
+   * Save an inventory view.
+   * kind map or list; ownerKind user (default), group (its managers) or organization (administrators); query and positions are JSON objects (256 KiB together). Up to 100 views per person. Sharing is audited.
+   * `POST /api/inventory/views` · requires any role.
+   */
+  saveInventoryView(body: InventoryViewInput): Promise<InventoryView>;
+  /**
+   * Update a saved inventory view.
+   * Its owner, a manager of its group, or an administrator; version required, 409 when it changed.
+   * `PUT /api/inventory/views/{id}` · requires any role.
+   */
+  updateSavedInventoryView(id: string, body: InventoryViewInput): Promise<InventoryView>;
+  /**
+   * Delete a saved inventory view.
+   * Its owner, a manager of its group, or an administrator.
+   * `DELETE /api/inventory/views/{id}` · requires any role.
+   */
+  deleteSavedInventoryView(id: string): Promise<OK>;
+  /**
+   * List projects.
+   * Every project with the number of readable assets in it (their effective project). Projects group and scope assets; they grant no access.
+   * `GET /api/inventory/projects` · requires any role.
+   */
+  listProjects(query?: Query): Promise<InventoryProject[]>;
+  /**
+   * Create a project.
+   * Needs the Inventory management right. name 1–80 characters, unique ignoring case. Audited.
+   * `POST /api/inventory/projects` · requires any role.
+   */
+  createProject(body: InventoryProjectInput): Promise<InventoryProject>;
+  /**
+   * Update a project.
+   * Needs the Inventory management right. Audited.
+   * `PUT /api/inventory/projects/{id}` · requires any role.
+   */
+  updateProject(id: string, body: InventoryProjectInput): Promise<InventoryProject>;
+  /**
+   * Delete a project.
+   * Needs the Inventory management right. Assets keep everything else; their project is cleared. Audited.
+   * `DELETE /api/inventory/projects/{id}` · requires any role.
+   */
+  deleteProject(id: string): Promise<OK>;
+  /**
+   * Read the Backstage import settings.
+   * Repositories whose catalog-info.yaml files are imported, their paths and the last import's entity count and errors.
+   * `GET /api/inventory/backstage` · requires administrator.
+   */
+  readBackstageImportSettings(query?: Query): Promise<InventoryBackstage>;
+  /**
+   * Update the Backstage import settings.
+   * repositories: [{repositoryId, paths}] (up to 100 repositories and 50 YAML paths each, inside the repository). A read-only import: Component and System become services, Resource an external asset (or the asset its wemanageit.io/asset annotation names), Domain a project, dependsOn and partOf edges; nothing is written to the repositories and no location URL is followed. Audited.
+   * `PUT /api/inventory/backstage` · requires administrator.
+   */
+  updateBackstageImportSettings(body: InventoryBackstage): Promise<InventoryBackstage>;
+  /**
+   * Read inventory settings.
+   * Collection interval, inference (network inference separately), DNS enrichment (on by default), warranty alert days, owner requirement and the impact policy. History retention follows the audit trail's.
+   * `GET /api/inventory/settings` · requires administrator.
+   */
+  readInventorySettings(query?: Query): Promise<InventorySettings>;
+  /**
+   * Update inventory settings.
+   * collectSeconds 60–3600; warrantyAlertDays up to four of 1–730; requireOwnerFor and impactPolicy.typedConfirmation 0–4. DNS enrichment resolves domains through the probe guard's resolver and never connects. Audited.
+   * `PUT /api/inventory/settings` · requires administrator.
+   */
+  updateInventorySettings(body: InventorySettings): Promise<InventorySettings>;
+  /**
    * Read the dashboard summary.
    * Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
    * `GET /api/summary` · requires any role.
@@ -6944,6 +7196,7 @@ export interface Operations {
 
 /** name: [method, path, path parameters, has body] */
 export const routes: Record<keyof Operations, [string, string, string[], boolean]> = {
+  acceptOrRejectIdentityMatch: ["POST","/api/inventory/matches/{id}/decision",["id"],true],
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   acknowledgeInstanceHealthAlert: ["POST","/api/health/instance/alerts/{id}/acknowledge",["id"],false],
   actOnUptimeMonitor: ["POST","/api/uptime/monitors/{id}/{action}",["id","action"],true],
@@ -6951,13 +7204,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
+  addNoteToAsset: ["POST","/api/inventory/assets/{id}/notes",["id"],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
   addPluginCatalog: ["POST","/api/marketplace/catalogs",[],true],
   addPluginConnection: ["POST","/api/plugins/{id}/connections",["id"],true],
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
+  addRelationship: ["POST","/api/inventory/edges",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
   addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
+  analyseImpactOfOperation: ["POST","/api/inventory/impact",[],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyInstanceConfiguration: ["POST","/api/instance/config/apply",[],true],
   applyKubernetesManifests: ["POST","/api/environments/{id}/kubernetes/apply",["id"],true],
@@ -7013,6 +7269,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
   changeServiceLogArchive: ["PUT","/api/service-logs/archive",[],true],
   changeSettingsAcrossWorkspaces: ["PUT","/api/instance/workspaces",[],true],
+  changeSeveralAssets: ["PUT","/api/inventory/bulk",[],true],
   changeSeveralMonitors: ["POST","/api/uptime/monitors/bulk",[],true],
   changeStatusPageDomain: ["PUT","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],true],
   changeSwarmConfigSLabels: ["PUT","/api/swarms/{id}/configs/{object}",["id","object"],true],
@@ -7043,9 +7300,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   clearMonitorSHistory: ["DELETE","/api/uptime/monitors/{id}/beats",["id"],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
+  collectInventorySourceNow: ["POST","/api/inventory/sources/{source}/collect",["source"],false],
   commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
+  confirmOrRejectSuggestedRelationship: ["POST","/api/inventory/edges/{id}/decision",["id"],true],
   connectDockerSwarm: ["POST","/api/swarms",[],true],
   connectManagedCluster: ["POST","/api/kubernetes/cloud",[],true],
   connectOrDisconnectContainer: ["POST","/api/environments/{id}/networks/{network}/{action}",["id","network","action"],true],
@@ -7095,12 +7354,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createKubernetesApplication: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/applications",["id","ns"],true],
   createKubernetesNamespace: ["POST","/api/environments/{id}/kubernetes/namespaces",["id"],true],
   createMaintenanceWindow: ["POST","/api/uptime/maintenance",[],true],
+  createManualAsset: ["POST","/api/inventory/assets",[],true],
   createOnboardingKey: ["POST","/api/agent-keys",[],true],
   createOrImportStack: ["POST","/api/stacks",[],true],
   createOrUpdateSharedValue: ["PUT","/api/stack-values/{name}",["name"],true],
   createOverlayNetwork: ["POST","/api/swarms/{id}/networks",["id"],true],
   createPipeline: ["POST","/api/pipelines",[],true],
   createProcedure: ["POST","/api/procedures",[],true],
+  createProject: ["POST","/api/inventory/projects",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
   createResourceType: ["POST","/api/resource-types",[],true],
   createSchedule: ["POST","/api/schedules",[],true],
@@ -7165,11 +7426,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteMaintenanceWindow: ["DELETE","/api/uptime/maintenance/{id}",["id"],false],
   deletePipeline: ["DELETE","/api/pipelines/{id}",["id"],false],
   deleteProcedure: ["DELETE","/api/procedures/{id}",["id"],true],
+  deleteProject: ["DELETE","/api/inventory/projects/{id}",["id"],false],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
   deleteResourceType: ["DELETE","/api/resource-types/{id}",["id"],false],
   deleteRow: ["DELETE","/api/workspaces/{id}/datatables/rows",["id"],true],
   deleteSBOM: ["DELETE","/api/vulnerabilities/artifacts/{id}",["id"],false],
+  deleteSavedInventoryView: ["DELETE","/api/inventory/views/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
   deleteSecretBackend: ["DELETE","/api/secret-backends/{id}",["id"],false],
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
@@ -7223,8 +7486,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
   exportInstanceConfiguration: ["GET","/api/instance/config",[],false],
+  exportInventory: ["GET","/api/inventory/export",[],false],
   exportMonitorsInUptimeKumaSFormat: ["GET","/api/uptime/export",[],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
+  findAssetByKeyOrIdentifier: ["GET","/api/inventory/lookup",[],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
@@ -7239,6 +7504,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
   importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
   importKubeconfigContext: ["POST","/api/kubeconfig/import",[],true],
+  importManualAssetsFromCSV: ["POST","/api/inventory/import",[],true],
   importRepositorySSnapshots: ["POST","/api/backup-repositories/{id}/import",["id"],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   insertRow: ["POST","/api/workspaces/{id}/datatables/rows",["id"],true],
@@ -7273,6 +7539,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listApplicationTemplates: ["GET","/api/templates",[],false],
   listApprovals: ["GET","/api/approvals",[],false],
   listApps: ["GET","/api/apps",[],false],
+  listAssetKinds: ["GET","/api/inventory/kinds",[],false],
+  listAssetSRelationships: ["GET","/api/inventory/assets/{id}/relationships",["id"],false],
   listAuditDestinations: ["GET","/api/audit/destinations",[],false],
   listAuditFilterValues: ["GET","/api/audit/facets",[],false],
   listAzureConnections: ["GET","/api/aci/connections",[],false],
@@ -7340,12 +7608,15 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listHelmReleases: ["GET","/api/environments/{id}/kubernetes/helm/releases",["id"],false],
   listHelmRepositories: ["GET","/api/kubernetes/helm/repositories",[],false],
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
+  listIdentityMatches: ["GET","/api/inventory/matches",[],false],
   listImageBuilds: ["GET","/api/builds",[],false],
   listImports: ["GET","/api/imports",[],false],
   listIncidents: ["GET","/api/uptime/incidents",[],false],
   listIngressClasses: ["GET","/api/environments/{id}/kubernetes/ingressclasses",["id"],false],
   listInstalledPlugins: ["GET","/api/plugins",[],false],
   listIntegrationsWaitingForTheirPlugin: ["GET","/api/plugins/legacy",[],false],
+  listInventoryAssets: ["GET","/api/inventory/assets",[],false],
+  listInventorySources: ["GET","/api/inventory/sources",[],false],
   listInvitations: ["GET","/api/authentication/invitations",[],false],
   listItemVersions: ["GET","/api/item-versions",[],false],
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
@@ -7377,6 +7648,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPluginSScheduleRuns: ["GET","/api/plugins/{id}/schedules",["id"],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
+  listProjects: ["GET","/api/inventory/projects",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
   listProtectedContainersAndMachines: ["GET","/api/backup-recovery/items",[],false],
   listProviderMigrations: ["GET","/api/authentication/providers/{id}/migrations",["id"],false],
@@ -7395,6 +7667,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRoleMappings: ["GET","/api/authentication/mappings",[],false],
   listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
+  listSavedInventoryViews: ["GET","/api/inventory/views",[],false],
   listSchedules: ["GET","/api/schedules",[],false],
   listSecretBackends: ["GET","/api/secret-backends",[],false],
   listSecurityPolicyChanges: ["GET","/api/authentication/policy/history",[],false],
@@ -7521,7 +7794,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readAppSettings: ["GET","/api/apps/settings",[],false],
   readAppTemplates: ["GET","/api/apps/templates",[],false],
   readApproval: ["GET","/api/approvals/{id}",["id"],false],
+  readAssetHealth: ["GET","/api/inventory/health",[],false],
+  readAssetSChangeHistory: ["GET","/api/inventory/assets/{id}/history",["id"],false],
+  readAssetSTimeline: ["GET","/api/inventory/assets/{id}/timeline",["id"],false],
   readAuditSettings: ["GET","/api/audit/settings",[],false],
+  readBackstageImportSettings: ["GET","/api/inventory/backstage",[],false],
   readBackupCoverage: ["GET","/api/backup-coverage",[],false],
   readBackupDashboard: ["GET","/api/backup-dashboard",[],false],
   readBackupGate: ["GET","/api/backup-gate",[],false],
@@ -7583,6 +7860,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readIngressForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],false],
   readInstalledPlugin: ["GET","/api/plugins/{id}",["id"],false],
   readInstanceHealth: ["GET","/api/health/instance",[],false],
+  readInventoryAsset: ["GET","/api/inventory/assets/{id}",["id"],false],
+  readInventorySettings: ["GET","/api/inventory/settings",[],false],
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readJobsDispatcherSStatus: ["GET","/api/jobs/health",[],false],
   readKubernetesAccess: ["GET","/api/environments/{id}/kubernetes/access",["id"],false],
@@ -7633,6 +7912,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServiceLogArchive: ["GET","/api/service-logs/archive",[],false],
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
   readServiceLogs: ["GET","/api/service-logs",[],false],
+  readServiceMap: ["GET","/api/inventory/graph",[],false],
   readSideroOmniConnection: ["GET","/api/kubernetes/omni",[],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
   readStatusOverview: ["GET","/api/uptime/overview",[],false],
@@ -7711,9 +7991,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeKubernetesAccess: ["DELETE","/api/environments/{id}/kubernetes/access/{entry}",["id","entry"],false],
   removeKubernetesApplication: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
   removeKubernetesStack: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}",["id","ns","stack"],false],
+  removeManualAsset: ["DELETE","/api/inventory/assets/{id}",["id"],false],
   removePluginCatalog: ["DELETE","/api/marketplace/catalogs/{id}",["id"],false],
   removePluginConnection: ["DELETE","/api/plugins/{id}/connections/{conn}",["id","conn"],false],
   removeProxmoxCluster: ["DELETE","/api/proxmox/{id}",["id"],false],
+  removeRelationship: ["DELETE","/api/inventory/edges/{id}",["id"],false],
   removeRemoteInstance: ["DELETE","/api/remote-instances/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
   removeStatusPageDomain: ["DELETE","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],false],
@@ -7801,6 +8083,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveGitOpsAutomation: ["PUT","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   saveGuestUpdateRules: ["PUT","/api/proxmox-updates/settings",[],true],
   saveImageUpdateSettings: ["PUT","/api/image-updates/settings",[],true],
+  saveInventoryView: ["POST","/api/inventory/views",[],true],
   saveMailServer: ["PUT","/api/authentication/mail",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
@@ -7852,6 +8135,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],
+  splitMergedAsset: ["POST","/api/inventory/assets/{id}/split",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
@@ -7885,8 +8169,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateAlerter: ["PUT","/api/alerters/{id}",["id"],true],
   updateApp: ["PUT","/api/apps/{id}",["id"],true],
   updateApplicationTemplate: ["PUT","/api/templates/{id}",["id"],true],
+  updateAssetSAttributes: ["PUT","/api/inventory/assets/{id}/attributes",["id"],true],
   updateAuditDestination: ["PUT","/api/audit/destinations/{id}",["id"],true],
   updateAzureConnection: ["PUT","/api/aci/connections/{id}",["id"],true],
+  updateBackstageImportSettings: ["PUT","/api/inventory/backstage",[],true],
   updateBackupGate: ["PUT","/api/backup-gate",[],true],
   updateBackupPolicy: ["PUT","/api/backup-policies/{id}",["id"],true],
   updateBackupRepository: ["PUT","/api/backup-repositories/{id}",["id"],true],
@@ -7920,14 +8206,17 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateHTTPRoute: ["PUT","/api/http-routes/{id}",["id"],true],
   updateImageBuild: ["PUT","/api/builds/{id}",["id"],true],
   updateIncident: ["PUT","/api/uptime/incidents/{id}",["id"],true],
+  updateInventorySettings: ["PUT","/api/inventory/settings",[],true],
   updateMaintenanceWindow: ["PUT","/api/uptime/maintenance/{id}",["id"],true],
   updatePipeline: ["PUT","/api/pipelines/{id}",["id"],true],
   updateProcedure: ["PUT","/api/procedures/{id}",["id"],true],
+  updateProject: ["PUT","/api/inventory/projects/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],
   updateResourceSync: ["PUT","/api/gitops/syncs/{id}",["id"],true],
   updateResourceType: ["PUT","/api/resource-types/{id}",["id"],true],
   updateRow: ["PUT","/api/workspaces/{id}/datatables/rows",["id"],true],
+  updateSavedInventoryView: ["PUT","/api/inventory/views/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateSecretBackend: ["PUT","/api/secret-backends/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],

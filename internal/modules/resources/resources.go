@@ -286,6 +286,10 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
+// Validate checks and normalizes details, for other modules that keep
+// them (the inventory).
+func (in *Details) Validate() error { return in.validate() }
+
 func (in *Details) validate() error {
 	in.Description = strings.TrimSpace(in.Description)
 	if utf8.RuneCountInString(in.Description) > 500 {
@@ -372,8 +376,9 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save details")
 		return
 	}
-	// Forget details of resources that no longer exist.
-	if _, err = tx.Exec(r.Context(), catalog+`DELETE FROM resource_metadata m WHERE NOT EXISTS(SELECT 1 FROM base b WHERE b.kind=m.kind AND b.id=m.id)`); err != nil {
+	// Forget details of catalog resources that no longer exist. Rows of
+	// other kinds belong to the inventory, keyed by its asset keys.
+	if _, err = tx.Exec(r.Context(), catalog+`DELETE FROM resource_metadata m WHERE m.kind=ANY($1) AND NOT EXISTS(SELECT 1 FROM base b WHERE b.kind=m.kind AND b.id=m.id)`, Kinds); err != nil {
 		platform.Error(w, 500, "Could not save details")
 		return
 	}

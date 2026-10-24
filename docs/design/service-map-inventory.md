@@ -1,6 +1,6 @@
 # Service map and inventory
 
-Status: design, for review before the build. Nothing here is implemented. It is built in phases (see [§12](#12-phases-and-merge-requests)), each phase its own merge request.
+Status: **approved 2026-10-22**, with the decisions in [§15](#15-decisions). Built in phases (see [§12](#12-phases-and-merge-requests)); the Core features of this round are combined into one merge request.
 
 **Goal.** WeManageIt already knows most of what an operator runs: servers, engines and clusters; containers, stacks, Swarm and Kubernetes workloads; Proxmox nodes and guests; websites and their domains; backup policies and repositories; uptime monitors; connection resources; and, through plugins, network gear, NAS pools, cloud instances and more. That knowledge sits in separate modules and pages. This design adds one **inventory** of all of it (a CMDB-lite), a **relationship graph** between the assets, **ownership, tags and criticality**, **hardware lifecycle and warranty**, an interactive **service map** with a health overlay, **blast-radius analysis** before disruptive actions, **change history** per asset, and **export and an API**. Plugins get an API to contribute assets and relationships.
 
@@ -28,14 +28,14 @@ Five rules shape the design:
 12. [Phases and merge requests](#12-phases-and-merge-requests)
 13. [Interlocks with sibling designs](#13-interlocks-with-sibling-designs)
 14. [Test plan](#14-test-plan)
-15. [Open questions](#15-open-questions)
+15. [Decisions](#15-decisions)
 
 ## 1. Scope
 
 **In scope**
 
-- One inventory of every asset kind in [§4.1](#41-asset-kinds), with a stable key, facts, health, tags, owner, criticality and stage.
-- A typed relationship graph with seven edge types: the six requested (**runs-on**, **depends-on**, **routes-to**, **backed-up-by**, **monitored-by**, **stores-on**) plus **part-of** for containment. Edges are discovered, contributed by plugins, suggested by inference or added by hand.
+- One inventory of every asset kind in [§4.1](#41-asset-kinds), with a stable key, facts, health, tags, owner, criticality, stage and an optional **project**.
+- A typed relationship graph with eight edge types: the six requested (**runs-on**, **depends-on**, **routes-to**, **backed-up-by**, **monitored-by**, **stores-on**) plus **part-of** for containment and **provisions** for the billing or provisioning system that created an asset (WHMCS → OVH server). Edges are discovered, contributed by plugins, suggested by inference or added by hand.
 - Identity correlation: one machine seen as a Proxmox guest, a WeManageIt server and a cloud instance is shown as one asset.
 - Hardware lifecycle and warranty, including manually recorded hardware.
 - The **Inventory**, **Asset**, **Service map** and **Hardware** pages, plus a Relationships panel on existing detail pages.
@@ -43,12 +43,15 @@ Five rules shape the design:
 - Change history and a per-asset timeline.
 - CSV and JSON export, CSV import of manual hardware, and a REST API with `spec.go` entries, MCP read tools and CLI.
 - Plugin API 6 `contributes.assets`.
+- A read-only import of Backstage `catalog-info.yaml` files from the Git repositories WeManageIt knows (phase H).
+- Grouping and scoping by an optional **project** on any asset, infrastructure included.
 
 **Out of scope** (see [§3](#3-benchmark-netbox-snipe-it-backstage-datadog) for the reasoning)
 
 - IPAM, VLANs, cabling and rack elevations drawn to scale (NetBox's DCIM core).
 - Check-out of assets to people, licences, consumables and depreciation (Snipe-IT's asset-management core).
-- Catalog files in Git repositories (`catalog-info.yaml`) and a software-template scaffolder (Backstage).
+- Writing catalog files back to Git, and a software-template scaffolder (Backstage).
+- Two-way NetBox synchronisation in Core: it is a plugin in the plugins repository, planned after API 6 ([§12](#12-phases-and-merge-requests)).
 - Request-level traffic edges from APM agents. Trace-derived edges come later, from the Observability workspace ([§13](#13-interlocks-with-sibling-designs)).
 - Enforcing anything from the inventory. Compliance and drift rules belong to their own design.
 
@@ -108,7 +111,7 @@ Legend: **Match** means built in this design. **Defer** means a good fit, planne
 | Export templates (Jinja) | **Skip** | CSV and JSON export. Templates execute user code, so they are out |
 | REST and GraphQL API, webhooks | **Match** (REST) / **Defer** (GraphQL) / **Match** (events via webhooks) | Changes are published as `inventory.*` events, which webhooks and Flows already consume |
 | Plugins | **Match** | Plugin API 6 `contributes.assets` |
-| Two-way sync with NetBox | **Defer** | A plugin, not Core: it imports NetBox devices as assets with identifiers |
+| Sync with NetBox | **Planned** (plugin) | A NetBox plugin in the plugins repository, on API 6: it contributes NetBox devices, VMs, sites and racks as assets with identifiers (serial, MAC, FQDN, IP) and cables as `depends-on via cable` relations. Core's correlation merges them with what it already knows. Not in Core |
 
 ### 3.2 Snipe-IT (IT asset management)
 
@@ -135,7 +138,7 @@ Legend: **Match** means built in this design. **Defer** means a good fit, planne
 | Required owner | **Match** (encouraged) | Owner is optional, but the Inventory page lists "No owner" as a filter and attention item. An optional setting can require it for criticality 1 |
 | Lifecycle (experimental, production, deprecated) | **Match** | As `stage` (production, staging, development, test) plus lifecycle |
 | Relations: dependsOn, partOf, ownedBy, providesApi, consumesApi | **Match** (dependsOn, partOf, ownedBy) / **Skip** (API relations) | — |
-| `catalog-info.yaml` in repositories, discovery processors | **Defer** | A read-only import from the Git repositories WeManageIt already knows, mapping to manual services and edges. Declarative configuration ([platform design](platform.md)) can carry inventory attributes first |
+| `catalog-info.yaml` in repositories, discovery processors | **Match** (phase H) | A read-only import from the Git repositories WeManageIt already knows: `Component` and `System` become `service` assets, `Resource` becomes `external` (or matches an asset by annotation), `spec.owner` maps to a group by name, `spec.lifecycle` to stage, `dependsOn` and `partOf` to edges (origin `import`). Nothing is written back |
 | Catalog graph plugin | **Match** | The service map |
 | Scorecards and Tech Insights | **Skip** here | The Compliance and drift design owns rule evaluation and attaches its findings to assets |
 | TechDocs | **Skip** | Quick links on the asset cover runbooks |
@@ -162,42 +165,43 @@ An **asset** is anything in the inventory. Each has a **kind**, a **key** that s
 
 | Category | Kind | Key | Source | Guarded by | Live? |
 |---|---|---|---|---|---|
-| Compute | `server` | `server:<environment id>` | environments + agents + hosts + hostinfo | `server` | Persisted |
-| | `docker-engine` | `engine:<environment id>` | environments (non-agent Docker) | `server` | Persisted |
-| | `k8s-cluster` | `k8s:<environment id>` | environments (kind kubernetes) | `server` | Persisted |
+| Compute | `server` | `server:<environment id>` | environments (agent servers and Docker engines; `facts.engine` says which) + agents + hosts + hostinfo | `server` | Persisted |
+| | `cluster` | `cluster:<environment id>` | environments (kind kubernetes) | `server` | Persisted |
 | | `k8s-node` | `k8s-node:<env>/<name>` | kubernetes | `server` | Live → snapshot |
 | | `swarm` | `swarm:<id>` | swarm | `swarm` | Persisted |
 | | `swarm-node` | `swarm-node:<swarm>/<node id>` | swarm | `swarm` | Live → snapshot |
-| | `proxmox-cluster`, `proxmox-node`, `proxmox-guest` | `pve:<integration>`, `pve-node:<integration>/<node>`, `pve-guest:<integration>/<vmid>` | proxmox inventory | Infrastructure administration ([§11.1](#111-who-sees-an-asset)) | Discovery snapshot |
+| | `proxmox-cluster`, `proxmox-node`, `proxmox-guest` | `proxmox-cluster:<integration>`, `proxmox-node:<integration>/<node>`, `proxmox-guest:<integration>/<vmid>` | proxmox inventory | Infrastructure administration ([§11.1](#111-who-sees-an-asset)) | Discovery snapshot |
 | | `fleet` | `fleet:<group id>` | fleets | `fleet_group_access` | Persisted |
 | Workloads | `stack` | `stack:<id>` | stacks | `stack` | Persisted |
 | | `stack-service` | `stack-service:<stack>/<service>` | stacks (declared services) | `stack` | Persisted |
 | | `container` | `container:<env>/<name>` | containers | `server` (its environment) | Live → snapshot |
 | | `swarm-stack`, `swarm-service` | `swarm-stack:<id>`, `swarm-service:<swarm>/<name>` | swarm | `swarm` | Mixed |
-| | `k8s-namespace`, `k8s-workload`, `k8s-service`, `k8s-ingress` | `k8s-ns:<env>/<ns>`, `k8s-wl:<env>/<ns>/<kind>/<name>`, … | kubernetes | `server` + the namespace list of `kube_access` | Live → snapshot |
+| | `k8s-namespace`, `k8s-object` | `k8s-namespace:<env>/<ns>`, `k8s-object:<env>/<ns>/<Kind>/<name>` (workloads, Services, Ingresses; `facts.objectKind`) | kubernetes | `server` + the namespace list of `kube_access` | Live → snapshot |
 | Web | `website` | `website:<id>` | websites | `website_members` | Persisted |
 | | `domain` | `domain:<fqdn>` | websites, status page domains, Core TLS hostnames, plugins (Pangolin, Cloudflare) | Readable when any asset that names it is readable | Derived |
-| | `certificate` | `cert:<sha256 of DER>` | Core TLS, status domain certificates, certificates seen by monitors (`uptime_state.cert`) | As its domain | Derived |
-| | `http-route` | `route:<id>` | routes (Automation HTTP endpoints) | Its Automation workspace | Persisted |
+| | `endpoint` | `endpoint:<host>:<port>` (SNI name, normalised) | websites, status domains, uptime monitors with `https`/`tls`, Core TLS, Pangolin exposure, Kubernetes Ingress TLS hosts | As its domain | Derived |
+| | `certificate` | `certificate:<sha256 of DER>` | Core TLS, status domain certificates, certificates seen by monitors (`uptime_state.cert`) | As its domain | Derived |
+| | `http-route` | `http-route:<id>` | routes (Automation HTTP endpoints) | Its Automation workspace | Persisted |
 | Data | `backup-policy` | `backup-policy:<id>` | backup policies | `backup-policy` | Persisted |
-| | `backup-repository` | `backup-repo:<id>` | `backup_repositories` | Backup operations right, or a policy using it | Persisted |
+| | `backup-repository` | `backup-repository:<id>` | `backup_repositories` | Backup operations right, or a policy using it | Persisted |
 | | `volume` | `volume:<env>/<name>` | Docker volumes | `server` | Live → snapshot |
-| | `proxmox-storage` | `pve-storage:<integration>/<id>` | proxmox inventory | Infrastructure administration | Snapshot |
-| | `object-storage` | `storage:<workspace>/<id>` | storage | Its Automation workspace | Persisted |
+| | `proxmox-storage` | `proxmox-storage:<integration>/<id>` | proxmox inventory | Infrastructure administration | Snapshot |
+| | `object-storage` | `object-storage:<id>` | storage | Its Automation workspace | Persisted |
 | | `registry` | `registry:<id>` | registries | `registry` | Persisted |
-| Automation | `connection-resource` | `connres:<id>` | connresources | Its Automation workspace | Persisted |
+| Automation | `connection-resource` | `connection-resource:<id>` | connresources | Its Automation workspace | Persisted |
 | | `action`, `flow`, `procedure`, `schedule` | as in the `resources` catalog | actions, flows, procedures, schedules | Workspace, and `procedure` in resource mode | Persisted (hidden on the map by default) |
 | Delivery | `repository`, `build`, `checkout` | as in the `resources` catalog | git, builds, checkouts | `repository`, `build`, `checkout` | Persisted (hidden on the map by default) |
-| Monitoring | `uptime-monitor`, `status-page` | `monitor:<id>`, `status-page:<id>` | uptime | `uptime-monitor`, `status-page` | Persisted |
-| Plugins | `plugin:<plugin>:<type>` | `p:<plugin>/<connection>/<type>/<external id>` | Plugin API 6 | Infrastructure administration, or a bound Core asset ([§9.4](#94-who-sees-plugin-assets)) | Collected |
-| Manual | `service` | `service:<uuid>` | People | Owner team, or Inventory management | Persisted |
-| | `hardware` | `hw:<uuid>` | People, CSV import | Inventory management | Persisted |
-| | `external` | `ext:<uuid>` | People: SaaS and third parties (DNS provider, payment gateway, upstream API) | Inventory management | Persisted |
+| Monitoring | `uptime-monitor`, `status-page` | `uptime-monitor:<id>`, `status-page:<id>` | uptime | `uptime-monitor`, `status-page` | Persisted |
+| Plugins | `<plugin>:<type>` (for example `unifi:switch`, `hetzner:server`), with an optional shared `class` (`cloud.server`) | `<plugin>:<type>:<connection>/<external id>` | Plugin API 6 | Infrastructure administration, or a bound Core asset ([§9.4](#94-who-sees-plugin-assets)) | Collected |
+| Manual | `service` | `service:<uuid>` | People, Backstage import | Owner team, or Inventory management | Persisted |
+| | `hardware` | `hardware:<uuid>` | People, CSV import | Inventory management | Persisted |
+| | `external` | `external:<uuid>` | People, Backstage import: SaaS and third parties (DNS provider, payment gateway, upstream API) | Inventory management | Persisted |
 
 Key choices:
 
+- **A key is `<kind>:<id>`**, the same form the Compliance and drift design uses for its assets, so a finding's asset is an inventory key. Two aliases are resolved too: `stack:<environment id>/<compose project>` finds the saved stack (or the containers of an unsaved project), and `environment:<id>` finds the server or cluster.
 - **Containers are keyed by name, not by container ID.** Compose recreates containers on every deploy. The name (`<project>-<service>-<n>`) is stable, so ownership and history survive a redeploy. The container ID is a fact, and its change is recorded as "recreated".
-- **Domains and certificates are derived assets.** No module owns them today. They exist while something references them, so a domain on a website and on a status page is one asset.
+- **Domains, endpoints and certificates are derived assets.** No module owns them today. They exist while something references them, so a domain on a website and on a status page is one asset. An endpoint is **part-of** its domain and **depends-on** its certificate.
 - **Automation and delivery kinds are in the inventory but hidden on the map by default**, so the map stays about running infrastructure. One filter shows them.
 
 ### 4.2 Edge types
@@ -211,8 +215,9 @@ Key choices:
 | `backed-up-by` | The target protects the source | volume, container, server or guest → backup-policy; guest → Proxmox backup storage | Target broken ⇒ source unprotected (not down) |
 | `monitored-by` | The target watches the source | container, stack, server, domain → uptime-monitor; host → Zabbix host (plugin) | Target broken ⇒ blind spot (not down) |
 | `stores-on` | The source's data lives on the target | container → volume; guest → proxmox-storage; backup-policy → backup-repository; backup-repository → bucket (S3, Backblaze plugin); proxmox-storage → TrueNAS dataset (plugin) | Target down ⇒ source down or data at risk |
+| `provisions` | The source created and bills the target | WHMCS service → OVH or Hetzner server (plugins); cloud account → instance | Not walked for outages. Shown as context ("provisioned by WHMCS service #4411"), and impact lists it when the target is deleted |
 
-`part-of` is the one addition to the six requested types. Without it, "the containers of this stack" and "the nodes of this cluster" would have to be faked as `runs-on` or `depends-on`, and grouping and impact would be wrong. Each edge also carries `via`, a free qualifier ("compose-depends-on", "tls", "uplink", "trace", "nfs", "image"), which the UI shows on hover and filters by.
+`part-of` and `provisions` are the two additions to the six requested types. Without `part-of`, "the containers of this stack" and "the nodes of this cluster" would have to be faked as `runs-on` or `depends-on`, and grouping and impact would be wrong. `provisions` records who pays for and created an asset, which a hosting provider (WHMCS selling OVH servers) needs on the map. Each edge also carries `via`, a free qualifier ("compose-depends-on", "tls", "uplink", "trace", "nfs", "image"), which the UI shows on hover and filters by. Plugin relations keep their own verb (`uplinks-to`, `attached-to`, `balances`) as the edge's `label`, mapped by the manifest to one of the eight types ([§9.2](#92-manifest)).
 
 ### 4.3 Edge origins and states
 
@@ -223,6 +228,7 @@ Key choices:
 | `inferred` | A heuristic, with a confidence below 1 (for example, a container's environment names another container's host) | Never shown as fact: it stays **suggested** until someone confirms (it becomes `manual`) or rejects it (remembered, never suggested again) |
 | `manual` | A person, with a reason | A person removes it. If an endpoint is removed, the edge is marked **stale** and listed for review, not deleted |
 | `trace` | The Observability workspace (later) | Traffic stops for 7 days |
+| `import` | A Backstage `catalog-info.yaml` import ([§6.6](#66-backstage-catalog-import)) | The file no longer declares it at the next import |
 
 Edge state is `active`, `suggested`, `rejected` or `stale`.
 
@@ -236,14 +242,19 @@ One machine often appears several times: as a Proxmox guest, as a WeManageIt ser
 | `machine-id` | Strong | Agent (`/etc/machine-id`) |
 | `cloud-instance:<provider>` | Strong | Agent (cloud metadata, when the agent detects it), cloud plugins |
 | `serial` | Strong for hardware | Agent DMI (`product_serial`), disks (`hostinfo`), plugins (UniFi, TrueNAS) |
-| `docker-engine-id` | Strong | Docker engines, Portainer plugin |
+| `docker-engine-id` | Strong | Docker engines, Core's Portainer import |
 | `k8s-node-uid` | Strong | Kubernetes |
 | `mac` | Medium (strong when two or more match) | Agent, Proxmox guest NICs, UniFi clients, cloud plugins |
+| `zpool-guid`, `zfs-dataset`, `ceph-fsid`, `ceph-osd`, `rbd-pool`, `rbd-image`, `cephfs`, `iscsi-iqn`, `wwn` | Strong | Storage plugins (TrueNAS, Ceph), Proxmox storage configuration, agents |
+| `nfs-export` (`host:/path`, normalised), `smb-share` (`//host/name`, case-insensitive) | Strong | Storage plugins, Proxmox storage, agent mounts |
+| `s3-bucket` (`endpoint/bucket`, endpoint lower case, default port dropped, AWS regional and global forms unified), `s3-endpoint` | Strong | S3, Backblaze and cloud plugins, backup repository URLs |
+| `provider-id:<provider>`, `arn` | Strong | Cloud plugins (volumes, load balancers, buckets) |
+| `cidr`, `vlan` | Weak (grouping only, never merges) | Network plugins |
 | `fqdn`, `hostname`, `ip` | Weak | Everyone |
 
 Rules:
 
-- **Two strong identifiers in common, or one strong and two medium, merge automatically.** The merged asset keeps every source as a **facet** (the server facet, the Proxmox facet, the AWS facet). Its primary facet is chosen by precedence: agent server, then hypervisor guest, then cloud instance, then plugin.
+- **Two strong identifiers in common, or one strong and two medium, merge automatically; so does one strong identifier between a server and the guest or instance it runs as** (an agent server and its Proxmox guest share the SMBIOS UUID but often only one NIC). The merged asset keeps every source as a **facet** (the server facet, the Proxmox facet, the AWS facet). Its primary facet is chosen by precedence: agent server, then hypervisor guest, then cloud instance, then plugin.
 - **Weak matches only suggest.** They appear under **Inventory → Matches** for someone to accept or reject. A rejected pair is never suggested again.
 - **Only trusted reporters can claim strong identifiers.** A server that is not yet approved (security workstream 12), or whose agent is revoked, does not take part in merging, because an agent controls what it reports. If two approved sources claim the same strong identifier for different machines, nothing is merged, both assets are flagged, and an attention item is raised.
 - **Merging is reversible.** **Split** separates the facets again and records it in history. Manual attributes stay on the primary facet.
@@ -256,7 +267,8 @@ Edges attach to the facet that reported them and are shown on the merged asset.
 - **Owner**: a group (team) from Identity & access, and optionally a person. Plugins and discovery never set owners. A `service` asset passes its owner to its parts as the *effective* owner unless they have their own.
 - **Tags**: the existing tags. For the kinds in today's `resources.Kinds` they stay in `resource_metadata`, and environment tags stay in `environments.tags`. Other kinds get `resource_metadata` rows keyed by their inventory kind and key. Tags in `key:value` form (`site:ams1`, `app:shop`) become groupable dimensions. No new tag store.
 - **Criticality**: 1 (critical), 2 (high), 3 (medium), 4 (low) or unset. **Effective criticality** is the most critical of the asset's own value and that of everything that depends on it through `runs-on`, `part-of`, `routes-to`, `stores-on` and `depends-on`. A server hosting a criticality-1 service is effectively criticality 1. Both values are shown, and the effective one explains where it comes from.
-- **Stage**: production, staging, development, test or unset. It is set by hand, or taken from a `stage:` or `env:` tag. This is the "environment" the brief means: in WeManageIt an *environment* is an engine or server, so the UI says **Stage** to avoid the clash. See [§15](#15-open-questions).
+- **Stage**: production, staging, development, test or unset. It is set by hand, or taken from a `stage:` or `env:` tag. This is the "environment" the brief means: in WeManageIt an *environment* is an engine or server, so the UI says **Stage** to avoid the clash. Environments get no new field (decision 1).
+- **Project**: an optional label for grouping and scoping any asset, infrastructure included (decision 2). Projects are a small list (`inventory_projects`: name, description, owner group) managed under **Inventory → Projects**. An asset's **effective project** is its own, else the project of what it is **part-of** (a container takes its stack's), else of what it **runs-on** only when every asset on that host shares one project. Projects are filters and scopes: saved views, dashboard variables, exports, compliance policy scopes and scores, and incident routing can name a project. **They are not a permission boundary**: who may read an asset is still decided by resource mode and workspaces (§11.1). The function `inventory.ProjectOf(ctx, key)` is what other modules call.
 
 ### 4.6 Health
 
@@ -320,9 +332,9 @@ CREATE TABLE inventory_edges(
   id uuid PRIMARY KEY,
   from_id uuid NOT NULL REFERENCES inventory_assets(id) ON DELETE CASCADE,
   to_id uuid NOT NULL REFERENCES inventory_assets(id) ON DELETE CASCADE,
-  type text NOT NULL CHECK (type IN ('runs-on','part-of','depends-on','routes-to','backed-up-by','monitored-by','stores-on')),
+  type text NOT NULL CHECK (type IN ('runs-on','part-of','depends-on','routes-to','backed-up-by','monitored-by','stores-on','provisions')),
   via text NOT NULL DEFAULT '',
-  origin text NOT NULL CHECK (origin IN ('discovered','plugin','inferred','manual','trace')),
+  origin text NOT NULL CHECK (origin IN ('discovered','plugin','inferred','manual','trace','import')),
   source text NOT NULL DEFAULT '',          -- core:stacks/compose-depends-on, plugin:unifi:<conn>, user
   evidence jsonb NOT NULL DEFAULT '{}',     -- the rule's reason, e.g. {"label":"com.docker.compose.project","value":"shop"}
   confidence real NOT NULL DEFAULT 1,
@@ -352,7 +364,7 @@ CREATE TABLE inventory_sources(               -- collector status, one row per s
 INSERT INTO module_migrations VALUES('inventory',1);
 ```
 
-Removed assets are kept with `state='removed'` (and their edges marked stale) for the history retention period, so a container that comes back under the same key keeps its ID, owner and history. A sweep deletes removed assets older than the retention period. Manual assets are only removed by a person.
+Removed assets are kept with `state='removed'` (and their edges marked stale) for the history retention period (the audit trail's), so a container that comes back under the same key keeps its ID, owner and history. A sweep deletes removed assets older than the retention period. Manual assets are only removed by a person.
 
 ### 5.2 Version 2: history
 
@@ -376,9 +388,14 @@ INSERT INTO module_migrations VALUES('inventory',2);
 ### 5.3 Version 3: attributes (ownership, criticality, lifecycle)
 
 ```sql
+CREATE TABLE inventory_projects(              -- optional grouping and scoping label (decision 2)
+  id uuid PRIMARY KEY, name text NOT NULL, description text NOT NULL DEFAULT '',
+  owner_group uuid, created_by text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX inventory_projects_name ON inventory_projects(lower(name));
 CREATE TABLE inventory_attributes(
   asset_id uuid PRIMARY KEY REFERENCES inventory_assets(id) ON DELETE CASCADE,
   owner_group uuid, owner_user uuid,
+  project_id uuid REFERENCES inventory_projects(id) ON DELETE SET NULL,
   criticality smallint CHECK (criticality BETWEEN 1 AND 4),
   stage text CHECK (stage IN ('production','staging','development','test')),
   lifecycle text CHECK (lifecycle IN ('planned','ordered','in-stock','deployed','maintenance','retired','disposed')),
@@ -394,6 +411,7 @@ CREATE TABLE inventory_attributes(
   updated_by text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX inventory_attributes_asset_tag ON inventory_attributes(asset_tag) WHERE asset_tag <> '';
 CREATE INDEX inventory_attributes_owner ON inventory_attributes(owner_group);
+CREATE INDEX inventory_attributes_project ON inventory_attributes(project_id);
 CREATE INDEX inventory_attributes_warranty ON inventory_attributes(warranty_end) WHERE warranty_end IS NOT NULL;
 INSERT INTO module_migrations VALUES('inventory',3);
 ```
@@ -401,6 +419,8 @@ INSERT INTO module_migrations VALUES('inventory',3);
 Discovered hardware facts (manufacturer, model, serial from the agent's DMI or a plugin) fill these fields as long as the field is not in `overrides`. When a person edits such a field it joins `overrides`. When the discovered value later differs from the override, the asset page shows both, so a swapped board or a wrong serial is noticed.
 
 Tags, descriptions and quick links are not here: they stay in `resource_metadata` (see [§4.5](#45-ownership-tags-criticality-and-stage)).
+
+Incidents names services by ID. Core database snapshots cover tables only (which is why Fleets dropped its view), so there is no `services` view: the Go function `Services(ctx, ids)` returns `{ID, Name, OwnerTeamID, Tier}` for service assets, and Incidents keeps a soft reference to `inventory_assets(id)`.
 
 ### 5.4 History
 
@@ -410,7 +430,7 @@ Tags, descriptions and quick links are not here: they stay in `resource_metadata
 - **Edge changes**: added, removed, confirmed, rejected, stale.
 - **People's changes**: attributes, manual edges, merges, splits, notes and maintenance entries. Each also writes an audit entry (`inventory.attributes`, `inventory.edge`, `inventory.merge` …) with the same diff, linked by `audit_seq`.
 
-The diff uses the same redaction as the audit trail (`platform.Entry` re-redacts known secret shapes), although facts are already allowlisted (§6.3). Retention defaults to 400 days (setting, 30–1825). The sweep runs as leader work.
+The diff uses the same redaction as the audit trail (`platform.Entry` re-redacts known secret shapes), although facts are already allowlisted (§6.3). Retention follows the audit trail's retention setting (decision 12): history is swept with the same age as audit entries, so the two always cover the same period. The sweep runs as leader work.
 
 The **timeline** on the asset page merges `inventory_changes` with records the asset's modules already keep, read through their own filtered APIs: jobs and executions that targeted it, deployments, alerts, incidents (sibling design), compliance findings (sibling design) and audit entries for its resource. Nothing is copied.
 
@@ -425,9 +445,9 @@ CREATE TABLE inventory_views(                 -- saved map and list views
   version int NOT NULL DEFAULT 1, created_by uuid, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE inventory_settings(
   id boolean PRIMARY KEY DEFAULT true CHECK (id),
-  retention_days int NOT NULL DEFAULT 400,
   collect_seconds int NOT NULL DEFAULT 300,  -- Core sources; 60–3600
-  inference boolean NOT NULL DEFAULT true,   -- suggested edges
+  inference boolean NOT NULL DEFAULT true,   -- suggested edges (network-based inference stays off)
+  dns_enrichment boolean NOT NULL DEFAULT true, -- resolve domains through the probe guard's resolver (§11.5)
   warranty_alert_days int[] NOT NULL DEFAULT '{90,30}',
   impact_policy jsonb NOT NULL DEFAULT '{}', -- §7.5, off by default
   require_owner_for smallint);               -- criticality at or above which an owner is required; NULL = never
@@ -444,7 +464,9 @@ Sharing a view reuses the dashboards model: owner `user`, `group` or `organizati
 | `internal/hostinfo` + agent | Read DMI: `sys_vendor`, `product_name`, `product_serial`, `product_uuid`, `board_*`, `bios_version`, `chassis_type`; `/etc/machine-id`; cloud instance ID when the agent's existing metadata probe finds one. Root-only files are read by the agent, which already runs as root. Reported with the host status the agent already sends: no new agent task, so nothing new to sign | None (agent report fields) |
 | `proxmox` | Discovery also reads each guest's `smbios1` UUID and NIC MACs into the stored inventory | None (jsonb) |
 | `uptime` | None: `uptime_monitors.resource` is read as is, and URL hosts are parsed from `spec` | — |
-| `resources` | `PUT /api/resources/{kind}/{id}` accepts inventory kinds in addition to `resources.Kinds`, writing to `resource_metadata` | None |
+| `resources` | Its details cleanup only touches the catalog's own kinds, so `resource_metadata` rows the inventory keeps under asset keys survive; `Details.Validate` is exported. Inventory kinds are edited through `PUT /api/inventory/assets/{id}/attributes` | None |
+| `stacks` | `Definitions(ctx, each)` hands each opened (sealed) definition to a callback, so the inventory reads structure without decrypting anything itself | None |
+| `kubernetes` | `Inventory(ctx, env)` lists nodes and Ingresses as well as the governed kinds | None |
 | Each source module | Exports an `Inventory(ctx) (inventory.Batch, error)` adapter and calls `inventory.Touch(source)` after its writes. The inventory imports none of them: `server.go` wires the adapters, as it does for `resources.Module`'s function fields | — |
 | `alerts` | New alert types `inventory.warranty`, `inventory.identity-conflict`, `inventory.collector` | — |
 
@@ -467,7 +489,7 @@ Each rule has an ID (shown as the edge's evidence) and is unit-tested on its own
 
 | Rule | Edge | Evidence |
 |---|---|---|
-| `env.server` | server/engine/cluster facts; `k8s-node` → `k8s-cluster` **part-of** | environments, agents, hosts |
+| `env.server` | server/engine/cluster facts; `k8s-node` → `cluster` **part-of** | environments, agents, hosts |
 | `fleet.member` | server → fleet **part-of** | `fleet_group_members` |
 | `compose.project` | container → stack **part-of**; container → server **runs-on** | Compose project label matching a saved stack on the same environment |
 | `compose.service` | container → stack-service **part-of**; stack-service → stack **part-of**; stack → server **runs-on** | Compose service label; `DeclaredServices` |
@@ -499,6 +521,9 @@ Each rule has an ID (shown as the edge's evidence) and is unit-tested on its own
 | `plugin.app` | stack → plugin app **part-of** | `contributes.apps` Compose project match |
 | `plugin.exposure` | domain → container **routes-to** (`via: <plugin>`) | `Exposure` ingress evidence (Pangolin) |
 | `infer.env-host` | container → container **depends-on**, *suggested*, confidence 0.6 | An environment variable whose **name** ends in `_HOST`, `_URL`, `_ADDR` or `_DSN` names another container's service name or a known identifier. Only the host part is kept; the value is discarded and secret-looking names (`*PASSWORD*`, `*SECRET*`, `*TOKEN*`, `*KEY*`) are never read |
+| `dns.resolve` | domain → server or container **routes-to** (`via: dns`) | On by default (decision 10). Each derived domain is resolved through the probe guard's resolver (`internal/probe/guard.go`), with no connection made, at most once per collection and 30 minutes per name; an address matching a trusted `ip` identifier of exactly one asset gives the edge. Private, loopback and link-local answers are matched but never connected to |
+| `backup.sftp`, `proxmox.nfs`, `proxmox.iscsi`, `proxmox.rbd`, `mount.nfs` | repository, Proxmox storage or server → share, IQN, RBD pool or dataset **stores-on** | Storage identifiers (§4.4) from Proxmox storage configuration, backup repository URLs and agent-reported mounts, matched to storage plugins' assets (storage plugins design S4) |
+| `portainer.import` | Portainer endpoints → servers; Portainer stacks → stacks (correlation by `docker-engine-id`) | Core's Portainer import (`imports` module), so nothing appears twice |
 | `infer.network` | container → container **depends-on**, *suggested*, confidence 0.3, off by default | A shared user-defined network and a published port, when no other rule connects them |
 
 ### 6.3 Facts allowlist
@@ -525,6 +550,15 @@ Health is computed by an in-memory **evaluator** (leader and followers each run 
 - open incidents and compliance findings through adapters ([§13](#13-interlocks-with-sibling-designs)).
 
 It refreshes every 15 seconds from those tables (one query each, not per asset), and immediately on alert and monitor events. The service map's live updates use the dashboards stream hub (dashboards phase b): an `inventory.health` topic sends only assets whose state changed, filtered per subscriber by reach.
+
+### 6.6 Backstage catalog import
+
+A read-only import of Backstage descriptors (decision 11), run as a collector with source `import:backstage:<repository id>`:
+
+- **Where**: the Git repositories WeManageIt already has (`git_repositories`), when an administrator turns on **Import catalog-info.yaml** for a repository and gives the paths (default `catalog-info.yaml`, exact paths inside the repository, up to 50 files). Files are read through the git module's existing repository access, never fetched from other URLs: `url:` locations and `$text`/`$json` substitutions are not followed.
+- **Mapping**: `Component` and `System` become `service` assets (key `service:backstage:<namespace>/<name>`); `Resource` becomes an `external` asset unless its `wemanageit.io/asset` annotation names an inventory key, in which case it maps to that asset; `Domain` becomes a project; `spec.owner` maps to a group of the same name (unknown owners are listed, not created); `spec.lifecycle` maps to stage (`production`, `experimental` → development, `deprecated` keeps its stage and adds a `lifecycle:deprecated` tag); `spec.dependsOn`, `spec.partOf`, `spec.subcomponentOf` and `spec.system` become edges with origin `import`. API entities and `providesApis`/`consumesApis` are skipped.
+- **Safety**: YAML is parsed with a size limit (256 KiB per file) and no aliases beyond depth 10; the import never runs anything from the repository. Attributes set by hand win over imported ones (they are overrides, as for discovered hardware fields).
+- Each import records its result (entities, edges, errors per file) in `inventory_sources`.
 
 ## 7. Blast radius and impact analysis
 
@@ -568,7 +602,7 @@ The result is grouped:
 - **Down**, **interrupted**, **at risk**, **unprotected** and **will alert**, each sorted by effective criticality.
 - **People**: owners of affected assets, and the on-call for each owner team from Incidents.
 - **Context**: open incidents on any affected asset; maintenance windows now or soon; backups scheduled during the next hour that will be skipped; recent changes (last 24 hours) on the targets.
-- **Hidden**: a count of affected assets the actor cannot read. Names are never shown. See [§15](#15-open-questions).
+- **Hidden**: a count of affected assets the actor cannot read. Names are never shown (decision 3).
 
 Depth is capped at 6 and nodes at 5,000. When a cap is hit, the result says it is incomplete.
 
@@ -640,12 +674,14 @@ All routes go in the API catalog (`internal/modules/api/spec.go`), so they appea
 | `GET /api/inventory/sources` | Collector status |
 | `POST /api/inventory/sources/{source}/collect` | Collect one source now |
 | `GET`/`POST /api/inventory/views`, `PUT`/`DELETE /api/inventory/views/{id}` | Saved map and list views |
-| `GET`/`PUT /api/inventory/settings` | Retention, intervals, inference, warranty alerts, impact policy |
+| `GET`/`POST /api/inventory/projects`, `PUT`/`DELETE /api/inventory/projects/{id}` | Projects |
+| `GET`/`PUT /api/inventory/backstage` | Repositories and paths for the Backstage import |
+| `GET`/`PUT /api/inventory/settings` | Intervals, inference, DNS enrichment, warranty alerts, impact policy |
 
 ### 8.2 `spec.go` entries
 
 ```go
-{"GET", "/api/inventory/assets", "List inventory assets", "", "InventoryPage", "user", 200, "Assets the caller may read (resource mode, Automation workspaces and plugin asset rules apply), merged facets shown once. Filters: kind (repeatable), q (name, key, identifiers, tags, description), tag, owner, criticality, effectiveCriticality, stage, lifecycle, health, source, warrantyBefore, state (present by default; missing, removed). groupBy returns counts per kind, owner, stage, server, workspace, site or a tag key. sort name, kind, criticality, health, lastSeen. offset; limit up to 500."},
+{"GET", "/api/inventory/assets", "List inventory assets", "", "InventoryPage", "user", 200, "Assets the caller may read (resource mode, Automation workspaces and plugin asset rules apply), merged facets shown once. Filters: kind (repeatable), q (name, key, identifiers, tags, description), tag, project, owner, criticality, effectiveCriticality, stage, lifecycle, health, source, warrantyBefore, state (present by default; missing, removed). groupBy returns counts per kind, project, owner, stage, server, workspace, site or a tag key. sort name, kind, criticality, health, lastSeen. offset; limit up to 500."},
 {"POST", "/api/inventory/assets", "Create a manual asset", "InventoryAssetInput", "InventoryAsset", "user", 201, "kind service, hardware or external. Needs Inventory management, or for a service the owner group's managers. name 1–120 characters; attributes as in PUT …/attributes."},
 {"GET", "/api/inventory/assets/{id}", "Read an inventory asset", "", "InventoryAsset", "user", 200, "404 when the caller may not read it. Facets the caller may not read are left out (a merged server shows its Proxmox facet only with Infrastructure administration). Facts never contain secrets."},
 {"DELETE", "/api/inventory/assets/{id}", "Remove a manual asset", "", "OK", "user", 200, "Manual assets only (409 for discovered ones); needs Inventory management. Its manual edges are removed; history is kept for the retention period."},
@@ -656,12 +692,12 @@ All routes go in the API catalog (`internal/modules/api/spec.go`), so they appea
 {"POST", "/api/inventory/assets/{id}/notes", "Add a note to an asset", "InventoryNoteInput", "InventoryChange", "user", 201, "kind note or maintenance; text up to 4,000 characters. Needs the same access as attributes."},
 {"POST", "/api/inventory/assets/{id}/split", "Split a merged asset", "InventorySplitInput", "InventoryAsset[]", "user", 200, "Separates the named facets; the rejected pair is never merged again automatically. Needs Inventory management or Infrastructure administration."},
 {"GET", "/api/inventory/lookup", "Find an asset by key or identifier", "", "InventoryAsset", "user", 200, "key, or identifier as scheme:value (serial, mac, smbios-uuid, machine-id, cloud-instance:<provider>, fqdn, ip). 404 when none the caller may read matches."},
-{"POST", "/api/inventory/edges", "Add a relationship", "InventoryEdgeInput", "InventoryEdge", "user", 201, "type runs-on, part-of, depends-on, routes-to, backed-up-by, monitored-by or stores-on; via optional; reason required. Needs write (or Inventory management) on the from asset and read on the to asset. 409 for a cycle in runs-on or part-of. Audited."},
+{"POST", "/api/inventory/edges", "Add a relationship", "InventoryEdgeInput", "InventoryEdge", "user", 201, "type runs-on, part-of, depends-on, routes-to, backed-up-by, monitored-by, stores-on or provisions; via optional; reason required. Needs write (or Inventory management) on the from asset and read on the to asset. 409 for a cycle in runs-on or part-of. Audited."},
 {"DELETE", "/api/inventory/edges/{id}", "Remove a relationship", "", "OK", "user", 200, "Manual edges only; discovered and plugin edges disappear with their evidence. Same access as adding."},
 {"POST", "/api/inventory/edges/{id}/decision", "Confirm or reject a suggested relationship", "InventoryDecision", "InventoryEdge", "user", 200, "decision confirm (it becomes manual, keeping the evidence) or reject (never suggested again). Same access as adding."},
 {"GET", "/api/inventory/matches", "List suggested identity matches", "", "InventoryMatch[]", "user", 200, "Pairs of assets that share weak identifiers, and conflicts between strong ones. Infrastructure administration or Inventory management."},
 {"POST", "/api/inventory/matches/{id}/decision", "Accept or reject an identity match", "InventoryDecision", "InventoryMatch", "user", 200, "accept merges (the primary facet by precedence) or reject. Both assets must be readable. Audited as inventory.merge."},
-{"GET", "/api/inventory/graph", "Read the service map", "", "InventoryGraph", "user", 200, "focus (an asset ID) with depth 1–4, or the whole visible inventory. kinds, types, tag, owner, stage, criticality and health filter; groupBy server, stage, owner, workspace, site, kind or a tag key. Over 400 nodes, returns groups with counts and aggregated health instead of members; expand names groups to open. layers adds health, incidents, findings, changes (last 24 h) or traffic (when Observability provides it)."},
+{"GET", "/api/inventory/graph", "Read the service map", "", "InventoryGraph", "user", 200, "focus (an asset ID) with depth 1–4, or the whole visible inventory. kinds, types, tag, owner, stage, criticality and health filter; groupBy server, project, stage, owner, workspace, site, kind or a tag key. Over 400 nodes, returns groups with counts and aggregated health instead of members; expand names groups to open. layers adds health, incidents, findings, changes (last 24 h) or traffic (when Observability provides it)."},
 {"GET", "/api/inventory/health", "Read asset health", "", "InventoryHealth[]", "user", 200, "ids (up to 500). State down, degraded, maintenance, ok or unknown, with the reasons (signal, level, since) and the at-risk, unprotected and unwatched markers."},
 {"POST", "/api/inventory/impact", "Analyse the impact of an operation", "InventoryImpactInput", "InventoryImpact", "user", 200, "targets (asset IDs or keys) with operation (stop, restart, reboot, upgrade, delete, restore, scale-down, disconnect), or route (a catalog METHOD and path) with its path values, resolved through the operation registry. Down, interrupted, at risk, unprotected and will-alert groups, owners and on-call, incidents, maintenance, scheduled backups and recent changes. hidden counts affected assets the caller may not read, without naming them. incomplete when the depth or size cap was reached. Reads only; nothing is recorded."},
 {"GET", "/api/inventory/export", "Export the inventory", "", "", "user", 200, "format csv or json; what assets (default) or graph (json only: nodes and edges). The same filters as the list. Only assets the caller may read; facts as declared per kind; never secrets. Streams up to 100,000 rows. Audited as inventory.export with the filters and the row count."},
@@ -673,7 +709,13 @@ All routes go in the API catalog (`internal/modules/api/spec.go`), so they appea
 {"POST", "/api/inventory/views", "Save an inventory view", "InventoryViewInput", "InventoryView", "user", 201, "kind map or list; group and organization views need their managers or an administrator."},
 {"PUT", "/api/inventory/views/{id}", "Update a saved inventory view", "InventoryViewInput", "InventoryView", "user", 200, "Owner or administrator; version required, 409 when it changed."},
 {"DELETE", "/api/inventory/views/{id}", "Delete a saved inventory view", "", "OK", "user", 200, "Owner or administrator."},
-{"GET", "/api/inventory/settings", "Read inventory settings", "", "InventorySettings", "admin", 200, "Retention, collection interval, inference, warranty alert days, owner requirement and the impact policy."},
+{"GET", "/api/inventory/projects", "List projects", "", "InventoryProject[]", "user", 200, "Every project with its asset count among assets the caller may read."},
+{"POST", "/api/inventory/projects", "Create a project", "InventoryProjectInput", "InventoryProject", "user", 201, "Inventory management. name 1–80 characters, unique ignoring case. Audited."},
+{"PUT", "/api/inventory/projects/{id}", "Update a project", "InventoryProjectInput", "InventoryProject", "user", 200, "Inventory management. Audited."},
+{"DELETE", "/api/inventory/projects/{id}", "Delete a project", "", "OK", "user", 200, "Inventory management. Assets keep everything else; their project is cleared. Audited."},
+{"GET", "/api/inventory/backstage", "Read the Backstage import settings", "", "InventoryBackstage", "admin", 200, "Repositories with the import turned on, their paths and each one's last result."},
+{"PUT", "/api/inventory/backstage", "Update the Backstage import settings", "InventoryBackstage", "InventoryBackstage", "admin", 200, "repositories: [{repositoryId, paths}] (up to 50 paths each). Read-only import of catalog-info.yaml; nothing is written to the repositories. Audited."},
+{"GET", "/api/inventory/settings", "Read inventory settings", "", "InventorySettings", "admin", 200, "Collection interval, inference, DNS enrichment, warranty alert days, owner requirement and the impact policy. History retention follows the audit trail's."},
 {"PUT", "/api/inventory/settings", "Update inventory settings", "InventorySettings", "InventorySettings", "admin", 200, "Changing the impact policy is a step-up operation by default. Audited."},
 ```
 
@@ -706,6 +748,7 @@ Plugin API 6 is shared with the [dashboard design](dashboard-workspace.md#123-pl
       "id": "device",
       "label": "UniFi device",
       "category": "network",             // compute, network, storage, data, web, security, monitoring, cloud, other
+      "class": "network.switch",          // optional shared class across plugins (cloud.server, storage.bucket …)
       "icon": "router",
       "hardware": true,                   // shows lifecycle and warranty fields; lists on the Hardware page
       "facts": [
@@ -722,14 +765,18 @@ Plugin API 6 is shared with the [dashboard design](dashboard-workspace.md#123-pl
     }],
     "source": "inventory",                 // a read handler
     "interval": "15m",                     // 5m–24h
-    "edges": ["depends-on", "part-of", "runs-on", "stores-on", "monitored-by", "routes-to", "backed-up-by"]  // types it may emit
+    "relations": [                       // the plugin's own verbs, each mapped to a Core edge type
+      {"id": "uplinks-to", "type": "depends-on", "label": "uplinks to"},
+      {"id": "contains", "type": "part-of", "reverse": true, "label": "contains"},
+      {"id": "runs-as", "type": "same-as", "label": "is"}
+    ]
   },
   "actions": { "restart": { "file": "main.ts", "export": "restart", "mode": "job",
                             "asset": {"type": "device", "operation": "restart"} } }
 }
 ```
 
-The collection handler gets `{ cursor? }` and returns:
+The collection handler gets `{ cursor? }` and returns `{ assets, relations, removed?, cursor? }`, the shape the network, storage and cloud plugin designs use:
 
 ```json
 {
@@ -738,18 +785,21 @@ The collection handler gets `{ cursor? }` and returns:
     "facts": {"model": "USW-24-PoE", "firmware": "7.1.66", "ip": "10.0.0.2", "state": "connected"},
     "identifiers": {"mac": ["74:ac:b9:…"], "serial": "F09F…"}
   }],
-  "edges": [
-    {"from": {"type": "device", "id": "ap-1"}, "to": {"type": "device", "id": "6650b2…"}, "type": "depends-on", "via": "uplink", "detail": {"port": 7}},
-    {"from": {"identifier": "mac:bc:24:11:…"}, "to": {"type": "device", "id": "6650b2…"}, "type": "depends-on", "via": "uplink"}
+  "relations": [
+    {"from": {"type": "device", "id": "ap-1"}, "to": {"type": "device", "id": "6650b2…"}, "relation": "uplinks-to", "detail": {"port": 7}},
+    {"from": {"identifier": "mac:bc:24:11:…"}, "to": {"type": "device", "id": "6650b2…"}, "relation": "uplinks-to"}
   ],
+  "removed": [{"type": "device", "id": "old-1"}],
   "complete": true,
-  "next": null
+  "cursor": null
 }
 ```
 
 Rules:
 
 - **Facts are validated against the manifest.** Undeclared keys are dropped, values are capped at 1 KiB each, and fact values must be strings, numbers or booleans. The facts list appears in the install review: "Adds inventory asset types: UniFi device (model, firmware, address, uptime)".
+- **Relations map to Core's types.** Each declared relation names one of the eight edge types, or `same-as` (a correlation hint: it merges only when Core's own rules on trusted identifiers agree, otherwise it becomes a suggested match). `reverse: true` swaps the direction ("site contains device" is stored as device part-of site). The verb is kept as the edge's label. The install review lists the relations: "Adds relations: uplinks to (depends-on), contains (part-of)".
+- **`removed`** expires assets at once, without waiting for two missed collections.
 - **Identifier edges are resolved by Core.** An endpoint given as `{"identifier": "mac:…"}` is resolved by Core against trusted identifiers. If nothing matches, the edge is kept as **unresolved** (not drawn) and listed on the plugin's source status. The plugin learns nothing about whether or what it matched.
 - **Plugins cannot read the inventory.** There is no `ctx.wmi.inventory` read API in this phase. A plugin that needs Core data keeps using the `wmi` operations it declared (API 4), which run as the calling admin and are reviewed at install. This keeps a third-party plugin from mapping the whole estate.
 - **`ctx.inventory.refresh(type?, id?)`**, in an event handler or action, asks Core to collect this plugin's source again soon (debounced to once a minute).
@@ -780,12 +830,14 @@ Each plugin designs its own types. These are the shapes the inventory expects, s
 | TrueNAS | system (hardware), pool, dataset, share | serial, hostname | dataset **part-of** pool; share **part-of** dataset; Proxmox storage or Docker volume **stores-on** share (by NFS/SMB export path and host) |
 | Ceph | cluster, pool, OSD, MON | fsid, hostname | OSD **runs-on** server (by hostname/machine-id); pool **part-of** cluster; Proxmox RBD storage **stores-on** pool |
 | S3 / Backblaze | bucket | endpoint + bucket name | backup-repository **stores-on** bucket (rule `backup.bucket`) |
-| Hetzner, OVH, DigitalOcean, AWS | instance, volume, load balancer, floating IP, VPC, bucket (AWS) | cloud-instance:<provider>, mac, ip | instance correlates with servers; volume **stores-on**; load balancer **routes-to** instance; instance **part-of** VPC |
+| Hetzner, OVH, DigitalOcean, AWS | server (class `cloud.server`), volume, load balancer, IP, network, firewall, bucket (class `storage.bucket`), region and scope pseudo-assets | provider-id, cloud-instance:<provider>, arn, mac, ip, s3-bucket | their relations (`in-scope`, `in-region` → part-of; `attached-to` → stores-on; `member-of` → part-of; `protected-by`, `resolves-to` → depends-on; `balances` → routes-to; `snapshot-of` → backed-up-by; `runs-as` → same-as; `stores-for` → stores-on, reversed) |
 | CrowdSec | bouncer, machine (agent) | hostname | bouncer **runs-on** server; server **monitored-by** machine (`via: crowdsec`) |
 | Guacamole, Authentik RDP | connection | hostname, ip | connection **depends-on** server (an access path; shows in impact as "remote access lost") |
 | Vaultwarden | — (an app) | — | `contributes.apps` already ties it to its stack. No asset types needed |
-| Portainer | endpoint, stack | docker-engine-id | correlates endpoints with engines and stacks with stacks (`bind`), so nothing appears twice |
-| Zabbix | host, problem (health only) | hostname, ip, Zabbix host ID | server **monitored-by** Zabbix host; open problems feed health as `degraded`/`down` |
+| Portainer | endpoint, stack (a **Core** source, `core:portainer:<import>`) | docker-engine-id | Portainer is imported by Core's `imports` module (migration design, decision Q1), not a plugin. While an import's side-by-side sync is on, a Core collector reports its endpoints and stacks and binds them to Core's environments and stacks (`portainer.import`), so nothing appears twice. Its origin is `discovered`, not `plugin` |
+| WHMCS | service (a hosting product) | provider-id of the provisioned server (OVH, Hetzner) | service **provisions** the OVH or Hetzner server (cloud design O4) |
+| NetBox (planned) | device, VM, site, rack, cable | serial, mac, fqdn, ip | device **part-of** rack and site; cables as `uplinks-to` (depends-on via cable) |
+| Zabbix (`wemanageit.zabbix`) | host, service | hostname, ip, serial, mac, zabbix-host-id (plugin-scoped) | `bind: server`; server **monitored-by** Zabbix host; service **part-of** host; open problems feed health as `degraded`/`down` |
 
 ## 10. UI
 
@@ -804,7 +856,7 @@ Pages are added to the **Infrastructure** area in `web/src/lib/workspaces.ts` (`
 | **Matches** | `#inventory/matches` | Infrastructure administration, Inventory management |
 | **Inventory settings** | Settings → Inventory | Administrators |
 
-The existing **Resources** page stays. It gains a banner, "See everything, with relationships, in Inventory", and becomes the Inventory list filtered to its kinds in phase B. Removing it is a later decision ([§15](#15-open-questions)).
+The existing **Resources** page is **replaced** by Inventory once phase B ships (decision 6): its nav entry goes, `#Resources` opens Inventory filtered to the catalog's kinds, and its tag, description and quick-link editing lives on the Asset page. `GET /api/resources` and `PUT /api/resources/{kind}/{id}` stay for API clients.
 
 ### 10.2 Inventory (list)
 
@@ -823,10 +875,10 @@ The existing **Resources** page stays. It gains a banner, "See everything, with 
 - **Health overlay**: each node shows its state icon and label. The at-risk outline propagates along edges. Incidents (sibling design) add a badge with the incident number, compliance findings a badge with the count, and recent changes a dot with the time.
 - **Side panel** on selection: facts, owner, criticality, health reasons, relationships with evidence ("discovered: Compose label com.docker.compose.project = shop"), recent changes, quick links, and the actions the person may run (open in its module, run impact, add edge).
 - **Editing** (with permission): draw an edge from a node's handle, or **Add relationship** in the panel with a type and reason. Confirm or reject suggested edges inline.
-- **Filters and layers**: the list filters, plus edge types, layers (health, incidents, findings, changes, traffic) and **Hide automation and delivery** (on by default).
+- **Filters and layers**: the list filters (project included), plus edge types, layers (health, incidents, findings, changes, traffic) and **Hide automation and delivery** (on by default).
 - **Saved views**: name, share with a group or the organization, pin node positions.
 - **Keyboard**: Tab enters the graph. Arrow keys move along edges (with the edge type announced). Enter opens the side panel, `F` focuses, `+`/`-` changes depth, `/` filters. Every view has a **Table** toggle showing the same nodes and edges as an accessible list. That table is the screen-reader path, not the canvas.
-- **Rendering**: SVG for up to about 1,500 nodes, laid out in a Web Worker so the page stays responsive. The layout engine is **elkjs** (EPL-2.0, layered algorithm), loaded only on this page. See [§15](#15-open-questions) for the alternative of a custom layered layout, which matches the dashboard design's no-dependency stance. The renderer is a reusable `GraphView` component, which the Observability workspace's node graph and trace service graph use too.
+- **Rendering**: SVG for up to about 1,500 nodes, laid out in a Web Worker so the page stays responsive. The layout engine is **elkjs** (EPL-2.0, layered algorithm), lazy-loaded in a Web Worker on this page only (decision 5). The renderer is a reusable `GraphView` component, which the Observability workspace's node graph and trace service graph use too.
 - **Mobile**: the list and the table view. The canvas is view-only below 768 px.
 
 ### 10.4 Asset page
@@ -870,7 +922,7 @@ Each asset row stores `perm_kind`/`perm_id` (and `workspace_id` where it applies
 
 The reach set is computed once per request: a `[]string` of readable keys or "everything", as `resources.scope` does, cached for the request. Graph and impact queries take it as a parameter. **Transparent mode** makes everything readable, as elsewhere.
 
-Workspaces in WeManageIt are Automation namespaces. Infrastructure has no workspace, so "group by workspace" groups only Automation-scoped assets and puts the rest under **No workspace**. The inventory does not introduce tenancy for infrastructure ([§15](#15-open-questions)).
+Workspaces in WeManageIt are Automation namespaces. Infrastructure has no workspace, so "group by workspace" groups only Automation-scoped assets and puts the rest under **No workspace**. For infrastructure, the optional **project** (§4.5) is the grouping and scoping label. It narrows lists, maps, exports, compliance scopes and dashboards, but it never widens or grants access.
 
 ### 11.2 Who changes what
 
@@ -878,6 +930,7 @@ Workspaces in WeManageIt are Automation namespaces. Infrastructure has no worksp
 |---|---|
 | Attributes, notes and tags on an asset | `write` on its resource-mode kind; or Infrastructure administration (infrastructure kinds), Backup operations (backup kinds); or the new **Inventory management** right; criticality and stage also for managers of the owner group. Administrators always |
 | Manual edges, confirming or rejecting suggestions | `write` (or Inventory management) on the *from* asset and `read` on the *to* asset |
+| Projects | Inventory management or administrators |
 | Manual assets, CSV import | Inventory management or administrators; `service` assets also for managers of their owner group |
 | Merges, splits | Infrastructure administration, Inventory management or administrators; both assets must be readable |
 | Settings, impact policy, publishing plugin asset types, collecting now | Administrators |
@@ -906,7 +959,7 @@ The inventory makes **no outbound requests of its own**:
 
 - Core collectors read the database or call the modules' existing functions, which already go through their transports (agents, engines, the Proxmox client with its pinned fingerprint).
 - Plugin collection runs in the plugin runtime, under its egress allowlist and `internal/probe/guard.go`.
-- Domain assets are not resolved in DNS by default. An optional enrichment ("resolve domains to find the servers they point to") uses the guard's resolver, never connects, and is off by default ([§15](#15-open-questions)).
+- **DNS enrichment is on by default** (decision 10). Domain assets are resolved through the guard's resolver to find the servers they point to (rule `dns.resolve`). Nothing connects to the answers. Lookups are rate-limited (one per name per 30 minutes, 200 per collection), and administrators can turn it off under Inventory settings.
 
 ### 11.6 Agents and trust
 
@@ -916,40 +969,40 @@ The inventory makes **no outbound requests of its own**:
 
 ## 12. Phases and merge requests
 
-Each phase is its own MR from the latest `main` (or stacked when it depends on an earlier one). Each includes:
+The phases are built in order on one branch, one commit series per phase, and the Core features of this round are combined into one merge request. Each phase includes:
 
 - Go tests;
-- Playwright tests (`npm run test:inventory`);
+- browser tests (`npm run test:inventory`);
 - `docs/INVENTORY.md` updated;
 - the `spec.go` entries with regenerated `docs/openapi.json`, `docs/API.md`, clients and CLI operations;
-- screenshots in the Graphite matrix;
 - a check in the running app with `TLS=off`.
 
-| Phase | MR | Contents | Depends on |
+| Phase | Name | Contents | Depends on |
 |---|---|---|---|
-| **A** | Inventory foundation | The `inventory` module and migrations 1–2; the collector framework (leader work, fingerprints, budgets, `Touch`, events); collectors for environments/servers/engines/clusters, hosts, agents, fleets, stacks and stack services, containers and volumes, registries; identifiers (agent machine-id and DMI in `hostinfo`); merging on strong identifiers with the approval rule; history and retention; `GET` assets, asset, lookup, kinds, sources, export (CSV/JSON); reach filtering (§11.1); the Inventory list and Asset page (Overview, Identifiers, Timeline with history only) | — |
-| **B** | Relationships | Every rule in §6.2 not in A (Swarm, Kubernetes, Proxmox, websites, domains and certificates, uptime and status pages, backups, routes, storage, connection resources, plugin apps and exposure); inferred edges and their review; manual edges; matches (weak identifiers, conflicts, split); relationships API; the Relationships tab and panel on existing pages; Resources page banner | A |
-| **C** | Ownership and hardware | Migration 3; attributes API with overrides; effective criticality and owner; stage from tags; bulk edit; the Hardware page; CSV import; warranty alerts; Proxmox SMBIOS and MACs in discovery; the Inventory management right (in `auth`) | A |
-| **D** | Service map | `GraphView` (layout worker, SVG, keyboard, table view); the graph API with grouping and expansion; health evaluator and `GET /health`; health overlay and live updates over the dashboards stream hub; migration 4 and saved views; layers for changes | B (and dashboards phase b for the hub; until it lands, polling every 15 seconds) |
+| **A** | Inventory foundation | The `inventory` module and migrations 1–2; the collector framework (leader work, fingerprints, budgets, `Touch`, events); collectors for servers and clusters, hosts, agents, fleets, stacks and stack services, containers and volumes, registries; identifiers (agent machine-id and DMI in `hostinfo`); merging on strong identifiers with the approval rule; history swept with the audit retention; `GET` assets, asset, lookup, kinds, sources, export (CSV/JSON); reach filtering (§11.1); the Inventory list and Asset page (Overview, Identifiers, Timeline with history only) | — |
+| **B** | Relationships | Every rule in §6.2 not in A (Swarm, Kubernetes, Proxmox, websites, domains, endpoints and certificates, DNS enrichment, uptime and status pages, backups, routes, storage, connection resources, plugin apps and exposure, Portainer import); inferred edges and their review; manual edges; matches (weak identifiers, conflicts, split); relationships API; the Relationships tab and panel on existing pages; **Resources replaced by Inventory** | A |
+| **C** | Ownership, projects and hardware | Migration 3 (attributes, projects, the `services` view); attributes API with overrides; effective criticality, owner and project; stage from tags; bulk edit; the Hardware page; CSV import; warranty alerts; Proxmox SMBIOS and MACs in discovery; the **Inventory management** right (in `auth`) | A |
+| **D** | Service map | `GraphView` (elkjs in a worker, SVG, keyboard, table view); the graph API with grouping and expansion; health evaluator and `GET /health`; health overlay and live updates (the dashboards stream hub when present, otherwise polling every 15 seconds); migration 4 and saved views; layers for changes | B |
 | **E** | Impact | The impact engine and operation registry; `POST /impact`; `ImpactSummary`; registrations by hosts, proxmox, containers, stacks, swarm, kubernetes, backups, registries, uptime, websites; `impact` snapshot columns on the plan tables (each module's next migration version) and recomputation at run; the impact policy and its settings; MCP `inventory_impact` | B, C (criticality) |
-| **F** | Plugin API 6: assets | `contributes.assets` in `pluginkit` (validation, install review lines), the plugin collector, identifier edges, `bind` and publication, `ctx.inventory.refresh`, asset-bound actions with impact; the fixture plugin `web/tests/fixtures/plugin-api6-assets`; `docs/PLUGINS.md` | A, B; coordinated with dashboards phase k (the same API version) |
+| **F** | Plugin API 6: assets | `contributes.assets` in `pluginkit` (validation, relations vocabulary, install review lines), the plugin collector, identifier edges, `bind` and publication, `ctx.inventory.refresh`, asset-bound actions with impact; the fixture plugin `web/tests/fixtures/plugin-api6-assets`; `docs/PLUGINS.md`. Coordinated with the other API 6 items (dashboard widgets, search, metrics, import providers, Core-to-plugin provisioning) in the Plugin API 6 work | A, B |
+| **G** | Interlocks | The hooks for Incidents (`services` view, `ServicesFor`, `Impact`, `Changes`), Search (documents and change feed), Compliance (`Resolve`, `Relations`, `ProjectOf`, findings in health), Observability (trace edges overlay, `nodes`/`edges` frames); dashboard widgets; MCP read tools and CLI | D, E, and the sibling features as they land |
+| **H** | Backstage import | §6.6: the read-only `catalog-info.yaml` import from known repositories | C |
+| **Later** | NetBox plugin | In the plugins repository, on API 6 (§3.1, §9.5). Not part of this Core branch | F |
 | **F1–Fn** | Plugin repository | One MR per plugin in `wemanageit-plugins`, following [§9.5](#95-sibling-plugin-designs), owned by each plugin's design | F |
-| **G** | Interlocks | The adapters for Incidents (affected services, health, on-call in impact), Search (documents and change feed), Compliance (findings on assets and in health), Observability (trace edges overlay, `wmi-inventory` frames); dashboard widgets; MCP read tools and CLI | D, E, and the sibling features as they land |
-
-Phases B and C can run in parallel after A (they touch different files apart from the module's registration, which is append-only). D and E can run in parallel after B. F only needs A and B.
 
 ## 13. Interlocks with sibling designs
 
-These features are designed in parallel sessions and land in the same review. This section states what the inventory **provides** and what it **expects**, without duplicating their designs.
+These features were designed in parallel and approved together. This section states what the inventory **provides** and what it **expects**, without duplicating their designs. The Go hooks live in `internal/modules/inventory/hooks.go` and take the caller's `platform.Reach`, so no sibling can read more through them than through the API.
 
 | Sibling | Inventory provides | Inventory expects |
 |---|---|---|
-| **Incidents and on-call** | Affected services: an incident can be opened on assets, and `POST /api/inventory/impact` (operation `down`) lists what else is affected, for the incident's impact section and status page components. `GET /api/inventory/graph?focus=` for the incident view's map. Owner groups for routing | An adapter `Incidents(ctx, assetIDs) map[id][]IncidentRef` (open incidents per asset) for the health overlay and impact context, and `OnCall(ctx, groupID) []Person` for impact's people. Incidents keeps its own incident↔asset table keyed by inventory asset ID |
-| **Search** | A document feed: `inventory.Documents(ctx, since)` over `inventory_changes` and asset rows (name, kind, key, identifiers, tags, owner, stage, criticality, facts marked searchable), with `perm_kind`/`perm_id`/`workspace_id` so Search filters with the same reach. `inventory.*` events for incremental indexing | Search owns the index, ranking and the top-bar UI. The inventory does not extend `/api/search` itself after Search ships (phase A keeps today's search unchanged) |
-| **Compliance and drift** | Asset keys and IDs to attach findings to; tracked facts and their history as drift evidence; criticality and stage for policy scoping; the `hardware` fields (end of life) for lifecycle rules | An adapter `Findings(ctx, assetIDs) map[id]FindingCounts` for health and the asset page. Compliance owns rules, evaluation, findings and exceptions |
-| **Observability workspace** | The `GraphView` renderer and the `nodes`/`edges` frames for its node graph; the `wmi-inventory` data source reads assets and edges through the API authorizer as the viewer | Trace-derived service-graph edges (`wmi_service_graph_*`) offered as `trace` edges with rate and errors for the **traffic** layer (phase G). Its design links this one as `service-map.md`. This file is `service-map-inventory.md`, so that link needs updating when the designs are combined |
-| **Dashboard** (approved) | Widgets in §10.6; Plugin API 6 shared | The stream hub (phase b) and plugin publications (phase k) |
+| **[Incidents and on-call](incidents-oncall.md)** | Its §4.6 hooks as Go functions (no SQL view, §5.3): `Services(ctx, ids)` returning `{ID, Name, OwnerTeamID, Tier}`; `AssetsFor(ctx, keys)`; `ImpactFor(r, targets, op)`; `ServicesOf(ctx, asset)`; `ServicesFor(ctx, kind, id) []uuid` (the services an alert's resource is part of, through `part-of`, `runs-on` and `routes-to`, up to 4 hops); `Impact(ctx, serviceIDs, reach) {Upstream, Downstream, Depth}`; `Changes(ctx, serviceIDs, from, to, reach)` from `inventory_changes`. Owner groups for routing; the incident page's map from `GET /api/inventory/graph?focus=` | `inventory.Incidents` set by `server.go`: open incidents per asset, for health and impact context; `inventory.OnCall`: who is on call for an owner group, for impact's people |
+| **[Search everything](search.md)** | The stored snapshot of containers, workloads, ports and images (its §13.1), so Search never queries agents live; `inventory.Documents(ctx, since)` and the `inventory.*` events as the change feed; `perm_kind`/`perm_id`/`workspace_id` on each row for ACL keys | Search owns the index and the top bar. Once Search ships, the Inventory filter box can send `q` through `/api/search/results?q=type:…` instead of its own syntax |
+| **[Compliance and drift](compliance-drift.md)** | Asset keys of the same `kind:id` form (§4.1); `Resolve(ctx, key)` (with the `stack:<env>/<project>` and `environment:` aliases); `Relations(ctx, key, depth ≤ 2, reach)` for policy inputs; `ProjectOf(ctx, key)` for workspace and project scores (decision 2 and its Q2); owners for default waiver owners; tracked facts and history as drift evidence | `inventory.Findings` set by `server.go`: open findings per asset, for health and the asset page's Compliance panel (served by `GET /api/compliance/assets/{asset}`) |
+| **[Observability workspace](observability-workspace.md)** | The `GraphView` renderer and the `nodes`/`edges` frames for its node graph; the `wmi-inventory` data source reads assets and edges through the API authorizer as the viewer | Trace-derived service-graph edges (`wmi_service_graph_*`) offered as `trace` edges with rate and errors for the **traffic** layer |
+| **Dashboard** (approved) | Widgets in §10.6; Plugin API 6 shared | The stream hub and plugin publications, when present |
 | **Status** (built) | Monitors as monitored-by edges; impact's "will alert" and **Schedule maintenance** link | — |
+| **Plugin designs** (network, storage, cloud, security, migration) | `contributes.assets` with the relations vocabulary and identifier schemes of §4.4 and §9.2; `provisions` for WHMCS → OVH | Each plugin's asset types and relation mappings (§9.5) |
 
 ## 14. Test plan
 
@@ -997,17 +1050,25 @@ The development machine has no Docker. As in the Status and Websites work, tests
 
 **Live acceptance (INVENTORY-LIVE, not in CI)**: a real estate with a Proxmox cluster and agent-enrolled guests (merge by SMBIOS UUID), a Swarm, a Kubernetes cluster, websites with domains, backup policies to S3, uptime monitors, and the UniFi and TrueNAS plugins once they implement API 6. Check the map against reality, reboot a guest through a host package plan, and compare the impact shown with what actually went down.
 
-## 15. Open questions
+## 15. Decisions
 
-1. **"Environment" naming.** In WeManageIt an environment is an engine or server. This design calls production/staging/development **Stage** and takes it from tags or the attribute. Is that acceptable, or should stage be a first-class field on environments too?
-2. **Infrastructure has no workspace.** Grouping by workspace only groups Automation items. Should infrastructure gain an optional "project" or "workspace" label for grouping and scoping, or stay with owner team and tags (this design)?
-3. **Showing hidden impact.** The impact panel shows "+ N more you cannot see" (a count, no names), because a person about to reboot a server should know they affect more than they can see. The alternative is to show nothing (no leak at all). Which?
-4. **Impact policy defaults.** Off by default (this design). Should installations with criticality set get **typed confirmation for criticality 1** on by default?
-5. **Graph layout dependency.** elkjs (EPL-2.0, about 1.4 MB, lazy-loaded in a worker) gives a good layered layout at once. A custom Sugiyama layout matches the dashboard design's no-dependency choice but costs a phase. Which?
-6. **The Resources page.** Keep it alongside Inventory, or replace it with Inventory filtered to its kinds once phase B ships?
-7. **The `part-of` edge type.** It is added to the six requested types for containment (§4.2). Agreed?
-8. **Inferred edges.** On by default as suggestions only (`infer.env-host`), with network-based inference off. Should all inference be off by default?
-9. **The Inventory management right.** Is a new right wanted, or should hardware and ownership edits stay with Infrastructure administration?
-10. **DNS enrichment.** Resolving domains to find the servers they point to (through the probe guard's resolver, no connections) would discover more routes-to edges for domains not on websites or status pages. Off by default (this design), on by default, or not at all?
-11. **NetBox and Backstage imports.** Both are deferred: a NetBox plugin, and a read-only `catalog-info.yaml` import from known repositories. Which, if either, should be planned next?
-12. **History retention.** 400 days by default. Enough for audits, or should it follow the audit trail's retention setting?
+The open questions were answered on 2026-10-22. The design above already reflects each answer.
+
+1. **Stage naming.** "Stage" comes from tags or the attribute. Environments get no new field.
+2. **Grouping and scoping.** An optional **project** label is added to every asset, infrastructure included (§4.5, §5.3). It groups and scopes lists, maps, exports, compliance and dashboards. It is not a permission boundary.
+3. **Hidden impact.** The panel shows "+ N more you cannot see": a count, never names.
+4. **Typed confirmation for criticality 1.** Off by default. The impact policy (§7.5) can turn it on.
+5. **Graph layout.** elkjs, lazy-loaded in a Web Worker.
+6. **The Resources page.** Replaced by Inventory, filtered to its kinds, once phase B ships. The API stays.
+7. **`part-of`.** Added. `provisions` is added too, for WHMCS → OVH (cloud plugins design, O4).
+8. **Inferred edges.** On, as suggestions only. Network-based inference stays off.
+9. **Edit right.** A new **Inventory management** right.
+10. **DNS enrichment.** On by default, through the probe guard's resolver, with no connections made.
+11. **Imports.** Both are planned: the read-only Backstage `catalog-info.yaml` import in Core (phase H), and a NetBox plugin in the plugins repository (after API 6).
+12. **History retention.** Follows the audit trail's retention setting.
+
+Decisions from other designs that shape this one:
+
+- **Portainer** is imported by Core's `imports` module, not a plugin (migration design, decision 10 Q1). The inventory correlates its endpoints and stacks.
+- **Compliance** scopes and scores by project, falling back to `resource_metadata` until projects exist (its Q2).
+- **Plugin API 6** carries `contributes.assets` beside widgets, search, metrics, fact collectors, import providers and Core-to-plugin provisioning, coordinated in one API version.

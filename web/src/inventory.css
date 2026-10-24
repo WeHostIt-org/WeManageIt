@@ -1,0 +1,258 @@
+/* Inventory and service map (docs/design/service-map-inventory.md §10).
+   State is always shown by icon and word as well as colour. */
+
+.inv-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--edge);
+  margin: 8px 0 16px;
+  flex-wrap: wrap;
+}
+.inv-tabs button {
+  border: 0;
+  background: none;
+  padding: 8px 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--secondary);
+}
+.inv-tabs button.active {
+  color: var(--foreground);
+  border-bottom-color: var(--cyan);
+  font-weight: 600;
+}
+.inv-toolbar,
+.inv-layers {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.inv-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.inv-attention,
+.inv-groups {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.inv-health {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.inv-health.good {
+  color: var(--text-3b8652);
+}
+.inv-health.bad {
+  color: var(--text-a55143);
+}
+.inv-health.warn {
+  color: var(--text-a78034);
+}
+.inv-health.neutral {
+  color: var(--secondary);
+}
+.inv-risk {
+  color: var(--text-a78034);
+  font-size: 0.85em;
+}
+.inv-crit {
+  white-space: nowrap;
+}
+.inv-crit.c1 {
+  color: var(--text-a55143);
+  font-weight: 600;
+}
+.inv-crit.c2 {
+  color: var(--text-a78034);
+  font-weight: 600;
+}
+.inv-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+.inv-facts dt {
+  color: var(--secondary);
+  font-size: 0.82em;
+}
+.inv-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.inv-attrs fieldset {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 12px;
+  margin: 0 0 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+}
+.inv-timeline {
+  list-style: none;
+  padding: 0;
+}
+.inv-timeline li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.inv-timeline li.lvl-critical strong {
+  color: var(--text-a55143);
+}
+.inv-timeline li.lvl-warning strong {
+  color: var(--text-a78034);
+}
+.inv-timeline time {
+  color: var(--secondary);
+  font-size: 0.85em;
+  margin-right: 8px;
+}
+.inv-map {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.inv-map:has(.inv-side) {
+  grid-template-columns: 1fr 300px;
+}
+.inv-side h2 {
+  margin-top: 0;
+}
+.inv-settings h2 {
+  margin: 16px 0 4px;
+  font-size: 1rem;
+}
+.impact {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  background: var(--panel-raised);
+}
+.impact h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.impact dl {
+  margin: 0;
+}
+.impact dl > div {
+  display: flex;
+  gap: 8px;
+}
+.impact dt {
+  font-weight: 600;
+  min-width: 120px;
+}
+.impact dd {
+  margin: 0;
+}
+
+/* GraphView */
+.gv {
+  position: relative;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--canvas);
+  overflow: hidden;
+  touch-action: none;
+}
+.gv-loading {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  color: var(--secondary);
+}
+.gv-zoom {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+  z-index: 1;
+}
+.gv-node rect {
+  fill: var(--panel);
+  stroke: var(--edge);
+  stroke-width: 1;
+}
+.gv-node {
+  cursor: pointer;
+  outline: none;
+}
+.gv-node:focus-visible rect,
+.gv-node.selected rect {
+  stroke: var(--cyan);
+  stroke-width: 2.5;
+}
+.gv-node.outlined rect {
+  stroke-dasharray: 5 3;
+  stroke: var(--text-a78034);
+}
+.gv-node.h-down rect {
+  stroke: var(--text-a55143);
+  stroke-width: 2;
+}
+.gv-label {
+  fill: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.gv-kind,
+.gv-badge {
+  fill: var(--secondary);
+  font-size: 11px;
+}
+.gv-health {
+  font-size: 11px;
+  fill: var(--secondary);
+}
+.gv-node.h-down .gv-health {
+  fill: var(--text-a55143);
+}
+.gv-node.h-degraded .gv-health {
+  fill: var(--text-a78034);
+}
+.gv-node.h-ok .gv-health {
+  fill: var(--text-3b8652);
+}
+.gv-edge polyline {
+  fill: none;
+  stroke: var(--secondary);
+  stroke-width: 1.2;
+}
+.gv-edge.dashed polyline {
+  stroke-dasharray: 6 4;
+}
+.gv-edge.faint polyline {
+  stroke: var(--edge);
+}
+.gv-edge text {
+  fill: var(--secondary);
+  font-size: 10px;
+}
+.gv-arrowhead {
+  fill: var(--secondary);
+}
+@media (max-width: 768px) {
+  .inv-map:has(.inv-side) {
+    grid-template-columns: 1fr;
+  }
+}

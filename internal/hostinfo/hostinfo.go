@@ -100,6 +100,8 @@ func Handle(root, action, p string) (any, error) {
 		return Disks(root)
 	case "status":
 		return HostStatus(root, time.Now())
+	case "identity":
+		return MachineIdentity(root), nil
 	case "list":
 		return List(root, p)
 	case "read":

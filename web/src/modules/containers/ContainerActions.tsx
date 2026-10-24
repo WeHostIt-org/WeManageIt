@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import ContainerEditor, { type Definition } from "./ContainerEditor";
+import { ImpactGate } from "../../components/ImpactSummary";
 import LogViewer from "./LogViewer";
 import MoveDialog from "../moves/MoveDialog";
 import { JobDialog, type Job } from "../jobs/Executions";
@@ -81,6 +82,7 @@ export default function ContainerActions({
   // onLogs replaces the logs dialog, for a page with its own Logs tab.
   onLogs?: () => void;
 }) {
+  const [impactReady, setImpactReady] = useState(true);
   const [confirm, setConfirm] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -456,6 +458,16 @@ export default function ContainerActions({
           }}
         >
           <p>{impact[confirm]}</p>
+          {["stop", "restart", "remove", "pause"].includes(confirm) && (
+            <ImpactGate
+              route={{
+                method: "POST",
+                path: `/api/environments/${environment}/containers/${encodeURIComponent(target.name)}/${confirm}`,
+              }}
+              name={target.name}
+              onReady={(ok) => setImpactReady(ok)}
+            />
+          )}
           {error && (
             <p className="inline-error" role="alert">
               {error}
@@ -468,7 +480,7 @@ export default function ContainerActions({
             <button
               type="button"
               className={confirm === "remove" ? "danger" : "primary"}
-              disabled={busy}
+              disabled={busy || !impactReady}
               onClick={act}
             >
               {busy
