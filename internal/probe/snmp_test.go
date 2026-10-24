@@ -153,7 +153,8 @@ func TestSNMP(t *testing.T) {
 	// (a megabyte of hashing) for each, which under -race on a busy runner
 	// took longer than a 100ms resend: three tries ran out before the first
 	// answer. Cases that get an answer return at once, so a longer resend
-	// only bounds how long a lost answer is waited for.
+	// only bounds how long a lost answer is waited for; the wrong community
+	// case, which never gets one, allows its three tries.
 	old := snmpResend
 	snmpResend = time.Second
 	defer func() { snmpResend = old }()
@@ -204,7 +205,7 @@ func TestSNMP(t *testing.T) {
 		{"v2c oid", SNMP{Version: "2c", OID: ".1.3.6.1.2.1.1.2.0"}, "", "", nil, 0, true, "value 1.3.6.1.4.1.8072.3.2.10"},
 		{"v2c ip", SNMP{Version: "2c", OID: "1.3.6.1.4.1.2.0"}, "", "", nil, 0, true, "value 10.1.2.3"},
 		{"v2c no such object", SNMP{Version: "2c", OID: "1.3.6.1.9.9.0"}, "", "", nil, 0, false, "no such object"},
-		{"v2c wrong community", SNMP{Version: "2c", OID: intOID, Community: "private"}, "", "", nil, 400, false, "no answer from SNMP agent"},
+		{"v2c wrong community", SNMP{Version: "2c", OID: intOID, Community: "private"}, "", "", nil, 4000, false, "no answer from SNMP agent"},
 		{"v3 noAuthNoPriv", SNMP{Version: "3", OID: intOID, Username: "plain"}, "==", "42", nil, 0, true, "value 42"},
 		{"v3 md5", SNMP{Version: "3", OID: intOID, Username: "md5", AuthProtocol: "md5", AuthKey: "authpass1"}, "", "", nil, 0, true, "value 42"},
 		{"v3 sha", SNMP{Version: "3", OID: intOID, Username: "sha", AuthProtocol: "sha", AuthKey: "authpass1"}, "", "", nil, 0, true, "value 42"},
