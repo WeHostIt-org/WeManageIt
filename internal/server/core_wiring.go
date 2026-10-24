@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,6 +39,7 @@ func (f coreFeatures) wire() {
 	f.pluginsCompliance()
 	f.pluginsIncidents()
 	f.inventoryCompliance()
+	f.inventoryIncidents()
 }
 
 // pluginsObservability lets plugins write logs and metrics to the Observe
@@ -218,3 +221,61 @@ func (f coreFeatures) inventoryCompliance() {
 	}
 }
 
+
+// inventoryIncidents links incidents to the service map: an incident's
+// resources are inventory assets (owner team, project, stage), its impact
+// is what depends on them as the viewer may see it, and the inventory
+// shows open incidents and who is on call for an asset's owner group.
+func (f coreFeatures) inventoryIncidents() {
+	inv, in := f.inventory, f.incidents
+	assets := func(ctx context.Context, keys []string) (map[string]incidents.Asset, error) {
+		list, err := inv.AssetsFor(ctx, keys)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string]incidents.Asset, len(list))
+		for k, a := range list {
+			out[k] = incidents.Asset{ID: a.ID, Key: a.Key, Kind: a.Kind, Name: a.Name, OwnerGroup: a.OwnerGroup, Stage: a.Stage, Project: a.ProjectName}
+		}
+		return out, nil
+	}
+	// AssetsFor takes asset IDs as well as keys.
+	in.Assets, in.AssetsByID = assets, assets
+	in.Impact = func(r *http.Request, ids []string) (any, error) { return inv.ImpactFor(r, ids, "down") }
+	inv.Incidents = func(ctx context.Context, ids []string) map[string][]inventory.IncidentRef {
+		open, err := in.Incidents(ctx, ids)
+		if err != nil {
+			return nil
+		}
+		out := make(map[string][]inventory.IncidentRef, len(open))
+		for id, list := range open {
+			for _, i := range list {
+				out[id] = append(out[id], inventory.IncidentRef{ID: i.ID, Number: "INC-" + strconv.FormatInt(i.Number, 10), Title: i.Title, Severity: incidentLevel(i.Severity)})
+			}
+		}
+		return out
+	}
+	inv.OnCall = func(ctx context.Context, group string) []string {
+		people, err := in.OnCall(ctx, group)
+		if err != nil {
+			return nil
+		}
+		names := make([]string, 0, len(people))
+		for _, p := range people {
+			names = append(names, p.Name)
+		}
+		return names
+	}
+}
+
+// incidentLevel is an incident severity as an alert level, for the
+// inventory's timeline: SEV1 and SEV2 are critical, SEV3 a warning.
+func incidentLevel(severity int) string {
+	switch {
+	case severity <= 2:
+		return "critical"
+	case severity == 3:
+		return "warning"
+	}
+	return "info"
+}
