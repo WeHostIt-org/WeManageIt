@@ -75,6 +75,7 @@ import {
   GitMerge,
   Settings2,
   ScrollText,
+  Search as SearchIcon,
 } from "lucide-react";
 import {
   api,
@@ -103,7 +104,14 @@ import {
   type WorkspaceArea,
   clearAuthOutcome,
   isLinkOutcome,
+  adminPages,
 } from "./lib/workspaces";
+import {
+  parseSearchHash,
+  searchHash,
+  type Destination,
+  type Hit,
+} from "./lib/search";
 import ServerWorkspace from "./modules/infrastructure/ServerWorkspace";
 import StackWorkspace from "./modules/infrastructure/StackWorkspace";
 import ContainerWorkspace from "./modules/infrastructure/ContainerWorkspace";
@@ -118,9 +126,8 @@ import Inventory from "./modules/inventory/Inventory";
 import ServiceMap from "./modules/inventory/ServiceMap";
 import Hardware from "./modules/inventory/Hardware";
 import RelatedPanel from "./modules/inventory/RelatedPanel";
-import GlobalSearch, {
-  type Destination,
-} from "./modules/resources/GlobalSearch";
+import GlobalSearch from "./modules/resources/GlobalSearch";
+import SearchPage from "./modules/search/SearchPage";
 import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
@@ -216,7 +223,7 @@ import WorkspaceFolders from "./modules/workspaces/Folders";
 import WorkspaceTrash from "./modules/workspaces/Trash";
 import WorkspaceSettings from "./modules/workspaces/Settings";
 import Triggers from "./modules/triggers/Triggers";
-import { wikiFromLocation, type WikiRoute } from "./lib/wiki";
+import { wikiFromLocation, wikiHash, type WikiRoute } from "./lib/wiki";
 // The Wiki carries every page of the documentation, so it loads on first use.
 const Wiki = lazy(() => import("./modules/wiki/Wiki"));
 import Workers from "./modules/workers/Workers";
@@ -315,7 +322,11 @@ export default function App() {
     [sites, setSites] = useState<Site[]>([]),
     [siteId, setSiteId] = useState(""),
     // The content file to open, from the onboarding report.
-    [contentFile, setContentFile] = useState("");
+    [contentFile, setContentFile] = useState(""),
+    // The search page's query and time range, from #Search?q=….
+    [searchRoute, setSearchRoute] = useState(() =>
+      parseSearchHash(location.hash),
+    );
   const lastPages = useRef<Partial<Record<WorkspaceArea, Page>>>({});
   // retryNow ends the wait before the next start-up attempt.
   const retryNow = useRef<() => void>(() => {});
@@ -361,6 +372,7 @@ export default function App() {
         return null;
       });
       setPage(next);
+      if (next === "Search") setSearchRoute(parseSearchHash(location.hash));
       if (next !== "Settings") {
         setArea(pageAreas[next]);
         lastPages.current[pageAreas[next]] = next;
@@ -374,43 +386,7 @@ export default function App() {
     };
   }, []);
   useEffect(() => {
-    if (
-      user &&
-      user.role !== "admin" &&
-      [
-        "Activity",
-        "Backups",
-        "Identity & access",
-        "Import",
-        "Shared configuration",
-        "Compose stacks",
-        "Registries",
-        "Executions",
-        "Git repositories",
-        "Checkouts",
-        "Image builds",
-        "Builders",
-        "Resource syncs",
-        "GitOps automation",
-        "Procedures",
-        "Actions",
-        "Flows",
-        "Apps",
-        "Dependencies",
-        "Terminals",
-        "Schedules",
-        "HTTP routes",
-        "Git webhooks",
-        "Triggers",
-        "Workers",
-        "Service logs",
-        "Versions",
-        "Changes & promotion",
-        "Delivery settings",
-        "Marketplace",
-        "Plugin",
-      ].includes(page)
-    )
+    if (user && user.role !== "admin" && adminPages.includes(page))
       go("Overview");
   }, [user, page]);
   useEffect(() => {
@@ -702,6 +678,8 @@ export default function App() {
     setWiki(null);
     setDetail(null);
     setPage(p);
+    // #Search alone is an empty search; openSearch carries a query.
+    if (p === "Search") setSearchRoute({ q: "", from: "", to: "" });
     if (p !== "Settings") {
       setArea(pageAreas[p]);
       lastPages.current[pageAreas[p]] = p;
@@ -755,23 +733,147 @@ export default function App() {
     if (r.kind === "stack") setStackFocus({ stack: r.id });
     go(kindPages[r.kind]);
   }
-  function open(d: Destination) {
-    if (d.kind === "page") return go(d.page as Page);
-    const r = d.result;
-    if (r.kind === "container")
-      return openDetail({
-        kind: "container",
-        environment: r.environmentId!,
-        container: r.name,
-        tab: "overview",
-      });
-    if (r.kind === "service")
-      return openDetail({ kind: "stack", stack: r.stackId!, tab: "overview" });
-    if (r.kind === "website") {
-      setSiteId(r.id);
-      return go("Content");
+  // openLink follows an in-app link (#monitor/…, #wiki/…, a page) the way
+  // the address bar would.
+  function openLink(hash: string) {
+    if (!hash.startsWith("#")) return;
+    history.pushState(null, "", hash);
+    dispatchEvent(new PopStateEvent("popstate"));
+    window.scrollTo(0, 0);
+  }
+  // openSearch opens the search page on a query.
+  function openSearch(q: string) {
+    const route = { q, from: "", to: "" };
+    setSearchRoute(route);
+    setWiki(null);
+    setDetail(null);
+    setPage("Search");
+    setArea("Overview");
+    lastPages.current.Overview = "Search";
+    const hash = searchHash(route);
+    if (location.hash !== hash) history.pushState(null, "", hash);
+    setMobile(false);
+  }
+  // Workspace items open on their editor's page, in their workspace.
+  const itemPages: Record<string, Page> = {
+    action: "Actions",
+    flow: "Flows",
+    app: "Apps",
+    procedure: "Procedures",
+    schedule: "Schedules",
+    resource: "Connections",
+    pipeline: "Pipelines",
+    route: "HTTP routes",
+  };
+  const catalogKinds = new Set<string>([
+    "environment",
+    "repository",
+    "checkout",
+    "build",
+    "builder",
+    "sync",
+    "automation",
+    "registry",
+    "webhook",
+  ]);
+  // openHit opens a search result of any type where it lives.
+  function openHit(h: Hit) {
+    const nav = h.nav ?? {};
+    switch (h.type) {
+      case "server":
+        return openServer(h.id);
+      case "container":
+        return nav.environmentId
+          ? openDetail({
+              kind: "container",
+              environment: nav.environmentId,
+              container: nav.container || h.name,
+              tab: "overview",
+            })
+          : go("Containers");
+      case "stack":
+        return openDetail({ kind: "stack", stack: h.id, tab: "overview" });
+      case "service":
+        return openDetail({
+          kind: "stack",
+          stack: nav.stackId || h.id.split("/")[0],
+          tab: "overview",
+        });
+      case "website":
+        setSiteId(h.id);
+        return go("Content");
+      case "workspace":
+        setWorkspaceId(h.id);
+        setHomeFolder(undefined);
+        return go("Workspace home");
+      case "monitor":
+        return openLink("#monitor/" + encodeURIComponent(h.id));
+      case "status-page":
+        return openLink("#page/" + encodeURIComponent(h.id));
+      case "user":
+      case "group":
+        return go(user?.role === "admin" ? "Identity & access" : "Security");
+      case "plugin":
+        return openPlugin(nav.plugin || h.id, nav.tab ?? "");
+      case "plugin-page": {
+        const [id, tab = ""] = h.id.split("/");
+        return openPlugin(nav.plugin || id, nav.tab ?? tab);
+      }
+      case "swarm":
+        return go("Docker Swarm");
+      case "backup-policy":
+        return go("Backups");
     }
-    openResource(r as Resource);
+    // A plugin's own types (plugin:<id>:<type>) open its page at a tab.
+    if (h.type.startsWith("plugin:"))
+      return openPlugin(nav.plugin || h.type.split(":")[1], nav.tab ?? "");
+    if (itemPages[h.type]) {
+      if (nav.workspaceId) setWorkspaceId(nav.workspaceId);
+      if (h.type === "action") setOpenAction(h.id);
+      return go(itemPages[h.type]);
+    }
+    if (catalogKinds.has(h.type))
+      return openResource({ kind: h.type as ResourceKind, id: h.id });
+    if (nav.link) openLink(nav.link);
+  }
+  // open goes wherever the palette or the search page points.
+  function open(d: Destination) {
+    switch (d.kind) {
+      case "page":
+        go(d.page as Page);
+        if (d.section) {
+          // A Settings section: bring its heading into view and focus.
+          const section = d.section;
+          setTimeout(() => {
+            const h = [
+              ...document.querySelectorAll<HTMLElement>("main h3"),
+            ].find((x) => x.textContent?.trim() === section);
+            if (!h) return;
+            h.tabIndex = -1;
+            h.scrollIntoView({ block: "start" });
+            h.focus({ preventScroll: true });
+          }, 300);
+        }
+        return;
+      case "hit":
+        return openHit(d.hit);
+      case "doc":
+        return openLink(wikiHash(d.slug, d.anchor));
+      case "search":
+        return openSearch(d.query);
+      case "terminal":
+        return openTerminal({
+          environmentId: d.serverId,
+          target: "server",
+          name: d.name,
+        });
+      case "run":
+        if (d.workspaceId) setWorkspaceId(d.workspaceId);
+        if (d.type === "action") setOpenAction(d.id);
+        return go(itemPages[d.type] ?? "Actions");
+      case "link":
+        return openLink(d.hash);
+    }
   }
   function openTerminal(request: TerminalRequest) {
     setTerminal(request);
@@ -1018,6 +1120,7 @@ export default function App() {
     ["Dashboard", LayoutGrid],
     ["Manage dashboards", SlidersHorizontal],
     ["Overview", LayoutDashboard],
+    ["Search", SearchIcon],
     ["Environments", Server],
     // The inventory replaces Resources (decision 6).
     ["Inventory", Tags],
@@ -1271,6 +1374,8 @@ export default function App() {
           />
           <GlobalSearch
             pages={[...allNav.map(([p]) => p), "Settings"]}
+            admin={admin}
+            userId={user.id}
             onOpen={open}
           />
           {admin && (
@@ -1355,6 +1460,9 @@ export default function App() {
                   );
                 }}
               />
+            )}
+            {page === "Search" && (
+              <SearchPage route={searchRoute} onOpen={open} />
             )}
             {(page === "Inventory" || page === "Resources") && (
               <Inventory admin={admin} />

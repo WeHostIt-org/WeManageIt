@@ -4,9 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "node scripts/themes.mjs --check && tsc -b && vite build",
+    "dev": "node scripts/search-static.mjs && vite --host 127.0.0.1",
+    "build": "node scripts/themes.mjs --check && node scripts/search-static.mjs && tsc -b && vite build",
     "themes": "node scripts/themes.mjs",
+    "search-static": "node scripts/search-static.mjs",
+    "test:search": "node --test tests/search-unit.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "format": "prettier --write src tests scripts vite.config.ts",
     "test:e2e": "node tests/smoke.mjs",

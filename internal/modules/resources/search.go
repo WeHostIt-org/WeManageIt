@@ -36,10 +36,11 @@ type Results struct {
 
 const perGroup = 20
 
-// search finds resources, stack services and containers matching q. Live
+// Search finds resources, stack services and containers matching q. Live
 // container lists are read concurrently with a short deadline, so one slow
-// engine cannot hold up the rest.
-func (m *Module) search(w http.ResponseWriter, r *http.Request) {
+// engine cannot hold up the rest. The search module answers GET /api/search
+// with it while its index is first being built.
+func (m *Module) Search(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if n := utf8.RuneCountInString(q); n < 2 || n > 100 {
 		platform.Error(w, 400, "Search for 2 to 100 characters")

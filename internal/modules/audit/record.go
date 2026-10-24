@@ -85,6 +85,9 @@ func (m *Module) Inner(next http.Handler) http.Handler {
 			for k, v := range r.URL.Query() {
 				query[k] = strings.Join(v, ",")
 			}
+			if m.QueryFilter != nil {
+				m.QueryFilter(r.Context(), r.URL.Path, query)
+			}
 			details["query"] = query
 		}
 		if unrecorded[r.Method+" "+template] {

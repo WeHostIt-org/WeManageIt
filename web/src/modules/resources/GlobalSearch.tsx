@@ -1,223 +1,684 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Search } from "lucide-react";
-import { api, type SearchResult } from "../../lib/api";
-import { kindLabels } from "./Resources";
+// GlobalSearch is the command palette (docs/design/search.md §8.1). The
+// header keeps a search box as the click target; Ctrl/Cmd+K, or / when
+// not typing, opens a centred dialog with a combobox over grouped results.
+//
+// Pages, settings and doc headings match on the client from the static
+// index; everything else comes from GET /api/search, debounced, with the
+// previous request aborted. Prefixes pick a mode: > commands, # pages and
+// settings, ? docs, @ people. ↑/↓ move, Enter opens, Ctrl+Enter opens the
+// search page with the query, Tab shows the active result's actions.
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+import { ArrowLeft, Info, Search, X } from "lucide-react";
+import {
+  fromLegacy,
+  isLegacy,
+  logsQuery,
+  matchCommands,
+  matchStatic,
+  modeLabels,
+  paletteKey,
+  parseMode,
+  serverRequest,
+  step,
+  type Command,
+  type Destination,
+  type Hit,
+  type LegacyResults,
+  type SavedSearchList,
+  type SearchCommands,
+  type SearchResults,
+  type Span,
+  type StaticIndex,
+} from "../../lib/search";
+import { recentVisits } from "../../lib/recent";
+import { searchGet, remember } from "../search/client";
+import {
+  ConfirmCommand,
+  Marked,
+  TypeIcon,
+  contextLine,
+  runCommand,
+} from "../search/parts";
+import "../search/search.css";
 
-export type Destination =
-  { kind: "page"; page: string } | { kind: "result"; result: SearchResult };
+export type { Destination };
 
-const groupLabel = (r: SearchResult) =>
-  r.kind === "service"
-    ? "Stack service"
-    : r.kind === "container"
-      ? "Container"
-      : r.kind === "website"
-        ? "Website"
-        : kindLabels[r.kind];
+// The static index is generated at build time and loaded on first use.
+let staticIndex: Promise<StaticIndex> | null = null;
+const loadStatic = () =>
+  (staticIndex ??= import("../../generated/search-static.json").then(
+    (m) => m.default as unknown as StaticIndex,
+  ));
 
-// GlobalSearch searches pages, resources, websites, stack services and
-// containers.
-// Press / or Ctrl+K to focus it.
+type Option = {
+  key: string;
+  label: string;
+  sub?: string;
+  icon?: string;
+  spans?: Span[];
+  hit?: Hit;
+  choose: () => void;
+};
+type Group = { label: string; options: Option[] };
+
 export default function GlobalSearch({
   pages,
+  admin,
+  userId,
   onOpen,
 }: {
+  // The pages this person can open, for the static matches.
   pages: string[];
+  admin: boolean;
+  userId: string;
   onOpen: (d: Destination) => void;
 }) {
-  const [query, setQuery] = useState(""),
-    [results, setResults] = useState<SearchResult[]>([]),
-    [notes, setNotes] = useState(""),
-    [open, setOpen] = useState(false),
-    [active, setActive] = useState(0),
-    [loading, setLoading] = useState(false);
-  const input = useRef<HTMLInputElement>(null),
+  const [open, setOpen] = useState(false),
+    [query, setQuery] = useState(""),
+    [active, setActive] = useState(-1),
+    [found, setFound] = useState<SearchResults | null>(null),
+    [loading, setLoading] = useState(false),
+    [error, setError] = useState(""),
+    [index, setIndex] = useState<StaticIndex | null>(null),
+    [commands, setCommands] = useState<Command[]>([]),
+    [pinned, setPinned] = useState<{ name: string; query: string }[]>([]),
+    // Tab on a result shows its actions in place of the results.
+    [actionsOf, setActionsOf] = useState<Hit | null>(null),
+    [actions, setActions] = useState<Command[] | null>(null),
+    [confirm, setConfirm] = useState<Command | null>(null),
+    [notice, setNotice] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null),
+    input = useRef<HTMLInputElement>(null),
+    trigger = useRef<HTMLButtonElement>(null),
     id = useId();
+  const { mode, term } = parseMode(query);
+
+  function show() {
+    setOpen(true);
+    if (!dialog.current?.open) dialog.current?.showModal();
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.select();
+    });
+  }
+  function close() {
+    setOpen(false);
+    setActionsOf(null);
+    setActions(null);
+    if (dialog.current?.open) dialog.current.close();
+  }
   useEffect(() => {
-    const focus = (e: KeyboardEvent) => {
+    const keys = (e: KeyboardEvent) => {
       const typing =
         e.target instanceof HTMLElement &&
         (e.target.isContentEditable ||
           ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName));
       if (
-        (e.key === "k" && (e.ctrlKey || e.metaKey)) ||
-        (e.key === "/" && !typing)
+        (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)) ||
+        (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)
       ) {
         e.preventDefault();
-        input.current?.focus();
-        input.current?.select();
+        show();
       }
     };
-    window.addEventListener("keydown", focus);
-    return () => window.removeEventListener("keydown", focus);
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
   }, []);
-  const term = query.trim();
+  // Opening loads what the empty state and local matching need.
+  useEffect(() => {
+    if (!open) return;
+    void loadStatic()
+      .then(setIndex)
+      .catch(() => setIndex({ pages: [], settings: [], docs: [] }));
+    void searchGet<SearchCommands>("/search/commands")
+      .then((c) => setCommands(c.commands))
+      .catch(() => setCommands([]));
+    void searchGet<SavedSearchList>("/search/saved")
+      .then((s) => setPinned(s.items.filter((i) => i.pinned)))
+      .catch(() => setPinned([]));
+  }, [open]);
+  // The server is asked 120 ms after typing stops; a newer query aborts
+  // the request in flight.
+  // The first result is active, so Enter opens the best match.
   useEffect(() => {
     setActive(0);
-    if (term.length < 2) {
-      setResults([]);
-      setNotes("");
+    setActionsOf(null);
+    const path = open ? serverRequest(mode, term) : null;
+    if (!path) {
+      setFound(null);
+      setLoading(false);
+      setError("");
       return;
     }
-    let current = true;
+    const ctl = new AbortController();
     setLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const found = await api<{
-          results: SearchResult[];
-          truncated: boolean;
-          unreachable: string[];
-        }>("/search?q=" + encodeURIComponent(term));
-        if (!current) return;
-        setResults(found.results);
-        setNotes(
-          [
-            found.truncated ? "Showing the first 20 of each kind." : "",
-            found.unreachable.length
-              ? `Containers on ${found.unreachable.join(", ")} could not be searched.`
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" "),
+        const r = await searchGet<SearchResults | LegacyResults>(
+          path,
+          ctl.signal,
         );
+        setFound(isLegacy(r) ? fromLegacy(r) : r);
+        setError("");
       } catch (e) {
-        if (current) {
-          setResults([]);
-          setNotes(e instanceof Error ? e.message : "Search failed");
-        }
+        if (ctl.signal.aborted) return;
+        setFound(null);
+        setError(e instanceof Error ? e.message : "Search failed");
       } finally {
-        if (current) setLoading(false);
+        if (!ctl.signal.aborted) setLoading(false);
       }
-    }, 200);
+    }, 120);
     return () => {
-      current = false;
       clearTimeout(timer);
+      ctl.abort();
     };
-  }, [term]);
-  const matchingPages = term
-    ? pages.filter((p) => p.toLowerCase().includes(term.toLowerCase()))
-    : [];
-  const options: Destination[] = [
-    ...matchingPages.map((page) => ({ kind: "page" as const, page })),
-    ...results.map((result) => ({ kind: "result" as const, result })),
-  ];
-  function choose(d: Destination) {
-    onOpen(d);
-    setOpen(false);
-    setQuery("");
-    input.current?.blur();
+  }, [term, mode, open]);
+
+  function openHit(h: Hit) {
+    if (h.source !== "legacy") remember(h.type, h.id);
+    close();
+    onOpen({ kind: "hit", hit: h });
   }
+  function searchPage(q = query.trim()) {
+    close();
+    onOpen({ kind: "search", query: parseMode(q).mode === "all" ? q : term });
+  }
+  // run does a command: navigation commands go somewhere; the others call
+  // their endpoint, after asking when they change something.
+  function run(c: Command, hit?: Hit) {
+    close();
+    const target =
+      c.target ?? (hit && { type: hit.type, id: hit.id, name: hit.name });
+    if (c.page) {
+      if (c.page === "logs" && target)
+        return onOpen({
+          kind: "search",
+          query: logsQuery(target, hit?.context),
+        });
+      if (c.page === "terminal" && target)
+        return onOpen({
+          kind: "terminal",
+          serverId: target.id,
+          name: target.name,
+        });
+      if (c.page === "run" && target)
+        return onOpen({ kind: "run", type: target.type, id: target.id });
+      if (c.page === "Search") return onOpen({ kind: "search", query: "" });
+      return onOpen({
+        kind: "page",
+        page: c.page === "Audit" ? "Activity" : c.page,
+      });
+    }
+    if (c.confirm !== "none") return setConfirm(c);
+    void runCommand(c)
+      .then(() => say(c.title + ": done."))
+      .catch((e) => say(e instanceof Error ? e.message : "The command failed"));
+  }
+  function say(text: string) {
+    setNotice(text);
+    setTimeout(() => setNotice(""), 6000);
+  }
+  async function showActions(h: Hit) {
+    setActionsOf(h);
+    setActions(null);
+    setActive(0);
+    try {
+      const r = await searchGet<SearchCommands>(
+        "/search/commands?type=" +
+          encodeURIComponent(h.type) +
+          "&id=" +
+          encodeURIComponent(h.id),
+      );
+      setActions(r.commands.filter((c) => c.target));
+    } catch {
+      setActions([]);
+    }
+  }
+
+  const groups = useMemo<Group[]>(() => {
+    if (actionsOf) {
+      const h = actionsOf;
+      return [
+        {
+          label: "Actions for " + h.name,
+          options: [
+            {
+              key: "open",
+              label: "Open",
+              icon: "page",
+              choose: () => openHit(h),
+            },
+            {
+              key: "copy",
+              label: "Copy ID",
+              sub: h.id,
+              icon: "page",
+              choose: () => {
+                close();
+                void navigator.clipboard
+                  ?.writeText(h.id)
+                  .then(() => say("ID copied."))
+                  .catch(() => say("Copying is not allowed here."));
+              },
+            },
+            ...(actions ?? []).map((c) => ({
+              key: "cmd-" + c.id,
+              label: c.title,
+              sub:
+                c.confirm === "step-up"
+                  ? "Asks you to confirm it is you"
+                  : undefined,
+              icon: "command",
+              choose: () => run(c, h),
+            })),
+          ],
+        },
+      ];
+    }
+    const out: Group[] = [];
+    if (!term) {
+      if (mode === "commands")
+        out.push({
+          label: "Commands",
+          options: commands.map((c) => ({
+            key: "cmd-" + c.id,
+            label: c.title,
+            icon: "command",
+            choose: () => run(c),
+          })),
+        });
+      if (mode === "all") {
+        const recent = recentVisits(userId);
+        if (recent.length)
+          out.push({
+            label: "Recent",
+            options: recent.map((v) => ({
+              key: "recent-" + v.hash,
+              label: v.title,
+              sub: [v.kind, v.context].filter(Boolean).join(" · "),
+              icon: "page",
+              choose: () => {
+                close();
+                onOpen({ kind: "link", hash: "#" + v.hash });
+              },
+            })),
+          });
+        if (pinned.length)
+          out.push({
+            label: "Saved searches",
+            options: pinned.map((s, i) => ({
+              key: "saved-" + i,
+              label: s.name,
+              sub: s.query,
+              icon: "doc",
+              choose: () => searchPage(s.query),
+            })),
+          });
+      }
+      return out;
+    }
+    const local = index
+      ? matchStatic(index, term, mode, { admin, allowed: pages })
+      : [];
+    const pageOptions: Option[] = local.flatMap((m): Option[] =>
+      m.kind === "page"
+        ? [
+            {
+              key: "page-" + m.page,
+              label: m.page,
+              sub: m.area === m.page ? undefined : m.area,
+              icon: "page",
+              choose: () => {
+                close();
+                onOpen({ kind: "page", page: m.page });
+              },
+            },
+          ]
+        : m.kind === "setting"
+          ? [
+              {
+                key: "setting-" + m.title,
+                label: m.title,
+                sub: "Settings",
+                icon: "settings",
+                choose: () => {
+                  close();
+                  onOpen({ kind: "page", page: "Settings", section: m.title });
+                },
+              },
+            ]
+          : [],
+    );
+    if (pageOptions.length)
+      out.push({ label: "Pages and settings", options: pageOptions });
+    for (const g of found?.groups ?? [])
+      out.push({
+        label: g.label,
+        options: [
+          ...g.hits.map((h) => ({
+            key: g.type + "-" + h.id,
+            label: h.name,
+            sub: contextLine(h),
+            icon: g.icon,
+            spans: h.highlight,
+            hit: h,
+            choose: () => openHit(h),
+          })),
+          ...(g.more
+            ? [
+                {
+                  key: "more-" + g.type,
+                  label: "More " + g.label.toLowerCase() + " in Search",
+                  icon: "doc",
+                  choose: () => searchPage(`type:${g.type} ${term}`),
+                },
+              ]
+            : []),
+        ],
+      });
+    const cmds =
+      mode === "commands"
+        ? matchCommands(commands, term)
+        : (found?.commands ?? []);
+    if (cmds.length)
+      out.push({
+        label: "Commands",
+        options: cmds.map((c) => ({
+          key: "cmd-" + c.id + (c.target?.id ?? ""),
+          label: c.title,
+          icon: "command",
+          choose: () => run(c),
+        })),
+      });
+    const docs = local.filter((m) => m.kind === "doc");
+    if (docs.length)
+      out.push({
+        label: "Documentation",
+        options: docs.map((m) => ({
+          key: "doc-" + m.slug + "/" + m.anchor,
+          label: m.title,
+          sub: m.anchor ? m.doc : "Documentation",
+          icon: "doc",
+          choose: () => {
+            close();
+            onOpen({ kind: "doc", slug: m.slug, anchor: m.anchor });
+          },
+        })),
+      });
+    if (mode === "all" || mode === "people")
+      out.push({
+        label: "Search page",
+        options: [
+          {
+            key: "search-page",
+            label: `Search for “${term}”`,
+            sub: "Open the search page (Ctrl+Enter)",
+            icon: "doc",
+            choose: () => searchPage(),
+          },
+        ],
+      });
+    return out;
+  }, [
+    actionsOf,
+    actions,
+    term,
+    mode,
+    index,
+    found,
+    commands,
+    pinned,
+    admin,
+    pages,
+    userId,
+  ]);
+  const options = groups.flatMap((g) => g.options);
   const optionId = (i: number) => `${id}-option-${i}`;
-  // Options keep their overall index for keyboard selection.
-  const groups: [string, { option: Destination; index: number }[]][] = [];
-  options.forEach((option, index) => {
-    const label = option.kind === "page" ? "Page" : groupLabel(option.result);
-    if (groups.at(-1)?.[0] !== label) groups.push([label, []]);
-    groups.at(-1)![1].push({ option, index });
-  });
+  useEffect(() => {
+    if (active >= 0)
+      document
+        .getElementById(optionId(active))
+        ?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  function onKey(e: ReactKeyboardEvent<HTMLInputElement>) {
+    const current = options[active];
+    const act = paletteKey(e, !!actionsOf, !!current);
+    if (!act) return;
+    e.preventDefault();
+    if (act === "next") setActive((a) => step(a, options.length, 1));
+    else if (act === "previous") setActive((a) => step(a, options.length, -1));
+    else if (act === "open") current?.choose();
+    else if (act === "search") searchPage();
+    else if (act === "actions") {
+      if (current?.hit) void showActions(current.hit);
+    } else if (act === "back") {
+      setActionsOf(null);
+      setActions(null);
+      setActive(0);
+    } else close();
+  }
+
+  const status = actionsOf
+    ? actions
+      ? ""
+      : "Loading actions…"
+    : loading
+      ? "Searching…"
+      : error
+        ? error
+        : term && !options.length
+          ? "No matches."
+          : !term && !options.length
+            ? mode === "all"
+              ? "Type to search pages, resources, commands and docs. Start with > for commands, # for pages, ? for docs, @ for people."
+              : `Type to search ${modeLabels[mode].toLowerCase()}.`
+            : "";
+  let n = 0;
   return (
     <div className="global-search">
-      <Search size={16} />
-      <input
-        ref={input}
-        role="combobox"
-        aria-label="Search the workspace"
-        aria-expanded={open && term.length > 0}
-        aria-controls={id}
-        aria-activedescendant={
-          open && options[active] ? optionId(active) : undefined
-        }
-        aria-autocomplete="list"
-        placeholder="Search…"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setOpen(true);
+      <button
+        ref={trigger}
+        type="button"
+        className="global-search-trigger"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+K /"
+        onClick={show}
+      >
+        <Search size={16} aria-hidden="true" />
+        <span>Search…</span>
+        <kbd aria-hidden="true">/</kbd>
+      </button>
+      {notice && (
+        <p className="palette-toast" role="status">
+          {notice}
+        </p>
+      )}
+      <dialog
+        ref={dialog}
+        className="palette"
+        aria-label="Search"
+        onCancel={(e) => {
+          e.preventDefault();
+          if (actionsOf) {
+            setActionsOf(null);
+            setActions(null);
+          } else close();
         }}
-        onFocus={() => setOpen(true)}
-        // Options take clicks on mousedown without moving focus, so blur closes.
-        onBlur={() => setOpen(false)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            setActive((a) => Math.min(options.length - 1, a + 1));
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            setActive((a) => Math.max(0, a - 1));
-          } else if (e.key === "Enter" && options[active]) {
-            e.preventDefault();
-            choose(options[active]);
-          } else if (e.key === "Escape") {
-            setOpen(false);
-            input.current?.blur();
-          }
+        onClose={() => {
+          setOpen(false);
+          trigger.current?.focus();
         }}
-      />
-      <kbd>/</kbd>
-      {open && term.length > 0 && (
-        <div className="search-results">
-          <div role="listbox" id={id} aria-label="Search results">
-            {groups.map(([label, entries]) => (
+        onMouseDown={(e) => {
+          // A click on the backdrop (the dialog itself, outside its box) closes it.
+          if (e.target === dialog.current) close();
+        }}
+      >
+        <div className="palette-box">
+          <div className="palette-bar">
+            {actionsOf ? (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Back to results"
+                onClick={() => {
+                  setActionsOf(null);
+                  setActions(null);
+                  input.current?.focus();
+                }}
+              >
+                <ArrowLeft size={18} />
+              </button>
+            ) : (
+              <Search size={18} aria-hidden="true" />
+            )}
+            <input
+              ref={input}
+              role="combobox"
+              aria-label="Search the workspace"
+              aria-expanded={options.length > 0}
+              aria-controls={id}
+              aria-activedescendant={
+                options[active] ? optionId(active) : undefined
+              }
+              aria-autocomplete="list"
+              aria-describedby={id + "-hints"}
+              placeholder="Search, or type > for commands"
+              autoComplete="off"
+              spellCheck={false}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={onKey}
+            />
+            {mode !== "all" && (
+              <span className="palette-mode">{modeLabels[mode]}</span>
+            )}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close search"
+              onClick={close}
+            >
+              <X size={18} />
+            </button>
+          </div>
+          {found?.rebuilding && !actionsOf && (
+            <p className="palette-note">
+              Index rebuilding: results may be incomplete
+            </p>
+          )}
+          <div
+            className="palette-results"
+            role="listbox"
+            id={id}
+            aria-label={
+              actionsOf ? "Actions for " + actionsOf.name : "Search results"
+            }
+          >
+            {groups.map((g, gi) => (
               <div
                 role="group"
-                key={label}
-                aria-labelledby={id + "-" + label.replace(/W/g, "")}
+                key={g.label + gi}
+                aria-labelledby={`${id}-g${gi}`}
               >
                 <div
                   className="search-group"
-                  id={id + "-" + label.replace(/W/g, "")}
+                  id={`${id}-g${gi}`}
                   role="presentation"
                 >
-                  {label}
+                  {g.label}
                 </div>
-                {entries.map(({ option: o, index: i }) => (
-                  <div
-                    key={
-                      o.kind === "page"
-                        ? "page" + o.page
-                        : o.result.kind + o.result.id
-                    }
-                    id={optionId(i)}
-                    role="option"
-                    aria-selected={i === active}
-                    className={
-                      i === active ? "search-option active" : "search-option"
-                    }
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      choose(o);
-                    }}
-                    onMouseEnter={() => setActive(i)}
-                  >
-                    {o.kind === "page" ? (
-                      <strong>{o.page}</strong>
-                    ) : (
-                      <>
-                        <strong>{o.result.name}</strong>
-                        <small>
-                          {[o.result.context, o.result.detail]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </small>
-                      </>
-                    )}
-                  </div>
-                ))}
+                {g.options.map((o) => {
+                  const i = n++;
+                  return (
+                    <div
+                      key={o.key}
+                      id={optionId(i)}
+                      role="option"
+                      aria-selected={i === active}
+                      aria-labelledby={optionId(i) + "-label"}
+                      aria-describedby={
+                        o.sub ? optionId(i) + "-sub" : undefined
+                      }
+                      className={
+                        i === active ? "search-option active" : "search-option"
+                      }
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        o.choose();
+                      }}
+                      onMouseMove={() => i !== active && setActive(i)}
+                    >
+                      <span className="search-option-icon">
+                        <TypeIcon icon={o.icon} />
+                      </span>
+                      <span className="search-option-text">
+                        <strong id={optionId(i) + "-label"}>
+                          <Marked text={o.label} spans={o.spans} />
+                        </strong>
+                        {o.sub && (
+                          <small id={optionId(i) + "-sub"}>{o.sub}</small>
+                        )}
+                      </span>
+                      {o.hit && i === active && (
+                        <kbd className="search-option-tab" aria-hidden="true">
+                          Tab
+                        </kbd>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ))}
           </div>
           <p className="search-status" role="status">
-            {term.length < 2
-              ? options.length
-                ? ""
-                : "Type at least 2 characters."
-              : loading
-                ? "Searching…"
-                : options.length
-                  ? notes
-                  : notes || "No matches."}
+            {status}
           </p>
+          <footer className="palette-hints" id={id + "-hints"}>
+            <span>
+              <kbd>↑</kbd>
+              <kbd>↓</kbd> move
+            </span>
+            <span>
+              <kbd>Enter</kbd> open
+            </span>
+            <span>
+              <kbd>Ctrl</kbd>+<kbd>Enter</kbd> search page
+            </span>
+            <span>
+              <kbd>Tab</kbd> actions
+            </span>
+            <span>
+              <kbd>Esc</kbd> {actionsOf ? "back" : "close"}
+            </span>
+            <span
+              className="palette-scope"
+              title="Showing results you have access to"
+            >
+              <Info size={14} aria-hidden="true" />
+              <span className="sr-only">
+                Showing results you have access to
+              </span>
+            </span>
+          </footer>
         </div>
+      </dialog>
+      {confirm && (
+        <ConfirmCommand
+          command={confirm}
+          onClose={() => setConfirm(null)}
+          onDone={(m) => {
+            setConfirm(null);
+            say(m);
+          }}
+        />
       )}
     </div>
   );

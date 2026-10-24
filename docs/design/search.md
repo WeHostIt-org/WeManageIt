@@ -1,6 +1,6 @@
 # Search: one box for everything WeManageIt knows
 
-Status: design, for review before the build. Nothing here is implemented. It is built in phases (see [§11](#11-phases-and-merge-requests)), each phase its own merge request.
+Status: approved on 2026-10-22, with the review answers recorded in [§14](#14-decisions). It is built in phases (see [§11](#11-phases-and-merge-requests)), each phase its own merge request.
 
 **Goal.** One search box, opened with **Ctrl+K**, finds anything in WeManageIt. That covers every server, container, stack, workload, route, domain, certificate, website, backup, monitor, user, workspace, Action, Flow, Procedure, plugin, plugin page, settings page and doc. The same box jumps to pages and runs commands. A full search page adds structured queries and saved searches. It also searches the large text WeManageIt keeps: service and container logs, execution output, the audit log, and alert and incident history. That search has filters, highlighting and a live tail.
 
@@ -27,7 +27,7 @@ Five rules shape the design:
 11. [Phases and merge requests](#11-phases-and-merge-requests)
 12. [Test plan](#12-test-plan)
 13. [Interlocks with sibling designs](#13-interlocks-with-sibling-designs)
-14. [Open questions](#14-open-questions)
+14. [Decisions](#14-decisions)
 
 ## 1. Where search is today
 
@@ -61,7 +61,7 @@ There are about 16 ILIKE queries in total, with no `pg_trgm`, no `tsvector` and 
 |---|---|---|---|---|---|
 | **Postgres `tsvector` + GIN** | Yes, for word search | **Yes**: expression indexes on the source tables, with no copy | Poor for substrings (ids, paths, IPs split badly), good for words | None: Postgres is already required | **Use** for records and entity bodies |
 | **Postgres `pg_trgm` + GIN** | **Yes**: prefix, infix and fuzzy (`similarity`) matching on names | Yes, for short fields | **Yes**: `LIKE '%x%'` and regex with index support, per daily partition | One trusted contrib extension (`CREATE EXTENSION pg_trgm`, available without superuser since PG 13 and present in `postgres:18-alpine` and every major managed Postgres) | **Use** for names and log lines |
-| **Postgres declarative partitioning** (by day) | n/a | Optional for very large audit tables (§14) | **Yes**: retention by `DROP PARTITION`; a bounded index per day; newest-first scans | None | **Use** for logs |
+| **Postgres declarative partitioning** (by day) | n/a | Optional for very large audit tables, after the benchmark (decision 3) | **Yes**: retention by `DROP PARTITION`; a bounded index per day; newest-first scans | None | **Use** for logs |
 | Meilisearch | Excellent typo tolerance | No (it is not a log store) | No | A second stateful service plus an index sync. Single-node only, RAM-heavy | **Not needed**: 70,000 documents is trivial for trigram GIN |
 | Typesense | Same as Meilisearch, and it keeps its index in RAM | No | No | Same, with more RAM | **Not needed** |
 | Quickwit (Tantivy) | Possible | Possible | Good at very large scale | It wants object storage, a metastore and several services. Heavy for a modest VPS | **No**. Too much machinery below 1 B lines |
@@ -82,6 +82,27 @@ These are estimates from known Postgres characteristics, not measurements. Phase
 
 **About 25–30 GB for 30 days of logs in Postgres** is the one number that is heavy for a modest VPS. Everything else is small. This is the raised configuration. Observability's default log retention is 7 days, about 6–7 GB at the same ingest rate (§3.6).
 
+**Measured (2026-10-23, `cmd/searchbench`, PostgreSQL 18 on the shared build machine).** The run used 500 servers, 25,000 containers, 3,000 stacks, 5,000 Actions (33,500 documents) and 1,000,000 audit entries, with pg_trgm. Each figure is 40 queries:
+
+| Operation | p50 | p95 |
+|---|---|---|
+| Palette, plain word, administrator | 46 ms | 196 ms |
+| Palette, plain word, viewer | 43 ms | 197 ms |
+| Palette, prefix | 24 ms | 50 ms |
+| Search page with facets, administrator | 32 ms | 336 ms |
+| Search page with facets, viewer | 47 ms | 375 ms |
+| Audit, selective words, 30 days | 63 ms | 3.0 s (time budget: partial results) |
+| Audit, field filters, 24 hours | < 1 ms | 1 ms |
+
+The machine was shared with about a dozen other builds while this ran, so the p95 figures carry that noise.
+
+Two findings changed the build:
+
+1. **Parallel workers.** Interactive searches run on their own small pool with `max_parallel_workers_per_gather=0` and a statement timeout. Starting a parallel worker cost seconds on a loaded host, while the queries themselves take milliseconds.
+2. **Scope encoding.** The scope is sent as "permission kinds reached wholly" plus a short key list, instead of every allowed key. That took a viewer's palette from about 10 s to 43 ms.
+
+Logs were not measured here, because their store belongs to Observability.
+
 ### 2.4 Recommendation
 
 **Postgres first, for everything.** Use `pg_trgm` and `tsvector` GIN indexes, daily partitions for logs, and retention by dropping partitions. There are no new services.
@@ -94,7 +115,7 @@ These are estimates from known Postgres characteristics, not measurements. Phase
 
 At the 50 M-line target, Postgres is adequate. VictoriaLogs' 10–30× compression would bring 26 GB down to about 1–2.5 GB, which is why it is the first upgrade. Entities and records never need another engine at this product's scale. Meilisearch and Typesense are rejected, not deferred. Quickwit and embedded Tantivy are rejected because of the HA model.
 
-If `pg_trgm` cannot be created (a locked-down managed database), search still works without it: it falls back to `tsvector` plus the existing ILIKE, with a warning on the Search status page. See §14, question 1.
+If `pg_trgm` cannot be created (a locked-down managed database), search still works without it: it falls back to `tsvector` plus the existing ILIKE, with a warning on the Search status page (decision 1).
 
 ## 3. What is searched and how
 
@@ -159,7 +180,7 @@ Execution output (`jobs.output`), Action scripts, Flow definitions and App sourc
 - **Querying.** The query is tokenized and hashed the same way. `tokens @> $hashes` (GIN) finds candidates, and the scope predicate narrows them. Then, for at most 200 newest candidates, Search **decrypts the row with `Vault.Open`**, checks the real match (phrases and case included), and cuts the snippet. False positives from collisions are removed here.
 - **What leaks.** The index reveals only that two documents share a token, and how often a token occurs. It reveals no plaintext. Masked values (`job_masks`) are already scrubbed from output before it is sealed, so they never become tokens.
 - **Key rotation.** When the master key rotates, `search-blind-v1` becomes `-v2` and a background rebuild follows (§5.4).
-- **Limits.** This answers whole words only, not substrings inside a word. Prefix matching (`ngin*`) is not supported for sealed text in v1 (§14, question 4).
+- **Limits.** This answers whole words only, not substrings inside a word. Prefix matching (`ngin*`) is not supported for sealed text in v1 (decision 4).
 
 This replaces the decrypt-and-scan paths in `jobs/history.go` and `workspaces/search.go`. Those endpoints keep their shapes and call the new index.
 
@@ -173,7 +194,7 @@ This boundary was agreed with the Observability design (shared note `obs-search-
 
 | | Owner | What it is |
 |---|---|---|
-| Log store `internal/telemetry/logs` | **Observability** | One daily-partitioned table, `obs_logs`, with its streams in `obs_log_streams`, in Postgres; or the optional VictoriaLogs. It holds Core service logs (today's `service_logs` move here or become a view onto it), **agent logs** (newly shipped by agents) and **container and workload logs** (newly collected per opt-in policy). Labels: `wmi_environment` (Search's `server`), `wmi_tenant` (Search's `workspace`), `source`, `level`, `container`, `compose_project` (Search's `stack`) and `service` |
+| Log store `internal/telemetry/logs` | **Observability** | One daily-partitioned table, `obs_logs`, with its streams in `obs_log_streams`, in Postgres; or the optional VictoriaLogs. It holds Core service logs (today's `service_logs` move here or become a view onto it), **agent logs** (newly shipped by agents) and **container and workload logs**. Agent and container collection defaults to **errors only** (warnings and errors, decision 5); admins can widen it per server. Labels: `wmi_environment` (Search's `server`), `wmi_tenant` (Search's `workspace`), `source`, `level`, `container`, `compose_project` (Search's `stack`) and `service` |
 | Log query engine `internal/telemetry/query` | **Observability** | A LogQL subset: label selectors, line filters, json and logfmt parsers, `count_over_time`, `rate`. It powers Explore, log panels and logs-as-metrics |
 | The Search log provider | **Search** | Turns Search's query language (§6) into a `query.LogQuery`, calls the query layer in process, renders the results in the search page's Logs tab, and deep-links to Explore |
 
@@ -247,7 +268,7 @@ INSERT INTO module_migrations VALUES('search',1);
 ```sql
 CREATE TABLE search_saved(id uuid PRIMARY KEY, owner_id text NOT NULL, name text NOT NULL,
   query text NOT NULL CHECK (length(query) <= 2000), scope text NOT NULL DEFAULT 'all',  -- all | entities | records | logs
-  shared_with text[] NOT NULL DEFAULT '{}',        -- 'user:<id>' | 'group:<id>' | 'workspace:<id>'
+  shared_with text[] NOT NULL DEFAULT '{}',        -- 'group:<id>' | 'workspace:<id>' (decision 7)
   pinned boolean NOT NULL DEFAULT false, version integer NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX search_saved_name ON search_saved(owner_id, lower(name));
@@ -291,7 +312,7 @@ When `jobs.RunRetention` deletes jobs, it also deletes their `search_blind` rows
 
 - **Logs:** daily range partitions of `obs_logs`, owned by Observability. Retention is 7 days by default and up to 30 days. Partitions are created 2 days ahead and dropped when past retention (and archived, when the archive is on, as `servicelogs.prune` already guards). Search requires only that the store scan newest first.
 - **search_docs / search_blind:** not partitioned. They are small or bounded by the source's retention.
-- **Audit:** not partitioned in this design. Its hash chain and `seq` make converting it to a partitioned table invasive, and a GIN index plus BRIN is enough below about 50 M rows. Partitioning the audit table is left to §14, question 3.
+- **Audit:** not partitioned in this design. Its hash chain and `seq` make converting it to a partitioned table invasive, and a GIN index plus BRIN is enough below about 50 M rows. Partitioning the audit table waits for the benchmark (decision 3).
 - **Building indexes on large existing tables.** Migrations in a transaction cannot run `CREATE INDEX CONCURRENTLY`. So for `audit` and `service_logs`, the migration records "index wanted", and the active Core builds it afterwards with `CREATE INDEX CONCURRENTLY IF NOT EXISTS`, reporting progress on the Search status page. Until the index exists, those searches use the old ILIKE path.
 
 ## 5. Indexing pipeline, HA, reindexing, backup and restore
@@ -436,7 +457,7 @@ All endpoints are in the API catalog (`internal/modules/api/spec.go`) with `user
 {"GET", "/api/search/suggest", "Suggest field values", "", "SearchSuggestions", "user", 200, "field and prefix; up to 20 values from the caller's scope."},
 {"GET", "/api/search/commands", "List commands", "", "SearchCommands", "user", 200, "Commands the caller is authorized to run, for the command palette. Running one calls its own endpoint, with its own checks and step-up."},
 {"GET", "/api/search/saved", "List saved searches", "", "SavedSearchList", "user", 200, "The caller's saved searches and those shared with them. Results are always evaluated as the viewer."},
-{"POST", "/api/search/saved", "Save a search", "SavedSearchInput", "SavedSearch", "user", 201, "name, query, scope, shared_with (users, groups or workspaces the caller belongs to)."},
+{"POST", "/api/search/saved", "Save a search", "SavedSearchInput", "SavedSearch", "user", 201, "name, query, scope, shared_with (groups or workspaces the caller belongs to)."},
 {"PUT", "/api/search/saved/{id}", "Update a saved search", "SavedSearchInput", "SavedSearch", "user", 200, "Owner only. version must match (409 otherwise)."},
 {"DELETE", "/api/search/saved/{id}", "Delete a saved search", "", "", "user", 204, "Owner only."},
 {"POST", "/api/search/recent", "Record an opened result", "SearchRecentInput", "", "user", 204, "type and id of a result the caller opened; used only to rank the caller's own results."},
@@ -512,7 +533,7 @@ Commands live in a registry (`web/src/lib/commands.ts` for the client-only ones,
 
 - the page registry (`web/src/lib/workspaces.ts`);
 - settings sections, each with keywords (for example "SMTP", "mail" and "SSO" for Settings → Authentication);
-- `docs/*.md` H1–H3 headings, with links to the in-app docs viewer, or to GitLab where there is none (§14, question 6).
+- `docs/*.md` H1–H3 headings, with deep links into the in-app docs viewer, which the web build bundles from `docs/*.md` (decision 6).
 
 ### 8.5 Logs tab, a light log explorer
 
@@ -590,7 +611,7 @@ The same rule applies:
 - to facet values;
 - to the "unreachable" note, which is gone entirely now that containers come from the inventory.
 
-> Note: today's `catalog` CTE returns the environment's name as a stack's `context` while it scopes only on the stack. Whether a stack grant implies reading its server needs checking. If it does not, that is a small leak today, and phase A fixes it with `refs`.
+> Note: today's `catalog` CTE returns the environment's name as a stack's `context` while it scopes only on the stack. A stack grant is **not** meant to imply reading its server (decision 9), so that is a leak today. A separate security merge request fixes it in the existing endpoint. Search's `refs` rendering is leak-free on its own, whatever that fix does.
 
 ### 9.5 What never enters the index
 
@@ -607,14 +628,14 @@ Each type's `Doc(...)` builder takes a typed struct whose fields are listed in t
 ### 9.7 Saved searches
 
 - Saved searches store query text. Results are always computed **as the viewer**: sharing never lends the owner's access, as with dashboards.
-- Sharing is limited to users, groups and workspaces the owner belongs to, and the share list shows names only to people who could already see them.
+- Sharing is limited to **groups and workspaces** the owner belongs to: no individual users, no "everyone" (decision 7). The share list shows names only to people who could already see them.
 - A query's text can still contain a name, for example `server:secret-box`. The share dialog warns: "People you share with see this query's text." The query is shown, but `server:secret-box` resolves to nothing for viewers outside the scope.
 
 ### 9.8 Abuse, auditing and side channels
 
 - **Rate limit.** 10 requests/s per user on the palette (burst 20) and 2/s on text search, with the existing limiter and a 429 when exceeded. Each query has a 3 s statement timeout (`SET LOCAL statement_timeout`).
 - **Audit.** Search requests are audited like other reads (`record_reads`), but the `q` parameter passes through the audit redactor, so pasted tokens are masked. Admins can turn query-text recording off (`search.audit_query_text`, default on, redacted).
-- **Timing.** Scoped and unscoped queries for a name differ in cost by at most index noise, because the scope is in the same SQL statement. Probing by timing is out of scope beyond the rate limit and the statement timeout (§14, question 8).
+- **Timing.** Scoped and unscoped queries for a name differ in cost by at most index noise, because the scope is in the same SQL statement. The rate limit and the statement timeout are the whole defence against timing probes, and there is no padding (decision 8).
 - **SSRF.** Search makes no outbound calls. Plugin live providers (§10.3) run in the plugin sandbox, under its network policy and `internal/probe/guard.go`.
 
 ## 10. Plugins
@@ -762,14 +783,14 @@ The results go into this document's §2.3 table, replacing the estimates, before
 
 The sibling documents are being written at the same time, and these are the agreed or proposed seams.
 
-### 13.1 Service map and inventory (`docs/design/service-map.md`)
+### 13.1 Service map and inventory (`docs/design/service-map-inventory.md`)
 
 - The inventory owns the stored snapshot of containers, workloads, ports, images and dependencies. Search does **not** query agents live.
 - Search registers the `container`, `workload` and `service-node` types, whose `Load` reads the inventory tables. The inventory's change feed (or `search.Touch` on each snapshot diff) drives the indexer.
 - The ACL keys come from the inventory's server and cluster ownership.
 - Results get an "Open in Service map" action, and the service map's own filter box uses `/api/search/results?q=type:…` instead of inventing a second query syntax.
 
-### 13.2 Incidents and on-call (`docs/design/incidents.md`)
+### 13.2 Incidents and on-call (`docs/design/incidents-oncall.md`)
 
 - Incidents own their tables and visibility rules. Search adds an `incident`/`incident-update` record type with a tsvector GIN index in the Incidents module's migration. Its ACL keys come from the Incidents design's rules (affected services, servers and on-call teams), and status-page incidents use `acl_all`.
 - Commands: "Declare incident", "Acknowledge", "Page on-call" (step-up as Incidents defines).
@@ -784,16 +805,18 @@ The sibling documents are being written at the same time, and these are the agre
 ### 13.4 Dashboard workspace and compliance
 
 - **Dashboard.** A "Saved search" widget renders a saved search's count or its top N results as the viewer, through the dashboard's batched resolver. It fits rule 1 of the dashboard design.
-- **Compliance and drift** (`docs/design/compliance.md`). Findings and drift items register as a `finding` type (record corpus), with the compliance design's ACL. `is:drifted` and `has:finding` become fields on server, stack and container types.
+- **Compliance and drift** (`docs/design/compliance-drift.md`). Findings and drift items register as a `finding` type (record corpus), with the compliance design's ACL. `is:drifted` and `has:finding` become fields on server, stack and container types.
 
-## 14. Open questions
+## 14. Decisions
 
-1. **No `pg_trgm`.** Is falling back to tsvector plus ILIKE acceptable for installs whose managed Postgres refuses the extension? The alternative is to require it. Recommendation: fall back with a warning.
-2. **Recording query text.** Should search query text be recorded in the audit log (redacted), or only the fact that a search happened? Recommendation: record it, redacted, with an admin switch.
-3. **Audit partitioning.** With `record_reads` on, audit can reach about 1 M rows a day at 500 servers. Should audit become monthly-partitioned (a separate design touching the hash chain), or is GIN plus BRIN with retention enough? Recommendation: wait for the benchmark.
-4. **Blind index granularity.** Whole words only. Is prefix search over execution output (`ngin*`) worth about 4× the index size? Recommendation: no for v1.
-5. **Container and agent log collection.** This is Observability's opt-in policy. Which default (off, errors only, or everything with 7 days)? It drives most of the 50 M-line volume.
-6. **The docs target.** Is there an in-app docs viewer to deep-link to, or should doc hits open GitLab or the bundled Markdown?
-7. **Sharing saved searches with an organization.** Should "everyone" sharing be allowed? Recommendation: no; share with groups or workspaces.
-8. **Timing probes.** Are the per-user rate limit and the 3 s statement timeout sufficient against timing-based existence probing, or should hidden-match cost be padded? Recommendation: sufficient; padding costs latency for everyone.
-9. **Stack context leak today** (§9.4). Confirm whether a stack grant implies reading its server. If not, fix it in A5, or earlier as a security follow-up.
+The user answered every review question on 2026-10-22.
+
+1. **No `pg_trgm`.** Fall back to `tsvector` plus ILIKE, with a warning on the Search status page and in the startup log.
+2. **Query text in the audit log.** Record it, passed through the audit redactor, with an admin switch (`search.audit_query_text`, on by default).
+3. **Audit partitioning.** Wait for the benchmark. Ship GIN plus BRIN plus retention first.
+4. **Blind index.** Whole words only in v1, with no prefix search over execution output.
+5. **Container and agent log collection.** Errors only (warnings and errors) by default. This is Observability's setting, and the same decision is recorded there.
+6. **Docs target.** Doc hits deep-link into the existing in-app docs viewer, which the web build bundles from `docs/*.md`.
+7. **Saved-search sharing.** With groups or workspaces only. No individual users and no "everyone".
+8. **Timing probes.** The per-user rate limit plus the 3 s statement timeout is enough. No padding.
+9. **Stack grant → server read.** Not intended. The existing leak is fixed by its own security merge request in a separate session. Search's `refs` rendering (§9.4) never shows a reference outside the caller's scope, independently of that fix.

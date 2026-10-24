@@ -152,7 +152,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/resources", m.list)
 	mux.HandleFunc("PUT /api/resources/{kind}/{id}", m.update)
-	mux.HandleFunc("GET /api/search", m.search)
+
 	mux.HandleFunc("GET /api/summary", m.summary)
 	mux.HandleFunc("GET /api/attention", m.attention)
 }

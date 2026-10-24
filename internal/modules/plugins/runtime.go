@@ -213,6 +213,7 @@ function makeContext(call) {
     logs: { write: (lines) => host("logs.write", lines) },
     session: { baseUrl: (forHost) => host("session.baseUrl", forHost) },
     metrics: { write: (samples) => host("metrics.write", samples) },
+    search: { upsert: (type, docs) => host("search.upsert", type, docs), remove: (type, ids = null) => host("search.remove", type, ids) },
     audit: (e) => host("audit", e),
     exposureChanged: () => host("exposure.changed"),
     identity: {
