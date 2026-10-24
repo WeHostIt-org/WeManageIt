@@ -708,8 +708,13 @@ func (m *Manifest) coreRuns() map[string]string {
 	for _, f := range c.ComplianceFacts {
 		add(f.Handler, "compliance facts "+f.Family)
 	}
-	// Live search types' handlers (search.go, claude/build-search) join
-	// this list when the branches meet.
+	// Live search types' handlers run inside someone's search, where
+	// nobody can be asked to step up or wait for an approval.
+	for _, t := range c.Search {
+		if t.Mode == "live" {
+			add(t.Handler, "live search type "+t.Type)
+		}
+	}
 	return out
 }
 

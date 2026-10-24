@@ -142,6 +142,10 @@ func TestAPI6Problems(t *testing.T) {
 			handler(m, "scan")["stepUp"] = true
 		}, `handler "scan": it needs step-up or approval, so it cannot be used by a schedule`},
 		{"step-up handler as the scope source", func(m map[string]any) { handler(m, "projects")["stepUp"] = true }, "cannot be used by connection scopes"},
+		{"step-up handler as a live search type", func(m map[string]any) {
+			contributes(m)["search"] = []any{map[string]any{"type": "peers", "label": "Peers", "mode": "live", "handler": "scan"}}
+			handler(m, "scan")["stepUp"] = true
+		}, `cannot be used by live search type peers`},
 		{"list item pin from another list", func(m map[string]any) { m["egress"] = []any{"{url}", "{mgrs[].url} pin {other[].pin}"} }, "pin must name a fingerprint field of the same list"},
 		{"list target must be a url", func(m map[string]any) { m["egress"] = []any{"{url}", "{mgrs[].pin}"} }, "must name a url field of a connection list"},
 		{"pattern option is a label", func(m map[string]any) {
