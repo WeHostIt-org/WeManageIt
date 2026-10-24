@@ -12217,15 +12217,6 @@ impl Client {
         self.call("PUT", &crate::path("/api/resources/{kind}/{id}", &[("kind", kind), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
-    /// Search the workspace.
-    ///
-    /// q of 2–100 characters. Matches resources by name, context, description, tags and links, Compose services by name or image (administrators), websites the caller can open by name, domain or repository (kind website), and containers by name or image across Docker environments (4 second deadline; slow engines are listed in unreachable). Up to 20 matches per group.
-    ///
-    /// `GET /api/search` · requires any role.
-    pub async fn search_workspace(&self, query: &[(&str, &str)]) -> Result<Value> {
-        self.call("GET", "/api/search", query, None).await
-    }
-
     /// List inventory assets.
     ///
     /// Assets the caller may read (resource mode, Automation workspaces, website membership and plugin asset rules apply); merged facets are shown once. Filters: kind (repeatable), q (name, key, identifiers, tags, description), tag, project, owner, criticality, effectiveCriticality, stage, lifecycle, health, source, warrantyBefore, state (present by default; missing, removed or any), automation=hide. groupBy returns counts per kind, project, owner, stage, server, workspace, site or tag:<key>. sort name, kind, criticality, health or location; order desc. offset; limit up to 500. attention counts what needs a look among readable assets.
@@ -12589,6 +12580,148 @@ impl Client {
     /// Body schema: `InventorySettings` in the OpenAPI contract.
     pub async fn update_inventory_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/inventory/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Search everything.
+    ///
+    /// q of 1–200 characters in the search query language (docs/SEARCH.md); kinds limits it to types (comma-separated). Up to 8 matches per type from the caller's scope, ranked, with matching commands; a one-character query searches the caller's recent items. Results never include what the caller cannot open, and more is computed in their scope. While the index is first built, answers come from the previous search.
+    ///
+    /// `GET /api/search` · requires any role.
+    pub async fn search_everything(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/search", query, None).await
+    }
+
+    /// Search resources.
+    ///
+    /// q, kinds, cursor, limit (1–100, default 25) and facets=1 for facet counts. Totals and facets count only what is in the caller's scope; a reference facet (server, workspace) names only what the caller can see.
+    ///
+    /// `GET /api/search/results` · requires any role.
+    pub async fn search_resources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/search/results", query, None).await
+    }
+
+    /// Search logs, executions, audit and alert history.
+    ///
+    /// q with in: (logs, executions, scripts, audit, alerts, incidents; several are merged by time), from and to (RFC 3339, a date or relative such as -24h; the last 24 hours by default), cursor, limit (1–500, default 100), histogram=1. Newest first. Time-boxed to 3 seconds: partial is set when time ran out, and nextCursor continues. A source the caller may not search is reported as unknown. Executions and scripts are matched by whole words.
+    ///
+    /// `GET /api/search/text` · requires any role.
+    pub async fn search_logs_executions_audit_and_alert_history(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/search/text", query, None).await
+    }
+
+    /// List searchable types and fields.
+    ///
+    /// Types, their fields, and the text sources (in:) the caller may search.
+    ///
+    /// `GET /api/search/types` · requires any role.
+    pub async fn list_searchable_types_and_fields(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/search/types", query, None).await
+    }
+
+    /// Suggest field values.
+    ///
+    /// field and prefix; up to 20 values from the caller's scope.
+    ///
+    /// `GET /api/search/suggest` · requires any role.
+    pub async fn suggest_field_values(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/search/suggest", query, None).await
+    }
+
+    /// List commands.
+    ///
+    /// Commands the caller may run, for the command palette; type and id add the commands on that result. Running one calls its own endpoint, with its own checks, step-up and approvals.
+    ///
+    /// `GET /api/search/commands` · requires any role.
+    pub async fn list_commands(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/search/commands", query, None).await
+    }
+
+    /// List saved searches.
+    ///
+    /// The caller's saved searches and those shared with their groups and workspaces. Results are always computed as the person viewing them.
+    ///
+    /// `GET /api/search/saved` · requires any role.
+    pub async fn list_saved_searches(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/search/saved", query, None).await
+    }
+
+    /// Save a search.
+    ///
+    /// name, query, scope (all, entities, records or logs), pinned, sharedWith (group:<id> or workspace:<id> the caller belongs to; not individuals, not Everyone).
+    ///
+    /// `POST /api/search/saved` · requires any role.
+    ///
+    /// Body schema: `SavedSearchInput` in the OpenAPI contract.
+    pub async fn save_search<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/search/saved", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a saved search.
+    ///
+    /// Owner only. version must match (409 otherwise).
+    ///
+    /// `PUT /api/search/saved/{id}` · requires any role.
+    ///
+    /// Body schema: `SavedSearchInput` in the OpenAPI contract.
+    pub async fn update_saved_search<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/search/saved/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a saved search.
+    ///
+    /// Owner only.
+    ///
+    /// `DELETE /api/search/saved/{id}` · requires any role.
+    pub async fn delete_saved_search(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/search/saved/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Record an opened result.
+    ///
+    /// type and id of a result the caller opened; ranks the caller's own results. Results the caller cannot see are ignored.
+    ///
+    /// `POST /api/search/recent` · requires any role.
+    ///
+    /// Body schema: `SearchRecentInput` in the OpenAPI contract.
+    pub async fn record_opened_result<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/search/recent", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Search index status.
+    ///
+    /// Generation, rebuild progress, documents per type, queued changes and their lag, the indexes search builds on other tables, and whether pg_trgm is available (with a warning when it is not).
+    ///
+    /// `GET /api/search/status` · requires administrator.
+    pub async fn search_index_status(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/search/status", query, None).await
+    }
+
+    /// Rebuild the search index.
+    ///
+    /// Rebuilds every type on the active Core; search keeps answering from the current index. At most once an hour.
+    ///
+    /// `POST /api/search/rebuild` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn rebuild_search_index(&self) -> Result<Value> {
+        self.call("POST", "/api/search/rebuild", &[], None).await
+    }
+
+    /// Read search settings.
+    ///
+    /// auditQueryText: whether search queries are recorded in the audit trail (redacted).
+    ///
+    /// `GET /api/search/settings` · requires administrator.
+    pub async fn read_search_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/search/settings", query, None).await
+    }
+
+    /// Save search settings.
+    ///
+    /// `PUT /api/search/settings` · requires administrator.
+    ///
+    /// Body schema: `SearchSettings` in the OpenAPI contract.
+    pub async fn save_search_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/search/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read the dashboard summary.
