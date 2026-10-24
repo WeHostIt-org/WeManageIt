@@ -39,6 +39,10 @@ type PluginDoc struct {
 	Keywords []string          `json:"keywords,omitempty"`
 	Body     string            `json:"body,omitempty"`
 	Fields   map[string]string `json:"fields,omitempty"`
+	// Workspace is the workspace whose connection wrote the document,
+	// set by Core (never taken from the plugin): only its members and
+	// administrators see it.
+	Workspace string `json:"workspace,omitempty"`
 }
 
 type pluginTypes struct {
@@ -172,6 +176,15 @@ func (m *Module) pluginDoc(full string, pt pluginType, pd PluginDoc) Doc {
 	}
 	if pt.def.Link != "" {
 		d.Facets["tab"] = strings.ReplaceAll(pt.def.Link, "{id}", pd.ID)
+	}
+	if pd.Workspace != "" {
+		// A workspace connection's documents are its members' (and the
+		// access target's, when the type names one).
+		d.ACLAll = append(d.ACLAll, "workspace/"+pd.Workspace)
+		if pt.def.Access == nil {
+			d.ACLAny, d.MinRole = []string{"workspace/" + pd.Workspace}, "viewer"
+		}
+		d.Facets["workspace"] = pd.Workspace
 	}
 	return d
 }

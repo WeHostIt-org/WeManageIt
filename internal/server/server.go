@@ -1137,6 +1137,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		if err := json.Unmarshal(raw, &docs); err != nil {
 			return errors.New("search.upsert takes a type and a list of documents")
 		}
+		// A workspace connection's documents carry its workspace, whatever
+		// the plugin sent.
+		for i := range docs {
+			docs[i].Workspace = plugins.ConnectionWorkspace(ctx)
+		}
 		return searchModule.PluginUpsert(ctx, plugin, typ, docs)
 	}
 	pluginModule.Host.SearchRemove = searchModule.PluginRemove

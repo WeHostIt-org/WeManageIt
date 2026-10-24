@@ -92,6 +92,14 @@ func invocationFrom(ctx context.Context) (invocation, bool) {
 	return inv, ok
 }
 
+// ConnectionWorkspace is the workspace that owns the connection a host
+// call runs for ("" for an instance connection or outside a call), so
+// what a workspace's connection writes stays that workspace's.
+func ConnectionWorkspace(ctx context.Context) string {
+	inv, _ := invocationFrom(ctx)
+	return inv.Owner
+}
+
 // Alert is an alert a plugin raises.
 type Alert struct {
 	Key           string `json:"key"`
