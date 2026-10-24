@@ -129,7 +129,8 @@ func families(benches []Benchmark) []string {
 	out := []string{}
 	for _, b := range benches {
 		for _, id := range b.Checks {
-			for _, f := range builtin.Checks[id].Facts {
+			ch, _ := lookupCheck(id)
+			for _, f := range ch.Facts {
 				if f != "cluster" && f != "tls" && !slices.Contains(out, f) {
 					out = append(out, f)
 				}
@@ -225,6 +226,10 @@ func (m *Module) executeScan(ctx context.Context, raw json.RawMessage, out io.Wr
 	var in ScanRequest
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return err
+	}
+	// Installed plugins' checks and benchmarks are read before each scan.
+	if err := m.SyncPlugins(ctx); err != nil {
+		fmt.Fprintf(out, "Plugin checks: %v\n", err)
 	}
 	jobID := jobs.Current(ctx)
 	targets := []string{}
@@ -378,18 +383,26 @@ func (m *Module) scanServer(ctx context.Context, server AssetInfo, only, checks 
 	if len(containerBenches) > 0 && !slices.Contains(need, "docker") {
 		need = append(need, "docker")
 	}
-	if len(need) > 0 {
-		fmt.Fprintf(out, "Collecting %s from %s.\n", strings.Join(need, ", "), server.Name)
-		facts, err := m.Facts(ctx, agent, agentprotocol.FactsRequest{Families: need})
-		if err != nil {
-			for _, b := range builtinBenches {
-				_, _ = m.storeScan(ctx, from[b.ID], jobID, b, server, "", "", "", nil, nil, err)
+	need, fromPlugins := splitFamilies(need)
+	if len(need) > 0 || len(fromPlugins) > 0 {
+		fmt.Fprintf(out, "Collecting %s from %s.\n", strings.Join(append(slices.Clone(need), fromPlugins...), ", "), server.Name)
+		var facts agentprotocol.Facts
+		if len(need) > 0 {
+			facts, err = m.Facts(ctx, agent, agentprotocol.FactsRequest{Families: need})
+			if err != nil {
+				for _, b := range builtinBenches {
+					_, _ = m.storeScan(ctx, from[b.ID], jobID, b, server, "", "", "", nil, nil, err)
+				}
+				return err
 			}
-			return err
 		}
 		if facts.Facts == nil {
 			facts.Facts = map[string]any{}
 		}
+		if facts.Errors == nil {
+			facts.Errors = map[string]string{}
+		}
+		m.addPluginFacts(ctx, server.Key, fromPlugins, facts.Facts, facts.Errors)
 		if d, ok := facts.Facts["docker"]; ok {
 			facts.Facts["docker"] = redactConfig(d)
 		}

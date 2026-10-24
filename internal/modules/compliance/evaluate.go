@@ -44,7 +44,19 @@ func (m *Module) evaluateCheck(ctx context.Context, ch Check, facts map[string]a
 			return r
 		}
 	}
-	vars := Vars{Facts: facts, Params: params, Asset: asset, Now: m.now()}
+	var view any = facts
+	if ch.Source == "plugin" {
+		// A plugin check reads its family's value as facts (all of its
+		// families by name when it reads several); none means no
+		// connection of the plugin knows the asset.
+		v, ok := pluginView(ch.Facts, facts)
+		if !ok {
+			r.Status = "na"
+			return r
+		}
+		view = v
+	}
+	vars := Vars{Facts: view, Params: params, Asset: asset, Now: m.now()}
 	if ch.Applies != "" {
 		ok, err := m.EvalBool(ctx, ch.Applies, vars)
 		if err != nil {
@@ -104,7 +116,7 @@ func (m *Module) runBenchmark(ctx context.Context, b Benchmark, facts map[string
 	}
 	out := []Result{}
 	for _, id := range b.Checks {
-		ch, ok := builtin.Checks[id]
+		ch, ok := lookupCheck(id)
 		if !ok {
 			continue
 		}

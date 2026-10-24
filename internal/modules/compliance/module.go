@@ -55,6 +55,11 @@ type Module struct {
 	// tags) from the service map and inventory; nil falls back to Core's own
 	// modules and resource metadata.
 	Inventory func(ctx context.Context, key string) (AssetInfo, bool)
+	// PluginBundles lists the installed plugins' checks and benchmarks,
+	// and PluginFacts asks a plugin for a fact family about an asset
+	// (plugin API 6 item 51, plugins.go); nil leaves plugin checks out.
+	PluginBundles func(ctx context.Context) ([]PluginBundle, error)
+	PluginFacts   func(ctx context.Context, plugin, family, assetKey string) (any, error)
 	// Endpoints discovers TLS endpoints from routes, websites, monitors and
 	// Core; Probe dials an endpoint through the probe guard.
 	Endpoints func(ctx context.Context) ([]DiscoveredEndpoint, error)

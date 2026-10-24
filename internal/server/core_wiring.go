@@ -6,9 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/inventory"
 	"wemanageit/internal/modules/observability"
 	"wemanageit/internal/modules/plugins"
+	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/telemetry/model"
 )
@@ -21,11 +23,13 @@ type coreFeatures struct {
 	plugins       *plugins.Module
 	observability *observability.Module
 	inventory     *inventory.Module
+	compliance    *compliance.Module
 }
 
 func (f coreFeatures) wire() {
 	f.pluginsObservability()
 	f.pluginsInventory()
+	f.pluginsCompliance()
 }
 
 // pluginsObservability lets plugins write logs and metrics to the Observe
@@ -119,4 +123,49 @@ func (a pluginAssets) RegisterAssets(raw json.RawMessage, connection string, col
 
 func (a pluginAssets) UnregisterAssets(ctx context.Context, plugin, connection string) {
 	a.inv.UnregisterPlugin(ctx, plugin, connection)
+}
+
+// pluginsCompliance runs plugins' compliance checks over their fact
+// families (API 6 item 51, Compliance decision Q11): checks are
+// type-checked at install, the installed bundles are read before each
+// scan, and a scan asks the plugin for its families.
+func (f coreFeatures) pluginsCompliance() {
+	f.plugins.Host.ComplianceCheck = func(mf *pluginkit.Manifest) error {
+		return compliance.ValidatePluginBundle(complianceBundle(mf))
+	}
+	f.compliance.PluginFacts = f.plugins.ComplianceFacts
+	f.compliance.PluginBundles = func(ctx context.Context) ([]compliance.PluginBundle, error) {
+		list, err := f.plugins.Plugins(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := []compliance.PluginBundle{}
+		for i := range list {
+			if b := complianceBundle(&list[i].Manifest); len(b.Checks) > 0 {
+				out = append(out, b)
+			}
+		}
+		return out, nil
+	}
+}
+
+// complianceBundle is a manifest's compliance checks and benchmarks in
+// the compliance module's terms.
+func complianceBundle(mf *pluginkit.Manifest) compliance.PluginBundle {
+	b := compliance.PluginBundle{Plugin: mf.ID}
+	if mf.API < 6 || mf.Contributes == nil {
+		return b
+	}
+	for _, c := range mf.Contributes.ComplianceChecks {
+		ch := compliance.Check{ID: c.ID, Source: "plugin", Asset: c.AssetKind, Severity: c.Severity, Title: c.Title, Rationale: c.Rationale,
+			Facts: c.Facts, Applies: c.Applies, Expr: c.Expr, Evidence: c.Evidence, Mappings: c.Controls}
+		if c.Fix != nil {
+			ch.Fix.Text = c.Fix.Text
+		}
+		b.Checks = append(b.Checks, ch)
+	}
+	for _, bm := range mf.Contributes.ComplianceBenchmarks {
+		b.Benchmarks = append(b.Benchmarks, compliance.Benchmark{ID: bm.ID, Name: bm.Name, Asset: bm.AssetKind, Checks: bm.Checks})
+	}
+	return b
 }

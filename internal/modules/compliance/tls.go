@@ -318,6 +318,9 @@ func (m *Module) scanEndpoint(ctx context.Context, asset AssetInfo, only, checks
 	s, _ := m.Settings(ctx)
 	obs, probeErr := m.Probe(ctx, host, port, internal)
 	facts := map[string]any{"tls": plain(obs)}
+	errs := map[string]string{}
+	_, fromPlugins := splitFamilies(families(benches))
+	m.addPluginFacts(ctx, asset.Key, fromPlugins, facts, errs)
 	if probeErr == nil {
 		m.keepFacts(ctx, asset.Key, asset.Environment, facts)
 	}
@@ -328,7 +331,7 @@ func (m *Module) scanEndpoint(ctx context.Context, asset AssetInfo, only, checks
 			_, _ = m.storeScan(ctx, from[b.ID], jobID, b, asset, "tls", "", "", nil, nil, probeErr)
 			continue
 		}
-		results := m.runBenchmark(ctx, b, integers(facts).(map[string]any), nil, params, asset)
+		results := m.runBenchmark(ctx, b, integers(facts).(map[string]any), errs, params, asset)
 		if _, err := m.storeScan(ctx, from[b.ID], jobID, b, asset, "tls", "", digestOf(facts), nil, results, nil); err != nil {
 			return err
 		}
