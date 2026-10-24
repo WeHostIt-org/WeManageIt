@@ -8,12 +8,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/inventory"
 	"wemanageit/internal/modules/observability"
 	"wemanageit/internal/modules/plugins"
+	"wemanageit/internal/modules/search"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/telemetry/ingest"
@@ -31,6 +34,8 @@ type coreFeatures struct {
 	compliance    *compliance.Module
 	incidents     *incidents.Module
 	auth          *auth.Module
+	search        *search.Module
+	db            *pgxpool.Pool
 }
 
 func (f coreFeatures) wire() {
@@ -40,6 +45,7 @@ func (f coreFeatures) wire() {
 	f.pluginsIncidents()
 	f.inventoryCompliance()
 	f.inventoryIncidents()
+	f.searchLogs()
 }
 
 // pluginsObservability lets plugins write logs and metrics to the Observe
@@ -221,7 +227,6 @@ func (f coreFeatures) inventoryCompliance() {
 	}
 }
 
-
 // inventoryIncidents links incidents to the service map: an incident's
 // resources are inventory assets (owner team, project, stage), its impact
 // is what depends on them as the viewer may see it, and the inventory
@@ -278,4 +283,10 @@ func incidentLevel(severity int) string {
 		return "warning"
 	}
 	return "info"
+}
+
+// searchLogs makes Search's in:logs read the Observe workspace's log store
+// (Observability Q13) instead of Core's service logs alone.
+func (f coreFeatures) searchLogs() {
+	f.search.Logs = observeLogs{engine: f.observability.Engine, db: f.db}
 }

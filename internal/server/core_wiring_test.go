@@ -1,10 +1,12 @@
 package server
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"wemanageit/internal/modules/plugins"
+	"wemanageit/internal/modules/search"
 	"wemanageit/internal/telemetry/model"
 )
 
@@ -35,5 +37,32 @@ func TestPluginAssetsContribution(t *testing.T) {
 	}
 	if err := a.ValidateAssets(raw); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestObserveLogsForSearch(t *testing.T) {
+	o := observeLogs{}
+	le, err := o.expr(context.Background(), search.LogQuery{Text: []string{"Disk.full"}, Exclude: []string{"debug"}, Labels: map[string]string{"container": "web", "level": "error"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(le.Matchers) != 1 || le.Matchers[0].Name != "container" || len(le.Pipeline) != 2 {
+		t.Fatalf("%+v", le)
+	}
+	body := "é disk.FULL"
+	l := searchLine(model.LogLine{T: 5, Body: body, Severity: "ERROR", Labels: model.Labels{{Name: model.Environment, Value: "env1"}, {Name: model.Tenant, Value: "w"}, {Name: "container", Value: "web"}},
+		Matches: []model.Match{{Start: 3, End: len(body)}}})
+	if l.Labels["server"] != "env1" || l.Labels["wmi_tenant"] != "" || l.Level != "error" || l.Matches[0] != [2]int{2, 11} {
+		t.Fatalf("%+v", l)
+	}
+	if !levelMatches("WARNING", "warn") || !levelMatches("error", "warn") || levelMatches("info", "error") {
+		t.Fatal("levels")
+	}
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, to := window(search.LogQuery{From: at.Add(-time.Hour), To: at.Add(time.Hour), Cursor: at.Format(time.RFC3339Nano) + "|1"}); !to.Before(at) {
+		t.Fatalf("cursor %v", to)
+	}
+	if _, err := o.scope(&search.Scope{}); err == nil {
+		t.Fatal("a scope without a request read logs")
 	}
 }
