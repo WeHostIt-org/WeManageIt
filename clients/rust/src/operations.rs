@@ -11897,8 +11897,8 @@ impl Client {
     /// Its creator, the people it concerns, managers or Incident management.
     ///
     /// `DELETE /api/oncall/schedules/{id}/overrides/{override}` · requires any role.
-    pub async fn remove_override(&self, id: &str, override: &str) -> Result<Value> {
-        self.call("DELETE", &crate::path("/api/oncall/schedules/{id}/overrides/{override}", &[("id", id), ("override", override)]), &[], None).await
+    pub async fn remove_override(&self, id: &str, r#override: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/oncall/schedules/{id}/overrides/{override}", &[("id", id), ("override", r#override)]), &[], None).await
     }
 
     /// Turn on the ICS feed.

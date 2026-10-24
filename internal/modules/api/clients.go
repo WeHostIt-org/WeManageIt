@@ -91,6 +91,27 @@ func snake(name string) string {
 	return b.String()
 }
 
+// rustKeywords are Rust's strict and reserved keywords, which a path
+// parameter such as {override} cannot use as an argument name.
+var rustKeywords = map[string]bool{
+	"abstract": true, "as": true, "async": true, "await": true, "become": true, "box": true, "break": true,
+	"const": true, "continue": true, "crate": true, "do": true, "dyn": true, "else": true, "enum": true,
+	"extern": true, "false": true, "final": true, "fn": true, "for": true, "gen": true, "if": true,
+	"impl": true, "in": true, "let": true, "loop": true, "macro": true, "match": true, "mod": true,
+	"move": true, "mut": true, "override": true, "priv": true, "pub": true, "ref": true, "return": true,
+	"static": true, "struct": true, "trait": true, "true": true, "try": true, "type": true,
+	"typeof": true, "unsafe": true, "unsized": true, "use": true, "virtual": true, "where": true,
+	"while": true, "yield": true,
+}
+
+// rustIdent escapes a Rust keyword as a raw identifier (r#override).
+func rustIdent(name string) string {
+	if rustKeywords[name] {
+		return "r#" + name
+	}
+	return name
+}
+
 // RustClient returns src/operations.rs of the Rust client (clients/rust):
 // one async method per operation. Responses are serde_json::Value; use
 // Client::call_as for typed results.
@@ -106,7 +127,7 @@ func RustClient() string {
 		if len(c.params) > 0 {
 			pathExpr = fmt.Sprintf("&crate::path(%q, &[", c.path)
 			for i, p := range c.params {
-				arg := snake(p)
+				arg := rustIdent(snake(p))
 				args = append(args, arg+": &str")
 				if i > 0 {
 					pathExpr += ", "
