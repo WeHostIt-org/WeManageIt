@@ -86,8 +86,8 @@ h1{font-size:20px;margin:0 0 8px}p{margin:8px 0}.meta{color:#57606a;font-size:14
 
 type ackView struct {
 	Heading, Title, State, Message, User, Nonce string
-	Number, At                                   int64
-	Form                                         bool
+	Number, At                                  int64
+	Form                                        bool
 }
 
 func (m *Module) ackHeaders(w http.ResponseWriter) {

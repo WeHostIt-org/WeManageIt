@@ -27,17 +27,17 @@ var meGroups = map[string]string{"contact-methods": "incidents", "notification-r
 // finerScopes are routes with their own verb, so a key can be given less
 // than its group's write.
 var finerScopes = map[string]string{
-	"POST /api/incidents/{id}/acknowledge":            "incidents:acknowledge",
-	"POST /api/incidents/{id}/investigate":            "incidents:acknowledge",
-	"POST /api/incidents/{id}/mitigate":               "incidents:acknowledge",
-	"POST /api/incidents/{id}/resolve":                "incidents:resolve",
-	"POST /api/incidents/{id}/reopen":                 "incidents:resolve",
-	"POST /api/incidents/{id}/notes":                  "incidents:note",
-	"PATCH /api/incidents/{id}/notes/{event}":         "incidents:note",
-	"PATCH /api/incidents/{id}":                       "incidents:triage",
-	"POST /api/incidents/{id}/signals":                "incidents:triage",
-	"POST /api/incidents/{id}/responders":             "incidents:triage",
-	"POST /api/incidents/{id}/proposals":              "incidents:propose",
+	"POST /api/incidents/{id}/acknowledge":                   "incidents:acknowledge",
+	"POST /api/incidents/{id}/investigate":                   "incidents:acknowledge",
+	"POST /api/incidents/{id}/mitigate":                      "incidents:acknowledge",
+	"POST /api/incidents/{id}/resolve":                       "incidents:resolve",
+	"POST /api/incidents/{id}/reopen":                        "incidents:resolve",
+	"POST /api/incidents/{id}/notes":                         "incidents:note",
+	"PATCH /api/incidents/{id}/notes/{event}":                "incidents:note",
+	"PATCH /api/incidents/{id}":                              "incidents:triage",
+	"POST /api/incidents/{id}/signals":                       "incidents:triage",
+	"POST /api/incidents/{id}/responders":                    "incidents:triage",
+	"POST /api/incidents/{id}/proposals":                     "incidents:propose",
 	"POST /api/incidents/{id}/proposals/{proposal}/withdraw": "incidents:propose",
 }
 

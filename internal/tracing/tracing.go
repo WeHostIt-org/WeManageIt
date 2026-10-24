@@ -76,10 +76,10 @@ type Tracer struct {
 	spansSent, logsSent, spansDropped, logsDropped atomic.Int64
 	// local receives finished sampled spans for WeManageIt's own trace
 	// store (SetLocal), whether or not export to a collector is on.
-	local      atomic.Pointer[localSink]
-	statsMu                                        sync.Mutex
-	last                                           time.Time
-	lastErr                                        string
+	local   atomic.Pointer[localSink]
+	statsMu sync.Mutex
+	last    time.Time
+	lastErr string
 }
 
 // New makes a tracer that exports nothing until configured. client sends

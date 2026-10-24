@@ -111,16 +111,16 @@ type Change struct {
 
 // Settings are the instance's incident settings.
 type Settings struct {
-	GroupMinutes         int       `json:"groupMinutes"`
-	ReopenMinutes        int       `json:"reopenMinutes"`
-	LinkHours            int       `json:"linkHours"`
-	RetentionDays        int       `json:"retentionDays"`
-	TimelineAuditDetails bool      `json:"timelineAuditDetails"`
+	GroupMinutes         int  `json:"groupMinutes"`
+	ReopenMinutes        int  `json:"reopenMinutes"`
+	LinkHours            int  `json:"linkHours"`
+	RetentionDays        int  `json:"retentionDays"`
+	TimelineAuditDetails bool `json:"timelineAuditDetails"`
 	// PrivateHosts are hosts on private addresses people may page through
 	// (a private ntfy server), which the SSRF guard otherwise refuses.
-	PrivateHosts []string `json:"privateHosts"`
-	Version      int      `json:"version"`
-	UpdatedAt            time.Time `json:"updatedAt"`
+	PrivateHosts []string  `json:"privateHosts"`
+	Version      int       `json:"version"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
 // New migrates the module's tables.

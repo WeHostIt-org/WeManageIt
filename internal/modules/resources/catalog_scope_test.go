@@ -122,15 +122,15 @@ CREATE TABLE IF NOT EXISTS webhook_triggers(id uuid,name text,action text);`); e
 	if body = serve(m.list, request("/api/resources?sort=context", true)); strings.Contains(body, "canary") {
 		t.Fatalf("sorted catalog %s", body)
 	}
-	if body = serve(m.search, request("/api/search?q=canary", true)); strings.Contains(body, shop) || strings.Contains(body, "canary") {
+	if body = serve(m.Search, request("/api/search?q=canary", true)); strings.Contains(body, shop) || strings.Contains(body, "canary") {
 		t.Fatalf("search matched on a hidden server %s", body)
 	}
-	if body = serve(m.search, request("/api/search?q=shop", true)); !strings.Contains(body, shop) || strings.Contains(body, "canary") {
+	if body = serve(m.Search, request("/api/search?q=shop", true)); !strings.Contains(body, shop) || strings.Contains(body, "canary") {
 		t.Fatalf("search %s", body)
 	}
 
 	// Administrators see every server.
-	if body = serve(m.search, request("/api/search?q=canary", false)); !strings.Contains(body, shop) || !strings.Contains(body, `"context":"canary-web-01"`) {
+	if body = serve(m.Search, request("/api/search?q=canary", false)); !strings.Contains(body, shop) || !strings.Contains(body, `"context":"canary-web-01"`) {
 		t.Fatalf("admin search %s", body)
 	}
 }

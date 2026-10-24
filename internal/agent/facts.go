@@ -230,7 +230,7 @@ func (c *Client) collect(ctx context.Context, family string) (any, error) {
 			return nil, err
 		}
 		out := map[string]any{}
-		for _, line := range readLines(c.host("etc/group")) {
+		for _, line := range fileLines(c.host("etc/group")) {
 			f := strings.Split(line, ":")
 			if len(f) < 4 {
 				continue
@@ -284,7 +284,7 @@ func (c *Client) collect(ctx context.Context, family string) (any, error) {
 	return nil, errors.New("unknown fact family")
 }
 
-func readLines(path string) []string {
+func fileLines(path string) []string {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil
@@ -330,7 +330,7 @@ func parseSSHD(text string) map[string]any {
 
 func parseKeyValues(path string) map[string]any {
 	out := map[string]any{}
-	for _, line := range readLines(path) {
+	for _, line := range fileLines(path) {
 		f := strings.Fields(line)
 		if len(f) >= 2 {
 			out[f[0]] = f[1]
@@ -440,7 +440,7 @@ func (c *Client) packageFacts(ctx context.Context) (map[string]any, error) {
 // userFacts lists accounts with the state of their password, never the hash.
 func (c *Client) userFacts() ([]any, error) {
 	state := map[string]string{}
-	for _, line := range readLines(c.host("etc/shadow")) {
+	for _, line := range fileLines(c.host("etc/shadow")) {
 		f := strings.Split(line, ":")
 		if len(f) < 2 {
 			continue
@@ -456,7 +456,7 @@ func (c *Client) userFacts() ([]any, error) {
 		}
 	}
 	out := []any{}
-	for _, line := range readLines(c.host("etc/passwd")) {
+	for _, line := range fileLines(c.host("etc/passwd")) {
 		f := strings.Split(line, ":")
 		if len(f) < 7 {
 			continue
@@ -490,7 +490,7 @@ func (c *Client) sudoFacts() []any {
 	}
 	out := []any{}
 	for _, f := range files {
-		for _, line := range readLines(f) {
+		for _, line := range fileLines(f) {
 			if strings.HasPrefix(line, "Defaults") || strings.HasPrefix(line, "@") || strings.Contains(line, "_Alias") {
 				continue
 			}
@@ -665,7 +665,7 @@ func (c *Client) keyFacts() []any {
 		if home == "" || home == "/" {
 			continue
 		}
-		for _, line := range readLines(c.host(strings.TrimPrefix(home, "/"), ".ssh", "authorized_keys")) {
+		for _, line := range fileLines(c.host(strings.TrimPrefix(home, "/"), ".ssh", "authorized_keys")) {
 			f := strings.Fields(line)
 			for i, x := range f {
 				if strings.HasPrefix(x, "ssh-") || strings.HasPrefix(x, "ecdsa-") || strings.HasPrefix(x, "sk-") {

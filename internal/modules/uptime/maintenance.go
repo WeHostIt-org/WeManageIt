@@ -35,14 +35,14 @@ type Window struct {
 	Ends   *time.Time `json:"ends"`
 	// StartTime and EndTime are HH:MM in the time zone for recurring
 	// windows; an end before the start crosses midnight.
-	StartTime       string    `json:"startTime"`
-	EndTime         string    `json:"endTime"`
-	Weekdays        []int     `json:"weekdays"`
-	DaysOfMonth     []int     `json:"daysOfMonth"`
-	IntervalDays    int       `json:"intervalDays"`
-	Cron            string    `json:"cron"`
-	DurationMinutes int       `json:"durationMinutes"`
-	MonitorIDs      []string  `json:"monitorIds"`
+	StartTime       string   `json:"startTime"`
+	EndTime         string   `json:"endTime"`
+	Weekdays        []int    `json:"weekdays"`
+	DaysOfMonth     []int    `json:"daysOfMonth"`
+	IntervalDays    int      `json:"intervalDays"`
+	Cron            string   `json:"cron"`
+	DurationMinutes int      `json:"durationMinutes"`
+	MonitorIDs      []string `json:"monitorIds"`
 	// Targets are what else the window covers for incidents: servers,
 	// stacks, services (inventory assets) and incident rules. Incidents
 	// about them still open, but nobody is paged while SuppressPaging (the
