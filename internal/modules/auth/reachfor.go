@@ -55,3 +55,26 @@ func (m *Module) CanRead(ctx context.Context, userID, kind, id string) bool {
 	}
 	return m.permits(ctx, e, policy, target2(kind, id, "read"))
 }
+
+// CanExecute reports whether a person may run things on one resource of a
+// permission kind (a server an agent field of a plugin connection names),
+// for checks made outside a request's own route. Outside resource mode
+// operators and administrators execute; viewers do not.
+func (m *Module) CanExecute(ctx context.Context, userID, kind, id string) bool {
+	var role string
+	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active'`, userID).Scan(&role); err != nil {
+		return false
+	}
+	if role == "admin" {
+		return true
+	}
+	policy := m.accessSettings(ctx)
+	if policy.Mode != "resources" {
+		return role == "operator"
+	}
+	e, err := m.effectiveFor(ctx, userID)
+	if err != nil {
+		return false
+	}
+	return m.permits(ctx, e, policy, target2(kind, id, "execute"))
+}

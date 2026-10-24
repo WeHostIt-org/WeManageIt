@@ -6,10 +6,13 @@ import (
 	"strings"
 	"time"
 
+	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/compliance"
+	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/inventory"
 	"wemanageit/internal/modules/observability"
 	"wemanageit/internal/modules/plugins"
+	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/telemetry/model"
@@ -24,12 +27,15 @@ type coreFeatures struct {
 	observability *observability.Module
 	inventory     *inventory.Module
 	compliance    *compliance.Module
+	incidents     *incidents.Module
+	auth          *auth.Module
 }
 
 func (f coreFeatures) wire() {
 	f.pluginsObservability()
 	f.pluginsInventory()
 	f.pluginsCompliance()
+	f.pluginsIncidents()
 }
 
 // pluginsObservability lets plugins write logs and metrics to the Observe
@@ -168,4 +174,16 @@ func complianceBundle(mf *pluginkit.Manifest) compliance.PluginBundle {
 		b.Benchmarks = append(b.Benchmarks, compliance.Benchmark{ID: bm.ID, Name: bm.Name, Asset: bm.AssetKind, Checks: bm.Checks})
 	}
 	return b
+}
+
+// pluginsIncidents lets a plugin's alerts acknowledged in its own service
+// acknowledge the incidents they raised (API 6 item 4), and checks that
+// whoever saves a workspace connection may run things on the servers its
+// agent fields name.
+func (f coreFeatures) pluginsIncidents() {
+	f.plugins.Host.Acknowledge = f.incidents.AcknowledgeAlert
+	f.plugins.Host.CanUseServer = func(ctx context.Context, environmentID string) bool {
+		u := platform.ContextUser(ctx)
+		return u.ID != "" && f.auth.CanExecute(ctx, u.ID, "server", environmentID)
+	}
 }
