@@ -2531,6 +2531,83 @@ button.host-entry:hover:not(:disabled) {
 .monitor-settings {
   margin-top: 20px;
 }
+
+/* Infrastructure overview: live Server cards and what needs attention. */
+.infra-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.infra-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--surface-217260);
+  animation: infra-pulse 2s ease-in-out infinite;
+}
+.infra-live.paused i {
+  background: var(--surface-c98500);
+  animation: none;
+}
+@keyframes infra-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .infra-live i {
+    animation: none;
+  }
+}
+.infra-incident {
+  font-weight: 600;
+}
+.infra-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 28px;
+}
+.infra-toolbar h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.infra-toolbar + .monitor-servers {
+  margin-top: 0;
+}
+.infra-toolbar small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.infra-server h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.infra-server h3 a:hover {
+  text-decoration: underline;
+}
+.infra-server.offline .monitor-meter {
+  opacity: 0.5;
+}
+.infra-sampled {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.infra-skeleton {
+  min-height: 220px;
+}
+.infra-skeleton i {
+  display: block;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--surface-eef2ec);
+}
+.infra-skeleton i:first-child {
+  width: 45%;
+}
 @media (max-width: 800px) {
   .monitor-alert {
     align-items: flex-start;

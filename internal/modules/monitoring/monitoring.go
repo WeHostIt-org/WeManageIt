@@ -11,6 +11,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -28,7 +29,16 @@ type Module struct {
 	mu          sync.Mutex
 	lastCollect time.Time
 	lastPrune   time.Time
+	lastLive    time.Time
+	// lastWatch is when this Core last recorded that someone has the
+	// Infrastructure overview open (unix seconds).
+	lastWatch atomic.Int64
 }
+
+// LiveSeconds is how often Core samples standard agents while someone has
+// the Infrastructure overview open. Live samples replace the latest value
+// only; history and threshold alerts stay on the collection interval.
+const LiveSeconds = 10
 
 type Settings struct {
 	IntervalSeconds int `json:"intervalSeconds"`
@@ -71,6 +81,14 @@ CREATE TABLE IF NOT EXISTS monitoring_alerts (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS monitoring_alert_active ON monitoring_alerts(environment_id, resource) WHERE resolved_at IS NULL;
 CREATE INDEX IF NOT EXISTS monitoring_alert_time ON monitoring_alerts(started_at DESC);
+-- Live sampling: until live_until, while someone has the Infrastructure
+-- overview open, the active Core samples every LiveSeconds into host_metrics_live.
+ALTER TABLE monitoring_settings ADD COLUMN IF NOT EXISTS live_until timestamptz;
+CREATE TABLE IF NOT EXISTS host_metrics_live (
+ environment_id uuid PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE, at timestamptz NOT NULL,
+ cpu real NOT NULL, memory_used bigint NOT NULL, memory_total bigint NOT NULL,
+ disk_used bigint NOT NULL, disk_total bigint NOT NULL, disks jsonb NOT NULL DEFAULT '[]'
+);
 `
 
 func New(ctx context.Context, db *pgxpool.Pool, e *environments.Module) (*Module, error) {
@@ -105,10 +123,19 @@ func (m *Module) Run(ctx context.Context) {
 		s, err := m.settings(ctx)
 		now := time.Now()
 		if err == nil && now.Sub(m.lastCollect) >= time.Duration(s.IntervalSeconds)*time.Second {
-			m.lastCollect = now
+			m.lastCollect, m.lastLive = now, now
 			tick, cancel := context.WithTimeout(ctx, 45*time.Second)
 			err = m.Collect(tick)
 			cancel()
+		}
+		if err == nil && now.Sub(m.lastLive) >= LiveSeconds*time.Second {
+			var watched bool
+			if err = m.DB.QueryRow(ctx, `SELECT COALESCE(live_until>now(),false) FROM monitoring_settings`).Scan(&watched); err == nil && watched {
+				m.lastLive = now
+				tick, cancel := context.WithTimeout(ctx, (LiveSeconds-1)*time.Second)
+				err = m.SampleLive(tick)
+				cancel()
+			}
 		}
 		if err == nil && now.Sub(m.lastPrune) >= time.Hour {
 			m.lastPrune = now
@@ -125,27 +152,65 @@ func (m *Module) Run(ctx context.Context) {
 	}
 }
 
-// Collect samples every agent-managed environment once, eight at a time.
-func (m *Module) Collect(ctx context.Context) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	// Asynchronous servers report at check-in (see Checkin); clusters have no host metrics.
+type target struct{ env, agent string }
+
+// targets are the servers Core polls for metrics. Asynchronous servers
+// report at check-in (see Checkin); clusters have no host metrics.
+func (m *Module) targets(ctx context.Context) ([]target, error) {
 	rows, err := m.DB.Query(ctx, `SELECT e.id,e.endpoint FROM environments e LEFT JOIN agents a ON a.id=e.id WHERE e.endpoint LIKE 'agent://%' AND e.kind='docker' AND COALESCE(a.mode,'standard')<>'async' ORDER BY e.name`)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	type target struct{ env, agent string }
+	defer rows.Close()
 	targets := []target{}
 	for rows.Next() {
 		var id, endpoint string
 		if err = rows.Scan(&id, &endpoint); err != nil {
-			rows.Close()
-			return err
+			return nil, err
 		}
 		targets = append(targets, target{id, strings.TrimPrefix(endpoint, "agent://")})
 	}
-	rows.Close()
-	if err = rows.Err(); err != nil {
+	return targets, rows.Err()
+}
+
+// SampleLive samples every polled server once, eight at a time, and keeps
+// only each one's latest value: no history, no threshold alerts. A server
+// that fails keeps its last value; Collect reports the error.
+func (m *Module) SampleLive(ctx context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	targets, err := m.targets(ctx)
+	if err != nil {
+		return err
+	}
+	slots := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for _, t := range targets {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			s, err := m.sample(ctx, t.agent)
+			if err != nil {
+				return
+			}
+			disks, _ := json.Marshal(s.Disks)
+			_, _ = m.DB.Exec(ctx, `INSERT INTO host_metrics_live VALUES($1,now(),$2,$3,$4,$5,$6,$7)
+ON CONFLICT(environment_id) DO UPDATE SET at=EXCLUDED.at,cpu=EXCLUDED.cpu,memory_used=EXCLUDED.memory_used,memory_total=EXCLUDED.memory_total,disk_used=EXCLUDED.disk_used,disk_total=EXCLUDED.disk_total,disks=EXCLUDED.disks`,
+				t.env, s.CPUPercent, s.MemoryUsed, s.MemoryTotal, s.DiskUsed, s.DiskTotal, disks)
+		}()
+	}
+	wg.Wait()
+	return nil
+}
+
+// Collect samples every agent-managed environment once, eight at a time.
+func (m *Module) Collect(ctx context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	targets, err := m.targets(ctx)
+	if err != nil {
 		return err
 	}
 	slots := make(chan struct{}, 8)

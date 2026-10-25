@@ -4612,6 +4612,18 @@
     "Status": 200
   },
   {
+    "Name": "readInfrastructureOverview",
+    "Method": "GET",
+    "Path": "/api/infrastructure/overview",
+    "Title": "Read the Infrastructure overview",
+    "Note": "Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds.",
+    "Access": "user",
+    "Input": "",
+    "Output": "InfrastructureOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readHistoricalServerMetrics",
     "Method": "GET",
     "Path": "/api/monitoring/history",

@@ -36,6 +36,20 @@ Core evaluates every new sample in the same transaction that stores it:
 
 Active alerts appear at the top of Monitoring and on each server's card. `GET /api/monitoring/alerts` lists active alerts and recent history. Threshold alerts are also recorded as **Server resource usage** alerts, which [Alerters](ALERTS.md) deliver to Slack, Discord, Telegram, ntfy, Gotify, Apprise, email or webhooks.
 
+## Infrastructure Overview
+
+**Infrastructure → Overview** is the first page of the Infrastructure workspace. It brings these Servers together with what needs attention:
+
+- **Summary counts:** Servers online and offline, alerts firing, warnings, waiting image updates and failed deployments.
+- **Needs Attention:** critical first, then newest. It lists open Server, container, Stack, Kubernetes and Swarm alerts, threshold breaches, offline agents, waiting image updates and Stacks whose latest deployment in the last 24 hours failed. Each item links to the page that handles it, and to its incident when one is open. A source that cannot be read is named as not checked; the rest still shows.
+- **Servers:** one card per Server, with its health, agent online or offline, when it last reported, and live CPU, memory and disk against its thresholds. Cards can be filtered to those needing attention or offline.
+
+Everyone sees only the Servers, Stacks and Swarms they may read. Counts include only those.
+
+### Live usage
+
+While anyone has the overview open, the active Core samples standard agents every 10 seconds, on top of the collection interval. These live samples replace each Server's latest value only. History, retention and threshold alerts stay on the collection interval, so the page adds no rows and opens no alerts. Asynchronous servers still report at check-in. The page polls `GET /api/infrastructure/overview` every 5 seconds while the tab is visible. Each poll keeps live sampling on for 30 seconds, through `monitoring_settings.live_until`, so it also works when another Core replica serves the page.
+
 ## Roles
 
 Every signed-in role can view monitoring, history and alerts. Only administrators change collection settings or thresholds.
@@ -45,6 +59,7 @@ Every signed-in role can view monitoring, history and alerts. Only administrator
 See the [OpenAPI contract](openapi.json):
 
 - `GET /api/monitoring`: latest sample, thresholds, active alerts and collection status per environment.
+- `GET /api/infrastructure/overview`: Servers with live usage and agent connection, what needs attention, and counts (see Infrastructure Overview).
 - `GET /api/monitoring/history?range=24h`: bucketed CPU, memory and disk percentages per server.
 - `GET /api/monitoring/alerts`: active alerts first, then recent resolved alerts (200 at most).
 - `GET`/`PUT /api/monitoring/settings`: `{"intervalSeconds": 60, "retentionDays": 30}` (PUT admin).

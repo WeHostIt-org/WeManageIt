@@ -23,6 +23,8 @@ export const pageAreas = {
   Activity: "Overview",
   "Service logs": "Overview",
   Alerts: "Overview",
+  // The Infrastructure workspace opens on its overview.
+  "Infrastructure overview": "Infrastructure",
   Inventory: "Infrastructure",
   "Service map": "Infrastructure",
   Hardware: "Infrastructure",
@@ -161,6 +163,14 @@ export function titleCase(s: string) {
  * Page names stay in sentence case because links, saved last pages and the
  * server's attention items use them as ids. */
 export const pageTitle = (p: Page) => titleCase(p);
+// Sidebar names that differ from the page's title: the Infrastructure
+// overview is the workspace's "Overview", and Actions are Scripts.
+const navNames: Partial<Record<Page, string>> = {
+  Actions: "Scripts",
+  "Infrastructure overview": "Overview",
+};
+/** A page's name in the sidebar. */
+export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
 /** A workspace area's name as the sidebar and the area menu show it. */
 export const areaTitle = (a: WorkspaceArea) => titleCase(a);
 
@@ -217,6 +227,13 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Servers: ["agents", "enrol", "machines"],
   Hosts: ["files", "packages", "reboot"],
   Monitoring: ["metrics", "cpu", "memory", "disk"],
+  "Infrastructure overview": [
+    "dashboard",
+    "live",
+    "usage",
+    "offline",
+    "warnings",
+  ],
   Containers: ["docker", "running"],
   "Compose stacks": ["stacks", "compose", "deploy"],
   Terminals: ["shell", "ssh", "console"],

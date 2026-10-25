@@ -50,8 +50,8 @@ const metrics: [Metric, string][] = [
   ["memory", "Memory"],
   ["disk", "Disk"],
 ];
-const pct = (n: number) => n.toFixed(n < 10 ? 1 : 0) + "%";
-const ratio = (used: number, total: number) =>
+export const pct = (n: number) => n.toFixed(n < 10 ? 1 : 0) + "%";
+export const ratio = (used: number, total: number) =>
   total > 0 ? (used / total) * 100 : 0;
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null),
@@ -331,7 +331,7 @@ function status(s: MonitoredServer) {
   if (!s.latest) return { tone: "neutral", label: "No data" };
   return { tone: "good", label: "Healthy" };
 }
-function Meter({
+export function Meter({
   label,
   value,
   detail,

@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -62,6 +63,7 @@ var ranges = map[string][2]int{"1h": {3600, 60}, "6h": {21600, 120}, "24h": {864
 
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/monitoring", m.overview)
+	mux.HandleFunc("GET /api/infrastructure/overview", m.infrastructure)
 	mux.HandleFunc("GET /api/monitoring/history", m.history)
 	mux.HandleFunc("GET /api/monitoring/alerts", m.alerts)
 	mux.HandleFunc("GET /api/monitoring/settings", m.getSettings)
@@ -78,32 +80,70 @@ func scanAlert(row interface{ Scan(...any) error }) (Alert, error) {
 }
 
 func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), `SELECT e.id,e.name,e.tags,e.endpoint LIKE 'agent://%',t.last_attempt,COALESCE(t.last_error,''),
- h.at,h.cpu,h.memory_used,h.memory_total,h.disk_used,h.disk_total,h.disks,
- COALESCE(th.cpu_warning,$1),COALESCE(th.cpu_critical,$2),COALESCE(th.memory_warning,$3),COALESCE(th.memory_critical,$4),COALESCE(th.disk_warning,$5),COALESCE(th.disk_critical,$6)
-FROM environments e
-LEFT JOIN monitoring_targets t ON t.environment_id=e.id
-LEFT JOIN monitoring_thresholds th ON th.environment_id=e.id
-LEFT JOIN LATERAL (SELECT * FROM host_metrics WHERE environment_id=e.id ORDER BY at DESC LIMIT 1) h ON true
-ORDER BY e.name`, DefaultThresholds.CPUWarning, DefaultThresholds.CPUCritical, DefaultThresholds.MemoryWarning, DefaultThresholds.MemoryCritical, DefaultThresholds.DiskWarning, DefaultThresholds.DiskCritical)
+	list, err := m.servers(r.Context(), platform.Reaching(r, "read"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load monitoring")
 		return
 	}
+	out := make([]Server, len(list))
+	for i, s := range list {
+		out[i] = s.Server
+	}
+	platform.JSON(w, 200, out)
+}
+
+// ServerState is a server's monitoring with its kind and, for agent-managed
+// servers, the agent's connection.
+type ServerState struct {
+	Server
+	Kind  string      `json:"kind"`
+	Agent *AgentState `json:"agent"`
+}
+type AgentState struct {
+	Online   bool      `json:"online"`
+	LastSeen time.Time `json:"lastSeen"`
+	Mode     string    `json:"mode"`
+	Approved bool      `json:"approved"`
+	Revoked  bool      `json:"revoked"`
+}
+
+// servers lists the servers reach allows with their latest sample (a live
+// sample when it is newer than history), thresholds and active alerts.
+func (m *Module) servers(ctx context.Context, reach platform.Reach) ([]ServerState, error) {
+	rows, err := m.DB.Query(ctx, `SELECT e.id,e.name,e.tags,e.endpoint LIKE 'agent://%',e.kind,t.last_attempt,COALESCE(t.last_error,''),
+ h.at,h.cpu,h.memory_used,h.memory_total,h.disk_used,h.disk_total,h.disks,
+ COALESCE(th.cpu_warning,$1),COALESCE(th.cpu_critical,$2),COALESCE(th.memory_warning,$3),COALESCE(th.memory_critical,$4),COALESCE(th.disk_warning,$5),COALESCE(th.disk_critical,$6),
+ a.id IS NOT NULL,a.last_seen,a.mode,a.approved,a.revoked,
+ -- Like Servers: online while seen in the last minute, or for asynchronous
+ -- servers until a check-in is overdue.
+ a.id IS NOT NULL AND NOT a.revoked AND a.last_seen > now() - CASE WHEN a.mode='async' THEN make_interval(secs=>a.checkin_seconds*2+60) ELSE interval '60 seconds' END
+FROM environments e
+LEFT JOIN monitoring_targets t ON t.environment_id=e.id
+LEFT JOIN monitoring_thresholds th ON th.environment_id=e.id
+LEFT JOIN agents a ON a.id=e.id
+LEFT JOIN LATERAL (SELECT * FROM (SELECT at,cpu,memory_used,memory_total,disk_used,disk_total,disks FROM host_metrics_live WHERE environment_id=e.id
+ UNION ALL (SELECT at,cpu,memory_used,memory_total,disk_used,disk_total,disks FROM host_metrics WHERE environment_id=e.id ORDER BY at DESC LIMIT 1)) x ORDER BY at DESC LIMIT 1) h ON true
+ORDER BY e.name`, DefaultThresholds.CPUWarning, DefaultThresholds.CPUCritical, DefaultThresholds.MemoryWarning, DefaultThresholds.MemoryCritical, DefaultThresholds.DiskWarning, DefaultThresholds.DiskCritical)
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
-	reach := platform.Reaching(r, "read")
-	out := []Server{}
+	out := []ServerState{}
 	index := map[string]int{}
 	for rows.Next() {
-		var s Server
-		var at *time.Time
+		var s ServerState
+		var at, seen *time.Time
 		var cpu *float64
 		var memUsed, memTotal, diskUsed, diskTotal *int64
 		var disks []byte
+		var agent bool
+		var mode *string
+		var approved, revoked *bool
+		var online bool
 		t := &s.Thresholds
-		if err = rows.Scan(&s.EnvironmentID, &s.Name, &s.Tags, &s.Supported, &s.LastAttempt, &s.LastError, &at, &cpu, &memUsed, &memTotal, &diskUsed, &diskTotal, &disks, &t.CPUWarning, &t.CPUCritical, &t.MemoryWarning, &t.MemoryCritical, &t.DiskWarning, &t.DiskCritical); err != nil {
-			platform.Error(w, 500, "Could not read monitoring")
-			return
+		if err = rows.Scan(&s.EnvironmentID, &s.Name, &s.Tags, &s.Supported, &s.Kind, &s.LastAttempt, &s.LastError, &at, &cpu, &memUsed, &memTotal, &diskUsed, &diskTotal, &disks, &t.CPUWarning, &t.CPUCritical, &t.MemoryWarning, &t.MemoryCritical, &t.DiskWarning, &t.DiskCritical,
+			&agent, &seen, &mode, &approved, &revoked, &online); err != nil {
+			return nil, err
 		}
 		if !reach("server", s.EnvironmentID) {
 			continue
@@ -112,28 +152,32 @@ ORDER BY e.name`, DefaultThresholds.CPUWarning, DefaultThresholds.CPUCritical, D
 			s.Latest = &Latest{At: *at, CPU: *cpu, MemoryUsed: *memUsed, MemoryTotal: *memTotal, DiskUsed: *diskUsed, DiskTotal: *diskTotal, Disks: []hoststats.Disk{}}
 			_ = json.Unmarshal(disks, &s.Latest.Disks)
 		}
+		if agent {
+			s.Agent = &AgentState{Online: online, LastSeen: *seen, Mode: *mode, Approved: *approved, Revoked: *revoked}
+		}
 		s.Alerts = []Alert{}
 		index[s.EnvironmentID] = len(out)
 		out = append(out, s)
 	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
 	rows.Close()
-	active, err := m.DB.Query(r.Context(), `SELECT `+alertColumns+` FROM monitoring_alerts a JOIN environments e ON e.id=a.environment_id WHERE a.resolved_at IS NULL ORDER BY a.started_at`)
+	active, err := m.DB.Query(ctx, `SELECT `+alertColumns+` FROM monitoring_alerts a JOIN environments e ON e.id=a.environment_id WHERE a.resolved_at IS NULL ORDER BY a.started_at`)
 	if err != nil {
-		platform.Error(w, 500, "Could not load alerts")
-		return
+		return nil, err
 	}
 	defer active.Close()
 	for active.Next() {
 		a, err := scanAlert(active)
 		if err != nil {
-			platform.Error(w, 500, "Could not read alerts")
-			return
+			return nil, err
 		}
 		if i, ok := index[a.EnvironmentID]; ok {
 			out[i].Alerts = append(out[i].Alerts, a)
 		}
 	}
-	platform.JSON(w, 200, out)
+	return out, active.Err()
 }
 
 func (m *Module) history(w http.ResponseWriter, r *http.Request) {

@@ -103,6 +103,7 @@ import {
   pageAreas,
   pageHash,
   pageTitle,
+  navTitle,
   pageFromLocation,
   workspaceAreas,
   detailFromLocation,
@@ -213,6 +214,7 @@ import Assets from "./modules/websites/Assets";
 import Code from "./modules/websites/Code";
 import SiteReport from "./modules/websites/Report";
 import Monitoring from "./modules/monitoring/Monitoring";
+import InfrastructureOverview from "./modules/infrastructure/InfrastructureOverview";
 import Executions from "./modules/jobs/Executions";
 import Procedures from "./modules/procedures/Procedures";
 import Actions from "./modules/actions/Actions";
@@ -1174,6 +1176,7 @@ export default function App() {
     ["Manage dashboards", SlidersHorizontal],
     ["Overview", LayoutDashboard],
     ["Search", SearchIcon],
+    ["Infrastructure overview", Activity],
     ["Environments", Server],
     // The inventory replaces Resources (decision 6).
     ["Inventory", Tags],
@@ -1401,7 +1404,7 @@ export default function App() {
               }}
             >
               <Icon size={19} />
-              {label === "Actions" ? "Scripts" : pageTitle(label)}
+              {navTitle(label)}
               {label === "Environments" && (
                 <span className="nav-count">{environments.length}</span>
               )}
@@ -1766,6 +1769,9 @@ export default function App() {
             )}
             {page === "Docker Swarm" && (
               <SwarmPage environments={environments} user={user} />
+            )}
+            {page === "Infrastructure overview" && (
+              <InfrastructureOverview admin={admin} />
             )}
             {page === "Monitoring" && <Monitoring admin={admin} />}
             {page === "Alerts" && (
