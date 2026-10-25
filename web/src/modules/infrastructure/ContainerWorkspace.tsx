@@ -324,7 +324,7 @@ export default function ContainerWorkspace({
           <>
             <div className="workspace-columns">
               <Panel
-                title="CPU & memory"
+                title="CPU & Memory"
                 meta={`Sampled every ${refreshSeconds}s since you opened this page`}
               >
                 {samples.length > 1 ? (
@@ -357,7 +357,7 @@ export default function ContainerWorkspace({
                   </p>
                 )}
               </Panel>
-              <Panel title="Runtime identity">
+              <Panel title="Runtime Identity">
                 <Facts
                   items={[
                     ["Image", <code key="i">{summary.image}</code>],
@@ -387,7 +387,7 @@ export default function ContainerWorkspace({
                 />
               </Panel>
             </div>
-            <Panel title="Risk & recovery">
+            <Panel title="Risk & Recovery">
               <ul className="context-links">
                 <li>
                   <button
@@ -413,7 +413,7 @@ export default function ContainerWorkspace({
                     className="row-link"
                     onClick={() => onBackups(environment.name)}
                   >
-                    Recovery points
+                    Recovery Points
                   </button>
                   <span>
                     Backups of {environment.name}, including this container's
@@ -422,7 +422,7 @@ export default function ContainerWorkspace({
                 </li>
               </ul>
             </Panel>
-            <Panel title="Attached resources">
+            <Panel title="Attached Resources">
               <Facts
                 items={[
                   [
@@ -476,7 +476,7 @@ export default function ContainerWorkspace({
         )}
         {active === "logs" && canLogs && cid && (
           <Panel title="Logs" meta={`${name} on ${environment.name}`}>
-            <LogViewer title={`${name} logs`} path={base + "/logs"} />
+            <LogViewer title={`${name} Logs`} path={base + "/logs"} />
           </Panel>
         )}
         {active === "terminal" && admin && (
@@ -526,7 +526,7 @@ export default function ContainerWorkspace({
                   className="text-button"
                   onClick={() => view(true)}
                 >
-                  <Eye size={14} aria-hidden="true" /> Reveal values
+                  <Eye size={14} aria-hidden="true" /> Reveal Values
                 </button>
               ) : undefined
             }
@@ -542,7 +542,7 @@ export default function ContainerWorkspace({
         )}
         {active === "networking" && summary && (
           <>
-            <Panel title="Ports and networks" flush>
+            <Panel title="Ports and Networks" flush>
               <div className="table-scroll" tabIndex={0} aria-label="Ports">
                 <table>
                   <thead>

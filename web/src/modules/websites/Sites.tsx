@@ -144,7 +144,7 @@ function SiteForm({
   const repository = repositories.find((r) => r.id === form.repositoryId);
   return (
     <Modal
-      title={site.id ? "Edit connection" : "Connect a website"}
+      title={site.id ? "Edit Connection" : "Connect a Website"}
       onClose={onClose}
       wide
     >
@@ -226,7 +226,7 @@ function SiteForm({
             />
           </Field>
         </div>
-        <h3 className="form-section">Where it runs</h3>
+        <h3 className="form-section">Where It Runs</h3>
         <div className="form-grid">
           <Field
             label="Server"
@@ -334,7 +334,7 @@ function SiteForm({
             className="primary"
             disabled={busy || repositories.length === 0}
           >
-            {site.id ? "Save connection" : "Connect website"}
+            {site.id ? "Save Connection" : "Connect Website"}
           </button>
         </div>
       </form>
@@ -547,14 +547,14 @@ export default function Sites({
           admin && (
             <button className="primary" onClick={() => setEditing(blank())}>
               <Plus size={18} />
-              Connect a website
+              Connect a Website
             </button>
           )
         }
       />
       <ErrorBox error={error} />
       {sites.length === 0 ? (
-        <Empty title="No websites yet">
+        <Empty title="No Websites Yet">
           {admin
             ? "Connect a site from its Git repository. Editors then change its content in forms, preview it and publish reviewed changes."
             : "An administrator adds you to a site when there is one for you to work on."}

@@ -52,7 +52,7 @@ export function Replicas() {
     <section className="panel" aria-label="Core replicas">
       <h3>
         <Server size={20} />
-        Core replicas
+        Core Replicas
       </h3>
       {list.highAvailability ? (
         <p className="muted">

@@ -129,7 +129,7 @@ export function Deliveries() {
                         className="text-button"
                         onClick={() => void retry(d)}
                       >
-                        Retry now
+                        Retry Now
                       </button>
                     )}
                   </td>

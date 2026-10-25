@@ -173,7 +173,7 @@ export default function WindmillImport({
   }
   const imported = outcomes?.filter((o) => !o.error) ?? [];
   return (
-    <Modal title="Import scripts from Windmill" onClose={onClose} wide>
+    <Modal title="Import Scripts From Windmill" onClose={onClose} wide>
       {!preview ? (
         <div className="import-start">
           <p>
@@ -264,7 +264,7 @@ export default function WindmillImport({
               className="primary"
               onClick={() => onImported(imported[0]?.id)}
             >
-              {imported.length ? "Open the scripts" : "Close"}
+              {imported.length ? "Open the Scripts" : "Close"}
             </button>
           </div>
         </div>
@@ -360,7 +360,7 @@ export default function WindmillImport({
           )}
           {preview.skipped.length > 0 && (
             <details className="import-skipped">
-              <summary>Not imported ({preview.skipped.length})</summary>
+              <summary>Not Imported ({preview.skipped.length})</summary>
               <ul>
                 {preview.skipped.map((s) => (
                   <li key={s.path}>
@@ -425,7 +425,7 @@ export default function WindmillImport({
           )}
           <div className="form-actions">
             <button type="button" onClick={() => setPreview(null)}>
-              Choose other files
+              Choose Other Files
             </button>
             <button
               type="button"
@@ -439,7 +439,7 @@ export default function WindmillImport({
               onClick={() => void create()}
             >
               Import {selected.length}{" "}
-              {selected.length === 1 ? "script" : "scripts"}
+              {selected.length === 1 ? "Script" : "Scripts"}
             </button>
           </div>
         </div>

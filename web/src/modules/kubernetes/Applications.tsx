@@ -253,7 +253,7 @@ function RemoveApp({
             }
           }}
         >
-          Remove {stack ? "stack" : "application"}
+          Remove {stack ? "Stack" : "Application"}
         </button>
       </div>
     </Modal>
@@ -346,7 +346,7 @@ function Webhooks({
             onClick={() => void navigator.clipboard?.writeText(created.token)}
           >
             <Copy size={16} aria-hidden="true" />
-            Copy token
+            Copy Token
           </button>
           <pre>{`curl -X POST -H "X-WMI-Token: ${created.token}" \\\n  ${action === "image" ? `-d '{"image":"${app.images[0]?.replace(/:[^:/@]*$/, "")}:NEW-TAG"}' ` : ""}${url(created.path)}`}</pre>
         </div>
@@ -397,7 +397,7 @@ function Webhooks({
               </span>
             </label>
           )}
-          <button type="submit">Create webhook</button>
+          <button type="submit">Create Webhook</button>
         </form>
       )}
       <ErrorBox error={error} />
@@ -486,7 +486,7 @@ function AppDialog({
               }
             />
             {d.data.detail.events.length > 0 && (
-              <Panel title="Recent events" flush>
+              <Panel title="Recent Events" flush>
                 <ul className="attention-list">
                   {d.data.detail.events.slice(0, 8).map((e, i) => (
                     <li key={i}>
@@ -530,7 +530,7 @@ function AppDialog({
                   })
                 }
               >
-                Open workload
+                Open Workload
               </button>
               {d.data.spec && can(me, "deploy", app.namespace) && (
                 <button
@@ -563,7 +563,7 @@ export function ReleaseDialog({
   );
   const [show, setShow] = useState<"" | "values" | "manifest">("");
   return (
-    <Modal title={`Helm release ${release.name}`} onClose={onClose} wide>
+    <Modal title={`Helm Release ${release.name}`} onClose={onClose} wide>
       <Loading error={d.error} ready={!!d.data} what={release.name}>
         {d.data && (
           <>
@@ -852,7 +852,7 @@ export function ApplicationsTab({
                   onClick={() => setDialog({ kind: "create" })}
                 >
                   <Plus size={17} aria-hidden="true" />
-                  Create application
+                  Create Application
                 </button>
               )}
             </div>
@@ -894,7 +894,7 @@ export function ApplicationsTab({
                                 label={`stack ${g.stack}`}
                                 actions={[
                                   {
-                                    label: "Remove stack",
+                                    label: "Remove Stack",
                                     danger: true,
                                     onSelect: () =>
                                       setDialog({
@@ -965,7 +965,7 @@ export function ApplicationsTab({
         </Loading>
       </Section>
       <Section
-        title="Helm releases"
+        title="Helm Releases"
         count={releases.data?.length ?? null}
         at={releases.at}
         empty="No Helm releases, or this connection cannot read their Secrets."

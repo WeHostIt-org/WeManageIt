@@ -65,7 +65,7 @@ export default function Variables({
           }
         >
           <Plus size={16} />
-          Add variable
+          Add Variable
         </button>
       </div>
     </fieldset>

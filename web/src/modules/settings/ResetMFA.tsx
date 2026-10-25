@@ -50,7 +50,7 @@ export function ResetMFA({
           <input name="reason" required minLength={5} maxLength={500} />
         </Field>
         <button className="destructive" disabled={busy}>
-          Reset second factors
+          Reset Second Factors
         </button>
       </form>
     </Modal>

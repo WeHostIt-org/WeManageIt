@@ -55,7 +55,7 @@ export function KubectlTab({
         </p>
         {me?.admin ? (
           <button className="primary" onClick={onAccess}>
-            Set up role bindings in Access
+            Set Up Role Bindings in Access
           </button>
         ) : (
           <p className="muted">
@@ -266,7 +266,7 @@ current-context: ${context}
   };
   return (
     <Panel
-      title="kubectl on your computer"
+      title="kubectl on Your Computer"
       action={
         <>
           <button

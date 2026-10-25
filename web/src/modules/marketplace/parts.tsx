@@ -52,14 +52,14 @@ export function Failure({
       <Status tone="bad">{message(error)}</Status>
       {logs && (
         <details>
-          <summary>Handler output</summary>
+          <summary>Handler Output</summary>
           <pre>{logs}</pre>
         </details>
       )}
       {onRetry && (
         <button type="button" onClick={onRetry}>
           <RefreshCw size={16} aria-hidden="true" />
-          Try again
+          Try Again
         </button>
       )}
     </div>

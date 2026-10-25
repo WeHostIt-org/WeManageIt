@@ -1,5 +1,5 @@
 {
-  "name": "Operator home",
+  "name": "Operator Home",
   "description": "What needs action first, then where you were, then the estate",
   "widgets": [
     {"id": "verdict", "type": "verdict"},

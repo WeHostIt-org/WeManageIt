@@ -96,7 +96,7 @@ export function Invitations({
   return (
     <div className="identity-detail">
       <ErrorBox error={error} />
-      <Panel title="Invite someone">
+      <Panel title="Invite Someone">
         <form className="identity-form-grid" onSubmit={create}>
           <Field
             label="Email (optional)"
@@ -188,7 +188,7 @@ export function Invitations({
           <div className="form-actions identity-wide">
             <button className="primary" disabled={busy}>
               <Send size={16} aria-hidden="true" />
-              Create invitation
+              Create Invitation
             </button>
           </div>
         </form>
@@ -268,7 +268,7 @@ export function Invitations({
         )}
       </Panel>
       {created && (
-        <Modal title="Invitation created" onClose={() => setCreated(null)}>
+        <Modal title="Invitation Created" onClose={() => setCreated(null)}>
           <p>
             Send this link to the person you invited. It is shown once; anyone
             with it can accept the invitation until it expires.
@@ -306,7 +306,7 @@ export function Invitations({
       )}
       {revoking && (
         <Modal
-          title="Revoke this invitation?"
+          title="Revoke This Invitation?"
           onClose={() => setRevoking(null)}
         >
           <p>The link stops working at once. Accounts already created stay.</p>
@@ -408,7 +408,7 @@ export function AccessInspector({
   return (
     <div className="identity-detail">
       <ErrorBox error={error} />
-      <Panel title="Who can…">
+      <Panel title="Who Can…">
         <div className="identity-form-grid">
           <Field label="Look up">
             <select

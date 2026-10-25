@@ -792,7 +792,7 @@ export default function Actions({
         )}
         <div className="studio-title">
           <div className="studio-heading">
-            <h1>{draft ? draft.name || "Untitled script" : "Scripts"}</h1>
+            <h1>{draft ? draft.name || "Untitled Script" : "Scripts"}</h1>
             {draft && option && (
               <span className="studio-lang">
                 <span aria-hidden>{languageMark(draft.runtime)}</span>
@@ -829,7 +829,7 @@ export default function Actions({
                   }
                 >
                   <Play size={16} />
-                  Run deployed
+                  Run Deployed
                 </button>
               )}
               <button
@@ -839,7 +839,7 @@ export default function Actions({
                 aria-keyshortcuts="Control+S"
               >
                 <Save size={16} />
-                {draft.id ? "Save draft" : "Save"}
+                {draft.id ? "Save Draft" : "Save"}
               </button>
               <button
                 type="button"
@@ -849,7 +849,7 @@ export default function Actions({
                 aria-keyshortcuts="Control+Enter"
               >
                 <FlaskConical size={16} />
-                {running ? "Testing…" : "Test draft"}
+                {running ? "Testing…" : "Test Draft"}
               </button>
               {draft.id && (
                 <button
@@ -891,7 +891,7 @@ export default function Actions({
                       }}
                     >
                       <LanguagesIcon size={16} />
-                      Copy in another language
+                      Copy in Another Language
                     </button>
                   )}
                   {draft.id && loaded?.draft && (
@@ -908,7 +908,7 @@ export default function Actions({
                       }}
                     >
                       <Undo2 size={16} />
-                      Discard draft
+                      Discard Draft
                     </button>
                   )}
                   {draft.id && (
@@ -921,7 +921,7 @@ export default function Actions({
                       }}
                     >
                       <Trash2 size={16} />
-                      Move to trash
+                      Move to Trash
                     </button>
                   )}
                 </div>
@@ -957,7 +957,7 @@ export default function Actions({
           [
             ["scripts", "Scripts"],
             ["code", "Code"],
-            ["inputs", "Test inputs"],
+            ["inputs", "Test Inputs"],
             ["results", "Results"],
           ] as [View, string][]
         ).map(([id, label]) => (
@@ -1011,7 +1011,7 @@ export default function Actions({
         )}
         {!draft ? (
           <section className="studio-welcome" aria-label="Get started">
-            <h2>Write, test and deploy scripts</h2>
+            <h2>Write, Test and Deploy Scripts</h2>
             <p>
               Open a script from the list, start a new one, or bring your
               Windmill scripts across. Scripts keep a shared draft: test it with
@@ -1024,11 +1024,11 @@ export default function Actions({
                 onClick={() => setCreating({})}
               >
                 <Plus size={16} />
-                New script
+                New Script
               </button>
               <button type="button" onClick={() => setImporting(true)}>
                 <Import size={16} />
-                Import from Windmill
+                Import From Windmill
               </button>
             </div>
             <dl className="studio-keys">
@@ -1299,7 +1299,7 @@ export default function Actions({
                       }
                     />
                   </Field>
-                  <h3>Where it runs</h3>
+                  <h3>Where It Runs</h3>
                   {runtime && (
                     <RuntimeFields
                       locked={!!draft.id}
@@ -1339,7 +1339,7 @@ export default function Actions({
                       {draft.id && (
                         <button type="button" onClick={() => setCopying(true)}>
                           <Copy size={16} />
-                          Copy in another language
+                          Copy in Another Language
                         </button>
                       )}
                       <button
@@ -1347,7 +1347,7 @@ export default function Actions({
                         className="text-button"
                         onClick={() => setMatrix(true)}
                       >
-                        Compare languages
+                        Compare Languages
                       </button>
                     </div>
                   )}
@@ -1468,7 +1468,7 @@ export default function Actions({
               className="studio-region region-inputs studio-inspector"
               aria-label="Test inputs"
             >
-              <h2>Test inputs</h2>
+              <h2>Test Inputs</h2>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1498,7 +1498,7 @@ export default function Actions({
                   disabled={busy || running || !canRun}
                 >
                   <FlaskConical size={16} />
-                  {running ? "Testing…" : "Test draft"}
+                  {running ? "Testing…" : "Test Draft"}
                   <kbd>Ctrl</kbd>
                   <kbd>Enter</kbd>
                 </button>
@@ -1658,11 +1658,11 @@ export default function Actions({
                 }}
               >
                 <GitCompareArrows size={16} />
-                Compare first
+                Compare First
               </button>
               <button className="primary" disabled={busy}>
                 <Rocket size={16} />
-                Deploy version {loaded.version + 1}
+                Deploy Version {loaded.version + 1}
               </button>
             </div>
           </form>
@@ -1680,7 +1680,7 @@ export default function Actions({
           <div className="form-actions">
             <button onClick={() => setRemove(false)}>Cancel</button>
             <button className="danger" disabled={busy} onClick={confirmRemove}>
-              Move to trash
+              Move to Trash
             </button>
           </div>
         </Modal>
@@ -1751,7 +1751,7 @@ function NewScript({
   const ported = !!from && e.runtime !== from.runtime;
   return (
     <Modal
-      title={from ? "Copy " + from.name : "New script"}
+      title={from ? "Copy " + from.name : "New Script"}
       onClose={onClose}
       wide
     >
@@ -1824,7 +1824,7 @@ function NewScript({
         <LanguageSummary language={languages.find((l) => l.id === e.runtime)} />
         {languages.length > 0 && (
           <button type="button" className="text-button" onClick={onCompare}>
-            Compare languages
+            Compare Languages
           </button>
         )}
         {from && (
@@ -1844,7 +1844,7 @@ function NewScript({
           </button>
           <button className="primary" disabled={!e.name.trim()}>
             <Plus size={16} />
-            {from ? "Create copy" : "Create script"}
+            {from ? "Create Copy" : "Create Script"}
           </button>
         </div>
       </form>

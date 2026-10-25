@@ -82,7 +82,7 @@ export default function Incidents({ role }: { role: Role }) {
   const current = incidents?.find((i) => i.id === openId) ?? null;
   const newButton = operator && (
     <button type="button" className="primary" onClick={() => setCreating(true)}>
-      <Plus size={16} aria-hidden="true" /> New incident
+      <Plus size={16} aria-hidden="true" /> New Incident
     </button>
   );
 
@@ -154,7 +154,7 @@ export default function Incidents({ role }: { role: Role }) {
       />
       <ErrorBox error={error} />
       {incidents && incidents.length === 0 ? (
-        <Empty title="No incidents" action={newButton}>
+        <Empty title="No Incidents" action={newButton}>
           When something goes wrong, tell the visitors of your status pages what
           is happening and keep them updated until it is resolved.
         </Empty>
@@ -290,7 +290,7 @@ export function NewIncident({
   }
 
   return (
-    <Modal title="New incident" onClose={onClose} wide>
+    <Modal title="New Incident" onClose={onClose} wide>
       <form className="st-window-form" onSubmit={save}>
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -335,7 +335,7 @@ export function NewIncident({
             Cancel
           </button>
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Posting…" : "Post incident"}
+            {busy ? "Posting…" : "Post Incident"}
           </button>
         </div>
       </form>
@@ -444,7 +444,7 @@ function IncidentDetail({
         <ErrorBox error={error} />
         {operator && (
           <form className="st-post" onSubmit={post} aria-label="Post an update">
-            <h3 className="st-subhead">Post an update</h3>
+            <h3 className="st-subhead">Post an Update</h3>
             <div className="form-grid">
               <StateSelect value={state} onChange={setState} />
             </div>
@@ -464,7 +464,7 @@ function IncidentDetail({
             </Field>
             <div className="form-actions">
               <button type="submit" className="primary" disabled={busy}>
-                {busy ? "Posting…" : "Post update"}
+                {busy ? "Posting…" : "Post Update"}
               </button>
             </div>
           </form>
@@ -492,7 +492,7 @@ function IncidentDetail({
         )}
         {operator && (
           <details className="st-details">
-            <summary>Edit details</summary>
+            <summary>Edit Details</summary>
             <form className="st-window-form" onSubmit={saveDetails}>
               <div className="form-grid">
                 <Field label="Title">
@@ -525,10 +525,10 @@ function IncidentDetail({
                   className="text-button st-danger"
                   onClick={remove}
                 >
-                  Delete incident
+                  Delete Incident
                 </button>
                 <button type="submit" disabled={busy}>
-                  Save details
+                  Save Details
                 </button>
               </div>
             </form>

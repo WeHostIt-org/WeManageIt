@@ -137,7 +137,7 @@ export default function SavedSearches({
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
       >
         <Bookmark size={16} aria-hidden="true" />
-        Saved searches
+        Saved Searches
         <ChevronDown size={16} aria-hidden="true" />
       </button>
       {open && (
@@ -225,7 +225,7 @@ export default function SavedSearches({
                   setShared([]);
                 }}
               >
-                Save this search
+                Save This Search
               </button>
               {items.length === 0 ? (
                 <p className="muted small">No saved searches yet.</p>
@@ -281,7 +281,7 @@ export default function SavedSearches({
                               setShared(s.sharedWith);
                             }}
                           >
-                            Rename or share
+                            Rename or Share
                           </button>
                           <button
                             type="button"

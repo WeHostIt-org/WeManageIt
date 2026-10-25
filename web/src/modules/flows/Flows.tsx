@@ -132,7 +132,7 @@ function RestartRun({
             .catch((e) => onError(message(e)))
         }
       >
-        Restart from this step
+        Restart From This Step
       </button>
     </span>
   );
@@ -707,7 +707,7 @@ export default function Flows({
           )}
         </aside>
         {!editing ? (
-          <Empty title="Choose or create a Flow">
+          <Empty title="Choose or Create a Flow">
             Flows run steps in order, in loops and branches, as one execution
             you can watch step by step.
           </Empty>
@@ -833,7 +833,7 @@ export default function Flows({
                       })
                     }
                   >
-                    <StickyNote size={15} /> Add note
+                    <StickyNote size={15} /> Add Note
                   </button>
                 </div>
                 <div
@@ -1023,7 +1023,7 @@ export default function Flows({
                         className="link-button"
                         onClick={() => setJob(run.jobId)}
                       >
-                        View output
+                        View Output
                       </button>
                       {run.currentJob && run.currentJob !== run.jobId && (
                         <>
@@ -1033,7 +1033,7 @@ export default function Flows({
                             className="link-button"
                             onClick={() => setJob(run.currentJob!)}
                           >
-                            Latest execution
+                            Latest Execution
                           </button>
                         </>
                       )}
@@ -1054,7 +1054,7 @@ export default function Flows({
                                 .catch((e) => setError(message(e)))
                             }
                           >
-                            Cancel the run
+                            Cancel the Run
                           </button>
                         </>
                       )}
@@ -1142,7 +1142,7 @@ export default function Flows({
                                       className="link-button"
                                       onClick={() => setJob(j)}
                                     >
-                                      View execution{" "}
+                                      View Execution{" "}
                                       {(s.jobIds ?? []).length > 1 ? i + 1 : ""}
                                     </button>
                                   ))}
@@ -1155,7 +1155,7 @@ export default function Flows({
                     {run.earlyResult !== null &&
                       run.earlyResult !== undefined && (
                         <section aria-label="Early result">
-                          <h4>Returned early</h4>
+                          <h4>Returned Early</h4>
                           <ResultView result={run.earlyResult} />
                         </section>
                       )}
@@ -1218,7 +1218,7 @@ export default function Flows({
         )}
       </div>
       {insertAt && (
-        <Modal title="Add a step" onClose={() => setInsertAt(null)}>
+        <Modal title="Add a Step" onClose={() => setInsertAt(null)}>
           <div className="flow-step-types">
             {(Object.keys(typeLabels) as StepType[]).map((t) => (
               <button key={t} type="button" onClick={() => insert(t)}>
@@ -1268,7 +1268,7 @@ export default function Flows({
       )}
       {dialog === "import" && (
         <Modal
-          title="Import an OpenFlow document"
+          title="Import an OpenFlow Document"
           onClose={() => setDialog(null)}
         >
           <Field

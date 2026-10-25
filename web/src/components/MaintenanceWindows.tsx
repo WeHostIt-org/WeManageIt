@@ -99,7 +99,7 @@ export function WindowsEditor({
           ])
         }
       >
-        Add window
+        Add Window
       </button>
     </>
   );

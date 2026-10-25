@@ -133,7 +133,7 @@ export function GuestUpdates({
   const vmid = form.vmid || candidates[0]?.vmid || 0;
   return (
     <section aria-label="Guest updates">
-      <h3>Guest updates</h3>
+      <h3>Guest Updates</h3>
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       <fieldset className="backup-source">
@@ -225,7 +225,7 @@ export function GuestUpdates({
             )
           }
         >
-          Plan update
+          Plan Update
         </button>
       </fieldset>
       {plans.length > 0 && (
@@ -393,7 +393,7 @@ function UpdateSettings({
   useEffect(() => set(settings), [settings]);
   return (
     <details>
-      <summary>Approval, windows and health rules</summary>
+      <summary>Approval, Windows and Health Rules</summary>
       <label className="check">
         <input
           type="checkbox"
@@ -439,7 +439,7 @@ function UpdateSettings({
         </Field>
       </div>
       <button disabled={busy} onClick={() => save(s)}>
-        Save rules
+        Save Rules
       </button>
     </details>
   );

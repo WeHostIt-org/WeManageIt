@@ -120,7 +120,7 @@ export function AccessControl({ people }: { people: Person[] }) {
         tabs={[
           { id: "groups", label: "Groups" },
           { id: "permissions", label: "Permissions" },
-          { id: "roles", label: "Role templates" },
+          { id: "roles", label: "Role Templates" },
           { id: "mode", label: "Mode" },
         ]}
       >
@@ -173,7 +173,7 @@ function Groups({ people }: { people: Person[] }) {
             })
           }
         >
-          <Plus size={16} aria-hidden="true" /> New group
+          <Plus size={16} aria-hidden="true" /> New Group
         </button>
       }
     >
@@ -293,7 +293,7 @@ function GroupForm({
     }
   }
   return (
-    <Modal title={group.id ? "Edit group" : "New group"} onClose={onClose}>
+    <Modal title={group.id ? "Edit Group" : "New Group"} onClose={onClose}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="Name">
@@ -345,7 +345,7 @@ function GroupForm({
         </fieldset>
         <div className="button-row">
           <button className="primary" type="submit">
-            Save group
+            Save Group
           </button>
           {group.id && (
             <button
@@ -353,7 +353,7 @@ function GroupForm({
               className="danger"
               onClick={() => void remove()}
             >
-              Remove group
+              Remove Group
             </button>
           )}
         </div>
@@ -628,7 +628,7 @@ function Permissions({
   }
   return (
     <Panel
-      title="Resource permissions"
+      title="Resource Permissions"
       meta="Read, execute or write on Servers, Stacks, builds and more, for people and groups."
     >
       <ErrorBox error={error} />
@@ -759,7 +759,7 @@ function Templates({
     catalog?.rights.find((r) => r.name === n)?.label ?? n;
   return (
     <Panel
-      title="Role templates"
+      title="Role Templates"
       meta="Reusable bundles of rights and permissions, assigned to people and groups."
       action={
         <button
@@ -776,7 +776,7 @@ function Templates({
             })
           }
         >
-          <Plus size={16} aria-hidden="true" /> New template
+          <Plus size={16} aria-hidden="true" /> New Template
         </button>
       }
     >
@@ -913,7 +913,7 @@ function TemplateForm({
   }
   return (
     <Modal
-      title={t.id ? "Edit template" : "New template"}
+      title={t.id ? "Edit Template" : "New Template"}
       onClose={onClose}
       wide
     >
@@ -984,7 +984,7 @@ function TemplateForm({
                   })
                 }
               >
-                Remove permission
+                Remove Permission
               </button>
             </div>
           ))}
@@ -1000,12 +1000,12 @@ function TemplateForm({
               })
             }
           >
-            <Plus size={14} aria-hidden="true" /> Add a permission
+            <Plus size={14} aria-hidden="true" /> Add a Permission
           </button>
         </fieldset>
         <div className="button-row">
           <button className="primary" type="submit">
-            Save template
+            Save Template
           </button>
           <button type="button" onClick={onClose}>
             Cancel
@@ -1037,7 +1037,7 @@ function ModeSettings() {
     }
   }
   return (
-    <Panel title="How permissions apply">
+    <Panel title="How Permissions Apply">
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       <form onSubmit={save}>
@@ -1143,7 +1143,7 @@ export function UserPrivileges({
   if (!e) return <ErrorBox error={error} />;
   return (
     <Panel
-      title="Groups, permissions and rights"
+      title="Groups, Permissions and Rights"
       meta={`Permission mode: ${e.settings.mode}`}
     >
       <ErrorBox error={error} />

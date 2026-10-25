@@ -84,7 +84,7 @@ export default function Vantage({ role }: { role: Role }) {
   if (!v)
     return (
       <div className="workspace-page st-page">
-        <ResourceHeader title="Vantage points" meta="Loading…" />
+        <ResourceHeader title="Vantage Points" meta="Loading…" />
         <ErrorBox error={error} />
       </div>
     );
@@ -96,7 +96,7 @@ export default function Vantage({ role }: { role: Role }) {
   return (
     <div className="workspace-page st-page">
       <ResourceHeader
-        title="Vantage points"
+        title="Vantage Points"
         meta="WeManageIt and the agents that check monitors"
       />
       <ErrorBox error={error} />
@@ -147,7 +147,7 @@ export default function Vantage({ role }: { role: Role }) {
       )}
       {admin && v.requests.length > 0 && (
         <Panel
-          title="Waiting for approval"
+          title="Waiting for Approval"
           flush
           meta={String(v.requests.length)}
         >
@@ -215,7 +215,7 @@ export default function Vantage({ role }: { role: Role }) {
         meta={v.agents.length ? String(v.agents.length) : undefined}
       >
         {v.agents.length === 0 ? (
-          <Empty title="No agent runs uptime checks yet">
+          <Empty title="No Agent Runs Uptime Checks Yet">
             Start an agent with <code>-uptime</code>, or tick{" "}
             <strong>Run uptime checks</strong> in its install command
             (Infrastructure → Add environment), then approve it here. Monitors
@@ -351,7 +351,7 @@ export default function Vantage({ role }: { role: Role }) {
       </Panel>
       <div className="workspace-columns st-even">
         <Panel
-          title="WeManageIt's canaries"
+          title="WeManageIt's Canaries"
           flush
           meta="Set in Status settings"
         >
@@ -397,7 +397,7 @@ export default function Vantage({ role }: { role: Role }) {
                 onClick={() => setEditing(true)}
                 disabled={!v.agents.some((a) => a.enabled && a.trusted)}
               >
-                Edit watchers
+                Edit Watchers
               </button>
             )
           }
@@ -540,7 +540,7 @@ function Defaults({
               {saved ? "Saved" : ""}
             </span>
             <button type="submit" className="primary">
-              Save defaults
+              Save Defaults
             </button>
           </div>
         )}
@@ -715,7 +715,7 @@ function WatchersEditor({
             Cancel
           </button>
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Saving…" : "Save watchers"}
+            {busy ? "Saving…" : "Save Watchers"}
           </button>
         </div>
       </form>

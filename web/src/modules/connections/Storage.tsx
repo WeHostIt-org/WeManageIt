@@ -76,7 +76,7 @@ function Configure({
       .catch((e) => setError(message(e)));
   }, [workspace.id]);
   return (
-    <Modal title="Workspace storage" onClose={onClose}>
+    <Modal title="Workspace Storage" onClose={onClose}>
       <form
         className="cn-form"
         onSubmit={(e) => {
@@ -130,7 +130,7 @@ function Configure({
             Cancel
           </button>
           <button className="primary" disabled={!resourceId}>
-            Use this storage
+            Use This Storage
           </button>
         </div>
       </form>
@@ -242,7 +242,7 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
               />
               <button onClick={() => input.current?.click()} disabled={!!busy}>
                 <HardDriveUpload size={18} />
-                Upload files
+                Upload Files
               </button>
             </>
           )
@@ -256,12 +256,12 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
       )}
       {config && (
         <Panel
-          title="Where files go"
+          title="Where Files Go"
           className="cn-storage-config"
           action={
             role >= 4 && (
               <button onClick={() => setConfiguring(true)}>
-                {config.configured ? "Change" : "Choose storage"}
+                {config.configured ? "Change" : "Choose Storage"}
               </button>
             )
           }
@@ -326,7 +326,7 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
             ))}
           </nav>
           {objects && rows.folders.length === 0 && rows.files.length === 0 ? (
-            <Empty title={folder ? "This folder is empty" : "No files yet"}>
+            <Empty title={folder ? "This folder is empty" : "No Files Yet"}>
               {role >= 2
                 ? "Upload files here, or write them from a run with wmi.storage.write(key, data)."
                 : "Runs and operators add files here."}
@@ -412,7 +412,7 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
           )}
           {next && (
             <div className="form-actions cn-more">
-              <button onClick={() => void load(next)}>Show more</button>
+              <button onClick={() => void load(next)}>Show More</button>
             </div>
           )}
         </Panel>
@@ -457,7 +457,7 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
                   })
               }
             >
-              Delete file
+              Delete File
             </button>
           </div>
         </Modal>

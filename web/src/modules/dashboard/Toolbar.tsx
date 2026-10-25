@@ -160,7 +160,7 @@ export function TimePicker({
                 </p>
               )}
               <button type="submit" className="primary">
-                Apply time range
+                Apply Time Range
               </button>
               {recent.length > 0 && (
                 <>
@@ -192,7 +192,7 @@ export function TimePicker({
               )}
             </form>
             <div className="dg-time-presets">
-              <h3>Quick ranges</h3>
+              <h3>Quick Ranges</h3>
               <ul className="dg-time-list">
                 {timePresets.map((p) => (
                   <li key={p.label}>
@@ -216,7 +216,7 @@ export function TimePicker({
         }}
       >
         <ZoomOut size={16} aria-hidden="true" />
-        <span className="dg-hide-narrow">Zoom out</span>
+        <span className="dg-hide-narrow">Zoom Out</span>
       </button>
       <span className="sr-only">
         From {formatTime(abs.from, timezone)} to {formatTime(abs.to, timezone)}
@@ -324,7 +324,7 @@ function VariablePicker({ v, onChange }: { v: Variable; onChange: (values: strin
             </fieldset>
             <div className="form-actions">
               <button type="button" onClick={() => onChange(options.filter((o) => o.value !== ALL).map((o) => o.value))}>
-                Select all
+                Select All
               </button>
               <button type="button" onClick={() => onChange([])}>
                 Clear
@@ -407,14 +407,14 @@ function AdHoc({ v, sources, onChange }: { v: Variable; sources: Datasource[]; o
               <option key={k} value={k} />
             ))}
           </datalist>
-          <button type="submit">Add filter</button>
+          <button type="submit">Add Filter</button>
           <button type="button" onClick={() => setAdding(null)}>
             Cancel
           </button>
         </form>
       ) : (
         <button type="button" onClick={() => setAdding({ key: "", operator: "=", value: "" })}>
-          <Plus size={15} aria-hidden="true" /> Add filter
+          <Plus size={15} aria-hidden="true" /> Add Filter
         </button>
       )}
     </div>

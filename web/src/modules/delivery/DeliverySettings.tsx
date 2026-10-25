@@ -164,7 +164,7 @@ export default function DeliverySettings({
       <>
         <SectionTitle
           eyebrow="DELIVERY"
-          title="Delivery settings"
+          title="Delivery Settings"
           description="Loading…"
         />
         <ErrorBox error={error} />
@@ -177,7 +177,7 @@ export default function DeliverySettings({
     <>
       <SectionTitle
         eyebrow="DELIVERY"
-        title="Delivery settings"
+        title="Delivery Settings"
         description="Where this workspace promotes to, how it is protected, its Git repository, forks and tests."
       />
       <ErrorBox error={error} />
@@ -189,7 +189,7 @@ export default function DeliverySettings({
       <form onSubmit={save}>
         <section className="panel" aria-label="Promotion and protection">
           <h2>
-            <ShieldCheck size={18} /> Promotion and protection
+            <ShieldCheck size={18} /> Promotion and Protection
           </h2>
           {rules.promotesFrom && (
             <p className="muted">Promoted to from {rules.promotesFrom}.</p>
@@ -278,7 +278,7 @@ export default function DeliverySettings({
         </section>
         <section className="panel" aria-label="Git sync">
           <h2>
-            <GitBranch size={18} /> Git sync
+            <GitBranch size={18} /> Git Sync
           </h2>
           <div className="form-grid">
             <Field
@@ -398,7 +398,7 @@ export default function DeliverySettings({
                     )
                   }
                 >
-                  Preview a pull
+                  Preview a Pull
                 </button>
                 <button
                   type="button"
@@ -412,7 +412,7 @@ export default function DeliverySettings({
                     })
                   }
                 >
-                  Pull now
+                  Pull Now
                 </button>
                 <button
                   type="button"
@@ -432,7 +432,7 @@ export default function DeliverySettings({
                     })
                   }
                 >
-                  Commit now
+                  Commit Now
                 </button>
               </div>
               {plan && (
@@ -460,7 +460,7 @@ export default function DeliverySettings({
         </section>
         <div className="form-actions">
           <button className="primary" disabled={busy}>
-            Save delivery settings
+            Save Delivery Settings
           </button>
         </div>
       </form>
@@ -520,7 +520,7 @@ export default function DeliverySettings({
                 })
               }
             >
-              Update from {fork.parentName}
+              Update From {fork.parentName}
             </button>
           </>
         ) : (
@@ -551,7 +551,7 @@ export default function DeliverySettings({
               />
             </Field>
             <button className="primary" disabled={busy}>
-              Create fork
+              Create Fork
             </button>
           </form>
         )}
@@ -673,7 +673,7 @@ export default function DeliverySettings({
               </option>
             ))}
           </select>
-          <button disabled={busy}>Add test</button>
+          <button disabled={busy}>Add Test</button>
         </form>
       </section>
     </>

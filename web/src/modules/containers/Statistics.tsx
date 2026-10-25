@@ -161,7 +161,7 @@ export function ContainerStatistics({
       />
       <div className="workspace-stack">
         <Panel
-          title="Network traffic"
+          title="Network Traffic"
           meta={`KiB/s, sampled every ${Math.max(5, refreshSeconds)}s since you opened this tab`}
         >
           {flows.length > 1 ? (
@@ -310,7 +310,7 @@ export function EngineStatistics({
   );
   return (
     <Panel
-      title="Container statistics"
+      title="Container Statistics"
       meta={
         rows
           ? `${rows.length} running · every ${Math.max(10, refreshSeconds)}s`

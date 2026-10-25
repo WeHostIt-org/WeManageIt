@@ -211,7 +211,7 @@ export function Versions() {
             <button
               onClick={() => (location.hash = upgradeRoute(o.upgrade!.id))}
             >
-              Show progress
+              Show Progress
             </button>
           ) : (
             <button
@@ -220,7 +220,7 @@ export function Versions() {
               onClick={() => setConfirm("core")}
             >
               <ArrowUpCircle size={17} />
-              Upgrade now
+              Upgrade Now
             </button>
           )}
         </div>
@@ -261,7 +261,7 @@ export function Versions() {
       </label>
       <div className="button-row">
         <button disabled={busy} onClick={() => void save(o.autoCheck)}>
-          Save feed
+          Save Feed
         </button>
         <button
           disabled={busy || !o.feed}
@@ -269,7 +269,7 @@ export function Versions() {
             void act(() => api<Overview>("/versions/check", "POST"), "Checked.")
           }
         >
-          Check now
+          Check Now
         </button>
         {agentTargets.length > 1 && (
           <button
@@ -277,7 +277,7 @@ export function Versions() {
             onClick={() => setConfirm(agentTargets.map((a) => a.id))}
           >
             <ArrowUpCircle size={17} />
-            Upgrade {agentTargets.length} agents
+            Upgrade {agentTargets.length} Agents
           </button>
         )}
       </div>
@@ -393,7 +393,7 @@ export function Versions() {
         <Modal
           title={
             confirm.length > 1
-              ? `Upgrade ${confirm.length} agents?`
+              ? `Upgrade ${confirm.length} Agents?`
               : `Upgrade ${names(confirm)}?`
           }
           onClose={() => setConfirm(null)}
@@ -447,7 +447,7 @@ export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
       <span className="update-notice">
         <button onClick={() => (location.hash = upgradeRoute(o.upgrade!.id))}>
           <ArrowUpCircle size={16} />
-          <span>Upgrade in progress</span>
+          <span>Upgrade in Progress</span>
         </button>
       </span>
     );

@@ -113,7 +113,7 @@ function VersionDialog({
   }
   return (
     <Modal
-      title={`${kindLabels[version.kind] ?? version.kind} ${version.name} · version ${version.number}`}
+      title={`${kindLabels[version.kind] ?? version.kind} ${version.name} · Version ${version.number}`}
       onClose={onClose}
       wide
     >
@@ -149,7 +149,7 @@ function VersionDialog({
           />
         </Field>
         <button className="primary" disabled={busy} onClick={redeploy}>
-          Redeploy version {version.number}
+          Redeploy Version {version.number}
         </button>
       </div>
     </Modal>
@@ -246,7 +246,7 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
                 <td>{new Date(v.createdAt).toLocaleString()}</td>
                 <td>
                   <button onClick={() => setOpen(v)}>
-                    Compare or redeploy
+                    Compare or Redeploy
                   </button>
                 </td>
               </tr>
@@ -254,7 +254,7 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
           </tbody>
         </table>
         {list.length === 0 && (
-          <Empty title="No versions yet">
+          <Empty title="No Versions Yet">
             Deploying an item keeps a version of it here.
           </Empty>
         )}

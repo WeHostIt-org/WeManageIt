@@ -173,7 +173,7 @@ export default function Releases({ site }: { site: Site }) {
                           {r.log && (
                             <details open={inProgress(r)}>
                               <summary>
-                                What publishing and deploying did
+                                What Publishing and Deploying Did
                               </summary>
                               <pre className="release-log">{r.log}</pre>
                             </details>
@@ -189,8 +189,8 @@ export default function Releases({ site }: { site: Site }) {
                                 >
                                   <RotateCcw size={18} />
                                   {r.state === "replaced"
-                                    ? "Go back to this release"
-                                    : "Deploy again"}
+                                    ? "Go Back to This Release"
+                                    : "Deploy Again"}
                                 </button>
                                 {busyNow && (
                                   <span className="muted small">
@@ -213,8 +213,8 @@ export default function Releases({ site }: { site: Site }) {
         <Modal
           title={
             confirm.state === "replaced"
-              ? `Go back to ${confirm.commit.slice(0, 7)}?`
-              : `Deploy ${confirm.commit.slice(0, 7)} again?`
+              ? `Go Back to ${confirm.commit.slice(0, 7)}?`
+              : `Deploy ${confirm.commit.slice(0, 7)} Again?`
           }
           onClose={() => setConfirm(null)}
         >

@@ -69,7 +69,7 @@ export function InstanceConfig() {
     >
       <h3>
         <FileCode2 size={20} />
-        Configuration as code
+        Configuration as Code
       </h3>
       <p className="muted">
         The instance and worker configuration (general settings, executions,
@@ -81,7 +81,7 @@ export function InstanceConfig() {
       <div className="button-row">
         <button type="button" onClick={() => void download()}>
           <Download size={16} />
-          Download configuration
+          Download Configuration
         </button>
       </div>
       <Field
@@ -134,7 +134,7 @@ export function InstanceConfig() {
           onClick={() => void run("apply")}
         >
           Apply{" "}
-          {pending > 0 ? `${pending} change${pending === 1 ? "" : "s"}` : ""}
+          {pending > 0 ? `${pending} Change${pending === 1 ? "" : "s"}` : ""}
         </button>
       </div>
       {plan && (

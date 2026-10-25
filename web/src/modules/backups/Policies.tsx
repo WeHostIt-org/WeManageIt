@@ -385,11 +385,11 @@ function Editor({
     <div className="workspace-page policy-page">
       <ResourceHeader
         crumbs={[
-          { label: "Backup & recovery" },
+          { label: "Backup & Recovery" },
           { label: "Policies", onClick: onClose },
-          { label: policy ? policy.name : "New policy" },
+          { label: policy ? policy.name : "New Policy" },
         ]}
-        title={policy ? "Edit " + policy.name : "New backup policy"}
+        title={policy ? "Edit " + policy.name : "New Backup Policy"}
         kind="Backup policy"
         meta={
           policy
@@ -631,7 +631,7 @@ function Editor({
                       }
                     >
                       <X size={16} />
-                      Remove source
+                      Remove Source
                     </button>
                   )}
                 </fieldset>
@@ -650,7 +650,7 @@ function Editor({
                   }
                 >
                   <Plus size={16} />
-                  Add source
+                  Add Source
                 </button>
                 <button
                   type="button"
@@ -658,7 +658,7 @@ function Editor({
                   onClick={() => void check()}
                 >
                   <ScanSearch size={16} />
-                  Check sources
+                  Check Sources
                 </button>
               </div>
               {items && (
@@ -788,7 +788,7 @@ function Editor({
             aria-labelledby="policy-schedule-title"
           >
             <header>
-              <h2 id="policy-schedule-title">Schedule & retention</h2>
+              <h2 id="policy-schedule-title">Schedule & Retention</h2>
             </header>
             <div className="rpanel-body">
               <h3>Retention</h3>
@@ -898,7 +898,7 @@ function Editor({
             aria-labelledby="policy-hooks-title"
           >
             <header>
-              <h2 id="policy-hooks-title">Hooks & consistency</h2>
+              <h2 id="policy-hooks-title">Hooks & Consistency</h2>
             </header>
             <div className="rpanel-body">
               <h3>Hooks</h3>
@@ -989,7 +989,7 @@ function Editor({
                     onClick={() => setHooks(hooks.filter((_, j) => j !== i))}
                   >
                     <X size={16} />
-                    Remove hook
+                    Remove Hook
                   </button>
                 </fieldset>
               ))}
@@ -1011,7 +1011,7 @@ function Editor({
                   }
                 >
                   <Plus size={16} />
-                  Add hook
+                  Add Hook
                 </button>
               </div>
               <Variables
@@ -1101,7 +1101,7 @@ function Editor({
                   >
                     {previewing
                       ? "Asking the Server…"
-                      : "Preview retention now"}
+                      : "Preview Retention Now"}
                   </button>
                 ) : (
                   <p className="muted small">
@@ -1163,7 +1163,7 @@ function Editor({
               className="primary"
               disabled={busy || !server || destinations.length === 0}
             >
-              {busy ? "Saving…" : "Save policy"}
+              {busy ? "Saving…" : "Save Policy"}
             </button>
           </div>
         </form>
@@ -1338,7 +1338,7 @@ export default function Policies({
           onClick={() => setEditing(null)}
         >
           <Plus size={17} />
-          New policy
+          New Policy
         </button>
       </div>
       <ErrorBox error={error} />
@@ -1351,10 +1351,10 @@ export default function Policies({
       )}
       {policies?.length === 0 && (
         <Empty
-          title="No backup policies yet"
+          title="No Backup Policies Yet"
           action={
             repositories.length === 0 ? (
-              <button onClick={onRepositories}>Add a repository</button>
+              <button onClick={onRepositories}>Add a Repository</button>
             ) : undefined
           }
         >
@@ -1492,7 +1492,7 @@ export default function Policies({
         />
       )}
       {remove && (
-        <Modal title="Delete backup policy?" onClose={() => setRemove(null)}>
+        <Modal title="Delete Backup Policy?" onClose={() => setRemove(null)}>
           <p>
             <strong>{remove.name}</strong>, its history and its schedule are
             deleted. Its snapshots stay in the repositories.
@@ -1510,7 +1510,7 @@ export default function Policies({
                   .catch((e) => setError(message(e)))
               }
             >
-              Delete policy
+              Delete Policy
             </button>
           </div>
         </Modal>

@@ -107,7 +107,7 @@ export default function KumaImport() {
       )}
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
       {remove && (
-        <Modal title="Delete this import?" onClose={() => setRemove(null)}>
+        <Modal title="Delete This Import?" onClose={() => setRemove(null)}>
           <p>
             What was read from {remove.address}, with its secrets, is deleted.
             Monitors and everything else it created stay.
@@ -130,13 +130,13 @@ export default function KumaImport() {
                 }
               }}
             >
-              Delete import
+              Delete Import
             </button>
           </div>
         </Modal>
       )}
       <ResourceHeader
-        title="Import from Uptime Kuma"
+        title="Import From Uptime Kuma"
         meta="Monitors, notifications, tags, proxies, maintenance and status pages. Nothing changes until you apply the plan."
         actions={
           <button type="button" onClick={() => setExporting(true)}>
@@ -169,7 +169,7 @@ export default function KumaImport() {
               void loadList();
             }}
           />
-          <Panel title="Earlier imports" flush>
+          <Panel title="Earlier Imports" flush>
             {list && list.length === 0 ? (
               <p className="st-quiet st-pad">
                 Nothing was read from Uptime Kuma yet.
@@ -579,7 +579,7 @@ function Plan({
     <>
       <p>
         <button type="button" className="text-button" onClick={onBack}>
-          <ArrowLeft size={16} aria-hidden="true" /> All imports
+          <ArrowLeft size={16} aria-hidden="true" /> All Imports
         </button>
       </p>
       <MetricStrip
@@ -614,7 +614,7 @@ function Plan({
         </ul>
       )}
       {(plan.dockerHosts.length > 0 || needsApprise) && (
-        <Panel title="Map before applying">
+        <Panel title="Map Before Applying">
           <div className="st-fieldset">
             {plan.dockerHosts.length > 0 && (
               <>
@@ -691,7 +691,7 @@ function Plan({
                   />
                 </Field>
                 <button type="submit" disabled={!!busy}>
-                  Use this address
+                  Use This Address
                 </button>
               </form>
             )}
@@ -859,7 +859,7 @@ function Plan({
                 ? "Starting…"
                 : counts.changes === 0
                   ? "Nothing to apply"
-                  : `Apply ${counts.changes} change${counts.changes === 1 ? "" : "s"}`}
+                  : `Apply ${counts.changes} Change${counts.changes === 1 ? "" : "s"}`}
             </button>
           </div>
           <p className="st-quiet">

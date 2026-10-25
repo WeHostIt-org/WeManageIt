@@ -170,9 +170,9 @@ export default function Audit() {
         description="Every change, operation, sensitive read, failed sign-in and refused request, newest first. Entries are chained so changes to recorded history show up."
         action={
           <div className="button-row">
-            <button onClick={() => void load()}>Refresh activity</button>
+            <button onClick={() => void load()}>Refresh Activity</button>
             <button disabled={busy} onClick={() => void verify()}>
-              <ShieldCheck size={16} /> Verify chain
+              <ShieldCheck size={16} /> Verify Chain
             </button>
           </div>
         }
@@ -264,7 +264,7 @@ export default function Audit() {
         </datalist>
         <div className="button-row">
           <button className="primary" type="submit">
-            Apply filters
+            Apply Filters
           </button>
           <button type="button" onClick={clear}>
             Clear
@@ -312,7 +312,7 @@ export default function Audit() {
       {more && (
         <div className="table-footer">
           {events.length} events shown
-          <button onClick={() => void load(true)}>Load older activity</button>
+          <button onClick={() => void load(true)}>Load Older Activity</button>
         </div>
       )}
       <Retention />
@@ -438,7 +438,7 @@ function Retention() {
   }
   return (
     <section className="panel" aria-label="Audit settings">
-      <h3>Recording and retention</h3>
+      <h3>Recording and Retention</h3>
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       <form onSubmit={save}>
@@ -524,7 +524,7 @@ function Destinations({ categories }: { categories: string[] }) {
     <section className="panel" aria-label="Forwarding">
       <h3>
         <Send size={20} />
-        Forwarding to syslog and SIEM
+        Forwarding to Syslog and SIEM
       </h3>
       <p className="muted">
         New entries go to each destination within seconds, in order, at least
@@ -581,7 +581,7 @@ function Destinations({ categories }: { categories: string[] }) {
                         )
                       }
                     >
-                      Send test
+                      Send Test
                     </button>
                     <button
                       onClick={() =>
@@ -618,7 +618,7 @@ function Destinations({ categories }: { categories: string[] }) {
         </div>
       )}
       <button onClick={() => setEditing({ id: "", input: { ...blank } })}>
-        Add destination
+        Add Destination
       </button>
       {editing && (
         <DestinationForm
@@ -670,7 +670,7 @@ function DestinationForm({
   }
   return (
     <Modal
-      title={id ? "Edit destination" : "Add destination"}
+      title={id ? "Edit Destination" : "Add Destination"}
       onClose={onClose}
       wide
     >
@@ -843,7 +843,7 @@ function DestinationForm({
         )}
         <div className="button-row">
           <button className="primary" type="submit">
-            Save destination
+            Save Destination
           </button>
           <button type="button" onClick={onClose}>
             Cancel

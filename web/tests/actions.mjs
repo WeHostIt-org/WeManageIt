@@ -113,7 +113,7 @@ try {
     .fill("browser-actions-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   assert.equal(
     (
@@ -267,7 +267,7 @@ try {
   await viewer
     .getByLabel("Password", { exact: true })
     .fill("browser-actions-viewer-2026");
-  await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
+  await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer).waitFor();
   await expect(
     navigation(viewer).getByRole("button", { name: "Scripts", exact: true }),

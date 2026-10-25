@@ -54,7 +54,7 @@ export default function StatusSettings({ role }: { role: Role }) {
   if (!s)
     return (
       <div className="workspace-page st-page">
-        <ResourceHeader title="Status settings" />
+        <ResourceHeader title="Status Settings" />
         <ErrorBox error={error} />
       </div>
     );
@@ -128,12 +128,12 @@ export default function StatusSettings({ role }: { role: Role }) {
   return (
     <div className="workspace-page st-page">
       <ResourceHeader
-        title="Status settings"
+        title="Status Settings"
         meta={<Ago at={s.updatedAt} prefix="Changed " />}
       />
       <ErrorBox error={error} />
       <form className="st-settings st-settings-form" onSubmit={save}>
-        <Panel title="Checks and history">
+        <Panel title="Checks and History">
           <fieldset disabled={!admin} className="st-fieldset">
             <div className="form-grid">
               <Field
@@ -185,7 +185,7 @@ export default function StatusSettings({ role }: { role: Role }) {
                 />
               </Field>
             </div>
-            <h3 className="st-subhead">WeManageIt's own network</h3>
+            <h3 className="st-subhead">WeManageIt's Own Network</h3>
             <p className="st-quiet">
               WeManageIt checks these canaries every 30 seconds. When most of
               them fail, its network counts as degraded: downs resting only on
@@ -209,7 +209,7 @@ export default function StatusSettings({ role }: { role: Role }) {
                 />
               </Field>
             </div>
-            <h3 className="st-subhead">Dead-man's switch</h3>
+            <h3 className="st-subhead">Dead-Man's Switch</h3>
             <p className="st-quiet">
               WeManageIt requests this address while it checks monitors, so an
               outside service (healthchecks.io, Cronitor, Better Stack, an
@@ -269,7 +269,7 @@ export default function StatusSettings({ role }: { role: Role }) {
             )}
           </fieldset>
         </Panel>
-        <Panel title="Custom domains">
+        <Panel title="Custom Domains">
           <fieldset disabled={!admin} className="st-fieldset">
             <p className="st-quiet">
               A status page can also answer on names of your own; add them in
@@ -333,7 +333,7 @@ export default function StatusSettings({ role }: { role: Role }) {
                 {saved ? "Saved" : ""}
               </span>
               <button type="submit" className="primary" disabled={busy}>
-                {busy ? "Saving…" : "Save settings"}
+                {busy ? "Saving…" : "Save Settings"}
               </button>
             </div>
           )}
@@ -363,7 +363,7 @@ export default function StatusSettings({ role }: { role: Role }) {
                 </small>
                 {admin && (
                   <button type="button" onClick={() => applyAll(a.id, a.name)}>
-                    Add to every monitor
+                    Add to Every Monitor
                   </button>
                 )}
               </li>
@@ -385,7 +385,7 @@ export default function StatusSettings({ role }: { role: Role }) {
                 type="button"
                 onClick={() => setTag({ name: "", color: "#00cbea" })}
               >
-                New tag
+                New Tag
               </button>
             )
           }
@@ -434,7 +434,7 @@ export default function StatusSettings({ role }: { role: Role }) {
                   setProxy({ name: "", protocol: "http", host: "", port: 3128 })
                 }
               >
-                New proxy
+                New Proxy
               </button>
             )
           }
@@ -515,7 +515,7 @@ function TagEditor({
     }
   }
   return (
-    <Modal title={tag.id ? "Edit tag" : "New tag"} onClose={onClose}>
+    <Modal title={tag.id ? "Edit Tag" : "New Tag"} onClose={onClose}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -541,7 +541,7 @@ function TagEditor({
             Cancel
           </button>
           <button type="submit" className="primary">
-            Save tag
+            Save Tag
           </button>
         </div>
       </form>
@@ -585,7 +585,7 @@ function ProxyEditor({
     }
   }
   return (
-    <Modal title={proxy.id ? "Edit proxy" : "New proxy"} onClose={onClose}>
+    <Modal title={proxy.id ? "Edit Proxy" : "New Proxy"} onClose={onClose}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -668,7 +668,7 @@ function ProxyEditor({
             Cancel
           </button>
           <button type="submit" className="primary">
-            Save proxy
+            Save Proxy
           </button>
         </div>
       </form>

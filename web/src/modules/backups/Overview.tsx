@@ -185,14 +185,14 @@ export default function Overview({
   if (d.policies === 0 && d.snapshots === 0)
     return (
       <Empty
-        title="No Server backups yet"
+        title="No Server Backups Yet"
         action={
           <div className="bk-empty-actions">
             <button type="button" className="primary" onClick={onRepositories}>
-              Add a repository
+              Add a Repository
             </button>
             <button type="button" onClick={onPolicies}>
-              Add a policy
+              Add a Policy
             </button>
           </div>
         }
@@ -245,7 +245,7 @@ export default function Overview({
         <p className="notice" role="status">
           Showing recovery points for {server} only.{" "}
           <button type="button" className="text-button" onClick={onClearServer}>
-            Show every Server
+            Show Every Server
           </button>
         </p>
       )}
@@ -314,7 +314,7 @@ export default function Overview({
       />
       {d.attention.length + late.length > 0 && (
         <Panel
-          title="Needs attention"
+          title="Needs Attention"
           flush
           meta={`${d.attention.length + late.length}`}
         >
@@ -335,7 +335,7 @@ export default function Overview({
                   className="text-button"
                   onClick={onPolicies}
                 >
-                  Open policies
+                  Open Policies
                 </button>
               </li>
             ))}
@@ -361,7 +361,7 @@ export default function Overview({
                   className="text-button"
                   onClick={onPolicies}
                 >
-                  Open policies
+                  Open Policies
                 </button>
               </li>
             ))}
@@ -533,7 +533,7 @@ export default function Overview({
             <CapacityMeter repositories={repos} onOpen={onRepositories} />
           )}
         </Panel>
-        <Panel title="Last 30 days" meta={`${size(totals.bytes)} added`}>
+        <Panel title="Last 30 Days" meta={`${size(totals.bytes)} added`}>
           <p className="panel-text">
             {totals.succeeded} succeeded · {totals.partial} partial ·{" "}
             {totals.failed} failed
@@ -591,7 +591,7 @@ export default function Overview({
           </ul>
         </Panel>
       </div>
-      <Panel title="Restore tests" flush>
+      <Panel title="Restore Tests" flush>
         {errors.tests ? (
           retry("restore tests", "tests")
         ) : tests.length === 0 ? (
@@ -653,7 +653,7 @@ export default function Overview({
           </ul>
         )}
       </Panel>
-      <Panel title="Recent runs" flush>
+      <Panel title="Recent Runs" flush>
         {d.recent.length === 0 ? (
           <p className="panel-note">No runs yet.</p>
         ) : (

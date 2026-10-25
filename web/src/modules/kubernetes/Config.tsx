@@ -116,7 +116,7 @@ function KeyValues({
         onClick={() => onChange([...pairs, { key: "", value: "" }])}
       >
         <Plus size={17} aria-hidden="true" />
-        Add key
+        Add Key
       </button>
     </fieldset>
   );
@@ -447,7 +447,7 @@ function EditValues({
             className="primary"
             disabled={busy || (!!detail.manager && !override)}
           >
-            Save changes
+            Save Changes
           </button>
         </div>
       </form>
@@ -515,7 +515,7 @@ export function UseInWorkload({
     }
   }
   return (
-    <Modal title={`Use ${name} in a workload`} onClose={onClose}>
+    <Modal title={`Use ${name} in a Workload`} onClose={onClose}>
       <form onSubmit={submit}>
         <Loading
           error={workloads.error}
@@ -645,7 +645,7 @@ export function UseInWorkload({
             className="primary"
             disabled={busy || !picked || (!!picked.manager && !override)}
           >
-            Use in workload
+            Use in Workload
           </button>
         </div>
       </form>
@@ -725,7 +725,7 @@ function ConfigDetailDialog({
                           className="text-button"
                           onClick={() => setShown({ ...shown, [k]: true })}
                         >
-                          Show value
+                          Show Value
                         </button>
                       ) : (
                         <pre>{d.data!.data[k] || " "}</pre>
@@ -758,7 +758,7 @@ function ConfigDetailDialog({
                     Edit YAML
                   </button>
                   <button type="button" onClick={() => onUse(d.data!)}>
-                    Use in a workload
+                    Use in a Workload
                   </button>
                   <button
                     type="button"
@@ -766,7 +766,7 @@ function ConfigDetailDialog({
                     onClick={() => onEdit(d.data!)}
                     disabled={d.data.immutable}
                   >
-                    Change values
+                    Change Values
                   </button>
                 </>
               )}
@@ -951,7 +951,7 @@ export function ConfigSection({
         <ManifestDialog
           cluster={cluster}
           namespace={target}
-          title={`${kind} from YAML`}
+          title={`${kind} From YAML`}
           initial={template}
           onClose={() => setMode("")}
           onApplied={done}

@@ -260,7 +260,7 @@ function Editor({
                       setStages(stages.filter((_, i) => i !== index))
                     }
                   >
-                    Remove stage
+                    Remove Stage
                   </button>
                 </div>
               </div>
@@ -421,7 +421,7 @@ function Editor({
                         })
                       }
                     >
-                      Remove action
+                      Remove Action
                     </button>
                   </div>
                 );
@@ -437,7 +437,7 @@ function Editor({
                 }
               >
                 <Plus size={16} />
-                Add parallel action
+                Add Parallel Action
               </button>
             </section>
           ))}
@@ -448,7 +448,7 @@ function Editor({
           onClick={() => setStages([...stages, newStage(stages.length)])}
         >
           <Plus size={16} />
-          Add next stage
+          Add Next Stage
         </button>
         <label className="check">
           <input
@@ -568,7 +568,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
       {loading ? (
         <p role="status">Loading Procedures…</p>
       ) : items.length === 0 ? (
-        <Empty title="Give repeatable work a routine">
+        <Empty title="Give Repeatable Work a Routine">
           Start with a Git sync, validate your Stacks, then deploy. Add stages
           to define what happens next.
         </Empty>
@@ -626,8 +626,8 @@ export default function Procedures({ workspace }: { workspace?: string }) {
                     }
                   >
                     {p.hasSecret
-                      ? "Rotate webhook secret"
-                      : "Generate webhook secret"}
+                      ? "Rotate Webhook Secret"
+                      : "Generate Webhook Secret"}
                   </button>
                 )}
                 <button
@@ -662,10 +662,10 @@ export default function Procedures({ workspace }: { workspace?: string }) {
         <Modal
           title={
             confirmation.kind === "run"
-              ? "Run this Procedure?"
+              ? "Run This Procedure?"
               : confirmation.kind === "delete"
-                ? "Delete this Procedure?"
-                : "Generate a webhook secret?"
+                ? "Delete This Procedure?"
+                : "Generate a Webhook Secret?"
           }
           onClose={() => setConfirmation(null)}
         >
@@ -691,7 +691,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
         </Modal>
       )}
       {secret && (
-        <Modal title="Webhook setup" onClose={() => setSecret(null)}>
+        <Modal title="Webhook Setup" onClose={() => setSecret(null)}>
           <Field label="Webhook URL">
             <input readOnly value={location.origin + secret.path} />
           </Field>
@@ -709,7 +709,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
             minutes; retry with the same delivery ID and body.
           </p>
           <div className="form-actions">
-            <button onClick={() => setSecret(null)}>I saved the secret</button>
+            <button onClick={() => setSecret(null)}>I Saved the Secret</button>
           </div>
         </Modal>
       )}

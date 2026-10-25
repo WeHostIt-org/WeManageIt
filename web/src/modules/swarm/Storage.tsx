@@ -59,7 +59,7 @@ export function NetworksTab({
             onClick={() => setCreating(true)}
           >
             <Plus size={17} aria-hidden="true" />
-            Create overlay network
+            Create Overlay Network
           </button>
         )}
       </div>
@@ -70,7 +70,7 @@ export function NetworksTab({
         </p>
       )}
       <Panel
-        title="Overlay networks"
+        title="Overlay Networks"
         flush
         meta="Span every node; services reach each other by name"
       >
@@ -231,7 +231,7 @@ function CreateNetwork({
     }
   }
   return (
-    <Modal title="Create overlay network" onClose={onClose} wide>
+    <Modal title="Create Overlay Network" onClose={onClose} wide>
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -303,7 +303,7 @@ function CreateNetwork({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Create network
+            Create Network
           </button>
         </div>
       </form>
@@ -394,7 +394,7 @@ export function VolumesTab({
             onClick={() => setCreating(true)}
           >
             <Plus size={17} aria-hidden="true" />
-            Create cluster volume
+            Create Cluster Volume
           </button>
         )}
       </div>
@@ -406,7 +406,7 @@ export function VolumesTab({
         </p>
       )}
       <Panel
-        title="Cluster volumes"
+        title="Cluster Volumes"
         flush
         meta="CSI volumes the Swarm schedules with their tasks"
       >
@@ -511,7 +511,7 @@ export function VolumesTab({
         )}
       </Panel>
       <Panel
-        title="Local volumes in services"
+        title="Local Volumes in Services"
         flush
         meta="Each node running a task has its own copy"
       >
@@ -626,7 +626,7 @@ function CreateVolume({
     }
   }
   return (
-    <Modal title="Create cluster volume" onClose={onClose} wide>
+    <Modal title="Create Cluster Volume" onClose={onClose} wide>
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -718,7 +718,7 @@ function CreateVolume({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Create volume
+            Create Volume
           </button>
         </div>
       </form>

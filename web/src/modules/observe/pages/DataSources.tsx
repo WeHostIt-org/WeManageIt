@@ -44,19 +44,19 @@ export default function DataSources({ user, environments }: { user: User; enviro
   return (
     <div className="workspace-page ox-page">
       <ResourceHeader
-        crumbs={[{ label: "Observe" }, { label: "Data sources" }]}
-        title="Data sources"
+        crumbs={[{ label: "Observe" }, { label: "Data Sources" }]}
+        title="Data Sources"
         meta="Where Explore, dashboards and rules read metrics, logs, traces and tables"
         actions={
           admin && (
             <button type="button" className="primary" onClick={() => setEditing("new")}>
-              <Plus size={16} aria-hidden="true" /> Add a data source
+              <Plus size={16} aria-hidden="true" /> Add a Data Source
             </button>
           )
         }
       />
       <ErrorBox error={error || sources.error} />
-      {sources.data && sources.data.length === 0 && <Empty title="No data sources you may query">An administrator can grant your groups access.</Empty>}
+      {sources.data && sources.data.length === 0 && <Empty title="No Data Sources You May Query">An administrator can grant your groups access.</Empty>}
       {sources.data && sources.data.length > 0 && (
         <Panel title="Sources" meta={String(sources.data.length)} flush>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Data sources">
@@ -182,7 +182,7 @@ function SourceForm({ source, kinds, environments, onClose, onSaved }: { source:
   };
   if (!kind)
     return (
-      <Modal title="Add a data source" onClose={onClose} wide>
+      <Modal title="Add a Data Source" onClose={onClose} wide>
         <p>Choose the kind of source.</p>
         <ul className="ox-kinds">
           {kinds.map((k) => (
@@ -255,7 +255,7 @@ function SourceForm({ source, kinds, environments, onClose, onSaved }: { source:
                           <>
                             <span className="ox-secret-name">{f}</span>
                             <Status tone="warn">Will be removed when saved</Status>
-                            <button type="button" onClick={() => setSecrets({ ...secrets, [f]: undefined })}>Keep it</button>
+                            <button type="button" onClick={() => setSecrets({ ...secrets, [f]: undefined })}>Keep It</button>
                           </>
                         ) : (
                           <Field label={f}>
@@ -354,11 +354,11 @@ function SourceForm({ source, kinds, environments, onClose, onSaved }: { source:
         <ErrorBox error={error} />
         <div className="button-row">
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Saving…" : source ? "Save" : "Add the data source"}
+            {busy ? "Saving…" : source ? "Save" : "Add the Data Source"}
           </button>
           {!source && (
             <button type="button" onClick={() => setKindId("")}>
-              Choose another kind
+              Choose Another Kind
             </button>
           )}
           <button type="button" onClick={onClose}>Cancel</button>

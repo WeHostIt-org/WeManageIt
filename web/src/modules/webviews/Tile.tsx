@@ -115,7 +115,7 @@ export function Frame({
         </span>
         <h4>
           {stop.kind === "policy"
-            ? "The embed policy blocks this page"
+            ? "The Embed Policy Blocks This Page"
             : stop.kind === "mixed"
               ? "This page can only open in its own tab"
               : `${host} does not allow embedding`}
@@ -138,7 +138,7 @@ export function Frame({
                 className="text-button"
                 onClick={() => setForced(true)}
               >
-                Try embedding anyway
+                Try Embedding Anyway
               </button>
               <button
                 type="button"
@@ -149,7 +149,7 @@ export function Frame({
                   void probe(item.url, true).finally(() => setChecking(false));
                 }}
               >
-                {checking ? "Checking…" : "Check again"}
+                {checking ? "Checking…" : "Check Again"}
               </button>
             </>
           )}
@@ -349,38 +349,38 @@ export default function Tile({
   }
   const width = widths.find(([n]) => n === item.w)?.[1] ?? `${item.w} columns`;
   const actions: RowAction[] = [
-    { label: "Edit page…", onSelect: onEdit },
+    { label: "Edit Page…", onSelect: onEdit },
     {
-      label: "Make wider",
+      label: "Make Wider",
       onSelect: () => onChange({ ...item, w: Math.min(12, item.w + 2) }),
       disabled: item.w >= 12,
     },
     {
-      label: "Make narrower",
+      label: "Make Narrower",
       onSelect: () => onChange({ ...item, w: Math.max(2, item.w - 2) }),
       disabled: item.w <= 2,
     },
     {
-      label: "Make taller",
+      label: "Make Taller",
       onSelect: () => onChange({ ...item, h: Math.min(20, item.h + 2) }),
       disabled: item.h >= 20,
     },
     {
-      label: "Make shorter",
+      label: "Make Shorter",
       onSelect: () => onChange({ ...item, h: Math.max(3, item.h - 2) }),
       disabled: item.h <= 3,
     },
     {
-      label: "Move earlier",
+      label: "Move Earlier",
       onSelect: () => onMove(index - 1),
       disabled: index === 0,
     },
     {
-      label: "Move later",
+      label: "Move Later",
       onSelect: () => onMove(index + 1),
       disabled: index === count - 1,
     },
-    { label: "Remove from board", onSelect: onRemove, danger: true },
+    { label: "Remove From Board", onSelect: onRemove, danger: true },
   ];
   return (
     <article

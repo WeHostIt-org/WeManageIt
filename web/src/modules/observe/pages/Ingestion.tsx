@@ -53,9 +53,9 @@ export default function Ingestion({ environments }: { user: User; environments: 
         onChange={setTab}
         tabs={[
           { id: "agents", label: "Agents" },
-          { id: "otlp", label: "OTLP and remote write" },
+          { id: "otlp", label: "OTLP and Remote Write" },
           { id: "tokens", label: "Tokens" },
-          { id: "scrape", label: "Scrape jobs" },
+          { id: "scrape", label: "Scrape Jobs" },
           { id: "stats", label: "Stats" },
         ]}
       >
@@ -78,7 +78,7 @@ function Agents() {
     <>
       <ErrorBox error={list.error} />
       <p className="muted">Agents send Server metrics and, by default, warning and error log lines. Choose per Server what they collect.</p>
-      {list.data && list.data.length === 0 && <Empty title="No Servers with agents">Add a Server under Infrastructure; its agent then appears here.</Empty>}
+      {list.data && list.data.length === 0 && <Empty title="No Servers with Agents">Add a Server under Infrastructure; its agent then appears here.</Empty>}
       {list.data && list.data.length > 0 && (
         <div className="table-scroll" tabIndex={0} role="region" aria-label="Agent collection">
           <table className="ox-table">
@@ -204,12 +204,12 @@ function AgentForm({ agent, onClose, onSaved }: { agent: AgentLogs; onClose: () 
                 <input value={s.multilineStart ?? ""} onChange={(e) => setSource(i, { ...s, multilineStart: e.target.value || undefined })} />
               </label>
               <button type="button" onClick={() => setA({ ...a, sources: (a.sources ?? []).filter((_, j) => j !== i) })}>
-                Remove source
+                Remove Source
               </button>
             </div>
           ))}
           <button type="button" onClick={() => setA({ ...a, sources: [...(a.sources ?? []), { kind: "file", paths: [] }] })}>
-            <Plus size={16} aria-hidden="true" /> Add a source
+            <Plus size={16} aria-hidden="true" /> Add a Source
           </button>
         </fieldset>
         <Field label="Allowed file paths" hint="The agent reads files only under these paths; one per line.">
@@ -298,7 +298,7 @@ function Tokens({ environments }: { environments: Environment[] }) {
     <>
       <div className="button-row">
         <button type="button" className="primary" onClick={() => setCreating(true)}>
-          <Plus size={16} aria-hidden="true" /> New token
+          <Plus size={16} aria-hidden="true" /> New Token
         </button>
       </div>
       <ErrorBox error={error || list.error} />
@@ -310,7 +310,7 @@ function Tokens({ environments }: { environments: Environment[] }) {
           <code>{shown}</code>
           <div className="button-row">
             <CopyButton text={shown} label="Copy the token" />
-            <button type="button" onClick={() => setShown("")}>I have stored it</button>
+            <button type="button" onClick={() => setShown("")}>I Have Stored It</button>
           </div>
         </div>
       )}
@@ -381,7 +381,7 @@ function TokenForm({ environments, onClose, onCreated }: { environments: Environ
       .then((r) => onCreated(r.token))
       .catch((e) => setError(message(e)));
   return (
-    <Modal title="New ingest token" onClose={onClose}>
+    <Modal title="New Ingest Token" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -423,7 +423,7 @@ function TokenForm({ environments, onClose, onCreated }: { environments: Environ
         <p className="muted ox-small">Creating a token asks you to confirm your sign-in.</p>
         <ErrorBox error={error} />
         <div className="button-row">
-          <button type="submit" className="primary" disabled={!signals.length}>Create the token</button>
+          <button type="submit" className="primary" disabled={!signals.length}>Create the Token</button>
           <button type="button" onClick={onClose}>Cancel</button>
         </div>
       </form>
@@ -446,7 +446,7 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
     <>
       <div className="button-row">
         <button type="button" className="primary" onClick={() => setEditing("new")}>
-          <Plus size={16} aria-hidden="true" /> New scrape job
+          <Plus size={16} aria-hidden="true" /> New Scrape Job
         </button>
       </div>
       <ErrorBox error={error || list.error} />
@@ -579,7 +579,7 @@ function ScrapeForm({ job, environments, onClose, onSaved }: { job: ScrapeJob | 
       .catch((e) => setError(message(e)));
   };
   return (
-    <Modal title={job ? `Edit ${job.name}` : "New scrape job"} onClose={onClose} wide>
+    <Modal title={job ? `Edit ${job.name}` : "New Scrape Job"} onClose={onClose} wide>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -659,8 +659,8 @@ function ScrapeForm({ job, environments, onClose, onSaved }: { job: ScrapeJob | 
         </div>
         {(j.auth?.basicPassword || j.auth?.bearerToken) && (
           <div className="button-row">
-            {j.auth?.basicPassword && <button type="button" onClick={() => setPassword("-")}>Remove the stored password</button>}
-            {j.auth?.bearerToken && <button type="button" onClick={() => setBearer("-")}>Remove the stored token</button>}
+            {j.auth?.basicPassword && <button type="button" onClick={() => setPassword("-")}>Remove the Stored Password</button>}
+            {j.auth?.bearerToken && <button type="button" onClick={() => setBearer("-")}>Remove the Stored Token</button>}
           </div>
         )}
         <label className="check">
@@ -680,7 +680,7 @@ function ScrapeForm({ job, environments, onClose, onSaved }: { job: ScrapeJob | 
         </Field>
         <ErrorBox error={error} />
         <div className="button-row">
-          <button type="submit" className="primary">{job ? "Save" : "Create the job"}</button>
+          <button type="submit" className="primary">{job ? "Save" : "Create the Job"}</button>
           <button type="button" onClick={onClose}>Cancel</button>
         </div>
       </form>

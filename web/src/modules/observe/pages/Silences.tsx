@@ -94,7 +94,7 @@ export default function Silences({ user }: { user: User }) {
         actions={
           canWrite && (
             <button type="button" className="primary" onClick={() => setEditing("new")}>
-              <Plus size={16} aria-hidden="true" /> New silence
+              <Plus size={16} aria-hidden="true" /> New Silence
             </button>
           )
         }
@@ -104,7 +104,7 @@ export default function Silences({ user }: { user: User }) {
         <input type="checkbox" checked={showExpired} onChange={(e) => setShowExpired(e.target.checked)} />
         Show expired silences
       </label>
-      {silences.data && list.length === 0 && <Empty title="No silences">Create one to quiet alerts during planned work. Maintenance windows on rules do this on a schedule.</Empty>}
+      {silences.data && list.length === 0 && <Empty title="No Silences">Create one to quiet alerts during planned work. Maintenance windows on rules do this on a schedule.</Empty>}
       {list.length > 0 && (
         <Panel title="Silences" meta={String(list.length)} flush>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Silences">
@@ -193,7 +193,7 @@ export function SilenceForm({ silence, folders, onClose, onSaved, initial }: { s
       .finally(() => setBusy(false));
   };
   return (
-    <Modal title={silence ? "Edit silence" : "New silence"} onClose={onClose} wide>
+    <Modal title={silence ? "Edit Silence" : "New Silence"} onClose={onClose} wide>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -223,7 +223,7 @@ export function SilenceForm({ silence, folders, onClose, onSaved, initial }: { s
             </div>
           ))}
           <button type="button" onClick={() => setMatchers([...matchers, { name: "", op: "=", value: "" }])}>
-            <Plus size={16} aria-hidden="true" /> Add a matcher
+            <Plus size={16} aria-hidden="true" /> Add a Matcher
           </button>
         </fieldset>
         <p aria-live="polite">
@@ -263,7 +263,7 @@ export function SilenceForm({ silence, folders, onClose, onSaved, initial }: { s
         <div className="button-row">
           {[1, 2, 8, 24].map((h) => (
             <button type="button" key={h} onClick={() => setEnds(local(new Date(new Date(starts).getTime() + h * 3600_000)))}>
-              {h} {h === 1 ? "hour" : "hours"}
+              {h} {h === 1 ? "Hour" : "Hours"}
             </button>
           ))}
         </div>
@@ -273,7 +273,7 @@ export function SilenceForm({ silence, folders, onClose, onSaved, initial }: { s
         <ErrorBox error={error} />
         <div className="button-row">
           <button type="submit" className="primary" disabled={busy || !matchers.some((m) => m.name)}>
-            {busy ? "Saving…" : silence ? "Save the silence" : "Create the silence"}
+            {busy ? "Saving…" : silence ? "Save the Silence" : "Create the Silence"}
           </button>
           <button type="button" onClick={onClose}>Cancel</button>
         </div>

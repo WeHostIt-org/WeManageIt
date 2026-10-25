@@ -138,10 +138,10 @@ export function IncidentsOverview({ role }: { role: Role }) {
       : `${open.length} open${sev1 ? `, ${sev1} SEV1` : ""}`;
   return (
     <div className="workspace-page inc-page">
-      <ResourceHeader title="Incidents overview" meta={verdict} />
+      <ResourceHeader title="Incidents Overview" meta={verdict} />
       <ErrorBox error={error} />
       {admin && noRules && builtin && (
-        <Panel title="Turn incidents on">
+        <Panel title="Turn Incidents On">
           <p>
             No incident rule is on, so alerts do not open incidents yet. The
             built-in rule opens a SEV2 incident for every critical alert. It
@@ -149,7 +149,7 @@ export function IncidentsOverview({ role }: { role: Role }) {
             keep notifying as before.
           </p>
           <button type="button" className="primary" onClick={turnOn}>
-            Turn on
+            Turn On
           </button>
         </Panel>
       )}
@@ -175,7 +175,7 @@ export function IncidentsOverview({ role }: { role: Role }) {
           ]}
         />
       )}
-      <Panel title="Open incidents" meta={open ? String(open.length) : ""} flush>
+      <Panel title="Open Incidents" meta={open ? String(open.length) : ""} flush>
         {!open ? (
           <p className="inc-pad">Loading…</p>
         ) : open.length === 0 ? (
@@ -186,7 +186,7 @@ export function IncidentsOverview({ role }: { role: Role }) {
           <IncidentRows list={open} />
         )}
       </Panel>
-      <Panel title="On call now" flush>
+      <Panel title="On Call Now" flush>
         {schedules.length === 0 ? (
           <p className="inc-pad">
             No schedules yet. Add one under On-call.
@@ -248,7 +248,7 @@ export function IncidentList({ role }: { role: Role }) {
   }, [load]);
   const newButton = operator && (
     <button type="button" className="primary" onClick={() => setCreating(true)}>
-      <Plus size={16} aria-hidden="true" /> Declare incident
+      <Plus size={16} aria-hidden="true" /> Declare Incident
     </button>
   );
   return (
@@ -305,7 +305,7 @@ export function IncidentList({ role }: { role: Role }) {
         </label>
       </div>
       {page && page.items.length === 0 ? (
-        <Empty title="No incidents" action={newButton}>
+        <Empty title="No Incidents" action={newButton}>
           Incidents open from alerts by your incident rules, from inbound
           integrations, or by hand.
         </Empty>
@@ -352,7 +352,7 @@ function DeclareIncident({
     }
   }
   return (
-    <Modal title="Declare incident" onClose={onClose}>
+    <Modal title="Declare Incident" onClose={onClose}>
       <form onSubmit={save} className="inc-form">
         <ErrorBox error={error} />
         <Field label="Title">

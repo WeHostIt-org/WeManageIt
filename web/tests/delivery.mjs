@@ -87,7 +87,7 @@ try {
     .fill("browser-delivery-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   const prod = await call("POST", "/api/workspaces", { name: "Production" });
   // The app read its workspaces at sign-in, before this one existed.
@@ -226,7 +226,7 @@ try {
   await shot("versions");
 
   // --- Delivery settings: pairing, protection and a test ---
-  await nav("Delivery settings");
+  await nav("Delivery Settings");
   await page.getByLabel("Promotes to").selectOption({ label: "Production" });
   await page.getByLabel("Path prefix").fill("dev");
   await page.getByRole("button", { name: "Save delivery settings" }).click();
@@ -272,11 +272,11 @@ try {
   assert.equal(res.status(), 403);
 
   // --- Promotion ---
-  await nav("Changes & promotion");
+  await nav("Changes & Promotion");
   await page.getByRole("button", { name: "Promote changes" }).click();
   const promote = page.locator("dialog", { hasText: "Promote changes" });
   await expect(promote.getByLabel("To")).toHaveValue(prod.id);
-  await expect(promote).toContainText("Items that differ");
+  await expect(promote).toContainText("Items That Differ");
   await promote.getByLabel("Message").fill("First release");
   await promote.getByRole("button", { name: "Request promotion" }).click();
   const review = page.locator("dialog", { hasText: "Default → Production" });
@@ -297,14 +297,14 @@ try {
 
   // --- Service logs ---
   await area("Overview");
-  await nav("Service logs");
+  await nav("Service Logs");
   await page.getByLabel("Search logs").fill("listening");
   await page.getByRole("button", { name: "Apply" }).click();
   await expect(page.locator(".log-table")).toContainText("core");
 
   // --- Phone layout ---
   await area("Automation");
-  await nav("Changes & promotion");
+  await nav("Changes & Promotion");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(

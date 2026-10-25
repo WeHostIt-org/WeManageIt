@@ -171,7 +171,7 @@ export function DataToggle({
   const withFields = frames.filter((f) => f.fields.length);
   return (
     <details className="chart-data obs-data" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary>Show data</summary>
+      <summary>Show Data</summary>
       {open && (
         <div className="obs-data-body">
           {extra}

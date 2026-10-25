@@ -42,10 +42,10 @@ func TestDashboards(t *testing.T) {
 	// A template fills the widgets; link names stay unique per person.
 	var home, home2 dashboard
 	f.decode(f.call(viewer, "POST", "/api/dashboards", map[string]any{"template": "operator-home"}, 201), &home)
-	if home.Name != "Operator home" || home.Slug != "operator-home" || !home.CanEdit || len(home.Widgets) != len(tpls[0].Widgets) || len(home.Layouts["lg"]) != len(home.Widgets) {
+	if home.Name != "Operator Home" || home.Slug != "operator-home" || !home.CanEdit || len(home.Widgets) != len(tpls[0].Widgets) || len(home.Layouts["lg"]) != len(home.Widgets) {
 		t.Fatalf("from template %+v", home)
 	}
-	f.decode(f.call(viewer, "POST", "/api/dashboards", map[string]any{"name": "Operator home"}, 201), &home2)
+	f.decode(f.call(viewer, "POST", "/api/dashboards", map[string]any{"name": "Operator Home"}, 201), &home2)
 	if home2.Slug != "operator-home-2" || len(home2.Widgets) != 0 {
 		t.Fatalf("second %+v", home2)
 	}
@@ -56,7 +56,7 @@ func TestDashboards(t *testing.T) {
 	}
 	var copied dashboard
 	f.decode(f.call(viewer, "POST", "/api/dashboards", map[string]any{"from": home.ID}, 201), &copied)
-	if copied.Name != "Operator home (copy)" || len(copied.Widgets) != len(home.Widgets) {
+	if copied.Name != "Operator Home (copy)" || len(copied.Widgets) != len(home.Widgets) {
 		t.Fatalf("copy %+v", copied)
 	}
 

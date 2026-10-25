@@ -41,7 +41,7 @@ export default function SLOs({ user }: { user: User }) {
     <div className="workspace-page ox-page">
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "SLOs" }]}
-        title="Service level objectives"
+        title="Service Level Objectives"
         meta="Targets for how often a service is good, and how fast the error budget burns"
         actions={
           canWrite && (
@@ -53,7 +53,7 @@ export default function SLOs({ user }: { user: User }) {
       />
       <ErrorBox error={error || slos.error} />
       {slos.loading && !slos.data && <p role="status">Loading SLOs…</p>}
-      {slos.data && slos.data.length === 0 && <Empty title="No SLOs yet">An SLO measures an indicator, such as the share of successful requests, against a target over 7 to 30 days, and can alert when the budget burns too fast.</Empty>}
+      {slos.data && slos.data.length === 0 && <Empty title="No SLOs Yet">An SLO measures an indicator, such as the share of successful requests, against a target over 7 to 30 days, and can alert when the budget burns too fast.</Empty>}
       {slos.data && slos.data.length > 0 && (
         <Panel title="Objectives" meta={String(slos.data.length)} flush>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="SLOs">

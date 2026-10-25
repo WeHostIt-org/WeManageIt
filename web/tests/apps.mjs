@@ -70,7 +70,7 @@ try {
     .fill("browser-apps-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   const workspace = (await call(page, "/api/workspaces", null, "GET"))[0].id;
   await call(page, "/api/users", {
@@ -160,9 +160,9 @@ try {
   await member
     .getByLabel("Password", { exact: true })
     .fill("app-member-password-2026");
-  await member.getByRole("button", { name: "Sign in", exact: true }).click();
+  await member.getByRole("button", { name: "Sign In", exact: true }).click();
   await member
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   const [invite] = await call(member, "/api/invitations", null, "GET");
   await call(member, `/api/invitations/${invite.id}/accept`);
@@ -196,7 +196,7 @@ try {
   await visitor
     .getByLabel("Password", { exact: true })
     .fill("app-member-password-2026");
-  await visitor.getByRole("button", { name: "Sign in", exact: true }).click();
+  await visitor.getByRole("button", { name: "Sign In", exact: true }).click();
   await expect(
     visitor
       .frameLocator("iframe.app-host-frame")

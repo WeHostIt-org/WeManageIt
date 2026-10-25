@@ -218,7 +218,7 @@ function UpdateGate() {
     setGate({ ...gate, [k]: v });
   return (
     <form className="panel" aria-label="Update gate" onSubmit={save}>
-      <h3>Backup gate before updates</h3>
+      <h3>Backup Gate Before Updates</h3>
       <p className="muted">
         Image updates and vulnerability fixes check that the data they affect
         (each container's volumes and mounts, or the Server's files) has a
@@ -265,7 +265,7 @@ function UpdateGate() {
           />
         </Field>
       </div>
-      <button type="submit">Save gate</button>{" "}
+      <button type="submit">Save Gate</button>{" "}
       {notice && <small role="status">{notice}</small>}
     </form>
   );

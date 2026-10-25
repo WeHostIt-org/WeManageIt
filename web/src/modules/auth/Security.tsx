@@ -232,7 +232,7 @@ export default function Security({ user }: { user: User }) {
     <>
       <SectionTitle
         eyebrow="YOUR ACCOUNT"
-        title="Security & sign-in"
+        title="Security & Sign-In"
         description="Protect your account, connect login methods, and manage access for your tools."
       />
       <ErrorBox error={error} />
@@ -291,17 +291,17 @@ export default function Security({ user }: { user: User }) {
           </p>
           <div className="button-row">
             <button disabled={busy} onClick={() => setMoving(true)}>
-              Move this sign-in to my account
+              Move This Sign-In to My Account
             </button>
             <button disabled={busy} onClick={() => setConflict(null)}>
-              Not now
+              Not Now
             </button>
           </div>
         </div>
       )}
       {moving && conflict && (
         <Modal
-          title={`Move ${conflict.provider} to this account?`}
+          title={`Move ${conflict.provider} to This Account?`}
           onClose={() => setMoving(false)}
         >
           <p>
@@ -330,7 +330,7 @@ export default function Security({ user }: { user: User }) {
               disabled={busy}
               onClick={() => void moveHere()}
             >
-              Move sign-in
+              Move Sign-In
             </button>
           </div>
         </Modal>
@@ -350,7 +350,7 @@ export default function Security({ user }: { user: User }) {
         <div className="settings-grid">
           <section className="panel">
             <div className="card-top">
-              <h3>Authenticator app</h3>
+              <h3>Authenticator App</h3>
               <Badge tone={info.totp ? "good" : "neutral"}>
                 {info.totp ? "Enabled" : "Not enabled"}
               </Badge>
@@ -364,12 +364,12 @@ export default function Security({ user }: { user: User }) {
                 disabled={busy}
                 onClick={() =>
                   setConfirm({
-                    title: "Remove authenticator?",
+                    title: "Remove Authenticator?",
                     path: "/me/totp",
                   })
                 }
               >
-                Remove authenticator
+                Remove Authenticator
               </button>
             ) : (
               <button
@@ -381,12 +381,12 @@ export default function Security({ user }: { user: User }) {
                   )
                 }
               >
-                Set up authenticator
+                Set Up Authenticator
               </button>
             )}
           </section>
           <section className="panel">
-            <h3>Passkeys as a second factor</h3>
+            <h3>Passkeys as a Second Factor</h3>
             <p>
               Verify sign-ins using a device PIN, biometric check, or security
               key.
@@ -403,7 +403,7 @@ export default function Security({ user }: { user: User }) {
                     })
                   }
                 >
-                  Remove passkey
+                  Remove Passkey
                 </button>
               </div>
             ))}
@@ -421,11 +421,11 @@ export default function Security({ user }: { user: User }) {
                 Also sign in with this passkey alone, without a password, where
                 the administrator allows it
               </label>
-              <button disabled={busy}>Add passkey</button>
+              <button disabled={busy}>Add Passkey</button>
             </form>
           </section>
           <section className="panel">
-            <h3>Recovery codes</h3>
+            <h3>Recovery Codes</h3>
             <p>
               {info.recoveryRemaining} unused codes. Each code replaces your
               second factor once. Keep them somewhere safe outside this
@@ -445,7 +445,7 @@ export default function Security({ user }: { user: User }) {
                   })
                 }
               >
-                Replace recovery codes
+                Replace Recovery Codes
               </button>
               <button
                 disabled={busy || (!info.totp && !info.passkey)}
@@ -462,13 +462,13 @@ export default function Security({ user }: { user: User }) {
                   })
                 }
               >
-                Test my second factor
+                Test My Second Factor
               </button>
             </div>
           </section>
           <AccountEmail />
           <section className="panel">
-            <h3>Linked login methods</h3>
+            <h3>Linked Login Methods</h3>
             <p>
               {info.localPassword
                 ? "Local password is available."
@@ -549,12 +549,12 @@ export default function Security({ user }: { user: User }) {
                     autoComplete="new-password"
                   />
                 </Field>
-                <button disabled={busy}>Set local password</button>
+                <button disabled={busy}>Set Local Password</button>
               </form>
             )}
           </section>
           <section className="panel">
-            <h3>API keys</h3>
+            <h3>API Keys</h3>
             <p>
               Keys inherit your account restrictions and can be limited to a
               lower role. They cannot change account-security settings.
@@ -577,7 +577,7 @@ export default function Security({ user }: { user: User }) {
                     })
                   }
                 >
-                  Revoke key
+                  Revoke Key
                 </button>
               </div>
             ))}
@@ -606,7 +606,7 @@ export default function Security({ user }: { user: User }) {
                   defaultValue={30}
                 />
               </Field>
-              <button disabled={busy}>Create API key</button>
+              <button disabled={busy}>Create API Key</button>
             </form>
           </section>
           <MyReviews />
@@ -615,7 +615,7 @@ export default function Security({ user }: { user: User }) {
             className="panel security-sessions"
             aria-labelledby="sessions-title"
           >
-            <h3 id="sessions-title">Signed-in sessions</h3>
+            <h3 id="sessions-title">Signed-In Sessions</h3>
             <p>
               Browsers signed in to your account. Sign out any you do not
               recognise, then change your password.
@@ -624,7 +624,7 @@ export default function Security({ user }: { user: User }) {
               sessions={sessions}
               onRevoke={(s) =>
                 setConfirm({
-                  title: "Sign out " + browser(s.userAgent) + "?",
+                  title: "Sign Out " + browser(s.userAgent) + "?",
                   path: "/me/sessions/" + s.id,
                 })
               }
@@ -634,7 +634,7 @@ export default function Security({ user }: { user: User }) {
       )}
       {user.role === "admin" && (
         <section className="panel moved-note" aria-labelledby="sso-moved">
-          <h3 id="sso-moved">Single sign-on and accounts</h3>
+          <h3 id="sso-moved">Single Sign-On and Accounts</h3>
           <p>
             Identity providers, sign-in settings, approvals and everyone&apos;s
             access are managed in Identity &amp; access.
@@ -645,13 +645,13 @@ export default function Security({ user }: { user: User }) {
               location.hash = "#" + encodeURIComponent("Identity & access");
             }}
           >
-            Open Identity &amp; access
+            Open Identity &amp; Access
           </button>
         </section>
       )}
       {totp && (
         <Modal
-          title="Set up your authenticator"
+          title="Set Up Your Authenticator"
           onClose={() => !busy && setTotp(null)}
         >
           <ErrorBox error={error} />
@@ -677,13 +677,13 @@ export default function Security({ user }: { user: User }) {
               />
             </Field>
             <button className="primary" disabled={busy}>
-              Enable authenticator
+              Enable Authenticator
             </button>
           </form>
         </Modal>
       )}
       {codes.length > 0 && (
-        <Modal title="Save your recovery codes" onClose={() => setCodes([])}>
+        <Modal title="Save Your Recovery Codes" onClose={() => setCodes([])}>
           <p>
             These codes are shown once. Each works for one sign-in. Generating a
             new set replaces every previous code.
@@ -697,12 +697,12 @@ export default function Security({ user }: { user: User }) {
             />
           </Field>
           <button className="primary" onClick={() => setCodes([])}>
-            I saved my recovery codes
+            I Saved My Recovery Codes
           </button>
         </Modal>
       )}
       {token && (
-        <Modal title="Save your API key" onClose={() => setToken("")}>
+        <Modal title="Save Your API Key" onClose={() => setToken("")}>
           <p>
             This key is shown once. Store it securely. Send it as an
             Authorization: Bearer header; mutations also need X-WMI-Request: 1.
@@ -711,7 +711,7 @@ export default function Security({ user }: { user: User }) {
             <textarea readOnly rows={2} value={token} spellCheck={false} />
           </Field>
           <button className="primary" onClick={() => setToken("")}>
-            I saved my API key
+            I Saved My API Key
           </button>
         </Modal>
       )}
@@ -752,7 +752,7 @@ export default function Security({ user }: { user: User }) {
               />
             </Field>
             <button className="primary" disabled={busy}>
-              Link directory account
+              Link Directory Account
             </button>
           </form>
         </Modal>
@@ -779,7 +779,7 @@ export default function Security({ user }: { user: User }) {
                 })
               }
             >
-              Confirm removal
+              Confirm Removal
             </button>
           </div>
         </Modal>

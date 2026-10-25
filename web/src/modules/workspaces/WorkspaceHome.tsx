@@ -240,8 +240,8 @@ export default function WorkspaceHome({
         <section className="panel" aria-label="Search results">
           <h3>
             {results.length === 0
-              ? "No content matches"
-              : `${results.length} item${results.length === 1 ? "" : "s"} match`}
+              ? "No Content Matches"
+              : `${results.length} Item${results.length === 1 ? "" : "s"} Match`}
           </h3>
           <ul className="search-hits">
             {results.map((r) => (
@@ -272,7 +272,7 @@ export default function WorkspaceHome({
       )}
       {failures.length > 0 && (
         <section className="panel" aria-label="Recent failures">
-          <h3>Recent failures</h3>
+          <h3>Recent Failures</h3>
           <ul className="plain-list">
             {failures.map((f) => (
               <li key={f.id}>

@@ -126,7 +126,7 @@ function SyncDialog({
   }
   return (
     <Modal
-      title={editing ? `Change ${editing.name}` : "Deploy from Git"}
+      title={editing ? `Change ${editing.name}` : "Deploy From Git"}
       onClose={onClose}
       wide
     >
@@ -272,7 +272,7 @@ function SyncDialog({
             disabled={busy || !preview || stale}
             title={!preview || stale ? "Preview first" : undefined}
           >
-            {editing ? "Save and sync" : "Create and sync"}
+            {editing ? "Save and Sync" : "Create and Sync"}
           </button>
         </div>
       </form>
@@ -310,7 +310,7 @@ function Hook({
             }
           >
             <Copy size={16} aria-hidden="true" />
-            Copy secret
+            Copy Secret
           </button>
           <pre>{`GitLab: secret token = the secret\nGitHub, Gitea, Forgejo: content type application/json, secret = the secret\nOther: curl -X POST -H "X-WMI-Token: <secret>" ${url}`}</pre>
         </div>
@@ -355,13 +355,13 @@ export function GitOpsTab({
   const actions = (s: GitSync): RowAction[] => {
     const out: RowAction[] = [
       {
-        label: "Last sync",
+        label: "Last Sync",
         onSelect: () => setDialog({ kind: "log", sync: s }),
       },
     ];
     if (can(me, "operate", s.namespace))
       out.push({
-        label: "Sync now",
+        label: "Sync Now",
         onSelect: () =>
           api<Result>(`${base}/gitops/${s.id}/sync`, "POST")
             .then((r) => {
@@ -401,7 +401,7 @@ export function GitOpsTab({
         </p>
       )}
       <Section
-        title="Deployments from Git"
+        title="Deployments From Git"
         count={data.data ? deployments.length : null}
         at={data.at}
         empty="No GitOps deployments. Deploy a folder of manifests from a Git repository and keep it in step with its branch."
@@ -413,7 +413,7 @@ export function GitOpsTab({
               onClick={() => setDialog({ kind: "create" })}
             >
               <Plus size={17} aria-hidden="true" />
-              Deploy from Git
+              Deploy From Git
             </button>
           )
         }
@@ -492,7 +492,7 @@ export function GitOpsTab({
         </Loading>
       </Section>
       <Panel
-        title="Helm releases with a source"
+        title="Helm Releases with a Source"
         flush
         meta={data.data ? `${releases.length}` : undefined}
       >
@@ -569,7 +569,7 @@ export function GitOpsTab({
       )}
       {dialog?.kind === "log" && (
         <Modal
-          title={`${dialog.sync.name}: last sync`}
+          title={`${dialog.sync.name}: Last Sync`}
           onClose={() => setDialog(null)}
         >
           <p>

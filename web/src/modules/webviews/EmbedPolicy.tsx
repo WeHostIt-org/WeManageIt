@@ -54,11 +54,11 @@ export default function EmbedPolicy() {
   return (
     <div className="workspace-page wv-page">
       <ResourceHeader
-        title="Embed policy"
+        title="Embed Policy"
         meta={<Ago at={policy.updatedAt} prefix="Changed " />}
       />
       <ErrorBox error={error} />
-      <Panel title="What people may embed">
+      <Panel title="What People May Embed">
         <form className="wv-policy" onSubmit={save}>
           <Field
             label="Who may embed any address"
@@ -129,7 +129,7 @@ export default function EmbedPolicy() {
               {saved ? "Saved" : ""}
             </span>
             <button type="submit" className="primary" disabled={busy}>
-              {busy ? "Saving…" : "Save policy"}
+              {busy ? "Saving…" : "Save Policy"}
             </button>
           </div>
         </form>

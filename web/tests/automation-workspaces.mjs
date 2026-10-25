@@ -83,7 +83,7 @@ try {
     .fill("browser-ws-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   for (const [username, role] of [
     ["ws-viewer", "viewer"],
@@ -104,7 +104,7 @@ try {
   await expect(page.getByLabel("Automation workspace")).toHaveValue(
     "00000000-0000-4000-8000-000000000001",
   );
-  await nav(page, "Workspace settings").click();
+  await nav(page, "Workspace Settings").click();
   await page.getByLabel("New workspace name").fill("Platform Operations");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByLabel("Automation workspace")).toHaveValue(/.+/);
@@ -146,7 +146,7 @@ try {
   await expect(page.getByRole("table", { name: "Folders" })).toContainText(
     "Maintenance",
   );
-  await nav(page, "Workspace home").click();
+  await nav(page, "Workspace Home").click();
   const items = page.getByRole("table", { name: "All items" });
   await expect(items).toContainText("rotate-logs");
   await items.getByRole("button", { name: "rotate-logs" }).click();
@@ -168,7 +168,7 @@ try {
   await expect(results).toContainText("await wmi.listEnvironments()");
 
   // Invite the viewer.
-  await nav(page, "Workspace settings").click();
+  await nav(page, "Workspace Settings").click();
   await page.getByLabel("Invite by user name").fill("ws-viewer");
   await page.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(
@@ -203,7 +203,7 @@ try {
   await expect(viewerDialog.getByLabel("Folder")).toHaveCount(0);
   await viewerDialog.getByRole("button", { name: "Close dialog" }).click();
   await expect(nav(viewer.page, "Scripts")).toHaveCount(0);
-  await nav(viewer.page, "Workspace settings").click();
+  await nav(viewer.page, "Workspace Settings").click();
   await expect(
     viewer.page.getByLabel("Workspace name", { exact: true }),
   ).toBeDisabled();
@@ -275,7 +275,7 @@ try {
   await partner.context.close();
 
   // Deleting moves the Action to the trash; restoring brings it back.
-  await nav(page, "Workspace home").click();
+  await nav(page, "Workspace Home").click();
   await items.getByRole("button", { name: "rotate-logs" }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Delete" }).click();
@@ -291,7 +291,7 @@ try {
   await nav(page, "Trash").click();
   await page.getByRole("button", { name: "Restore" }).click();
   await expect(page.getByRole("status")).toContainText("Restored rotate-logs.");
-  await nav(page, "Workspace home").click();
+  await nav(page, "Workspace Home").click();
   await expect(items).toContainText("Maintenance");
 
   // Phone width: no sideways scrolling.

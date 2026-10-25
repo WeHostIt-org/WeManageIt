@@ -98,7 +98,7 @@ export default function RecoveryMedia({
     }
   }
   return (
-    <Panel title="Recovery media" meta="For bare-metal restores">
+    <Panel title="Recovery Media" meta="For bare-metal restores">
       <div className="rc-media">
         <ol className="rc-howto">
           <li>
@@ -141,7 +141,7 @@ export default function RecoveryMedia({
             </details>
             <div className="button-row">
               <button type="button" onClick={() => setMedia(null)}>
-                New command
+                New Command
               </button>
             </div>
           </div>
@@ -164,7 +164,7 @@ export default function RecoveryMedia({
               </Field>
             </div>
             <details className="rc-details">
-              <summary>Netboot addresses (optional)</summary>
+              <summary>Netboot Addresses (Optional)</summary>
               <div className="form-grid">
                 <Field label="Live kernel URL">
                   <input
@@ -187,7 +187,7 @@ export default function RecoveryMedia({
             <div className="button-row">
               <button type="submit" disabled={busy}>
                 <Disc3 size={16} aria-hidden="true" />
-                {busy ? "Creating…" : "Create recovery command"}
+                {busy ? "Creating…" : "Create Recovery Command"}
               </button>
             </div>
           </form>

@@ -59,7 +59,7 @@ export function MailServer() {
     <section className="panel" aria-label="Mail server">
       <h3>
         <Mail size={20} />
-        Mail server
+        Mail Server
       </h3>
       <p className="muted">
         Account email, such as password reset links, is sent through this SMTP
@@ -128,7 +128,7 @@ export function MailServer() {
           </Field>
         </div>
         <button className="primary" disabled={busy}>
-          Save mail server
+          Save Mail Server
         </button>
       </form>
       {mail.configured && (
@@ -152,7 +152,7 @@ export function MailServer() {
               )
             }
           >
-            Send test message
+            Send Test Message
           </button>
         </div>
       )}

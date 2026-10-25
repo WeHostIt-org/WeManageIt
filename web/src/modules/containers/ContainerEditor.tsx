@@ -186,7 +186,7 @@ export default function ContainerEditor({
   }
   return (
     <Modal
-      title={definition ? "Edit & redeploy container" : "Create a container"}
+      title={definition ? "Edit & Redeploy Container" : "Create a Container"}
       onClose={onClose}
       wide
     >
@@ -388,7 +388,7 @@ export default function ContainerEditor({
               ])
             }
           >
-            Add port
+            Add Port
           </button>
         </fieldset>
         <fieldset disabled={busy}>
@@ -472,7 +472,7 @@ export default function ContainerEditor({
               ])
             }
           >
-            Add mount
+            Add Mount
           </button>
         </fieldset>
         <fieldset disabled={busy}>
@@ -555,8 +555,8 @@ export default function ContainerEditor({
             {busy
               ? "Queueing…"
               : definition
-                ? "Queue replacement"
-                : "Create container"}
+                ? "Queue Replacement"
+                : "Create Container"}
           </button>
         </div>
       </form>

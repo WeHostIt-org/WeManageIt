@@ -68,7 +68,7 @@ try {
     .fill("browser-dt-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   const pg = new URL(database);
   const created = await page.request.post(base + "/api/connection-resources", {

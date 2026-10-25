@@ -135,7 +135,7 @@ export function Starter({ onCreated }: { onCreated: (d: Board) => void }) {
   }, []);
   return (
     <div className="dg-starter">
-      <Empty title="Build your first dashboard">
+      <Empty title="Build Your First Dashboard">
         Start from a template and change anything: what each box shows, its size and where it sits. Or{" "}
         <a href="#dashboard/import">import a Grafana dashboard</a>.
       </Empty>
@@ -171,7 +171,7 @@ function Picker({ catalog, onAdd, onClose }: { catalog: Catalog; onAdd: (type: s
   const [q, setQ] = useState("");
   const match = (s: Catalog["widgets"][number]) => !q || (s.name + " " + s.description + " " + s.category).toLowerCase().includes(q.toLowerCase());
   return (
-    <Modal title="Add a widget or panel" onClose={onClose} wide>
+    <Modal title="Add a Widget or Panel" onClose={onClose} wide>
       <div className="dg-picker">
         <Field label="Search widgets and panels">
           <input type="search" value={q} autoFocus onChange={(e) => setQ(e.target.value)} />
@@ -571,7 +571,7 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
     const obsPanel = isPanel(w.type);
     const panelActions: RowAction[] = obsPanel
       ? [
-          { label: viewPanel === id ? "Back to the dashboard (v)" : "View (v)", onSelect: () => setViewPanel(viewPanel === id ? null : id) },
+          { label: viewPanel === id ? "Back to the Dashboard (v)" : "View (v)", onSelect: () => setViewPanel(viewPanel === id ? null : id) },
           ...(board?.canEdit ? [{ label: "Edit (e)", onSelect: () => startEdit(base) }] : []),
           { label: "Inspect (i)", onSelect: () => setInspecting(id) },
           { label: "Share", onSelect: () => setSharing({ panelId: id }) },
@@ -590,10 +590,10 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
         label: `Size ${name}`,
         onSelect: () => setLayout(resizeTo(layout, base, Math.min(sw * scale, cols), sh, cols, limits, shown!.compact)),
       })),
-      { label: "Move left", onSelect: () => moveBy(-1, 0), disabled: it.x === 0 },
-      { label: "Move right", onSelect: () => moveBy(1, 0), disabled: it.x + it.w >= cols },
-      { label: "Move up", onSelect: () => moveBy(0, -1), disabled: it.y === 0 },
-      { label: "Move down", onSelect: () => moveBy(0, 1) },
+      { label: "Move Left", onSelect: () => moveBy(-1, 0), disabled: it.x === 0 },
+      { label: "Move Right", onSelect: () => moveBy(1, 0), disabled: it.x + it.w >= cols },
+      { label: "Move Up", onSelect: () => moveBy(0, -1), disabled: it.y === 0 },
+      { label: "Move Down", onSelect: () => moveBy(0, 1) },
       { label: "Wider", onSelect: () => sizeBy(1, 0), disabled: it.x + it.w >= cols },
       { label: "Narrower", onSelect: () => sizeBy(-1, 0), disabled: it.w <= (limits[base]?.minW ?? 1) },
       { label: "Taller", onSelect: () => sizeBy(0, 1) },
@@ -611,8 +611,8 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
         : [];
     return [
       ...(obsPanel ? [{ label: "Edit (e)", onSelect: () => startEdit(base) }] : w.type === "obs.row" ? [{ label: "Row settings", onSelect: () => setConfiguring({ id: base, live: false }) }] : [{ label: "Settings", onSelect: () => setConfiguring({ id: base, live: false }) }]),
-      { label: "Move or resize…", onSelect: () => setArranging(base) },
-      { label: it.locked ? "Unlock position" : "Lock position", onSelect: () => setLayout(layout.map((x) => (x.i === base ? { ...x, locked: !x.locked } : x))) },
+      { label: "Move or Resize…", onSelect: () => setArranging(base) },
+      { label: it.locked ? "Unlock Position" : "Lock Position", onSelect: () => setLayout(layout.map((x) => (x.i === base ? { ...x, locked: !x.locked } : x))) },
       ...rowActions,
       { label: "Duplicate", onSelect: () => duplicate(base) },
       { label: "Remove", onSelect: () => remove(base), danger: true },
@@ -905,7 +905,7 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
                       })
                     }
                   >
-                    Use automatic layout here
+                    Use Automatic Layout Here
                   </button>
                 )}
                 <button type="button" onClick={() => setSettings(true)}>
@@ -997,7 +997,7 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
         {viewing ? (
           <div className="dg-view-panel">
             <button type="button" onClick={() => setViewPanel(null)}>
-              <ArrowLeft size={16} aria-hidden="true" /> Back to the dashboard
+              <ArrowLeft size={16} aria-hidden="true" /> Back to the Dashboard
             </button>
             <div className="dg-view-body">{frame(viewing, null)}</div>
           </div>
@@ -1014,7 +1014,7 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
                     setPicking(true);
                   }}
                 >
-                  Add a widget or panel
+                  Add a Widget or Panel
                 </button>
               )
             }
@@ -1026,7 +1026,7 @@ function DashboardView({ user, refreshSeconds, ref_: ref }: { user: User; refres
         )}
       </div>
       {arranging && session && layout.some((it) => it.i === arranging) && (
-        <Modal title={`Move or resize ${labels[arranging]}`} onClose={() => setArranging(null)}>
+        <Modal title={`Move or Resize ${labels[arranging]}`} onClose={() => setArranging(null)}>
           <p className="dg-note" aria-live="polite">
             {labels[arranging]}: {describe(layout.find((it) => it.i === arranging)!, cols)}
           </p>
@@ -1146,7 +1146,7 @@ function RowSettings({ widget, variables, onClose, onSave }: { widget: Widget; v
   const [repeat, setRepeat] = useState(rc.repeat ?? "");
   const [isCollapsed, setCollapsed] = useState(!!rc.collapsed);
   return (
-    <Modal title="Row settings" onClose={onClose}>
+    <Modal title="Row Settings" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

@@ -89,7 +89,7 @@ try {
     .fill("browser-flows-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   await post("/api/actions", {
     name: "double",
@@ -317,7 +317,7 @@ try {
   await expect(page.getByText("Saved version 2.")).toBeVisible();
 
   // The workspace catalog lists Flows, and the inspector draws them.
-  await nav("Workspace home");
+  await nav("Workspace Home");
   await page.getByLabel("Type").selectOption("flow");
   await page
     .getByRole("button", { name: /pipeline/ })

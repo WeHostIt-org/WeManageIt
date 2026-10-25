@@ -403,7 +403,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
             </button>
             <button className="primary" onClick={() => setEdit(blank())}>
               <Plus size={17} />
-              New trigger
+              New Trigger
             </button>
           </div>
         }
@@ -466,7 +466,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
           </tbody>
         </table>
         {list.length === 0 && (
-          <Empty title="No triggers in this workspace">
+          <Empty title="No Triggers in This Workspace">
             A trigger listens to a source and starts its Action or Flow with
             each event.
           </Empty>
@@ -474,7 +474,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
       </div>
       {edit && kind && (
         <Modal
-          title={edit.id ? "Edit " + edit.name : "New trigger"}
+          title={edit.id ? "Edit " + edit.name : "New Trigger"}
           onClose={() => setEdit(null)}
           wide
         >
@@ -745,7 +745,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
                 Close
               </button>
               <button className="primary" disabled={busy}>
-                Save trigger
+                Save Trigger
               </button>
             </div>
           </form>

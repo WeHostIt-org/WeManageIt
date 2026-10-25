@@ -65,7 +65,7 @@ const tabs: [Tab, string][] = [
   ["recovery", "Recovery"],
   ["repositories", "Repositories"],
   ["coverage", "Coverage"],
-  ["core", "Core database"],
+  ["core", "Core Database"],
 ];
 
 // Backups has the servers' backup policies, the repositories they save to,
@@ -85,7 +85,7 @@ export default function Backups({
   return (
     <div className="workspace-page">
       <ResourceHeader
-        crumbs={[{ label: "Backup & recovery" }, { label: "Backups" }]}
+        crumbs={[{ label: "Backup & Recovery" }, { label: "Backups" }]}
         title="Backups"
         meta="Servers' files, containers, whole machines and databases with restic, and snapshots of Core's own database"
       />
@@ -208,7 +208,7 @@ function CoreDatabase() {
           }
         >
           <DatabaseBackup size={17} />
-          Back up now
+          Back Up Now
         </button>
       </div>
       <ErrorBox error={error} />
@@ -249,7 +249,7 @@ function CoreDatabase() {
             </div>
           </section>
           {data.snapshots.length === 0 ? (
-            <Empty title="No snapshots yet">
+            <Empty title="No Snapshots Yet">
               Back up now, or wait for the daily backup Procedure to run.
             </Empty>
           ) : (
@@ -335,7 +335,7 @@ function CoreDatabase() {
                 </Field>
                 <div className="form-actions">
                   <button className="primary" disabled={busy}>
-                    Save retention
+                    Save Retention
                   </button>
                 </div>
               </form>
@@ -365,7 +365,7 @@ docker compose start app`}
         </>
       )}
       {remove && (
-        <Modal title="Delete snapshot?" onClose={() => setRemove(null)}>
+        <Modal title="Delete Snapshot?" onClose={() => setRemove(null)}>
           <p>
             <strong className="mono">{remove.name}</strong> is deleted from
             Core. Downloaded copies are not affected.
@@ -390,7 +390,7 @@ docker compose start app`}
                 )
               }
             >
-              Delete snapshot
+              Delete Snapshot
             </button>
           </div>
         </Modal>

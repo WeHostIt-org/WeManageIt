@@ -195,9 +195,9 @@ export default function PanelEditor(props: PanelEditorProps) {
     <div className="oe-editor" role="region" aria-label={`Edit panel ${model.title || typeInfo?.name || ""}`}>
       <header className="oe-head">
         <button type="button" onClick={() => void back()}>
-          <ArrowLeft size={16} aria-hidden="true" /> Back to dashboard
+          <ArrowLeft size={16} aria-hidden="true" /> Back to Dashboard
         </button>
-        <h2>{model.title || "Untitled panel"}</h2>
+        <h2>{model.title || "Untitled Panel"}</h2>
         {library && (
           <span className="status-text neutral">
             <BookMarked size={15} aria-hidden="true" /> Library panel “{library.name}”{usage !== null ? `, used on ${usage} ${usage === 1 ? "dashboard" : "dashboards"}` : ""}
@@ -224,14 +224,14 @@ export default function PanelEditor(props: PanelEditorProps) {
             </button>
           ) : (
             <button type="button" onClick={() => setSavingLibrary(true)} disabled={!props.canEdit}>
-              <BookMarked size={15} aria-hidden="true" /> Save as library panel
+              <BookMarked size={15} aria-hidden="true" /> Save as Library Panel
             </button>
           )}
           <button type="button" onClick={props.onDiscard}>
             Discard
           </button>
           <button type="button" className="primary" disabled={saving || !props.canEdit} onClick={() => void save()}>
-            {saving ? "Saving…" : "Save dashboard"}
+            {saving ? "Saving…" : "Save Dashboard"}
           </button>
         </div>
       </header>
@@ -297,7 +297,7 @@ export default function PanelEditor(props: PanelEditorProps) {
                         </select>
                       </label>
                       <button type="button" className="primary" onClick={() => run()} aria-busy={running || undefined}>
-                        <Play size={15} aria-hidden="true" /> {running ? "Running…" : "Run queries"}
+                        <Play size={15} aria-hidden="true" /> {running ? "Running…" : "Run Queries"}
                       </button>
                     </div>
                     <fieldset className="oe-query-options">
@@ -353,7 +353,7 @@ export default function PanelEditor(props: PanelEditorProps) {
                 </label>
                 {suggestions.length > 0 && !pickQ && (
                   <>
-                    <h3>Suggestions for this data</h3>
+                    <h3>Suggestions for This Data</h3>
                     <ul>
                       {suggestions.slice(0, 4).map((s) => (
                         <li key={s.type}>
@@ -366,7 +366,7 @@ export default function PanelEditor(props: PanelEditorProps) {
                     </ul>
                   </>
                 )}
-                <h3>All visualizations</h3>
+                <h3>All Visualizations</h3>
                 <ul>
                   {types.map(([id, t]) => (
                     <li key={id}>
@@ -432,7 +432,7 @@ function SaveLibrary({ name, onClose, onSave }: { name: string; onClose: () => v
       .catch(() => setFolders([]));
   }, []);
   return (
-    <Modal title="Save as library panel" onClose={onClose}>
+    <Modal title="Save as Library Panel" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -462,7 +462,7 @@ function SaveLibrary({ name, onClose, onSave }: { name: string; onClose: () => v
             Cancel
           </button>
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Saving…" : "Save library panel"}
+            {busy ? "Saving…" : "Save Library Panel"}
           </button>
         </div>
       </form>

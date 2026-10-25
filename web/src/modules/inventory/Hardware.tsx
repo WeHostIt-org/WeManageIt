@@ -99,7 +99,7 @@ export default function Hardware() {
       </div>
       <ErrorBox error={error} />
       {rows && rows.length === 0 ? (
-        <Empty title="No hardware yet">
+        <Empty title="No Hardware Yet">
           Servers with host management report their vendor, model and serial;
           add other equipment by hand or import a CSV.
         </Empty>

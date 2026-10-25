@@ -154,7 +154,7 @@ export function PackagePlans({
   );
   return (
     <div aria-label="Reviewed package updates" role="group">
-      <h3>Update packages</h3>
+      <h3>Update Packages</h3>
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       {pending.length > 0 && (
@@ -214,7 +214,7 @@ export function PackagePlans({
             </Field>
           </div>
           <button disabled={busy} onClick={() => void review()}>
-            Review plan
+            Review Plan
           </button>
         </fieldset>
       )}
@@ -250,14 +250,14 @@ export function PackagePlans({
                 disabled={busy}
                 onClick={() => void run(latest, "now")}
               >
-                Run now
+                Run Now
               </button>
               {settings && !settings.open && settings.nextWindow && (
                 <button
                   disabled={busy}
                   onClick={() => void run(latest, "window")}
                 >
-                  Run in the next window (
+                  Run in the Next Window (
                   {new Date(settings.nextWindow).toLocaleString()})
                 </button>
               )}
@@ -355,7 +355,7 @@ function WindowSettings({
   return (
     <details>
       <summary>
-        Maintenance windows ·{" "}
+        Maintenance Windows ·{" "}
         {settings.open
           ? "open now"
           : settings.nextWindow
@@ -384,7 +384,7 @@ function WindowSettings({
         />
       </Field>
       <button disabled={busy} onClick={() => save(s)}>
-        Save windows
+        Save Windows
       </button>
     </details>
   );

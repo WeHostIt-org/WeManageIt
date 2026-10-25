@@ -193,7 +193,7 @@ function Editor({
     }
   }
   return (
-    <Modal title={route ? "Edit route" : "New route"} onClose={close} wide>
+    <Modal title={route ? "Edit Route" : "New Route"} onClose={close} wide>
       <form onSubmit={save} className="route-editor">
         <ErrorBox error={error} />
         <Field label="Route name">
@@ -225,7 +225,7 @@ function Editor({
             aria-pressed={v.kind === "static"}
             onClick={() => set({ kind: "static", method: "GET" })}
           >
-            Serves static files
+            Serves Static Files
           </button>
         </div>
         <div className="route-path">
@@ -456,7 +456,7 @@ function Editor({
             Cancel
           </button>
           <button className="button primary" disabled={busy}>
-            {busy ? "Saving…" : "Save route"}
+            {busy ? "Saving…" : "Save Route"}
           </button>
         </div>
       </form>
@@ -628,14 +628,14 @@ function Tokens({
     <section className="panel route-tokens" aria-label="Webhook tokens">
       <div className="panel-heading">
         <h2>
-          <KeyRound size={18} /> Webhook tokens
+          <KeyRound size={18} /> Webhook Tokens
         </h2>
         <button
           type="button"
           className="text-button"
           onClick={() => setCreating(true)}
         >
-          <Plus size={16} /> New token
+          <Plus size={16} /> New Token
         </button>
       </div>
       <ErrorBox error={error} />
@@ -682,7 +682,7 @@ function Tokens({
         </ul>
       )}
       {creating && (
-        <Modal title="New webhook token" onClose={() => setCreating(false)}>
+        <Modal title="New Webhook Token" onClose={() => setCreating(false)}>
           <form onSubmit={create}>
             <Field label="Token name">
               <input
@@ -720,7 +720,7 @@ function Tokens({
                 Cancel
               </button>
               <button className="button primary" disabled={!scopes.length}>
-                Create token
+                Create Token
               </button>
             </div>
           </form>
@@ -769,7 +769,7 @@ export default function Routes({ workspace }: { workspace?: string }) {
     <>
       <SectionTitle
         eyebrow="AUTOMATION"
-        title="HTTP routes"
+        title="HTTP Routes"
         description="Your own HTTP endpoints: run Actions and Flows from requests, stream their output, or serve static files."
         action={
           <button
@@ -777,7 +777,7 @@ export default function Routes({ workspace }: { workspace?: string }) {
             disabled={!actions.length && !flows.length}
             onClick={() => setEditing(null)}
           >
-            <Plus size={16} /> New route
+            <Plus size={16} /> New Route
           </button>
         }
       />
@@ -785,7 +785,7 @@ export default function Routes({ workspace }: { workspace?: string }) {
       {!ready ? (
         <p>Loading routes…</p>
       ) : routes.length === 0 ? (
-        <Empty title="No routes yet">
+        <Empty title="No Routes Yet">
           Give an Action or Flow its own URL, with a method, path parameters and
           its own authentication.
         </Empty>
@@ -870,7 +870,7 @@ export default function Routes({ workspace }: { workspace?: string }) {
                         .catch((e) => setError(message(e)))
                     }
                   >
-                    {r.hasSecret ? "Rotate secret" : "Create secret"}
+                    {r.hasSecret ? "Rotate Secret" : "Create Secret"}
                   </button>
                 )}
                 <button
@@ -917,7 +917,7 @@ export default function Routes({ workspace }: { workspace?: string }) {
       )}
       {secret && (
         <Modal
-          title={`${secret.route} · Signing secret`}
+          title={`${secret.route} · Signing Secret`}
           onClose={() => setSecret(null)}
         >
           <p>

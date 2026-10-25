@@ -21,7 +21,7 @@ export default function ReadingPreferences() {
       className="panel reading-preferences"
       aria-labelledby="reading-title"
     >
-      <h2 id="reading-title">Appearance &amp; reading</h2>
+      <h2 id="reading-title">Appearance &amp; Reading</h2>
       <p className="muted">
         Changes apply immediately throughout the app and are saved in this
         browser. Device accessibility settings are respected.
@@ -185,7 +185,7 @@ export default function ReadingPreferences() {
         type="button"
         onClick={() => saveAppearance({ ...defaultAppearance })}
       >
-        Reset appearance &amp; reading
+        Reset Appearance &amp; Reading
       </button>
     </section>
   );

@@ -9,7 +9,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import type { Page } from "../../lib/workspaces";
+import { pageTitle, type Page } from "../../lib/workspaces";
 import { wikiHash, type WikiRoute } from "../../lib/wiki";
 import {
   docBySlug,
@@ -300,7 +300,7 @@ export default function Wiki({
           </nav>
           <button type="button" className="wiki-close" onClick={onClose}>
             <X size={17} aria-hidden="true" />
-            Close wiki
+            Close Wiki
           </button>
         </div>
 
@@ -401,7 +401,7 @@ function Home({
         <a className="wiki-related" href={wikiHash(related.slug)}>
           <FileText size={20} aria-hidden="true" />
           <span>
-            <small>About the {context} page</small>
+            <small>About the {context && pageTitle(context)} page</small>
             <strong>{related.label}</strong>
           </span>
           <ArrowRight size={18} aria-hidden="true" />
@@ -513,7 +513,7 @@ function Article({
             <details className="wiki-toc-inline">
               <summary>
                 <ListTree size={17} aria-hidden="true" />
-                On this page
+                On This Page
                 <span>{toc.length}</span>
               </summary>
               {outlineList}
@@ -552,7 +552,7 @@ function Article({
       </article>
       {toc.length > 0 && (
         <aside className="wiki-toc" aria-label="On this page">
-          <h2>On this page</h2>
+          <h2>On This Page</h2>
           {outlineList}
         </aside>
       )}

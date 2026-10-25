@@ -243,7 +243,7 @@ export function Mappings({
     });
   if (ready.length === 0)
     return (
-      <Panel title="Role mappings">
+      <Panel title="Role Mappings">
         <p className="muted">
           Add an OIDC, Google, LDAP or Active Directory provider in Security
           first. GitHub sign-in does not report groups.
@@ -421,7 +421,7 @@ export function Mappings({
         )}
       </Panel>
       {versions && (
-        <Panel title="Rule history" meta={`${versions.length} versions`}>
+        <Panel title="Rule History" meta={`${versions.length} versions`}>
           {versions.length === 0 ? (
             <p className="muted">No changes recorded yet.</p>
           ) : (
@@ -439,7 +439,7 @@ export function Mappings({
                       className="text-button"
                       onClick={() => setRestoring(v)}
                     >
-                      Restore this version
+                      Restore This Version
                     </button>
                   )}
                 </li>
@@ -448,7 +448,7 @@ export function Mappings({
           )}
         </Panel>
       )}
-      <Panel title="Add a rule">
+      <Panel title="Add a Rule">
         <form className="identity-form-grid" onSubmit={add}>
           <Field label="Effect">
             <select
@@ -602,7 +602,7 @@ export function Mappings({
                   }
                 >
                   <Plus size={14} aria-hidden="true" />
-                  Add a claim condition
+                  Add a Claim Condition
                 </button>
               )}
             </fieldset>
@@ -623,12 +623,12 @@ export function Mappings({
           <div className="form-actions identity-wide">
             <button disabled={busy || (grantsAdmin && !form.allowAdmin)}>
               <Plus size={16} aria-hidden="true" />
-              Add rule
+              Add Rule
             </button>
           </div>
         </form>
       </Panel>
-      <Panel title="Test and apply">
+      <Panel title="Test and Apply">
         <div className="identity-sim">
           <Field
             label="Test with"
@@ -679,7 +679,7 @@ export function Mappings({
               disabled={busy}
               onClick={() => void simulate()}
             >
-              Test the rules
+              Test the Rules
             </button>
           </div>
           {sim && <SimulationResult sim={sim} />}
@@ -702,7 +702,7 @@ export function Mappings({
               }
             >
               Apply to {sim.affected.length}{" "}
-              {sim.affected.length === 1 ? "person" : "people"}
+              {sim.affected.length === 1 ? "Person" : "People"}
             </button>
           )}
           {applied && (
@@ -716,7 +716,7 @@ export function Mappings({
       </Panel>
       {removing && (
         <Modal
-          title={`Remove the rule for ${removing.group || "claim conditions"}?`}
+          title={`Remove the Rule for ${removing.group || "claim conditions"}?`}
           onClose={() => setRemoving(null)}
         >
           <p>
@@ -744,13 +744,13 @@ export function Mappings({
                 })
               }
             >
-              Remove rule
+              Remove Rule
             </button>
           </div>
         </Modal>
       )}
       {restoring && (
-        <Modal title="Restore these rules?" onClose={() => setRestoring(null)}>
+        <Modal title="Restore These Rules?" onClose={() => setRestoring(null)}>
           <p>
             {provider?.name}&apos;s rules are replaced with the{" "}
             {(restoring.rules ?? []).length} rules saved after “
@@ -828,7 +828,7 @@ function SimulationResult({ sim }: { sim: Simulation }) {
       )}
       {(sim.subjectClaims?.length ?? 0) > 0 && (
         <details>
-          <summary>Claims from that sign-in, redacted</summary>
+          <summary>Claims From That Sign-In, Redacted</summary>
           <ul className="identity-list">
             {sim.subjectClaims!.map((c) => (
               <li key={c.name}>

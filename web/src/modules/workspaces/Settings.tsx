@@ -90,7 +90,7 @@ export default function Settings({
     <>
       <WorkspaceTitle
         workspace={workspace}
-        title="Workspace settings"
+        title="Workspace Settings"
         description="Settings, members and invitations of this workspace."
       />
       <ErrorBox error={error} />
@@ -154,7 +154,7 @@ export default function Settings({
             <div className="form-actions">
               <button className="primary">
                 <Save size={16} />
-                Save workspace
+                Save Workspace
               </button>
             </div>
           )}
@@ -293,7 +293,7 @@ export default function Settings({
           )}
           {manage && invitations.length > 0 && (
             <>
-              <h4>Pending invitations</h4>
+              <h4>Pending Invitations</h4>
               <ul
                 className="plain-list pending"
                 aria-label="Pending invitations"
@@ -348,7 +348,7 @@ export default function Settings({
               </Field>
               <button>
                 <Plus size={16} />
-                Create workspace
+                Create Workspace
               </button>
             </form>
             {!workspace.default && (
@@ -390,7 +390,7 @@ export default function Settings({
                   })
               }
             >
-              Delete workspace
+              Delete Workspace
             </button>
           </div>
         </Modal>

@@ -104,7 +104,7 @@ export function Protection({
     }, "Started.");
   return (
     <section aria-label="Volume protection">
-      <h3>Volume protection</h3>
+      <h3>Volume Protection</h3>
       <p className="muted">
         CSI volume snapshots of a namespace's claims. <strong>Quiesce</strong>{" "}
         stops the deployments or stateful sets that write to them while the
@@ -143,13 +143,13 @@ export function Protection({
               disabled={busy}
               onClick={() => void queue(`${p.id}/snapshot`)}
             >
-              Snapshot now
+              Snapshot Now
             </button>
             <button
               disabled={busy}
               onClick={() => void queue(`${p.id}/drill`, {})}
             >
-              Run restore drill
+              Run Restore Drill
             </button>
             <input
               aria-label={"Restore " + p.name + " into namespace"}
@@ -175,7 +175,7 @@ export function Protection({
                 )
               }
             >
-              Remove plan
+              Remove Plan
             </button>
           </div>
           {p.runs.length > 0 && (
@@ -325,7 +325,7 @@ export function Protection({
               )
             }
           >
-            Save plan
+            Save Plan
           </button>
         </fieldset>
       )}

@@ -157,10 +157,10 @@ export default function Containers({
             admin &&
             selected && (
               <div className="button-row">
-                <button onClick={() => setPull(true)}>Pull image</button>
+                <button onClick={() => setPull(true)}>Pull Image</button>
                 <button className="primary" onClick={() => setCreate(true)}>
                   <Plus size={18} />
-                  Create container
+                  Create Container
                 </button>
               </div>
             )
@@ -168,7 +168,7 @@ export default function Containers({
         />
       )}
       {environments.length === 0 ? (
-        <Empty title="Connect an environment first">
+        <Empty title="Connect an Environment First">
           Your container inventory will appear here once an engine is connected.
         </Empty>
       ) : (
@@ -334,10 +334,10 @@ export default function Containers({
                   loading
                     ? "Loading containers…"
                     : error
-                      ? "Engine unavailable"
+                      ? "Engine Unavailable"
                       : search || filter !== "all"
-                        ? "No matching containers"
-                        : "Room for something new"
+                        ? "No Matching Containers"
+                        : "Room for Something New"
                 }
               >
                 {error
@@ -372,7 +372,7 @@ export default function Containers({
         />
       )}
       {pull && (
-        <Modal title="Pull an image" onClose={() => setPull(false)}>
+        <Modal title="Pull an Image" onClose={() => setPull(false)}>
           <form onSubmit={pullImage}>
             <Field
               label="Image reference"
@@ -390,7 +390,7 @@ export default function Containers({
                 Cancel
               </button>
               <button className="primary" disabled={busy}>
-                {busy ? "Queueing…" : "Pull image"}
+                {busy ? "Queueing…" : "Pull Image"}
               </button>
             </div>
           </form>

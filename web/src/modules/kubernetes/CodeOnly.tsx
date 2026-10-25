@@ -72,7 +72,7 @@ export function CodeOnlyPanel({
   }
   return (
     <Panel
-      title="Code-only deployment"
+      title="Code-Only Deployment"
       meta={
         form.enabled
           ? form.namespaces.length

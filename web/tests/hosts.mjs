@@ -342,7 +342,7 @@ try {
   const dialog = page.locator("dialog", { hasText: "Enable host management?" });
   await expect(dialog).toContainText("can contain credentials");
   await dialog
-    .getByRole("button", { name: "Enable host management", exact: true })
+    .getByRole("button", { name: "Enable Host Management", exact: true })
     .click();
   await expect(page.getByRole("tab", { name: "Filesystem" })).toHaveAttribute(
     "aria-selected",
@@ -432,7 +432,7 @@ try {
   await viewer
     .getByLabel("Password", { exact: true })
     .fill("browser-hosts-viewer-2026");
-  await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
+  await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer)
     .getByRole("button", { name: "Hosts", exact: true })
     .click();

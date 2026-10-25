@@ -67,7 +67,7 @@ try {
     .fill("browser-move-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   const a = (
     await request("/environments", "POST", {
@@ -262,7 +262,7 @@ try {
       destination: b.id,
       removeSource: false,
     });
-  await expect(page.getByRole("dialog")).toContainText("Execution progress");
+  await expect(page.getByRole("dialog")).toContainText("Execution Progress");
   assert.deepEqual(errors, []);
   console.log(
     "Move browser checks passed: standalone-only move action, plan with data, networks, ports, warnings and blockers, disabled move while blocked, keep-source option and queued move.",

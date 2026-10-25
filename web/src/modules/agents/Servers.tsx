@@ -208,7 +208,7 @@ export default function Servers({
     <>
       <SectionTitle
         eyebrow="MULTI-SERVER MANAGEMENT"
-        title="Your Server fleet"
+        title="Your Server Fleet"
         description="Connect Linux hosts through an outbound agent. Manage their containers and Stacks from this workspace."
         action={
           <div className="button-row">
@@ -224,7 +224,7 @@ export default function Servers({
                 }}
               >
                 <Plus size={16} />
-                Create onboarding key
+                Create Onboarding Key
               </button>
             )}
           </div>
@@ -264,13 +264,13 @@ export default function Servers({
       {loading ? (
         <p role="status">Loading Servers…</p>
       ) : hosts.length === 0 ? (
-        <Empty title="Connect your first Server">
+        <Empty title="Connect Your First Server">
           Use Add environment to get a one-line install command for a Linux
           Server, or create an onboarding key and install the agent yourself.
           Enrolled Servers appear here automatically.
         </Empty>
       ) : visible.length === 0 ? (
-        <Empty title="No matching Servers">Try another name or tag.</Empty>
+        <Empty title="No Matching Servers">Try another name or tag.</Empty>
       ) : (
         <div className="card-grid">
           {visible.map((h) => (
@@ -353,7 +353,7 @@ export default function Servers({
                     h.kind === "kubernetes" ? onCluster(h.id) : onSelect(h.id)
                   }
                 >
-                  {h.kind === "kubernetes" ? "View cluster" : "View containers"}
+                  {h.kind === "kubernetes" ? "View Cluster" : "View Containers"}
                 </button>
                 {admin && (
                   <div className="button-row">
@@ -400,7 +400,7 @@ export default function Servers({
       )}
       {admin && (
         <section className="fleet-keys">
-          <h2>Onboarding keys</h2>
+          <h2>Onboarding Keys</h2>
           <p className="muted">
             Reusable keys enrol new hosts with default tags. Revoking a key
             leaves existing Servers connected.
@@ -447,7 +447,7 @@ export default function Servers({
                         setRevoke({ id: k.id, name: k.name, kind: "key" });
                       }}
                     >
-                      Revoke key
+                      Revoke Key
                     </button>
                   )}
                 </article>
@@ -458,7 +458,7 @@ export default function Servers({
       )}
       {create && (
         <Modal
-          title="Create onboarding key"
+          title="Create Onboarding Key"
           onClose={() => !busy && setCreate(false)}
         >
           <form onSubmit={createKey}>
@@ -523,14 +523,14 @@ export default function Servers({
                 Cancel
               </button>
               <button className="primary" disabled={busy}>
-                {busy ? "Creating…" : "Create key"}
+                {busy ? "Creating…" : "Create Key"}
               </button>
             </div>
           </form>
         </Modal>
       )}
       {secret && (
-        <Modal title="Save your onboarding key" onClose={() => setSecret("")}>
+        <Modal title="Save Your Onboarding Key" onClose={() => setSecret("")}>
           <p>
             This key is shown once. Store it securely and place it in{" "}
             <code>/etc/wemanageit/enrollment.key</code> on each host, readable
@@ -556,7 +556,7 @@ export default function Servers({
             <code>deploy/kubernetes-agent.yaml</code> with this key instead.
           </p>
           <button className="primary" onClick={() => setSecret("")}>
-            I saved the key
+            I Saved the Key
           </button>
         </Modal>
       )}

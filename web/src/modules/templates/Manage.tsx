@@ -26,7 +26,7 @@ export function TemplateAdmin({ list, onChanged }: { list: Template[]; onChanged
             </select>
             <button onClick={() => setImporting(true)}>
               <Download size={16} aria-hidden />
-              Import community list
+              Import Community List
             </button>
             <button
               className="primary"
@@ -35,7 +35,7 @@ export function TemplateAdmin({ list, onChanged }: { list: Template[]; onChanged
               }
             >
               <Plus size={16} aria-hidden />
-              New template
+              New Template
             </button>
           </div>
         </header>
@@ -137,7 +137,7 @@ function TemplateEditor({ draft: initial, onClose, onSaved }: { draft: Partial<T
     }
   }
   return (
-    <Modal title={draft.id ? "Edit template" : "New template"} onClose={onClose} wide>
+    <Modal title={draft.id ? "Edit Template" : "New Template"} onClose={onClose} wide>
       <form onSubmit={save} className="fleet-form">
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -206,7 +206,7 @@ function TemplateEditor({ draft: initial, onClose, onSaved }: { draft: Partial<T
           ))}
           <button type="button" onClick={() => setDraft({ ...draft, parameters: [...parameters, blankParameter()] })}>
             <Plus size={16} aria-hidden />
-            Add parameter
+            Add Parameter
           </button>
           <p className="muted">Predefined parameters keep their default: people deploying cannot see or change them.</p>
         </fieldset>
@@ -229,7 +229,7 @@ function TemplateEditor({ draft: initial, onClose, onSaved }: { draft: Partial<T
           {draft.id && (
             <button type="button" onClick={() => void show()}>
               <Eye size={16} aria-hidden />
-              Preview with defaults
+              Preview with Defaults
             </button>
           )}
           {draft.id && (
@@ -243,7 +243,7 @@ function TemplateEditor({ draft: initial, onClose, onSaved }: { draft: Partial<T
           </button>
           <button className="primary" disabled={busy}>
             <Save size={16} aria-hidden />
-            {busy ? "Saving…" : "Save template"}
+            {busy ? "Saving…" : "Save Template"}
           </button>
         </div>
       </form>
@@ -271,7 +271,7 @@ function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported
     }
   }
   return (
-    <Modal title="Import community templates" onClose={onClose}>
+    <Modal title="Import Community Templates" onClose={onClose}>
       <form onSubmit={submit} className="fleet-form">
         <ErrorBox error={error} />
         <p className="muted">
@@ -304,7 +304,7 @@ function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported
             <p className="status-text good">Imported {result.imported} templates.</p>
             {result.skipped.length > 0 && (
               <details>
-                <summary>{result.skipped.length} skipped</summary>
+                <summary>{result.skipped.length} Skipped</summary>
                 <ul>
                   {result.skipped.map((s, i) => (
                     <li key={i}>
@@ -351,7 +351,7 @@ export function CatalogAdmin({
           <h2 id="app-catalogs-title">Catalogs</h2>
           <button className="primary" onClick={() => setDraft({ name: "", description: "", entries: [], groupIds: [], published: false, version: 0 })}>
             <Plus size={16} aria-hidden />
-            New catalog
+            New Catalog
           </button>
         </header>
         {catalogs.length === 0 ? (
@@ -451,7 +451,7 @@ function CatalogEditor({
     }
   }
   return (
-    <Modal title={draft.id ? "Edit catalog" : "New catalog"} onClose={onClose} wide>
+    <Modal title={draft.id ? "Edit Catalog" : "New Catalog"} onClose={onClose} wide>
       <form onSubmit={save} className="fleet-form">
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -534,7 +534,7 @@ function CatalogEditor({
           </button>
           <button className="primary" disabled={busy}>
             <Save size={16} aria-hidden />
-            {busy ? "Saving…" : "Save catalog"}
+            {busy ? "Saving…" : "Save Catalog"}
           </button>
         </div>
       </form>

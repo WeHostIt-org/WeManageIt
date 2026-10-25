@@ -257,7 +257,7 @@ export default function APIExplorer() {
       <>
         <SectionTitle
           eyebrow=""
-          title="API explorer"
+          title="API Explorer"
           description="HTTP reference and live execution updates."
         />
         <ErrorBox error={error} />
@@ -272,7 +272,7 @@ export default function APIExplorer() {
     <>
       <SectionTitle
         eyebrow=""
-        title="API explorer"
+        title="API Explorer"
         description="Find an endpoint, inspect its contract, and send a request to this workspace."
         action={
           <a
@@ -419,7 +419,7 @@ export default function APIExplorer() {
                     />
                   </Field>
                   <details>
-                    <summary>Request schema</summary>
+                    <summary>Request Schema</summary>
                     <pre>
                       {JSON.stringify(resolve(bodySchema, spec), null, 2)}
                     </pre>
@@ -427,7 +427,7 @@ export default function APIExplorer() {
                 </>
               )}
               <details>
-                <summary>Response schemas and status codes</summary>
+                <summary>Response Schemas and Status Codes</summary>
                 <pre>{JSON.stringify(endpoint.responses, null, 2)}</pre>
               </details>
               {endpoint.method !== "GET" && (
@@ -447,16 +447,16 @@ export default function APIExplorer() {
                   disabled={busy || (endpoint.method !== "GET" && !confirm)}
                 >
                   <Play size={16} />
-                  {busy ? "Sending…" : "Send request"}
+                  {busy ? "Sending…" : "Send Request"}
                 </button>
                 {busy && (
                   <button onClick={() => request.current?.abort()}>
-                    Stop waiting
+                    Stop Waiting
                   </button>
                 )}
                 {result && (
                   <button onClick={() => setResult(undefined)}>
-                    Clear response
+                    Clear Response
                   </button>
                 )}
               </div>
@@ -484,7 +484,7 @@ export default function APIExplorer() {
           )}
           {isSocket && (
             <div className="api-stream">
-              <h3>Watch an execution</h3>
+              <h3>Watch an Execution</h3>
               <p>
                 Uses your browser session. Shows the current job, then changed
                 snapshots every two seconds. Reconnect manually to read the
@@ -505,7 +505,7 @@ export default function APIExplorer() {
                   disabled={stream === "Connecting" || stream === "Watching"}
                 >
                   <Radio size={16} />
-                  Watch execution
+                  Watch Execution
                 </button>
                 <button
                   onClick={() => socket.current?.close()}
@@ -532,7 +532,7 @@ export default function APIExplorer() {
             </div>
           )}
           <details className="api-models">
-            <summary>Data models</summary>
+            <summary>Data Models</summary>
             <p>JSON Schema definitions used by this endpoint contract.</p>
             <pre>{JSON.stringify(spec.components.schemas, null, 2)}</pre>
           </details>

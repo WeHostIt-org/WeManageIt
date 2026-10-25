@@ -515,10 +515,10 @@ export default function DesignEditor({
         disabled={busy || (!draft && !dirty)}
         onClick={discard}
       >
-        Discard draft
+        Discard Draft
       </button>
       <button type="button" onClick={() => setDialog("starters")}>
-        <Wand2 size={16} aria-hidden="true" /> Start from
+        <Wand2 size={16} aria-hidden="true" /> Start From
       </button>
       <button type="button" onClick={() => setDialog("history")}>
         <History size={16} aria-hidden="true" /> History
@@ -663,7 +663,7 @@ export default function DesignEditor({
       </div>
       {dialog === "starters" && (
         <Modal
-          title="Start from a starter design"
+          title="Start From a Starter Design"
           onClose={() => setDialog(null)}
           wide
         >
@@ -700,7 +700,7 @@ export default function DesignEditor({
       )}
       {dialog === "publish" && (
         <Modal
-          title={`Publish version ${nextVersion}`}
+          title={`Publish Version ${nextVersion}`}
           onClose={() => setDialog(null)}
         >
           <div className="st-publish">
@@ -762,7 +762,7 @@ export default function DesignEditor({
                 disabled={busy}
                 onClick={publish}
               >
-                {busy ? "Publishing…" : `Publish version ${nextVersion}`}
+                {busy ? "Publishing…" : `Publish Version ${nextVersion}`}
               </button>
             </div>
           </div>
@@ -854,7 +854,7 @@ function Findings({
       ) : (
         <>
           <h3 className="st-findings-title">
-            Removed or refused
+            Removed or Refused
             <span className="tab-badge">{findings.length}</span>
           </h3>
           <ul>
@@ -874,10 +874,10 @@ function Findings({
                       className="text-button"
                       onClick={() => onGo(f)}
                     >
-                      line {f.line}
+                      Line {f.line}
                       <span className="sr-only">
                         {" "}
-                        of the {source === "css" ? "CSS" : "template"}: go to it
+                        of the {source === "css" ? "CSS" : "Template"}: Go to It
                       </span>
                     </button>
                   )}
@@ -1075,7 +1075,7 @@ function HistoryDrawer({
     >
       <div className="st-drawer-inner">
         <div className="modal-head">
-          <h2 id="st-history-title">Published versions</h2>
+          <h2 id="st-history-title">Published Versions</h2>
           <button
             type="button"
             className="icon-button"
@@ -1114,7 +1114,7 @@ function HistoryDrawer({
                 </div>
                 <button type="button" onClick={() => onRestore(v)}>
                   Restore
-                  <span className="sr-only"> version {v.version}</span>
+                  <span className="sr-only"> Version {v.version}</span>
                 </button>
               </li>
             ))}

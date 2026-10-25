@@ -79,7 +79,7 @@ try {
     .fill("browser-routes-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   await post("/api/actions", {
     name: "greet",
@@ -99,7 +99,7 @@ try {
     .click();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "HTTP routes", exact: true })
+    .getByRole("button", { name: "HTTP Routes", exact: true })
     .click();
   await expect(page.getByText("No routes yet")).toBeVisible();
 

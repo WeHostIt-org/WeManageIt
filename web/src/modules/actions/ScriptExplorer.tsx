@@ -187,11 +187,11 @@ export default function ScriptExplorer({
             <p>No scripts in this workspace yet.</p>
             <button type="button" className="primary" onClick={onNew}>
               <Plus size={16} />
-              New script
+              New Script
             </button>
             <button type="button" onClick={onImport}>
               <Import size={16} />
-              Import from Windmill
+              Import From Windmill
             </button>
           </div>
         ) : groups.every((g) => g.scripts.length === 0) ? (

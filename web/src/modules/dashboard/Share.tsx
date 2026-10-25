@@ -45,7 +45,7 @@ export default function Share({
 }) {
   const [tab, setTab] = useState("link");
   return (
-    <Modal title={panelId ? `Share panel` : `Share ${board.name}`} onClose={onClose} wide>
+    <Modal title={panelId ? `Share Panel` : `Share ${board.name}`} onClose={onClose} wide>
       <Tabs
         label="Share"
         active={tab}
@@ -54,7 +54,7 @@ export default function Share({
           { id: "link", label: "Link" },
           { id: "snapshot", label: "Snapshot" },
           { id: "export", label: "Export" },
-          { id: "reports", label: "Scheduled reports" },
+          { id: "reports", label: "Scheduled Reports" },
         ]}
       >
         {tab === "link" && <LinkTab link={link} panelId={panelId} />}
@@ -188,7 +188,7 @@ function SnapshotTab({ board, frames, panels }: { board: Dashboard; frames: Reco
         )}
         <div className="form-actions">
           <button type="submit" className="primary" disabled={!ack || busy || !withData.length}>
-            {busy ? "Creating…" : "Create snapshot"}
+            {busy ? "Creating…" : "Create Snapshot"}
           </button>
         </div>
         {!withData.length && <p className="dg-note">No panel has data to keep yet.</p>}
@@ -196,7 +196,7 @@ function SnapshotTab({ board, frames, panels }: { board: Dashboard; frames: Reco
       {made && <CopyField label="Snapshot link (shown once; keep it)" value={made.url} />}
       {list && list.length > 0 && (
         <>
-          <h3>Your snapshots</h3>
+          <h3>Your Snapshots</h3>
           <table>
             <thead>
               <tr>
@@ -348,7 +348,7 @@ function ReportsTab({ board, panels }: { board: Dashboard; panels: { id: string;
                     Edit
                   </button>
                   <button type="button" onClick={() => api(`/observe/reports/${r.id}/run`, "POST").then(load).catch((e) => setError(message(e)))}>
-                    Send now
+                    Send Now
                   </button>
                   <button type="button" className="danger" onClick={() => api(`/observe/reports/${r.id}`, "DELETE").then(load).catch((e) => setError(message(e)))}>
                     Delete
@@ -362,7 +362,7 @@ function ReportsTab({ board, panels }: { board: Dashboard; panels: { id: string;
       {list && !list.length && !form && <p className="dg-note">No reports for this dashboard yet.</p>}
       {!form && (
         <button type="button" onClick={() => setForm(blank)}>
-          New scheduled report
+          New Scheduled Report
         </button>
       )}
       {form && (
@@ -472,7 +472,7 @@ function ReportForm({ value, panels, alerters, alertersError, onCancel, onSave }
           Cancel
         </button>
         <button type="submit" className="primary">
-          Save report
+          Save Report
         </button>
       </div>
     </form>

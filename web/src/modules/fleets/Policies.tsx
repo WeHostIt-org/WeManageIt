@@ -87,10 +87,10 @@ export default function Policies({
     <div className="tab-panel">
       <section className="rpanel" aria-labelledby="fleet-policies-title">
         <header>
-          <h2 id="fleet-policies-title">Governance policies</h2>
+          <h2 id="fleet-policies-title">Governance Policies</h2>
           <button className="primary" onClick={() => setDraft({ name: "", description: "", groupIds: [], enforce: false, autoRemediate: false, rules: emptyRules(), version: 0 })}>
             <Plus size={16} aria-hidden />
-            New policy
+            New Policy
           </button>
         </header>
         {policies.length === 0 ? (
@@ -149,11 +149,11 @@ export default function Policies({
               <button onClick={() => setDraft(p)}>Edit</button>
               <button onClick={() => void check()} disabled={busy}>
                 <RefreshCw size={16} aria-hidden />
-                Check now
+                Check Now
               </button>
               <button className="primary" onClick={() => void remediate()} disabled={busy || !report?.drift.length}>
                 <Wrench size={16} aria-hidden />
-                Remediate drift
+                Remediate Drift
               </button>
             </div>
           </header>
@@ -318,7 +318,7 @@ function PolicyEditor({
     }
   }
   return (
-    <Modal title={draft.id ? "Edit policy" : "New policy"} onClose={onClose} wide>
+    <Modal title={draft.id ? "Edit Policy" : "New Policy"} onClose={onClose} wide>
       <form onSubmit={save} className="fleet-form">
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -396,7 +396,7 @@ function PolicyEditor({
           <ListInput label="Allowed catalogs" hint="Catalog names. Empty allows every published catalog." value={rules.selfService.allowedCatalogs} onChange={(allowedCatalogs) => set("selfService", { allowedCatalogs })} />
         </fieldset>
         <details className="fleet-test">
-          <summary>Test the rules</summary>
+          <summary>Test the Rules</summary>
           <select aria-label="Definition kind" value={sample.kind} onChange={(e) => setSample({ ...sample, kind: e.target.value })}>
             <option value="compose">Compose file</option>
             <option value="kubernetes">Kubernetes manifest</option>
@@ -418,7 +418,7 @@ function PolicyEditor({
           <button type="button" onClick={onClose}>Cancel</button>
           <button className="primary" disabled={busy}>
             <Save size={16} aria-hidden />
-            {busy ? "Saving…" : "Save policy"}
+            {busy ? "Saving…" : "Save Policy"}
           </button>
         </div>
       </form>

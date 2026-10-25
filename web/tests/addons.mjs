@@ -71,7 +71,7 @@ try {
     .fill("browser-addon-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   // A Docker server to install on.
   const created = await page.evaluate(async () => {
@@ -126,7 +126,7 @@ try {
   // Its own rail entry, and search finds add-ons too.
   await page
     .getByRole("navigation", { name: "Marketplace sections" })
-    .getByRole("button", { name: /Core add-ons/ })
+    .getByRole("button", { name: /Core Add-Ons/ })
     .click();
   await expect(addonsSection().getByRole("article")).toHaveCount(10);
   await page.getByRole("searchbox").fill("push notifications");
@@ -199,7 +199,7 @@ try {
   await expect(dialog.getByText(/volumes are kept/)).toBeVisible();
   await dialog.getByRole("button", { name: "Uninstall", exact: true }).click();
   await expect(
-    page.getByText("Not installed", { exact: true }).first(),
+    page.getByText("Not Installed", { exact: true }).first(),
   ).toBeVisible();
   await expect(page.locator(".addon-installs")).toHaveCount(0);
   checks.push("uninstall");

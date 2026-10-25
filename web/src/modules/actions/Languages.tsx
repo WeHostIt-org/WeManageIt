@@ -74,7 +74,7 @@ export function LanguageMatrix({
   onClose: () => void;
 }) {
   return (
-    <Modal title="Language support" onClose={onClose} wide>
+    <Modal title="Language Support" onClose={onClose} wide>
       <p className="muted">
         Read from the runtimes WeManageIt ships and the workers connected now.
         Conditional checks run only where the test suite has that interpreter.
@@ -169,7 +169,7 @@ export function CopyLanguage({
     if (runtime) onCopy(runtime);
   };
   return (
-    <Modal title={`Copy ${name} in another language`} onClose={onClose}>
+    <Modal title={`Copy ${name} in Another Language`} onClose={onClose}>
       <form onSubmit={submit}>
         <p>
           {name} keeps its language and keeps running. The copy is a new,
@@ -194,7 +194,7 @@ export function CopyLanguage({
           </button>
           <button className="primary" disabled={!runtime}>
             <Copy size={16} aria-hidden="true" />
-            Create the copy
+            Create the Copy
           </button>
         </div>
       </form>

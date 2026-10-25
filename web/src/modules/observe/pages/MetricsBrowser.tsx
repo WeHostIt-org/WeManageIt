@@ -50,8 +50,8 @@ export default function MetricsBrowser({ user }: { user: User }) {
   return (
     <div className="workspace-page ox-page">
       <ResourceHeader
-        crumbs={[{ label: "Observe" }, { label: "Metrics browser" }]}
-        title="Metrics browser"
+        crumbs={[{ label: "Observe" }, { label: "Metrics Browser" }]}
+        title="Metrics Browser"
         meta="Find a metric, see its labels and how it breaks down"
         actions={<TimePicker value={range} onChange={setRange} />}
       />
@@ -93,7 +93,7 @@ export default function MetricsBrowser({ user }: { user: User }) {
           {metric ? (
             <MetricDetail uid={uid} metric={metric} range={range} onRange={setRange} />
           ) : (
-            <Panel title="Choose a metric">
+            <Panel title="Choose a Metric">
               <p className="muted">Pick a metric on the left to see its labels and breakdowns.</p>
             </Panel>
           )}
@@ -165,8 +165,8 @@ function MetricDetail({ uid, metric, range, onRange }: { uid: string; metric: st
           <dd>{Object.keys(counts).length ? Object.entries(counts).map(([k, v]) => `${k} (${v})`).join(", ") : "Unknown"}</dd>
         </div>
       </dl>
-      <Viz type="timeseries" title={`${metric} overall`} frames={framesOf(overall)} range={range} height={220} onRange={onRange} />
-      {labels.length > 0 && <h3 className="ox-sub">By label</h3>}
+      <Viz type="timeseries" title={`${metric} Overall`} frames={framesOf(overall)} range={range} height={220} onRange={onRange} />
+      {labels.length > 0 && <h3 className="ox-sub">By Label</h3>}
       <div className="ox-multiples">
         {labels.map((l) => {
           const p = breakdowns?.panels?.[l];

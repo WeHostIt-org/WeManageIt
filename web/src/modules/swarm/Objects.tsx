@@ -543,7 +543,7 @@ function ObjectDetail({
           </button>
           {admin && (
             <button className="primary" disabled={busy || !full}>
-              Save labels
+              Save Labels
             </button>
           )}
         </div>

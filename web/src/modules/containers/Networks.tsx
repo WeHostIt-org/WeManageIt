@@ -99,7 +99,7 @@ function CreateNetwork({
     }
   }
   return (
-    <Modal title="Create network" onClose={onClose} wide>
+    <Modal title="Create Network" onClose={onClose} wide>
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -195,7 +195,7 @@ function CreateNetwork({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Create network
+            Create Network
           </button>
         </div>
       </form>
@@ -291,7 +291,7 @@ export default function Networks({
           title="Networks"
           description="How your containers reach each other and the outside world."
         />
-        <Empty title="Connect an environment first">
+        <Empty title="Connect an Environment First">
           Networks appear here once a Docker engine is connected.
         </Empty>
       </>
@@ -321,11 +321,11 @@ export default function Networks({
                   }, "")
                 }
               >
-                Remove unused
+                Remove Unused
               </button>
               <button className="primary" onClick={() => setCreating(true)}>
                 <Plus size={18} />
-                Create network
+                Create Network
               </button>
             </div>
           )
@@ -417,7 +417,7 @@ export default function Networks({
           </tbody>
         </table>
         {networks.length === 0 && !error && (
-          <Empty title={loading ? "Loading networks…" : "No networks"}>
+          <Empty title={loading ? "Loading networks…" : "No Networks"}>
             Docker's bridge, host and none networks appear once the engine
             answers.
           </Empty>
@@ -611,7 +611,7 @@ export default function Networks({
                 ).then(() => setRemoving(null))
               }
             >
-              Remove network
+              Remove Network
             </button>
           </div>
         </Modal>

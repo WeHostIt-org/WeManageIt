@@ -37,6 +37,13 @@ import {
   type Span,
   type StaticIndex,
 } from "../../lib/search";
+import {
+  areaTitle,
+  pageTitle,
+  titleCase,
+  type Page,
+  type WorkspaceArea,
+} from "../../lib/workspaces";
 import { recentVisits } from "../../lib/recent";
 import { searchGet, remember } from "../search/client";
 import {
@@ -312,7 +319,7 @@ export default function GlobalSearch({
           });
         if (pinned.length)
           out.push({
-            label: "Saved searches",
+            label: "Saved Searches",
             options: pinned.map((s, i) => ({
               key: "saved-" + i,
               label: s.name,
@@ -332,8 +339,11 @@ export default function GlobalSearch({
         ? [
             {
               key: "page-" + m.page,
-              label: m.page,
-              sub: m.area === m.page ? undefined : m.area,
+              label: pageTitle(m.page as Page),
+              sub:
+                m.area === m.page
+                  ? undefined
+                  : areaTitle(m.area as WorkspaceArea),
               icon: "page",
               choose: () => {
                 close();
@@ -345,7 +355,7 @@ export default function GlobalSearch({
           ? [
               {
                 key: "setting-" + m.title,
-                label: m.title,
+                label: titleCase(m.title),
                 sub: "Settings",
                 icon: "settings",
                 choose: () => {
@@ -357,7 +367,7 @@ export default function GlobalSearch({
           : [],
     );
     if (pageOptions.length)
-      out.push({ label: "Pages and settings", options: pageOptions });
+      out.push({ label: "Pages and Settings", options: pageOptions });
     for (const g of found?.groups ?? [])
       out.push({
         label: g.label,
@@ -414,7 +424,7 @@ export default function GlobalSearch({
       });
     if (mode === "all" || mode === "people")
       out.push({
-        label: "Search page",
+        label: "Search Page",
         options: [
           {
             key: "search-page",

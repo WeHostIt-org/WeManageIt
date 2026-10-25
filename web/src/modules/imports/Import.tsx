@@ -54,16 +54,16 @@ type Summary = {
 
 const groups: [string, string][] = [
   ["setting", "Settings"],
-  ["environment", "Servers and tags"],
-  ["git-account", "Git accounts"],
+  ["environment", "Servers and Tags"],
+  ["git-account", "Git Accounts"],
   ["registry", "Registries"],
-  ["variable", "Shared values"],
-  ["repository", "Git repositories"],
+  ["variable", "Shared Values"],
+  ["repository", "Git Repositories"],
   ["checkout", "Checkouts"],
   ["network", "Networks"],
   ["volume", "Volumes"],
   ["stack", "Compose Stacks"],
-  ["build", "Image builds"],
+  ["build", "Image Builds"],
   ["container", "Containers"],
   ["action", "Actions"],
   ["procedure", "Procedures"],
@@ -212,7 +212,7 @@ export default function Import({
           plan && (
             <button onClick={() => setPlan(null)}>
               <ArrowLeft size={17} />
-              All imports
+              All Imports
             </button>
           )
         }
@@ -234,7 +234,7 @@ export default function Import({
             .
           </p>
           <section className="panel">
-            <h3>Read a source</h3>
+            <h3>Read a Source</h3>
             <form onSubmit={scan}>
               <fieldset className="segmented">
                 <legend>Import from</legend>
@@ -596,7 +596,7 @@ export default function Import({
                 disabled={chosen.size === 0 || !!busy}
                 onClick={() => setConfirm(true)}
               >
-                Import {chosen.size} item(s)
+                Import {chosen.size} Item(s)
               </button>
             </div>
           </div>
@@ -604,7 +604,7 @@ export default function Import({
       )}
       {confirm && plan && (
         <Modal
-          title="Import the selected items?"
+          title="Import the Selected Items?"
           onClose={() => setConfirm(false)}
         >
           <p>
@@ -622,7 +622,7 @@ export default function Import({
         </Modal>
       )}
       {remove && (
-        <Modal title="Delete this import?" onClose={() => setRemove(null)}>
+        <Modal title="Delete This Import?" onClose={() => setRemove(null)}>
           <p>
             The saved scan of {remove.address}, including the secrets it read,
             is deleted. Imported resources stay.
@@ -639,7 +639,7 @@ export default function Import({
                 })
               }
             >
-              Delete import
+              Delete Import
             </button>
           </div>
         </Modal>

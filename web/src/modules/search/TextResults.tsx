@@ -326,7 +326,7 @@ export default function TextResults({
           Showing the newest matches; the search stopped after 3 s.
           {page.nextCursor && (
             <button type="button" onClick={searchOlder} disabled={older}>
-              {older ? "Searching…" : "Search older"}
+              {older ? "Searching…" : "Search Older"}
             </button>
           )}
         </div>
@@ -363,7 +363,7 @@ export default function TextResults({
         olderButton={
           !page?.partial && page?.nextCursor ? (
             <button type="button" onClick={searchOlder} disabled={older}>
-              {older ? "Searching…" : "Search older"}
+              {older ? "Searching…" : "Search Older"}
             </button>
           ) : null
         }
@@ -614,7 +614,7 @@ function HistogramChart({
       </svg>
       <figcaption>
         <details className="chart-data">
-          <summary>Show data</summary>
+          <summary>Show Data</summary>
           <div className="table-scroll">
             <table aria-describedby={id}>
               <caption className="sr-only" id={id}>

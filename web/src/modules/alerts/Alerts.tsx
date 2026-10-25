@@ -305,7 +305,7 @@ export default function Alerts({
             </span>
           </div>
           {alerts.length === 0 ? (
-            <Empty title={state === "open" ? "All clear" : "No alerts yet"}>
+            <Empty title={state === "open" ? "All Clear" : "No Alerts Yet"}>
               Alerts appear when a Server goes offline or crosses a usage
               threshold, a container stops, a Stack becomes unhealthy, or an
               image update is found.
@@ -405,7 +405,7 @@ export default function Alerts({
           )}
         </>
       ) : alerters.length === 0 ? (
-        <Empty title="No Alerters yet">
+        <Empty title="No Alerters Yet">
           Add an Alerter to send alerts to Slack, Discord, Telegram, ntfy,
           Gotify, Apprise, email or your own webhook.
         </Empty>

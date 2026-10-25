@@ -136,7 +136,7 @@ export function AnnoListView(props: PanelProps) {
               ))}
               {onChangeTimeRange && options.navigateToPanel !== false && (
                 <button type="button" className="link" onClick={() => onChangeTimeRange({ from: a.time - (options.navigateBefore ?? 600000), to: (a.timeEnd ?? a.time) + (options.navigateAfter ?? 600000) })}>
-                  Go to time
+                  Go to Time
                 </button>
               )}
             </span>

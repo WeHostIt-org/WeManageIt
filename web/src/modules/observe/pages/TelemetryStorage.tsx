@@ -39,7 +39,7 @@ export default function TelemetryStorage(_props: { user: User }) {
   const s = storage.data;
   return (
     <div className="workspace-page ox-page">
-      <ResourceHeader crumbs={[{ label: "Observe" }, { label: "Telemetry storage" }]} title="Telemetry storage" meta="Where metrics, logs and traces are kept, for how long, and when to move them" />
+      <ResourceHeader crumbs={[{ label: "Observe" }, { label: "Telemetry Storage" }]} title="Telemetry Storage" meta="Where metrics, logs and traces are kept, for how long, and when to move them" />
       <ErrorBox error={storage.error || settings.error} />
       {storage.loading && !s && <p role="status">Measuring the store…</p>}
       {s && (
@@ -121,7 +121,7 @@ export default function TelemetryStorage(_props: { user: User }) {
               </table>
             </div>
           </Panel>
-          <Panel title="Installed add-ons" flush>
+          <Panel title="Installed Add-Ons" flush>
             {(s.addons ?? []).length === 0 ? (
               <p className="muted ox-pad">No storage add-ons are installed. Install VictoriaMetrics, VictoriaLogs or Jaeger as Core add-ons, or use an external address.</p>
             ) : (
@@ -146,7 +146,7 @@ export default function TelemetryStorage(_props: { user: User }) {
                           {a.inUse && <span className="ox-detail">In use</span>}
                         </td>
                         <td>{a.server}</td>
-                        <td>{!a.inUse && a.installed && <button type="button" onClick={() => setSwitching(a.signal as Signal)}>Use as {a.signal} store</button>}</td>
+                        <td>{!a.inUse && a.installed && <button type="button" onClick={() => setSwitching(a.signal as Signal)}>Use as {a.signal} Store</button>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -215,7 +215,7 @@ function RetentionForm({ settings, onSaved }: { settings: Settings; onSaved: (s:
         <p className="muted ox-small">Retention applies to the Postgres store; engines keep their own retention.</p>
         <ErrorBox error={error} />
         <div className="button-row">
-          <button type="submit" className="primary">Save retention</button>
+          <button type="submit" className="primary">Save Retention</button>
           {saved && <Status tone="good">Saved</Status>}
         </div>
       </form>
@@ -310,7 +310,7 @@ function BackendForm({ signal, current, addons, onClose, onSaved }: { signal: Si
         <ErrorBox error={error} />
         <div className="button-row">
           <button type="submit" className="primary" disabled={busy || (needsExperimental && !experimental)}>
-            {busy ? "Switching…" : "Switch the store"}
+            {busy ? "Switching…" : "Switch the Store"}
           </button>
           <button type="button" onClick={onClose}>Cancel</button>
         </div>

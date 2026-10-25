@@ -467,13 +467,13 @@ export type RecordedEvent = {
 
 export const categories = [
   { id: "mail", label: "Mail" },
-  { id: "dns", label: "DNS & networking" },
+  { id: "dns", label: "DNS & Networking" },
   { id: "monitoring", label: "Monitoring" },
   { id: "storage", label: "Storage" },
   { id: "notifications", label: "Notifications" },
   { id: "identity", label: "Identity" },
   { id: "billing", label: "Billing" },
-  { id: "support", label: "Support desk" },
+  { id: "support", label: "Support Desk" },
   { id: "other", label: "Other" },
 ] as const;
 

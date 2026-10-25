@@ -147,7 +147,7 @@ try {
     .waitFor();
   const detail = page.getByRole("region", { name: "Endpoint detail" });
   const endpoints = page.getByRole("complementary", { name: "API endpoints" });
-  await page.getByRole("button", { name: "Send request", exact: true }).click();
+  await page.getByRole("button", { name: "Send Request", exact: true }).click();
   await expect(detail.locator(".api-result")).toContainText(
     "api-browser-admin",
   );
@@ -159,7 +159,7 @@ try {
   await page.getByLabel("Module", { exact: true }).selectOption("settings");
   await endpoints.getByRole("button", { name: /PUT/ }).click();
   await expect(
-    page.getByRole("button", { name: "Send request", exact: true }),
+    page.getByRole("button", { name: "Send Request", exact: true }),
   ).toBeDisabled();
   await page.getByLabel("Request body (JSON)").fill(
     JSON.stringify({
@@ -169,7 +169,7 @@ try {
     }),
   );
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Send request", exact: true }).click();
+  await page.getByRole("button", { name: "Send Request", exact: true }).click();
   await expect(detail.locator(".api-result")).toContainText(
     "API verified workspace",
   );
@@ -177,7 +177,7 @@ try {
   await page.getByLabel("Authenticate with").selectOption("key");
   await page.getByLabel("API key", { exact: true }).fill(key.key);
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Send request", exact: true }).click();
+  await page.getByRole("button", { name: "Send Request", exact: true }).click();
   await expect(detail.locator(".api-result")).toContainText("403");
   await page.getByLabel("Authenticate with").selectOption("session");
   await page.getByLabel("Module", { exact: true }).selectOption("");
@@ -187,7 +187,7 @@ try {
     .click();
   await page.getByLabel("Execution ID").fill(job.id);
   await page
-    .getByRole("button", { name: "Watch execution", exact: true })
+    .getByRole("button", { name: "Watch Execution", exact: true })
     .click();
   await expect(detail.locator(".api-stream pre")).toContainText("pending");
   await api(`/jobs/${job.id}/cancel`, "POST");
@@ -205,7 +205,7 @@ try {
   await endpoints
     .getByRole("button", { name: /Read current identity/ })
     .click();
-  await page.getByRole("button", { name: "Send request", exact: true }).click();
+  await page.getByRole("button", { name: "Send Request", exact: true }).click();
   await expect(detail.locator(".api-result")).toContainText(
     "api-browser-admin",
   );

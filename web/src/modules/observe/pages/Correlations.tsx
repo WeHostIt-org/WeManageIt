@@ -35,12 +35,12 @@ export default function Correlations(_props: { user: User }) {
         meta="Links from a field in results to a query on another data source"
         actions={
           <button type="button" className="primary" onClick={() => setEditing("new")}>
-            <Plus size={16} aria-hidden="true" /> New correlation
+            <Plus size={16} aria-hidden="true" /> New Correlation
           </button>
         }
       />
       <ErrorBox error={error || list.error} />
-      {list.data && list.data.length === 0 && <Empty title="No correlations">For example: from the traceId field of WeManageIt logs to the trace in WeManageIt traces.</Empty>}
+      {list.data && list.data.length === 0 && <Empty title="No Correlations">For example: from the traceId field of WeManageIt logs to the trace in WeManageIt traces.</Empty>}
       {list.data && list.data.length > 0 && (
         <Panel title="Correlations" meta={String(list.data.length)} flush>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Correlations">
@@ -142,7 +142,7 @@ function CorrelationForm({ c, sources, onClose, onSaved }: { c: Correlation | nu
       .catch((e) => setError(message(e)));
   };
   return (
-    <Modal title={c ? `Edit ${c.label}` : "New correlation"} onClose={onClose} wide>
+    <Modal title={c ? `Edit ${c.label}` : "New Correlation"} onClose={onClose} wide>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -195,7 +195,7 @@ function CorrelationForm({ c, sources, onClose, onSaved }: { c: Correlation | nu
             </div>
           ))}
           <button type="button" onClick={() => setTransform([...transform, { type: "regex", field, expression: "", mapValue: "" }])}>
-            <Plus size={16} aria-hidden="true" /> Add a transformation
+            <Plus size={16} aria-hidden="true" /> Add a Transformation
           </button>
         </fieldset>
         <fieldset className="ox-pairs">
@@ -214,7 +214,7 @@ function CorrelationForm({ c, sources, onClose, onSaved }: { c: Correlation | nu
         </fieldset>
         <ErrorBox error={error} />
         <div className="button-row">
-          <button type="submit" className="primary">{c ? "Save" : "Create the correlation"}</button>
+          <button type="submit" className="primary">{c ? "Save" : "Create the Correlation"}</button>
           <button type="button" onClick={onClose}>Cancel</button>
         </div>
       </form>

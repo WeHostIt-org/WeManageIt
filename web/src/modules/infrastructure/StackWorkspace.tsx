@@ -158,7 +158,7 @@ export default function StackWorkspace({
             onClick={() => onTab("configuration")}
           >
             <Settings2 size={17} aria-hidden="true" />
-            Review and deploy
+            Review and Deploy
           </button>
         }
       />
@@ -313,7 +313,7 @@ export default function StackWorkspace({
                   </table>
                 </div>
               </Panel>
-              <Panel title="Deployment source">
+              <Panel title="Deployment Source">
                 {sourceError ? (
                   <Status tone="unknown">
                     Source unavailable: {sourceError}
@@ -385,8 +385,8 @@ export default function StackWorkspace({
                     >
                       Open{" "}
                       {source.owner.kind === "sync"
-                        ? "the resource sync"
-                        : "the repository"}
+                        ? "the Resource Sync"
+                        : "the Repository"}
                       <ExternalLink size={14} aria-hidden="true" />
                     </button>
                   </>
@@ -417,7 +417,7 @@ export default function StackWorkspace({
                 )}
               </Panel>
             </div>
-            <Panel title="Operational context">
+            <Panel title="Operational Context">
               <ul className="context-links">
                 <li>
                   <button
@@ -425,7 +425,7 @@ export default function StackWorkspace({
                     className="row-link"
                     onClick={() => onBackups(environment?.name ?? "")}
                   >
-                    Backup policies
+                    Backup Policies
                   </button>
                   <span>
                     Recovery points for {environment?.name ?? "this Server"},
@@ -462,7 +462,7 @@ export default function StackWorkspace({
                     className="row-link"
                     onClick={() => onPage("Executions")}
                   >
-                    Deployment history
+                    Deployment History
                   </button>
                   <span>Validation and deploy runs, with their output</span>
                 </li>
@@ -482,7 +482,7 @@ export default function StackWorkspace({
         {tab === "logs" && (
           <Panel title="Logs" meta={`All services of ${stack.name}`}>
             <LogViewer
-              title={`${stack.name} logs`}
+              title={`${stack.name} Logs`}
               path={`/stacks/${stack.id}/logs`}
               services={declared.map((s) => s.name)}
             />

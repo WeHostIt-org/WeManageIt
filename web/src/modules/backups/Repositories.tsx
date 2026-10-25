@@ -417,7 +417,7 @@ function Editor({
   }
   return (
     <Modal
-      title={repository ? "Edit " + repository.name : "Add repository"}
+      title={repository ? "Edit " + repository.name : "Add Repository"}
       onClose={onClose}
       wide
     >
@@ -641,7 +641,7 @@ function Editor({
             </Field>
             <button type="button" disabled={busy} onClick={test}>
               <PlugZap size={16} />
-              Test connection
+              Test Connection
             </button>
             {tested && <CheckBadge check={tested} />}
           </div>
@@ -651,7 +651,7 @@ function Editor({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save repository
+            Save Repository
           </button>
         </div>
       </form>
@@ -723,11 +723,11 @@ export default function Repositories({
           }}
         >
           <RefreshCw size={16} />
-          Sync all
+          Sync All
         </button>
         <button className="primary" onClick={() => setEditing(null)}>
           <Plus size={17} />
-          Add repository
+          Add Repository
         </button>
       </div>
       <ErrorBox error={error} />
@@ -737,7 +737,7 @@ export default function Repositories({
         </p>
       )}
       {items?.length === 0 && (
-        <Empty title="No repositories yet">
+        <Empty title="No Repositories Yet">
           Add a repository for backup policies to save to: a directory on the
           Server, S3-compatible storage, SFTP, a REST server or rclone.
         </Empty>
@@ -1071,7 +1071,7 @@ export default function Repositories({
         />
       )}
       {remove && (
-        <Modal title="Delete repository?" onClose={() => setRemove(null)}>
+        <Modal title="Delete Repository?" onClose={() => setRemove(null)}>
           <p>
             <strong>{remove.name}</strong> is removed from WeManageIt. Its
             backups stay where they are and can still be restored with restic
@@ -1093,7 +1093,7 @@ export default function Repositories({
                   })
               }
             >
-              Delete repository
+              Delete Repository
             </button>
           </div>
         </Modal>
@@ -1158,7 +1158,7 @@ function TestDialog({
         <button onClick={onClose}>Close</button>
         <button className="primary" disabled={busy || !server} onClick={test}>
           <PlugZap size={16} />
-          {busy ? "Testing…" : "Test connection"}
+          {busy ? "Testing…" : "Test Connection"}
         </button>
       </div>
     </Modal>
@@ -1231,7 +1231,7 @@ function ImportDialog({
         <button onClick={onClose}>Close</button>
         <button className="primary" disabled={busy || !server} onClick={run}>
           <History size={16} />
-          {busy ? "Importing…" : "Import snapshots"}
+          {busy ? "Importing…" : "Import Snapshots"}
         </button>
       </div>
     </Modal>
@@ -1250,13 +1250,13 @@ const maintenance: Record<
     button: "Measure",
   },
   verify: {
-    title: "Check integrity of ",
+    title: "Check Integrity of ",
     about:
       "Checks the repository's structure and metadata (restic check) from a Server that can reach it, without reading every file's data.",
     button: "Check",
   },
   sync: {
-    title: "Sync catalog of ",
+    title: "Sync Catalog of ",
     about:
       "Lists the repository's snapshots from a Server that can reach it: snapshots made elsewhere are added to the catalog, and records of snapshots no longer there are removed. Nothing in the repository changes.",
     button: "Sync",
@@ -1737,12 +1737,12 @@ function CheckScheduleDialog({
               disabled={busy}
               onClick={() => void save(true)}
             >
-              Turn off
+              Turn Off
             </button>
           )}
           <button className="primary" type="submit" disabled={busy || !server}>
             <CalendarClock size={16} />
-            Save schedule
+            Save Schedule
           </button>
         </div>
       </form>

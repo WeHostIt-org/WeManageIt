@@ -221,7 +221,7 @@ export function SignInSettingsPanel({
   }
   return (
     <Panel
-      title="Sign-in settings"
+      title="Sign-In Settings"
       meta={
         form.publicURL ? (
           <Status tone="good">Public address set</Status>
@@ -307,7 +307,7 @@ export function SignInSettingsPanel({
         </fieldset>
         {providers.some((p) => p.signup && !isDirectory(p.kind)) && (
           <div className="identity-wide">
-            <h3 className="identity-subhead">With the saved settings</h3>
+            <h3 className="identity-subhead">With the Saved Settings</h3>
             <ul className="plain-list">
               <li>
                 {settings?.registration
@@ -329,7 +329,7 @@ export function SignInSettingsPanel({
           Directories provision through their own setting.
         </p>
         <div className="form-actions identity-wide">
-          <button disabled={busy}>Save sign-in settings</button>
+          <button disabled={busy}>Save Sign-In Settings</button>
         </div>
       </form>
     </Panel>
@@ -430,7 +430,7 @@ export function ConnectionForm({
         </p>
       )}
       {!draft.id && (
-        <Panel title="Provider type">
+        <Panel title="Provider Type">
           <div
             className="template-grid"
             role="radiogroup"
@@ -563,7 +563,7 @@ export function ConnectionForm({
         </Section>
       ) : directory ? (
         <Section
-          title="Directory search"
+          title="Directory Search"
           meta={
             provider &&
             (provider.syncError ? (
@@ -775,7 +775,7 @@ export function ConnectionForm({
             </button>
           )}
           <button className="primary" disabled={busy}>
-            Save identity provider
+            Save Identity Provider
           </button>
         </div>
       </div>
@@ -803,16 +803,16 @@ export function NewProvider({
     <>
       <Breadcrumbs
         items={[
-          { label: "Security & access" },
-          { label: "Identity & access", onClick: onBack },
-          { label: "Add provider" },
+          { label: "Security & Access" },
+          { label: "Identity & Access", onClick: onBack },
+          { label: "Add Provider" },
         ]}
       />
       <header className="resource-head">
         <div className="resource-head-row">
           <div className="resource-identity">
             <div className="resource-title">
-              <h1>Add an identity provider</h1>
+              <h1>Add an Identity Provider</h1>
             </div>
             <p className="resource-meta">
               Choose the type, then connect it. Sign-in policy, tests and
@@ -871,7 +871,7 @@ export function SyncDirectory({
         }
       >
         <RefreshCw size={16} aria-hidden="true" />
-        Sync directory
+        Sync Directory
       </button>
       {result && <span role="status">{result}</span>}
       {error && <Status tone="bad">{error}</Status>}

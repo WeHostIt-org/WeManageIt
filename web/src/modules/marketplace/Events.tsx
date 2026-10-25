@@ -50,7 +50,7 @@ export function EventsPanel({
   return (
     <>
       <Panel
-        title="Event sources"
+        title="Event Sources"
         flush
         action={
           <button
@@ -158,7 +158,7 @@ export function EventsPanel({
                       {s.kind === "webhook" && (
                         <button type="button" onClick={() => setRotating(s)}>
                           <KeyRound size={16} aria-hidden="true" />
-                          {s.secretSet ? "New secret" : "Make secret"}
+                          {s.secretSet ? "New Secret" : "Make Secret"}
                         </button>
                       )}
                     </td>
@@ -170,7 +170,7 @@ export function EventsPanel({
         )}
       </Panel>
       <Panel
-        title="Latest events"
+        title="Latest Events"
         flush
         meta={events ? `${shown.length} shown` : undefined}
       >
@@ -259,7 +259,7 @@ function SecretDialog({
   const copy = (what: string, value: string) =>
     void navigator.clipboard?.writeText(value).then(() => setCopied(what));
   return (
-    <Modal title={`${source.label}: webhook secret`} onClose={onClose}>
+    <Modal title={`${source.label}: Webhook Secret`} onClose={onClose}>
       {made ? (
         <div className="plugin-secret">
           <Status tone="warn">
@@ -318,8 +318,8 @@ function SecretDialog({
               {busy
                 ? "Making…"
                 : source.secretSet
-                  ? "Replace the secret"
-                  : "Make the secret"}
+                  ? "Replace the Secret"
+                  : "Make the Secret"}
             </button>
           </div>
         </>

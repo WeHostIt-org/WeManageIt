@@ -69,7 +69,7 @@ export default function StatusOverview({
   if (!o)
     return (
       <div className="workspace-page st-page">
-        <ResourceHeader title="Status overview" meta="Loading…" />
+        <ResourceHeader title="Status Overview" meta="Loading…" />
         <ErrorBox error={error} />
       </div>
     );
@@ -78,7 +78,7 @@ export default function StatusOverview({
   return (
     <div className="workspace-page st-page">
       <ResourceHeader
-        title="Status overview"
+        title="Status Overview"
         meta={
           o.scheduler
             ? `${o.checks.toLocaleString()} checks since Core started`
@@ -87,7 +87,7 @@ export default function StatusOverview({
         actions={
           allows(role, "admin") && (
             <button type="button" className="primary" onClick={onNew}>
-              New monitor
+              New Monitor
             </button>
           )
         }
@@ -99,7 +99,7 @@ export default function StatusOverview({
           action={
             allows(role, "admin") && (
               <button type="button" className="primary" onClick={onNew}>
-                New monitor
+                New Monitor
               </button>
             )
           }
@@ -150,7 +150,7 @@ export default function StatusOverview({
           )}
           <div className="workspace-columns">
             <Panel
-              title="Needs attention"
+              title="Needs Attention"
               flush
               meta={o.attention.length ? String(o.attention.length) : undefined}
               action={
@@ -159,7 +159,7 @@ export default function StatusOverview({
                   className="text-button"
                   onClick={onMonitors}
                 >
-                  All monitors
+                  All Monitors
                 </button>
               }
             >
@@ -212,7 +212,7 @@ export default function StatusOverview({
                   className="text-button"
                   onClick={onMaintenance}
                 >
-                  All windows
+                  All Windows
                 </button>
               }
             >

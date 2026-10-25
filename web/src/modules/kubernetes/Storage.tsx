@@ -171,7 +171,7 @@ function ClassRules({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save rules
+            Save Rules
           </button>
         </div>
       </form>
@@ -223,7 +223,7 @@ function ClaimDialog({
     }
   }
   return (
-    <Modal title="Create volume claim" onClose={onClose}>
+    <Modal title="Create Volume Claim" onClose={onClose}>
       <form onSubmit={submit}>
         <div className="form-grid">
           <Field label="Namespace">
@@ -322,7 +322,7 @@ function ClaimDialog({
             Cancel
           </button>
           <button className="primary" disabled={busy || chosen.length === 0}>
-            Create claim
+            Create Claim
           </button>
         </div>
       </form>
@@ -452,7 +452,7 @@ function MountDialog({
   return (
     <Modal
       title={
-        detach ? `Detach ${claim.name}` : `Attach ${claim.name} to a workload`
+        detach ? `Detach ${claim.name}` : `Attach ${claim.name} to a Workload`
       }
       onClose={onClose}
     >
@@ -601,7 +601,7 @@ export function StorageTab({
   return (
     <>
       <Panel
-        title="Storage classes"
+        title="Storage Classes"
         flush
         meta={classes.data ? `${classes.data.length}` : undefined}
       >
@@ -711,7 +711,7 @@ export function StorageTab({
         {storage.data && (
           <>
             <Section
-              title="Volume claims"
+              title="Volume Claims"
               count={storage.data.claims.length}
               at={storage.at}
               empty="No persistent volume claims."
@@ -722,7 +722,7 @@ export function StorageTab({
                     onClick={() => setDialog({ kind: "create" })}
                   >
                     <Plus size={17} aria-hidden="true" />
-                    Create claim
+                    Create Claim
                   </button>
                 )
               }
@@ -744,12 +744,12 @@ export function StorageTab({
                             setDialog({ kind: "resize", claim: c }),
                         },
                         {
-                          label: "Attach to a workload",
+                          label: "Attach to a Workload",
                           onSelect: () =>
                             setDialog({ kind: "mount", claim: c }),
                         },
                         {
-                          label: "Detach from a workload",
+                          label: "Detach From a Workload",
                           onSelect: () =>
                             setDialog({ kind: "unmount", claim: c }),
                         },
@@ -771,7 +771,7 @@ export function StorageTab({
               </p>
             ) : (
               <Section
-                title="Persistent volumes"
+                title="Persistent Volumes"
                 count={storage.data.volumes.length}
                 empty={
                   namespace

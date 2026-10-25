@@ -160,7 +160,7 @@ export function UnitPicker({ value, onChange, label = "Unit" }: { value: string 
             </select>
           )}
           <button type="button" className="text-button" onClick={() => setCustom((c) => !c)}>
-            {custom ? "Choose from the list" : "Type a unit"}
+            {custom ? "Choose From the List" : "Type a Unit"}
           </button>
         </div>
       )}
@@ -246,7 +246,7 @@ export function ThresholdsEditor({ value, onChange }: { value: Thresholds | unde
           onChange({ ...t, steps: [...steps, { value: (last ?? 0) + 10, color: steps.length === 1 ? "yellow" : "red", name: steps.length === 1 ? "Warning" : "Critical" }] });
         }}
       >
-        <Plus size={15} aria-hidden="true" /> Add threshold
+        <Plus size={15} aria-hidden="true" /> Add Threshold
       </button>
     </div>
   );
@@ -372,13 +372,13 @@ export function MappingsEditor({ value, onChange }: { value: ValueMapping[] | un
               </div>
             )}
             <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))}>
-              <Trash2 size={15} aria-hidden="true" /> Remove mapping {n}
+              <Trash2 size={15} aria-hidden="true" /> Remove Mapping {n}
             </button>
           </fieldset>
         );
       })}
       <button type="button" onClick={() => onChange([...list, { type: "value", options: { "": { text: "" } } }])}>
-        <Plus size={15} aria-hidden="true" /> Add value mapping
+        <Plus size={15} aria-hidden="true" /> Add Value Mapping
       </button>
     </div>
   );
@@ -541,13 +541,13 @@ export function OverridesEditor({ value, onChange, fieldNames }: { value: Overri
               </label>
               <PropertyValue id={p.id} value={p.value} onChange={(v) => set(i, { ...o, properties: o.properties.map((x, j) => (j === k ? { ...x, value: v } : x)) })} />
               <button type="button" onClick={() => set(i, { ...o, properties: o.properties.filter((_, j) => j !== k) })}>
-                <Trash2 size={15} aria-hidden="true" /> Remove property
+                <Trash2 size={15} aria-hidden="true" /> Remove Property
               </button>
             </div>
           ))}
           <div className="oe-row">
             <button type="button" onClick={() => set(i, { ...o, properties: [...o.properties, { id: "unit" }] })}>
-              <Plus size={15} aria-hidden="true" /> Add property
+              <Plus size={15} aria-hidden="true" /> Add Property
             </button>
             <button type="button" aria-label={`Move override ${i + 1} up`} disabled={i === 0} onClick={() => onChange(move(value, i, -1))}>
               <ArrowUp size={15} aria-hidden="true" /> Up
@@ -556,13 +556,13 @@ export function OverridesEditor({ value, onChange, fieldNames }: { value: Overri
               <ArrowDown size={15} aria-hidden="true" /> Down
             </button>
             <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))}>
-              <Trash2 size={15} aria-hidden="true" /> Remove override
+              <Trash2 size={15} aria-hidden="true" /> Remove Override
             </button>
           </div>
         </fieldset>
       ))}
       <button type="button" onClick={() => onChange([...value, { matcher: { id: "byName", options: fieldNames[0] ?? "" }, properties: [] }])}>
-        <Plus size={15} aria-hidden="true" /> Add field override
+        <Plus size={15} aria-hidden="true" /> Add Field Override
       </button>
     </div>
   );
@@ -594,7 +594,7 @@ export default function OptionsPane({ model, onChange, variables, registryId, fi
         <input type="search" placeholder="Search options" value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>
       <SearchContext.Provider value={search}>
-        <Section title="Panel options">
+        <Section title="Panel Options">
           <TextOpt label="Title" value={model.title} onChange={(v) => onChange({ ...model, title: v })} />
           <TextOpt label="Description" value={c.description} multiline onChange={(v) => set("description", v || undefined)} hint="Shown from the panel's information button" />
           <CheckOpt label="Transparent background" value={c.transparent} onChange={(v) => set("transparent", v || undefined)} />
@@ -612,24 +612,24 @@ export default function OptionsPane({ model, onChange, variables, registryId, fi
           </Section>
         )}
         {defaults && Object.keys(defaults.options ?? {}).filter((k) => !skipKeys.has(k)).length > 0 && (
-          <Section title={`${info.name} options`}>
+          <Section title={`${info.name} Options`}>
             <Generic value={c.options ?? {}} defaults={defaults.options} onChange={(p, v) => set("options." + p, v)} />
           </Section>
         )}
         {defaults && Object.keys(defaults.fieldConfig?.defaults?.custom ?? {}).length > 0 && (
-          <Section title="Graph styles">
+          <Section title="Graph Styles">
             <Generic value={(d.custom ?? {}) as Record<string, any>} defaults={defaults.fieldConfig.defaults.custom ?? {}} onChange={(p, v) => setD("custom." + p, v)} />
           </Section>
         )}
         {usesFields && (
           <>
-            <Section title="Standard options" keywords="unit min max decimals colour">
+            <Section title="Standard Options" keywords="unit min max decimals colour">
               <StandardOptions d={d} set={setD} />
             </Section>
-            <Section title="Data links" keywords="links">
+            <Section title="Data Links" keywords="links">
               <LinksEditor value={d.links} onChange={(l) => setD("links", l.length ? l : undefined)} what="data link" />
             </Section>
-            <Section title="Value mappings" keywords="mappings">
+            <Section title="Value Mappings" keywords="mappings">
               <MappingsEditor value={d.mappings} onChange={(m) => setD("mappings", m.length ? m : undefined)} />
             </Section>
             <Section title="Thresholds" keywords="steps warning critical">

@@ -529,7 +529,7 @@ export function Editor({
           />
         </Field>
         <section className="schedule-preview" aria-live="polite">
-          <h3>{kind === "once" ? "Runs once" : "Next five occurrences"}</h3>
+          <h3>{kind === "once" ? "Runs Once" : "Next Five Occurrences"}</h3>
           <ErrorBox error={previewError} />
           {preview.length ? (
             <ol>
@@ -583,7 +583,7 @@ export function Editor({
           className="schedule-advanced"
           open={Boolean(check || onError || onRecover)}
         >
-          <summary>Checks and handlers</summary>
+          <summary>Checks and Handlers</summary>
           {targetKind !== "procedure" &&
             actionSelect(
               "Check before running",
@@ -698,7 +698,7 @@ function History({
                     className="button"
                     onClick={() => setJob(o.checkJobId)}
                   >
-                    View check
+                    View Check
                   </button>
                 )}
                 {(o.jobs?.length ? o.jobs : o.jobId ? [o.jobId] : []).map(
@@ -708,7 +708,7 @@ function History({
                       className="button"
                       onClick={() => setJob(j)}
                     >
-                      View execution{all.length > 1 ? ` ${i + 1}` : ""}
+                      View Execution{all.length > 1 ? ` ${i + 1}` : ""}
                     </button>
                   ),
                 )}
@@ -717,7 +717,7 @@ function History({
                     className="button"
                     onClick={() => setJob(o.handlerJobId)}
                   >
-                    View handler
+                    View Handler
                   </button>
                 )}
               </div>
@@ -1036,7 +1036,7 @@ export function ItemSchedules({
           className="text-button"
           onClick={() => setEditing(null)}
         >
-          <Plus size={16} /> Add schedule
+          <Plus size={16} /> Add Schedule
         </button>
       </div>
       <ErrorBox error={s.error} />
@@ -1172,8 +1172,8 @@ export default function Schedules({ workspace }: { workspace?: string }) {
         <Empty
           title={
             s.targets.length
-              ? "Give your workflows a timetable"
-              : "Create a Procedure, Flow or Action first"
+              ? "Give Your Workflows a Timetable"
+              : "Create a Procedure, Flow or Action First"
           }
         >
           {s.targets.length

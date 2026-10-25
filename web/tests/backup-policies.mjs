@@ -77,7 +77,7 @@ try {
     .fill("browser-backup-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   // An agent-managed server in the environment list.
   const storage = {
@@ -220,7 +220,7 @@ try {
   await page.getByRole("button", { name: /Workspace area:/ }).click();
   await page
     .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Backup & recovery/ })
+    .getByRole("button", { name: /^Backup & Recovery/ })
     .click();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
@@ -1841,7 +1841,7 @@ try {
     procedureId: "proc-1",
   });
   await expect(
-    plansGroup.getByRole("button", { name: /Run in the next window/ }),
+    plansGroup.getByRole("button", { name: /Run in the Next Window/ }),
   ).toBeVisible();
   await plansGroup
     .getByLabel("Reason to run outside the windows")
@@ -2297,7 +2297,7 @@ try {
   );
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Image updates", exact: true })
+    .getByRole("button", { name: "Image Updates", exact: true })
     .click();
   await expect(page.getByRole("note", { name: "Floating tags" })).toContainText(
     "1 image is referenced by a tag that moves",
@@ -2615,7 +2615,7 @@ try {
   await page.getByRole("button", { name: /Workspace area:/ }).click();
   await page
     .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Backup & recovery/ })
+    .getByRole("button", { name: /^Backup & Recovery/ })
     .click();
   await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
     "aria-selected",
@@ -2856,7 +2856,7 @@ try {
   await page.getByRole("button", { name: /Workspace area:/ }).click();
   await page
     .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Backup & recovery/ })
+    .getByRole("button", { name: /^Backup & Recovery/ })
     .click();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
@@ -2953,7 +2953,7 @@ try {
   await page.getByRole("button", { name: /Workspace area:/ }).click();
   await page
     .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Backup & recovery/ })
+    .getByRole("button", { name: /^Backup & Recovery/ })
     .click();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })

@@ -187,7 +187,7 @@ export default function Monitors({
                 className="primary"
                 onClick={() => open("new")}
               >
-                <Plus size={16} aria-hidden="true" /> New monitor
+                <Plus size={16} aria-hidden="true" /> New Monitor
               </button>
             )
           }
@@ -203,7 +203,7 @@ export default function Monitors({
                   className="primary"
                   onClick={() => open("new")}
                 >
-                  New monitor
+                  New Monitor
                 </button>
               )
             }
@@ -214,7 +214,7 @@ export default function Monitors({
           </Empty>
         ) : (
           <Panel
-            title="All monitors"
+            title="All Monitors"
             flush
             meta={
               monitors && rows.length !== monitors.length
@@ -316,7 +316,7 @@ export default function Monitors({
                   className="text-button"
                   onClick={() => setPicked(new Set())}
                 >
-                  Clear selection
+                  Clear Selection
                 </button>
               </div>
             )}

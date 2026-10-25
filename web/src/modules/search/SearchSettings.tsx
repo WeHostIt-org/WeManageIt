@@ -140,7 +140,7 @@ export function SearchSettings() {
           )}
           {types.length > 0 && (
             <details>
-              <summary>Documents per type</summary>
+              <summary>Documents per Type</summary>
               <table className="search-counts">
                 <thead>
                   <tr>
@@ -161,7 +161,7 @@ export function SearchSettings() {
           )}
           {s.indexes.length > 0 && (
             <details>
-              <summary>Indexes on other tables</summary>
+              <summary>Indexes on Other Tables</summary>
               <ul className="search-indexes">
                 {s.indexes.map((i) => (
                   <li key={i.name}>
@@ -180,7 +180,7 @@ export function SearchSettings() {
           disabled={busy || !!s?.rebuilding}
           onClick={rebuild}
         >
-          Rebuild the index
+          Rebuild the Index
         </button>
         <button type="button" onClick={load} disabled={busy}>
           Refresh

@@ -78,7 +78,7 @@ export function QueueSettings({
     >
       <form className="ex-sheet-form" onSubmit={save}>
         <header className="ex-sheet-head">
-          <h2 id={heading}>Queue settings</h2>
+          <h2 id={heading}>Queue Settings</h2>
           <button
             type="button"
             className="icon-button"
@@ -167,7 +167,7 @@ export function QueueSettings({
             </Field>
             <div className="ex-inline-actions">
               <button type="button" disabled={busy} onClick={prune}>
-                Prune now
+                Prune Now
               </button>
               <span className="ex-quiet">
                 Applies the saved periods at once.
@@ -185,7 +185,7 @@ export function QueueSettings({
             Cancel
           </button>
           <button className="primary" disabled={busy || !changed}>
-            Save queue settings
+            Save Queue Settings
           </button>
         </footer>
       </form>

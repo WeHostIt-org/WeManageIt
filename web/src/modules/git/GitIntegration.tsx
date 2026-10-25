@@ -82,7 +82,7 @@ function AccountForm({
   }
   return (
     <Modal
-      title={account ? "Edit Git account" : "Add Git account"}
+      title={account ? "Edit Git Account" : "Add Git Account"}
       onClose={onClose}
     >
       <form onSubmit={submit}>
@@ -136,7 +136,7 @@ function AccountForm({
           </label>
         )}
         <details>
-          <summary>Private certificate authority</summary>
+          <summary>Private Certificate Authority</summary>
           <Field
             label="CA certificate"
             hint={
@@ -159,7 +159,7 @@ function AccountForm({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {busy ? "Saving…" : "Save account"}
+            {busy ? "Saving…" : "Save Account"}
           </button>
         </div>
       </form>
@@ -216,7 +216,7 @@ function RepoForm({
   }
   return (
     <Modal
-      title={repo ? "Edit repository" : "Add repository"}
+      title={repo ? "Edit Repository" : "Add Repository"}
       onClose={onClose}
       wide
     >
@@ -375,7 +375,7 @@ function RepoForm({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {busy ? "Saving…" : "Save repository"}
+            {busy ? "Saving…" : "Save Repository"}
           </button>
         </div>
       </form>
@@ -470,7 +470,7 @@ export default function GitIntegration({
           "POST",
         );
         setDetail({
-          title: "Webhook setup — copy the secret now",
+          title: "Webhook Setup — Copy the Secret Now",
           content:
             "URL: " +
             window.location.origin +
@@ -500,7 +500,7 @@ export default function GitIntegration({
     <>
       <SectionTitle
         eyebrow="DELIVERY"
-        title="Git repositories"
+        title="Git Repositories"
         description="Your sources, accounts and deployment destinations — in one place."
         action={
           <button
@@ -510,7 +510,7 @@ export default function GitIntegration({
             }
           >
             <Plus size={18} />
-            {tab === "accounts" ? "Add account" : "Add repository"}
+            {tab === "accounts" ? "Add Account" : "Add Repository"}
           </button>
         }
       />
@@ -610,7 +610,7 @@ export default function GitIntegration({
                       setConfirm({ kind: "secret", id: r.id, name: r.name })
                     }
                   >
-                    Webhook secret
+                    Webhook Secret
                   </button>
                 )}
                 <button
@@ -624,7 +624,7 @@ export default function GitIntegration({
             </article>
           ))}
           {repos.length === 0 && (
-            <Empty title="Connect your first repository">
+            <Empty title="Connect Your First Repository">
               Add public or private repositories from any supported HTTPS Git
               server. Each repository can use its own account and deployment
               target.
@@ -643,19 +643,19 @@ export default function GitIntegration({
                 {a.hasCA ? " · Custom CA" : ""}
               </p>
               <div className="button-row">
-                <button onClick={() => setAccount(a)}>Edit account</button>
+                <button onClick={() => setAccount(a)}>Edit Account</button>
                 <button
                   onClick={() =>
                     setConfirm({ kind: "account", id: a.id, name: a.name })
                   }
                 >
-                  Remove account
+                  Remove Account
                 </button>
               </div>
             </article>
           ))}
           {accounts.length === 0 && (
-            <Empty title="Keep credentials organized">
+            <Empty title="Keep Credentials Organized">
               Save separate accounts for different providers, servers or teams.
               Tokens are encrypted and never included in account listings.
             </Empty>
@@ -722,10 +722,10 @@ export default function GitIntegration({
         <Modal
           title={
             confirm.kind === "deploy"
-              ? "Deploy from Git?"
+              ? "Deploy From Git?"
               : confirm.kind === "secret"
-                ? "Generate a new webhook secret?"
-                : "Remove saved configuration?"
+                ? "Generate a New Webhook Secret?"
+                : "Remove Saved Configuration?"
           }
           onClose={() => setConfirm(null)}
         >

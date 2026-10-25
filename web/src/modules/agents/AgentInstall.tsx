@@ -116,7 +116,7 @@ export default function AgentInstall({
         <div className="button-row">
           <button type="button" onClick={() => void copy()}>
             {copied ? <Check size={16} /> : <Copy size={16} />}
-            {copied ? "Copied" : "Copy command"}
+            {copied ? "Copied" : "Copy Command"}
           </button>
         </div>
         {install.pinnedAuthority && (
@@ -240,7 +240,7 @@ export default function AgentInstall({
           Cancel
         </button>
         <button className="primary" disabled={busy}>
-          {busy ? "Generating…" : "Generate install command"}
+          {busy ? "Generating…" : "Generate Install Command"}
         </button>
       </div>
     </form>

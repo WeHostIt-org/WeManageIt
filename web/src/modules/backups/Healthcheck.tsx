@@ -99,7 +99,7 @@ export function HealthcheckDialog({
                 )
               }
             >
-              Send test ping
+              Send Test Ping
             </button>
             <button
               className="destructive"

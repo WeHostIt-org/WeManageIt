@@ -543,7 +543,7 @@ export const tabs: Tab[] = [
   { id: "audit", label: "Audit", sources: ["audit"] },
   {
     id: "alerts",
-    label: "Alerts & incidents",
+    label: "Alerts & Incidents",
     sources: ["alerts", "incidents"],
   },
 ];

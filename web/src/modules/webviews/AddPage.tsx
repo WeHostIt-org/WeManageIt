@@ -83,7 +83,7 @@ export function AddressForm({
         />
       </label>
       <button type="submit" disabled={busy}>
-        {busy ? "Saving…" : "Save address"}
+        {busy ? "Saving…" : "Save Address"}
       </button>
       {error && (
         <p className="wv-inline-error" role="alert">
@@ -205,7 +205,7 @@ export default function AddPage({
     );
   }
   return (
-    <Modal title={`Add a page to ${boardName}`} onClose={onClose} wide>
+    <Modal title={`Add a Page to ${boardName}`} onClose={onClose} wide>
       <div className="wv-picker">
         <form
           className="wv-search"
@@ -257,7 +257,7 @@ export default function AddPage({
           )}
           <button type="button" className="text-button" onClick={rescan}>
             <RefreshCw size={15} aria-hidden="true" />
-            Search again
+            Search Again
           </button>
         </div>
         {error && (
@@ -281,7 +281,7 @@ export default function AddPage({
                 disabled={adding !== ""}
                 onClick={() => void add(typed, "")}
               >
-                {adding === typed ? "Checking the page…" : "Add this page"}
+                {adding === typed ? "Checking the page…" : "Add This Page"}
               </button>
             </div>
           )}

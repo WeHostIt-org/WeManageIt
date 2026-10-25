@@ -501,7 +501,7 @@ export default function Compare({
   return (
     <section className="rpanel cmp" aria-labelledby="cmp-title">
       <header>
-        <h2 id="cmp-title">Side by side</h2>
+        <h2 id="cmp-title">Side by Side</h2>
         <div className="rpanel-aside cmp-builds">
           {choose(leftId, setLeftId, "cmp-left", "Left")}
           {choose(rightId, setRightId, "cmp-right", "Right")}
@@ -667,7 +667,7 @@ export default function Compare({
           )}
           {elsewhere.length > 0 && regions > 0 && (
             <details className="cmp-elsewhere">
-              <summary>Changes not shown on this page</summary>
+              <summary>Changes Not Shown on This Page</summary>
               <ul>
                 {elsewhere.map((i) => (
                   <li key={i.field}>
@@ -679,7 +679,7 @@ export default function Compare({
           )}
         </div>
         <section className="cmp-routes" aria-labelledby="cmp-routes">
-          <h3 id="cmp-routes">Compare pages</h3>
+          <h3 id="cmp-routes">Compare Pages</h3>
           <p className="muted small">
             Opens each page in both builds and compares the text, images and
             links they show, after the page renders. Use it to check that a
@@ -704,7 +704,7 @@ export default function Compare({
                 onClick={() => void compareRoutes()}
               >
                 <Play size={16} aria-hidden="true" />
-                {running ? "Comparing…" : "Compare pages"}
+                {running ? "Comparing…" : "Compare Pages"}
               </button>
               <button
                 type="button"
@@ -715,7 +715,7 @@ export default function Compare({
                 }
                 onClick={addLinked}
               >
-                Add pages linked from the last page
+                Add Pages Linked From the Last Page
               </button>
             </div>
           </div>
@@ -750,7 +750,7 @@ export default function Compare({
                           setOpenResult(openResult === r.path ? "" : r.path)
                         }
                       >
-                        {openResult === r.path ? "Hide lines" : "Show lines"}
+                        {openResult === r.path ? "Hide Lines" : "Show Lines"}
                       </button>
                     )}
                   </div>

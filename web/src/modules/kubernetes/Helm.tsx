@@ -107,7 +107,7 @@ function RepoDialog({
     [busy, setBusy] = useState(false);
   return (
     <Modal
-      title={repo ? `Change ${repo.name}` : "Add Helm repository"}
+      title={repo ? `Change ${repo.name}` : "Add Helm Repository"}
       onClose={onClose}
     >
       <form
@@ -174,7 +174,7 @@ function RepoDialog({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {repo ? "Save" : "Add repository"}
+            {repo ? "Save" : "Add Repository"}
           </button>
         </div>
       </form>
@@ -348,7 +348,7 @@ function ReleaseForm({
   const stale = preview !== null && preview.key !== key;
   return (
     <Modal
-      title={upgrade ? `Upgrade ${upgrade.release.name}` : "Install a chart"}
+      title={upgrade ? `Upgrade ${upgrade.release.name}` : "Install a Chart"}
       onClose={onClose}
       wide
     >
@@ -373,14 +373,14 @@ function ReleaseForm({
                 title={repoBlocked(ns) ? gitOnlyReason : undefined}
                 onClick={() => setFrom("repository")}
               >
-                A repository
+                A Repository
               </button>
               <button
                 type="button"
                 aria-pressed={from === "git"}
                 onClick={() => setFrom("git")}
               >
-                A Git folder
+                A Git Folder
               </button>
             </div>
           )}
@@ -616,7 +616,7 @@ function ReleaseForm({
                     className="text-button"
                     onClick={() => setValues(defaults)}
                   >
-                    Start from the defaults
+                    Start From the Defaults
                   </button>
                 )}
               </p>
@@ -625,7 +625,7 @@ function ReleaseForm({
           )}
           {defaults && (
             <details className="kube-defaults">
-              <summary>The chart's default values</summary>
+              <summary>The Chart's Default Values</summary>
               <pre className="kube-pre">{defaults}</pre>
             </details>
           )}
@@ -643,7 +643,7 @@ function ReleaseForm({
                 "The chart rendered no objects."}
             </p>
             <details>
-              <summary>Rendered manifest</summary>
+              <summary>Rendered Manifest</summary>
               <pre className="kube-pre">{preview.manifest}</pre>
             </details>
           </section>
@@ -697,7 +697,7 @@ function DriftDialog({
     `${base}/namespaces/${release.namespace}/helm/releases/${release.name}/drift`,
   );
   return (
-    <Modal title={`${release.name} against its source`} onClose={onClose}>
+    <Modal title={`${release.name} Against Its Source`} onClose={onClose}>
       <Loading error={d.error} ready={!!d.data} what="the source">
         {d.data && (
           <>
@@ -724,8 +724,8 @@ function DriftDialog({
                     key={label as string}
                     title={
                       label === "Source"
-                        ? "Differs from the source"
-                        : "Changed in the cluster"
+                        ? "Differs From the Source"
+                        : "Changed in the Cluster"
                     }
                     flush
                   >
@@ -780,7 +780,7 @@ function HookDialog({
             }
           >
             <Copy size={16} aria-hidden="true" />
-            Copy secret
+            Copy Secret
           </button>
           <pre>{`GitLab: secret token = the secret\nGitHub, Gitea, Forgejo: content type application/json, secret = the secret\nOther: curl -X POST -H "X-WMI-Token: <secret>" ${url}`}</pre>
         </div>
@@ -806,7 +806,7 @@ function SourceDialog({
     [enforce, setEnforce] = useState(source.enforce),
     [error, setError] = useState("");
   return (
-    <Modal title={`How ${release.name} follows its source`} onClose={onClose}>
+    <Modal title={`How ${release.name} Follows Its Source`} onClose={onClose}>
       <p className="muted">
         {source.git
           ? `Git ${source.git.repository}:${source.git.path}`
@@ -948,11 +948,11 @@ export function HelmTab({
             .catch((e) => setNotice(message(e))),
       },
       {
-        label: "Check against its source",
+        label: "Check Against Its Source",
         onSelect: () => setDialog({ kind: "drift", release: r }),
       },
       {
-        label: "Follow and keep in step",
+        label: "Follow and Keep in Step",
         onSelect: () =>
           detail(r)
             .then((d) =>
@@ -984,7 +984,7 @@ export function HelmTab({
         </p>
       )}
       <Section
-        title="Helm releases"
+        title="Helm Releases"
         count={releases.data?.length ?? null}
         at={releases.at}
         empty="No Helm releases, or this connection cannot read their Secrets."
@@ -997,7 +997,7 @@ export function HelmTab({
               onClick={() => setDialog({ kind: "install" })}
             >
               <Plus size={17} aria-hidden="true" />
-              Install a chart
+              Install a Chart
             </button>
           )
         }
@@ -1059,7 +1059,7 @@ export function HelmTab({
         </Loading>
       </Section>
       <Section
-        title="Chart repositories"
+        title="Chart Repositories"
         count={repos.data?.length ?? null}
         empty={
           admin
@@ -1070,7 +1070,7 @@ export function HelmTab({
           admin && (
             <button type="button" onClick={() => setDialog({ kind: "repo" })}>
               <Plus size={17} aria-hidden="true" />
-              Add repository
+              Add Repository
             </button>
           )
         }

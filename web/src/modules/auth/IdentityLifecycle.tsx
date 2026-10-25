@@ -720,7 +720,7 @@ export function Reviews({
           </div>
         )}
       </Panel>
-      <Panel title="Start a review">
+      <Panel title="Start a Review">
         <form className="identity-form-grid" onSubmit={start}>
           <Field label="Name">
             <input
@@ -801,7 +801,7 @@ export function Reviews({
           <div className="form-actions identity-wide">
             <button className="primary" disabled={busy}>
               <ClipboardCheck size={16} aria-hidden="true" />
-              Start review
+              Start Review
             </button>
           </div>
         </form>
@@ -903,7 +903,7 @@ function ReviewDetail({
     <div className="identity-detail">
       <p>
         <button type="button" className="text-button" onClick={onBack}>
-          All reviews
+          All Reviews
         </button>
       </p>
       <ErrorBox error={error} />
@@ -922,7 +922,7 @@ function ReviewDetail({
               className="primary"
               onClick={() => setClosing(true)}
             >
-              Close and apply
+              Close and Apply
             </button>
           )
         }
@@ -1028,7 +1028,7 @@ function ReviewDetail({
                 })()
               }
             >
-              Close and apply
+              Close and Apply
             </button>
           </div>
         </Modal>
@@ -1060,7 +1060,7 @@ export function MyReviews() {
     return null;
   return (
     <Panel
-      title="Access reviews and people you own"
+      title="Access Reviews and People You Own"
       meta={`${data.items.filter((i) => !i.decision).length} to decide`}
     >
       <ErrorBox error={error} />
@@ -1127,7 +1127,7 @@ function PendingApprovals({
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
   return (
-    <Panel title="Waiting for approval" meta={`${pending.length}`}>
+    <Panel title="Waiting for Approval" meta={`${pending.length}`}>
       <ErrorBox error={error} />
       {notice && (
         <p className="success" role="status">

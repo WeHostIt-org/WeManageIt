@@ -86,13 +86,13 @@ export default function DashboardSettings({ board, range, onClose, onSave, onRes
   return (
     <div className="dg-settings-page" role="region" aria-label={`Settings for ${board.name}`}>
       <header className="dg-settings-head">
-        <h2>Dashboard settings</h2>
+        <h2>Dashboard Settings</h2>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
-            {changed ? "Close without saving" : "Close"}
+            {changed ? "Close Without Saving" : "Close"}
           </button>
           <button type="button" className="primary" disabled={!changed || saving || !board.canEdit} onClick={() => void save()}>
-            {saving ? "Saving…" : "Save dashboard"}
+            {saving ? "Saving…" : "Save Dashboard"}
           </button>
         </div>
       </header>
@@ -117,7 +117,7 @@ export default function DashboardSettings({ board, range, onClose, onSave, onRes
           { id: "links", label: `Links ${draft.links?.length ?? 0}` },
           { id: "versions", label: "Versions" },
           { id: "permissions", label: "Permissions" },
-          { id: "json", label: "JSON model" },
+          { id: "json", label: "JSON Model" },
         ]}
       >
         {tab === "general" && <General draft={draft} set={set} folders={folders} />}
@@ -205,7 +205,7 @@ function General({ draft, set, folders }: { draft: Dashboard; set: <K extends ke
       <label className="check">
         <input type="checkbox" checked={draft.locked} onChange={(e) => set("locked", e.target.checked)} /> Lock the layout
       </label>
-      <h3>Time options</h3>
+      <h3>Time Options</h3>
       <Field label="Default time range from" hint="now-6h, now-1d/d, or a date">
         <input value={t.from ?? ""} placeholder="now-6h" onChange={(e) => setTime("from", e.target.value)} />
       </Field>
@@ -380,7 +380,7 @@ function Variables({ value, onChange, sources, range, dashboard }: { value: Vari
         </ul>
       ) : (
         <button type="button" onClick={() => setAdding(true)}>
-          <Plus size={15} aria-hidden="true" /> Add variable
+          <Plus size={15} aria-hidden="true" /> Add Variable
         </button>
       )}
     </div>
@@ -401,10 +401,10 @@ function VariableForm({ v, all, sources, range, dashboard, onChange, onDone }: {
   return (
     <div className="dg-var-form">
       <button type="button" className="text-button" onClick={onDone}>
-        ← All variables
+        ← All Variables
       </button>
       <h3>
-        {variableTypes.find((t) => t.id === v.type)?.name} variable ${v.name}
+        {variableTypes.find((t) => t.id === v.type)?.name} Variable ${v.name}
       </h3>
       <div className="dg-form-grid">
         <Field label="Name" hint="Letters, digits and underscores; queries use it as $name">
@@ -532,7 +532,7 @@ function VariableForm({ v, all, sources, range, dashboard, onChange, onDone }: {
       {v.type !== "adhoc" && (
         <section className="dg-preview" aria-live="polite">
           <button type="button" onClick={() => void run()}>
-            <Eye size={15} aria-hidden="true" /> Preview values
+            <Eye size={15} aria-hidden="true" /> Preview Values
           </button>
           {preview?.error && <p className="inline-error">Could not load: {preview.error}</p>}
           {preview?.values && (
@@ -626,7 +626,7 @@ function Annotations({ value, onChange, sources }: { value: AnnotationQuery[]; o
         );
       })}
       <button type="button" onClick={() => onChange([...value, { name: `Annotations ${value.length + 1}`, enable: true, iconColor: "blue", datasource: { uid: "wmi-annotations" } }])}>
-        <Plus size={15} aria-hidden="true" /> Add annotation query
+        <Plus size={15} aria-hidden="true" /> Add Annotation Query
       </button>
     </div>
   );
@@ -687,13 +687,13 @@ function Links({ value, onChange }: { value: DashboardLink[]; onChange: (v: Dash
               <ArrowDown size={15} aria-hidden="true" /> Down
             </button>
             <button type="button" className="danger" onClick={() => onChange(value.filter((_, j) => j !== i))}>
-              <Trash2 size={15} aria-hidden="true" /> Remove link
+              <Trash2 size={15} aria-hidden="true" /> Remove Link
             </button>
           </div>
         </fieldset>
       ))}
       <button type="button" onClick={() => onChange([...value, { title: "New link", type: "link", url: "" }])}>
-        <Plus size={15} aria-hidden="true" /> Add link
+        <Plus size={15} aria-hidden="true" /> Add Link
       </button>
     </div>
   );
@@ -775,11 +775,11 @@ function Versions({ board, onRestored }: { board: Dashboard; onRestored: (d: Das
         </table>
       )}
       <button type="button" disabled={picked.length !== 2} onClick={() => void compare()}>
-        Compare the two ticked versions
+        Compare the Two Ticked Versions
       </button>
       {diff && <VersionDiff a={diff.a} b={diff.b} />}
       {restoring && (
-        <Modal title={`Restore version ${restoring.version}?`} onClose={() => setRestoring(null)}>
+        <Modal title={`Restore Version ${restoring.version}?`} onClose={() => setRestoring(null)}>
           <p>The dashboard is saved again as it was in version {restoring.version}. The current version stays in the history, so you can go back.</p>
           <div className="form-actions">
             <button type="button" onClick={() => setRestoring(null)}>
@@ -796,7 +796,7 @@ function Versions({ board, onRestored }: { board: Dashboard; onRestored: (d: Das
                   .catch((e) => setError(message(e)));
               }}
             >
-              Restore version {restoring.version}
+              Restore Version {restoring.version}
             </button>
           </div>
         </Modal>
@@ -812,7 +812,7 @@ function VersionDiff({ a, b }: { a: DashboardVersion; b: DashboardVersion }) {
   return (
     <section className="dg-diff" aria-label={`Changes from version ${a.version} to ${b.version}`}>
       <h3>
-        Version {a.version} to {b.version}: {added} lines added, {removed} removed
+        Version {a.version} to {b.version}: {added} Lines Added, {removed} Removed
       </h3>
       {added + removed === 0 ? (
         <p className="dg-note">The two versions are the same.</p>
@@ -892,7 +892,7 @@ function Permissions({ board, folders }: { board: Dashboard; folders: Folder[] }
           <section key={f.id} className="dg-group">
             <h3>
               {f.title}
-              {depth < chain.length - 1 ? " (inherited)" : ""}
+              {depth < chain.length - 1 ? " (Inherited)" : ""}
             </h3>
             {f.access !== "admin" ? (
               <p className="dg-note">You need admin access to this folder to see or change who else may use it.</p>
@@ -1017,10 +1017,10 @@ export function PermissionTable({ value, users, groups, onSave, provisioned }: {
       {provisioned && <p className="dg-note">This folder is provisioned; changes may be replaced the next time it is applied.</p>}
       <div className="form-actions">
         <button type="button" disabled={!changed} onClick={() => setRows(value)}>
-          Undo changes
+          Undo Changes
         </button>
         <button type="button" className="primary" disabled={!changed} onClick={() => onSave(rows)}>
-          Save permissions
+          Save Permissions
         </button>
       </div>
     </>

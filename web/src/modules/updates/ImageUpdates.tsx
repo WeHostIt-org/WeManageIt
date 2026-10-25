@@ -237,7 +237,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
       )}
       <SectionTitle
         eyebrow="KEEP CURRENT"
-        title="Image updates"
+        title="Image Updates"
         description="Know when the images you run change in their registries, and update containers and Stacks automatically where you choose."
         action={
           admin && (
@@ -249,7 +249,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
               }
             >
               <RefreshCw size={17} />
-              Check now
+              Check Now
             </button>
           )
         }
@@ -409,7 +409,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                                   })
                                 }
                               >
-                                Update now
+                                Update Now
                               </button>
                             )}
                           </div>
@@ -423,7 +423,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
           )}
           <div className="update-columns">
             <section className="panel">
-              <h3>Schedule and notifications</h3>
+              <h3>Schedule and Notifications</h3>
               <form onSubmit={save}>
                 <label className="check">
                   <input
@@ -509,13 +509,13 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                 </p>
                 {admin && (
                   <button className="primary" disabled={busy}>
-                    Save settings
+                    Save Settings
                   </button>
                 )}
               </form>
             </section>
             <section className="panel">
-              <h3>Automatic updates</h3>
+              <h3>Automatic Updates</h3>
               {data.policies.length === 0 ? (
                 <p className="muted">
                   Turn automatic updates on for a container or Stack in the
@@ -583,7 +583,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
             />
           )}
           <section className="panel">
-            <h3>Recent activity</h3>
+            <h3>Recent Activity</h3>
             {data.events.length === 0 ? (
               <p className="muted">No updates found or applied yet.</p>
             ) : (
@@ -636,7 +636,7 @@ function DataDecisions({
   const [notes, setNotes] = useState<Record<string, string>>({});
   return (
     <section className="panel" aria-label="Data decisions">
-      <h3>Data decisions after rollbacks</h3>
+      <h3>Data Decisions After Rollbacks</h3>
       <ul className="update-events">
         {decisions.map((d) => (
           <li key={d.id}>
@@ -689,13 +689,13 @@ function DataDecisions({
                   disabled={busy}
                   onClick={() => decide(d, "keep", notes[d.id] ?? "")}
                 >
-                  Keep the data
+                  Keep the Data
                 </button>
                 <button
                   disabled={busy}
                   onClick={() => decide(d, "restore", notes[d.id] ?? "")}
                 >
-                  Restore from backup
+                  Restore From Backup
                 </button>
               </div>
             )}

@@ -181,7 +181,7 @@ export function FindingFixes({
               }
             >
               <RefreshCw size={16} aria-hidden="true" />
-              Check for fixes
+              Check for Fixes
             </button>
             {clears && (
               <button
@@ -202,7 +202,7 @@ export function FindingFixes({
                 }
               >
                 <ListChecks size={16} aria-hidden="true" />
-                Plan this fix
+                Plan This Fix
               </button>
             )}
           </div>
@@ -486,7 +486,7 @@ export function PlanReview({
             }
           >
             <FlaskConical size={16} aria-hidden="true" />
-            Dry run
+            Dry Run
           </button>
           {approvals &&
             (plan.status === "draft" || plan.status === "rejected") && (
@@ -503,7 +503,7 @@ export function PlanReview({
                 }
               >
                 <Send size={16} aria-hidden="true" />
-                Request approval
+                Request Approval
               </button>
             )}
         </div>
@@ -544,7 +544,7 @@ export function PlanReview({
                 {s.reboot && <p className="muted">Needs a Server restart.</p>}
                 {s.simulation && (
                   <details>
-                    <summary>Package manager simulation</summary>
+                    <summary>Package Manager Simulation</summary>
                     <pre className="log-output">{s.simulation}</pre>
                   </details>
                 )}
@@ -723,7 +723,7 @@ export function PatchingPolicy({
           override or Procedure substitutions they set
         </label>
       </div>
-      <h4>Automatic plans</h4>
+      <h4>Automatic Plans</h4>
       <p className="muted">
         A rule approves and schedules plans for the next maintenance window,
         without a person: only updates from the chosen sources, up to the chosen
@@ -791,7 +791,7 @@ export function PatchingPolicy({
                     set({ auto: p.auto.filter((_, j) => j !== i) })
                   }
                 >
-                  Remove rule
+                  Remove Rule
                 </button>
               )}
             </li>
@@ -816,7 +816,7 @@ export function PatchingPolicy({
             })
           }
         >
-          Add a rule
+          Add a Rule
         </button>
       )}
     </>

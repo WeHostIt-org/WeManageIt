@@ -186,7 +186,7 @@ export function AccessGuide({
     }, done);
   if (!claimsOK)
     return (
-      <Panel title="Who can use WeManageIt">
+      <Panel title="Who Can Use WeManageIt">
         <p className="muted">
           {p.name} does not report groups or roles, so access cannot follow
           them. Invite people, or set their role under Users.
@@ -221,7 +221,7 @@ export function AccessGuide({
         />
       )}
       <Panel
-        title="Who can use WeManageIt"
+        title="Who Can Use WeManageIt"
         meta={simple.length === 1 ? "1 rule" : `${simple.length} rules`}
       >
         <p className="muted identity-note">
@@ -349,7 +349,7 @@ export function AccessGuide({
       </Panel>
       <TryIt p={p} hints={hints} />
       {hints && (hints.incomplete > 0 || hints.unread > 0) && (
-        <Panel title="Group lists to check">
+        <Panel title="Group Lists to Check">
           {hints.incomplete > 0 && (
             <p className="identity-note">
               <strong>
@@ -410,7 +410,7 @@ function SourcePanel({
   }
   return (
     <Panel
-      title="Where groups and roles come from"
+      title="Where Groups and Roles Come From"
       meta={
         current ? (
           <Status tone="good">Reading {current}</Status>
@@ -490,7 +490,7 @@ function SourcePanel({
         )}
         <div className="form-actions">
           <button disabled={busy || claim === current || !claim}>
-            Read groups and roles from {claim || "this claim"}
+            Read Groups and Roles From {claim || "This Claim"}
           </button>
         </div>
       </form>
@@ -570,7 +570,7 @@ function AddRule({
   }
   return (
     <form className="identity-add-rule" onSubmit={submit}>
-      <h3>Add a rule</h3>
+      <h3>Add a Rule</h3>
       <div className="identity-form-grid">
         <Field label="SSO group or role">
           <input
@@ -692,7 +692,7 @@ function AddRule({
                   className="text-button"
                   onClick={() => setAccess("instance:operator")}
                 >
-                  Map to Operator instead
+                  Map to Operator Instead
                 </button>
               </>
             )}
@@ -702,7 +702,7 @@ function AddRule({
       <div className="form-actions">
         <button className="primary" disabled={busy || !v}>
           <Plus size={16} />
-          Add rule
+          Add Rule
         </button>
       </div>
     </form>
@@ -755,7 +755,7 @@ function TryIt({
   const groups = Object.keys(ev?.groups ?? {});
   const nothing = ev && !ev.denied && !ev.role && workspaces.length === 0;
   return (
-    <Panel title="Try it">
+    <Panel title="Try It">
       <form className="identity-form-grid" onSubmit={run}>
         <Field label="A recent sign-in">
           <select value={user} onChange={(e) => setUser(e.target.value)}>

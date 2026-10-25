@@ -205,7 +205,7 @@ function Inspector({
   return (
     <Panel
       className="cn-inspector"
-      title={resource ? resource.name : "New resource"}
+      title={resource ? resource.name : "New Resource"}
       meta={
         resource && (
           <span className="kind-tag">{type?.title ?? resource.type}</span>
@@ -236,7 +236,7 @@ function Inspector({
             disabled={test === "testing"}
           >
             <Cable size={16} />
-            {test === "testing" ? "Testing…" : "Test connection"}
+            {test === "testing" ? "Testing…" : "Test Connection"}
           </button>
           {test && test !== "testing" && (
             <Status tone={test.ok ? "good" : "bad"}>
@@ -352,7 +352,7 @@ function Inspector({
               {resource ? "Close" : "Cancel"}
             </button>
             <button className="primary" disabled={busy || !type}>
-              {resource ? "Save resource" : "Create resource"}
+              {resource ? "Save Resource" : "Create Resource"}
             </button>
           </div>
         </form>
@@ -389,7 +389,7 @@ function Inspector({
                   })
               }
             >
-              Move to trash
+              Move to Trash
             </button>
           </div>
         </Modal>
@@ -442,7 +442,7 @@ function TypeEditor({
   return (
     <Panel
       className="cn-inspector cn-type-editor"
-      title={type ? type.title : "New resource type"}
+      title={type ? type.title : "New Resource Type"}
       meta={type?.builtin && <span className="kind-tag">Built in</span>}
     >
       <form onSubmit={save} className="cn-form">
@@ -497,7 +497,7 @@ function TypeEditor({
               }
             >
               <Trash2 size={16} />
-              Delete type
+              Delete Type
             </button>
           )}
           <button type="button" onClick={onClose}>
@@ -505,7 +505,7 @@ function TypeEditor({
           </button>
           {!readOnly && (
             <button className="primary">
-              {type ? "Save type" : "Create type"}
+              {type ? "Save Type" : "Create Type"}
             </button>
           )}
         </div>
@@ -585,7 +585,7 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
               }
             >
               <Plus size={18} />
-              {tab === "resources" ? "New resource" : "New type"}
+              {tab === "resources" ? "New Resource" : "New Type"}
             </button>
           )
         }
@@ -638,7 +638,7 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
                 </select>
               </div>
               {resources && resources.length === 0 ? (
-                <Empty title="No resources yet">
+                <Empty title="No Resources Yet">
                   {develop
                     ? "Add a database, bucket or API once, then name it in Actions, Flows and apps instead of copying its credentials."
                     : "Developers and workspace admins add resources here."}
@@ -724,7 +724,7 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
               (selectedType !== undefined ? " with-inspector wide" : "")
             }
           >
-            <Panel title="Resource types" flush>
+            <Panel title="Resource Types" flush>
               <div className="table-wrap flush">
                 <table aria-label="Resource types">
                   <thead>

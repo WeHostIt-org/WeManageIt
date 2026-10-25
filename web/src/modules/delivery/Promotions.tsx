@@ -282,10 +282,10 @@ function PromotionDialog({
           )}
           <div className="form-actions">
             <button disabled={busy} onClick={() => act("close")}>
-              Close without applying
+              Close Without Applying
             </button>
             <button disabled={busy} onClick={() => act("refresh")}>
-              Refresh from the source
+              Refresh From the Source
             </button>
             <button
               className="primary"
@@ -383,7 +383,7 @@ function NewPromotion({
     }
   }
   return (
-    <Modal title="Promote changes" onClose={onClose} wide>
+    <Modal title="Promote Changes" onClose={onClose} wide>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -469,7 +469,7 @@ function NewPromotion({
         )}
         {preview && preview.items.length > 0 && (
           <>
-            <h3>Items that differ</h3>
+            <h3>Items That Differ</h3>
             <p className="muted small">
               What they need (the Actions a Flow runs, what a route starts)
               comes with them.
@@ -509,7 +509,7 @@ function NewPromotion({
             Cancel
           </button>
           <button className="primary" disabled={busy || !picked?.length}>
-            Request promotion
+            Request Promotion
           </button>
         </div>
       </form>
@@ -555,7 +555,7 @@ function RemoteInstances() {
   }
   return (
     <details className="panel">
-      <summary>Other instances to promote to ({list.length})</summary>
+      <summary>Other Instances to Promote to ({list.length})</summary>
       <ErrorBox error={error} />
       {list.map((r) => (
         <div className="security-row" key={r.id}>
@@ -627,7 +627,7 @@ function RemoteInstances() {
           />
           Require passing tests
         </label>
-        <button className="primary">Add instance</button>
+        <button className="primary">Add Instance</button>
       </form>
     </details>
   );
@@ -666,7 +666,7 @@ export default function Promotions({
     <>
       <SectionTitle
         eyebrow="DELIVERY"
-        title="Changes & promotion"
+        title="Changes & Promotion"
         description="Promote reviewed, tested items from development to production, here or on another instance."
         action={
           <div className="button-row">
@@ -676,7 +676,7 @@ export default function Promotions({
             </button>
             <button className="primary" onClick={() => setCreating(true)}>
               <Plus size={17} />
-              Promote changes
+              Promote Changes
             </button>
           </div>
         }
@@ -726,7 +726,7 @@ export default function Promotions({
           </tbody>
         </table>
         {list.length === 0 && (
-          <Empty title="No promotions yet">
+          <Empty title="No Promotions Yet">
             Promote changes to send this workspace's items to another workspace
             or instance.
           </Empty>

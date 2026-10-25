@@ -278,7 +278,7 @@ export function AddonDetail({
         crumbs={[
           { label: "Integrations" },
           { label: "Marketplace", onClick: onBack },
-          { label: "Core add-ons", onClick: onBack },
+          { label: "Core Add-Ons", onClick: onBack },
           { label: a.name },
         ]}
         title={a.name}
@@ -297,7 +297,7 @@ export function AddonDetail({
               onClick={() => setInstalling(true)}
             >
               <Download size={16} aria-hidden="true" />
-              {a.installations.length ? "Install on another Server" : "Install"}
+              {a.installations.length ? "Install on Another Server" : "Install"}
             </button>
             <a
               className="button"
@@ -331,7 +331,7 @@ export function AddonDetail({
               </Status>
             </p>
           )}
-          <Panel title="Used by" meta={<Integration addon={a} />}>
+          <Panel title="Used By" meta={<Integration addon={a} />}>
             <p className="addon-integration-summary">{a.integration.summary}</p>
             {a.integration.usedBy.length > 0 ? (
               <ul className="addon-uses">
@@ -364,7 +364,7 @@ export function AddonDetail({
           <Panel title="Installations" flush={a.installations.length > 0}>
             {a.installations.length === 0 ? (
               <Empty
-                title="Not installed"
+                title="Not Installed"
                 action={
                   <button type="button" onClick={() => setInstalling(true)}>
                     Install {a.name}
@@ -405,7 +405,7 @@ export function AddonDetail({
             )}
           </Panel>
           {a.connect.length > 0 && (
-            <Panel title="Connect it">
+            <Panel title="Connect It">
               <ol className="addon-connect">
                 {a.connect.map((c) => (
                   <li key={c}>{c}</li>
@@ -423,7 +423,7 @@ export function AddonDetail({
                 aria-expanded={showDefinition}
                 onClick={() => setShowDefinition(!showDefinition)}
               >
-                {showDefinition ? "Hide Compose file" : "Show Compose file"}
+                {showDefinition ? "Hide Compose File" : "Show Compose File"}
               </button>
             }
           >
@@ -654,7 +654,7 @@ function UninstallAddon({
   }
   return (
     <Modal
-      title={`Uninstall ${a.name} from ${i.environment}?`}
+      title={`Uninstall ${a.name} From ${i.environment}?`}
       onClose={onClose}
     >
       <ErrorBox error={error} />

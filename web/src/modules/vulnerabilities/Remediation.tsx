@@ -111,7 +111,7 @@ export function PlanAmendment({
   }
   return (
     <details className="plan-amendment">
-      <summary>Override and Procedure substitutions</summary>
+      <summary>Override and Procedure Substitutions</summary>
       <p className="muted">
         Part of what is approved: saving returns the plan to draft, to be
         reviewed or approved again
@@ -134,7 +134,7 @@ export function PlanAmendment({
       </Field>
       <div className="form-actions">
         <button onClick={() => void save()}>
-          Save and ask for approval again
+          Save and Ask for Approval Again
         </button>
       </div>
     </details>
@@ -211,11 +211,11 @@ export function RunsPanel({
           </small>
           <button onClick={() => void start("window")}>
             <CalendarClock size={16} />
-            Run in the next window
+            Run in the Next Window
           </button>
           <button className="primary" onClick={() => void start("now")}>
             <Play size={16} />
-            Run now
+            Run Now
           </button>
         </div>
       )}
@@ -326,7 +326,7 @@ export function PolicyMore({
   const servers = environments.filter((e) => e.kind === "docker");
   return (
     <>
-      <h4>Maintenance windows</h4>
+      <h4>Maintenance Windows</h4>
       {policy.windows.map((w, i) => (
         <fieldset
           key={i}
@@ -421,11 +421,11 @@ export function PolicyMore({
             }
           >
             <Plus size={16} />
-            Add window
+            Add Window
           </button>
         </div>
       )}
-      <h4>Remediation runs</h4>
+      <h4>Remediation Runs</h4>
       <label className="check">
         <input
           type="checkbox"
@@ -464,7 +464,7 @@ export function PolicyMore({
         />
         Back the Server up first when it has no recent backup
       </label>
-      <h4>Weekly report</h4>
+      <h4>Weekly Report</h4>
       <label className="check">
         <input
           type="checkbox"
@@ -502,7 +502,7 @@ export function PolicyMore({
           setPolicy({ ...policy, reports: { ...policy.reports, hour: n } }),
         )}
       </div>
-      <h4>AI drafts</h4>
+      <h4>AI Drafts</h4>
       <p className="muted">
         Optional drafts written by Claude from the evidence here (never
         secrets): weekly reports, triage, update risks and runbooks. People
@@ -630,7 +630,7 @@ export function PolicyMore({
           </fieldset>
         );
       })}
-      <h4>Retention (days; 0 keeps forever)</h4>
+      <h4>Retention (Days; 0 Keeps Forever)</h4>
       <div className="form-grid">
         {(
           [

@@ -121,13 +121,13 @@ export default function DockerSockets({ role }: { role: Role }) {
 
   const addButton = admin && (
     <button type="button" className="primary" onClick={() => setEditing("new")}>
-      Add host
+      Add Host
     </button>
   );
   if (!admin)
     return (
       <div className="workspace-page st-page">
-        <ResourceHeader title="Docker sockets" />
+        <ResourceHeader title="Docker Sockets" />
         <p className="st-quiet">
           Docker socket hosts are managed by administrators.
         </p>
@@ -136,7 +136,7 @@ export default function DockerSockets({ role }: { role: Role }) {
   return (
     <div className="workspace-page st-page">
       <ResourceHeader
-        title="Docker sockets"
+        title="Docker Sockets"
         meta="Watch containers on Docker hosts WeManageIt does not manage, through a read-only socket proxy"
         actions={addButton}
       />
@@ -145,7 +145,7 @@ export default function DockerSockets({ role }: { role: Role }) {
         {announce}
       </p>
       {hosts && hosts.length === 0 ? (
-        <Empty title="No Docker socket hosts" action={addButton}>
+        <Empty title="No Docker Socket Hosts" action={addButton}>
           Add a NAS, a customer's server or any Docker host you cannot install
           an agent on. WeManageIt only reads its containers' state; container
           monitors can then pick it. For hosts you control, an agent is the
@@ -267,7 +267,7 @@ function HostRows({
                   aria-controls={detailsId}
                   onClick={onToggle}
                 >
-                  {open ? "Hide steps" : "Show steps"}
+                  {open ? "Hide Steps" : "Show Steps"}
                   <span className="sr-only"> for {h.name}</span>
                 </button>
               </small>
@@ -456,7 +456,7 @@ function HostEditor({
   );
   return (
     <Modal
-      title={host ? "Edit Docker host" : "Add a Docker host"}
+      title={host ? "Edit Docker Host" : "Add a Docker Host"}
       onClose={onClose}
       wide
     >
@@ -471,7 +471,7 @@ function HostEditor({
           needs no open port and can manage the host too.
         </p>
         <details className="st-details" open={!host}>
-          <summary>Set up the proxy on the host</summary>
+          <summary>Set Up the Proxy on the Host</summary>
           <p className="st-quiet">
             Run <code>wollomatic/socket-proxy</code> with this path allow-list.
             Proxies that only switch whole sections on, such as{" "}
@@ -482,7 +482,7 @@ function HostEditor({
           </p>
           <Snippet label="compose.yaml" text={composeSnippet} />
           <details className="st-details st-nested">
-            <summary>Across the internet: TLS with client certificates</summary>
+            <summary>Across the Internet: TLS with Client Certificates</summary>
             <p className="st-quiet">
               Publish the proxy on 127.0.0.1 or an internal network only, put a
               TLS terminator in front that requires a client certificate, and
@@ -541,7 +541,7 @@ function HostEditor({
         )}
         {(testing || check) && (
           <section className="st-socket-test" aria-live="polite">
-            <h3 className="st-subhead">Test connection</h3>
+            <h3 className="st-subhead">Test Connection</h3>
             {testing ? (
               <p className="st-quiet">Testing…</p>
             ) : (
@@ -569,7 +569,7 @@ function HostEditor({
             Save
           </button>
           <button type="submit" className="primary" disabled={busy}>
-            {testing ? "Testing…" : busy ? "Saving…" : "Save and test"}
+            {testing ? "Testing…" : busy ? "Saving…" : "Save and Test"}
           </button>
         </div>
       </form>

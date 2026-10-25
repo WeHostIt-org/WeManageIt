@@ -154,7 +154,7 @@ export default function Import() {
   const missing = (plan?.plan.missing ?? []).filter((m) => !inputs[m]);
   return (
     <div className="workspace-page dg-import">
-      <ResourceHeader title="Import a Grafana dashboard" meta="Grafana JSON (schema 16 and later) or a grafana.com dashboard" actions={<a href="#Manage dashboards">Back to dashboards</a>} />
+      <ResourceHeader title="Import a Grafana Dashboard" meta="Grafana JSON (schema 16 and later) or a grafana.com dashboard" actions={<a href="#Manage dashboards">Back to dashboards</a>} />
       <ol className="dg-steps" aria-label="Steps">
         <li aria-current={step === "source" ? "step" : undefined}>1. The dashboard</li>
         <li aria-current={step === "map" ? "step" : undefined}>2. Data sources and the conversion report</li>
@@ -199,14 +199,14 @@ export default function Import() {
           </Field>
           <div className="form-actions">
             <button type="submit" className="primary" disabled={!!busy || (!text.trim() && !gnet.trim())}>
-              <FileUp size={16} aria-hidden="true" /> {busy || "Read the dashboard"}
+              <FileUp size={16} aria-hidden="true" /> {busy || "Read the Dashboard"}
             </button>
           </div>
         </form>
       )}
       {step === "map" && plan && (
         <div className="dg-import-map">
-          <h2>{plan.plan.title || "Untitled dashboard"}</h2>
+          <h2>{plan.plan.title || "Untitled Dashboard"}</h2>
           <p className="dg-note">
             Schema version {plan.plan.schemaVersion}
             {plan.plan.uid ? ` · uid ${plan.plan.uid}` : ""}
@@ -264,12 +264,12 @@ export default function Import() {
           </div>
           <div className="form-actions">
             <button type="button" onClick={() => void dryRun()} disabled={!!busy}>
-              Check again with these choices
+              Check Again with These Choices
             </button>
           </div>
           {report && (
             <section aria-label="Conversion report" className="dg-report">
-              <h3>Conversion report</h3>
+              <h3>Conversion Report</h3>
               <p>
                 {report.asIs} panels as they are, {report.changed} changed, {report.placeholders} shown as placeholders.
               </p>
@@ -330,7 +330,7 @@ export default function Import() {
               Back
             </button>
             <button type="button" className="primary" disabled={!!busy || missing.length > 0} onClick={() => void doImport()}>
-              {busy || "Import the dashboard"}
+              {busy || "Import the Dashboard"}
             </button>
           </div>
         </div>

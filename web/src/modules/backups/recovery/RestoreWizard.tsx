@@ -235,7 +235,7 @@ export default function RestoreWizard({
         <div className="rc-main">
           {step === 0 && (
             <Panel
-              title="Choose the recovery point"
+              title="Choose the Recovery Point"
               meta={
                 points
                   ? `${points.length} ${points.length === 1 ? "point" : "points"}, newest first`
@@ -259,7 +259,7 @@ export default function RestoreWizard({
                 </Field>
                 <button type="button" onClick={() => void pickTime()}>
                   <History size={16} aria-hidden="true" />
-                  Pick that point
+                  Pick That Point
                 </button>
                 {atNote && (
                   <p className="muted" role="status">
@@ -309,7 +309,7 @@ export default function RestoreWizard({
           {step === 1 && (
             <Panel
               title={
-                machine ? "Choose the disks to rebuild" : "Choose where it goes"
+                machine ? "Choose the Disks to Rebuild" : "Choose Where It Goes"
               }
               flush
             >
@@ -335,7 +335,7 @@ export default function RestoreWizard({
           )}
           {step === 2 && plan && (
             <Panel
-              title="Review the plan"
+              title="Review the Plan"
               meta={
                 <>
                   Planned on {plan.server} without changing anything · expires{" "}
@@ -359,7 +359,7 @@ export default function RestoreWizard({
             </Panel>
           )}
           {step === 3 && plan && (
-            <Panel title="Confirm the restore">
+            <Panel title="Confirm the Restore">
               <div className="rc-confirm">
                 {plan.kind === "machine" ? (
                   <p className="rc-warning">
@@ -445,7 +445,7 @@ export default function RestoreWizard({
                 disabled={!selected}
                 onClick={() => setStep(1)}
               >
-                Choose where
+                Choose Where
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             )}
@@ -456,7 +456,7 @@ export default function RestoreWizard({
                 disabled={!targetReady || busy}
                 onClick={() => void review()}
               >
-                {busy ? "Planning on the Server…" : "Review restore"}
+                {busy ? "Planning on the Server…" : "Review Restore"}
               </button>
             )}
             {step === 2 && (
@@ -466,7 +466,7 @@ export default function RestoreWizard({
                 disabled={conflicts > 0}
                 onClick={() => setStep(3)}
               >
-                Continue to confirm
+                Continue to Confirm
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             )}
@@ -487,22 +487,22 @@ export default function RestoreWizard({
               >
                 <RotateCcw size={16} aria-hidden="true" />
                 {plan.kind === "machine"
-                  ? "Erase disks and restore"
+                  ? "Erase Disks and Restore"
                   : plan.container?.mode === "replace"
-                    ? "Replace and restore"
-                    : "Restore container"}
+                    ? "Replace and Restore"
+                    : "Restore Container"}
               </button>
             )}
             {(step === 0 || step === 4) && (
               <button type="button" onClick={onClose}>
-                {step === 4 ? "Back to recovery" : "Cancel"}
+                {step === 4 ? "Back to Recovery" : "Cancel"}
               </button>
             )}
           </div>
         </div>
         <aside className="rc-facts" aria-label="Restore details">
           {plan && step >= 2 && (
-            <Panel title="Where it goes">
+            <Panel title="Where It Goes">
               <Facts
                 items={[
                   ["Server", plan.server],
@@ -528,7 +528,7 @@ export default function RestoreWizard({
               />
             </Panel>
           )}
-          <Panel title="This recovery point">
+          <Panel title="This Recovery Point">
             {selected ? (
               <Facts
                 items={[
@@ -554,7 +554,7 @@ export default function RestoreWizard({
               <p className="muted">Loading…</p>
             )}
           </Panel>
-          <Panel title="What it holds">
+          <Panel title="What It Holds">
             {manifestError && (
               <p className="muted">
                 Could not read its manifest: {manifestError}
@@ -709,7 +709,7 @@ function RunProgress({
       meta={<Status tone={tone}>{words}</Status>}
       action={
         <button type="button" className="text-button" onClick={onOpen}>
-          Open the execution
+          Open the Execution
         </button>
       }
     >
@@ -720,7 +720,7 @@ function RunProgress({
         <div className="rc-outcome">
           <p>Nothing was written. Plan the restore again and review it.</p>
           <button type="button" onClick={onReview}>
-            Review again
+            Review Again
           </button>
         </div>
       )}

@@ -206,7 +206,7 @@ export function NamespacesTab({
               onClick={() => setCreating(true)}
             >
               <Plus size={17} aria-hidden="true" />
-              Create namespace
+              Create Namespace
             </button>
           )
         }
@@ -291,7 +291,7 @@ export function NamespacesTab({
                         label={n.name}
                         actions={[
                           {
-                            label: "Open workloads",
+                            label: "Open Workloads",
                             onSelect: () => onOpen(n.name),
                           },
                           ...(admin
@@ -398,7 +398,7 @@ function CapacityPanel({
     }
   }
   return (
-    <Panel title="Capacity and quotas">
+    <Panel title="Capacity and Quotas">
       <MetricStrip
         label="Quota capacity"
         items={[
@@ -471,7 +471,7 @@ function CapacityPanel({
             />
           </Field>
           <button type="submit" disabled={busy}>
-            Save limit
+            Save Limit
           </button>
           <ErrorBox error={error} />
         </form>
@@ -640,7 +640,7 @@ function AccessRows({
         onClick={() => onChange([...rows, { principal: "", role: "user" }])}
       >
         <Plus size={17} aria-hidden="true" />
-        Add person or group
+        Add Person or Group
       </button>
     </fieldset>
   );
@@ -689,7 +689,7 @@ function CreateNamespace({
     }
   }
   return (
-    <Modal title="Create namespace" onClose={onClose} wide>
+    <Modal title="Create Namespace" onClose={onClose} wide>
       <form onSubmit={submit}>
         <Field
           label="Name"
@@ -723,7 +723,7 @@ function CreateNamespace({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Create namespace
+            Create Namespace
           </button>
         </div>
       </form>
@@ -764,7 +764,7 @@ function LimitsDialog({
   }
   return (
     <Modal
-      title={`Quota and defaults · ${namespace.name}`}
+      title={`Quota and Defaults · ${namespace.name}`}
       onClose={onClose}
       wide
     >
@@ -843,7 +843,7 @@ function AccessDialog({
     }
   }
   return (
-    <Modal title={`Who may use ${namespace.name}`} onClose={onClose}>
+    <Modal title={`Who May Use ${namespace.name}`} onClose={onClose}>
       <form onSubmit={submit}>
         <AccessRows rows={rows} onChange={setRows} />
         <ErrorBox error={error} />
@@ -852,7 +852,7 @@ function AccessDialog({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save access
+            Save Access
           </button>
         </div>
       </form>
@@ -890,7 +890,7 @@ function DeleteNamespace({
     }
   }
   return (
-    <Modal title={`Delete namespace ${namespace.name}`} onClose={onClose}>
+    <Modal title={`Delete Namespace ${namespace.name}`} onClose={onClose}>
       <form onSubmit={submit}>
         <p>
           Kubernetes deletes everything in <strong>{namespace.name}</strong>:
@@ -914,7 +914,7 @@ function DeleteNamespace({
             className="danger"
             disabled={busy || typed !== namespace.name}
           >
-            Delete namespace
+            Delete Namespace
           </button>
         </div>
       </form>

@@ -74,7 +74,7 @@ try {
   await expect(widget("Estate summary").locator(".metric-strip")).toBeVisible();
   await expect(widget("Needs attention")).toBeVisible();
   await expect(widget("Servers")).toContainText(/No servers to show|Server/);
-  await expect(widget("Open alerts")).toContainText("No open alerts");
+  await expect(widget("Open Alerts")).toContainText("No open alerts");
   await shot("operator-home");
 
   // Edit: add a clock from the picker and set it up.

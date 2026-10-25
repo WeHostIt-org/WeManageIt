@@ -113,7 +113,7 @@ function BackendForm({
         : "Secret access key";
   return (
     <Modal
-      title={backend ? `Edit ${backend.name}` : "Add a secret backend"}
+      title={backend ? `Edit ${backend.name}` : "Add a Secret Backend"}
       onClose={onClose}
       wide
     >
@@ -239,7 +239,7 @@ function BackendForm({
             Cancel
           </button>
           <button className="primary">
-            {backend ? "Save backend" : "Add backend"}
+            {backend ? "Save Backend" : "Add Backend"}
           </button>
         </div>
       </form>
@@ -272,7 +272,7 @@ function TestRow({ backend }: { backend: Backend }) {
         onChange={(e) => setKey(e.target.value)}
       />
       <button disabled={result === "testing"}>
-        {result === "testing" ? "Reading…" : "Test read"}
+        {result === "testing" ? "Reading…" : "Test Read"}
       </button>
       {result && result !== "testing" && (
         <Status tone={result.ok ? "good" : "bad"}>
@@ -311,20 +311,20 @@ export default function SecretBackends() {
     ids.map((id) => workspaces.find((w) => w.id === id)?.name ?? id).join(", ");
   return (
     <Panel
-      title="Secret backends"
+      title="Secret Backends"
       className="cn-backends-panel"
       meta="Resources read these with $secret:<backend>/<key>"
       action={
         <button onClick={() => setEditing(null)}>
           <Plus size={16} />
-          Add backend
+          Add Backend
         </button>
       }
       flush
     >
       <ErrorBox error={error} />
       {list?.length === 0 && (
-        <Empty title="No secret backends">
+        <Empty title="No Secret Backends">
           Add HashiCorp Vault, Azure Key Vault or AWS Secrets Manager to keep
           secrets where they already live; connection resources read them for
           each run and never store them.
@@ -406,7 +406,7 @@ export default function SecretBackends() {
                   })
               }
             >
-              Delete backend
+              Delete Backend
             </button>
           </div>
         </Modal>

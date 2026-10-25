@@ -83,7 +83,7 @@ export default function ServiceLogs() {
     <>
       <SectionTitle
         eyebrow="OPERATIONS"
-        title="Service logs"
+        title="Service Logs"
         description="What Core and its workers logged: startups, failures, scaling and connections."
         action={
           <button onClick={load}>
@@ -197,7 +197,7 @@ export default function ServiceLogs() {
           </tbody>
         </table>
         {lines.length === 0 && (
-          <Empty title="No log lines">
+          <Empty title="No Log Lines">
             Nothing matches, or nothing was logged in the retention period.
           </Empty>
         )}

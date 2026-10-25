@@ -87,7 +87,7 @@ try {
     .fill("browser-schedule-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   await api("/jobs/settings", "PUT", {
     concurrency: 2,
@@ -96,7 +96,7 @@ try {
   });
   await openAutomation("Schedules");
   await expect(
-    page.getByText("Create a Procedure, Flow or Action first", { exact: true }),
+    page.getByText("Create a Procedure, Flow or Action First", { exact: true }),
   ).toBeVisible();
   const procedure = await api("/procedures", "POST", {
     name: "Nightly image refresh",
@@ -211,7 +211,7 @@ try {
     .getByRole("button", { name: "Delete Schedule", exact: true })
     .click();
   await expect(
-    page.getByText("Give your workflows a timetable", { exact: true }),
+    page.getByText("Give Your Workflows a Timetable", { exact: true }),
   ).toBeVisible();
   assert.equal((await api("/schedules")).length, 0);
   assert.deepEqual(errors, []);

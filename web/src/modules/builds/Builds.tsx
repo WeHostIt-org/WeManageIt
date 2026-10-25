@@ -163,7 +163,7 @@ function BuildForm({
   }
   return (
     <Modal
-      title={build.id ? "Edit image build" : "New image build"}
+      title={build.id ? "Edit Image Build" : "New Image Build"}
       onClose={onClose}
       wide
     >
@@ -414,7 +414,7 @@ function BuildForm({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save build
+            Save Build
           </button>
         </div>
       </form>
@@ -492,7 +492,7 @@ export default function Builds({
     <>
       <SectionTitle
         eyebrow="IMAGES FROM SOURCE"
-        title="Image builds"
+        title="Image Builds"
         description="Build Docker images from Git, a Dockerfile or a folder on a Server, and push them to your registries."
         action={
           <button
@@ -501,13 +501,13 @@ export default function Builds({
             onClick={() => setEditing(blank())}
           >
             <Plus size={18} />
-            New build
+            New Build
           </button>
         }
       />
       <ErrorBox error={error} />
       {builds.length === 0 ? (
-        <Empty title="No builds yet">
+        <Empty title="No Builds Yet">
           Build an image from a Git repository, a Dockerfile written here or a
           context on a Server. Builds run on a Docker engine or on a Server
           whose agent runs with -builds, and can push to your registries.

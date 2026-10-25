@@ -245,7 +245,7 @@ export default function PanelView(props: PanelViewProps) {
           {notices.length > 2 && (
             <li className="obs-note">
               <details>
-                <summary>{notices.length - 2} more notices</summary>
+                <summary>{notices.length - 2} More Notices</summary>
                 <ul>
                   {notices.slice(2).map((n, i) => (
                     <li key={i}>

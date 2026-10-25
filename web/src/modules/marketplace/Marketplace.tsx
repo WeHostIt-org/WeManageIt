@@ -448,7 +448,7 @@ function Rail({
         {item({ kind: "catalogs" }, "Catalogs", BookMarked, catalogs)}
       </ul>
       <h2>WeManageIt Core</h2>
-      <ul>{item({ kind: "addons" }, "Core add-ons", Boxes, addons)}</ul>
+      <ul>{item({ kind: "addons" }, "Core Add-Ons", Boxes, addons)}</ul>
       {used.length > 0 && (
         <>
           <h2>Categories</h2>
@@ -528,7 +528,7 @@ function Listing({
 
   if (view.kind === "installed" && !query && !scoped.length)
     return (
-      <Empty title="No plugins installed">
+      <Empty title="No Plugins Installed">
         Plugins you install appear here and as their own pages in Integrations.
       </Empty>
     );
@@ -548,10 +548,10 @@ function Listing({
     if (!lead)
       return (
         <Empty
-          title="No plugins yet"
+          title="No Plugins Yet"
           action={
             <button type="button" onClick={() => onView({ kind: "catalogs" })}>
-              Open catalogs
+              Open Catalogs
             </button>
           }
         >
@@ -584,7 +584,7 @@ function Listing({
                     className="text-button"
                     onClick={() => onView({ kind: "category", id: c.id! })}
                   >
-                    See all {all.length}
+                    See All {all.length}
                     <ArrowRight size={16} aria-hidden="true" />
                   </button>
                 )}
@@ -656,10 +656,10 @@ function Listing({
         </div>
       ) : (
         <Empty
-          title="No plugins match"
+          title="No Plugins Match"
           action={
             <button type="button" onClick={onClear}>
-              Clear search
+              Clear Search
             </button>
           }
         >
@@ -687,7 +687,7 @@ function shelves(entries: Entry[]) {
     .flatMap((g) => g.entries);
   if (!big.length) return [{ id: undefined, label: "All plugins", entries }];
   return rest.length
-    ? [...big, { id: undefined, label: "More plugins", entries: rest }]
+    ? [...big, { id: undefined, label: "More Plugins", entries: rest }]
     : big;
 }
 
@@ -818,7 +818,7 @@ function Spotlight({
                 onClick={() => onReview(entry)}
               >
                 <Download size={16} aria-hidden="true" />
-                {entry.update ? "Review update" : "Review & install"}
+                {entry.update ? "Review Update" : "Review & Install"}
               </button>
               <button type="button" onClick={() => onOpen(m.id)}>
                 Details
@@ -886,7 +886,7 @@ function PluginDetail({
             {(!i || entry.update) && entry.offer && (
               <button type="button" className="primary" onClick={onReview}>
                 <Download size={16} aria-hidden="true" />
-                {entry.update ? "Review update" : "Review & install"}
+                {entry.update ? "Review Update" : "Review & Install"}
               </button>
             )}
             {i && (
@@ -905,7 +905,7 @@ function PluginDetail({
         tabs={[
           { id: "overview", label: "Overview" },
           { id: "permissions", label: "Permissions" },
-          { id: "adds", label: "What it adds" },
+          { id: "adds", label: "What It Adds" },
         ]}
       >
         {tab === "overview" && (
@@ -964,7 +964,7 @@ function PluginDetail({
           </div>
         )}
         {tab === "permissions" && (
-          <Panel title="What it can reach">
+          <Panel title="What It Can Reach">
             <AccessList
               manifest={m}
               operations={entry.offer?.operations ?? i?.operations}
@@ -1215,7 +1215,7 @@ function AddsPanel({ manifest: m }: { manifest: Manifest }) {
         </Panel>
       )}
       {outside.length > 0 && (
-        <Panel title="Outside its page" meta={`${outside.length}`}>
+        <Panel title="Outside Its Page" meta={`${outside.length}`}>
           <ul className="adds-items">
             {outside.map((a) => (
               <li key={a}>{a}</li>
@@ -1227,8 +1227,8 @@ function AddsPanel({ manifest: m }: { manifest: Manifest }) {
         <Panel
           title={
             m.connection.multiple
-              ? "Each connection asks for"
-              : "Setup asks for"
+              ? "Each Connection Asks For"
+              : "Setup Asks For"
           }
         >
           <ul className="adds-items">
@@ -1435,8 +1435,8 @@ function Review({
     <Modal
       title={
         installed && installed.version !== m.version
-          ? `Review the update to ${m.name} ${m.version}`
-          : `Review ${m.name} before installing`
+          ? `Review the Update to ${m.name} ${m.version}`
+          : `Review ${m.name} Before Installing`
       }
       onClose={onClose}
       wide
@@ -1465,7 +1465,7 @@ function Review({
         )}
         {installed && (
           <section aria-labelledby="review-delta">
-            <h3 id="review-delta">Changes from {installed.version}</h3>
+            <h3 id="review-delta">Changes From {installed.version}</h3>
             {delta.length ? (
               <ul className="adds-items">
                 {delta.map((d) => (
@@ -1481,7 +1481,7 @@ function Review({
           </section>
         )}
         <section aria-labelledby="review-adds">
-          <h3 id="review-adds">It adds</h3>
+          <h3 id="review-adds">It Adds</h3>
           <p>
             {m.page
               ? `A page at Integrations › ${m.page.title} with ${m.page.tabs.map((t) => t.label).join(", ")}.`
@@ -1492,7 +1492,7 @@ function Review({
           </p>
         </section>
         <section aria-labelledby="review-reach">
-          <h3 id="review-reach">It can reach</h3>
+          <h3 id="review-reach">It Can Reach</h3>
           <AccessList manifest={m} operations={offer.operations} />
         </section>
         <div className="review-foot">
@@ -1706,7 +1706,7 @@ function TokenDialog({
     }
   }
   return (
-    <Modal title={`Access token for ${catalog.name}`} onClose={onClose}>
+    <Modal title={`Access Token for ${catalog.name}`} onClose={onClose}>
       <form className="catalog-form" onSubmit={save}>
         {catalog.official && (
           <p className="muted">
@@ -1730,8 +1730,8 @@ function TokenDialog({
             {busy
               ? "Checking…"
               : token || !catalog.tokenSaved
-                ? "Save and check"
-                : "Clear the token"}
+                ? "Save and Check"
+                : "Clear the Token"}
           </button>
         </div>
       </form>
@@ -1851,20 +1851,20 @@ function Catalogs({
             onClick={() => file.current?.click()}
           >
             <UploadIcon size={16} aria-hidden="true" />
-            {busy === "upload" ? "Checking…" : "Install from file"}
+            {busy === "upload" ? "Checking…" : "Install From File"}
           </button>
           <button
             type="button"
             onClick={() => setAdding(!adding)}
             aria-expanded={adding}
           >
-            Add catalog
+            Add Catalog
           </button>
         </div>
       </header>
       <ErrorBox error={error} />
       {adding && (
-        <Panel title="Add a catalog">
+        <Panel title="Add a Catalog">
           <form className="catalog-form" onSubmit={add}>
             <Field label="Name">
               <input
@@ -1924,7 +1924,7 @@ function Catalogs({
                 Cancel
               </button>
               <button type="submit" disabled={busy === "add"}>
-                {busy === "add" ? "Checking the signature…" : "Add catalog"}
+                {busy === "add" ? "Checking the signature…" : "Add Catalog"}
               </button>
             </div>
           </form>

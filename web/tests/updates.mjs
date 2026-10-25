@@ -330,7 +330,7 @@ try {
   await viewer
     .getByLabel("Password", { exact: true })
     .fill("browser-updates-viewer-2026");
-  await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
+  await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await viewer.getByRole("button", { name: "Open navigation" }).click();
   await navigation(viewer)
     .getByRole("button", { name: "Image updates" })

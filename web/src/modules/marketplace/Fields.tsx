@@ -626,7 +626,7 @@ function ListInput({
           onClick={() => onChange([...items, initial(f.fields)])}
         >
           <Plus size={16} aria-hidden="true" />
-          Add item
+          Add Item
         </button>
         <span className="muted">
           {items.length === 0 ? "None yet" : `${items.length} of up to ${most}`}

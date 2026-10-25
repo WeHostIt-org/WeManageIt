@@ -242,7 +242,7 @@ try {
   await other
     .getByLabel("Password", { exact: true })
     .fill("browser-terminals-password-2026");
-  await other.getByRole("button", { name: "Sign in", exact: true }).click();
+  await other.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(other)
     .getByRole("button", { name: "Terminals", exact: true })
     .click();
@@ -337,7 +337,7 @@ try {
   await viewer
     .getByLabel("Password", { exact: true })
     .fill("browser-terminals-viewer-2026");
-  await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
+  await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer).waitFor();
   await expect(
     navigation(viewer).getByRole("button", { name: "Terminals", exact: true }),

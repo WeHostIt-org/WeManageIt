@@ -129,7 +129,7 @@ export default function Trash({
       )}
       {purging && (
         <Modal
-          title={`Delete ${purging.name} for good?`}
+          title={`Delete ${purging.name} for Good?`}
           onClose={() => setPurging(null)}
         >
           <p>
@@ -147,7 +147,7 @@ export default function Trash({
                 )
               }
             >
-              Delete for good
+              Delete for Good
             </button>
           </div>
         </Modal>

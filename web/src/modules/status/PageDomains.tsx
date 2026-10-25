@@ -296,7 +296,7 @@ export default function PageDomains({
             onClick={add}
           >
             <Plus size={16} aria-hidden="true" />
-            {adding ? "Adding…" : "Add domain"}
+            {adding ? "Adding…" : "Add Domain"}
           </button>
         </div>
       )}
@@ -395,7 +395,7 @@ function DomainRow({
             aria-hidden="true"
             className={open ? "st-flip" : ""}
           />
-          {open ? "Hide details" : d.check ? "Details" : "Setup steps"}
+          {open ? "Hide Details" : d.check ? "Details" : "Setup Steps"}
           <span className="sr-only"> for {d.hostname}</span>
         </button>
         {admin && !d.auto && (
@@ -422,7 +422,7 @@ function DomainRow({
           )}
           {d.state === "verified" && (
             <details className="st-details">
-              <summary>Setup steps</summary>
+              <summary>Setup Steps</summary>
               <Setup d={d} targets={targets} />
             </details>
           )}
@@ -443,7 +443,7 @@ function Setup({ d, targets }: { d: Domain; targets: string[] }) {
   const apex = d.hostname.split(".").length === 2;
   return (
     <div className="st-setup">
-      <h3 className="st-subhead">Point the name at WeManageIt</h3>
+      <h3 className="st-subhead">Point the Name at WeManageIt</h3>
       <p className="st-quiet">
         Create this record at your DNS provider. Changes can take a few minutes
         to show; Check DNS also runs every 10 minutes while the name is pending.
@@ -549,7 +549,7 @@ function CheckResults({ d, check }: { d: Domain; check: DomainCheck }) {
   const r = check.routing;
   return (
     <div className="st-check">
-      <h3 className="st-subhead">What the check found</h3>
+      <h3 className="st-subhead">What the Check Found</h3>
       <div className="table-scroll">
         <table className="st-table st-records">
           <thead>
@@ -632,7 +632,7 @@ function CheckResults({ d, check }: { d: Domain; check: DomainCheck }) {
             <button type="button" className="text-button" onClick={copy}>
               <Copy size={14} aria-hidden="true" />
               {copied ? "Copied" : "Copy"}
-              <span className="sr-only"> the TXT value for {d.hostname}</span>
+              <span className="sr-only"> the TXT Value for {d.hostname}</span>
             </button>
           </span>
           {copyError && <span className="st-quiet">{copyError}</span>}

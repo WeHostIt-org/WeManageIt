@@ -189,7 +189,7 @@ try {
     page.getByRole("heading", { name: "Your web apps, beside your Servers" }),
   ).toBeVisible();
   await shot("welcome");
-  await page.getByRole("button", { name: /Status page/ }).click();
+  await page.getByRole("button", { name: /Status Page/ }).click();
   await expect(page.getByRole("heading", { name: "My board" })).toBeVisible();
   await expect(tile("Status page")).toBeVisible();
   await expect(tile("Status page").getByText("Healthy")).toBeVisible();

@@ -144,7 +144,7 @@ export default function Traces(_props: { user: User }) {
                             find(s);
                           }}
                         >
-                          Find traces
+                          Find Traces
                         </button>
                       </td>
                     </tr>
@@ -155,11 +155,11 @@ export default function Traces(_props: { user: User }) {
           </div>
         )}
       </Panel>
-      <Panel title="Service graph" meta="Calls between services; the data table lists every edge">
-        <Viz type="nodeGraph" title="Service graph" frames={frames} range={range} height={420} loading={!graph} />
+      <Panel title="Service Graph" meta="Calls between services; the data table lists every edge">
+        <Viz type="nodeGraph" title="Service Graph" frames={frames} range={range} height={420} loading={!graph} />
       </Panel>
       <Panel
-        title="Trace search"
+        title="Trace Search"
         action={
           <button
             type="button"
@@ -198,7 +198,7 @@ export default function Traces(_props: { user: User }) {
             Errors only
           </label>
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Searching…" : "Search traces"}
+            {busy ? "Searching…" : "Search Traces"}
           </button>
         </form>
         {found && framesOf(found).map((f, i) => <TraceSearch key={i} frame={f} onOpen={openTrace} />)}
@@ -207,7 +207,7 @@ export default function Traces(_props: { user: User }) {
           <section className="ox-trace" aria-label={`Trace ${trace.id}`}>
             <header className="ox-row-head">
               <h3>Trace {trace.id}</h3>
-              <button type="button" onClick={() => setTrace(null)}>Close trace</button>
+              <button type="button" onClick={() => setTrace(null)}>Close Trace</button>
             </header>
             <ErrorBox error={trace.error} />
             {!trace.error && !trace.frames.length && <p role="status">Loading the trace…</p>}

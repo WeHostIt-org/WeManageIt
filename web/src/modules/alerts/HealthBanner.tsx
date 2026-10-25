@@ -64,7 +64,7 @@ export function HealthBanner({ onAlerts }: { onAlerts: () => void }) {
       </div>
       <div className="health-banner-actions">
         <button type="button" className="text-button" onClick={onAlerts}>
-          Open alerts
+          Open Alerts
         </button>
         <button
           type="button"
@@ -105,7 +105,7 @@ export function InstanceHealth() {
   const failing = r.checks.filter((c) => !c.ok);
   return (
     <Panel
-      title="Instance health"
+      title="Instance Health"
       className="instance-health"
       meta={
         r.checkedAt ? (

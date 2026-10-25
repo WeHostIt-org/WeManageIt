@@ -166,12 +166,12 @@ export default function Proxmox() {
         )}
         <button className="primary" onClick={() => setEditing(null)}>
           <Plus size={17} />
-          Add cluster
+          Add Cluster
         </button>
       </div>
       <ErrorBox error={error} />
       {items?.length === 0 && (
-        <Empty title="No Proxmox clusters yet">
+        <Empty title="No Proxmox Clusters Yet">
           Add a cluster with an API token that has the PVEAuditor role: it
           reads, and cannot change, anything.
         </Empty>
@@ -225,7 +225,7 @@ export default function Proxmox() {
             </div>
           </section>
           <section aria-label="Guests">
-            <h3>Virtual machines and containers</h3>
+            <h3>Virtual Machines and Containers</h3>
             <div className="table-wrap">
               <table aria-label="Proxmox guests">
                 <thead>
@@ -383,7 +383,7 @@ function Editor({
   }
   return (
     <Modal
-      title={integration ? "Edit " + integration.name : "Add a Proxmox cluster"}
+      title={integration ? "Edit " + integration.name : "Add a Proxmox Cluster"}
       onClose={onClose}
     >
       <form onSubmit={save}>

@@ -251,7 +251,7 @@ function Overview({
                 onClick={() => split(f.id)}
                 disabled={splitting}
               >
-                <Scissors size={14} /> Split off
+                <Scissors size={14} /> Split Off
               </button>
             )}
           </h2>
@@ -342,7 +342,7 @@ function RelationshipsTab({ asset }: { asset: AssetDetail }) {
         </label>
         {asset.canEdit && (
           <button onClick={() => setAdding(true)}>
-            <Plus size={15} /> Add relationship
+            <Plus size={15} /> Add Relationship
           </button>
         )}
       </div>
@@ -368,7 +368,7 @@ function RelationshipsTab({ asset }: { asset: AssetDetail }) {
         />
       )}
       {rels && rels.edges.length === 0 && (
-        <Empty title="No relationships">
+        <Empty title="No Relationships">
           Discovered and manual relationships appear here.
         </Empty>
       )}
@@ -885,7 +885,7 @@ function Timeline({ asset }: { asset: AssetDetail }) {
 function Identifiers({ asset }: { asset: AssetDetail }) {
   if (!asset.identifiers.length)
     return (
-      <Empty title="No identifiers">
+      <Empty title="No Identifiers">
         Identifiers let the inventory recognize the same machine across sources.
       </Empty>
     );

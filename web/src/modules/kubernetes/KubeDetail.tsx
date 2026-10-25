@@ -217,7 +217,7 @@ export function WorkloadWorkspace({
             }
           />
           {kind === "CronJob" && (
-            <Panel title="Recent runs" flush meta={`${data!.jobs.length}`}>
+            <Panel title="Recent Runs" flush meta={`${data!.jobs.length}`}>
               {data!.jobs.length === 0 ? (
                 <p className="panel-note">
                   No runs kept. Kubernetes keeps a CronJob's latest Jobs
@@ -406,7 +406,7 @@ function PodConsole({
             onClick={() => void connect()}
           >
             {path ? <RotateCcw size={16} /> : <SquareTerminal size={16} />}
-            {path ? "Connect again" : "Open console"}
+            {path ? "Connect Again" : "Open Console"}
           </button>
         )}
         {live && <button onClick={() => setPath("")}>Disconnect</button>}
@@ -660,7 +660,7 @@ export function PodWorkspace({
               {container && (
                 <LogViewer
                   key={container + previous}
-                  title={`${pod} ${container} logs`}
+                  title={`${pod} ${container} Logs`}
                   streams={false}
                   path={`${base}/logs?container=${encodeURIComponent(container)}${previous ? "&previous=true" : ""}`}
                 />

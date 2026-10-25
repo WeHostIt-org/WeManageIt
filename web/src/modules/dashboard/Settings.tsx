@@ -208,14 +208,14 @@ function BookmarksForm({
                 )
               }
             >
-              <Plus size={16} aria-hidden="true" /> Add link
+              <Plus size={16} aria-hidden="true" /> Add Link
             </button>
             <button
               type="button"
               className="text-button"
               onClick={() => update(folders.filter((_, j) => j !== i))}
             >
-              Remove folder
+              Remove Folder
             </button>
           </div>
         </fieldset>
@@ -226,7 +226,7 @@ function BookmarksForm({
           update([...folders, { name: "", links: [{ title: "", url: "" }] }])
         }
       >
-        <Plus size={16} aria-hidden="true" /> Add folder
+        <Plus size={16} aria-hidden="true" /> Add Folder
       </button>
       <Check
         label="Open links in a new tab"
@@ -330,7 +330,7 @@ function GroupForm({
               setAdding("");
             }}
           >
-            Add to group
+            Add to Group
           </button>
         </div>
       )}
@@ -618,7 +618,7 @@ export default function WidgetSettings({
     });
   return (
     <Modal
-      title={`${spec?.name ?? widget.type} settings`}
+      title={`${spec?.name ?? widget.type} Settings`}
       onClose={onClose}
       wide
     >

@@ -359,7 +359,7 @@ try {
   await editor
     .getByLabel("Password", { exact: true })
     .fill("browser-editor-password-2026");
-  await editor.getByRole("button", { name: "Sign in", exact: true }).click();
+  await editor.getByRole("button", { name: "Sign In", exact: true }).click();
   await editor.waitForResponse(
     (r) => r.url().includes("/api/websites/sites") && r.ok(),
   );

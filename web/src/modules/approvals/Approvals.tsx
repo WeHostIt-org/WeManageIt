@@ -202,7 +202,7 @@ export function Prompt({
 function Links({ urls }: { urls: NonNullable<Approval["urls"]> }) {
   return (
     <details className="approval-links">
-      <summary>Links for people and other systems</summary>
+      <summary>Links for People and Other Systems</summary>
       {(
         [
           ["Approval page", urls.page],
@@ -285,7 +285,7 @@ export default function Approvals({ workspace }: { workspace?: string }) {
         </button>
       </div>
       {!loading && list.length === 0 ? (
-        <Empty title={all ? "No approvals yet" : "Nothing waits for you"}>
+        <Empty title={all ? "No Approvals Yet" : "Nothing waits for you"}>
           Workflows wait with approval() and Flows with approval steps; what
           they wait for appears here.
         </Empty>

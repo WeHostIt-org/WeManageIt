@@ -119,7 +119,7 @@ export default function Maintenance({ role }: { role: Role }) {
               className="primary"
               onClick={() => setEditing(blank())}
             >
-              New window
+              New Window
             </button>
           )
         }
@@ -127,7 +127,7 @@ export default function Maintenance({ role }: { role: Role }) {
       <ErrorBox error={error} />
       {windows && windows.length === 0 ? (
         <Empty
-          title="No maintenance windows"
+          title="No Maintenance Windows"
           action={
             operator && (
               <button
@@ -135,7 +135,7 @@ export default function Maintenance({ role }: { role: Role }) {
                 className="primary"
                 onClick={() => setEditing(blank())}
               >
-                New window
+                New Window
               </button>
             )
           }
@@ -211,7 +211,7 @@ export default function Maintenance({ role }: { role: Role }) {
                           actions={[
                             { label: "Edit", onSelect: () => setEditing(w) },
                             {
-                              label: w.active ? "Turn off" : "Turn on",
+                              label: w.active ? "Turn Off" : "Turn On",
                               onSelect: () => toggle(w),
                             },
                             {
@@ -308,7 +308,7 @@ function WindowEditor({
       : [...list, v].sort((a, b) => a - b);
   return (
     <Modal
-      title={w.id ? "Edit maintenance window" : "New maintenance window"}
+      title={w.id ? "Edit Maintenance Window" : "New Maintenance Window"}
       onClose={onClose}
       wide
     >
@@ -545,7 +545,7 @@ function WindowEditor({
             Cancel
           </button>
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Saving…" : "Save window"}
+            {busy ? "Saving…" : "Save Window"}
           </button>
         </div>
       </form>

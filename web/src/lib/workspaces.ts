@@ -128,6 +128,42 @@ export const pageAreas = {
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
+// Words a title keeps in lowercase unless they open or close it.
+const minorWords = new Set(
+  "a an the and or nor but of in on at to for by with as per via vs".split(" "),
+);
+
+/** Title Case for a title written in sentence case: "Status page incidents"
+ * becomes "Status Page Incidents", "Backup & recovery" "Backup & Recovery".
+ * Words that already carry capitals (API, GitOps, SLOs) keep them. */
+export function titleCase(s: string) {
+  const words = s.split(" ");
+  return words
+    .map((w, i) =>
+      w
+        .split("-")
+        .map((part, _, parts) => {
+          const inside =
+            i > 0 &&
+            i < words.length - 1 &&
+            parts.length === 1 &&
+            minorWords.has(part);
+          return /^[a-z]/.test(part) && !inside
+            ? part[0].toUpperCase() + part.slice(1)
+            : part;
+        })
+        .join("-"),
+    )
+    .join(" ");
+}
+
+/** A page's name as navigation, breadcrumbs, headers and search show it.
+ * Page names stay in sentence case because links, saved last pages and the
+ * server's attention items use them as ids. */
+export const pageTitle = (p: Page) => titleCase(p);
+/** A workspace area's name as the sidebar and the area menu show it. */
+export const areaTitle = (a: WorkspaceArea) => titleCase(a);
+
 // Pages only administrators open; others are sent to Overview, and search
 // leaves them out of everyone else's results.
 export const adminPages: Page[] = [
