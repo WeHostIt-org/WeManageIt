@@ -657,7 +657,7 @@ export default function Servers({
               Cancel
             </button>
             <button className="danger" disabled={busy} onClick={confirmRevoke}>
-              Revoke {revoke.kind}
+              Revoke {revoke.kind === "server" ? "Server" : "Key"}
             </button>
           </div>
         </Modal>
