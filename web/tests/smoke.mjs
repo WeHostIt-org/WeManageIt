@@ -27,6 +27,7 @@ const password = "browser-test-password-2026";
 // navigation is not showing.
 const areaOf = {
   Overview: "Overview",
+  Activity: "Overview",
   Environments: "Infrastructure",
   Servers: "Infrastructure",
   Containers: "Infrastructure",
@@ -44,7 +45,12 @@ async function signOut(p) {
 async function go(p, name) {
   const button = p
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true });
+    // Some entries carry a count badge, e.g. "Environments 1".
+    .getByRole("button", {
+      name: new RegExp(
+        "^" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "( \\d+)?$",
+      ),
+    });
   if (!(await button.isVisible())) {
     await p.getByRole("button", { name: /Workspace area:/ }).click();
     await p
@@ -76,9 +82,8 @@ try {
   };
   await providersTab();
   await page.getByLabel("Public workspace URL", { exact: true }).fill(base);
-  await page
-    .getByLabel("Allow self-registration (local and SSO)", { exact: true })
-    .check();
+  // "Both": the direct sign-up form and providers that allow self-signup.
+  await page.getByRole("radio", { name: /^Both\b/ }).check();
   await page
     .getByRole("button", { name: "Save Sign-In Settings", exact: true })
     .click();
@@ -227,7 +232,10 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: "Approve" })
     .click();
-  await page.getByText("pending-member was approved.").waitFor();
+  // Approving the last pending account removes the whole region.
+  await page
+    .getByRole("region", { name: "Waiting for approval" })
+    .waitFor({ state: "detached" });
   await security();
   await signup.getByLabel("Username", { exact: true }).fill("pending-member");
   await signup.getByLabel("Password", { exact: true }).fill(password);
@@ -357,15 +365,14 @@ try {
   await go(page, "Environments");
   await page
     .getByRole("button", { name: "Connect Environment", exact: true })
+    .first()
     .click();
+  await page.getByRole("radio", { name: "Docker engine", exact: true }).check();
   await page.getByLabel("Environment name").fill("Browser test engine");
   await page.getByLabel("Tags").fill("test, local");
   await page.getByRole("button", { name: "Save environment" }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: /Environments/ })
-    .click();
+  await go(page, "Environments");
   await page.getByRole("heading", { name: "Browser test engine" }).waitFor();
   await page.getByRole("button", { name: "Edit Browser test engine" }).click();
   await page.getByLabel("Environment name").fill("Renamed engine");
@@ -454,7 +461,7 @@ try {
   });
   await hostCard.getByRole("button", { name: "Revoke", exact: true }).click();
   await page
-    .getByRole("button", { name: "Revoke server", exact: true })
+    .getByRole("button", { name: "Revoke Server", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await hostCard.getByText("Revoked", { exact: true }).waitFor();
@@ -484,8 +491,11 @@ try {
     );
     assert.equal(removed.status(), 200);
   }
+  // A reload keeps the current page.
   await page.reload();
-  await page.getByRole("heading", { name: "Operations overview" }).waitFor();
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .waitFor();
 
   await go(page, "Executions");
   await page.getByRole("button", { name: "Pause Queue", exact: true }).click();
@@ -851,15 +861,9 @@ try {
   await page.getByLabel("Initial password").fill(password);
   await page.getByRole("button", { name: "Add user" }).click();
   await page.getByText("User created.").waitFor();
-  await page
-    .getByRole("navigation", { name: "Administration", exact: true })
-    .getByRole("button", { name: "Activity" })
-    .click();
+  await go(page, "Activity");
   await page.getByRole("cell", { name: "user.create", exact: true }).waitFor();
-  await page
-    .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: /Environments/ })
-    .click();
+  await go(page, "Environments");
   await page.getByRole("button", { name: "Forget Renamed engine" }).click();
   await page
     .getByRole("button", { name: "Forget Environment", exact: true })
@@ -867,6 +871,8 @@ try {
   await page
     .getByRole("heading", { name: "Your first connection starts here" })
     .waitFor();
+  // Overview is only in the Overview area's navigation.
+  await go(page, "Overview");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Open navigation" }).click();
   await page
@@ -887,8 +893,7 @@ try {
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "mobile.png"),
       fullPage: true,
     });
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByLabel("Username", { exact: true }).fill("browser-viewer");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
@@ -942,7 +947,11 @@ try {
 } catch (error) {
   console.error(
     "Browser alerts:",
-    await page.getByRole("alert").allTextContents(),
+    // A failure mid-navigation must not hide the original error.
+    await page
+      .getByRole("alert")
+      .allTextContents()
+      .catch(() => []),
   );
   throw error;
 } finally {
