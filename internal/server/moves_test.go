@@ -483,7 +483,8 @@ func TestMoveWorkloads(t *testing.T) {
 		t.Helper()
 		var j struct{ ID, State, Output, Error string }
 		json.Unmarshal(data, &j)
-		for i := 0; i < 500 && j.State != "succeeded" && j.State != "failed"; i++ {
+		// Allow for a slow runner under -race, as the import test does.
+		for deadline := time.Now().Add(2 * time.Minute); j.State != "succeeded" && j.State != "failed" && time.Now().Before(deadline); {
 			time.Sleep(20 * time.Millisecond)
 			json.Unmarshal(call(admin, "GET", "/api/jobs/"+j.ID, nil, 200), &j)
 		}
