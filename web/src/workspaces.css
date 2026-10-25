@@ -38,6 +38,10 @@
 }
 .workspace-options button {
   display: flex;
+  /* The menu is a nav, which styles.css makes a flex column: without this,
+     once the areas outgrow max-height every row shrinks unevenly instead of
+     the menu scrolling. */
+  flex-shrink: 0;
   align-items: center;
   gap: 0.75rem;
   width: 100%;
