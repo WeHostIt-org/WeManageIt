@@ -360,7 +360,9 @@ func TestImportFromKomodo(t *testing.T) {
 	call(admin, "POST", "/api/imports/"+p.ID+"/apply", map[string]any{"items": keys, "deploy": true, "version": p.Version - 1}, 409)
 	var j struct{ ID, State, Output, Error string }
 	json.Unmarshal(call(admin, "POST", "/api/imports/"+p.ID+"/apply", map[string]any{"items": keys, "deploy": true, "version": p.Version}, 202), &j)
-	for i := 0; i < 500 && j.State != "failed" && j.State != "succeeded"; i++ {
+	// The apply pulls an image and starts a container: allow for a slow
+	// runner under -race (ten seconds was too few) but stop once it ends.
+	for deadline := time.Now().Add(2 * time.Minute); j.State != "failed" && j.State != "succeeded" && time.Now().Before(deadline); {
 		time.Sleep(20 * time.Millisecond)
 		json.Unmarshal(call(admin, "GET", "/api/jobs/"+j.ID, nil, 200), &j)
 	}
