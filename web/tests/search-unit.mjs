@@ -9,6 +9,7 @@ import {
   clauses,
   complete,
   durationMs,
+  fieldNames,
   fromLegacy,
   isLegacy,
   logsQuery,
@@ -314,4 +315,27 @@ test("byte offsets, durations and links", () => {
   assert.deepEqual(parseSearchHash(searchHash(s)), s);
   assert.deepEqual(parseSearchHash("#Overview"), { q: "", from: "", to: "" });
   assert.equal(searchHash({}), "#Search");
+});
+
+test("field names survive a type sent without fields", () => {
+  // A fresh Core's types endpoint once sent "fields": null for types with
+  // none of their own, and the query bar blanked the Search page.
+  const names = fieldNames({
+    common: [{ name: "name", kind: "text", label: "Name" }],
+    types: [
+      { name: "user", label: "Users", icon: "", fields: null, source: "core" },
+      { name: "site", label: "Sites", icon: "", source: "core" },
+      {
+        name: "container",
+        label: "Containers",
+        icon: "",
+        fields: [{ name: "image", kind: "keyword", label: "Image" }],
+        source: "core",
+      },
+    ],
+    sources: ["entities"],
+  });
+  assert.deepEqual([...names.keys()], ["in", "type", "name", "image"]);
+  assert.equal(names.get("image"), "Image");
+  assert.deepEqual([...fieldNames(null).keys()], ["in", "type"]);
 });

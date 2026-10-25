@@ -236,7 +236,7 @@ function Resources({
   }
   const fieldLabel = (f: string) =>
     types?.common.find((c) => c.name === f)?.label ||
-    types?.types.flatMap((t) => t.fields).find((c) => c.name === f)?.label ||
+    types?.types.flatMap((t) => t.fields ?? []).find((c) => c.name === f)?.label ||
     (f === "type" ? "Type" : f[0].toUpperCase() + f.slice(1));
   const iconOf = (type: string) =>
     types?.types.find((t) => t.name === type)?.icon;
