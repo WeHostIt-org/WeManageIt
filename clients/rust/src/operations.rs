@@ -3208,6 +3208,15 @@ impl Client {
         self.call("GET", "/api/monitoring", query, None).await
     }
 
+    /// Read the Infrastructure overview.
+    ///
+    /// Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds.
+    ///
+    /// `GET /api/infrastructure/overview` · requires any role.
+    pub async fn read_infrastructure_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/infrastructure/overview", query, None).await
+    }
+
     /// Read historical server metrics.
     ///
     /// Query range: 1h, 6h, 24h (default), 7d or 30d; environment limits it to one server. Percentages are averaged per bucket of about 300 per range.

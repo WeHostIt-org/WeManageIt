@@ -401,6 +401,7 @@ export type IncidentRule = { action: string; assetId?: string; autoResolve?: boo
 export type IncidentSettings = { groupMinutes?: number; linkHours?: number; privateHosts?: string[] | null; reopenMinutes?: number; retentionDays?: number; timelineAuditDetails?: boolean; updatedAt?: string; version?: number; };
 export type IncidentTestResult = { codeSent: boolean; message: string; ok: boolean; };
 export type IncidentTransition = { message?: string; };
+export type InfrastructureOverview = { counts: { critical: number; failedDeployments: number; firing: number; imageUpdates: number; offline: number; online: number; servers: number; warnings: number; }; generatedAt: string; intervalSeconds: number; items: ({ at: string; category: string; detail: string; environment: string; environmentId: string; id: string; incident: { number: number; state: string; title: string; } | null; jobId: string; level: string; page: string; resourceId: string; resourceKind: string; resourceName: string; source: string; title: string; })[] | null; liveSeconds: number; servers: ({ agent: { approved: boolean; lastSeen: string; mode: string; online: boolean; revoked: boolean; } | null; alerts: ({ environment: string; environmentId: string; id: number; level: string; resolvedAt: string | null; resource: string; startedAt: string; threshold: number; value: number; })[] | null; environmentId: string; kind: string; lastAttempt: string | null; lastError: string; latest: { at: string; cpu: number; diskTotal: number; diskUsed: number; disks: ({ device: string; fsType: string; mount: string; total: number; used: number; })[] | null; memoryTotal: number; memoryUsed: number; } | null; name: string; supported: boolean; tags: string[] | null; thresholds: { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; }; })[] | null; unavailable: string[] | null; };
 export type InstanceConfig = { document: string; };
 export type InstanceConfigInput = { document: string; prune?: boolean; };
 export type InstanceConfigPlan = { applied: boolean; changes: ({ action: string; error: string; fields: ({ field: string; from: unknown; to: unknown; })[] | null; name: string; section: string; })[] | null; problems: string[] | null; };
@@ -3025,6 +3026,12 @@ export interface Operations {
    * `GET /api/monitoring` · requires any role.
    */
   readServerMonitoringStatus(query?: Query): Promise<MonitoredServer[]>;
+  /**
+   * Read the Infrastructure overview.
+   * Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds.
+   * `GET /api/infrastructure/overview` · requires any role.
+   */
+  readInfrastructureOverview(query?: Query): Promise<InfrastructureOverview>;
   /**
    * Read historical server metrics.
    * Query range: 1h, 6h, 24h (default), 7d or 30d; environment limits it to one server. Percentages are averaged per bucket of about 300 per range.
@@ -9666,6 +9673,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readIncidentSResponderContext: ["GET","/api/incidents/{id}/context",["id"],false],
   readIncidentSTimeline: ["GET","/api/incidents/{id}/timeline",["id"],false],
   readIncidentSettings: ["GET","/api/incidents/settings",[],false],
+  readInfrastructureOverview: ["GET","/api/infrastructure/overview",[],false],
   readIngestionStatistics: ["GET","/api/observe/ingest/stats",[],false],
   readIngressForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],false],
   readInstalledPlugin: ["GET","/api/plugins/{id}",["id"],false],

@@ -3078,6 +3078,15 @@ class Operations:
         """
         return self.call("GET", "/api/monitoring", query, None)
 
+    def read_infrastructure_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Infrastructure overview.
+
+        Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds.
+
+        ``GET /api/infrastructure/overview`` · requires any role.
+        """
+        return self.call("GET", "/api/infrastructure/overview", query, None)
+
     def read_historical_server_metrics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read historical server metrics.
 
