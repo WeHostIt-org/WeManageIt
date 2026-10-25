@@ -213,7 +213,7 @@ function CardinalityPanel({ metric, onPick }: { metric: string; onPick: (m: stri
                       </button>
                     </th>
                     <td className="num">
-                      {m.series.toLocaleString()} {m.series > 10000 && <Status tone="warn">High</Status>}
+                      {(m.series ?? 0).toLocaleString()} {m.series > 10000 && <Status tone="warn">High</Status>}
                     </td>
                   </tr>
                 ))}
@@ -233,7 +233,7 @@ function CardinalityPanel({ metric, onPick }: { metric: string; onPick: (m: stri
                 {(c.data.labels ?? []).slice(0, 20).map((l) => (
                   <tr key={l.name}>
                     <th scope="row">{l.name}</th>
-                    <td className="num">{l.values.toLocaleString()}</td>
+                    <td className="num">{(l.values ?? 0).toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>

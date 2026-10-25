@@ -384,9 +384,16 @@ func (m *Module) cardinality(w http.ResponseWriter, r *http.Request) {
 		Name   string `json:"name"`
 		Series int64  `json:"series"`
 	}
+	// A label's count is of its distinct values, which the web reads as
+	// values; sharing count's "series" left it undefined there.
+	type labelCount struct {
+		Name   string `json:"name"`
+		Values int64  `json:"values"`
+	}
 	ctx := r.Context()
 	metric := r.URL.Query().Get("metric")
-	var metrics, labels []count
+	var metrics []count
+	var labels []labelCount
 	rows, err := m.Store.DB.Query(ctx, `SELECT metric, count(*) FROM obs_series WHERE last_seen > now() - interval '1 hour' AND ($1='' OR metric=$1) GROUP BY 1 ORDER BY 2 DESC LIMIT 50`, metric)
 	if err == nil {
 		for rows.Next() {
@@ -401,8 +408,8 @@ func (m *Module) cardinality(w http.ResponseWriter, r *http.Request) {
 		WHERE last_seen > now() - interval '1 hour' AND ($1='' OR metric=$1) AND k <> '__name__' GROUP BY 1 ORDER BY 2 DESC LIMIT 50`, metric)
 	if err == nil {
 		for rows.Next() {
-			var c count
-			if rows.Scan(&c.Name, &c.Series) == nil {
+			var c labelCount
+			if rows.Scan(&c.Name, &c.Values) == nil {
 				labels = append(labels, c)
 			}
 		}
