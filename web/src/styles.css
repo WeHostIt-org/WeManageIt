@@ -2957,7 +2957,7 @@ dialog .form-actions {
   color: var(--text-92a089);
   pointer-events: none;
 }
-.global-search input {
+.global-search > input {
   padding: 8px 34px 8px 34px;
   font-size: 0.875rem;
   background: var(--surface-ffffff);
