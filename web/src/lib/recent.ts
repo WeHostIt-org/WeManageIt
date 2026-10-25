@@ -1,6 +1,8 @@
 // Recently opened pages and resources, per user and per browser, for the
 // Overview's "Continue working" list. Storage may be unavailable; then the
 // list is simply empty.
+import { areaTitle, pageAreas, pageTitle, type Page } from "./workspaces";
+
 export type Visit = {
   // hash is the location to return to, without the leading "#".
   hash: string;
@@ -16,11 +18,22 @@ export function recentVisits(user: string): Visit[] {
   try {
     const list = JSON.parse(localStorage.getItem(key(user)) || "[]");
     return Array.isArray(list)
-      ? list.filter((v) => v && v.hash && v.title)
+      ? list.filter((v) => v && v.hash && v.title).map(retitle)
       : [];
   } catch {
     return [];
   }
+}
+
+// A page visit takes its title and area from the page id, so visits stored
+// before a page's display name changed (sentence case, a rename) show the
+// current one.
+function retitle(v: Visit): Visit {
+  if (v.hash === "Settings")
+    return { ...v, title: pageTitle("Settings"), kind: "Settings" };
+  if (!Object.hasOwn(pageAreas, v.hash)) return v;
+  const page = v.hash as Exclude<Page, "Settings">;
+  return { ...v, title: pageTitle(page), kind: areaTitle(pageAreas[page]) };
 }
 
 export function recordVisit(user: string, visit: Omit<Visit, "at">) {

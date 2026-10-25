@@ -370,7 +370,7 @@ export default function GlobalSearch({
       out.push({ label: "Pages and Settings", options: pageOptions });
     for (const g of found?.groups ?? [])
       out.push({
-        label: g.label,
+        label: titleCase(g.label),
         options: [
           ...g.hits.map((h) => ({
             key: g.type + "-" + h.id,
@@ -652,22 +652,42 @@ export default function GlobalSearch({
             {status}
           </p>
           <footer className="palette-hints" id={id + "-hints"}>
-            <span>
-              <kbd>↑</kbd>
-              <kbd>↓</kbd> move
-            </span>
-            <span>
-              <kbd>Enter</kbd> open
-            </span>
-            <span>
-              <kbd>Ctrl</kbd>+<kbd>Enter</kbd> search page
-            </span>
-            <span>
-              <kbd>Tab</kbd> actions
-            </span>
-            <span>
-              <kbd>Esc</kbd> {actionsOf ? "back" : "close"}
-            </span>
+            <dl>
+              <div>
+                <dt>
+                  <kbd aria-hidden="true">↑</kbd>
+                  <kbd aria-hidden="true">↓</kbd>
+                  <span className="sr-only">Up or down arrow</span>
+                </dt>
+                <dd>move</dd>
+              </div>
+              <div>
+                <dt>
+                  <kbd>Enter</kbd>
+                </dt>
+                <dd>open</dd>
+              </div>
+              <div>
+                <dt>
+                  <kbd>Ctrl</kbd>
+                  <span aria-hidden="true">+</span>
+                  <kbd>Enter</kbd>
+                </dt>
+                <dd>search page</dd>
+              </div>
+              <div>
+                <dt>
+                  <kbd>Tab</kbd>
+                </dt>
+                <dd>actions</dd>
+              </div>
+              <div>
+                <dt>
+                  <kbd>Esc</kbd>
+                </dt>
+                <dd>{actionsOf ? "back" : "close"}</dd>
+              </div>
+            </dl>
             <span
               className="palette-scope"
               title="Showing results you have access to"
