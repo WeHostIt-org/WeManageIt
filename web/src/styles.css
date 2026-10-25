@@ -2526,7 +2526,6 @@ button.host-entry:hover:not(:disabled) {
 }
 .monitor-server .text-button {
   justify-self: start;
-  gap: 6px;
 }
 .monitor-settings {
   margin-top: 20px;
@@ -3177,7 +3176,6 @@ td .resource-details {
 }
 .resource-chips .text-button {
   font-size: 0.875rem;
-  gap: 4px;
 }
 .details-form textarea {
   width: 100%;

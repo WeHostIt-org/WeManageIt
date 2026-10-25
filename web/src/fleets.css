@@ -107,9 +107,6 @@
   gap: 0.25rem 1rem;
 }
 .edge-run-head .text-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
   margin-left: auto;
 }
 .edge-runs ul {

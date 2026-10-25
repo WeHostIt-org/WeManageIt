@@ -607,7 +607,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
                           onClick={() => setEdit(s)}
                           aria-label={"Edit thresholds for " + s.name}
                         >
-                          <SlidersHorizontal size={14} />
+                          <SlidersHorizontal size={14} aria-hidden="true" />
                           Edit Thresholds
                         </button>
                       )}
