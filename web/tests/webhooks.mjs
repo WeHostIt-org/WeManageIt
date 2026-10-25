@@ -90,7 +90,7 @@ try {
     .getByRole("button", { name: "Git webhooks", exact: true })
     .click();
   await expect(
-    page.getByText("Connect a push to an action", { exact: true }),
+    page.getByText("Connect a push to an Action", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "New webhook", exact: true }).click();
   await page
@@ -215,7 +215,7 @@ try {
     .getByRole("button", { name: "Delete webhook", exact: true })
     .click();
   await expect(
-    page.getByText("Connect a push to an action", { exact: true }),
+    page.getByText("Connect a push to an Action", { exact: true }),
   ).toBeVisible();
   assert.equal((await api("/webhooks")).length, 0);
   // Exercise the real server's action adapters without running workloads.

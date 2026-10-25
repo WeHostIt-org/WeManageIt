@@ -77,8 +77,8 @@ function Agents() {
   return (
     <>
       <ErrorBox error={list.error} />
-      <p className="muted">Agents send server metrics and, by default, warning and error log lines. Choose per server what they collect.</p>
-      {list.data && list.data.length === 0 && <Empty title="No servers with agents">Add a server under Infrastructure; its agent then appears here.</Empty>}
+      <p className="muted">Agents send Server metrics and, by default, warning and error log lines. Choose per Server what they collect.</p>
+      {list.data && list.data.length === 0 && <Empty title="No Servers with agents">Add a Server under Infrastructure; its agent then appears here.</Empty>}
       {list.data && list.data.length > 0 && (
         <div className="table-scroll" tabIndex={0} role="region" aria-label="Agent collection">
           <table className="ox-table">
@@ -193,7 +193,7 @@ function AgentForm({ agent, onClose, onSaved }: { agent: AgentLogs; onClose: () 
               <label>
                 Lines
                 <select value={s.mode ?? ""} onChange={(e) => setSource(i, { ...s, mode: e.target.value || undefined })}>
-                  <option value="">As the server</option>
+                  <option value="">As the Server</option>
                   <option value="errors">Warnings and errors</option>
                   <option value="all">Everything</option>
                   <option value="off">Off</option>
@@ -251,7 +251,7 @@ service:
   ];
   return (
     <>
-      <Note>Every sender authenticates with an ingest token (Tokens tab) as Authorization: Bearer wmi_ingest_…. Data is tagged with the token's server and workspace.</Note>
+      <Note>Every sender authenticates with an ingest token (Tokens tab) as Authorization: Bearer wmi_ingest_…. Data is tagged with the token's Server and workspace.</Note>
       <div className="table-scroll" tabIndex={0} role="region" aria-label="Endpoints">
         <table className="ox-table">
           <thead>
@@ -400,7 +400,7 @@ function TokenForm({ environments, onClose, onCreated }: { environments: Environ
             </label>
           ))}
         </fieldset>
-        <Field label="Server" hint="Data is labelled with this server, so only people who may read it see it.">
+        <Field label="Server" hint="Data is labelled with this Server, so only people who may read it see it.">
           <select value={environmentId} onChange={(e) => setEnv(e.target.value)}>
             <option value="">None (instance level, administrators)</option>
             {environments.map((e) => (
@@ -599,14 +599,14 @@ function ScrapeForm({ job, environments, onClose, onSaved }: { job: ScrapeJob | 
           {j.scraper === "agent" && (
             <Field label="Agent">
               <select value={j.agentServer} onChange={(e) => setJ({ ...j, agentServer: e.target.value })} required>
-                <option value="">Choose a server</option>
+                <option value="">Choose a Server</option>
                 {environments.map((e) => (
                   <option key={e.id} value={e.id}>{e.name}</option>
                 ))}
               </select>
             </Field>
           )}
-          <Field label="Label data with server">
+          <Field label="Label data with Server">
             <select value={j.environmentId} onChange={(e) => setJ({ ...j, environmentId: e.target.value })}>
               <option value="">None (instance level)</option>
               {environments.map((e) => (
@@ -640,7 +640,7 @@ function ScrapeForm({ job, environments, onClose, onSaved }: { job: ScrapeJob | 
           <legend>Discovery</legend>
           <label className="check">
             <input type="checkbox" checked={!!j.discovery?.containers} onChange={(e) => setJ({ ...j, discovery: { httpSd: j.discovery?.httpSd ?? "", containers: e.target.checked } })} />
-            Containers labelled for scraping on the agent's server
+            Containers labelled for scraping on the agent's Server
           </label>
           <Field label="HTTP service discovery address">
             <input type="url" value={j.discovery?.httpSd ?? ""} onChange={(e) => setJ({ ...j, discovery: { containers: !!j.discovery?.containers, httpSd: e.target.value } })} />

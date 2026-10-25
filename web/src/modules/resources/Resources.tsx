@@ -28,7 +28,7 @@ import {
 
 export const kindLabels: Record<ResourceKind, string> = {
   environment: "Environment",
-  stack: "Compose stack",
+  stack: "Compose Stack",
   repository: "Git repository",
   checkout: "Checkout",
   build: "Image build",
@@ -232,7 +232,7 @@ export function DetailsEditor({
           label="Tags"
           hint={
             resource.kind === "environment"
-              ? "Comma separated, up to 20. These are the environment's tags, also used by servers and Procedures."
+              ? "Comma separated, up to 20. These are the environment's tags, also used by Servers and Procedures."
               : "Comma separated, up to 20."
           }
         >
@@ -428,7 +428,7 @@ export default function Resources({
         <Empty title="Nothing matches">
           {query || kind || tag
             ? "Try another search, kind or tag."
-            : "Resources appear here as you connect environments and add stacks, repositories, Procedures and more."}
+            : "Resources appear here as you connect environments and add Stacks, repositories, Procedures and more."}
         </Empty>
       ) : (
         <div className="table-wrap">

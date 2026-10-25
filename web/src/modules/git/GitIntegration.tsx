@@ -335,7 +335,7 @@ function RepoForm({
           Deploy with the repository's files
         </label>
         <p className="editor-hint">
-          Keeps the commit's files in a project directory on the server, so
+          Keeps the commit's files in a project directory on the Server, so
           relative bind mounts, env_file, configs, includes and build contexts
           work. Needs a server whose agent runs with -projects, or Core's local
           engine. Files the containers create there are kept between deploys.

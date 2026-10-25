@@ -138,7 +138,7 @@ export default function StackWorkspace({
       <ResourceHeader
         crumbs={crumbs}
         title={stack.name}
-        kind={sourceLabel(source) || "Compose stack"}
+        kind={sourceLabel(source) || "Compose Stack"}
         meta={
           <>
             {declared.length} service{declared.length === 1 ? "" : "s"} on{" "}
@@ -255,7 +255,7 @@ export default function StackWorkspace({
                               {d.name}
                               {live?.ignored && (
                                 <small className="row-detail">
-                                  Ignored for stack health
+                                  Ignored for Stack health
                                 </small>
                               )}
                               {list.map((c) => (
@@ -397,7 +397,7 @@ export default function StackWorkspace({
                         [
                           "Source",
                           source.mode === "host"
-                            ? "Compose files on the server"
+                            ? "Compose files on the Server"
                             : "Edited in WeManageIt",
                         ],
                         [
@@ -428,8 +428,8 @@ export default function StackWorkspace({
                     Backup policies
                   </button>
                   <span>
-                    Recovery points for {environment?.name ?? "this server"},
-                    where this stack's volumes and databases are protected
+                    Recovery points for {environment?.name ?? "this Server"},
+                    where this Stack's volumes and databases are protected
                   </span>
                 </li>
                 <li>
@@ -445,7 +445,7 @@ export default function StackWorkspace({
                             ...instances.map((c) => c.Image),
                           ]),
                         ],
-                        label: `stack ${stack.name}`,
+                        label: `Stack ${stack.name}`,
                       })
                     }
                   >
@@ -453,7 +453,7 @@ export default function StackWorkspace({
                   </button>
                   <span>
                     Findings whose image or package matches {stack.name}, on its
-                    server
+                    Server
                   </span>
                 </li>
                 <li>

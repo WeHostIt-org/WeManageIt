@@ -1012,7 +1012,7 @@ try {
   });
 
   // Scanning a server.
-  await page.getByRole("button", { name: "Scan a server" }).click();
+  await page.getByRole("button", { name: "Scan a Server" }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Server", { exact: true })).toHaveValue(
     shop.id,

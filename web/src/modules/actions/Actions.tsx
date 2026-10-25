@@ -732,7 +732,7 @@ export default function Actions({
             ? `Workers tagged ${draft.settings.tag}`
             : servers.find((s) => s.id === draft.settings.environmentId)?.name
               ? `A container on ${servers.find((s) => s.id === draft.settings.environmentId)!.name}`
-              : "No server chosen";
+              : "No Server chosen";
   const tabs: [Tab, string][] = [
     ["code", "Code"],
     ["inputs", inputCount ? `Inputs (${inputCount})` : "Inputs"],
@@ -1632,7 +1632,7 @@ export default function Actions({
             }}
           >
             <p>
-              The draft becomes version {loaded.version + 1}. Runs, schedules,
+              The draft becomes version {loaded.version + 1}. Runs, Schedules,
               Procedures and calls use it from now on.
             </p>
             {loaded.draft && loaded.draft.baseVersion !== loaded.version && (

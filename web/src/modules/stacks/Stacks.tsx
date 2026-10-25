@@ -298,7 +298,7 @@ export default function Stacks({
       {moving && selected && (
         <MoveDialog
           target={{ kind: "stack", id: selected }}
-          name={stacks.find((x) => x.id === selected)?.name ?? "stack"}
+          name={stacks.find((x) => x.id === selected)?.name ?? "Stack"}
           sourceId={stacks.find((x) => x.id === selected)?.environmentId ?? ""}
           environments={environments}
           onClose={() => setMoving(false)}
@@ -329,7 +329,7 @@ export default function Stacks({
       {!only && (
         <SectionTitle
           eyebrow="APPLICATIONS"
-          title="Compose stacks"
+          title="Compose Stacks"
           description="A definition, a few services, and a home on your infrastructure."
           action={
             <div className="stack-top-actions">
@@ -346,7 +346,7 @@ export default function Stacks({
                 onClick={() => choose()}
               >
                 <Plus size={18} />
-                New stack
+                New Stack
               </button>
             </div>
           }
@@ -354,7 +354,7 @@ export default function Stacks({
       )}
       {environments.length === 0 ? (
         <Empty title="An environment comes first">
-          Connect a Docker engine before creating a stack.
+          Connect a Docker engine before creating a Stack.
         </Empty>
       ) : (
         <div className={only ? "stack-layout single" : "stack-layout"}>
@@ -366,7 +366,7 @@ export default function Stacks({
               <div className="search">
                 <Search size={16} />
                 <input
-                  aria-label="Search stacks and services"
+                  aria-label="Search Stacks and services"
                   placeholder="Stack, service or image…"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -400,11 +400,11 @@ export default function Stacks({
                 <p className="muted">Saved definitions will appear here.</p>
               )}
               {stacks.length > 0 && listed.length === 0 && (
-                <p className="muted">No stack or service matches.</p>
+                <p className="muted">No Stack or service matches.</p>
               )}
               {dirty && (
                 <p className="notice">
-                  Save your changes before switching stacks.
+                  Save your changes before switching Stacks.
                 </p>
               )}
             </aside>
@@ -535,7 +535,7 @@ export default function Stacks({
               Editor files use an isolated temporary directory. Host files use
               the first file’s directory for relative paths. Deploying manages
               the exact project name on the selected engine. Upgrade agents
-              before using advanced stack settings.
+              before using advanced Stack settings.
             </p>
             <div className="editor-actions">
               <button
@@ -546,7 +546,7 @@ export default function Stacks({
                 {busy
                   ? "Working…"
                   : importCandidate
-                    ? "Import stack"
+                    ? "Import Stack"
                     : "Save definition"}
               </button>
               <button
@@ -568,7 +568,7 @@ export default function Stacks({
               </button>
               <button
                 title="Start existing services"
-                aria-label="Start stack"
+                aria-label="Start Stack"
                 disabled={busy || !selected || dirty}
                 onClick={() => {
                   setServiceTarget("");
@@ -579,7 +579,7 @@ export default function Stacks({
               </button>
               <button
                 title="Stop services"
-                aria-label="Stop stack"
+                aria-label="Stop Stack"
                 disabled={busy || !selected || dirty}
                 onClick={() => {
                   setServiceTarget("");
@@ -595,7 +595,7 @@ export default function Stacks({
                 Tear down
               </button>
               <button
-                title="Move to another server with its data"
+                title="Move to another Server with its data"
                 disabled={busy || !selected || dirty}
                 onClick={() => setMoving(true)}
               >
@@ -604,7 +604,7 @@ export default function Stacks({
               </button>
               <button
                 title="Forget saved definition"
-                aria-label="Forget stack"
+                aria-label="Forget Stack"
                 disabled={busy || !selected || dirty}
                 onClick={() => setConfirm("forget")}
               >

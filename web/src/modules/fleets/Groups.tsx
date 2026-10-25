@@ -59,7 +59,7 @@ export default function Groups({
             <strong>No groups yet</strong>
             <p>
               Group environments by stage, customer, site or business unit,
-              or gather agent-managed servers into an Edge group. Fleet
+              or gather agent-managed Servers into an Edge group. Fleet
               deployments, Edge jobs, policies and access then target the
               group instead of each environment.
             </p>
@@ -140,7 +140,7 @@ export default function Groups({
             <dl className="facts">
               <div>
                 <dt>Kind</dt>
-                <dd>{group.kind === "edge" ? "Edge group (agent servers only)" : "Environment group"}</dd>
+                <dd>{group.kind === "edge" ? "Edge group (agent Servers only)" : "Environment group"}</dd>
               </div>
               <div>
                 <dt>Segments</dt>
@@ -221,7 +221,7 @@ function MemberTable({
     return (
       <p className="panel-note">
         No environments match yet. Choose environments or tags; Edge groups
-        only hold agent-managed servers.
+        only hold agent-managed Servers.
       </p>
     );
   return (
@@ -240,7 +240,7 @@ function MemberTable({
             <tr key={m.id}>
               <th scope="row">{m.name}</th>
               <td>
-                {m.kind === "kubernetes" ? "Kubernetes" : m.edge ? "Agent server" : "Docker"}
+                {m.kind === "kubernetes" ? "Kubernetes" : m.edge ? "Agent Server" : "Docker"}
               </td>
               <td>{m.explicit ? "Chosen" : "Tag match"}</td>
               {onVariables && (
@@ -404,7 +404,7 @@ function GroupEditor({
         <fieldset className="fleet-checks">
           <legend>Also include</legend>
           {choosable.length === 0 && (
-            <p className="muted">No agent-managed servers are enrolled yet.</p>
+            <p className="muted">No agent-managed Servers are enrolled yet.</p>
           )}
           {choosable.map((e) => (
             <label key={e.id} className="check">

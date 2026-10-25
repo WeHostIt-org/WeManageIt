@@ -308,7 +308,7 @@ try {
     page.getByRole("region", { name: "Workspace status" }),
   ).toContainText("1 container on older images");
   await navigation().getByRole("button", { name: "Procedures" }).click();
-  await page.getByRole("button", { name: "Create procedure" }).click();
+  await page.getByRole("button", { name: "Create Procedure" }).click();
   await page
     .locator("dialog")
     .getByLabel("Action 1.1", { exact: true })

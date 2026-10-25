@@ -39,7 +39,7 @@ export function StepPlaces({ item }: { item: PlanItem }) {
   if (!item.places)
     return (
       <p className="muted">
-        Planned before plans recorded their servers: make the plan again to run
+        Planned before plans recorded their Servers: make the plan again to run
         it.
       </p>
     );
@@ -48,7 +48,7 @@ export function StepPlaces({ item }: { item: PlanItem }) {
       <small>
         Changes only:{" "}
         {item.places.length === 0
-          ? "not in use on any server"
+          ? "not in use on any Server"
           : item.places
               .map(
                 (p) =>
@@ -462,7 +462,7 @@ export function PolicyMore({
           checked={r.backupFirst}
           onChange={(e) => setRemediation({ backupFirst: e.target.checked })}
         />
-        Back the server up first when it has no recent backup
+        Back the Server up first when it has no recent backup
       </label>
       <h4>Weekly report</h4>
       <label className="check">
@@ -579,8 +579,8 @@ export function PolicyMore({
       </label>
       <h4>Access</h4>
       <p className="muted">
-        Limit people who are not administrators to some servers. People not
-        limited see every server.
+        Limit people who are not administrators to some Servers. People not
+        limited see every Server.
       </p>
       {people.map((p) => {
         const limited = p.id in policy.access;

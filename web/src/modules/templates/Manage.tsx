@@ -149,7 +149,7 @@ function TemplateEditor({ draft: initial, onClose, onSaved }: { draft: Partial<T
           </Field>
           <Field label="Kind">
             <select value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as Template["kind"] })}>
-              <option value="compose">Compose stack</option>
+              <option value="compose">Compose Stack</option>
               <option value="kubernetes">Kubernetes manifest</option>
             </select>
           </Field>

@@ -52,7 +52,7 @@ export function SandboxFields({
             mode === "process"
               ? "Linux namespaces (bubblewrap) around the process on Core or a Linux worker. Container runtimes on Core get the same limits in their container."
               : mode === "container"
-                ? "A container with no capabilities and no privilege escalation, on a Docker server" +
+                ? "A container with no capabilities and no privilege escalation, on a Docker Server" +
                   (kind === "deno" ? ": Deno runs in the denoland/deno image." : ".")
                 : undefined
           }
@@ -100,7 +100,7 @@ export function SandboxFields({
                 <Field label="Processes">
                   <input type="number" min={0} value={value.pids ?? 0} onChange={(e) => set({ pids: Number(e.target.value) || undefined })} />
                 </Field>
-                <Field label="Container runtime" hint="Such as runsc (gVisor); empty uses the server's default.">
+                <Field label="Container runtime" hint="Such as runsc (gVisor); empty uses the Server's default.">
                   <input value={value.runtime ?? ""} onChange={(e) => set({ runtime: e.target.value || undefined })} />
                 </Field>
                 <Field label="Run as user" hint="A user or UID, optionally :group.">
@@ -166,7 +166,7 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
             </label>
             <p className="muted">
               Actions with their own sandbox use it instead of the default. SQL and SSH Actions run their work elsewhere and
-              are never sandboxed. Workers run process sandboxes; container sandboxes run from Core on a Docker server.
+              are never sandboxed. Workers run process sandboxes; container sandboxes run from Core on a Docker Server.
             </p>
           </>
         )}

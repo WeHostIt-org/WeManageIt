@@ -377,7 +377,7 @@ function DeploymentEditor({
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </Field>
-          <Field label="Compose project" hint="The stack name on every environment.">
+          <Field label="Compose project" hint="The Stack name on every environment.">
             <input
               value={draft.project}
               required
@@ -508,7 +508,7 @@ function DeploymentEditor({
         </div>
         {draft.id && confirm && (
           <p className="muted">
-            Deleting forgets the deployment. Saved stacks and running services
+            Deleting forgets the deployment. Saved Stacks and running services
             on its environments stay as they are.
           </p>
         )}

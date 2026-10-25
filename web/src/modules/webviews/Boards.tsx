@@ -450,7 +450,7 @@ export default function Boards({
 
   const offerList = offers.length > 0 && (
     <div className="wv-offers">
-      <h3>Found on your servers</h3>
+      <h3>Found on your Servers</h3>
       <ul>
         {offers.map((s) => (
           <li key={s.url}>
@@ -517,7 +517,7 @@ export default function Boards({
             <span />
           </div>
           <div className="wv-welcome-copy">
-            <h1 id="wv-welcome">Your web apps, beside your servers</h1>
+            <h1 id="wv-welcome">Your web apps, beside your Servers</h1>
             <p>
               Pin the dashboards and admin pages you check every day, such as
               Grafana, your router or a container's own interface, to a board.

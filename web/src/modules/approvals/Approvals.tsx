@@ -109,7 +109,7 @@ export function Respond({
     >
       {approval.description && <Markdown source={approval.description} />}
       <p className="muted">
-        {approval.sourceName} · started by {approval.startedBy || "a schedule"}{" "}
+        {approval.sourceName} · started by {approval.startedBy || "a Schedule"}{" "}
         · expires {new Date(approval.expiresAt).toLocaleString()} ·{" "}
         {rules(approval)}
       </p>

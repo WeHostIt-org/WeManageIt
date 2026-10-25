@@ -860,7 +860,7 @@ export default function StepEditor({
                   : undefined,
             })
           }
-          hint="Checked after the step, with its result as result: ends the flow, or leaves the loop it is in."
+          hint="Checked after the step, with its result as result: ends the Flow, or leaves the loop it is in."
         />
         {step.stop_after_if && (
           <div className="form-grid">
@@ -913,7 +913,7 @@ export default function StepEditor({
                 set({ delete_after_use: e.target.checked || undefined })
               }
             />
-            Delete its arguments, output and result once the flow has used them
+            Delete its arguments, output and result once the Flow has used them
             (for secrets; restarting after it then runs it again)
           </label>
         )}

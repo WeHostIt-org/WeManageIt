@@ -1093,7 +1093,7 @@ function ResourcePicker({
         kind: "container",
         environmentId: scope,
         name: v,
-        label: `${o.label} on ${scopes.find((s) => s.id === scope)?.name ?? "server"}`,
+        label: `${o.label} on ${scopes.find((s) => s.id === scope)?.name ?? "Server"}`,
       });
     else if (type === "kubernetes")
       onChange({
@@ -1138,7 +1138,7 @@ function ResourcePicker({
             {type === "docker" && sockets.length > 0 ? (
               <>
                 {scopes.length > 0 && (
-                  <optgroup label="WeManageIt servers">
+                  <optgroup label="WeManageIt Servers">
                     {scopes.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -1182,7 +1182,7 @@ function ResourcePicker({
             {options
               ? "Choose…"
               : scoped && !scope
-                ? `Choose a ${words[type]?.toLowerCase()} first`
+                ? `Choose a ${type === "kubernetes" ? "cluster" : words[type]} first`
                 : "Loading…"}
           </option>
           {options?.map((o) => (

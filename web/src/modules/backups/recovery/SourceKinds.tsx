@@ -124,7 +124,7 @@ export function RecoverySourceFields({
       <div className="rc-source">
         <Field
           label="Container"
-          hint="Its name on the policy's server. Its volumes, bind mounts, configuration and Compose files are captured together as one recovery point."
+          hint="Its name on the policy's Server. Its volumes, bind mounts, configuration and Compose files are captured together as one recovery point."
         >
           <input
             className="mono"
@@ -268,7 +268,7 @@ export function RecoverySourceFields({
       )}
       <p className="muted">
         Needs the agent running as root on the host with{" "}
-        <code>-machine-backups</code>; it reads every file on the server.
+        <code>-machine-backups</code>; it reads every file on the Server.
         Restores boot the machine from recovery media (Backups → Recovery).
       </p>
     </div>

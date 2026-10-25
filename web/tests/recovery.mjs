@@ -593,7 +593,7 @@ try {
   await list.getByRole("button", { name: "storage-01", exact: true }).click();
   await expect(page.getByText("Debian GNU/Linux 12 (bookworm)")).toBeVisible();
   await page.getByRole("button", { name: "Choose where" }).click();
-  await expect(page.getByLabel("Recovery server", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Recovery Server", { exact: true })).toHaveValue(
     rescue.id,
   );
   const mapping = page.getByLabel("Restore /dev/vda onto");
@@ -623,7 +623,7 @@ try {
   await page.getByRole("button", { name: "Back to recovery" }).click();
 
   // Recovery media.
-  await page.getByLabel("Recovery server name").fill("recovery-2026");
+  await page.getByLabel("Recovery Server name").fill("recovery-2026");
   await page.getByRole("button", { name: "Create recovery command" }).click();
   assert.equal(installed.method, "recovery");
   await expect(page.getByLabel("Command for the live system")).toHaveValue(

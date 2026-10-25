@@ -348,7 +348,7 @@ function AssetList({
           <option value="project">Group by project</option>
           <option value="owner">Group by owner</option>
           <option value="stage">Group by stage</option>
-          <option value="server">Group by server</option>
+          <option value="server">Group by Server</option>
           <option value="workspace">Group by workspace</option>
           <option value="site">Group by site</option>
         </select>
@@ -429,7 +429,7 @@ function AssetList({
           stage ||
           critical
             ? "Try other filters."
-            : "Assets appear as WeManageIt collects servers, stacks, containers, clusters and the rest; collection runs every few minutes."}
+            : "Assets appear as WeManageIt collects Servers, Stacks, containers, clusters and the rest; collection runs every few minutes."}
         </Empty>
       ) : (
         <div className="table-wrap">
@@ -1295,7 +1295,7 @@ function SettingsTab() {
               setSettings({ ...s, dnsEnrichment: e.target.checked })
             }
           />
-          Resolve domains to find the servers they point to (lookups only,
+          Resolve domains to find the Servers they point to (lookups only,
           through the probe guard; nothing connects)
         </label>
         <h2>Warranty and ownership</h2>

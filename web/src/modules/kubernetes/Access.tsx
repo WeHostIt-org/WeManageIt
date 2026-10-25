@@ -100,7 +100,7 @@ const settingRows: [keyof ClusterSettings, string, string][] = [
   [
     "restricted",
     "Restricted cluster",
-    "Only cluster administrators, access entries and server permissions reach the cluster. Off: operators act as operators and viewers as helpdesk across the cluster.",
+    "Only cluster administrators, access entries and Server permissions reach the cluster. Off: operators act as operators and viewers as helpdesk across the cluster.",
   ],
   [
     "defaultNamespaceAdminOnly",
@@ -229,7 +229,7 @@ export function AccessTab({
               <p className="panel-note">
                 No entries.{" "}
                 {view.settings.restricted
-                  ? "Only administrators and people with server permissions reach this cluster."
+                  ? "Only administrators and people with Server permissions reach this cluster."
                   : "People reach this cluster through their instance role."}
               </p>
             ) : (

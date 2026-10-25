@@ -129,12 +129,12 @@ type Kind = {
 };
 export const repositoryKinds: Record<string, Kind> = {
   local: {
-    label: "Directory on the server",
+    label: "Directory on the Server",
     fields: [
       {
         key: "path",
         label: "Directory",
-        hint: "An absolute path on the policy's server, mounted into the agent's container.",
+        hint: "An absolute path on the policy's Server, mounted into the agent's container.",
         placeholder: "/srv/backups/restic",
         required: true,
       },
@@ -442,7 +442,7 @@ function Editor({
         {kind === "restic" && (
           <Field
             label="Repository"
-            hint="Where restic keeps the backups: an absolute path on the policy's server (mounted into the agent's container), or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address. It is created by the first backup."
+            hint="Where restic keeps the backups: an absolute path on the policy's Server (mounted into the agent's container), or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address. It is created by the first backup."
           >
             <input
               className="mono"
@@ -626,7 +626,7 @@ function Editor({
           <div className="inline-form" aria-label="Test the repository">
             <Field
               label="Test from"
-              hint="Opens the repository from this server without changing it."
+              hint="Opens the repository from this Server without changing it."
             >
               <select
                 value={server}
@@ -739,7 +739,7 @@ export default function Repositories({
       {items?.length === 0 && (
         <Empty title="No repositories yet">
           Add a repository for backup policies to save to: a directory on the
-          server, S3-compatible storage, SFTP, a REST server or rclone.
+          Server, S3-compatible storage, SFTP, a REST server or rclone.
         </Empty>
       )}
       {items && items.length > 0 && (
@@ -1137,7 +1137,7 @@ function TestDialog({
     <Modal title={"Test " + repository.name} onClose={onClose}>
       <ErrorBox error={error} />
       <p className="muted">
-        Opens the repository from a server with its password, without changing
+        Opens the repository from a Server with its password, without changing
         anything. An empty repository is created by the first backup.
       </p>
       <Field label="From">
@@ -1208,9 +1208,9 @@ function ImportDialog({
     <Modal title={"Import the history of " + repository.name} onClose={onClose}>
       <ErrorBox error={error} />
       <p className="muted">
-        Lists the repository's snapshots from a server that can reach it, and
+        Lists the repository's snapshots from a Server that can reach it, and
         adds them to the catalog as imported, whatever made them. Nothing in the
-        repository changes; its policy and its original server are not needed.
+        repository changes; its policy and its original Server are not needed.
       </p>
       <Field label="From">
         <select value={server} onChange={(e) => setServer(e.target.value)}>
@@ -1246,19 +1246,19 @@ const maintenance: Record<
   measure: {
     title: "Measure ",
     about:
-      "Reads what the repository stores, after deduplication and compression, from a server that can reach it.",
+      "Reads what the repository stores, after deduplication and compression, from a Server that can reach it.",
     button: "Measure",
   },
   verify: {
     title: "Check integrity of ",
     about:
-      "Checks the repository's structure and metadata (restic check) from a server that can reach it, without reading every file's data.",
+      "Checks the repository's structure and metadata (restic check) from a Server that can reach it, without reading every file's data.",
     button: "Check",
   },
   sync: {
     title: "Sync catalog of ",
     about:
-      "Lists the repository's snapshots from a server that can reach it: snapshots made elsewhere are added to the catalog, and records of snapshots no longer there are removed. Nothing in the repository changes.",
+      "Lists the repository's snapshots from a Server that can reach it: snapshots made elsewhere are added to the catalog, and records of snapshots no longer there are removed. Nothing in the repository changes.",
     button: "Sync",
   },
 };
@@ -1401,8 +1401,8 @@ export function RestoreDialog({
       <form onSubmit={run}>
         <ErrorBox error={error} />
         <p className="muted">
-          Restores into an empty or new directory on the server, never over
-          existing files. The server's agent must be allowed to write there.
+          Restores into an empty or new directory on the Server, never over
+          existing files. The Server's agent must be allowed to write there.
         </p>
         <Field label="Server">
           <select value={server} onChange={(e) => setServer(e.target.value)}>
@@ -1415,8 +1415,8 @@ export function RestoreDialog({
         </Field>
         {host && !origin && (
           <p className="notice" role="note">
-            {host}, which made this snapshot, is not a server here any more.
-            Restore it through another server that can reach {repository.name}.
+            {host}, which made this snapshot, is not a Server here any more.
+            Restore it through another Server that can reach {repository.name}.
           </p>
         )}
         <Field label="Snapshot" hint="Its ID, or latest.">
@@ -1440,7 +1440,7 @@ export function RestoreDialog({
         </Field>
         <Field
           label="Restore into"
-          hint="An absolute directory on the server, empty or new, such as /srv/restore."
+          hint="An absolute directory on the Server, empty or new, such as /srv/restore."
         >
           <input
             className="mono"
@@ -1530,7 +1530,7 @@ function QueueSettings() {
       </Field>
       <Field
         label="Sync catalogs every (hours)"
-        hint="Synchronizes the catalog of every enabled repository, from a server of a policy using it, as you. 0: only after backups and when asked."
+        hint="Synchronizes the catalog of every enabled repository, from a Server of a policy using it, as you. 0: only after backups and when asked."
       >
         <input
           type="number"

@@ -247,7 +247,7 @@ export default function AddPage({
               value={server}
               onChange={(e) => setServer(e.target.value)}
             >
-              <option value="">All servers</option>
+              <option value="">All Servers</option>
               {scans!.map((s) => (
                 <option key={s.environment.id} value={s.environment.id}>
                   {s.environment.name}
@@ -287,12 +287,12 @@ export default function AddPage({
           )}
           {!scans && (
             <p className="wv-quiet">
-              Looking for web interfaces on your servers…
+              Looking for web interfaces on your Servers…
             </p>
           )}
           {scans && scans.length === 0 && !typed && (
             <p className="wv-quiet">
-              No Docker servers to search. Paste any address above to add a
+              No Docker Servers to search. Paste any address above to add a
               page.
             </p>
           )}
@@ -328,7 +328,7 @@ export default function AddPage({
                         ? "1 container publishes"
                         : `${unaddressed} containers publish`}{" "}
                       web ports here, but WeManageIt does not know the address
-                      browsers use to reach this server.
+                      browsers use to reach this Server.
                     </p>
                     {admin ? (
                       <AddressForm scan={scan} onSaved={rescan} />
@@ -381,7 +381,7 @@ export default function AddPage({
                           {shown.length === 0 && (
                             <span className="wv-quiet">
                               Ports {app.unaddressed.join(", ")} need the
-                              server's address
+                              Server's address
                             </span>
                           )}
                         </div>

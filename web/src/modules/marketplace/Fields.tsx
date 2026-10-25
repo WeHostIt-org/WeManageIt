@@ -909,11 +909,11 @@ function AgentInput({
       >
         <option value="">
           {f.required
-            ? "Choose a server"
+            ? "Choose a Server"
             : "None: reach hosts directly from Core"}
         </option>
         {!known && (
-          <option value={value}>A server that no longer exists</option>
+          <option value={value}>A Server that no longer exists</option>
         )}
         {(servers ?? []).map((e) => (
           <option key={e.id} value={e.id}>
@@ -925,9 +925,9 @@ function AgentInput({
         {error
           ? `Servers could not be listed: ${error}`
           : servers && servers.length === 0
-            ? "No server is managed by an agent yet. Add one under Infrastructure."
+            ? "No Server is managed by an agent yet. Add one under Infrastructure."
             : (f.hint ??
-              "Requests go through this server's agent, which must run with -plugin-relay.")}
+              "Requests go through this Server's agent, which must run with -plugin-relay.")}
       </small>
     </div>
   );

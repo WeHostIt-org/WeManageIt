@@ -287,14 +287,14 @@ function SiteForm({
         <h3 className="form-section">Previews</h3>
         <div className="form-grid">
           <Field
-            label="Preview server"
-            hint="Previews are built and run here, with the agent started with -builds. Empty uses the site's server."
+            label="Preview Server"
+            hint="Previews are built and run here, with the agent started with -builds. Empty uses the site's Server."
           >
             <select
               value={form.previewEnvironmentId}
               onChange={(e) => set({ previewEnvironmentId: e.target.value })}
             >
-              <option value="">Same as the site's server</option>
+              <option value="">Same as the site's Server</option>
               {environments.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.name}

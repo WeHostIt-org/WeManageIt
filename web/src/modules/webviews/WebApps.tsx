@@ -21,8 +21,8 @@ import {
 
 const addressWords: Record<string, string> = {
   saved: "saved address",
-  endpoint: "from the server's endpoint",
-  core: "WeManageIt's own host, since the server is its local engine",
+  endpoint: "from the Server's endpoint",
+  core: "WeManageIt's own host, since the Server is its local engine",
 };
 
 // WebApps lists every web interface found on the servers the person can
@@ -94,7 +94,7 @@ export default function WebApps({
         title="Web apps"
         meta={
           scans
-            ? `${found} web interface${found === 1 ? "" : "s"} on ${scans.length} server${scans.length === 1 ? "" : "s"}`
+            ? `${found} web interface${found === 1 ? "" : "s"} on ${scans.length} Server${scans.length === 1 ? "" : "s"}`
             : "Looking for web interfaces…"
         }
         actions={
@@ -117,7 +117,7 @@ export default function WebApps({
         </p>
       )}
       {scans?.length === 0 && (
-        <p className="wv-quiet">There are no Docker servers to search.</p>
+        <p className="wv-quiet">There are no Docker Servers to search.</p>
       )}
       {scans?.map((scan) => {
         const d = scan.discovery;
@@ -262,7 +262,7 @@ export default function WebApps({
                               {app.unaddressed.length > 0 && (
                                 <li className="wv-quiet">
                                   Port{app.unaddressed.length === 1 ? "" : "s"}{" "}
-                                  {app.unaddressed.join(", ")}: set the server's
+                                  {app.unaddressed.join(", ")}: set the Server's
                                   address to link{" "}
                                   {app.unaddressed.length === 1 ? "it" : "them"}
                                 </li>

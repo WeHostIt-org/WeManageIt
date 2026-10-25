@@ -541,7 +541,7 @@ export default function DeliverySettings({
           >
             <Field
               label="Fork this workspace"
-              hint="A copy for isolated work; its routes, schedules and triggers start disabled."
+              hint="A copy for isolated work; its routes, Schedules and triggers start disabled."
             >
               <input
                 required

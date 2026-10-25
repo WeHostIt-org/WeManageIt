@@ -190,7 +190,7 @@ export function PackagePlans({
                 onChange={(e) => setReboot(e.target.value)}
               >
                 <option value="if-required">
-                  When the server asks for one
+                  When the Server asks for one
                 </option>
                 <option value="always">Always</option>
                 <option value="never">Never</option>

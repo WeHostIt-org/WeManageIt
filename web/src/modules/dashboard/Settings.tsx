@@ -411,7 +411,7 @@ function form(
     case "servers":
       return (
         <>
-          <Field label="Tags" hint="Comma-separated; empty shows every server">
+          <Field label="Tags" hint="Comma-separated; empty shows every Server">
             <input
               value={strings(c.tags).join(", ")}
               onChange={(e) =>
@@ -426,7 +426,7 @@ function form(
             />
           </Field>
           <Check
-            label="Only servers with a problem"
+            label="Only Servers with a problem"
             value={c.problems}
             fallback={false}
             onChange={(v) => set("problems", v)}

@@ -69,7 +69,7 @@ const nav = (name) =>
     .getByRole("button", { name, exact: true })
     .click();
 const editor = () =>
-  page.locator("dialog", { hasText: /New schedule|Edit schedule/ });
+  page.locator("dialog", { hasText: /New Schedule|Edit Schedule/ });
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
@@ -98,7 +98,7 @@ try {
   await nav("Schedules");
 
   // The builder writes cron; an Action's inputs become the arguments.
-  await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  await page.getByRole("button", { name: "New Schedule", exact: true }).click();
   await editor()
     .getByLabel("Schedule name", { exact: true })
     .fill("weekly report");
@@ -115,15 +115,15 @@ try {
   await expect(editor().locator(".schedule-preview li")).toHaveCount(5);
   const args = editor().getByRole("region", { name: "Arguments" });
   await args.getByLabel(/region/).fill("eu-west");
-  await args.getByLabel(/Primary schedule/).check();
+  await args.getByLabel(/Primary Schedule/).check();
   await editor().getByText("Checks and handlers").click();
   await editor().getByLabel("On failure").selectOption({ label: "notify" });
   await shot("editor");
-  await editor().getByRole("button", { name: "Save schedule" }).click();
+  await editor().getByRole("button", { name: "Save Schedule" }).click();
   await editor().waitFor({ state: "hidden" });
   const weekly = page.locator(".procedure-card", { hasText: "weekly report" });
   await expect(weekly).toContainText("30 6 * * 1,5");
-  await expect(weekly.getByLabel("Primary schedule")).toBeVisible();
+  await expect(weekly.getByLabel("Primary Schedule")).toBeVisible();
   const saved = (await call("/api/schedules", null, "GET")).find(
     (s) => s.name === "weekly report",
   );
@@ -131,7 +131,7 @@ try {
   assert.ok(saved.primary && saved.errorHandlerId, JSON.stringify(saved));
 
   // A one-time run.
-  await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  await page.getByRole("button", { name: "New Schedule", exact: true }).click();
   await editor().getByLabel("Schedule name", { exact: true }).fill("one-off");
   await editor().getByLabel("Runs").selectOption({ label: "report" });
   await editor().getByRole("button", { name: "Once", exact: true }).click();
@@ -142,7 +142,7 @@ try {
     .getByRole("region", { name: "Arguments" })
     .getByLabel(/region/)
     .fill("us-east");
-  await editor().getByRole("button", { name: "Save schedule" }).click();
+  await editor().getByRole("button", { name: "Save Schedule" }).click();
   await editor().waitFor({ state: "hidden" });
   const once = page.locator(".procedure-card", { hasText: "one-off" });
   await expect(once).toContainText("ONCE");

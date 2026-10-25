@@ -396,7 +396,7 @@ export default function RestoreWizard({
                   </p>
                 )}
                 <p className="muted">
-                  The server plans again first and stops without writing
+                  The Server plans again first and stops without writing
                   anything if its{" "}
                   {plan.kind === "machine" ? "disks" : "containers or volumes"}{" "}
                   or the snapshot changed since this review.
@@ -456,7 +456,7 @@ export default function RestoreWizard({
                 disabled={!targetReady || busy}
                 onClick={() => void review()}
               >
-                {busy ? "Planning on the server…" : "Review restore"}
+                {busy ? "Planning on the Server…" : "Review restore"}
               </button>
             )}
             {step === 2 && (
@@ -696,7 +696,7 @@ function RunProgress({
   else if (outcome?.status === "changed")
     [tone, words] = [
       "warn",
-      "Stopped before writing: the server or the snapshot changed since the review",
+      "Stopped before writing: the Server or the snapshot changed since the review",
     ];
   else if (state === "failed" || state === "cancelled")
     [tone, words] =

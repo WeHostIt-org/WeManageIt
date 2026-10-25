@@ -416,7 +416,7 @@ try {
     assert.equal(response.status(), 201, await response.text());
   }
   await page
-    .getByRole("button", { name: "Refresh servers", exact: true })
+    .getByRole("button", { name: "Refresh Servers", exact: true })
     .click();
   await page
     .getByRole("heading", { name: "Toronto host", exact: true })
@@ -426,18 +426,18 @@ try {
     .getByLabel("Server name", { exact: true })
     .fill("Toronto production");
   await page.getByLabel("Tags", { exact: true }).fill("production, canada");
-  await page.getByRole("button", { name: "Save server", exact: true }).click();
+  await page.getByRole("button", { name: "Save Server", exact: true }).click();
   await page
     .getByRole("heading", { name: "Toronto production", exact: true })
     .waitFor();
-  await page.getByLabel("Find a server").fill("canada");
+  await page.getByLabel("Find a Server").fill("canada");
   assert.equal(
     await page
       .getByRole("heading", { name: "London host", exact: true })
       .count(),
     0,
   );
-  await page.getByLabel("Find a server").fill("");
+  await page.getByLabel("Find a Server").fill("");
   if (process.env.WMI_SCREENSHOT_DIR)
     await page.screenshot({
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "servers.png"),
@@ -835,7 +835,7 @@ try {
     });
   await go(page, "Compose stacks");
   await page.getByRole("button", { name: /browser-stack/ }).click();
-  await page.getByRole("button", { name: "Forget stack" }).click();
+  await page.getByRole("button", { name: "Forget Stack" }).click();
   await page.getByRole("button", { name: "Confirm forget" }).click();
   await page
     .getByRole("button", { name: "Confirm forget" })

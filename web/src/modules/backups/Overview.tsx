@@ -185,7 +185,7 @@ export default function Overview({
   if (d.policies === 0 && d.snapshots === 0)
     return (
       <Empty
-        title="No server backups yet"
+        title="No Server backups yet"
         action={
           <div className="bk-empty-actions">
             <button type="button" className="primary" onClick={onRepositories}>
@@ -245,7 +245,7 @@ export default function Overview({
         <p className="notice" role="status">
           Showing recovery points for {server} only.{" "}
           <button type="button" className="text-button" onClick={onClearServer}>
-            Show every server
+            Show every Server
           </button>
         </p>
       )}
@@ -261,7 +261,7 @@ export default function Overview({
           })}
         >
           {d.enabledPolicies} of {d.policies} polic
-          {d.policies === 1 ? "y" : "ies"} enabled on {d.servers} server
+          {d.policies === 1 ? "y" : "ies"} enabled on {d.servers} Server
           {d.servers === 1 ? "" : "s"}
           {testedPolicies !== null &&
             points &&

@@ -159,7 +159,7 @@ function SyncForm({
           <input name="prune" type="checkbox" defaultChecked={sync?.prune} />
           <span>
             Prune resources removed from Git. Repository configurations and
-            saved stack definitions this sync created are forgotten; running
+            saved Stack definitions this sync created are forgotten; running
             services and containers are never torn down.
           </span>
         </label>
@@ -479,7 +479,7 @@ export default function ResourceSyncs() {
         })}
         {syncs.length === 0 && (
           <Empty title="Manage infrastructure from Git">
-            Declare repositories, Compose stacks and container deployments in
+            Declare repositories, Compose Stacks and container deployments in
             TOML files, commit them, then add a resource sync. Every change is
             planned and reviewed before it is applied. Export TOML to start from
             your current configuration.
@@ -523,7 +523,7 @@ export default function ResourceSyncs() {
           wide
         >
           <p className="editor-hint">
-            Repositories, saved Compose stacks and sync-managed deployments.
+            Repositories, saved Compose Stacks and sync-managed deployments.
             Credentials and webhook secrets are never included; Compose files
             may contain secrets, so review before committing. Add{" "}
             <span className="mono">#:schema {schema}</span> as the first line
@@ -551,7 +551,7 @@ export default function ResourceSyncs() {
           </p>
           <p>
             The sync and its ownership records are removed. Every repository,
-            stack and container it applied is left exactly as it is.
+            Stack and container it applied is left exactly as it is.
           </p>
           <div className="form-actions">
             <button onClick={() => setForget(null)}>Cancel</button>

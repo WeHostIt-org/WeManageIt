@@ -380,7 +380,7 @@ export default function WindmillImport({
                   value={server}
                   onChange={(e) => setServer(e.target.value)}
                 >
-                  <option value="">Choose a server</option>
+                  <option value="">Choose a Server</option>
                   {servers.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}

@@ -157,7 +157,7 @@ try {
   );
   await expect(
     page.getByRole("region", { name: "Dependency caches" }),
-  ).toContainText("No server has installed packages yet.");
+  ).toContainText("No Server has installed packages yet.");
   await shot("settings");
 
   // Saving an Action resolves its lock on Core.

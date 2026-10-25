@@ -181,8 +181,8 @@ function BuildForm({
             label="Build on"
             hint={
               form.builderId
-                ? "The Builder picks a server for each build. Builds on a Builder push their images."
-                : "A Docker engine, a server whose agent runs with -builds, or a Builder."
+                ? "The Builder picks a Server for each build. Builds on a Builder push their images."
+                : "A Docker engine, a Server whose agent runs with -builds, or a Builder."
             }
             environments={environments}
             builders={builders}
@@ -208,7 +208,7 @@ function BuildForm({
             [
               ["git", "Git repository"],
               ["inline", "Dockerfile written here"],
-              ["host", "Context on the server"],
+              ["host", "Context on the Server"],
             ] as const
           ).map(([value, label]) => (
             <label key={value}>
@@ -274,7 +274,7 @@ function BuildForm({
               label="Build context"
               hint={
                 form.source === "host"
-                  ? "An absolute path on the build server."
+                  ? "An absolute path on the build Server."
                   : "A directory in the repository, such as . or app."
               }
             >
@@ -427,7 +427,7 @@ const sourceText = (b: Build) =>
     ? `${b.repository}${b.commit ? " @ " + b.commit.slice(0, 12) : b.branch ? " · " + b.branch : ""} · ${b.context}`
     : b.source === "inline"
       ? "Dockerfile written here"
-      : `${b.context} on the server`;
+      : `${b.context} on the Server`;
 
 // Builds builds Docker images and pushes them to registries.
 export default function Builds({
@@ -493,7 +493,7 @@ export default function Builds({
       <SectionTitle
         eyebrow="IMAGES FROM SOURCE"
         title="Image builds"
-        description="Build Docker images from Git, a Dockerfile or a folder on a server, and push them to your registries."
+        description="Build Docker images from Git, a Dockerfile or a folder on a Server, and push them to your registries."
         action={
           <button
             className="primary"
@@ -509,7 +509,7 @@ export default function Builds({
       {builds.length === 0 ? (
         <Empty title="No builds yet">
           Build an image from a Git repository, a Dockerfile written here or a
-          context on a server. Builds run on a Docker engine or on a server
+          context on a Server. Builds run on a Docker engine or on a Server
           whose agent runs with -builds, and can push to your registries.
         </Empty>
       ) : (

@@ -96,7 +96,7 @@ export function Bandwidth() {
       <h3>Bandwidth</h3>
       <p className="muted">
         Limits bound backups, restores, checks and other repository work, in
-        KiB/s. A server's limit applies to everything its agent does; a policy's
+        KiB/s. A Server's limit applies to everything its agent does; a policy's
         to its backups; a repository's to all work with it. The lowest limit set
         applies. Agents apply them with restic's own limits.
       </p>
@@ -149,7 +149,7 @@ export function Bandwidth() {
               })
             }
           >
-            <option value="server">A server</option>
+            <option value="server">A Server</option>
             <option value="policy">A policy</option>
             <option value="repository">A repository</option>
           </select>

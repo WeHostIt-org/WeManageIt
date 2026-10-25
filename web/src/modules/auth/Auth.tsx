@@ -350,7 +350,7 @@ export default function Auth({
             <em>Everyone in control.</em>
           </h1>
           <p>
-            One thoughtful home for your containers, servers, and the work that
+            One thoughtful home for your containers, Servers, and the work that
             connects them.
           </p>
           <div className="auth-diagram">
@@ -742,7 +742,7 @@ export default function Auth({
         )}
         <p className="privacy">
           <ShieldCheck size={16} />
-          Your servers. Your data. Your control.
+          Your Servers. Your data. Your control.
         </p>
       </section>
     </div>

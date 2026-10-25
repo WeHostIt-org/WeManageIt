@@ -208,11 +208,11 @@ export default function Servers({
     <>
       <SectionTitle
         eyebrow="MULTI-SERVER MANAGEMENT"
-        title="Your server fleet"
-        description="Connect Linux hosts through an outbound agent. Manage their containers and stacks from this workspace."
+        title="Your Server fleet"
+        description="Connect Linux hosts through an outbound agent. Manage their containers and Stacks from this workspace."
         action={
           <div className="button-row">
-            <button onClick={refresh} aria-label="Refresh servers">
+            <button onClick={refresh} aria-label="Refresh Servers">
               <RefreshCw size={16} />
             </button>
             {admin && (
@@ -250,10 +250,10 @@ export default function Servers({
           <span>Revoked</span>
         </div>
         <p>
-          Agents connect over HTTPS. No inbound port is needed on your servers.
+          Agents connect over HTTPS. No inbound port is needed on your Servers.
         </p>
       </div>
-      <Field label="Find a server" hint="Search server names or tags.">
+      <Field label="Find a Server" hint="Search Server names or tags.">
         <input
           type="search"
           placeholder="production, toronto…"
@@ -262,15 +262,15 @@ export default function Servers({
         />
       </Field>
       {loading ? (
-        <p role="status">Loading servers…</p>
+        <p role="status">Loading Servers…</p>
       ) : hosts.length === 0 ? (
-        <Empty title="Connect your first server">
+        <Empty title="Connect your first Server">
           Use Add environment to get a one-line install command for a Linux
-          server, or create an onboarding key and install the agent yourself.
-          Enrolled servers appear here automatically.
+          Server, or create an onboarding key and install the agent yourself.
+          Enrolled Servers appear here automatically.
         </Empty>
       ) : visible.length === 0 ? (
-        <Empty title="No matching servers">Try another name or tag.</Empty>
+        <Empty title="No matching Servers">Try another name or tag.</Empty>
       ) : (
         <div className="card-grid">
           {visible.map((h) => (
@@ -359,7 +359,7 @@ export default function Servers({
                   <div className="button-row">
                     <button
                       className="icon-button"
-                      aria-label={"Edit server " + h.name}
+                      aria-label={"Edit Server " + h.name}
                       onClick={() => {
                         setError("");
                         setEdit(h);
@@ -403,7 +403,7 @@ export default function Servers({
           <h2>Onboarding keys</h2>
           <p className="muted">
             Reusable keys enrol new hosts with default tags. Revoking a key
-            leaves existing servers connected.
+            leaves existing Servers connected.
           </p>
           {keys.length === 0 ? (
             <p>No onboarding keys yet.</p>
@@ -473,7 +473,7 @@ export default function Servers({
             </Field>
             <Field
               label="Default tags"
-              hint="Separate tags with commas; copied to every new server."
+              hint="Separate tags with commas; copied to every new Server."
             >
               <input name="tags" placeholder="production, toronto" />
             </Field>
@@ -501,17 +501,17 @@ export default function Servers({
             </Field>
             <Field
               label="Server name"
-              hint="Optional: the key then enrols only a server with this name, once."
+              hint="Optional: the key then enrols only a Server with this name, once."
             >
               <input name="serverName" maxLength={80} placeholder="web-01" />
             </Field>
             <label className="checkbox">
               <input type="checkbox" name="autoApprove" />
-              Give new servers work and tags at once, without approval
+              Give new Servers work and tags at once, without approval
             </label>
             <label className="checkbox">
               <input type="checkbox" name="uptime" />
-              Make new servers uptime vantage points (they also need the agent
+              Make new Servers uptime vantage points (they also need the agent
               started with -uptime)
             </label>
             <div className="form-actions">
@@ -550,7 +550,7 @@ export default function Servers({
           </p>
           <p>
             For intermittent or outbound-only links, add{" "}
-            <code>-async -checkin 5m</code>: the server checks in with a
+            <code>-async -checkin 5m</code>: the Server checks in with a
             snapshot and connects live only when there is work. To manage a
             Kubernetes cluster through an agent, apply{" "}
             <code>deploy/kubernetes-agent.yaml</code> with this key instead.
@@ -561,7 +561,7 @@ export default function Servers({
         </Modal>
       )}
       {edit && (
-        <Modal title="Edit server" onClose={() => !busy && setEdit(null)}>
+        <Modal title="Edit Server" onClose={() => !busy && setEdit(null)}>
           <form onSubmit={save}>
             <ErrorBox error={error} />
             <Field label="Server name">
@@ -581,7 +581,7 @@ export default function Servers({
                 name="requireMtls"
                 defaultChecked={edit.requireMtls}
               />
-              Require mutual TLS once the server has used it
+              Require mutual TLS once the Server has used it
               {edit.mtlsSeen ? "" : " (not seen yet)"}
             </label>
             <div className="form-actions">
@@ -593,7 +593,7 @@ export default function Servers({
                 Cancel
               </button>
               <button className="primary" disabled={busy}>
-                Save server
+                Save Server
               </button>
             </div>
           </form>
@@ -612,10 +612,10 @@ export default function Servers({
               console of a recovery system). Core has{" "}
               <code>{approve.fingerprint.slice(0, 8)}…</code> on record.
               {approve.recovery &&
-                " Recovery servers are sent restore secrets, so the fingerprint is required."}
+                " Recovery Servers are sent restore secrets, so the fingerprint is required."}
             </p>
             <Field
-              label="Fingerprint the server shows"
+              label="Fingerprint the Server shows"
               hint="At least the first 8 characters."
             >
               <input
@@ -635,7 +635,7 @@ export default function Servers({
                 Cancel
               </button>
               <button className="primary" disabled={busy}>
-                Approve server
+                Approve Server
               </button>
             </div>
           </form>
@@ -649,8 +649,8 @@ export default function Servers({
           <ErrorBox error={error} />
           <p>
             {revoke.kind === "server"
-              ? "This disconnects the server and cancels its active agent requests. Existing workloads keep running. Reconnecting requires a new enrolment; this cannot be undone."
-              : "This key will no longer enrol new servers. Servers already enrolled keep their own identities and stay connected."}
+              ? "This disconnects the Server and cancels its active agent requests. Existing workloads keep running. Reconnecting requires a new enrolment; this cannot be undone."
+              : "This key will no longer enrol new Servers. Servers already enrolled keep their own identities and stay connected."}
           </p>
           <div className="form-actions">
             <button disabled={busy} onClick={() => setRevoke(null)}>

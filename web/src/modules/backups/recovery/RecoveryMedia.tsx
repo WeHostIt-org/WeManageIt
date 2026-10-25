@@ -113,7 +113,7 @@ export default function RecoveryMedia({
           </li>
           <li>
             <strong>Restore a machine</strong> from the list above and choose
-            the recovery server it enrols as. Its disks are mapped, reviewed and
+            the recovery Server it enrols as. Its disks are mapped, reviewed and
             only then erased.
           </li>
         </ol>
@@ -121,7 +121,7 @@ export default function RecoveryMedia({
           <div className="rc-media-out">
             <ErrorBox error={error} />
             <p role="status">
-              The recovery server enrols as <strong>{media.name}</strong>. The
+              The recovery Server enrols as <strong>{media.name}</strong>. The
               key works once, until {new Date(media.expiresAt).toLocaleString()}
               .
             </p>
@@ -150,7 +150,7 @@ export default function RecoveryMedia({
             <ErrorBox error={error} />
             <div className="form-grid">
               <Field
-                label="Recovery server name"
+                label="Recovery Server name"
                 hint="Default: recovery- and the time."
               >
                 <input name="name" placeholder="recovery-web-01" />

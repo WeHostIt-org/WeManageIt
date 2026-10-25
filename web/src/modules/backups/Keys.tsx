@@ -92,7 +92,7 @@ export function KeysDialog({
       </p>
       <ErrorBox error={error || keys?.error || ""} />
       {notice && <p role="status">{notice}</p>}
-      <Field label="Through server">
+      <Field label="Through Server">
         <select value={server} onChange={(e) => setServer(e.target.value)}>
           {servers.map((s) => (
             <option key={s.id} value={s.id}>

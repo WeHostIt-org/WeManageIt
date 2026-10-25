@@ -184,7 +184,7 @@ export default function Overview({
               ? `${summary.servers.offline} offline`
               : summary.servers.total
                 ? "All online"
-                : "No agent-managed servers"
+                : "No agent-managed Servers"
             : "Loading",
         },
     {
@@ -370,7 +370,7 @@ export default function Overview({
               )
             }
           >
-            Add a local or remote Docker engine, an agent-managed server or a
+            Add a local or remote Docker engine, an agent-managed Server or a
             Kubernetes cluster to start managing your workloads.
           </Empty>
         ) : (

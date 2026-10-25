@@ -551,12 +551,12 @@ function Listing({
           title="No plugins yet"
           action={
             <button type="button" onClick={() => onView({ kind: "catalogs" })}>
-              Open Catalogs
+              Open catalogs
             </button>
           }
         >
           Official plugins appear once the WeManageIt catalog has been read.
-          Open Catalogs to refresh it or see why it failed, add other catalogs,
+          Open catalogs to refresh it or see why it failed, add other catalogs,
           or upload a plugin bundle.
         </Empty>
       );
@@ -1012,7 +1012,7 @@ function AccessList({
         </div>
         <Status tone={relays(m) ? "warn" : "neutral"}>
           {relays(m)
-            ? "Through a server"
+            ? "Through a Server"
             : hosts.length
               ? "Declared hosts"
               : "None"}
@@ -1080,7 +1080,7 @@ function AccessList({
           <div>
             <strong>WeManageIt</strong>
             <span>
-              No access to WeManageIt's API, servers, containers or other
+              No access to WeManageIt's API, Servers, containers or other
               plugins.
             </span>
           </div>

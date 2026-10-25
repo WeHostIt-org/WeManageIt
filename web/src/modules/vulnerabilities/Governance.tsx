@@ -217,7 +217,7 @@ export function ExceptionForm({
             }}
           >
             {!gate && <option value="all">Everywhere</option>}
-            <option value="environment">One server</option>
+            <option value="environment">One Server</option>
             <option value="artifact">One image or SBOM</option>
           </select>
         </Field>
@@ -613,11 +613,11 @@ export function Plans({
             onChange={(e) => setName(e.target.value)}
           />
           <select
-            aria-label="Plan server"
+            aria-label="Plan Server"
             value={environment}
             onChange={(e) => setEnvironment(e.target.value)}
           >
-            <option value="">Every server</option>
+            <option value="">Every Server</option>
             {environments
               .filter((e) => e.kind === "docker")
               .map((e) => (
@@ -851,8 +851,8 @@ export function CoverageTab({ data }: { data: Overview }) {
   return (
     <>
       <p className="muted">
-        What the last scan of each server covered, kept apart from what it
-        found: a server with no findings is only covered if it was scanned.
+        What the last scan of each Server covered, kept apart from what it
+        found: a Server with no findings is only covered if it was scanned.
       </p>
       <div className="table-wrap">
         <table aria-label="Coverage">

@@ -272,7 +272,7 @@ try {
   await page
     .getByLabel("Compose YAML", { exact: true })
     .fill("services:\n  worker:\n    image: alpine:latest\n");
-  await page.getByRole("button", { name: "Import stack", exact: true }).click();
+  await page.getByRole("button", { name: "Import Stack", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Deploy worker", exact: true }),
   ).toBeVisible();

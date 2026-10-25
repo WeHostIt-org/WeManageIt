@@ -141,7 +141,7 @@ export function RunsOn({
           <optgroup label="Builders">
             {builders.map((b) => (
               <option key={b.id} value={"builder:" + b.id}>
-                {b.name} · {b.kind === "aws" ? "AWS instances" : "server pool"}
+                {b.name} · {b.kind === "aws" ? "AWS instances" : "Server pool"}
               </option>
             ))}
           </optgroup>
@@ -245,8 +245,8 @@ function BuilderForm({
             <fieldset className="registry-scope">
               <legend>Servers</legend>
               <p>
-                Each build or checkout takes the least busy online server with a
-                free slot, and waits while all are busy. Checkouts need servers
+                Each build or checkout takes the least busy online Server with a
+                free slot, and waits while all are busy. Checkouts need Servers
                 that run the agent.
               </p>
               {docker.map((e) => (
@@ -271,7 +271,7 @@ function BuilderForm({
               ))}
             </fieldset>
             <Field
-              label="Runs per server at once"
+              label="Runs per Server at once"
               hint="1–16. Builds are CPU and disk heavy; start with 1."
             >
               <input
@@ -578,7 +578,7 @@ export default function Builders({
       <SectionTitle
         eyebrow="BUILD CAPACITY"
         title="Builders"
-        description="Run image builds and checkouts on a pool of your servers, or on temporary AWS instances that are removed afterwards."
+        description="Run image builds and checkouts on a pool of your Servers, or on temporary AWS instances that are removed afterwards."
         action={
           <button
             className="primary"
@@ -603,7 +603,7 @@ export default function Builders({
       <ErrorBox error={error} />
       {builders.length === 0 ? (
         <Empty title="No Builders yet">
-          A Builder spreads builds and checkouts across several servers, or
+          A Builder spreads builds and checkouts across several Servers, or
           launches a temporary AWS instance for each run. Choose it as the place
           to run in Image builds and Checkouts.
         </Empty>
@@ -618,7 +618,7 @@ export default function Builders({
                   <small>
                     {b.kind === "aws"
                       ? `${b.aws?.spot ? "Spot" : "On-demand"} ${b.aws?.instanceType} in ${b.aws?.region} · up to ${b.aws?.maxInstances} at once`
-                      : `${b.environmentIds.length} server${b.environmentIds.length === 1 ? "" : "s"} · ${b.slots} run${b.slots === 1 ? "" : "s"} each`}
+                      : `${b.environmentIds.length} Server${b.environmentIds.length === 1 ? "" : "s"} · ${b.slots} run${b.slots === 1 ? "" : "s"} each`}
                   </small>
                 </div>
               </div>
@@ -683,7 +683,7 @@ export default function Builders({
               )}
               <div className="button-row">
                 <button disabled={busy} onClick={() => void check(b)}>
-                  {b.kind === "aws" ? "Check AWS access" : "Check servers"}
+                  {b.kind === "aws" ? "Check AWS access" : "Check Servers"}
                 </button>
                 <button onClick={() => setEditing(b)}>Edit</button>
                 <button onClick={() => setRemoving(b)}>Delete</button>

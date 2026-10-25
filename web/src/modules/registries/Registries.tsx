@@ -249,7 +249,7 @@ export default function Registries({
       <SectionTitle
         eyebrow="IMAGES"
         title="Registries"
-        description="Credentials for private registries, used automatically when containers and stacks pull images. Browse repositories and pull tags to any environment."
+        description="Credentials for private registries, used automatically when containers and Stacks pull images. Browse repositories and pull tags to any environment."
         action={
           <button
             className="primary"

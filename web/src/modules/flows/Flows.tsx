@@ -559,7 +559,7 @@ export default function Flows({
     if (!editing) return;
     if (mode === "run" && dirty)
       return setError(
-        "Save the flow before running it, or test the editor's version.",
+        "Save the Flow before running it, or test the editor's version.",
       );
     setValues(defaults(editing.def.schema ?? null, {}));
     setDialog(mode);
@@ -599,7 +599,7 @@ export default function Flows({
       setEditing((e) => ({
         id: e?.id,
         version: e?.version ?? 0,
-        name: e?.name || d.summary || "Imported flow",
+        name: e?.name || d.summary || "Imported Flow",
         description: e?.description || d.description || "",
         def: d,
       }));
@@ -684,7 +684,7 @@ export default function Flows({
       <div className="actions-layout flows-layout">
         <aside className="actions-list" aria-label="Flows">
           {list.length === 0 ? (
-            <p className="muted">No flows in this workspace yet.</p>
+            <p className="muted">No Flows in this workspace yet.</p>
           ) : (
             list.map((f) => (
               <button
@@ -707,7 +707,7 @@ export default function Flows({
           )}
         </aside>
         {!editing ? (
-          <Empty title="Choose or create a flow">
+          <Empty title="Choose or create a Flow">
             Flows run steps in order, in loops and branches, as one execution
             you can watch step by step.
           </Empty>
@@ -716,7 +716,7 @@ export default function Flows({
             <p className="muted small" aria-label="Flow status">
               {editing.id
                 ? `Version ${editing.version}`
-                : "New flow: saving makes version 1."}
+                : "New Flow: saving makes version 1."}
               {dirty ? " · unsaved changes" : ""}
             </p>
             <div className="form-grid">
@@ -825,7 +825,7 @@ export default function Flows({
                             notes.map((n) => n.id),
                             "note",
                           ),
-                          text: "**Note**\n\nWhat this part of the flow does.",
+                          text: "**Note**\n\nWhat this part of the Flow does.",
                           x: 16,
                           y: 16 + 24 * notes.length,
                         });
@@ -880,8 +880,8 @@ export default function Flows({
             {tab === "inputs" && (
               <>
                 <p className="muted small">
-                  The flow's inputs: steps read them as{" "}
-                  <code>flow_input.name</code>, and runs, tests, schedules and
+                  The Flow's inputs: steps read them as{" "}
+                  <code>flow_input.name</code>, and runs, tests, Schedules and
                   callers fill them in.
                 </p>
                 <SchemaEditor
@@ -896,7 +896,7 @@ export default function Flows({
               <div className="form-grid">
                 <Field
                   label="Return early after"
-                  hint="The caller gets this step's result as soon as it finishes; the rest of the flow continues."
+                  hint="The caller gets this step's result as soon as it finishes; the rest of the Flow continues."
                 >
                   <select
                     value={def.value.early_return ?? ""}
@@ -908,7 +908,7 @@ export default function Flows({
                       )
                     }
                   >
-                    <option value="">The end of the flow</option>
+                    <option value="">The end of the Flow</option>
                     {def.value.modules.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.id} {s.summary ? "– " + s.summary : ""}
@@ -1003,7 +1003,7 @@ export default function Flows({
                         {runs.length === 0 && (
                           <tr>
                             <td colSpan={5} className="muted">
-                              This flow has not run yet.
+                              This Flow has not run yet.
                             </td>
                           </tr>
                         )}
@@ -1235,7 +1235,7 @@ export default function Flows({
         <Modal
           title={
             (dialog === "test" ? "Test " : "Run ") +
-            (editing.name || "the flow")
+            (editing.name || "the Flow")
           }
           onClose={() => setDialog(null)}
         >
@@ -1300,7 +1300,7 @@ export default function Flows({
       {dialog === "delete" && editing?.id && (
         <Modal title={"Delete " + editing.name} onClose={() => setDialog(null)}>
           <p>
-            The flow moves to its workspace's trash; its runs remain in
+            The Flow moves to its workspace's trash; its runs remain in
             Executions.
           </p>
           <div className="form-actions">

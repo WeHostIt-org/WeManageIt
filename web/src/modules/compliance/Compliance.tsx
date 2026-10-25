@@ -278,7 +278,7 @@ export default function Compliance({
       <SectionTitle
         eyebrow="Security & access"
         title="Compliance"
-        description="Hardening benchmarks, policies as code, configuration drift, waivers and auditor reports for the servers, stacks, clusters and endpoints you may see."
+        description="Hardening benchmarks, policies as code, configuration drift, waivers and auditor reports for the Servers, Stacks, clusters and endpoints you may see."
       />
       <ErrorBox error={error} />
       <div className="host-tabs" role="tablist">

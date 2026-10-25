@@ -188,7 +188,7 @@ export default function Policies({
                           <td>{d.deployment}</td>
                           <td>
                             {d.state === "changed"
-                              ? "Saved stack changed outside the deployment"
+                              ? "Saved Stack changed outside the deployment"
                               : d.state === "missing"
                                 ? "Stack removed since it was deployed"
                                 : "Never deployed here"}
