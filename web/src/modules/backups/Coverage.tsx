@@ -61,7 +61,7 @@ export default function Coverage() {
     <>
       <div className="toolbar">
         <span className="muted">
-          What backups protect on each server: the server's files, its Docker
+          What backups protect on each Server: the Server's files, its Docker
           volumes, and its containers through the volumes and directories they
           mount.
         </span>
@@ -221,7 +221,7 @@ function UpdateGate() {
       <h3>Backup gate before updates</h3>
       <p className="muted">
         Image updates and vulnerability fixes check that the data they affect
-        (each container's volumes and mounts, or the server's files) has a
+        (each container's volumes and mounts, or the Server's files) has a
         recent copy in enough repositories and a passed restore test. An
         unverified or unknown backup does not count.
       </p>

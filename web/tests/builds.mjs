@@ -137,8 +137,8 @@ try {
 
   // Webhooks and Procedures can trigger builds.
   await navigation().getByRole("button", { name: "Procedures" }).click();
-  await page.getByRole("button", { name: "Create procedure" }).click();
-  const procedure = page.locator("dialog", { hasText: "Create procedure" });
+  await page.getByRole("button", { name: "Create Procedure" }).click();
+  const procedure = page.locator("dialog", { hasText: "Create Procedure" });
   await procedure
     .getByLabel("Action 1.1", { exact: true })
     .selectOption("build.run");

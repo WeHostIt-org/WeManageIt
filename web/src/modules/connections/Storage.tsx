@@ -226,7 +226,7 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
       <WorkspaceTitle
         workspace={workspace}
         title="Storage"
-        description="Large files for runs, flows and apps, kept in the workspace's bucket and passed on as { s3: key }."
+        description="Large files for runs, Flows and apps, kept in the workspace's bucket and passed on as { s3: key }."
         action={
           config?.configured &&
           !config.error &&

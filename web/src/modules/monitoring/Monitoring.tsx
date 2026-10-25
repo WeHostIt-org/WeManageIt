@@ -476,12 +476,12 @@ export default function Monitoring({ admin }: { admin: boolean }) {
       <SectionTitle
         eyebrow="HOW THINGS ARE RUNNING"
         title="Monitoring"
-        description="CPU, memory and disk across your servers, with the history to see what changed."
+        description="CPU, memory and disk across your Servers, with the history to see what changed."
       />
       <ErrorBox error={error} />
       {!loading && supported.length === 0 ? (
-        <Empty title="No agent-managed servers yet">
-          Metrics are collected from servers enrolled with the WeManageIt agent.
+        <Empty title="No agent-managed Servers yet">
+          Metrics are collected from Servers enrolled with the WeManageIt agent.
           Enroll one in Servers to start collecting.
         </Empty>
       ) : (
@@ -522,7 +522,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
           {supported.length > charted.length && (
             <p className="notice">
               Charts show the first {charted.length} of {supported.length}{" "}
-              servers by name; every server is listed below.
+              Servers by name; every Server is listed below.
             </p>
           )}
           <div className="monitor-charts">
@@ -557,7 +557,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
                   </div>
                   {!s.supported ? (
                     <p className="muted">
-                      Host metrics require an agent-managed server.
+                      Host metrics require an agent-managed Server.
                     </p>
                   ) : (
                     <>

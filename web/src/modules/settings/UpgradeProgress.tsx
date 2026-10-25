@@ -158,7 +158,7 @@ export function UpgradeProgress({ id }: { id: string }) {
 
   let headline = `Upgrading WeManageIt to ${to}`,
     lede =
-      "Keep this page open. Your servers and their workloads keep running; Core is unavailable for about a minute while it restarts.";
+      "Keep this page open. Your Servers and their workloads keep running; Core is unavailable for about a minute while it restarts.";
   if (succeeded) {
     headline = `WeManageIt ${to} is running`;
     lede = "Upgrade complete. Loading the new version…";

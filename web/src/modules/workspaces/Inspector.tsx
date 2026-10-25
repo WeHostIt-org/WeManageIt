@@ -151,7 +151,7 @@ export default function Inspector({
                         <li key={j}>
                           <code>{step.action}</code>{" "}
                           {step.tags.length > 0
-                            ? `on servers tagged ${step.tags.join(", ")}`
+                            ? `on Servers tagged ${step.tags.join(", ")}`
                             : `on ${step.targets.length} target${step.targets.length === 1 ? "" : "s"}`}
                           {step.image && ` · ${step.image}`}
                         </li>

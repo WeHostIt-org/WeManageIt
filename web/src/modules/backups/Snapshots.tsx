@@ -1011,7 +1011,7 @@ function ReviewedRestore({
             </>
           )}{" "}
           {plan.origin
-            ? "That server made this snapshot."
+            ? "That Server made this snapshot."
             : `${snapshot.host} made this snapshot; ${plan.server} reads it instead.`}
         </p>
         <section className="backup-stats" aria-label="Restore plan">
@@ -1234,7 +1234,7 @@ function ReviewedRestore({
             confirm by typing the snapshot ID)
           </label>
           {destination === "directory" ? (
-            <Field label="Directory on the server">
+            <Field label="Directory on the Server">
               <input
                 className="mono"
                 value={target}
@@ -1259,7 +1259,7 @@ function ReviewedRestore({
         </fieldset>
         <Field
           label="Restore through"
-          hint="By default the server that made the snapshot, which must be online. Another server receives the repository's credentials."
+          hint="By default the Server that made the snapshot, which must be online. Another Server receives the repository's credentials."
         >
           <select
             value={server}

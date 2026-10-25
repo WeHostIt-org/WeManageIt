@@ -24,7 +24,7 @@ export const restrictions: [keyof Security, string, string][] = [
   [
     "denyTerminals",
     "Terminals and commands",
-    "Container and server terminals, and one-off commands.",
+    "Container and Server terminals, and one-off commands.",
   ],
 ];
 
@@ -71,7 +71,7 @@ export function SecurityRestrictions({
       <form onSubmit={save}>
         <p className="muted">
           Refused on this environment for everyone, administrators included:
-          container edits, Compose stacks, Git deployments, Resource Syncs,
+          container edits, Compose Stacks, Git deployments, resource syncs,
           Procedures and moves. Existing containers keep running; replacing one
           that breaks a restriction is refused. Changes are recorded in
           Activity.

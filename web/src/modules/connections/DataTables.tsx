@@ -698,7 +698,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
           </Panel>
           <div className="cn-studio-main">
             <Tabs
-              label="Database Studio"
+              label="Database studio"
               tabs={[
                 { id: "data", label: "Data" },
                 { id: "structure", label: "Structure" },

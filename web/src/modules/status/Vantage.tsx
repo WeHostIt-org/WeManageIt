@@ -69,7 +69,7 @@ export default function Vantage({ role }: { role: Role }) {
     if (
       trusted &&
       !window.confirm(
-        `Trust ${name}? It will receive the credentials of the monitors it checks, and can be a watcher holding copies of Alerters' addresses and tokens. Anyone who controls that server can read them.`,
+        `Trust ${name}? It will receive the credentials of the monitors it checks, and can be a watcher holding copies of Alerters' addresses and tokens. Anyone who controls that Server can read them.`,
       )
     )
       return;
@@ -177,9 +177,9 @@ export default function Vantage({ role }: { role: Role }) {
             ))}
           </ul>
           <p className="st-quiet st-pad">
-            These servers' agents run uptime checks but are not vantage points:
+            These Servers' agents run uptime checks but are not vantage points:
             their results are ignored until you approve them. Approve only
-            servers you control; an approved agent's answers count toward
+            Servers you control; an approved agent's answers count toward
             whether monitors are up.
           </p>
         </Panel>
@@ -605,7 +605,7 @@ function WatchersEditor({
         <p className="st-note" role="note">
           <span>
             The Alerters' addresses and tokens are copied, sealed, to the
-            watcher, and anyone who controls that server can send through them.
+            watcher, and anyone who controls that Server can send through them.
             Give watchers Alerters made only for outage notices (a dedicated
             webhook or topic), not your main channels. Withdrawing or revoking
             the agent removes them.

@@ -118,14 +118,14 @@ try {
   });
   await page.reload();
   await openAutomation("Schedules");
-  await page.getByRole("button", { name: "New schedule", exact: true }).click();
+  await page.getByRole("button", { name: "New Schedule", exact: true }).click();
   await page
     .getByLabel("Schedule name", { exact: true })
     .fill("Nightly production refresh");
   await page.getByLabel("Timezone", { exact: true }).fill("America/Toronto");
   await page.getByLabel("Cron expression", { exact: true }).fill("not a cron");
   await expect(
-    page.getByRole("button", { name: "Save schedule", exact: true }),
+    page.getByRole("button", { name: "Save Schedule", exact: true }),
   ).toBeDisabled();
   await expect(page.getByRole("alert")).toContainText("five cron fields");
   await page.getByLabel("Cron expression", { exact: true }).fill("0 2 * * *");
@@ -139,7 +139,7 @@ try {
       fullPage: true,
     });
   await page
-    .getByRole("button", { name: "Save schedule", exact: true })
+    .getByRole("button", { name: "Save Schedule", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   let [schedule] = await api("/schedules");
@@ -159,7 +159,7 @@ try {
     .getByLabel("Schedule name", { exact: true })
     .fill("Daily production refresh");
   await page
-    .getByRole("button", { name: "Save schedule", exact: true })
+    .getByRole("button", { name: "Save Schedule", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "History", exact: true }).click();
@@ -208,7 +208,7 @@ try {
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page
-    .getByRole("button", { name: "Delete schedule", exact: true })
+    .getByRole("button", { name: "Delete Schedule", exact: true })
     .click();
   await expect(
     page.getByText("Give your workflows a timetable", { exact: true }),

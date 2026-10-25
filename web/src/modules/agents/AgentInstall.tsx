@@ -93,7 +93,7 @@ export default function AgentInstall({
       <div className="agent-install">
         <ErrorBox error={error} />
         <p>
-          Run this on the Linux server as a user who can use sudo. It installs
+          Run this on the Linux Server as a user who can use sudo. It installs
           the agent{" "}
           {method === "docker"
             ? "as a Docker container"
@@ -129,13 +129,13 @@ export default function AgentInstall({
         {method === "docker" && (
           <p className="muted">
             If the agent image's registry is private, run{" "}
-            <code>docker login</code> for it on the server first.
+            <code>docker login</code> for it on the Server first.
           </p>
         )}
         <p role="status" className={connected ? "notice" : "muted"}>
           {connected
             ? `${connected.name} is connected. It appears in Servers and the environment list.`
-            : "Waiting for the server to connect…"}
+            : "Waiting for the Server to connect…"}
         </p>
         <div className="form-actions">
           <button
@@ -152,12 +152,12 @@ export default function AgentInstall({
     <form onSubmit={generate}>
       <ErrorBox error={error} />
       <p>
-        Generate a command to paste on a Linux server. It installs the agent,
-        enrols the server and adds it here as an environment.
+        Generate a command to paste on a Linux Server. It installs the agent,
+        enrols the Server and adds it here as an environment.
       </p>
       <Field
         label="Server name"
-        hint="Optional; defaults to the server's hostname. Names must be unique."
+        hint="Optional; defaults to the Server's hostname. Names must be unique."
       >
         <input name="name" placeholder="production-toronto-01" maxLength={80} />
       </Field>
@@ -201,13 +201,13 @@ export default function AgentInstall({
         <label className="check">
           <input type="checkbox" name="builds" />
           <span>
-            <strong>Image builds</strong> · build images on this server
+            <strong>Image builds</strong> · build images on this Server
           </span>
         </label>
         <label className="check">
           <input type="checkbox" name="uptime" />
           <span>
-            <strong>Run uptime checks</strong> · this server checks Status
+            <strong>Run uptime checks</strong> · this Server checks Status
             monitors too and confirms outages before anyone is told
           </span>
         </label>
@@ -219,7 +219,7 @@ export default function AgentInstall({
           />
           <span>
             <strong>Host terminal</strong> · administrators open shells on the
-            server
+            Server
             {method === "docker" && (
               <small className="context-problem">
                 Needs the system service.

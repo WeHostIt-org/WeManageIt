@@ -257,7 +257,7 @@ export default function DependenciesTab({
               </div>
               {container && !settings.environmentId && (
                 <p className="muted small">
-                  Choose the server first: packages resolve there.
+                  Choose the Server first: packages resolve there.
                 </p>
               )}
             </div>

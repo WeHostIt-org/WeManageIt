@@ -297,7 +297,7 @@ export function AddonDetail({
               onClick={() => setInstalling(true)}
             >
               <Download size={16} aria-hidden="true" />
-              {a.installations.length ? "Install on another server" : "Install"}
+              {a.installations.length ? "Install on another Server" : "Install"}
             </button>
             <a
               className="button"
@@ -371,7 +371,7 @@ export function AddonDetail({
                   </button>
                 }
               >
-                Installing deploys it as a stack on a server you choose. It
+                Installing deploys it as a Stack on a Server you choose. It
                 appears in Stacks and its deployment in Executions.
               </Empty>
             ) : (
@@ -553,7 +553,7 @@ function InstallAddon({
       <form onSubmit={submit} className="fleet-form">
         <ErrorBox error={error} />
         <p className="muted">
-          Deploys {a.name} {a.version} as a stack, with images pinned by digest.
+          Deploys {a.name} {a.version} as a Stack, with images pinned by digest.
           It needs about {a.footprint.memory} of memory and {a.footprint.cpu}.
           Settings are stored encrypted; secrets left empty are generated and
           never shown here.
@@ -561,14 +561,14 @@ function InstallAddon({
         {a.heavy && (
           <p>
             <Status tone="warn">
-              Heavy: choose a server with enough memory
+              Heavy: choose a Server with enough memory
               {a.footprint.note ? `. ${a.footprint.note}` : ""}
             </Status>
           </p>
         )}
         {servers && servers.length === 0 ? (
           <p className="muted">
-            Add a Docker server first: add-ons run as Compose stacks.
+            Add a Docker Server first: add-ons run as Compose Stacks.
           </p>
         ) : (
           <div className="form-grid">
@@ -659,8 +659,8 @@ function UninstallAddon({
     >
       <ErrorBox error={error} />
       <p>
-        Stops and removes the {i.name} stack. Its volumes are kept, so
-        installing again with the same stack name picks up the data. Core
+        Stops and removes the {i.name} Stack. Its volumes are kept, so
+        installing again with the same Stack name picks up the data. Core
         features pointed at it stop working until you point them elsewhere.
       </p>
       <div className="form-actions">

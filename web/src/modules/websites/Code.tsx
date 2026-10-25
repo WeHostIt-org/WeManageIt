@@ -275,7 +275,7 @@ export default function Code({
                     This is a content file. Editors change it in Content; change
                     it here only for what the forms cannot do.
                   </span>
-                  <button onClick={onContent}>Open Content</button>
+                  <button onClick={onContent}>Open content</button>
                 </p>
               )}
               <Suspense fallback={<p className="muted">Loading the editor…</p>}>

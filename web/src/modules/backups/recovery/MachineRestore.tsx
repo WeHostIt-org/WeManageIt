@@ -87,7 +87,7 @@ export function MachineTargetFields({
     <div className="rc-target">
       <div className="form-grid">
         <Field
-          label="Recovery server"
+          label="Recovery Server"
           hint="The machine booted from recovery media, enrolled with a recovery command. Not the machine's own running agent."
         >
           <select
@@ -98,7 +98,7 @@ export function MachineTargetFields({
             required
           >
             <option value="" disabled>
-              Choose the recovery server
+              Choose the recovery Server
             </option>
             {candidates.map((s) => (
               <option key={s.id} value={s.id}>
@@ -111,7 +111,7 @@ export function MachineTargetFields({
       </div>
       {candidates.length === 0 && (
         <p className="muted">
-          No other server is connected. Create a recovery command under Recovery
+          No other Server is connected. Create a recovery command under Recovery
           media, run it in a live system on the machine, and it appears here.
         </p>
       )}
@@ -206,7 +206,7 @@ export function MachineTargetFields({
           checked={value.newIdentity}
           onChange={(e) => onChange({ newIdentity: e.target.checked })}
         />
-        Enrol the restored machine as a new server (when the original still
+        Enrol the restored machine as a new Server (when the original still
         runs, two machines must not share one identity)
       </label>
     </div>

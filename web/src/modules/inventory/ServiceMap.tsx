@@ -264,7 +264,7 @@ export default function ServiceMap() {
             <option value="project">Group by project</option>
             <option value="owner">Group by owner</option>
             <option value="stage">Group by stage</option>
-            <option value="server">Group by server</option>
+            <option value="server">Group by Server</option>
             <option value="workspace">Group by workspace</option>
             <option value="site">Group by site</option>
           </select>

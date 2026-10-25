@@ -196,7 +196,7 @@ export default function ServerWorkspace({
           : "Unknown",
       detail: latest
         ? `${Math.round((latest.memoryUsed / latest.memoryTotal) * 100)}% used`
-        : "Usage needs an agent-managed server",
+        : "Usage needs an agent-managed Server",
     },
     {
       label: "Storage",
@@ -205,7 +205,7 @@ export default function ServerWorkspace({
         : "Unknown",
       detail: latest
         ? `${Math.round((latest.diskUsed / latest.diskTotal) * 100)}% used`
-        : "Usage needs an agent-managed server",
+        : "Usage needs an agent-managed Server",
     },
     {
       label: "Workloads",
@@ -346,7 +346,7 @@ export default function ServerWorkspace({
                       ? monitored?.lastError
                         ? `Metrics could not be collected: ${monitored.lastError}`
                         : "No samples in the last hour yet. The agent reports on the monitoring interval."
-                      : "CPU, memory and disk history come from agent-managed servers. This engine is connected directly, so only its capacity is known."}
+                      : "CPU, memory and disk history come from agent-managed Servers. This engine is connected directly, so only its capacity is known."}
                   </p>
                 )}
               </Panel>
@@ -418,7 +418,7 @@ export default function ServerWorkspace({
                     onClick={() =>
                       onFindings({
                         environment: environment.id,
-                        label: `server ${environment.name}`,
+                        label: `Server ${environment.name}`,
                       })
                     }
                   >
@@ -430,7 +430,7 @@ export default function ServerWorkspace({
             </Panel>
             <Panel
               title="Workloads"
-              meta={containers ? `${groups.length} on this server` : undefined}
+              meta={containers ? `${groups.length} on this Server` : undefined}
               flush
             >
               {containerError ? (
@@ -443,7 +443,7 @@ export default function ServerWorkspace({
                 <p className="panel-note">Loading workloads…</p>
               ) : groups.length === 0 ? (
                 <p className="panel-note">
-                  No containers or saved stacks on this server yet.
+                  No containers or saved Stacks on this Server yet.
                 </p>
               ) : (
                 <div
@@ -501,7 +501,7 @@ export default function ServerWorkspace({
                               <small className="row-detail">
                                 {g.project
                                   ? g.stack
-                                    ? `Compose stack · ${g.containers.length} container${g.containers.length === 1 ? "" : "s"}`
+                                    ? `Compose Stack · ${g.containers.length} container${g.containers.length === 1 ? "" : "s"}`
                                     : "Compose project, not saved in WeManageIt"
                                   : "Container"}
                               </small>

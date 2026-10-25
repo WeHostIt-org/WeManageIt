@@ -572,7 +572,7 @@ function Findings({
           value={environment}
           onChange={(e) => setEnvironment(e.target.value)}
         >
-          <option value="">Every server</option>
+          <option value="">Every Server</option>
           {environments
             .filter((e) => e.kind === "docker")
             .map((e) => (
@@ -874,7 +874,7 @@ export default function Vulnerabilities({
       <SectionTitle
         eyebrow="KNOW YOUR EXPOSURE"
         title="Vulnerabilities"
-        description="Known vulnerabilities in the images your servers run and in their packages, prioritized by exploitation, exposure and criticality."
+        description="Known vulnerabilities in the images your Servers run and in their packages, prioritized by exploitation, exposure and criticality."
         action={
           admin && (
             <button
@@ -883,7 +883,7 @@ export default function Vulnerabilities({
               onClick={() => setScanning(true)}
             >
               <ScanSearch size={17} />
-              Scan a server
+              Scan a Server
             </button>
           )
         }
@@ -920,7 +920,7 @@ export default function Vulnerabilities({
       )}
       {unscanned > 0 && (
         <div className="notice" role="note">
-          {unscanned} server{unscanned === 1 ? " has" : "s have"} never been
+          {unscanned} Server{unscanned === 1 ? " has" : "s have"} never been
           scanned. See Coverage.
         </div>
       )}
@@ -1055,7 +1055,7 @@ export default function Vulnerabilities({
         </>
       )}
       {scanning && (
-        <Modal title="Scan a server" onClose={() => setScanning(false)}>
+        <Modal title="Scan a Server" onClose={() => setScanning(false)}>
           <form onSubmit={scan}>
             <Field
               label="Server"
@@ -1078,8 +1078,8 @@ export default function Vulnerabilities({
                 checked={host}
                 onChange={(e) => setHost(e.target.checked)}
               />
-              Require the server's own packages (needs its agent with
-              -host-root; agent servers include them when they can)
+              Require the Server's own packages (needs its agent with
+              -host-root; agent Servers include them when they can)
             </label>
             <div className="form-actions">
               <button type="button" onClick={() => setScanning(false)}>

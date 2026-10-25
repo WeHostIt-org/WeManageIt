@@ -308,8 +308,8 @@ try {
 
   // Procedures can pull and run checkouts.
   await navigation().getByRole("button", { name: "Procedures" }).click();
-  await page.getByRole("button", { name: "Create procedure" }).click();
-  const procedure = page.locator("dialog", { hasText: "Create procedure" });
+  await page.getByRole("button", { name: "Create Procedure" }).click();
+  const procedure = page.locator("dialog", { hasText: "Create Procedure" });
   await procedure
     .getByLabel("Action 1.1", { exact: true })
     .selectOption("checkout.pull");
@@ -318,10 +318,10 @@ try {
 
   // Remove from the server, then delete.
   await navigation().getByRole("button", { name: "Checkouts" }).click();
-  await card.getByRole("button", { name: "Remove from server" }).click();
+  await card.getByRole("button", { name: "Remove from Server" }).click();
   await page
     .locator("dialog", { hasText: "Remove tools from builder-01?" })
-    .getByRole("button", { name: "Remove from server" })
+    .getByRole("button", { name: "Remove from Server" })
     .click();
   await expect(output).toContainText("Removed", { timeout: 30000 });
   await page.getByRole("button", { name: "Close dialog" }).click();

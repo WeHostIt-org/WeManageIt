@@ -217,7 +217,7 @@ export function FindingFixes({
       {info.state === "unchecked" && info.candidates.length === 0 && (
         <p className="muted">
           Nothing has been checked yet. A check pulls newer images (or asks the
-          server's package manager) and scans them before anything is offered.
+          Server's package manager) and scans them before anything is offered.
         </p>
       )}
       {info.candidates.length > 0 && (
@@ -541,7 +541,7 @@ export function PlanReview({
                     Would restart {s.restarts.join(", ")}.
                   </p>
                 )}
-                {s.reboot && <p className="muted">Needs a server restart.</p>}
+                {s.reboot && <p className="muted">Needs a Server restart.</p>}
                 {s.simulation && (
                   <details>
                     <summary>Package manager simulation</summary>
@@ -658,7 +658,7 @@ export function PatchingPolicy({
             onChange={(e) => set({ recheckDays: Number(e.target.value) })}
           />
         </Field>
-        <Field label="Restart the server">
+        <Field label="Restart the Server">
           <select
             disabled={!admin}
             value={p.reboot}
@@ -727,7 +727,7 @@ export function PatchingPolicy({
       <p className="muted">
         A rule approves and schedules plans for the next maintenance window,
         without a person: only updates from the chosen sources, up to the chosen
-        risk, never merge requests, and server restarts only when allowed.
+        risk, never merge requests, and Server restarts only when allowed.
       </p>
       <ul className="plain-list auto-rules" aria-label="Automatic rules">
         {p.auto.map((r, i) => {
@@ -782,7 +782,7 @@ export function PatchingPolicy({
                   checked={r.reboot}
                   onChange={(e) => setRule({ reboot: e.target.checked })}
                 />
-                May restart servers
+                May restart Servers
               </label>
               {admin && (
                 <button

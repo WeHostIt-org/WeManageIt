@@ -1943,7 +1943,7 @@ export default function App() {
                 <SectionTitle
                   eyebrow="Workspace"
                   title="Shared configuration"
-                  description="Manage variables and secrets used by containers, Compose stacks, and builds."
+                  description="Manage variables and secrets used by containers, Compose Stacks, and builds."
                 />
                 <SharedValues />
                 <SecretBackends />

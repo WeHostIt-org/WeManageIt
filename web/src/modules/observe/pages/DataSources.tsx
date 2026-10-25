@@ -274,7 +274,7 @@ function SourceForm({ source, kinds, environments, onClose, onSaved }: { source:
               <p className="muted ox-small">
                 WeManageIt refuses loopback, link-local and private addresses by default so a data source cannot be used to reach internal services. Allow it only for a source you run on your own network.
               </p>
-              <Field label="Connect through" hint="An agent on that server makes the requests, for sources only it can reach.">
+              <Field label="Connect through" hint="An agent on that Server makes the requests, for sources only it can reach.">
                 <select value={viaAgent} onChange={(e) => setViaAgent(e.target.value)}>
                   <option value="">WeManageIt directly</option>
                   {environments.filter((e) => e.kind !== "kubernetes").map((e) => (

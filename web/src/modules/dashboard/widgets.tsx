@@ -110,7 +110,7 @@ function EstateSummary(ctx: Context) {
             ? `${d.servers.offline} offline`
             : d.servers.total
               ? "All online"
-              : "No agent-managed servers",
+              : "No agent-managed Servers",
         },
         {
           id: "alerts",
@@ -258,7 +258,7 @@ function Verdict(ctx: Context) {
     a.data?.items.filter((i) => i.level === "critical").length ?? 0;
   if (critical) problems.push(plural(critical, "critical issue"));
   if (s.data?.servers.offline)
-    problems.push(plural(s.data.servers.offline, "server") + " offline");
+    problems.push(plural(s.data.servers.offline, "Server") + " offline");
   const down = u.data?.counts?.down ?? 0;
   if (down) problems.push(plural(down, "monitor") + " down");
   const warnings = (a.data?.items.length ?? 0) - critical;
@@ -431,9 +431,9 @@ function Servers(ctx: Context) {
       {rows.length === 0 ? (
         <p className="dg-note">
           {ctx.config.problems ? (
-            <Status tone="good">No server has a problem</Status>
+            <Status tone="good">No Server has a problem</Status>
           ) : (
-            "No servers to show."
+            "No Servers to show."
           )}
         </p>
       ) : (

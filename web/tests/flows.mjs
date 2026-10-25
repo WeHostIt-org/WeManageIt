@@ -334,9 +334,9 @@ try {
     .click();
   // Schedules can run a Flow.
   await nav("Schedules");
-  await page.getByRole("button", { name: "New schedule" }).click();
+  await page.getByRole("button", { name: "New Schedule" }).click();
   const runs = page
-    .locator("dialog", { hasText: "New schedule" })
+    .locator("dialog", { hasText: "New Schedule" })
     .getByLabel("Runs");
   await expect(runs.locator("optgroup[label=Flows] option")).toHaveText([
     "helper",

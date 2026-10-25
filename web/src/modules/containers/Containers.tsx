@@ -229,7 +229,7 @@ export default function Containers({
             const c = environments.find((e) => e.id === selected)?.connection;
             return c?.mode === "async" && c.asleep ? (
               <p className="notice" role="note">
-                This server checks in every {every(c.checkinSeconds)} and is
+                This Server checks in every {every(c.checkinSeconds)} and is
                 asleep. The list is its snapshot from{" "}
                 {c.snapshotAt
                   ? new Date(c.snapshotAt).toLocaleTimeString()
@@ -344,7 +344,7 @@ export default function Containers({
                   ? "Check the environment connection and try again."
                   : search || filter !== "all"
                     ? "Try another search or state filter."
-                    : "Create a container or deploy a Compose stack to get started."}
+                    : "Create a container or deploy a Compose Stack to get started."}
               </Empty>
             )}
           </div>

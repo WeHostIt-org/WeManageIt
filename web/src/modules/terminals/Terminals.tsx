@@ -117,7 +117,7 @@ export default function Terminals({
       <SectionTitle
         eyebrow="HANDS ON"
         title="Terminals"
-        description="Shells on your servers and inside containers. Sessions keep running when you close the tab, and other administrators can join them."
+        description="Shells on your Servers and inside containers. Sessions keep running when you close the tab, and other administrators can join them."
         action={
           <div className="toolbar">
             <button onClick={() => setEditing(true)}>
@@ -168,9 +168,9 @@ export default function Terminals({
               </button>
             }
           >
-            Start a host shell on an agent-managed server, or a shell inside any
+            Start a host shell on an agent-managed Server, or a shell inside any
             running container. You can also open one from Containers or a
-            stack's services.
+            Stack's services.
           </Empty>
         ) : (
           <div className="panel terminal-panel">
@@ -335,12 +335,12 @@ function NewTerminal({
               disabled={!agent || settings?.serverEnabled === false}
               onChange={() => setTarget("server")}
             />
-            On the server
+            On the Server
           </label>
         </fieldset>
         {!agent && (
           <p className="muted">
-            Server shells need an agent-managed server started with{" "}
+            Server shells need an agent-managed Server started with{" "}
             <code>-terminal</code>.
           </p>
         )}
@@ -365,7 +365,7 @@ function NewTerminal({
         )}
         <Field
           label="Name"
-          hint="Optional; defaults to the server or container."
+          hint="Optional; defaults to the Server or container."
         >
           <input
             value={name}
@@ -427,7 +427,7 @@ function SettingsDialog({
               setDraft({ ...draft, serverEnabled: e.target.checked })
             }
           />
-          Allow server terminals
+          Allow Server terminals
         </label>
         <label className="check">
           <input

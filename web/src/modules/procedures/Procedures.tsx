@@ -39,18 +39,18 @@ type Target = { id: string; name: string; kind: string; tags: string[] };
 const actions = [
   ["git.sync", "Sync Git repository", "git"],
   ["git.deploy", "Deploy from Git", "git"],
-  ["compose.validate", "Validate Compose stack", "stack"],
-  ["compose.deploy", "Deploy Compose stack", "stack"],
-  ["compose.start", "Start Compose stack", "stack"],
-  ["compose.stop", "Stop Compose stack", "stack"],
-  ["compose.down", "Take down Compose stack", "stack"],
+  ["compose.validate", "Validate Compose Stack", "stack"],
+  ["compose.deploy", "Deploy Compose Stack", "stack"],
+  ["compose.start", "Start Compose Stack", "stack"],
+  ["compose.stop", "Stop Compose Stack", "stack"],
+  ["compose.down", "Take down Compose Stack", "stack"],
   ["image.pull", "Pull public image", "environment"],
   [
     "image.updates",
     "Check image updates and apply automatic updates",
     "environment",
   ],
-  ["checkout.pull", "Pull checkout on its server", "checkout"],
+  ["checkout.pull", "Pull checkout on its Server", "checkout"],
   ["checkout.run", "Run a checkout's saved command", "checkout"],
   ["build.run", "Build an image", "build"],
   ["database.backup", "Back up the Core database", "database"],
@@ -187,7 +187,7 @@ function Editor({
   }
   return (
     <Modal
-      title={procedure ? "Edit procedure" : "Create procedure"}
+      title={procedure ? "Edit Procedure" : "Create Procedure"}
       onClose={close}
       wide
     >
@@ -331,7 +331,7 @@ function Editor({
                             {kind === "git"
                               ? "repository"
                               : kind === "stack"
-                                ? "Compose stack"
+                                ? "Compose Stack"
                                 : kind === "checkout"
                                   ? "checkout"
                                   : kind === "build"
@@ -460,14 +460,14 @@ function Editor({
         </label>
         <p className="muted small">
           Save first, then generate a webhook secret. Builds, backups, scripts
-          and schedules require their own modules.
+          and Schedules require their own modules.
         </p>
         <div className="form-actions">
           <button type="button" onClick={close}>
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {busy ? "Saving…" : "Save procedure"}
+            {busy ? "Saving…" : "Save Procedure"}
           </button>
         </div>
       </form>
@@ -550,7 +550,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
             onClick={() => setEditing(null)}
           >
             <Plus size={18} />
-            Create procedure
+            Create Procedure
           </button>
         }
       />
@@ -566,10 +566,10 @@ export default function Procedures({ workspace }: { workspace?: string }) {
         </div>
       </div>
       {loading ? (
-        <p role="status">Loading procedures…</p>
+        <p role="status">Loading Procedures…</p>
       ) : items.length === 0 ? (
         <Empty title="Give repeatable work a routine">
-          Start with a Git sync, validate your stacks, then deploy. Add stages
+          Start with a Git sync, validate your Stacks, then deploy. Add stages
           to define what happens next.
         </Empty>
       ) : (
@@ -616,7 +616,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
                   onClick={() => setConfirmation({ kind: "run", procedure: p })}
                 >
                   <Play size={16} />
-                  Run procedure
+                  Run Procedure
                 </button>
                 <button onClick={() => setEditing(p)}>Edit</button>
                 {p.webhook && (
@@ -662,9 +662,9 @@ export default function Procedures({ workspace }: { workspace?: string }) {
         <Modal
           title={
             confirmation.kind === "run"
-              ? "Run this procedure?"
+              ? "Run this Procedure?"
               : confirmation.kind === "delete"
-                ? "Delete this procedure?"
+                ? "Delete this Procedure?"
                 : "Generate a webhook secret?"
           }
           onClose={() => setConfirmation(null)}

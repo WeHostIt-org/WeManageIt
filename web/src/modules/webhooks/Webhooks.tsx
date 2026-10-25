@@ -46,9 +46,9 @@ type History = { items: Delivery[]; nextCursor: number };
 const actions: Record<string, string> = {
   "git.sync": "Fetch repository",
   "git.deploy": "Deploy repository Compose",
-  "stack.refresh": "Refresh saved stack",
-  "gitops.refresh": "Refresh Resource Sync plan",
-  "gitops.apply": "Apply reviewed Resource Sync plan",
+  "stack.refresh": "Refresh saved Stack",
+  "gitops.refresh": "Refresh resource sync plan",
+  "gitops.apply": "Apply reviewed resource sync plan",
   "procedure.run": "Run Procedure",
   "flow.run": "Run Flow",
   "build.run": "Build image",
@@ -208,7 +208,7 @@ function Editor({
         )}
         {action === "stack.refresh" && (
           <p>
-            Updates the saved Compose definition without deploying it. The stack
+            Updates the saved Compose definition without deploying it. The Stack
             must match the repository's environment and project; host files are
             not supported.
           </p>
@@ -235,7 +235,7 @@ function Editor({
         {action === "checkout.pull" && (
           <p>
             Pulls the pushed commit into the checkout and runs its scripts. On a
-            Builder, each push clones afresh on a server the Builder chooses and
+            Builder, each push clones afresh on a Server the Builder chooses and
             then runs the saved command, such as a build or tests.
           </p>
         )}
@@ -409,8 +409,8 @@ export default function Webhooks() {
       {loading ? (
         <p role="status">Loading webhooks…</p>
       ) : !triggers.length ? (
-        <Empty title="Connect a push to an action">
-          Save a repository, then create a webhook for its branch. Image Builds
+        <Empty title="Connect a push to an Action">
+          Save a repository, then create a webhook for its branch. Image builds
           and scripting Actions will become available when those modules are
           implemented.
         </Empty>

@@ -19,7 +19,7 @@ const pickers: [string, string][] = [
   ["", "None"],
   ["secret", "Shared secret (its value is passed)"],
   ["environment", "Server"],
-  ["stack", "Compose stack"],
+  ["stack", "Compose Stack"],
   ["repository", "Git repository"],
   ["checkout", "Checkout"],
   ["build", "Image build"],
@@ -87,7 +87,7 @@ export default function SchemaEditor({
         {/* A saved schema already says whether it came from main(), before
             the editor's own inference answers. */}
         {context === "flow"
-          ? "Add the flow's inputs here."
+          ? "Add the Flow's inputs here."
           : context === "resource"
             ? "Add the fields a resource of this type holds. Hidden fields are secret: sealed on Core and never shown again."
             : inferred.main || s["x-wmi-main"]

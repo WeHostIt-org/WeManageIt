@@ -333,7 +333,7 @@ export function Editor({
   );
   return (
     <Modal
-      title={schedule ? "Edit schedule" : "New schedule"}
+      title={schedule ? "Edit Schedule" : "New Schedule"}
       onClose={close}
       wide
     >
@@ -561,7 +561,7 @@ export function Editor({
                 checked={primary}
                 onChange={(e) => setPrimary(e.target.checked)}
               />{" "}
-              Primary schedule of this{" "}
+              Primary Schedule of this{" "}
               {targetKind === "flow" ? "Flow" : "Action"}
             </label>
           </section>
@@ -622,7 +622,7 @@ export function Editor({
             Cancel
           </button>
           <button className="button primary" disabled={busy || !preview.length}>
-            {busy ? "Saving…" : "Save schedule"}
+            {busy ? "Saving…" : "Save Schedule"}
           </button>
         </div>
       </form>
@@ -849,8 +849,8 @@ function Card({
           <h2>
             <CalendarClock size={20} /> {s.name}
             {s.primary && (
-              <span className="primary-mark" title="Primary schedule">
-                <Star size={15} aria-label="Primary schedule" />
+              <span className="primary-mark" title="Primary Schedule">
+                <Star size={15} aria-label="Primary Schedule" />
               </span>
             )}
           </h2>
@@ -994,7 +994,7 @@ function Remove({
   onConfirm: () => void;
 }) {
   return (
-    <Modal title="Delete schedule?" onClose={onCancel}>
+    <Modal title="Delete Schedule?" onClose={onCancel}>
       <p>
         Move {schedule.name} to its workspace's trash? Its occurrence history is
         deleted; an administrator can restore the Schedule itself, disabled.
@@ -1005,7 +1005,7 @@ function Remove({
           Cancel
         </button>
         <button className="button danger" disabled={busy} onClick={onConfirm}>
-          Delete schedule
+          Delete Schedule
         </button>
       </div>
     </Modal>
@@ -1041,7 +1041,7 @@ export function ItemSchedules({
       </div>
       <ErrorBox error={s.error} />
       {s.ready && !s.items.length ? (
-        <p className="muted">No schedule runs this yet.</p>
+        <p className="muted">No Schedule runs this yet.</p>
       ) : (
         <ul className="item-schedule-list">
           {s.items.map((x) => (
@@ -1137,7 +1137,7 @@ export default function Schedules({ workspace }: { workspace?: string }) {
             disabled={!s.targets.length}
             onClick={() => setEditing(null)}
           >
-            <Plus size={16} /> New schedule
+            <Plus size={16} /> New Schedule
           </button>
         }
       />
@@ -1167,7 +1167,7 @@ export default function Schedules({ workspace }: { workspace?: string }) {
       {view === "timeline" ? (
         <Timeline workspace={workspace} />
       ) : !s.ready ? (
-        <p>Loading schedules…</p>
+        <p>Loading Schedules…</p>
       ) : !s.items.length ? (
         <Empty
           title={

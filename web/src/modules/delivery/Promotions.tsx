@@ -442,7 +442,7 @@ function NewPromotion({
           {!remote && (
             <Field
               label="Run as"
-              hint="Promoted routes, schedules and triggers run as this administrator in the target."
+              hint="Promoted routes, Schedules and triggers run as this administrator in the target."
             >
               <select value={runAs} onChange={(e) => setRunAs(e.target.value)}>
                 <option value="">Whoever applies it</option>

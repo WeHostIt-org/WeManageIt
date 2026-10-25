@@ -238,7 +238,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
       <SectionTitle
         eyebrow="KEEP CURRENT"
         title="Image updates"
-        description="Know when the images you run change in their registries, and update containers and stacks automatically where you choose."
+        description="Know when the images you run change in their registries, and update containers and Stacks automatically where you choose."
         action={
           admin && (
             <button
@@ -382,7 +382,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                       <td>
                         {s.targets.length === 0 && (
                           <small className="muted">
-                            Save the Compose project as a stack to update it
+                            Save the Compose project as a Stack to update it
                           </small>
                         )}
                         {s.targets.map((t) => (
@@ -518,7 +518,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
               <h3>Automatic updates</h3>
               {data.policies.length === 0 ? (
                 <p className="muted">
-                  Turn automatic updates on for a container or stack in the
+                  Turn automatic updates on for a container or Stack in the
                   table above.
                 </p>
               ) : (

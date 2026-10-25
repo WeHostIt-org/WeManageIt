@@ -206,12 +206,12 @@ try {
     page.getByRole("heading", { name: "Compose stacks" }),
   ).toBeVisible();
   await expect(
-    page.getByLabel("Search stacks and services", { exact: true }),
+    page.getByLabel("Search Stacks and services", { exact: true }),
   ).toHaveValue("cache");
   await expect(page.locator(".stack-list")).toContainText("cache · redis:7");
   await expect(page.locator(".stack-list")).not.toContainText("blog");
   await page
-    .getByLabel("Search stacks and services", { exact: true })
+    .getByLabel("Search Stacks and services", { exact: true })
     .fill("wordpress");
   await expect(page.locator(".stack-list")).toContainText("blog");
   await expect(page.locator(".stack-list")).not.toContainText("shop");
@@ -257,7 +257,7 @@ try {
   // Resource details: description, tags and quick links on a stack.
   await navigation().getByRole("button", { name: "Resources" }).click();
   const table = page.getByRole("table", { name: "Resources" });
-  await expect(table).toContainText("Compose stack");
+  await expect(table).toContainText("Compose Stack");
   await expect(table).toContainText("Weekly capacity report");
   await table
     .getByRole("row", { name: /shop/ })

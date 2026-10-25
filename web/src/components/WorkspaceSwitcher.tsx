@@ -38,7 +38,7 @@ const descriptions: Record<WorkspaceArea, string> = {
   Dashboard: "Your dashboards, arranged your way",
   Overview: "Health, resources and activity",
   Infrastructure: "Servers, containers and deployments",
-  Automation: "Procedures, actions and schedules",
+  Automation: "Procedures, Actions and Schedules",
   "Backup & recovery": "Database backups and recovery",
   "Security & access": "Account security and identity providers",
   Integrations: "Repositories, registries and APIs",

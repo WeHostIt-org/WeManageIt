@@ -308,7 +308,7 @@ export default function ContainerActions({
       : []),
     ...(admin && !target.project && environments.length > 1
       ? [
-          ["Move to another server", ArrowRightLeft, () => setMoving(true)] as [
+          ["Move to another Server", ArrowRightLeft, () => setMoving(true)] as [
             string,
             typeof Square,
             () => void,

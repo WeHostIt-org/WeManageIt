@@ -125,7 +125,7 @@ export function RuntimeFields({
                   </option>
                 ))}
             </optgroup>
-            <optgroup label="In a container on a server">
+            <optgroup label="In a container on a Server">
               {runtimes
                 .filter((r) => r.kind === "container")
                 .map((r) => (
@@ -141,7 +141,7 @@ export function RuntimeFields({
             label="Server"
             hint={
               settings.tag
-                ? "Runs on a worker with the tag instead; choose a server to run here when no tag is set."
+                ? "Runs on a worker with the tag instead; choose a Server to run here when no tag is set."
                 : "A short-lived container runs here; the image is pulled on first use."
             }
           >
@@ -149,7 +149,7 @@ export function RuntimeFields({
               value={settings.environmentId ?? ""}
               onChange={(e) => set({ environmentId: e.target.value })}
             >
-              <option value="">Choose a server</option>
+              <option value="">Choose a Server</option>
               {servers.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -298,13 +298,13 @@ export function RuntimeFields({
             <div className="form-grid">
               <Field
                 label="Server"
-                hint="The Docker server the sandbox container runs on."
+                hint="The Docker Server the sandbox container runs on."
               >
                 <select
                   value={settings.environmentId ?? ""}
                   onChange={(e) => set({ environmentId: e.target.value })}
                 >
-                  <option value="">Choose a server</option>
+                  <option value="">Choose a Server</option>
                   {servers.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}

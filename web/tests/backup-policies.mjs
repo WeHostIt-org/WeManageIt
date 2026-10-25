@@ -232,7 +232,7 @@ try {
     "aria-selected",
     "true",
   );
-  await expect(page.getByText("No server backups yet")).toBeVisible();
+  await expect(page.getByText("No Server backups yet")).toBeVisible();
   // Without a repository, the policy tab sends you to add one.
   await page.getByRole("tab", { name: "Policies" }).click();
   await expect(page.getByText("No backup policies yet")).toBeVisible();
@@ -1169,7 +1169,7 @@ try {
   await expect(
     dialog.getByRole("table", { name: "Planned changes" }),
   ).toContainText("/srv/app/config.yml");
-  await expect(dialog).toContainText("That server made this snapshot.");
+  await expect(dialog).toContainText("That Server made this snapshot.");
   await expect(dialog.getByRole("note")).toContainText(
     "1 of 2 paths will be skipped",
   );
@@ -1199,7 +1199,7 @@ try {
   await dialog
     .getByLabel("Paths in the snapshot")
     .fill("/srv/app/config.yml\n/etc/nginx");
-  await dialog.getByLabel("Directory on the server").fill("/srv/restore");
+  await dialog.getByLabel("Directory on the Server").fill("/srv/restore");
   await dialog.getByRole("button", { name: "Review restore" }).click();
   assert.deepEqual(plans[1].paths, ["/srv/app/config.yml", "/etc/nginx"]);
   assert.equal(plans[1].target, "/srv/restore");

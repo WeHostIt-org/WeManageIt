@@ -62,7 +62,7 @@ export default function EmbedPolicy() {
         <form className="wv-policy" onSubmit={save}>
           <Field
             label="Who may embed any address"
-            hint="Everyone else may embed the allowed hosts below, your servers' own addresses and WeManageIt's. Container pages found on servers follow each person's access to that server."
+            hint="Everyone else may embed the allowed hosts below, your Servers' own addresses and WeManageIt's. Container pages found on Servers follow each person's access to that Server."
           >
             <select
               value={policy.anyUrlRole}

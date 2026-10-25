@@ -629,7 +629,7 @@ function Permissions({
   return (
     <Panel
       title="Resource permissions"
-      meta="Read, execute or write on servers, stacks, builds and more, for people and groups."
+      meta="Read, execute or write on Servers, Stacks, builds and more, for people and groups."
     >
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
@@ -1062,7 +1062,7 @@ function ModeSettings() {
             />
             <span>
               <strong>Resources</strong> — people who are not administrators
-              reach only the servers, stacks and other resources permitted to
+              reach only the Servers, Stacks and other resources permitted to
               them, their groups or Everyone.
             </span>
           </label>

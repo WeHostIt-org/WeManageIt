@@ -103,7 +103,7 @@ try {
   await openAutomation("Procedures");
   await expect(page.getByText("Give repeatable work a routine")).toBeVisible();
   await page
-    .getByRole("button", { name: "Create procedure", exact: true })
+    .getByRole("button", { name: "Create Procedure", exact: true })
     .click();
   await page
     .getByLabel("Procedure name", { exact: true })
@@ -136,7 +136,7 @@ try {
     .getByRole("checkbox", { name: "Enable signed webhook runs" })
     .check();
   await page
-    .getByRole("heading", { name: "Create procedure", exact: true })
+    .getByRole("heading", { name: "Create Procedure", exact: true })
     .scrollIntoViewIfNeeded();
   if (process.env.WMI_SCREENSHOT_DIR)
     await page.screenshot({
@@ -144,7 +144,7 @@ try {
       fullPage: true,
     });
   await page
-    .getByRole("button", { name: "Save procedure", exact: true })
+    .getByRole("button", { name: "Save Procedure", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   let [procedure] = await api("/procedures");
@@ -161,11 +161,11 @@ try {
     .getByRole("button", { name: "Move stage 1 down", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Save procedure", exact: true })
+    .getByRole("button", { name: "Save Procedure", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page
-    .getByRole("button", { name: "Run procedure", exact: true })
+    .getByRole("button", { name: "Run Procedure", exact: true })
     .click();
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByLabel("Execution output")).toContainText(

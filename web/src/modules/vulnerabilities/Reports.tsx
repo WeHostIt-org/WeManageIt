@@ -24,7 +24,7 @@ const reports: [string, string, string][] = [
   [
     "backups",
     "Backup coverage",
-    "Each server's backup policies and last successful backup.",
+    "Each Server's backup policies and last successful backup.",
   ],
   [
     "remediation",

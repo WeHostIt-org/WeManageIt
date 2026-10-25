@@ -186,7 +186,7 @@ try {
 
   // First run: a board from a suggestion found on the servers.
   await expect(
-    page.getByRole("heading", { name: "Your web apps, beside your servers" }),
+    page.getByRole("heading", { name: "Your web apps, beside your Servers" }),
   ).toBeVisible();
   await shot("welcome");
   await page.getByRole("button", { name: /Status page/ }).click();

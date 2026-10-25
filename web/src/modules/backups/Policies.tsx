@@ -520,7 +520,7 @@ function Editor({
                   {s.kind === "path" && (
                     <Field
                       label="Paths"
-                      hint="Absolute paths on the server, one per line. With backup mounts on the agent, host paths such as C:/Data too."
+                      hint="Absolute paths on the Server, one per line. With backup mounts on the agent, host paths such as C:/Data too."
                     >
                       <textarea
                         className="mono"
@@ -837,7 +837,7 @@ function Editor({
                   checked={recover}
                   onChange={(e) => setRecover(e.target.checked)}
                 />
-                Try again when the connection to the server is lost during a
+                Try again when the connection to the Server is lost during a
                 backup
               </label>
               {recover && (
@@ -903,7 +903,7 @@ function Editor({
             <div className="rpanel-body">
               <h3>Hooks</h3>
               <p className="muted">
-                Commands on the server before and after the backups, such as
+                Commands on the Server before and after the backups, such as
                 pausing an application. Post hooks always run, with
                 WMI_BACKUP_STATUS set to succeeded, partial or failed. Recovery
                 checks run only in restore tests, on the restored data at
@@ -1036,7 +1036,7 @@ function Editor({
                   [
                     "Server",
                     servers.find((x) => x.id === server)?.name ??
-                      "Choose a server",
+                      "Choose a Server",
                   ],
                   [
                     "Sources",
@@ -1100,7 +1100,7 @@ function Editor({
                     onClick={() => void previewRetention()}
                   >
                     {previewing
-                      ? "Asking the server…"
+                      ? "Asking the Server…"
                       : "Preview retention now"}
                   </button>
                 ) : (
@@ -1329,8 +1329,8 @@ export default function Policies({
       )}
       <div className="toolbar">
         <span className="muted">
-          Files, Docker volumes and database dumps on your servers, backed up
-          with restic: deduplicated, incremental and encrypted on the server.
+          Files, Docker volumes and database dumps on your Servers, backed up
+          with restic: deduplicated, incremental and encrypted on the Server.
         </span>
         <button
           className="primary"
@@ -1359,10 +1359,10 @@ export default function Policies({
           }
         >
           {servers.length === 0
-            ? "Backup policies run on servers with the WeManageIt agent. Connect one and start its agent with -backups."
+            ? "Backup policies run on Servers with the WeManageIt agent. Connect one and start its agent with -backups."
             : repositories.length === 0
-              ? "Add a repository to save to, then create a policy for a server."
-              : "Create a policy to back up a server's files, volumes and databases."}
+              ? "Add a repository to save to, then create a policy for a Server."
+              : "Create a policy to back up a Server's files, volumes and databases."}
         </Empty>
       )}
       {policies && policies.length > 0 && (

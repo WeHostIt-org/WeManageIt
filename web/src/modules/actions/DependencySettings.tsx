@@ -391,14 +391,14 @@ export default function DependencySettings({
             </div>
             <h3>Dependency cache</h3>
             <p className="muted small">
-              Each server keeps installed packages in a cache volume per lock.
-              With an S3 bucket, a server copies a cache there after installing,
-              and other servers start from that copy.
+              Each Server keeps installed packages in a cache volume per lock.
+              With an S3 bucket, a Server copies a cache there after installing,
+              and other Servers start from that copy.
             </p>
             <div className="form-grid">
               <Field
                 label="Remove caches unused for (days)"
-                hint="Checked whenever a server installs packages."
+                hint="Checked whenever a Server installs packages."
               >
                 <input
                   type="number"
@@ -476,9 +476,9 @@ export default function DependencySettings({
           </form>
         )}
         <section className="panel" aria-label="Dependency caches">
-          <h3>Caches on servers</h3>
+          <h3>Caches on Servers</h3>
           {caches.length === 0 ? (
-            <p className="muted">No server has installed packages yet.</p>
+            <p className="muted">No Server has installed packages yet.</p>
           ) : (
             <div className="table-wrap">
               <table aria-label="Caches">

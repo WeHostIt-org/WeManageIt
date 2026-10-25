@@ -125,7 +125,7 @@ export default function Automation() {
           kind: "sync" as Kind,
           id: s.id,
           name: s.name,
-          detail: "Resource Sync · " + s.path,
+          detail: "Resource sync · " + s.path,
         })),
       ]);
       setAutomations(list);
@@ -192,7 +192,7 @@ export default function Automation() {
             {targets.length === 0 && (
               <tr>
                 <td colSpan={4} className="muted">
-                  Add a Git repository or Resource Sync first.
+                  Add a Git repository or resource sync first.
                 </td>
               </tr>
             )}

@@ -62,7 +62,7 @@ const groups: [string, string][] = [
   ["checkout", "Checkouts"],
   ["network", "Networks"],
   ["volume", "Volumes"],
-  ["stack", "Compose stacks"],
+  ["stack", "Compose Stacks"],
   ["build", "Image builds"],
   ["container", "Containers"],
   ["action", "Actions"],

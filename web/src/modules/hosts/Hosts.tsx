@@ -261,7 +261,7 @@ export default function Hosts({
               </section>
               {details.status?.rebootRequired && (
                 <p className="notice" role="note" aria-label="Restart needed">
-                  This server needs a restart:{" "}
+                  This Server needs a restart:{" "}
                   {details.status.rebootReasons.join("; ")}.
                   {details.status.rebootPackages.length > 0 &&
                     " Waiting on: " +
@@ -369,7 +369,7 @@ export default function Hosts({
                     )}
                     <p>
                       {details.management.available
-                        ? "Read-only access to this server's filesystem, PCI devices and physical disks. Off by default; the agent must also run with -host-root. File downloads are recorded in Activity."
+                        ? "Read-only access to this Server's filesystem, PCI devices and physical disks. Off by default; the agent must also run with -host-root. File downloads are recorded in Activity."
                         : details.management.reason + "."}
                     </p>
                     {details.management.available &&
@@ -617,7 +617,7 @@ export default function Hosts({
         >
           <p>
             Administrators will be able to browse and download files from this
-            server's filesystem, and see its PCI devices and disks. Host files
+            Server's filesystem, and see its PCI devices and disks. Host files
             can contain credentials. Access is read-only and downloads are
             recorded in Activity.
           </p>
@@ -717,7 +717,7 @@ function PackageUpdates({ environment }: { environment: string }) {
       <ErrorBox error={error} />
       {!check && (
         <p className="muted">
-          Not checked yet. Checking lists pending updates with the server's
+          Not checked yet. Checking lists pending updates with the Server's
           package manager, from its package lists, changing nothing.
         </p>
       )}
@@ -749,7 +749,7 @@ function PackageUpdates({ environment }: { environment: string }) {
               Package lists refreshed{" "}
               {new Date(check.metadataAt!).toLocaleString()}
               {age > 7 &&
-                ` — ${Math.floor(age)} days ago. Refresh them on the server (${refresh[check.manager] ?? "with its package manager"}) for current results.`}
+                ` — ${Math.floor(age)} days ago. Refresh them on the Server (${refresh[check.manager] ?? "with its package manager"}) for current results.`}
             </p>
           )}
           {check.updates.length > 0 && (

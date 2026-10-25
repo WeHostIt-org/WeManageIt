@@ -521,7 +521,7 @@ function VariableForm({ v, all, sources, range, dashboard, onChange, onDone }: {
               <input type="checkbox" checked={!!v.includeAll} onChange={(e) => set("includeAll", e.target.checked)} /> Offer “All”
             </label>
             {v.includeAll && (
-              <Field label="Value for All" hint="Empty sends every value; .* is a common choice for regex matchers">
+              <Field label="Value for all" hint="Empty sends every value; .* is a common choice for regex matchers">
                 <input value={v.allValue ?? ""} onChange={(e) => set("allValue", e.target.value || null)} />
               </Field>
             )}

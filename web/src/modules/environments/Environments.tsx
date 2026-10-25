@@ -715,7 +715,7 @@ export default function Environments({
         <Modal title="Forget this environment?" onClose={() => setRemove(null)}>
           <p>
             This removes <strong>{remove.name}</strong> from WeManageIt. Its
-            containers remain on the engine. Saved stacks must be removed first.
+            containers remain on the engine. Saved Stacks must be removed first.
             Accepted executions keep their connection snapshot; cancel them in
             Executions first if you do not want them to run.
           </p>

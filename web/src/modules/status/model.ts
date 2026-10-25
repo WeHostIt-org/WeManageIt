@@ -381,9 +381,9 @@ export const typeGroups: { group: string; types: TypeInfo[] }[] = [
       {
         type: "docker",
         label: "Container",
-        hint: "Running and healthy, on a server you manage or a Docker socket host",
+        hint: "Running and healthy, on a Server you manage or a Docker socket host",
       },
-      { type: "stack", label: "Compose stack", hint: "Every service running" },
+      { type: "stack", label: "Compose Stack", hint: "Every service running" },
       {
         type: "server",
         label: "Server",

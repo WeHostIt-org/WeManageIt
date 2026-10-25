@@ -51,7 +51,7 @@ export function Artifacts({
     <>
       <div className="toolbar">
         <span className="muted">
-          SBOMs are kept once per image ID and platform, and per server, so new
+          SBOMs are kept once per image ID and platform, and per Server, so new
           advisories are matched without exporting images again.
         </span>
         {admin && (
@@ -64,7 +64,7 @@ export function Artifacts({
       <ErrorBox error={error} />
       {data.artifacts.length === 0 ? (
         <Empty title="No SBOMs yet">
-          Scan a server to make SBOMs of its images and packages, or import one.
+          Scan a Server to make SBOMs of its images and packages, or import one.
         </Empty>
       ) : (
         <div className="table-wrap">
@@ -212,7 +212,7 @@ export function Artifacts({
         <Modal title="Delete SBOM?" onClose={() => setRemove(null)}>
           <p>
             The SBOM of <strong>{remove.name}</strong> is deleted with its
-            findings and their history. An image or server still in use gets a
+            findings and their history. An image or Server still in use gets a
             new SBOM at its next scan.
           </p>
           <div className="form-actions">
@@ -389,7 +389,7 @@ export function AdvisoryData({
                   setSettings({ ...settings, autoScan: e.target.checked })
                 }
               />
-              Scan servers when their images change (pulls, deployments, builds)
+              Scan Servers when their images change (pulls, deployments, builds)
             </label>
             <Field label="Scan">
               <select
@@ -402,7 +402,7 @@ export function AdvisoryData({
                 }
               >
                 <option value="containers">Images used by containers</option>
-                <option value="images">Every image on the server</option>
+                <option value="images">Every image on the Server</option>
               </select>
             </Field>
             <Field

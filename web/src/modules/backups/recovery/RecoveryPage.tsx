@@ -82,7 +82,7 @@ export default function RecoveryPage({
     it.mode === "block"
       ? "Tested by restoring onto a virtual machine"
       : servers.length === 0
-        ? "No server connected to test on"
+        ? "No Server connected to test on"
         : "";
   return (
     <div className="rc-page">
@@ -129,7 +129,7 @@ export default function RecoveryPage({
         />
         <Panel
           title="Containers and machines"
-          meta="Restore to the same or another server, or to new hardware"
+          meta="Restore to the same or another Server, or to new hardware"
           flush
         >
           {items && items.length === 0 ? (
@@ -236,7 +236,7 @@ export default function RecoveryPage({
           <RecoveryMedia />
           <Panel title="Virtual machines">
             <p className="rc-note">
-              A server that is a Proxmox VE guest can also be imaged by its
+              A Server that is a Proxmox VE guest can also be imaged by its
               hypervisor: a vzdump snapshot backup, application-consistent with
               the QEMU guest agent, restored as a new guest or over the stopped
               original. Use <strong>Infrastructure → Proxmox → Backups</strong>;

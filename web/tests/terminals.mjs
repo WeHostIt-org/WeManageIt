@@ -282,7 +282,7 @@ try {
   // New terminal dialog: server shells need an agent.
   await page.getByRole("button", { name: "New terminal" }).first().click();
   const dialog = page.locator("dialog", { hasText: "New terminal" });
-  await expect(dialog.getByLabel("On the server")).toBeDisabled();
+  await expect(dialog.getByLabel("On the Server")).toBeDisabled();
   await expect(dialog).toContainText("Server shells need an agent-managed");
   await dialog.getByLabel("Container", { exact: true }).selectOption("web-1");
   await dialog.getByLabel("Name").fill("maintenance");

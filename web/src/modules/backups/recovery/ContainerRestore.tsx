@@ -84,7 +84,7 @@ export function ContainerTargetFields({
             <small>
               {original
                 ? `Stops ${item.name} on ${item.host} and renames it, keeping it, then creates the restored container under its name with the recovered data.`
-                : `${item.host} is no longer a server here; restore alongside on another one.`}
+                : `${item.host} is no longer a Server here; restore alongside on another one.`}
             </small>
           </span>
         </label>
@@ -94,10 +94,10 @@ export function ContainerTargetFields({
           label="Server"
           hint={
             value.mode === "replace"
-              ? "Replacing happens on the server it ran on."
+              ? "Replacing happens on the Server it ran on."
               : sameServer
                 ? `${item.host} made this backup.`
-                : `A different server from ${item.host}: the volumes and data are recreated there.`
+                : `A different Server from ${item.host}: the volumes and data are recreated there.`
           }
         >
           <select
@@ -107,7 +107,7 @@ export function ContainerTargetFields({
             required
           >
             <option value="" disabled>
-              Choose a server
+              Choose a Server
             </option>
             {servers.map((s) => (
               <option key={s.id} value={s.id}>
@@ -128,7 +128,7 @@ export function ContainerTargetFields({
         </Field>
         <Field
           label="Bind mounts' data into"
-          hint="Empty or new directory on the server. Original bind paths are never overwritten."
+          hint="Empty or new directory on the Server. Original bind paths are never overwritten."
         >
           <input
             className="mono"
@@ -158,7 +158,7 @@ export function ContainerTargetFields({
 }
 
 const imageWords = {
-  present: "Already on the server",
+  present: "Already on the Server",
   load: "Loaded from the image saved with the backup",
   pull: "Pulled",
 };

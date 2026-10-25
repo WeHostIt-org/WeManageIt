@@ -92,7 +92,7 @@ export default function Swarm({
         <ResourceHeader
           crumbs={[{ label: "Infrastructure" }, { label: "Docker Swarm" }]}
           title="Docker Swarm"
-          meta="Swarms reached through their manager servers"
+          meta="Swarms reached through their manager Servers"
           actions={
             <>
               <button type="button" onClick={() => void load()}>
@@ -133,10 +133,10 @@ export default function Swarm({
             }
           >
             {docker.length === 0
-              ? "Add the Swarm's manager nodes as Docker servers first, under Environments. A Swarm is then connected through them."
+              ? "Add the Swarm's manager nodes as Docker Servers first, under Environments. A Swarm is then connected through them."
               : admin
-                ? "Choose one or more Docker servers that are managers of the Swarm. WeManageIt uses the first one that answers, so the Swarm stays manageable while a manager is down."
-                : "An administrator connects Swarms through their manager servers."}
+                ? "Choose one or more Docker Servers that are managers of the Swarm. WeManageIt uses the first one that answers, so the Swarm stays manageable while a manager is down."
+                : "An administrator connects Swarms through their manager Servers."}
           </Empty>
         )}
         {swarms && swarms.length > 0 && (
@@ -147,7 +147,7 @@ export default function Swarm({
                   <tr>
                     <th scope="col">Swarm</th>
                     <th scope="col">Health</th>
-                    <th scope="col">Manager servers</th>
+                    <th scope="col">Manager Servers</th>
                     <th scope="col">Checked</th>
                   </tr>
                 </thead>
@@ -504,7 +504,7 @@ function SwarmWorkspace({
                   )}
                 </Panel>
                 <Panel
-                  title="Manager servers"
+                  title="Manager Servers"
                   flush
                   meta={
                     health
@@ -515,7 +515,7 @@ function SwarmWorkspace({
                   <div
                     className="table-scroll"
                     tabIndex={0}
-                    aria-label="Manager servers"
+                    aria-label="Manager Servers"
                   >
                     <table>
                       <thead>
@@ -709,7 +709,7 @@ function ConnectSwarm({
     return (
       <Modal title="Swarm saved with warnings" onClose={() => onSaved(savedID)}>
         <p>
-          The Swarm was saved, but some manager servers did not answer. They
+          The Swarm was saved, but some manager Servers did not answer. They
           stay in the list and are tried in order whenever the others are down.
         </p>
         <ul className="attention-list">
@@ -758,15 +758,15 @@ function ConnectSwarm({
           </Field>
         </div>
         <fieldset className="swarm-managers">
-          <legend>Manager servers</legend>
+          <legend>Manager Servers</legend>
           <p className="field-hint">
-            Docker servers on the Swarm's manager nodes. WeManageIt tries them
+            Docker Servers on the Swarm's manager nodes. WeManageIt tries them
             in this order and uses the first that answers. Each must be a
             manager of the same Swarm.
           </p>
           {servers.length === 0 ? (
             <p className="panel-note">
-              Add the manager nodes as Docker servers under Environments first.
+              Add the manager nodes as Docker Servers under Environments first.
             </p>
           ) : (
             <ul className="swarm-pick">
@@ -817,7 +817,7 @@ function ConnectSwarm({
           <div className="action-danger">
             <p>
               Disconnecting forgets this Swarm in WeManageIt. Nothing changes on
-              the Swarm or its servers.
+              the Swarm or its Servers.
             </p>
             {confirmRemove ? (
               <button

@@ -129,7 +129,7 @@ export default function MoveDialog({
             </select>
           </Field>
           <ErrorBox error={error} />
-          {busy && !plan && <p className="muted">Checking both servers…</p>}
+          {busy && !plan && <p className="muted">Checking both Servers…</p>}
           {plan && (
             <div className="move-plan" aria-label="Move plan">
               {plan.blockers.length > 0 && (

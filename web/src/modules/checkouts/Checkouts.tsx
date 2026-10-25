@@ -130,7 +130,7 @@ function CheckoutForm({
         <div className="form-grid">
           <Field
             label="Name"
-            hint="Lowercase letters, digits, - and _. Also the directory name on the server."
+            hint="Lowercase letters, digits, - and _. Also the directory name on the Server."
           >
             <input
               required
@@ -156,8 +156,8 @@ function CheckoutForm({
             label="Runs on"
             hint={
               form.builderId
-                ? "Each pull or run takes a server from the Builder, clones afresh and removes the directory afterwards."
-                : "A server running the agent with -checkouts enabled, or a Builder."
+                ? "Each pull or run takes a Server from the Builder, clones afresh and removes the directory afterwards."
+                : "A Server running the agent with -checkouts enabled, or a Builder."
             }
             environments={servers}
             builders={builders}
@@ -170,8 +170,8 @@ function CheckoutForm({
         </div>
         {moved && (
           <p className="notice">
-            The copy at the old name or server stays where it is; the next pull
-            clones afresh. Remove it from the server first if you no longer need
+            The copy at the old name or Server stays where it is; the next pull
+            clones afresh. Remove it from the Server first if you no longer need
             it.
           </p>
         )}
@@ -308,7 +308,7 @@ export default function Checkouts() {
       <SectionTitle
         eyebrow="REPOSITORIES ON SERVERS"
         title="Checkouts"
-        description="Keep a repository's scripts and tools on a server, run them after every pull and whenever you need them."
+        description="Keep a repository's scripts and tools on a Server, run them after every pull and whenever you need them."
         action={
           <button
             className="primary"
@@ -324,8 +324,8 @@ export default function Checkouts() {
       {checkouts.length === 0 ? (
         <Empty title="Nothing checked out yet">
           {ready
-            ? "Choose a Git repository and a server. Core fetches each commit with the repository's credentials and sends it to the server, so the server needs neither Git nor the credentials."
-            : "Add a Git repository and enroll a server first. Start the server's agent with -checkouts to let it hold checkouts and run their scripts."}
+            ? "Choose a Git repository and a Server. Core fetches each commit with the repository's credentials and sends it to the Server, so the Server needs neither Git nor the credentials."
+            : "Add a Git repository and enroll a Server first. Start the Server's agent with -checkouts to let it hold checkouts and run their scripts."}
         </Empty>
       ) : (
         <div className="git-grid">
@@ -398,7 +398,7 @@ export default function Checkouts() {
                   <button
                     onClick={() => setConfirm({ kind: "remove", checkout: c })}
                   >
-                    Remove from server
+                    Remove from Server
                   </button>
                 )}
                 <button
@@ -436,7 +436,7 @@ export default function Checkouts() {
               label="Command"
               hint={
                 running.builderId
-                  ? `Clones afresh on a server from Builder ${running.builderName}, then runs with sh in the checkout.`
+                  ? `Clones afresh on a Server from Builder ${running.builderName}, then runs with sh in the checkout.`
                   : `Runs with sh in the checkout on ${running.server}, as the agent's user.`
               }
             >
@@ -470,8 +470,8 @@ export default function Checkouts() {
         >
           <p>
             {confirm.kind === "remove"
-              ? "This deletes the checkout's directory on the server, including anything its scripts built there. The next pull clones it again."
-              : "This forgets the checkout in WeManageIt. Its files stay on the server; remove them first if you no longer need them."}
+              ? "This deletes the checkout's directory on the Server, including anything its scripts built there. The next pull clones it again."
+              : "This forgets the checkout in WeManageIt. Its files stay on the Server; remove them first if you no longer need them."}
           </p>
           <div className="form-actions">
             <button onClick={() => setConfirm(null)}>Cancel</button>
@@ -484,7 +484,7 @@ export default function Checkouts() {
                   : void forget(confirm.checkout)
               }
             >
-              {confirm.kind === "remove" ? "Remove from server" : "Delete"}
+              {confirm.kind === "remove" ? "Remove from Server" : "Delete"}
             </button>
           </div>
         </Modal>

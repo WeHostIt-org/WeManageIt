@@ -218,7 +218,7 @@ export default function Alerts({
       <SectionTitle
         eyebrow="STAY INFORMED"
         title="Alerts"
-        description="Problems with servers, containers and stacks, and where WeManageIt tells you about them."
+        description="Problems with Servers, containers and Stacks, and where WeManageIt tells you about them."
         action={
           admin && (
             <button
@@ -306,8 +306,8 @@ export default function Alerts({
           </div>
           {alerts.length === 0 ? (
             <Empty title={state === "open" ? "All clear" : "No alerts yet"}>
-              Alerts appear when a server goes offline or crosses a usage
-              threshold, a container stops, a stack becomes unhealthy, or an
+              Alerts appear when a Server goes offline or crosses a usage
+              threshold, a container stops, a Stack becomes unhealthy, or an
               image update is found.
             </Empty>
           ) : (

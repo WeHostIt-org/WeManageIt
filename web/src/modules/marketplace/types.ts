@@ -257,7 +257,7 @@ export const hostLabels: Record<string, string> = {
   audit: "Write entries to the audit log",
   "backups.restore": "Read and run reviewed backup restore plans",
   containers:
-    "Deploy, replace and remove containers on servers, as the administrator using it",
+    "Deploy, replace and remove containers on Servers, as the administrator using it",
   exposure: "Tell vulnerability priorities how workloads are reached",
   "identity.read":
     "Read people, their status, identity-provider subjects and groups",
@@ -542,7 +542,7 @@ export function reaches(
       const [host] = reaches({ ...m, egress: [target] }, values);
       const pinned = `trusting only the certificate whose fingerprint is set as ${label(pin.slice(1, -1))}`;
       return via
-        ? `${host}, ${pinned}, or through the server chosen as ${label(via.slice(1, -1))}`
+        ? `${host}, ${pinned}, or through the Server chosen as ${label(via.slice(1, -1))}`
         : `${host}, ${pinned}`;
     }
     let host = target;
@@ -559,7 +559,7 @@ export function reaches(
       }
     }
     if (!via) return host;
-    return `${host}, through the server chosen as ${label(via.slice(1, -1))}`;
+    return `${host}, through the Server chosen as ${label(via.slice(1, -1))}`;
   });
 }
 

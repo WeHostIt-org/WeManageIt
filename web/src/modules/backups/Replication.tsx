@@ -112,7 +112,7 @@ export function ReplicationDialog({
         </Field>
         {from && (
           <Field
-            label="Through server"
+            label="Through Server"
             hint="Its agent reaches both repositories. Repositories that need different values of the same backend variable cannot be copied by one restic."
           >
             <select value={server} onChange={(e) => setServer(e.target.value)}>

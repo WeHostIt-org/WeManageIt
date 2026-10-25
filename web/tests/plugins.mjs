@@ -206,7 +206,7 @@ try {
   // The official catalog needs its read token before it shows anything.
   await expect(page.getByText(/needs an access token/)).toBeVisible();
   await expect(page.getByText("No plugins yet")).toBeVisible();
-  await page.getByRole("button", { name: "Open Catalogs" }).click();
+  await page.getByRole("button", { name: "Open catalogs" }).click();
   await page
     .getByRole("button", { name: "Access token for WeManageIt" })
     .click();
