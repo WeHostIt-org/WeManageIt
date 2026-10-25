@@ -99,6 +99,21 @@ export type SearchTypes = {
   sources: string[];
 };
 export type SearchSuggestions = { values: Facet[] };
+
+// fieldNames maps every field name the query language accepts (in:,
+// type:, the common fields and each type's) to its label, for
+// autocomplete. A type sent without fields contributes none.
+export function fieldNames(types: SearchTypes | null) {
+  const all = new Map<string, string>([
+    ["in", "What to search"],
+    ["type", "Type"],
+  ]);
+  for (const f of types?.common ?? []) all.set(f.name, f.label || f.name);
+  for (const t of types?.types ?? [])
+    for (const f of t.fields ?? [])
+      if (!all.has(f.name)) all.set(f.name, f.label || f.name);
+  return all;
+}
 export type SearchCommands = { commands: Command[] };
 export type SavedSearch = {
   id: string;

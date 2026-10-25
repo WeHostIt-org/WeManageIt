@@ -91,6 +91,11 @@ func (g *registry) add(t *Type) {
 	if t.Source == "" {
 		t.Source = "core"
 	}
+	// A type with no fields of its own still sends "fields": [], which
+	// the query bar's autocomplete iterates.
+	if t.Fields == nil {
+		t.Fields = []Field{}
+	}
 	g.types[t.Name] = t
 }
 

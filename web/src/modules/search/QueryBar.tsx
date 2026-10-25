@@ -10,6 +10,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import {
   complete,
+  fieldNames,
   tokenAt,
   type Facet,
   type SearchSuggestions,
@@ -70,17 +71,7 @@ export default function QueryBar({
     [active, setActive] = useState(-1),
     [closed, setClosed] = useState(false);
   // Field names: the common ones, every type's, and in: and type:.
-  const fields = useMemo(() => {
-    const all = new Map<string, string>([
-      ["in", "What to search"],
-      ["type", "Type"],
-    ]);
-    for (const f of types?.common ?? []) all.set(f.name, f.label || f.name);
-    for (const t of types?.types ?? [])
-      for (const f of t.fields)
-        if (!all.has(f.name)) all.set(f.name, f.label || f.name);
-    return all;
-  }, [types]);
+  const fields = useMemo(() => fieldNames(types), [types]);
   // Values: in: and type: are known here; the rest are asked for.
   useEffect(() => {
     setActive(-1);
