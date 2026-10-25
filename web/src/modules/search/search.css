@@ -23,9 +23,6 @@
 .global-search-trigger > span {
   flex: 1;
 }
-.global-search-trigger kbd {
-  position: static;
-}
 .palette-toast {
   position: absolute;
   top: calc(100% + 6px);
@@ -145,20 +142,39 @@
 }
 .palette-hints {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  align-items: center;
+  gap: 14px;
+  align-items: flex-start;
   padding: 8px 14px;
   border-top: 1px solid var(--edge);
   color: var(--muted);
   font-size: 0.8125rem;
 }
-.palette-hints kbd + kbd {
-  margin-left: 2px;
+/* Each hint is a key chip and its label; hints wrap as whole pairs. */
+.palette-hints dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.palette-hints dl > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.palette-hints dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.palette-hints dd {
+  margin: 0;
 }
 .palette-scope {
-  margin-left: auto;
   display: inline-flex;
+  padding-top: 2px;
 }
 .palette mark,
 .search-page-marks mark,

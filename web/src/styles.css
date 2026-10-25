@@ -2957,14 +2957,14 @@ dialog .form-actions {
   color: var(--text-92a089);
   pointer-events: none;
 }
-.global-search input {
+.global-search > input {
   padding: 8px 34px 8px 34px;
   font-size: 0.875rem;
   background: var(--surface-ffffff);
 }
-.global-search kbd {
-  position: absolute;
-  right: 9px;
+/* Only the top bar's own "/" hint: the command palette is a dialog inside
+   .global-search and has key chips of its own. */
+.global-search-trigger kbd {
   font:
     0.875rem/1 "Cascadia Code",
     Consolas,
@@ -3262,7 +3262,7 @@ td .resource-details {
     flex: 1 1 auto;
     min-width: 0;
   }
-  .global-search kbd,
+  .global-search-trigger kbd,
   .topbar > div:first-child > span,
   .topbar > div:first-child > svg,
   .topbar > div:first-child > strong {
