@@ -91,7 +91,7 @@ export default function StepUp() {
   }
   if (!pending) return null;
   return (
-    <Modal title="Confirm it’s you" onClose={() => done(null)}>
+    <Modal title="Confirm It’s You" onClose={() => done(null)}>
       <div className="step-up">
         <p>
           {pending.operation
@@ -112,7 +112,7 @@ export default function StepUp() {
                 onClick={() => void usePasskey()}
               >
                 <KeyRound size={16} aria-hidden="true" />
-                Use a passkey
+                Use a Passkey
               </button>
             )}
             {(begin.totp || begin.password) && (

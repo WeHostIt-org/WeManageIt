@@ -81,7 +81,7 @@ export default function Report({
     <>
       <div className="section-title">
         <div>
-          <h1>Onboarding report</h1>
+          <h1>Onboarding Report</h1>
           <p>
             How {site.name} is built and released, and what needs attention
             {report &&
@@ -91,7 +91,7 @@ export default function Report({
         </div>
         <button disabled={busy} onClick={() => void load(true)}>
           <RefreshCw size={18} />
-          Check again
+          Check Again
         </button>
       </div>
       <ErrorBox error={error} />
@@ -104,7 +104,7 @@ export default function Report({
             <div className="panel-heading">
               <h2 id="report-findings">
                 {warnings.length
-                  ? `${warnings.length} warning${warnings.length === 1 ? "" : "s"}`
+                  ? `${warnings.length} Warning${warnings.length === 1 ? "" : "s"}`
                   : "Nothing to fix"}
               </h2>
               <span className="muted small">
@@ -152,7 +152,7 @@ export default function Report({
                           </>
                         ) : (
                           <details className="finding-list">
-                            <summary>Show all {list.length}</summary>
+                            <summary>Show All {list.length}</summary>
                             <ul>
                               {list.map((x, i) => (
                                 <li key={i}>
@@ -180,7 +180,7 @@ export default function Report({
           </section>
           <aside className="panel" aria-labelledby="report-build">
             <h2 id="report-build" className="report-aside-title">
-              Build and release
+              Build and Release
             </h2>
             <dl className="facts">
               <dt>Framework</dt>

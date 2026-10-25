@@ -177,7 +177,7 @@ export default function RunPanel({
               onClick={() => onOpenJob(run.id)}
             >
               <ExternalLink size={14} />
-              Execution details
+              Execution Details
             </button>
           </div>
         )}
@@ -226,7 +226,7 @@ export default function RunPanel({
                     className="drawer-resume"
                     onClick={() => setFollow(true)}
                   >
-                    Resume live output
+                    Resume Live Output
                   </button>
                 )}
               </div>
@@ -314,7 +314,7 @@ export default function RunPanel({
         >
           {workflowRuns.length > 0 && (
             <section aria-label="Workflow runs">
-              <h3>Workflow runs</h3>
+              <h3>Workflow Runs</h3>
               <table className="drawer-table">
                 <thead>
                   <tr>
@@ -341,7 +341,7 @@ export default function RunPanel({
                           className="text-button"
                           onClick={() => onOpenWorkflow(w.id)}
                         >
-                          Open run
+                          Open Run
                         </button>
                       </td>
                     </tr>
@@ -413,7 +413,7 @@ export default function RunPanel({
                             setTab("output");
                           }}
                         >
-                          Show output
+                          Show Output
                         </button>
                       </td>
                     </tr>

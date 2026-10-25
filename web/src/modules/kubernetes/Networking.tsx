@@ -322,7 +322,7 @@ function ServiceDialog({
                 }
               >
                 <Plus size={17} aria-hidden="true" />
-                Add port
+                Add Port
               </button>
             </fieldset>
           </>
@@ -575,7 +575,7 @@ function IngressDialog({
             }
           >
             <Plus size={17} aria-hidden="true" />
-            Add route
+            Add Route
           </button>
         </fieldset>
         <fieldset className="kube-fieldset">
@@ -653,7 +653,7 @@ function IngressDialog({
             }
           >
             <Plus size={17} aria-hidden="true" />
-            Serve hosts over HTTPS
+            Serve Hosts Over HTTPS
           </button>
         </fieldset>
         {manager && (
@@ -725,7 +725,7 @@ function RulesPanel({
   }
   return (
     <Panel
-      title="Networking rules"
+      title="Networking Rules"
       meta="For people below cluster administrator"
     >
       <form onSubmit={save}>
@@ -882,7 +882,7 @@ function RulesPanel({
         <div className="form-actions">
           {saved && <Status tone="good">Saved</Status>}
           <button type="submit" disabled={busy}>
-            Save rules
+            Save Rules
           </button>
         </div>
       </form>

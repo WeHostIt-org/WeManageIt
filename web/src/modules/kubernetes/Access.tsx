@@ -160,7 +160,7 @@ export function AccessTab({
   };
   return (
     <>
-      <Panel title="Your access">
+      <Panel title="Your Access">
         <Facts
           items={[
             [
@@ -215,13 +215,13 @@ export function AccessTab({
             onSaved={changed}
           />
           <Panel
-            title="Access entries"
+            title="Access Entries"
             flush
             meta={`${view.entries.length}`}
             action={
               <button type="button" onClick={() => setAdding(true)}>
                 <Plus size={17} aria-hidden="true" />
-                Give access
+                Give Access
               </button>
             }
           >
@@ -276,7 +276,7 @@ export function AccessTab({
                             label={e.name}
                             actions={[
                               {
-                                label: "Remove access",
+                                label: "Remove Access",
                                 danger: true,
                                 onSelect: () =>
                                   api<{ problem?: string }>(
@@ -359,7 +359,7 @@ function SettingsPanel({
   }
   return (
     <Panel
-      title="Access settings"
+      title="Access Settings"
       meta={
         settings.updatedAt ? (
           <Ago at={settings.updatedAt} prefix="changed " />
@@ -391,7 +391,7 @@ function SettingsPanel({
         <ErrorBox error={error} />
         <div className="form-actions">
           <button type="submit" disabled={busy || !dirty}>
-            Save settings
+            Save Settings
           </button>
         </div>
       </form>
@@ -422,10 +422,10 @@ function Bindings({ base, direct }: { base: string; direct: boolean }) {
       .catch((e) => setError(message(e)));
   return (
     <Panel
-      title="Cluster role bindings"
+      title="Cluster Role Bindings"
       action={
         <button type="button" onClick={() => void preview()}>
-          {plan ? "Preview again" : "Preview"}
+          {plan ? "Preview Again" : "Preview"}
         </button>
       }
     >
@@ -496,7 +496,7 @@ function Bindings({ base, direct }: { base: string; direct: boolean }) {
                 }
               }}
             >
-              Apply to the cluster
+              Apply to the Cluster
             </button>
           </div>
           {result && (
@@ -561,7 +561,7 @@ function AddEntry({
     }
   }
   return (
-    <Modal title="Give access to this cluster" onClose={onClose}>
+    <Modal title="Give Access to This Cluster" onClose={onClose}>
       <form onSubmit={submit}>
         <Field label="Person or group">
           <select
@@ -656,7 +656,7 @@ function AddEntry({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Give access
+            Give Access
           </button>
         </div>
       </form>

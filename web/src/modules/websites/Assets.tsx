@@ -130,13 +130,13 @@ export default function Assets({ site }: { site: Site }) {
           onClick={() => setAdding(true)}
         >
           <ImagePlus size={18} />
-          Add image
+          Add Image
         </button>
       </div>
       <ErrorBox error={error} />
       {!assets && !error && <p className="muted">Reading the site's images…</p>}
       {assets && assets.assets.length === 0 && (
-        <Empty title="No images yet">
+        <Empty title="No Images Yet">
           {site.assetDirs.length
             ? `No images in ${site.assetDirs.join(", ")} on the site's branch.`
             : "The site's connection names no asset directory."}
@@ -200,7 +200,7 @@ export default function Assets({ site }: { site: Site }) {
                 <dt>Size</dt>
                 <dd>{sizeLabel(asset.size)}</dd>
               </dl>
-              <h3 className="insp-sub">Used by</h3>
+              <h3 className="insp-sub">Used By</h3>
               {asset.references.length ? (
                 <ul className="asset-uses">
                   {asset.references.map((r) => {
@@ -237,7 +237,7 @@ export default function Assets({ site }: { site: Site }) {
                   onClick={() => replace.current?.click()}
                 >
                   <Upload size={18} />
-                  Replace image
+                  Replace Image
                 </button>
                 {asset.draft && (
                   <button
@@ -252,7 +252,7 @@ export default function Assets({ site }: { site: Site }) {
                     }
                   >
                     <RotateCcw size={18} />
-                    Keep the original
+                    Keep the Original
                   </button>
                 )}
               </div>
@@ -318,7 +318,7 @@ function AddImage({
     }
   }
   return (
-    <Modal title="Add an image" onClose={onClose}>
+    <Modal title="Add an Image" onClose={onClose}>
       <ErrorBox error={error} />
       <Field
         label="Image"
@@ -361,7 +361,7 @@ function AddImage({
           disabled={busy || !file || !name.trim()}
           onClick={() => void add()}
         >
-          Add to draft
+          Add to Draft
         </button>
       </div>
     </Modal>

@@ -266,12 +266,12 @@ export default function LogsPanel(props: PanelProps) {
                   <div className="obs-log-actions">
                     {onShowContext && (
                       <button type="button" onClick={() => onShowContext(r)}>
-                        Show context
+                        Show Context
                       </button>
                     )}
                     {r.traceId && onOpenTrace && (
                       <button type="button" onClick={() => onOpenTrace(String(r.traceId))}>
-                        Open trace
+                        Open Trace
                       </button>
                     )}
                   </div>

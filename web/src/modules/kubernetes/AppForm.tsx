@@ -205,7 +205,7 @@ export function AppForm({
   const kind = spec.kind;
   return (
     <Modal
-      title={editing ? `Change ${spec.name}` : "Create application"}
+      title={editing ? `Change ${spec.name}` : "Create Application"}
       onClose={onClose}
       wide
     >
@@ -313,7 +313,7 @@ export function AppForm({
             </Field>
           </div>
         </Group>
-        <Group title="Environment variables">
+        <Group title="Environment Variables">
           {spec.env.map((v, i) => {
             const upd = (p: Partial<AppEnv>) =>
               set({
@@ -448,7 +448,7 @@ export function AppForm({
               }
             >
               <Plus size={17} aria-hidden="true" />
-              Add variable
+              Add Variable
             </button>
             <button
               type="button"
@@ -462,7 +462,7 @@ export function AppForm({
               }
             >
               <Plus size={17} aria-hidden="true" />
-              All keys of a ConfigMap or Secret
+              All Keys of a ConfigMap or Secret
             </button>
           </div>
         </Group>
@@ -533,7 +533,7 @@ export function AppForm({
             }
           >
             <Plus size={17} aria-hidden="true" />
-            Add port
+            Add Port
           </button>
           {spec.ports.length > 0 && (
             <div className="form-grid">
@@ -665,7 +665,7 @@ export function AppForm({
           )}
         </Group>
         <Group
-          title="Folders kept in volumes"
+          title="Folders Kept in Volumes"
           hint="Data written elsewhere in a container is lost when it restarts."
         >
           {spec.volumes.map((v, i) => {
@@ -804,11 +804,11 @@ export function AppForm({
             }
           >
             <Plus size={17} aria-hidden="true" />
-            Keep a folder
+            Keep a Folder
           </button>
         </Group>
         <Group
-          title="Resources and health"
+          title="Resources and Health"
           hint="Optional. Empty fields use the namespace defaults."
         >
           <div className="form-grid">
@@ -932,7 +932,7 @@ export function AppForm({
             disabled={busy || !preview || stale}
             title={!preview || stale ? "Preview the changes first" : undefined}
           >
-            {editing ? "Save changes" : "Create application"}
+            {editing ? "Save Changes" : "Create Application"}
           </button>
         </div>
       </form>

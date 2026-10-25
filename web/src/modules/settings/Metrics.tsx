@@ -55,7 +55,7 @@ export function Metrics() {
       <section className="panel" aria-label="Prometheus metrics">
         <h3>
           <Activity size={20} />
-          Prometheus metrics
+          Prometheus Metrics
         </h3>
         {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
       </section>
@@ -82,7 +82,7 @@ export function Metrics() {
     <section className="panel metrics-panel" aria-label="Prometheus metrics">
       <h3>
         <Activity size={20} />
-        Prometheus metrics
+        Prometheus Metrics
       </h3>
       <p className="muted">
         Core serves request rates and latencies, executions, agents, workers,
@@ -139,7 +139,7 @@ export function Metrics() {
             />
           </Field>
           <button type="button" onClick={() => setToken("")}>
-            I saved the token
+            I Saved the Token
           </button>
         </div>
       )}
@@ -169,7 +169,7 @@ export function Metrics() {
         </Field>
         <div className="button-row">
           <button type="submit" disabled={busy}>
-            Save access
+            Save Access
           </button>
           {s.enabled ? (
             <button
@@ -177,7 +177,7 @@ export function Metrics() {
               disabled={busy}
               onClick={() => void save(false)}
             >
-              Turn metrics off
+              Turn Metrics Off
             </button>
           ) : (
             <button
@@ -191,7 +191,7 @@ export function Metrics() {
               }
               onClick={() => void save(true)}
             >
-              Turn metrics on
+              Turn Metrics On
             </button>
           )}
         </div>
@@ -216,7 +216,7 @@ export function Metrics() {
               .finally(() => setBusy(false));
           }}
         >
-          {s.hasToken ? "Replace scrape token" : "Issue scrape token"}
+          {s.hasToken ? "Replace Scrape Token" : "Issue Scrape Token"}
         </button>
         {s.hasToken && (
           <button
@@ -230,7 +230,7 @@ export function Metrics() {
               )
             }
           >
-            Revoke token
+            Revoke Token
           </button>
         )}
         <button
@@ -245,7 +245,7 @@ export function Metrics() {
               .catch((e) => setError(message(e)))
           }
         >
-          Show what is served
+          Show What Is Served
         </button>
       </div>
       {preview && (

@@ -73,7 +73,7 @@ export default function AppTemplates({ environments, user }: { environments: Env
       <div className="resource-head-row">
         <div className="resource-identity">
           <div className="resource-title">
-            <h1 id="app-templates-page">App templates</h1>
+            <h1 id="app-templates-page">App Templates</h1>
           </div>
           <p className="resource-meta">
             {admin

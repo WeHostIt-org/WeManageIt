@@ -148,7 +148,7 @@ export default function Manage() {
   return (
     <div className="workspace-page">
       <ResourceHeader
-        title="Manage dashboards"
+        title="Manage Dashboards"
         meta={list ? `${list.length} dashboards you can open` : "Loading"}
         actions={
           <>
@@ -156,10 +156,10 @@ export default function Manage() {
               <ImportIcon size={16} aria-hidden="true" /> Import
             </a>
             <button type="button" onClick={() => setFolderForm({ parentId: folder && folder !== "__none" ? folder : "" })}>
-              <FolderPlus size={16} aria-hidden="true" /> New folder
+              <FolderPlus size={16} aria-hidden="true" /> New Folder
             </button>
             <button type="button" className="primary" onClick={() => setCreating(true)}>
-              New dashboard
+              New Dashboard
             </button>
           </>
         }
@@ -178,7 +178,7 @@ export default function Manage() {
         onChange={setTab}
         tabs={[
           { id: "dashboards", label: "Dashboards" },
-          { id: "library", label: "Library panels" },
+          { id: "library", label: "Library Panels" },
         ]}
       >
         {tab === "dashboards" && (
@@ -187,7 +187,7 @@ export default function Manage() {
               <ul className="dg-tree">
                 <li>
                   <button type="button" aria-current={folder === "" ? "page" : undefined} onClick={() => setFolder("")}>
-                    <FolderOpen size={15} aria-hidden="true" /> Top level
+                    <FolderOpen size={15} aria-hidden="true" /> Top Level
                   </button>
                 </li>
               </ul>
@@ -212,10 +212,10 @@ export default function Manage() {
                   <RowMenu
                     label={`Folder ${current.title}`}
                     actions={[
-                      { label: "Rename or move folder", onSelect: () => setFolderForm({ folder: current, parentId: current.parentId ?? "" }), disabled: current.access !== "admin" },
+                      { label: "Rename or Move Folder", onSelect: () => setFolderForm({ folder: current, parentId: current.parentId ?? "" }), disabled: current.access !== "admin" },
                       { label: "Permissions", onSelect: () => setFolderPerms(current), disabled: current.access !== "admin" },
-                      { label: "New folder inside", onSelect: () => setFolderForm({ parentId: current.id }), disabled: current.access === "view" },
-                      { label: "Delete folder", danger: true, onSelect: () => setFolderDelete(current), disabled: current.access !== "admin" },
+                      { label: "New Folder Inside", onSelect: () => setFolderForm({ parentId: current.id }), disabled: current.access === "view" },
+                      { label: "Delete Folder", danger: true, onSelect: () => setFolderDelete(current), disabled: current.access !== "admin" },
                     ]}
                   />
                 )}
@@ -226,7 +226,7 @@ export default function Manage() {
                   {current.provisionedFrom ? ` · Provisioned from ${current.provisionedFrom}` : ""}
                 </p>
               )}
-              <Panel title={searching ? `Results for “${q.trim()}”` : current ? current.title : "Top level"} meta={!searching && !current ? "Your own dashboards; only you can see them" : undefined} flush>
+              <Panel title={searching ? `Results for “${q.trim()}”` : current ? current.title : "Top Level"} meta={!searching && !current ? "Your own dashboards; only you can see them" : undefined} flush>
                 {!list ? (
                   <p className="panel-note">Loading…</p>
                 ) : shown.length === 0 && subfolders.length === 0 ? (
@@ -306,7 +306,7 @@ export default function Manage() {
         {tab === "library" && <Library folders={folders} />}
       </Tabs>
       {prefs && (
-        <Panel title="After you sign in">
+        <Panel title="After You Sign In">
           <fieldset className="dg-choices">
             <legend>Open this page first</legend>
             {(["overview", "dashboard"] as const).map((p) => (
@@ -376,7 +376,7 @@ export default function Manage() {
         />
       )}
       {folderDelete && (
-        <Modal title={`Delete the folder ${folderDelete.title}?`} onClose={() => setFolderDelete(null)}>
+        <Modal title={`Delete the Folder ${folderDelete.title}?`} onClose={() => setFolderDelete(null)}>
           <p>Only an empty folder can be deleted: move or delete its dashboards, folders and library panels first. Its permissions are deleted with it.</p>
           <div className="form-actions">
             <button type="button" onClick={() => setFolderDelete(null)}>
@@ -392,7 +392,7 @@ export default function Manage() {
                 void run(deleteFolder(f.id), `Folder ${f.title} deleted`);
               }}
             >
-              Delete folder
+              Delete Folder
             </button>
           </div>
         </Modal>
@@ -414,7 +414,7 @@ export default function Manage() {
                 void run(api("/dashboards/" + d.id, "DELETE"), `${d.name} deleted`);
               }}
             >
-              Delete dashboard
+              Delete Dashboard
             </button>
           </div>
         </Modal>
@@ -435,7 +435,7 @@ function FolderDialog({ folder, parentId, folders, onClose, onSaved }: { folder?
   };
   const choices = folders.filter((f) => (f.access === "edit" || f.access === "admin") && !below(f.id));
   return (
-    <Modal title={folder ? `Rename or move ${folder.title}` : "New folder"} onClose={onClose}>
+    <Modal title={folder ? `Rename or Move ${folder.title}` : "New Folder"} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -465,7 +465,7 @@ function FolderDialog({ folder, parentId, folders, onClose, onSaved }: { folder?
             Cancel
           </button>
           <button type="submit" className="primary" disabled={busy}>
-            {folder ? "Save folder" : "Create folder"}
+            {folder ? "Save Folder" : "Create Folder"}
           </button>
         </div>
       </form>
@@ -532,7 +532,7 @@ function FolderPermissionsDialog({ folder, onClose }: { folder: Folder; onClose:
       .catch(() => setGroups([]));
   }, [folder.id]);
   return (
-    <Modal title={`Who may use ${folder.title}`} onClose={onClose} wide>
+    <Modal title={`Who May Use ${folder.title}`} onClose={onClose} wide>
       <p className="dg-note">Permissions apply to the dashboards and library panels in this folder and in the folders inside it. Sharing is for signed-in people only.</p>
       {error && <p className="inline-error">{error}</p>}
       <p role="status" className="dg-note">
@@ -628,7 +628,7 @@ function Library({ folders }: { folders: Folder[] }) {
                       ) : (
                         <details>
                           <summary>
-                            {u.count} {u.count === 1 ? "dashboard" : "dashboards"}
+                            {u.count} {u.count === 1 ? "Dashboard" : "Dashboards"}
                           </summary>
                           <ul>
                             {u.dashboards.map((d) => (
@@ -666,7 +666,7 @@ function Library({ folders }: { folders: Folder[] }) {
         </div>
       )}
       {deleting && (
-        <Modal title={`Delete the library panel ${deleting.name}?`} onClose={() => setDeleting(null)}>
+        <Modal title={`Delete the Library Panel ${deleting.name}?`} onClose={() => setDeleting(null)}>
           <p>It is not used on any dashboard. Deleting it cannot be undone.</p>
           <div className="form-actions">
             <button type="button" onClick={() => setDeleting(null)}>
@@ -683,7 +683,7 @@ function Library({ folders }: { folders: Folder[] }) {
                   .catch((e) => setError(message(e)));
               }}
             >
-              Delete library panel
+              Delete Library Panel
             </button>
           </div>
         </Modal>
@@ -713,7 +713,7 @@ function CreateDialog({
     [error, setError] = useState("");
   const usable = folders.filter((f) => f.access === "edit" || f.access === "admin");
   return (
-    <Modal title="New dashboard" onClose={onClose}>
+    <Modal title="New Dashboard" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -767,7 +767,7 @@ function CreateDialog({
             Cancel
           </button>
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Creating…" : "Create dashboard"}
+            {busy ? "Creating…" : "Create Dashboard"}
           </button>
         </div>
       </form>

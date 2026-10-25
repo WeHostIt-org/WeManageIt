@@ -251,7 +251,7 @@ export function OpenTelemetry() {
             }
           >
             <Plus size={16} />
-            Add header
+            Add Header
           </button>
         </fieldset>
         <div className="button-row">
@@ -270,14 +270,14 @@ export function OpenTelemetry() {
                   )
                 }
               >
-                Send a test
+                Send a Test
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void save(false)}
               >
-                Turn export off
+                Turn Export Off
               </button>
             </>
           ) : (
@@ -286,7 +286,7 @@ export function OpenTelemetry() {
               disabled={busy || !endpoint}
               onClick={() => void save(true)}
             >
-              Turn export on
+              Turn Export On
             </button>
           )}
         </div>

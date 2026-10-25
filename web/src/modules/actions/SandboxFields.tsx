@@ -148,7 +148,7 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
     }
   }
   return (
-    <Modal title="Script isolation" onClose={onClose} wide>
+    <Modal title="Script Isolation" onClose={onClose} wide>
       <form onSubmit={save} className="fleet-form">
         <ErrorBox error={error} />
         {!iso ? (
@@ -176,7 +176,7 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
             Close
           </button>
           <button className="primary" disabled={!iso}>
-            Save isolation
+            Save Isolation
           </button>
         </div>
       </form>

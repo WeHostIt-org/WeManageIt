@@ -71,7 +71,7 @@ export default function AccountActions({
       {user.role === "admin" && onAdd && (
         <button className="header-add" onClick={onAdd}>
           <Plus size={18} />
-          <span>Add environment</span>
+          <span>Add Environment</span>
         </button>
       )}
       <details className="account-menu" ref={menu}>
@@ -88,7 +88,7 @@ export default function AccountActions({
           </div>
           <button onClick={() => close(onSecurity)}>
             <ShieldCheck size={17} />
-            Account &amp; security
+            Account &amp; Security
           </button>
           <button
             onClick={() =>
@@ -99,14 +99,14 @@ export default function AccountActions({
             }
           >
             {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
-            {theme === "dark" ? "Use light theme" : "Use dark theme"}
+            {theme === "dark" ? "Use Light Theme" : "Use Dark Theme"}
           </button>
           <button onClick={() => close(onReading)}>
-            <Sun size={17} /> Appearance &amp; reading
+            <Sun size={17} /> Appearance &amp; Reading
           </button>
           <button onClick={() => close(onLogout)}>
             <LogOut size={17} />
-            Sign out
+            Sign Out
           </button>
         </div>
       </details>

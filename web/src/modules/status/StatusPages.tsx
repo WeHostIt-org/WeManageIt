@@ -109,7 +109,7 @@ export default function StatusPages({ role }: { role: Role }) {
 
   const newButton = admin && (
     <button type="button" className="primary" onClick={() => open("new")}>
-      <Plus size={16} aria-hidden="true" /> New status page
+      <Plus size={16} aria-hidden="true" /> New Status Page
     </button>
   );
   return (
@@ -138,7 +138,7 @@ export default function StatusPages({ role }: { role: Role }) {
       )}
       <div className="workspace-page st-page" hidden={!!route}>
         <ResourceHeader
-          title="Status pages"
+          title="Status Pages"
           meta={
             pages
               ? `${pages.length} pages · ${pages.filter((p) => p.published).length} published`
@@ -148,12 +148,12 @@ export default function StatusPages({ role }: { role: Role }) {
         />
         <ErrorBox error={error} />
         {pages && pages.length === 0 ? (
-          <Empty title="No status pages yet" action={newButton}>
+          <Empty title="No Status Pages Yet" action={newButton}>
             Tell your users how your services are doing: a public page of
             monitors in groups, with incidents, your logo and your own styles.
           </Empty>
         ) : (
-          <Panel title="All status pages" flush>
+          <Panel title="All Status Pages" flush>
             <div className="table-scroll">
               <table className="st-table">
                 <thead>

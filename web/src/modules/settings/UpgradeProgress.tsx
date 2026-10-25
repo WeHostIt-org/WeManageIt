@@ -268,7 +268,7 @@ export function UpgradeProgress({ id }: { id: string }) {
         )}
         {row?.log && (
           <details className="upgrade-log" open={status !== "running"}>
-            <summary>Upgrade log</summary>
+            <summary>Upgrade Log</summary>
             <pre className="mono">{row.log}</pre>
           </details>
         )}

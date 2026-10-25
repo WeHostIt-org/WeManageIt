@@ -336,7 +336,7 @@ function Resources({
         )}
         {page?.nextCursor && (
           <button type="button" onClick={loadMore} disabled={more}>
-            {more ? "Loading…" : "Load more"}
+            {more ? "Loading…" : "Load More"}
           </button>
         )}
       </div>

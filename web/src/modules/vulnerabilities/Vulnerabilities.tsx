@@ -327,11 +327,11 @@ function FindingDialog({
                   disabled={busy}
                   onClick={() => void save({ resetDue: true })}
                 >
-                  Due date from policy
+                  Due Date From Policy
                 </button>
                 {!f.exception && (
                   <button type="button" onClick={() => setAsking(true)}>
-                    Ask for an exception
+                    Ask for an Exception
                   </button>
                 )}
                 {data.policy.ai.enabled && (
@@ -350,11 +350,11 @@ function FindingDialog({
                         .catch((e) => setError(message(e)))
                     }
                   >
-                    Draft a triage
+                    Draft a Triage
                   </button>
                 )}
                 <button className="primary" disabled={busy}>
-                  Save workflow
+                  Save Workflow
                 </button>
               </div>
             </form>
@@ -416,7 +416,7 @@ function FindingDialog({
             <div className="form-actions dispute">
               {f.disputed ? (
                 <button disabled={busy} onClick={() => void dispute(false)}>
-                  Withdraw dispute
+                  Withdraw Dispute
                 </button>
               ) : (
                 <>
@@ -654,7 +654,7 @@ function Findings({
       </div>
       <ErrorBox error={error} />
       {items?.length === 0 && (
-        <Empty title="No findings">
+        <Empty title="No Findings">
           {state === "open"
             ? "Nothing open matches. A finding shows here once a scan matches an advisory."
             : "Nothing matches these filters."}
@@ -770,7 +770,7 @@ function Findings({
               Showing {items.length} of {total}
             </span>
             {items.length < total && (
-              <button onClick={() => void load(items.length)}>Show more</button>
+              <button onClick={() => void load(items.length)}>Show More</button>
             )}
           </div>
         </>
@@ -963,7 +963,7 @@ export default function Vulnerabilities({
                 ["sboms", `SBOMs (${data.artifacts.length})`],
                 ["gate", "Gate"],
                 ["policy", "Policy"],
-                ["database", "Advisory data"],
+                ["database", "Advisory Data"],
               ] as [Tab, string][]
             ).map(([id, label]) => (
               <button
@@ -988,7 +988,7 @@ export default function Vulnerabilities({
                     className="text-button"
                     onClick={onClearFocus}
                   >
-                    Show all findings
+                    Show All Findings
                   </button>
                 </p>
               )}

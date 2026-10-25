@@ -602,7 +602,7 @@ export default function Builders({
       />
       <ErrorBox error={error} />
       {builders.length === 0 ? (
-        <Empty title="No Builders yet">
+        <Empty title="No Builders Yet">
           A Builder spreads builds and checkouts across several Servers, or
           launches a temporary AWS instance for each run. Choose it as the place
           to run in Image builds and Checkouts.
@@ -683,7 +683,7 @@ export default function Builders({
               )}
               <div className="button-row">
                 <button disabled={busy} onClick={() => void check(b)}>
-                  {b.kind === "aws" ? "Check AWS access" : "Check Servers"}
+                  {b.kind === "aws" ? "Check AWS Access" : "Check Servers"}
                 </button>
                 <button onClick={() => setEditing(b)}>Edit</button>
                 <button onClick={() => setRemoving(b)}>Delete</button>

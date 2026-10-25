@@ -32,8 +32,8 @@ import {
 type Tab = "files" | "devices" | "disks";
 const tabs: [Tab, string][] = [
   ["files", "Filesystem"],
-  ["devices", "PCI devices"],
-  ["disks", "Physical disks"],
+  ["devices", "PCI Devices"],
+  ["disks", "Physical Disks"],
 ];
 export function bytes(n: number) {
   if (!n) return "0 B";
@@ -219,7 +219,7 @@ export default function Hosts({
         description="What each engine runs on, and the hardware underneath it."
       />
       {environments.length === 0 ? (
-        <Empty title="Connect an environment first">
+        <Empty title="Connect an Environment First">
           Host details appear here once an engine is connected.
         </Empty>
       ) : (
@@ -354,7 +354,7 @@ export default function Hosts({
               {admin && (
                 <section className="panel host-management">
                   <div className="panel-heading">
-                    <h2>Host management</h2>
+                    <h2>Host Management</h2>
                     <Badge
                       tone={details.management.enabled ? "warn" : "neutral"}
                     >
@@ -612,7 +612,7 @@ export default function Hosts({
       )}
       {confirm && (
         <Modal
-          title="Enable host management?"
+          title="Enable Host Management?"
           onClose={() => setConfirm(false)}
         >
           <p>
@@ -628,7 +628,7 @@ export default function Hosts({
               disabled={busy}
               onClick={() => setManagement(true)}
             >
-              {busy ? "Enabling…" : "Enable host management"}
+              {busy ? "Enabling…" : "Enable Host Management"}
             </button>
           </div>
         </Modal>
@@ -709,9 +709,9 @@ function PackageUpdates({ environment }: { environment: string }) {
   return (
     <section className="panel" aria-label="Package updates">
       <div className="panel-heading">
-        <h2>Package updates</h2>
+        <h2>Package Updates</h2>
         <button disabled={busy} onClick={() => void run()}>
-          {busy ? "Checking…" : "Check for updates"}
+          {busy ? "Checking…" : "Check for Updates"}
         </button>
       </div>
       <ErrorBox error={error} />

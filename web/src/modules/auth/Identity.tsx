@@ -266,7 +266,7 @@ export default function Identity() {
     <>
       <SectionTitle
         eyebrow="SECURITY & ACCESS"
-        title="Identity & access"
+        title="Identity & Access"
         description="Who can sign in and how, what each person can do and why, and how provider groups map to access."
       />
       <ErrorBox error={error} />
@@ -283,21 +283,21 @@ export default function Identity() {
               ? providers.reduce((n, p) => n + (p.warnings?.length ?? 0), 0)
               : undefined,
           },
-          { id: "access", label: "Groups & permissions" },
-          { id: "services", label: "Service accounts" },
+          { id: "access", label: "Groups & Permissions" },
+          { id: "services", label: "Service Accounts" },
           { id: "scim", label: "Provisioning" },
-          { id: "mappings", label: "Role mappings" },
+          { id: "mappings", label: "Role Mappings" },
           { id: "invitations", label: "Invitations" },
-          { id: "reviews", label: "Access reviews" },
+          { id: "reviews", label: "Access Reviews" },
           { id: "lifecycle", label: "Lifecycle" },
           { id: "elevation", label: "Elevation" },
           { id: "sessions", label: "Sessions" },
-          { id: "policy", label: "Security policy" },
+          { id: "policy", label: "Security Policy" },
           ...pluginTabs.map((c) => ({
             id: "plugin:" + c.plugin,
             label: c.label,
           })),
-          { id: "inspector", label: "Who can access" },
+          { id: "inspector", label: "Who Can Access" },
         ]}
       >
         {tab === "users" && (
@@ -432,8 +432,8 @@ function UserAccess({
     <>
       <Breadcrumbs
         items={[
-          { label: "Security & access" },
-          { label: "Identity & access", onClick: onBack },
+          { label: "Security & Access" },
+          { label: "Identity & Access", onClick: onBack },
           { label: a?.username ?? "User" },
         ]}
       />
@@ -463,7 +463,7 @@ function UserAccess({
               {notice}
             </p>
           )}
-          <Panel title="Why this access">
+          <Panel title="Why This Access">
             <ul className="identity-why">
               {a.explanation.map((line) => (
                 <li key={line}>{line}</li>
@@ -490,7 +490,7 @@ function UserAccess({
                     ))}
                   </select>
                 </Field>
-                <button disabled={busy || role === a.role}>Change role</button>
+                <button disabled={busy || role === a.role}>Change Role</button>
               </form>
             )}
           </Panel>
@@ -525,7 +525,7 @@ function UserAccess({
             }
           />
           <div className="identity-columns">
-            <Panel title="Linked sign-ins" meta={`${a.identities.length}`}>
+            <Panel title="Linked Sign-Ins" meta={`${a.identities.length}`}>
               {a.identities.length === 0 ? (
                 <p className="muted">
                   Local account only: no provider identity is linked.
@@ -591,7 +591,7 @@ function UserAccess({
                             setReleasing(i);
                           }}
                         >
-                          Release linked sign-in
+                          Release Linked Sign-In
                         </button>
                       </div>
                     )}
@@ -600,7 +600,7 @@ function UserAccess({
               )}
             </Panel>
             <Panel
-              title="Automation workspaces"
+              title="Automation Workspaces"
               meta={`${a.workspaces.length}`}
             >
               {a.workspaces.length === 0 ? (
@@ -625,7 +625,7 @@ function UserAccess({
               a.sessions.length > 0 && a.scope === "admin" ? (
                 <button type="button" onClick={() => setConfirm("sessions")}>
                   <LogOut size={16} aria-hidden="true" />
-                  Sign out everywhere
+                  Sign Out Everywhere
                 </button>
               ) : undefined
             }
@@ -653,7 +653,7 @@ function UserAccess({
               )}
             </Panel>
             <Panel
-              title="What the role cannot do"
+              title="What the Role Cannot Do"
               meta={`${a.allowed} operations allowed, ${a.denied.length} not`}
             >
               {a.denied.length === 0 ? (
@@ -784,7 +784,7 @@ function UserAccess({
               }
             >
               {change === "delete"
-                ? "Delete account"
+                ? "Delete Account"
                 : change === "active"
                   ? a.status === "pending"
                     ? "Approve"
@@ -822,7 +822,7 @@ function UserAccess({
           title={
             confirm === "role"
               ? `Make ${a.username} ${article(role)} ${role}?`
-              : `Sign ${a.username} out everywhere?`
+              : `Sign ${a.username} Out Everywhere?`
           }
           onClose={() => setConfirm(null)}
         >
@@ -854,7 +854,7 @@ function UserAccess({
                 })
               }
             >
-              {confirm === "role" ? "Change role" : "Sign out everywhere"}
+              {confirm === "role" ? "Change Role" : "Sign Out Everywhere"}
             </button>
           </div>
         </Modal>
@@ -894,7 +894,7 @@ function ReleaseSignIn({
     subject.trim() === subjectValue;
   return (
     <Modal
-      title={`Release ${account}'s ${identity.provider} sign-in?`}
+      title={`Release ${account}'s ${identity.provider} Sign-In?`}
       onClose={onClose}
     >
       <form
@@ -952,7 +952,7 @@ function ReleaseSignIn({
             Cancel
           </button>
           <button className="danger" disabled={busy || !ready}>
-            Release sign-in
+            Release Sign-In
           </button>
         </div>
       </form>
@@ -1012,7 +1012,7 @@ export function SessionList({
                       className="text-button"
                       onClick={() => onRevoke(s)}
                     >
-                      Sign out
+                      Sign Out
                     </button>
                   )}
                 </td>

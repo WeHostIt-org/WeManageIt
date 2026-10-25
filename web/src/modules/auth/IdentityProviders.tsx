@@ -73,12 +73,12 @@ export function ProviderList({
   const add = (
     <button type="button" className="primary" onClick={onAdd}>
       <Plus size={16} aria-hidden="true" />
-      Add identity provider
+      Add Identity Provider
     </button>
   );
   if (providers.length === 0)
     return (
-      <Panel title="Identity providers" action={add}>
+      <Panel title="Identity Providers" action={add}>
         <p className="muted">
           No providers yet. Add OpenID Connect, Google, GitHub, LDAP or Active
           Directory sign-in; local passwords keep working alongside them.
@@ -87,7 +87,7 @@ export function ProviderList({
     );
   return (
     <Panel
-      title="Identity providers"
+      title="Identity Providers"
       meta={`${providers.filter((p) => p.enabled).length} of ${providers.length} enabled`}
       action={add}
       flush
@@ -175,8 +175,8 @@ export function ProviderDetail({
       <>
         <Breadcrumbs
           items={[
-            { label: "Security & access" },
-            { label: "Identity & access", onClick: onBack },
+            { label: "Security & Access" },
+            { label: "Identity & Access", onClick: onBack },
             { label: "Provider" },
           ]}
         />
@@ -188,8 +188,8 @@ export function ProviderDetail({
     <>
       <Breadcrumbs
         items={[
-          { label: "Security & access" },
-          { label: "Identity & access", onClick: onBack },
+          { label: "Security & Access" },
+          { label: "Identity & Access", onClick: onBack },
           { label: p.name },
         ]}
       />
@@ -214,12 +214,12 @@ export function ProviderDetail({
         tabs={[
           {
             id: "overview",
-            label: "Health & diagnostics",
+            label: "Health & Diagnostics",
             badge: p.warnings?.length ? p.warnings.length : undefined,
           },
           { id: "connection", label: "Connection" },
-          { id: "access", label: "Who can use WeManageIt" },
-          { id: "policy", label: "Sign-in policy" },
+          { id: "access", label: "Who Can Use WeManageIt" },
+          { id: "policy", label: "Sign-In Policy" },
           {
             id: "credentials",
             label: "Credentials",
@@ -300,7 +300,7 @@ function Overview({
     <div className="identity-detail">
       <ErrorBox error={error} />
       {(p.warnings?.length ?? 0) > 0 && (
-        <Panel title="Needs attention" meta={`${p.warnings!.length}`}>
+        <Panel title="Needs Attention" meta={`${p.warnings!.length}`}>
           <ul className="identity-list">
             {p.warnings!.map((w) => (
               <li key={w}>
@@ -321,11 +321,11 @@ function Overview({
                 onClick={() => void check()}
               >
                 <PlugZap size={16} aria-hidden="true" />
-                Check connection
+                Check Connection
               </button>
               <button type="button" disabled={busy} onClick={() => void test()}>
                 <FlaskConical size={16} aria-hidden="true" />
-                Test sign-in
+                Test Sign-In
               </button>
             </div>
           }
@@ -411,7 +411,7 @@ function TestResult({
 }) {
   if (!test)
     return (
-      <Panel title="Last test">
+      <Panel title="Last Test">
         <p className="muted">
           Not tested yet. A test sign-in shows exactly what {p.name} reports and
           what the role mappings would grant.
@@ -421,7 +421,7 @@ function TestResult({
   const ev = test.mapping;
   return (
     <Panel
-      title="Last test"
+      title="Last Test"
       meta={
         <>
           {test.by || "An administrator"}, <Ago at={test.at} />
@@ -506,7 +506,7 @@ function TestResult({
       )}
       {(test.claims?.length ?? 0) > 0 && (
         <details>
-          <summary>{test.claims!.length} claims, redacted</summary>
+          <summary>{test.claims!.length} Claims, Redacted</summary>
           <div className="table-scroll">
             <table>
               <caption className="sr-only">Claims</caption>
@@ -566,7 +566,7 @@ function DirectoryTest({
     }
   }
   return (
-    <Modal title={`Test sign-in to ${p.name}`} onClose={onClose}>
+    <Modal title={`Test Sign-In to ${p.name}`} onClose={onClose}>
       <form className="form-stack" onSubmit={submit}>
         <ErrorBox error={error} />
         <p>
@@ -590,7 +590,7 @@ function DirectoryTest({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Test sign-in
+            Test Sign-In
           </button>
         </div>
       </form>
@@ -659,7 +659,7 @@ function PolicyForm({
           {notice}
         </p>
       )}
-      <Panel title="Sign-in button">
+      <Panel title="Sign-In Button">
         <div className="identity-form-grid">
           <Field label="Icon">
             <select
@@ -702,7 +702,7 @@ function PolicyForm({
           </Field>
         </div>
       </Panel>
-      <Panel title="Who it admits">
+      <Panel title="Who It Admits">
         <div className="identity-form-grid">
           {!isDirectory(p.kind) ? (
             <fieldset className="identity-checks">
@@ -792,7 +792,7 @@ function PolicyForm({
         </p>
       </Panel>
       {sso && (
-        <Panel title="Account names">
+        <Panel title="Account Names">
           <p className="muted identity-note">
             New accounts are named from {p.name}&apos;s claims. A name another
             account holds gets a suffix, such as kyle-2. Names and email
@@ -839,7 +839,7 @@ function PolicyForm({
           </p>
         </Panel>
       )}
-      <Panel title="Required for">
+      <Panel title="Required For">
         <p className="muted identity-note">
           People listed here must sign in with {p.name}: passwords and other
           linked providers are refused. Emergency accounts are exempt.
@@ -889,7 +889,7 @@ function PolicyForm({
           </fieldset>
         )}
       </Panel>
-      <Panel title="What mappings may grant">
+      <Panel title="What Mappings May Grant">
         <div className="identity-form-grid">
           <Field
             label="Ceiling"
@@ -938,7 +938,7 @@ function PolicyForm({
           </Field>
         </div>
       </Panel>
-      <Panel title="Sign-in strength and logout">
+      <Panel title="Sign-In Strength and Logout">
         {sso && (
           <>
             <label className="check">
@@ -1023,7 +1023,7 @@ function PolicyForm({
       </Panel>
       <div className="form-actions">
         <button className="primary" disabled={busy}>
-          Save sign-in policy
+          Save Sign-In Policy
         </button>
       </div>
     </form>
@@ -1065,7 +1065,7 @@ function RenamePanel({ p }: { p: IdentityProvider }) {
   }
   const count = plan?.renames.length ?? 0;
   return (
-    <Panel title="Rename from last sign-in" className="identity-renames">
+    <Panel title="Rename From Last Sign-In" className="identity-renames">
       <p className="muted identity-note">
         Accounts {p.name} created before names came from claims are called{" "}
         <code>{p.kind}-</code> followed by 16 characters. Preview the names the
@@ -1124,7 +1124,7 @@ function RenamePanel({ p }: { p: IdentityProvider }) {
       )}
       <div className="button-row">
         <button type="button" disabled={busy} onClick={() => void run(false)}>
-          {plan ? "Preview again" : "Preview renames"}
+          {plan ? "Preview Again" : "Preview Renames"}
         </button>
         {count > 0 && (
           <button
@@ -1133,7 +1133,7 @@ function RenamePanel({ p }: { p: IdentityProvider }) {
             disabled={busy}
             onClick={() => void run(true)}
           >
-            {count === 1 ? "Rename 1 account" : `Rename ${count} accounts`}
+            {count === 1 ? "Rename 1 Account" : `Rename ${count} Accounts`}
           </button>
         )}
       </div>
@@ -1261,7 +1261,7 @@ function Credentials({
                 onClick={() => void testStaged()}
               >
                 <FlaskConical size={16} aria-hidden="true" />
-                Test staged credentials
+                Test Staged Credentials
               </button>
               <button
                 type="button"
@@ -1294,12 +1294,12 @@ function Credentials({
               onClick={() => setConfirm("rollback")}
             >
               <RotateCcw size={16} aria-hidden="true" />
-              Restore previous
+              Restore Previous
             </button>
           )}
         </div>
       </Panel>
-      <Panel title="Stage new credentials">
+      <Panel title="Stage New Credentials">
         <form className="identity-form-grid" onSubmit={stage}>
           {directory ? (
             <Field label="New search-account password">
@@ -1325,8 +1325,8 @@ function Credentials({
         <Modal
           title={
             confirm === "promote"
-              ? `Use the staged credentials for ${p.name}?`
-              : `Restore the previous credentials for ${p.name}?`
+              ? `Use the Staged Credentials for ${p.name}?`
+              : `Restore the Previous Credentials for ${p.name}?`
           }
           onClose={() => setConfirm(null)}
         >
@@ -1357,7 +1357,7 @@ function Credentials({
                     ))
               }
             >
-              {confirm === "promote" ? "Promote" : "Restore previous"}
+              {confirm === "promote" ? "Promote" : "Restore Previous"}
             </button>
           </div>
         </Modal>
@@ -1451,7 +1451,7 @@ function MigrationPanel({
   }
   if (others.length === 0)
     return (
-      <Panel title="Migrate to another provider">
+      <Panel title="Migrate to Another Provider">
         <p className="muted">Add the provider you are moving to first.</p>
       </Panel>
     );
@@ -1463,7 +1463,7 @@ function MigrationPanel({
           {notice}
         </p>
       )}
-      <Panel title="Migrate to another provider">
+      <Panel title="Migrate to Another Provider">
         <p className="muted identity-note">
           Each person needs the exact subject the new provider reports for them.
           Emails and names are never matched, and existing subjects are never
@@ -1539,7 +1539,7 @@ function MigrationPanel({
           </ul>
         )}
       </Panel>
-      <Panel title="Migration history" meta={`${history.length}`}>
+      <Panel title="Migration History" meta={`${history.length}`}>
         {history.length === 0 ? (
           <p className="muted">No migrations.</p>
         ) : (
@@ -1559,7 +1559,7 @@ function MigrationPanel({
                     className="text-button"
                     onClick={() => setRollback(h)}
                   >
-                    Roll back
+                    Roll Back
                   </button>
                 )}
               </li>
@@ -1569,7 +1569,7 @@ function MigrationPanel({
       </Panel>
       {rollback && (
         <Modal
-          title={`Roll back the move of ${rollback.items.length} to ${rollback.target}?`}
+          title={`Roll Back the Move of ${rollback.items.length} to ${rollback.target}?`}
           onClose={() => setRollback(null)}
         >
           <p>
@@ -1602,7 +1602,7 @@ function MigrationPanel({
                 })()
               }
             >
-              Roll back
+              Roll Back
             </button>
           </div>
         </Modal>

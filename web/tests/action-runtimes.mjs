@@ -68,7 +68,7 @@ try {
     .fill("browser-runtimes-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   await post("/api/environments", {
     name: "Local socket",
@@ -187,7 +187,7 @@ try {
   await expect.poll(editorText).toContain("SELECT 1 AS answer");
   // Testing a new script saves it first, then shows its output.
   await page
-    .getByRole("button", { name: /Test draft/ })
+    .getByRole("button", { name: /Test Draft/ })
     .first()
     .click();
   const log = page

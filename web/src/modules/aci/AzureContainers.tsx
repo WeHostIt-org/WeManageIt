@@ -116,7 +116,7 @@ function ConnectionForm({
   }
   return (
     <Modal
-      title={connection.id ? "Edit Azure connection" : "Connect Azure"}
+      title={connection.id ? "Edit Azure Connection" : "Connect Azure"}
       onClose={onClose}
       wide
     >
@@ -196,7 +196,7 @@ function ConnectionForm({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save connection
+            Save Connection
           </button>
         </div>
       </form>
@@ -293,7 +293,7 @@ function GroupForm({
     }
   }
   return (
-    <Modal title="New container group" onClose={onClose} wide>
+    <Modal title="New Container Group" onClose={onClose} wide>
       <form onSubmit={create}>
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -430,7 +430,7 @@ function GroupForm({
                   setContainers(containers.filter((_, j) => j !== i))
                 }
               >
-                Remove this container
+                Remove This Container
               </button>
             )}
           </fieldset>
@@ -439,7 +439,7 @@ function GroupForm({
           type="button"
           onClick={() => setContainers([...containers, blankContainer()])}
         >
-          <Plus size={16} aria-hidden="true" /> Add a container
+          <Plus size={16} aria-hidden="true" /> Add a Container
         </button>
         <fieldset className="aci-container">
           <legend>Private registry (optional)</legend>
@@ -478,7 +478,7 @@ function GroupForm({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {busy ? "Creating…" : "Create container group"}
+            {busy ? "Creating…" : "Create Container Group"}
           </button>
         </div>
       </form>
@@ -602,7 +602,7 @@ export default function AzureContainers({ user }: { user: User }) {
         </p>
       )}
       {connections.length === 0 ? (
-        <Empty title="No Azure subscription connected">
+        <Empty title="No Azure Subscription Connected">
           Connect a subscription with a service principal to list, create,
           start, stop and delete container groups and read their logs.
         </Empty>
@@ -639,7 +639,7 @@ export default function AzureContainers({ user }: { user: User }) {
                         .catch((e) => setError(message(e)))
                     }
                   >
-                    Check connection
+                    Check Connection
                   </button>
                   <button
                     type="button"
@@ -647,10 +647,10 @@ export default function AzureContainers({ user }: { user: User }) {
                       setEditing({ ...connection, clientSecret: "" })
                     }
                   >
-                    Edit connection
+                    Edit Connection
                   </button>
                   <button type="button" onClick={() => setCreating(true)}>
-                    <Plus size={16} aria-hidden="true" /> New container group
+                    <Plus size={16} aria-hidden="true" /> New Container Group
                   </button>
                 </>
               )}
@@ -662,7 +662,7 @@ export default function AzureContainers({ user }: { user: User }) {
             </p>
           )}
           <Panel
-            title="Container groups"
+            title="Container Groups"
             meta={groups ? `${groups.length} in this subscription` : undefined}
             flush
           >
@@ -848,7 +848,7 @@ export default function AzureContainers({ user }: { user: User }) {
       )}
       {logs && (
         <Modal
-          title={`${logs.group.name} · ${logs.container} · logs`}
+          title={`${logs.group.name} · ${logs.container} · Logs`}
           onClose={() => setLogs(null)}
           wide
         >
@@ -873,7 +873,7 @@ export default function AzureContainers({ user }: { user: User }) {
               disabled={busy}
               onClick={() => void remove(removing)}
             >
-              Delete container group
+              Delete Container Group
             </button>
           </div>
         </Modal>

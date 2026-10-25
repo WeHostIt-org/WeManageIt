@@ -232,7 +232,7 @@ function PrometheusPanel({
         <ErrorBox error={error} />
         <div className="form-actions">
           <button type="submit" disabled={busy}>
-            {url ? "Check and save" : "Disconnect"}
+            {url ? "Check and Save" : "Disconnect"}
           </button>
         </div>
       </form>
@@ -324,7 +324,7 @@ export function MetricsTab({
           <Panel
             title={
               scope.scope === "cluster"
-                ? "Cluster usage"
+                ? "Cluster Usage"
                 : `${scope.scope === "node" ? "Node" : "Namespace"} ${scope.name}`
             }
             action={
@@ -335,7 +335,7 @@ export function MetricsTab({
                     className="text-button"
                     onClick={() => setFocus({ scope: "cluster", name: "" })}
                   >
-                    Whole cluster
+                    Whole Cluster
                   </button>
                 )}
                 <select

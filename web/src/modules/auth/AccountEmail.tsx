@@ -80,7 +80,7 @@ export function AccountEmail() {
             disabled={account.nameManaged}
           />
         </Field>
-        <button disabled={busy || account.nameManaged}>Save name</button>
+        <button disabled={busy || account.nameManaged}>Save Name</button>
       </form>
       <h3>Email</h3>
       <p>
@@ -110,7 +110,7 @@ export function AccountEmail() {
             autoComplete="current-password"
           />
         </Field>
-        <button disabled={busy}>Save email</button>
+        <button disabled={busy}>Save Email</button>
       </form>
     </section>
   );

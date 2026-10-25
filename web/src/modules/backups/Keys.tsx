@@ -132,13 +132,13 @@ export function KeysDialog({
               }, "Rotated. The new password is in use.")
             }
           >
-            Rotate key
+            Rotate Key
           </button>
         </fieldset>
       )}
       {keys && (
         <>
-          <h4>Password versions</h4>
+          <h4>Password Versions</h4>
           <ul className="update-events" aria-label="Key versions">
             {keys.versions.map((v) => (
               <li key={v.version}>
@@ -153,7 +153,7 @@ export function KeysDialog({
               </li>
             ))}
           </ul>
-          <h4>Keys in the repository</h4>
+          <h4>Keys in the Repository</h4>
           <ul className="update-events" aria-label="Repository keys">
             {keys.keys.map((k) => (
               <li key={k.id}>
@@ -183,7 +183,7 @@ export function KeysDialog({
               </li>
             ))}
           </ul>
-          <h4>Reveal for recovery</h4>
+          <h4>Reveal for Recovery</h4>
           <p className="muted small">
             Shows the password in use, after signing in within five minutes.
             Each reveal is recorded with its reason.

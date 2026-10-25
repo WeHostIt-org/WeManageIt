@@ -131,7 +131,7 @@ function Editor({
   }
   return (
     <Modal
-      title={trigger ? "Edit Git webhook" : "New Git webhook"}
+      title={trigger ? "Edit Git Webhook" : "New Git Webhook"}
       onClose={close}
     >
       <form onSubmit={save}>
@@ -289,7 +289,7 @@ function Editor({
             className="button primary"
             disabled={busy || (action === "gitops.apply" && !approved)}
           >
-            {busy ? "Saving…" : "Save webhook"}
+            {busy ? "Saving…" : "Save Webhook"}
           </button>
         </div>
       </form>
@@ -392,7 +392,7 @@ export default function Webhooks() {
     <section className="webhooks-page">
       <SectionTitle
         eyebrow=""
-        title="Git webhooks"
+        title="Git Webhooks"
         description="Turn authenticated pushes into queued deployments and workflows."
         action={
           <button
@@ -401,7 +401,7 @@ export default function Webhooks() {
             disabled={loading}
           >
             <Plus size={16} />
-            New webhook
+            New Webhook
           </button>
         }
       />
@@ -409,7 +409,7 @@ export default function Webhooks() {
       {loading ? (
         <p role="status">Loading webhooks…</p>
       ) : !triggers.length ? (
-        <Empty title="Connect a push to an Action">
+        <Empty title="Connect a Push to an Action">
           Save a repository, then create a webhook for its branch. Image builds
           and scripting Actions will become available when those modules are
           implemented.
@@ -451,7 +451,7 @@ export default function Webhooks() {
                     Edit
                   </button>
                   <button className="button" onClick={() => setRotating(t)}>
-                    {t.hasSecret ? "Rotate secret" : "Set up"}
+                    {t.hasSecret ? "Rotate Secret" : "Set Up"}
                   </button>
                   <button
                     className="button danger"
@@ -486,7 +486,7 @@ export default function Webhooks() {
       {rotating && (
         <Modal
           title={
-            rotating.hasSecret ? "Rotate webhook secret?" : "Set up webhook"
+            rotating.hasSecret ? "Rotate Webhook Secret?" : "Set Up Webhook"
           }
           onClose={() => setRotating(null)}
         >
@@ -505,14 +505,14 @@ export default function Webhooks() {
               disabled={busy}
               onClick={() => void mutate("rotate")}
             >
-              Generate secret
+              Generate Secret
             </button>
           </div>
         </Modal>
       )}
       {secret && (
         <Modal
-          title="Configure your Git provider"
+          title="Configure Your Git Provider"
           onClose={() => setSecret(null)}
         >
           <p>
@@ -589,7 +589,7 @@ export default function Webhooks() {
                 </Badge>
                 {d.jobId && (
                   <button className="button" onClick={() => setJob(d.jobId)}>
-                    View execution
+                    View Execution
                   </button>
                 )}
               </article>
@@ -601,14 +601,14 @@ export default function Webhooks() {
               disabled={historyBusy}
               onClick={() => void deliveries(selected, history.nextCursor)}
             >
-              Load older deliveries
+              Load Older Deliveries
             </button>
           )}
         </Modal>
       )}
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
       {removing && (
-        <Modal title="Delete webhook?" onClose={() => setRemoving(null)}>
+        <Modal title="Delete Webhook?" onClose={() => setRemoving(null)}>
           <ErrorBox error={error} />
           <p>
             Delete {removing.name} and its delivery history? Already queued
@@ -623,7 +623,7 @@ export default function Webhooks() {
               disabled={busy}
               onClick={() => void mutate("remove")}
             >
-              Delete webhook
+              Delete Webhook
             </button>
           </div>
         </Modal>

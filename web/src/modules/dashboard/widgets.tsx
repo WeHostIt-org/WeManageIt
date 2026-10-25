@@ -696,7 +696,7 @@ function Notes(ctx: Context) {
         {error && <p className="inline-error">{error}</p>}
         <div className="dg-actions">
           <button type="submit" disabled={saving}>
-            Save notes
+            Save Notes
           </button>
           <button
             type="button"
@@ -721,7 +721,7 @@ function Notes(ctx: Context) {
           className="text-button"
           onClick={() => setDraft(text)}
         >
-          <Pencil size={15} aria-hidden="true" /> Edit notes
+          <Pencil size={15} aria-hidden="true" /> Edit Notes
         </button>
       )}
     </div>

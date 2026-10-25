@@ -189,7 +189,7 @@ export default function Images({
               {operator && (
                 <button disabled={checking} onClick={() => void check()}>
                   <Sparkles size={16} />
-                  {checking ? "Checking…" : "Check for updates"}
+                  {checking ? "Checking…" : "Check for Updates"}
                 </button>
               )}
               {admin && (
@@ -201,7 +201,7 @@ export default function Images({
               {admin && (
                 <button className="primary" onClick={() => setPull(" ")}>
                   <Download size={16} />
-                  Pull image
+                  Pull Image
                 </button>
               )}
             </div>
@@ -209,7 +209,7 @@ export default function Images({
         }
       />
       {environments.length === 0 ? (
-        <Empty title="Connect an environment first">
+        <Empty title="Connect an Environment First">
           Images appear here once an engine is connected.
         </Empty>
       ) : (
@@ -314,7 +314,7 @@ export default function Images({
                                 className="text-button"
                                 onClick={() => setPull(t)}
                               >
-                                Pull update
+                                Pull Update
                               </button>
                             )}
                           </div>
@@ -506,7 +506,7 @@ function RemoveDialog({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="danger">Remove image</button>
+          <button className="danger">Remove Image</button>
         </div>
       </form>
     </Modal>
@@ -534,7 +534,7 @@ function PruneDialog({
     }
   }
   return (
-    <Modal title="Prune images" onClose={onClose}>
+    <Modal title="Prune Images" onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <fieldset className="terminal-choice">
@@ -587,7 +587,7 @@ function PullDialog({
     }
   }
   return (
-    <Modal title="Pull an image" onClose={onClose}>
+    <Modal title="Pull an Image" onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <Field
@@ -607,7 +607,7 @@ function PullDialog({
           </button>
           <button className="primary">
             <Download size={16} />
-            Pull image
+            Pull Image
           </button>
         </div>
       </form>

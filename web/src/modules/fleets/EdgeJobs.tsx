@@ -92,11 +92,11 @@ export default function EdgeJobs({
     <div className="tab-panel">
       <section className="rpanel" aria-labelledby="edge-jobs-title">
         <header>
-          <h2 id="edge-jobs-title">Edge jobs</h2>
+          <h2 id="edge-jobs-title">Edge Jobs</h2>
           {admin && (
             <button className="primary" onClick={() => setDraft(blank())}>
               <Plus size={16} aria-hidden />
-              New Edge job
+              New Edge Job
             </button>
           )}
         </header>
@@ -170,7 +170,7 @@ export default function EdgeJobs({
               {admin && <button onClick={() => setDraft(j)}>Edit</button>}
               <button className="primary" disabled={busy} onClick={() => void run()}>
                 <Play size={16} aria-hidden />
-                {busy ? "Starting…" : "Run now"}
+                {busy ? "Starting…" : "Run Now"}
               </button>
             </div>
           </header>
@@ -219,7 +219,7 @@ export default function EdgeJobs({
                     {r.targets.some((t) => t.state === "pending" || t.state === "running") && (
                       <button className="text-button" onClick={() => void cancel(r.id)}>
                         <Square size={14} aria-hidden />
-                        Cancel unfinished
+                        Cancel Unfinished
                       </button>
                     )}
                   </div>
@@ -306,7 +306,7 @@ function EdgeJobEditor({
     }
   }
   return (
-    <Modal title={draft.id ? "Edit Edge job" : "New Edge job"} onClose={onClose} wide>
+    <Modal title={draft.id ? "Edit Edge Job" : "New Edge Job"} onClose={onClose} wide>
       <form onSubmit={save} className="fleet-form">
         <ErrorBox error={error} />
         <Field label="Name">
@@ -404,7 +404,7 @@ function EdgeJobEditor({
           {draft.id &&
             (confirm ? (
               <button type="button" className="danger" onClick={() => void remove()}>
-                Delete {draft.name} and its history
+                Delete {draft.name} and Its History
               </button>
             ) : (
               <button type="button" onClick={() => setConfirm(true)}>
@@ -417,7 +417,7 @@ function EdgeJobEditor({
           </button>
           <button className="primary" disabled={busy}>
             <Save size={16} aria-hidden />
-            {busy ? "Saving…" : "Save Edge job"}
+            {busy ? "Saving…" : "Save Edge Job"}
           </button>
         </div>
       </form>

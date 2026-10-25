@@ -77,10 +77,10 @@ export function MyOnCall() {
   }
   return (
     <div className="workspace-page inc-page">
-      <ResourceHeader title="My on-call" meta={me?.onCallNow ? "You are on call now" : "Not on call now"} />
+      <ResourceHeader title="My On-Call" meta={me?.onCallNow ? "You are on call now" : "Not on call now"} />
       <ErrorBox error={error} />
       {note && <p role="status">{note}</p>}
-      <Panel title="Your shifts" meta="Next 30 days" flush>
+      <Panel title="Your Shifts" meta="Next 30 days" flush>
         <ul className="inc-list">
           {me?.shifts.length === 0 && <li>No shifts</li>}
           {me?.shifts.map((s, n) => (
@@ -90,7 +90,7 @@ export function MyOnCall() {
           ))}
         </ul>
       </Panel>
-      <Panel title="Incidents you are on" flush>
+      <Panel title="Incidents You Are On" flush>
         <ul className="inc-list">
           {me?.incidents.length === 0 && <li>None open</li>}
           {me?.incidents.map((i) => (
@@ -104,7 +104,7 @@ export function MyOnCall() {
         </ul>
       </Panel>
       <Panel
-        title="Contact methods"
+        title="Contact Methods"
         action={
           <button type="button" onClick={() => setAdding(true)}>
             <Plus size={16} aria-hidden="true" /> Add
@@ -208,7 +208,7 @@ function AddContact({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
     }
   }
   return (
-    <Modal title="Add a contact method" onClose={onClose}>
+    <Modal title="Add a Contact Method" onClose={onClose}>
       <form className="inc-form" onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="Kind">
@@ -317,7 +317,7 @@ export function IncidentRules() {
   }
   return (
     <div className="workspace-page inc-page">
-      <ResourceHeader title="Incident rules" meta="Evaluated in order; the first that matches decides" />
+      <ResourceHeader title="Incident Rules" meta="Evaluated in order; the first that matches decides" />
       <ErrorBox error={error} />
       <Panel title="Rules" flush>
         <ol className="inc-rules">
@@ -343,7 +343,7 @@ export function IncidentRules() {
           ))}
         </ol>
       </Panel>
-      <Panel title="Test the rules">
+      <Panel title="Test the Rules">
         <form className="inc-inline" onSubmit={test}>
           <input aria-label="Alert type" value={sample.type} onChange={(e) => setSample({ ...sample, type: e.target.value })} />
           <select aria-label="Level" value={sample.level} onChange={(e) => setSample({ ...sample, level: e.target.value })}>
@@ -391,10 +391,10 @@ export function IncidentIntegrations() {
   }
   return (
     <div className="workspace-page inc-page">
-      <ResourceHeader title="Inbound integrations" meta="Events from Alertmanager, Grafana and other systems" />
+      <ResourceHeader title="Inbound Integrations" meta="Events from Alertmanager, Grafana and other systems" />
       <ErrorBox error={error} />
       {created && (
-        <Panel title="Copy the token now">
+        <Panel title="Copy the Token Now">
           <p>
             Send events to <code>{created.endpoint}</code> with the header <code>Authorization: Token {created.token}</code>. The token is not shown again.
           </p>
@@ -442,7 +442,7 @@ export function IncidentReports() {
   return (
     <div className="workspace-page inc-page">
       <ResourceHeader
-        title="Incident reports"
+        title="Incident Reports"
         meta="Last 30 days"
         actions={
           <label>
@@ -458,7 +458,7 @@ export function IncidentReports() {
         }
       />
       <ErrorBox error={error} />
-      <Panel title="Time to acknowledge and resolve" flush>
+      <Panel title="Time to Acknowledge and Resolve" flush>
         <div className="table-wrap">
           <table className="inc-table">
             <caption className="sr-only">Incident metrics by {groupBy}</caption>
@@ -491,7 +491,7 @@ export function IncidentReports() {
           </table>
         </div>
       </Panel>
-      <Panel title="On-call load" flush>
+      <Panel title="On-Call Load" flush>
         <ul className="inc-list">
           {report?.people.length === 0 && <li>No pages</li>}
           {report?.people.map((p) => (
@@ -534,7 +534,7 @@ export function IncidentSettings() {
   );
   return (
     <div className="workspace-page inc-page">
-      <ResourceHeader title="Incident settings" />
+      <ResourceHeader title="Incident Settings" />
       <ErrorBox error={error} />
       <form className="inc-form" onSubmit={save}>
         {num("groupMinutes", "Group signals about the same service within (minutes)", 0, 1440)}

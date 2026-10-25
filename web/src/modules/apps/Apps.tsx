@@ -148,7 +148,7 @@ function NewApp({
     }
   }
   return (
-    <Modal title="New app" onClose={close}>
+    <Modal title="New App" onClose={close}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="App name">
@@ -188,7 +188,7 @@ function NewApp({
           <button type="button" onClick={close}>
             Cancel
           </button>
-          <button className="primary">Create app</button>
+          <button className="primary">Create App</button>
         </div>
       </form>
     </Modal>
@@ -481,7 +481,7 @@ function Editor({
                   setFile(p);
                 }}
               >
-                <FilePlus size={15} /> New file
+                <FilePlus size={15} /> New File
               </button>
               {file && (
                 <button
@@ -509,7 +509,7 @@ function Editor({
                     setFile(Object.keys(next).sort()[0] ?? "");
                   }}
                 >
-                  Delete file
+                  Delete File
                 </button>
               )}
             </div>
@@ -711,7 +711,7 @@ function Editor({
                     })
                   }
                 >
-                  Remove table
+                  Remove Table
                 </button>
               </fieldset>
             ))}
@@ -734,7 +734,7 @@ function Editor({
                 })
               }
             >
-              Add table
+              Add Table
             </button>
           </section>
         </div>
@@ -789,7 +789,7 @@ function Editor({
                         className="text-button"
                         onClick={() => setJob(b.jobId!)}
                       >
-                        View output
+                        View Output
                       </button>
                     )}
                   </td>
@@ -917,7 +917,7 @@ export default function Apps({
         description="Internal apps with React, Svelte or plain TypeScript frontends, backends that run on your workers, and permitted data tables."
         action={
           <button className="primary" onClick={() => setCreating(true)}>
-            <AppWindow size={16} /> New app
+            <AppWindow size={16} /> New App
           </button>
         }
       />
@@ -939,7 +939,7 @@ export default function Apps({
       <div className="flows-layout">
         <aside className="flows-list" aria-label="Apps">
           {list.length === 0 ? (
-            <Empty title="No apps yet">
+            <Empty title="No Apps Yet">
               Create one from a React, Svelte or TypeScript template, or push
               one with wmi apps push.
             </Empty>
@@ -977,7 +977,7 @@ export default function Apps({
             }}
           />
         ) : (
-          <Empty title="Choose or create an app">
+          <Empty title="Choose or Create an App">
             Apps are served at /apps/&lt;path&gt; in a sandbox; their frontends
             call backends and tables through the wmi module.
           </Empty>

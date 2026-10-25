@@ -99,8 +99,10 @@ import {
 } from "./lib/api";
 import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
 import {
+  areaTitle,
   pageAreas,
   pageHash,
+  pageTitle,
   pageFromLocation,
   workspaceAreas,
   detailFromLocation,
@@ -672,8 +674,8 @@ export default function App() {
     if (user && page !== "Overview" && !detail)
       recordVisit(user.id, {
         hash: page,
-        title: page,
-        kind: page === "Settings" ? "Settings" : pageAreas[page],
+        title: pageTitle(page),
+        kind: page === "Settings" ? "Settings" : areaTitle(pageAreas[page]),
       });
   }, [user?.id, page, detail]);
   // People who chose it start on their dashboard after signing in.
@@ -895,7 +897,10 @@ export default function App() {
           setTimeout(() => {
             const h = [
               ...document.querySelectorAll<HTMLElement>("main h3"),
-            ].find((x) => x.textContent?.trim() === section);
+            ].find(
+              (x) =>
+                x.textContent?.trim().toLowerCase() === section.toLowerCase(),
+            );
             if (!h) return;
             h.tabIndex = -1;
             h.scrollIntoView({ block: "start" });
@@ -928,7 +933,7 @@ export default function App() {
     go("Terminals");
   }
   function crumbFor(p: Page): Crumb {
-    return { label: p, onClick: () => go(p) };
+    return { label: pageTitle(p), onClick: () => go(p) };
   }
   function renderDetail(d: Detail) {
     const back = page !== "Overview" ? [crumbFor(page)] : [];
@@ -1136,7 +1141,7 @@ export default function App() {
               in {reconnecting.wait} seconds; attempt {reconnecting.attempt}.
             </p>
             <button type="button" onClick={() => retryNow.current()}>
-              Try now
+              Try Now
             </button>
           </div>
         ) : (
@@ -1149,7 +1154,7 @@ export default function App() {
       <div className="boot">
         <Brand />
         <ErrorBox error={error} />
-        <button onClick={initialise}>Try again</button>
+        <button onClick={initialise}>Try Again</button>
       </div>
     ) : (
       <Auth
@@ -1345,7 +1350,7 @@ export default function App() {
         >
           <X />
         </button>
-        <div className="nav-label">{area}</div>
+        <div className="nav-label">{areaTitle(area)}</div>
         {area === "Automation" && automation.length > 0 && (
           <label className="workspace-select">
             <span>Automation workspace</span>
@@ -1396,7 +1401,7 @@ export default function App() {
               }}
             >
               <Icon size={19} />
-              {label === "Actions" ? "Scripts" : label}
+              {label === "Actions" ? "Scripts" : pageTitle(label)}
               {label === "Environments" && (
                 <span className="nav-count">{environments.length}</span>
               )}
@@ -1942,7 +1947,7 @@ export default function App() {
               <>
                 <SectionTitle
                   eyebrow="Workspace"
-                  title="Shared configuration"
+                  title="Shared Configuration"
                   description="Manage variables and secrets used by containers, Compose Stacks, and builds."
                 />
                 <SharedValues />
@@ -1994,7 +1999,7 @@ export default function App() {
               <Suspense
                 fallback={
                   <p className="muted" role="status">
-                    Opening {page}…
+                    Opening {pageTitle(page)}…
                   </p>
                 }
               >
@@ -2074,7 +2079,7 @@ function MissingResource({
           )}
           {onBack && (
             <button type="button" onClick={onBack}>
-              Go back
+              Go Back
             </button>
           )}
         </div>

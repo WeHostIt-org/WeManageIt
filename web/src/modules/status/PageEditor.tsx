@@ -191,7 +191,7 @@ export default function PageEditor({
   if (!draft)
     return (
       <div className="workspace-page st-page" hidden={hidden}>
-        <ResourceHeader crumbs={crumbs} title="Status page" />
+        <ResourceHeader crumbs={crumbs} title="Status Page" />
         {loadError ? (
           <ErrorBox error={loadError} />
         ) : (
@@ -326,7 +326,7 @@ export default function PageEditor({
     <div className="workspace-page st-page" hidden={hidden}>
       <ResourceHeader
         crumbs={crumbs}
-        title={creating ? "New status page" : (page?.title ?? "")}
+        title={creating ? "New Status Page" : (page?.title ?? "")}
         kind="Status page"
         meta={
           creating ? (
@@ -572,7 +572,7 @@ export default function PageEditor({
                       onClick={() => fileInput.current?.click()}
                     >
                       <Upload size={16} aria-hidden="true" />
-                      {uploading ? "Uploading…" : "Upload files"}
+                      {uploading ? "Uploading…" : "Upload Files"}
                     </button>
                   </div>
                   <ErrorBox error={fileError} />
@@ -617,7 +617,7 @@ export default function PageEditor({
                                     {copied === a.id ? "Copied" : "Copy"}
                                     <span className="sr-only">
                                       {" "}
-                                      the path of {a.name}
+                                      the Path of {a.name}
                                     </span>
                                   </button>
                                 </span>
@@ -887,8 +887,8 @@ export default function PageEditor({
                 {busy
                   ? "Saving…"
                   : creating
-                    ? "Create status page"
-                    : "Save status page"}
+                    ? "Create Status Page"
+                    : "Save Status Page"}
               </button>
             )}
           </div>
@@ -1256,7 +1256,7 @@ function GroupsEditor({
                     className="text-button st-add"
                     onClick={() => setAdding(g.id)}
                   >
-                    <Plus size={16} aria-hidden="true" /> Add monitors
+                    <Plus size={16} aria-hidden="true" /> Add Monitors
                     <span className="sr-only"> to {label}</span>
                   </button>
                 ))}
@@ -1281,7 +1281,7 @@ function GroupsEditor({
             );
           }}
         >
-          <Plus size={16} aria-hidden="true" /> Add a group
+          <Plus size={16} aria-hidden="true" /> Add a Group
         </button>
       )}
     </div>
@@ -1390,7 +1390,7 @@ function AddMonitors({
         )}
       </ul>
       <button type="button" className="text-button" onClick={onDone}>
-        Done adding
+        Done Adding
       </button>
     </div>
   );

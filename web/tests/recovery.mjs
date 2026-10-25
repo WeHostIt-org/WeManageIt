@@ -269,7 +269,7 @@ try {
     .fill("browser-recovery-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
 
   await page.route(/\/api\/environments$/, async (route) => {
@@ -488,7 +488,7 @@ try {
   await page.getByRole("button", { name: /Workspace area:/ }).click();
   await page
     .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: /^Backup & recovery/ })
+    .getByRole("button", { name: /^Backup & Recovery/ })
     .click();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })

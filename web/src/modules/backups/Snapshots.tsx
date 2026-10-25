@@ -216,11 +216,11 @@ export default function Snapshots({
           removed from WeManageIt. Its {d.snapshots} snapshots are kept here,
           and are still in the repository. To restore from them, add it again at
           the same location with its password and credentials.{" "}
-          <button onClick={() => setReadding(d)}>Add {d.name} again</button>
+          <button onClick={() => setReadding(d)}>Add {d.name} Again</button>
         </div>
       ))}
       {page?.items.length === 0 && (
-        <Empty title="No snapshots">
+        <Empty title="No Snapshots">
           Snapshots appear here after backups, and when a repository's catalog
           is synchronized or imported.
         </Empty>
@@ -407,7 +407,7 @@ export default function Snapshots({
         </div>
       )}
       {page?.nextCursor && (
-        <button onClick={() => void load(page.nextCursor)}>Load more</button>
+        <button onClick={() => void load(page.nextCursor)}>Load More</button>
       )}
       {job && (
         <JobDialog
@@ -544,7 +544,7 @@ function RemoveRecord({
             disabled={busy || confirm !== short}
           >
             <Trash2 size={16} />
-            Remove record
+            Remove Record
           </button>
         </div>
       </form>
@@ -625,7 +625,7 @@ function AddAgain({
             Cancel
           </button>
           <button className="primary" type="submit" disabled={busy}>
-            Add again
+            Add Again
           </button>
         </div>
       </form>
@@ -782,7 +782,7 @@ function BrowseDialog({
             </button>
             <button onClick={() => onRestore(dir)}>
               <RotateCcw size={16} />
-              Restore this directory
+              Restore This Directory
             </button>
           </span>
         )}
@@ -1292,7 +1292,7 @@ function ReviewedRestore({
             Cancel
           </button>
           <button className="primary" type="submit" disabled={busy}>
-            {busy ? "Planning…" : "Review restore"}
+            {busy ? "Planning…" : "Review Restore"}
           </button>
         </div>
       </form>
@@ -1380,7 +1380,7 @@ function HoldDialog({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {snapshot.hold ? "Release hold" : "Hold snapshot"}
+            {snapshot.hold ? "Release Hold" : "Hold Snapshot"}
           </button>
         </div>
       </form>

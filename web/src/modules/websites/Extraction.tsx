@@ -100,7 +100,7 @@ export function ExtractionPanel({
     <section className="panel extraction" aria-labelledby="extraction-title">
       <div className="panel-heading">
         <div>
-          <h2 id="extraction-title">Content extraction</h2>
+          <h2 id="extraction-title">Content Extraction</h2>
           <p className="muted small">
             Claude reads the site's pages and components and proposes content
             files in <span className="mono-inline">{site.contentDir}</span>,
@@ -113,7 +113,7 @@ export function ExtractionPanel({
           onClick={() => void propose()}
         >
           <Sparkles size={18} />
-          {latest ? "Propose again" : "Propose content files"}
+          {latest ? "Propose Again" : "Propose Content Files"}
         </button>
       </div>
       <ErrorBox error={error} />
@@ -173,7 +173,7 @@ export function ExtractionPanel({
                     aria-expanded={open === f.path}
                     onClick={() => setOpen(open === f.path ? "" : f.path)}
                   >
-                    {open === f.path ? "Hide changes" : "Show changes"}
+                    {open === f.path ? "Hide Changes" : "Show Changes"}
                   </button>
                 </div>
                 {open === f.path && <ProposedDiff site={site} file={f} />}
@@ -223,7 +223,7 @@ export function ExtractionPanel({
                 disabled={busy}
                 onClick={() => void apply(latest)}
               >
-                Add to draft
+                Add to Draft
               </button>
             </div>
           )}
@@ -295,7 +295,7 @@ export function AISettingsPanel() {
     <section className="panel ai-settings" aria-labelledby="ai-settings">
       <form onSubmit={save}>
         <div className="panel-heading">
-          <h2 id="ai-settings">Content extraction</h2>
+          <h2 id="ai-settings">Content Extraction</h2>
           {saved && <span className="muted small">Saved</span>}
         </div>
         <p className="muted small">

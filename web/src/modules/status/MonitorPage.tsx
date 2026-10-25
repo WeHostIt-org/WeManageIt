@@ -141,7 +141,7 @@ export default function MonitorPage({
   if (creating)
     return (
       <div className="workspace-page st-page">
-        <ResourceHeader crumbs={crumbs} title="New monitor" />
+        <ResourceHeader crumbs={crumbs} title="New Monitor" />
         <MonitorEditor
           monitor={null}
           role={role}
@@ -259,7 +259,7 @@ export default function MonitorPage({
                   disabled={busy}
                   onClick={() => act("check")}
                 >
-                  <RefreshCw size={16} aria-hidden="true" /> Check now
+                  <RefreshCw size={16} aria-hidden="true" /> Check Now
                 </button>
               )}
             {operator && (
@@ -320,7 +320,7 @@ export default function MonitorPage({
           { id: "events", label: "Events" },
           {
             id: "settings",
-            label: admin ? "Settings" : "Settings (read only)",
+            label: admin ? "Settings" : "Settings (Read Only)",
           },
         ]}
       >
@@ -328,7 +328,7 @@ export default function MonitorPage({
           <div className="workspace-columns">
             <div className="workspace-stack">
               <Panel
-                title="Recent checks"
+                title="Recent Checks"
                 meta={
                   m.state.recent ? `${m.state.recent.length} shown` : undefined
                 }
@@ -357,7 +357,7 @@ export default function MonitorPage({
                       onClick={() => setIncident(true)}
                     >
                       <Megaphone size={16} aria-hidden="true" /> Open an
-                      incident
+                      Incident
                     </button>
                   </p>
                 )}
@@ -409,7 +409,7 @@ export default function MonitorPage({
                 )}
               </Panel>
               <Panel
-                title="Response time"
+                title="Response Time"
                 meta={
                   history
                     ? `Uptime ${percent(history.uptime)} over ${rangeWords[range]}`
@@ -475,7 +475,7 @@ export default function MonitorPage({
                 </Panel>
               )}
               {m.type === "real-browser" && m.spec.screenshot === true && (
-                <Panel title="Last screenshot">
+                <Panel title="Last Screenshot">
                   <img
                     className="st-shot"
                     src={`/api/uptime/monitors/${m.id}/screenshot?v=${m.state.lastCheck ?? ""}`}

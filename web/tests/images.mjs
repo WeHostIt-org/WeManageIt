@@ -212,7 +212,7 @@ async function signIn(username, password) {
   await page.goto(base);
   await page.getByLabel("Username", { exact: true }).fill(username);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(page).waitFor();
   return { context, page };
 }

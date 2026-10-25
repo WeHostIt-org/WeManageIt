@@ -89,7 +89,7 @@ function CreateVolume({
     }
   }
   return (
-    <Modal title="Create volume" onClose={onClose} wide>
+    <Modal title="Create Volume" onClose={onClose} wide>
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -133,7 +133,7 @@ function CreateVolume({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Create volume
+            Create Volume
           </button>
         </div>
       </form>
@@ -161,7 +161,7 @@ function HostFiles({ base, root }: { base: string; root: string }) {
   }, [base, path]);
   return (
     <section aria-label="Volume files">
-      <h3>Files on the host</h3>
+      <h3>Files on the Host</h3>
       <div className="host-path">
         <button
           className="icon-button"
@@ -329,7 +329,7 @@ export default function Volumes({
           title="Volumes"
           description="Data your containers keep between restarts and replacements."
         />
-        <Empty title="Connect an environment first">
+        <Empty title="Connect an Environment First">
           Volumes appear here once a Docker engine is connected.
         </Empty>
       </>
@@ -344,11 +344,11 @@ export default function Volumes({
           admin && (
             <div className="button-row">
               <button disabled={busy} onClick={() => setPruning(true)}>
-                Remove unused
+                Remove Unused
               </button>
               <button className="primary" onClick={() => setCreating(true)}>
                 <Plus size={18} />
-                Create volume
+                Create Volume
               </button>
             </div>
           )
@@ -381,7 +381,7 @@ export default function Volumes({
               void load(true);
             }}
           >
-            Measure sizes
+            Measure Sizes
           </button>
         )}
       </div>
@@ -447,7 +447,7 @@ export default function Volumes({
           </tbody>
         </table>
         {volumes.length === 0 && !error && (
-          <Empty title={loading ? "Loading volumes…" : "No volumes"}>
+          <Empty title={loading ? "Loading volumes…" : "No Volumes"}>
             Create a volume, or deploy a container with a named volume.
           </Empty>
         )}
@@ -521,7 +521,7 @@ export default function Volumes({
             ) : (
               <div className="form-actions">
                 <button onClick={() => setBrowsing(true)}>
-                  Browse files on the host
+                  Browse Files on the Host
                 </button>
               </div>
             ))}
@@ -595,7 +595,7 @@ export default function Volumes({
                 className="primary"
                 disabled={busy || !attachment.container}
               >
-                Attach and replace
+                Attach and Replace
               </button>
             </div>
           </form>
@@ -627,13 +627,13 @@ export default function Volumes({
                 ).then(() => setRemoving(null))
               }
             >
-              Remove volume
+              Remove Volume
             </button>
           </div>
         </Modal>
       )}
       {pruning && (
-        <Modal title="Remove unused volumes?" onClose={() => setPruning(false)}>
+        <Modal title="Remove Unused Volumes?" onClose={() => setPruning(false)}>
           <p>
             Volumes no container uses are deleted with their data. Docker
             removes only anonymous volumes unless you include named ones.
@@ -659,7 +659,7 @@ export default function Volumes({
                   }, "").then(() => setPruning(false))
                 }
               >
-                {all ? "Remove all unused" : "Remove anonymous"}
+                {all ? "Remove All Unused" : "Remove Anonymous"}
               </button>
             ))}
           </div>

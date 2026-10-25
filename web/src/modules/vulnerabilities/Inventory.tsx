@@ -63,7 +63,7 @@ export function Artifacts({
       </div>
       <ErrorBox error={error} />
       {data.artifacts.length === 0 ? (
-        <Empty title="No SBOMs yet">
+        <Empty title="No SBOMs Yet">
           Scan a Server to make SBOMs of its images and packages, or import one.
         </Empty>
       ) : (
@@ -202,7 +202,7 @@ export function Artifacts({
                 Cancel
               </button>
               <button className="primary" disabled={!content || !name}>
-                Import and scan
+                Import and Scan
               </button>
             </div>
           </form>
@@ -280,7 +280,7 @@ export function AdvisoryData({
   return (
     <div className="settings-grid">
       <section className="panel" aria-label="Advisory database">
-        <h3>Advisory database</h3>
+        <h3>Advisory Database</h3>
         <ErrorBox error={error} />
         {notice && (
           <div className="success" role="status">
@@ -336,11 +336,11 @@ export function AdvisoryData({
               }
             >
               <RefreshCw size={16} />
-              Refresh now
+              Refresh Now
             </button>
             <button disabled={busy} onClick={() => file.current?.click()}>
               <FileUp size={16} />
-              Upload database
+              Upload Database
             </button>
             <input
               ref={file}
@@ -447,7 +447,7 @@ export function AdvisoryData({
             </Field>
             <div className="form-actions">
               <button className="primary" disabled={busy}>
-                Save settings
+                Save Settings
               </button>
             </div>
           </form>

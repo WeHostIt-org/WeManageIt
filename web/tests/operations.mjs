@@ -96,11 +96,11 @@ try {
     .fill("browser-operations-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
 
   // Backups: a manual snapshot, retention, download and delete.
-  await area("Backup & recovery");
+  await area("Backup & Recovery");
   await navigation()
     .getByRole("button", { name: "Backups", exact: true })
     .click();
@@ -113,7 +113,7 @@ try {
   await dialog.getByRole("button", { name: "Close dialog" }).click();
   const snapshots = page.getByRole("table", { name: "Snapshots" });
   await expect(snapshots.getByRole("row")).toHaveCount(2);
-  await expect(snapshots).toContainText("Back up now");
+  await expect(snapshots).toContainText("Back Up Now");
   await expect(snapshots).toContainText("ops-admin");
   const name = (await snapshots.locator("strong.mono").textContent()).trim();
   const download = page.waitForEvent("download");

@@ -100,7 +100,7 @@ export function StacksTab({
         {access.admin && (
           <button type="button" className="primary" onClick={onDeploy}>
             <Plus size={17} aria-hidden="true" />
-            Deploy a stack
+            Deploy a Stack
           </button>
         )}
       </div>
@@ -248,7 +248,7 @@ export function StackPage({
               {d.lastJob && (
                 <button type="button" onClick={() => setJob(d.lastJob!)}>
                   <History size={17} aria-hidden="true" />
-                  Last deployment
+                  Last Deployment
                 </button>
               )}
               {access.admin && d.definition && (
@@ -266,7 +266,7 @@ export function StackPage({
                   }
                 >
                   <Pencil size={17} aria-hidden="true" />
-                  Edit and redeploy
+                  Edit and Redeploy
                 </button>
               )}
               {access.admin && (
@@ -309,7 +309,7 @@ export function StackPage({
         tabs={[
           { id: "services", label: "Services", badge: d?.services },
           { id: "tasks", label: "Tasks", badge: current.length },
-          { id: "objects", label: "Networks, configs and secrets" },
+          { id: "objects", label: "Networks, Configs and Secrets" },
           ...(d?.definition ? [{ id: "definition", label: "Definition" }] : []),
         ]}
         active={tab}
@@ -324,7 +324,7 @@ export function StackPage({
           />
         )}
         {tab === "tasks" && d && (
-          <TaskTable tasks={current} showService title="Current tasks" />
+          <TaskTable tasks={current} showService title="Current Tasks" />
         )}
         {tab === "objects" && d && (
           <div className="swarm-split">
@@ -355,7 +355,7 @@ export function StackPage({
         )}
         {tab === "definition" && d?.definition && (
           <div className="workspace-columns">
-            <Panel title="Compose file" meta="As last deployed from here">
+            <Panel title="Compose File" meta="As last deployed from here">
               <pre className="swarm-logs">{d.definition.compose}</pre>
             </Panel>
             <Panel title="Deployment">
@@ -454,14 +454,14 @@ export function StackEditor({
   return (
     <div className="workspace-page">
       <ResourceHeader
-        crumbs={[...crumbs, { label: draft ? draft.name : "Deploy a stack" }]}
-        title={draft ? `Redeploy ${draft.name}` : "Deploy a stack"}
+        crumbs={[...crumbs, { label: draft ? draft.name : "Deploy a Stack" }]}
+        title={draft ? `Redeploy ${draft.name}` : "Deploy a Stack"}
         kind="Swarm stack"
         meta="Runs docker stack deploy through the Swarm's manager"
       />
       <form onSubmit={deploy} className="sectioned-form swarm-form">
         <ErrorBox error={error} />
-        <Panel title="Compose file">
+        <Panel title="Compose File">
           <div className="form-grid">
             <Field
               label="Stack name"
@@ -629,7 +629,7 @@ export function FromContainer({
     }
   }
   return (
-    <Modal title="Deploy a container as a service" onClose={onClose} wide>
+    <Modal title="Deploy a Container as a Service" onClose={onClose} wide>
       <form onSubmit={create}>
         <ErrorBox error={error} />
         <p>
@@ -722,10 +722,10 @@ export function FromContainer({
             disabled={busy || !container}
             onClick={() => void check()}
           >
-            Check what carries over
+            Check What Carries Over
           </button>
           <button className="primary" disabled={busy || !container}>
-            Create service
+            Create Service
           </button>
         </div>
       </form>

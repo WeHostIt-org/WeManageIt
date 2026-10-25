@@ -183,7 +183,7 @@ export default function DependencySettings({
       )}
       <div className="dependency-settings">
         <section className="panel" aria-label="Dependency sets">
-          <h3>Dependency sets</h3>
+          <h3>Dependency Sets</h3>
           <p className="muted small">
             A default set applies to every Action of its language in this
             workspace without a requirements block: its packages are installed
@@ -283,7 +283,7 @@ export default function DependencySettings({
                     }
                   >
                     <Trash2 size={16} />
-                    Delete set
+                    Delete Set
                   </button>
                 )}
                 <button type="button" onClick={() => setEditing(null)}>
@@ -291,7 +291,7 @@ export default function DependencySettings({
                 </button>
                 <button className="primary">
                   <Save size={16} />
-                  Save set
+                  Save Set
                 </button>
               </div>
             </form>
@@ -309,7 +309,7 @@ export default function DependencySettings({
                 }
               >
                 <Plus size={16} />
-                New set
+                New Set
               </button>
             </div>
           )}
@@ -320,7 +320,7 @@ export default function DependencySettings({
             onSubmit={saveSettings}
             aria-label="Registries and cache"
           >
-            <h3>Private registries</h3>
+            <h3>Private Registries</h3>
             <p className="muted small">
               For every workspace. Credentials come from a shared secret holding{" "}
               <code>user:password</code> or a token; they reach only the
@@ -389,7 +389,7 @@ export default function DependencySettings({
                 </tbody>
               </table>
             </div>
-            <h3>Dependency cache</h3>
+            <h3>Dependency Cache</h3>
             <p className="muted small">
               Each Server keeps installed packages in a cache volume per lock.
               With an S3 bucket, a Server copies a cache there after installing,
@@ -470,7 +470,7 @@ export default function DependencySettings({
             <div className="form-actions">
               <button className="primary">
                 <Save size={16} />
-                Save settings
+                Save Settings
               </button>
             </div>
           </form>

@@ -1,4 +1,4 @@
-import type { Page } from "../../lib/workspaces";
+import { titleCase, type Page } from "../../lib/workspaces";
 
 // The Wiki is built from the repository's own documentation: every
 // docs/*.md file (and the README as the introduction) is read at build
@@ -400,7 +400,7 @@ function build(): { sections: Section[]; docs: Doc[] } {
       slug: slugOf(e.file),
       file: e.file,
       path: e.file === "README.md" ? "README.md" : "docs/" + e.file,
-      label: e.label,
+      label: titleCase(e.label),
       title,
       summary: summaryOf(markdown),
       section,
@@ -410,12 +410,12 @@ function build(): { sections: Section[]; docs: Doc[] } {
   };
   const listed = new Set<string>();
   const sections: Section[] = specs.map((s) => ({
-    title: s.title,
+    title: titleCase(s.title),
     docs: s.entries
       .filter((e) => byFile.has(e.file))
       .map((e) => {
         listed.add(e.file);
-        return make(e, s.title);
+        return make(e, titleCase(s.title));
       }),
   }));
   const more = [...byFile.keys()]

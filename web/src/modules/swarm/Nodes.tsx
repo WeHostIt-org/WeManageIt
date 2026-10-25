@@ -273,7 +273,7 @@ function ManageNode({
               disabled={busy}
               onClick={() => void remove()}
             >
-              {node.state === "ready" ? "Remove by force" : "Confirm removal"}
+              {node.state === "ready" ? "Remove by Force" : "Confirm Removal"}
             </button>
           ) : (
             <button
@@ -281,7 +281,7 @@ function ManageNode({
               disabled={node.role === "manager"}
               onClick={() => setRemoving(true)}
             >
-              Remove node…
+              Remove Node…
             </button>
           )}
         </div>
@@ -290,7 +290,7 @@ function ManageNode({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save node
+            Save Node
           </button>
         </div>
       </form>

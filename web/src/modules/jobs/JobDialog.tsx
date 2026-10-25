@@ -116,7 +116,7 @@ export function JobDialog({
       setLinks([]);
     });
   return (
-    <Modal title="Execution progress" onClose={onClose} wide>
+    <Modal title="Execution Progress" onClose={onClose} wide>
       <ErrorBox error={error} />
       {!job ? (
         <p>Loading execution…</p>
@@ -201,7 +201,7 @@ export function JobDialog({
             <div className="form-actions" aria-label="Why it waits">
               {job.waiting.code === "parent" && job.parentId && (
                 <button onClick={() => setChild(job.parentId!)}>
-                  View the parent execution
+                  View the Parent Execution
                 </button>
               )}
               {job.waiting.link && (
@@ -242,7 +242,7 @@ export function JobDialog({
               className="procedure-children"
               aria-label="Procedure child executions"
             >
-              <h3>Stage executions</h3>
+              <h3>Stage Executions</h3>
               {children.map((c) => (
                 <div className="security-row" key={c.id}>
                   <div>
@@ -251,7 +251,7 @@ export function JobDialog({
                       Stage {(c.stageIndex ?? 0) + 1} · {c.kind} · {c.state}
                     </small>
                   </div>
-                  <button onClick={() => setChild(c.id)}>View operation</button>
+                  <button onClick={() => setChild(c.id)}>View Operation</button>
                 </div>
               ))}
             </section>
@@ -280,7 +280,7 @@ export function JobDialog({
                     onChange={(e) => setNote(e.target.value)}
                   />
                   <button disabled={busy} onClick={() => resolve(true)}>
-                    Mark resolved
+                    Mark Resolved
                   </button>
                 </div>
               )}
@@ -311,11 +311,11 @@ export function JobDialog({
               <div className="form-actions">
                 <button disabled={busy} onClick={share}>
                   <Link2 size={16} />
-                  Share a public link
+                  Share a Public Link
                 </button>
                 {(links.length > 0 || shared) && (
                   <button disabled={busy} onClick={unshare}>
-                    Revoke links
+                    Revoke Links
                   </button>
                 )}
               </div>
@@ -328,24 +328,24 @@ export function JobDialog({
                 onClick={() => setConfirm(true)}
               >
                 {job.cancelRequested
-                  ? "Cancellation requested"
-                  : "Cancel execution"}
+                  ? "Cancellation Requested"
+                  : "Cancel Execution"}
               </button>
             </div>
           )}
         </>
       )}
       {confirm && (
-        <Modal title="Cancel this execution?" onClose={() => setConfirm(false)}>
+        <Modal title="Cancel This Execution?" onClose={() => setConfirm(false)}>
           <p>
             Pending work will be removed from the queue. Running work will be
             asked to stop. Engine changes already applied are not rolled back,
             and remote operations may still finish.
           </p>
           <div className="form-actions">
-            <button onClick={() => setConfirm(false)}>Keep running</button>
+            <button onClick={() => setConfirm(false)}>Keep Running</button>
             <button className="danger" disabled={busy} onClick={cancel}>
-              Confirm cancellation
+              Confirm Cancellation
             </button>
           </div>
         </Modal>

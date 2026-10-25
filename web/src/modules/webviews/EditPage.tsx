@@ -183,7 +183,7 @@ export default function EditPage({
             Cancel
           </button>
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Saving…" : "Save page"}
+            {busy ? "Saving…" : "Save Page"}
           </button>
         </div>
       </form>

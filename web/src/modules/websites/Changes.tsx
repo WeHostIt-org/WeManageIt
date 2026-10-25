@@ -342,8 +342,8 @@ export default function Changes({
       {total === 0 ? (
         !release && (
           <Empty
-            title="No changes in the draft"
-            action={<button onClick={onEdit}>Edit content</button>}
+            title="No Changes in the Draft"
+            action={<button onClick={onEdit}>Edit Content</button>}
           >
             Changes made in Content collect here for review before they are
             published.
@@ -354,7 +354,7 @@ export default function Changes({
           <section className="panel" aria-labelledby="draft-changes">
             <div className="panel-heading">
               <h2 id="draft-changes">
-                {total} change{total === 1 ? "" : "s"}
+                {total} Change{total === 1 ? "" : "s"}
               </h2>
               <button className="text-button" onClick={onEdit}>
                 Edit in Content
@@ -426,7 +426,7 @@ export default function Changes({
             <ChangeList changes={changes} content={content} values={values} />
           </section>
           <aside className="panel publish-panel" aria-labelledby="publish">
-            <h2 id="publish">Review and publish</h2>
+            <h2 id="publish">Review and Publish</h2>
             <p className="review-state">
               <Badge
                 tone={
@@ -506,7 +506,7 @@ export default function Changes({
                   disabled={busy}
                   onClick={() => void review("request")}
                 >
-                  Request review
+                  Request Review
                 </button>
               )}
               {state === "review" && publisher && (
@@ -523,13 +523,13 @@ export default function Changes({
                     disabled={busy || !note.trim()}
                     onClick={() => void review("reject")}
                   >
-                    Send back
+                    Send Back
                   </button>
                 </>
               )}
               {(state === "review" || state === "approved") && (
                 <button disabled={busy} onClick={() => void review("withdraw")}>
-                  Withdraw {state === "approved" ? "approval" : "request"}
+                  Withdraw {state === "approved" ? "Approval" : "Request"}
                 </button>
               )}
               {publisher && (state === "editing" || state === "approved") && (
@@ -605,11 +605,11 @@ function ReleaseResult({
           <h2>{title}</h2>
           <p>{detail}</p>
         </div>
-        <button onClick={onReleases}>See releases</button>
+        <button onClick={onReleases}>See Releases</button>
       </div>
       {release.log && (
         <details>
-          <summary>What publishing and deploying did</summary>
+          <summary>What Publishing and Deploying Did</summary>
           <pre className="release-log">{release.log}</pre>
         </details>
       )}

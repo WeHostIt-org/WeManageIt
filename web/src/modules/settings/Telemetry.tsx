@@ -58,7 +58,7 @@ export function Telemetry() {
     <section className="panel" aria-label="Telemetry">
       <h3>
         <BarChart3 size={20} />
-        Anonymous telemetry
+        Anonymous Telemetry
       </h3>
       <p className="muted">
         Off unless you turn it on. Once a week it sends a random installation
@@ -101,7 +101,7 @@ export function Telemetry() {
               .catch((e) => setError(message(e)))
           }
         >
-          Show what is sent
+          Show What Is Sent
         </button>
         {s.enabled && (
           <button
@@ -110,7 +110,7 @@ export function Telemetry() {
               void act(() => api<Settings>("/telemetry/send", "POST"), "Sent.")
             }
           >
-            Send now
+            Send Now
           </button>
         )}
       </div>

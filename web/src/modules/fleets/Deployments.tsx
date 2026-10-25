@@ -103,11 +103,11 @@ export default function Deployments({
     <div className="tab-panel">
       <section className="rpanel" aria-labelledby="fleet-deployments-title">
         <header>
-          <h2 id="fleet-deployments-title">Fleet deployments</h2>
+          <h2 id="fleet-deployments-title">Fleet Deployments</h2>
           {admin && (
             <button className="primary" onClick={() => setDraft(blank())}>
               <Plus size={16} aria-hidden />
-              New deployment
+              New Deployment
             </button>
           )}
         </header>
@@ -177,11 +177,11 @@ export default function Deployments({
                 <button onClick={() => setDraft(d)}>Edit</button>
               )}
               <button onClick={() => void review()} disabled={busy}>
-                Review changes
+                Review Changes
               </button>
               <button className="primary" disabled={busy || !plan} onClick={() => void deploy()}>
                 <Rocket size={16} aria-hidden />
-                Deploy changes
+                Deploy Changes
               </button>
             </div>
           </header>
@@ -234,7 +234,7 @@ export default function Deployments({
                           )}
                           {t.diff && (
                             <details>
-                              <summary>Show diff</summary>
+                              <summary>Show Diff</summary>
                               <pre className="fleet-diff">{t.diff}</pre>
                             </details>
                           )}
@@ -365,7 +365,7 @@ function DeploymentEditor({
     }
   }
   return (
-    <Modal title={draft.id ? "Edit fleet deployment" : "New fleet deployment"} onClose={onClose} wide>
+    <Modal title={draft.id ? "Edit Fleet Deployment" : "New Fleet Deployment"} onClose={onClose} wide>
       <form onSubmit={save} className="fleet-form">
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -503,7 +503,7 @@ function DeploymentEditor({
           </button>
           <button className="primary" disabled={busy}>
             <Save size={16} aria-hidden />
-            {busy ? "Saving…" : "Save deployment"}
+            {busy ? "Saving…" : "Save Deployment"}
           </button>
         </div>
         {draft.id && confirm && (

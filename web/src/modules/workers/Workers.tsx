@@ -168,7 +168,7 @@ export default function Workers() {
             </button>
             <button className="primary" onClick={() => setEdit({ ...blank })}>
               <Plus size={17} />
-              New worker group
+              New Worker Group
             </button>
           </div>
         }
@@ -176,7 +176,7 @@ export default function Workers() {
       <ErrorBox error={error} />
       <QueuePanel />
       {groups.length === 0 && (
-        <Empty title="No worker groups">
+        <Empty title="No Worker Groups">
           Core runs untagged work itself. Create a group, give Actions or Flow
           steps its tag, and start <code>wmi-worker</code> with the group's
           token on the machines that should run them.
@@ -259,7 +259,7 @@ export default function Workers() {
             <button onClick={() => setEdit({ ...g })}>Edit</button>
             <button onClick={() => issue(g.name)}>
               <KeyRound size={16} />
-              {g.hasToken ? "Replace token" : "Issue token"}
+              {g.hasToken ? "Replace Token" : "Issue Token"}
             </button>
             <button onClick={() => showEvents(g.name)}>Events</button>
             <button className="danger" onClick={() => remove(g)}>
@@ -311,7 +311,7 @@ export default function Workers() {
       )}
       {edit && (
         <Modal
-          title={edit.version ? "Edit " + edit.name : "New worker group"}
+          title={edit.version ? "Edit " + edit.name : "New Worker Group"}
           onClose={() => setEdit(null)}
           wide
         >
@@ -507,7 +507,7 @@ export default function Workers() {
                 Cancel
               </button>
               <button className="primary" disabled={busy}>
-                Save worker group
+                Save Worker Group
               </button>
             </div>
           </form>

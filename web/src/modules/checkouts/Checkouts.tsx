@@ -121,7 +121,7 @@ function CheckoutForm({
       form.environmentId !== checkout.environmentId);
   return (
     <Modal
-      title={checkout.id ? "Edit checkout" : "New checkout"}
+      title={checkout.id ? "Edit Checkout" : "New Checkout"}
       onClose={onClose}
       wide
     >
@@ -227,7 +227,7 @@ function CheckoutForm({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save checkout
+            Save Checkout
           </button>
         </div>
       </form>
@@ -316,7 +316,7 @@ export default function Checkouts() {
             onClick={() => setEditing(blank())}
           >
             <Plus size={18} />
-            New checkout
+            New Checkout
           </button>
         }
       />
@@ -398,7 +398,7 @@ export default function Checkouts() {
                   <button
                     onClick={() => setConfirm({ kind: "remove", checkout: c })}
                   >
-                    Remove from Server
+                    Remove From Server
                   </button>
                 )}
                 <button
@@ -453,7 +453,7 @@ export default function Checkouts() {
                 Cancel
               </button>
               <button className="primary" disabled={busy}>
-                Run command
+                Run Command
               </button>
             </div>
           </form>
@@ -463,7 +463,7 @@ export default function Checkouts() {
         <Modal
           title={
             confirm.kind === "remove"
-              ? `Remove ${confirm.checkout.name} from ${confirm.checkout.server}?`
+              ? `Remove ${confirm.checkout.name} From ${confirm.checkout.server}?`
               : `Delete ${confirm.checkout.name}?`
           }
           onClose={() => setConfirm(null)}
@@ -484,7 +484,7 @@ export default function Checkouts() {
                   : void forget(confirm.checkout)
               }
             >
-              {confirm.kind === "remove" ? "Remove from Server" : "Delete"}
+              {confirm.kind === "remove" ? "Remove From Server" : "Delete"}
             </button>
           </div>
         </Modal>

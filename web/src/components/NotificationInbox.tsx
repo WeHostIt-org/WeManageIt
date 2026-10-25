@@ -95,7 +95,7 @@ export default function NotificationInbox({
         <div className="inbox-heading">
           <strong>Notifications</strong>
           <button disabled={unread === 0} onClick={() => void readAll()}>
-            Mark all read
+            Mark All Read
           </button>
         </div>
         {inbox && inbox.items.length === 0 && (
@@ -165,7 +165,7 @@ export default function NotificationInbox({
                 onAlerts();
               }}
             >
-              All alerts
+              All Alerts
             </button>
           </div>
         )}

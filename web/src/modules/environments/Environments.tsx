@@ -215,7 +215,7 @@ export function EnvironmentForm({
   );
   if (type === "socket")
     return (
-      <Modal title="Connect an environment" onClose={onClose}>
+      <Modal title="Connect an Environment" onClose={onClose}>
         {choice}
         <div>
           <p>
@@ -241,7 +241,7 @@ export function EnvironmentForm({
                 location.hash = "#" + encodeURIComponent("Docker sockets");
               }}
             >
-              Open Status → Docker sockets
+              Open Status → Docker Sockets
             </button>
           </div>
         </div>
@@ -249,7 +249,7 @@ export function EnvironmentForm({
     );
   if (type === "agent")
     return (
-      <Modal title="Connect an environment" onClose={onClose}>
+      <Modal title="Connect an Environment" onClose={onClose}>
         {!generated && choice}
         <AgentInstall
           onClose={onClose}
@@ -260,7 +260,7 @@ export function EnvironmentForm({
     );
   return (
     <Modal
-      title={existing ? "Edit environment" : "Connect an environment"}
+      title={existing ? "Edit Environment" : "Connect an Environment"}
       onClose={onClose}
     >
       <form onSubmit={submit}>
@@ -319,7 +319,7 @@ export function EnvironmentForm({
                 disabled={!kubeconfig}
                 onClick={() => void readContexts()}
               >
-                Read contexts
+                Read Contexts
               </button>
             </div>
             {contexts && (
@@ -474,8 +474,8 @@ export function EnvironmentForm({
             {busy
               ? "Saving…"
               : type === "kubeconfig"
-                ? "Import cluster"
-                : "Save environment"}
+                ? "Import Cluster"
+                : "Save Environment"}
           </button>
         </div>
       </form>
@@ -532,7 +532,7 @@ export default function Environments({
           admin && (
             <button className="primary" onClick={() => setEdit(true)}>
               <Plus size={18} />
-              Connect environment
+              Connect Environment
             </button>
           )
         }
@@ -629,7 +629,7 @@ export default function Environments({
                     e.kind === "kubernetes" ? onCluster(e.id) : onSelect(e.id)
                   }
                 >
-                  {e.kind === "kubernetes" ? "View cluster" : "View containers"}
+                  {e.kind === "kubernetes" ? "View Cluster" : "View Containers"}
                   <ArrowUpRight size={16} />
                 </button>
                 {admin && (
@@ -672,12 +672,12 @@ export default function Environments({
       )}
       {environments.length === 0 && (
         <Empty
-          title="Your first connection starts here"
+          title="Your First Connection Starts Here"
           action={
             admin && (
               <button className="primary" onClick={() => setEdit(true)}>
                 <Plus size={17} />
-                Connect environment
+                Connect Environment
               </button>
             )
           }
@@ -712,7 +712,7 @@ export default function Environments({
         />
       )}
       {remove && (
-        <Modal title="Forget this environment?" onClose={() => setRemove(null)}>
+        <Modal title="Forget This Environment?" onClose={() => setRemove(null)}>
           <p>
             This removes <strong>{remove.name}</strong> from WeManageIt. Its
             containers remain on the engine. Saved Stacks must be removed first.
@@ -723,7 +723,7 @@ export default function Environments({
           <div className="form-actions">
             <button onClick={() => setRemove(null)}>Cancel</button>
             <button className="danger" disabled={busy} onClick={forget}>
-              Forget environment
+              Forget Environment
             </button>
           </div>
         </Modal>

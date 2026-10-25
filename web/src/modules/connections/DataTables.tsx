@@ -181,7 +181,7 @@ function Configure({
       .catch((e) => setError(message(e)));
   }, [workspace.id]);
   return (
-    <Modal title="Data tables database" onClose={onClose}>
+    <Modal title="Data Tables Database" onClose={onClose}>
       <form
         className="cn-form"
         onSubmit={(e) => {
@@ -227,7 +227,7 @@ function Configure({
             Cancel
           </button>
           <button className="primary" disabled={!resourceId}>
-            Use this database
+            Use This Database
           </button>
         </div>
       </form>
@@ -352,7 +352,7 @@ function Change({
                 .catch((e) => setError(message(e)))
             }
           >
-            Run it
+            Run It
           </button>
         </div>
       </form>
@@ -388,7 +388,7 @@ function RowEditor({
     ),
     [error, setError] = useState("");
   return (
-    <Modal title={row ? "Edit row" : "Add a row"} onClose={onClose}>
+    <Modal title={row ? "Edit Row" : "Add a Row"} onClose={onClose}>
       <form
         className="cn-form"
         onSubmit={(e) => {
@@ -452,7 +452,7 @@ function RowEditor({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="primary">{row ? "Save row" : "Add row"}</button>
+          <button className="primary">{row ? "Save Row" : "Add Row"}</button>
         </div>
       </form>
     </Modal>
@@ -580,7 +580,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
     <>
       <WorkspaceTitle
         workspace={workspace}
-        title="Data tables"
+        title="Data Tables"
         description="The workspace's PostgreSQL tables: browse, edit and change them, and query them from runs with wmi.datatable."
         action={
           config?.configured &&
@@ -596,7 +596,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
               }}
             >
               <Plus size={18} />
-              New table
+              New Table
             </button>
           )
         }
@@ -608,7 +608,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
           action={
             role >= 4 && (
               <button onClick={() => setModal("configure")}>
-                {config.configured ? "Change" : "Choose a database"}
+                {config.configured ? "Change" : "Choose a Database"}
               </button>
             )
           }
@@ -647,7 +647,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
       {config?.configured && !config.error && !develop && (
         <Panel title="Tables" flush className="cn-storage-files">
           {assets.length === 0 ? (
-            <Empty title="No table history yet">
+            <Empty title="No Table History Yet">
               Developers browse the tables; runs' reads and writes appear here.
             </Empty>
           ) : (
@@ -731,13 +731,13 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                   action={
                     table?.kind === "table" && (
                       <button onClick={() => setEditing(null)}>
-                        <Plus size={16} /> Add row
+                        <Plus size={16} /> Add Row
                       </button>
                     )
                   }
                 >
                   {!selected ? (
-                    <Empty title="Choose a table">
+                    <Empty title="Choose a Table">
                       Pick a table on the left to browse its rows.
                     </Empty>
                   ) : data && table ? (
@@ -855,20 +855,20 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                     table?.kind === "table" && (
                       <span className="button-row">
                         <button onClick={() => setModal("column")}>
-                          <Plus size={16} /> Add column
+                          <Plus size={16} /> Add Column
                         </button>
                         <button
                           className="danger"
                           onClick={() => setModal("drop")}
                         >
-                          <Trash2 size={16} /> Drop table
+                          <Trash2 size={16} /> Drop Table
                         </button>
                       </span>
                     )
                   }
                 >
                   {!table ? (
-                    <Empty title="Choose a table">
+                    <Empty title="Choose a Table">
                       Pick a table on the left to see its columns.
                     </Empty>
                   ) : (
@@ -922,7 +922,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                 </Panel>
               )}
               {tab === "sql" && (
-                <Panel title="SQL console" flush>
+                <Panel title="SQL Console" flush>
                   <form className="cn-console" onSubmit={runConsole}>
                     <label className="field">
                       <span className="field-label">Statement</span>
@@ -946,7 +946,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                     </label>
                     <div className="form-actions">
                       <button className="primary">
-                        <Play size={16} /> Run statement
+                        <Play size={16} /> Run Statement
                       </button>
                     </div>
                   </form>
@@ -956,9 +956,9 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                 </Panel>
               )}
               {tab === "history" && (
-                <Panel title="Table history" flush>
+                <Panel title="Table History" flush>
                   {assets.length === 0 ? (
-                    <Empty title="No reads or writes yet">
+                    <Empty title="No Reads or Writes Yet">
                       Tables read and written through WeManageIt appear here.
                     </Empty>
                   ) : (
@@ -991,7 +991,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
       {modal === "table" && (
         <Change
           workspace={workspace}
-          title="New table"
+          title="New Table"
           body={() => ({
             action: "create_table",
             schema: newTable.schema,
@@ -1079,7 +1079,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                 })
               }
             >
-              <Plus size={16} /> Add a column
+              <Plus size={16} /> Add a Column
             </button>
           </fieldset>
         </Change>
@@ -1087,7 +1087,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
       {modal === "column" && selected && (
         <Change
           workspace={workspace}
-          title={`Add a column to ${selected.table}`}
+          title={`Add a Column to ${selected.table}`}
           body={() => ({
             action: "add_column",
             ...selected,
@@ -1134,7 +1134,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
       {modal.startsWith("dropcolumn:") && selected && (
         <Change
           workspace={workspace}
-          title={`Drop column ${modal.slice(11)}?`}
+          title={`Drop Column ${modal.slice(11)}?`}
           body={() => ({
             action: "drop_column",
             ...selected,

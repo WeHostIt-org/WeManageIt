@@ -232,7 +232,7 @@ function RunBody({
           {parent && (
             <button type="button" className="text-button" onClick={onBack}>
               <ArrowLeft size={16} aria-hidden="true" />
-              Back to the run
+              Back to the Run
             </button>
           )}
           <div className="ex-inspector-state">
@@ -264,8 +264,8 @@ function RunBody({
             onClick={() => setConfirm(true)}
           >
             {job.cancelRequested
-              ? "Cancellation requested"
-              : "Cancel execution"}
+              ? "Cancellation Requested"
+              : "Cancel Execution"}
           </button>
         )}
         {source && onOpenSource && (
@@ -296,12 +296,12 @@ function RunBody({
             <div className="ex-inline-actions">
               {why?.code === "paused" && onResume && (
                 <button type="button" onClick={onResume}>
-                  Resume queue
+                  Resume Queue
                 </button>
               )}
               {why?.code === "parent" && job.parentId && (
                 <button type="button" onClick={() => onStage(job.parentId!)}>
-                  View the parent run
+                  View the Parent Run
                 </button>
               )}
               {why?.link && !why.link.startsWith("#Executions") && (
@@ -488,7 +488,7 @@ function RunBody({
                       disabled={busy}
                       onClick={() => resolve(true)}
                     >
-                      Mark resolved
+                      Mark Resolved
                     </button>
                   </div>
                 )}
@@ -500,7 +500,7 @@ function RunBody({
             )}
             {!active(job) && (
               <section className="ex-section" aria-label="Sharing">
-                <h3>Public link</h3>
+                <h3>Public Link</h3>
                 {shared ? (
                   <p>
                     Anyone with this link can see the run for 24 hours:{" "}
@@ -525,11 +525,11 @@ function RunBody({
                 <div className="ex-inline-actions">
                   <button type="button" disabled={busy} onClick={share}>
                     <Link2 size={16} aria-hidden="true" />
-                    Share a public link
+                    Share a Public Link
                   </button>
                   {(links.length > 0 || shared) && (
                     <button type="button" disabled={busy} onClick={unshare}>
-                      Revoke links
+                      Revoke Links
                     </button>
                   )}
                 </div>
@@ -539,7 +539,7 @@ function RunBody({
         )}
       </Tabs>
       {confirm && (
-        <Modal title="Cancel this execution?" onClose={() => setConfirm(false)}>
+        <Modal title="Cancel This Execution?" onClose={() => setConfirm(false)}>
           <p>
             Pending work will be removed from the queue. Running work will be
             asked to stop. Engine changes already applied are not rolled back,
@@ -547,7 +547,7 @@ function RunBody({
           </p>
           <div className="form-actions">
             <button type="button" onClick={() => setConfirm(false)}>
-              Keep running
+              Keep Running
             </button>
             <button
               type="button"
@@ -555,7 +555,7 @@ function RunBody({
               disabled={busy}
               onClick={cancel}
             >
-              Confirm cancellation
+              Confirm Cancellation
             </button>
           </div>
         </Modal>

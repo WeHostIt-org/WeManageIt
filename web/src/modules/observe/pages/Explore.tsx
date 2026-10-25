@@ -135,10 +135,10 @@ export default function Explore({ user }: { user: User }) {
               }
             >
               <Columns2 size={16} aria-hidden="true" />
-              {panes.length > 1 ? "Close split" : "Split"}
+              {panes.length > 1 ? "Close Split" : "Split"}
             </button>
             <button type="button" onClick={() => setHistory(0)}>
-              <History size={16} aria-hidden="true" /> Query history
+              <History size={16} aria-hidden="true" /> Query History
             </button>
           </>
         }
@@ -146,7 +146,7 @@ export default function Explore({ user }: { user: User }) {
       <ErrorBox error={sources.error} />
       {!sources.data && !sources.error && <p role="status">Loading data sources…</p>}
       {sources.data && list.length === 0 && (
-        <Empty title="No data sources you may query">An administrator adds data sources, or grants your groups access to them.</Empty>
+        <Empty title="No Data Sources You May Query">An administrator adds data sources, or grants your groups access to them.</Empty>
       )}
       {list.length > 0 && (
         <div className={panes.length > 1 ? "ox-split" : undefined}>
@@ -413,7 +413,7 @@ function ExplorePane({
         <div className="button-row ox-run">
           <button type="button" className={index === 0 ? "primary" : undefined} onClick={() => void run()} disabled={busy || !ds}>
             <Play size={16} aria-hidden="true" />
-            {busy ? "Running…" : "Run queries"}
+            {busy ? "Running…" : "Run Queries"}
           </button>
           <span className="muted ox-small">Shift+Enter</span>
           {busy && (
@@ -427,7 +427,7 @@ function ExplorePane({
                 <ScanSearch size={16} aria-hidden="true" /> Inspect
               </button>
               <button type="button" onClick={() => setAdding(true)}>
-                <LayoutGrid size={16} aria-hidden="true" /> Add to dashboard
+                <LayoutGrid size={16} aria-hidden="true" /> Add to Dashboard
               </button>
             </>
           )}
@@ -476,7 +476,7 @@ function ExplorePane({
             {volume && framesOf(volume).length > 0 && (
               <Viz
                 type="timeseries"
-                title="Log volume by level"
+                title="Log Volume by Level"
                 frames={framesOf(volume)}
                 range={range}
                 height={140}
@@ -487,18 +487,18 @@ function ExplorePane({
             <div className="button-row">
               <button type="button" aria-pressed={tail} onClick={() => setTail(!tail)}>
                 {tail ? <Pause size={16} aria-hidden="true" /> : <Radio size={16} aria-hidden="true" />}
-                {tail ? "Stop live tail" : "Live tail"}
+                {tail ? "Stop Live Tail" : "Live Tail"}
               </button>
               {tail && <Status tone="good">Streaming new lines</Status>}
               {!tail && res && (
                 <button type="button" onClick={() => void loadMore()} disabled={more}>
-                  {more ? "Loading older lines…" : "Load older lines"}
+                  {more ? "Loading older lines…" : "Load Older Lines"}
                 </button>
               )}
             </div>
             <Viz
               type="logs"
-              title={tail ? "Live lines" : "Log lines"}
+              title={tail ? "Live Lines" : "Log Lines"}
               frames={tail && live ? [live] : frames.filter((f) => f.meta?.type === "logs" || !f.fields.some((x) => x.type === "number"))}
               range={range}
               height={480}
@@ -521,7 +521,7 @@ function ExplorePane({
             <header className="ox-row-head">
               <h3>Trace {trace.id}</h3>
               <button type="button" onClick={() => setTrace(null)}>
-                Close trace
+                Close Trace
               </button>
             </header>
             <ErrorBox error={trace.error} />
@@ -681,7 +681,7 @@ export function Inspector({
         )}
         {tab === "query" && (
           <div className="ox-inspect">
-            <h3>Executed queries</h3>
+            <h3>Executed Queries</h3>
             <ul className="ox-plain">
               {frames
                 .filter((f) => f.meta?.executedQueryString)
@@ -769,7 +769,7 @@ export function AddToDashboard({
     }
   };
   return (
-    <Modal title="Add to dashboard" onClose={onClose}>
+    <Modal title="Add to Dashboard" onClose={onClose}>
       <ErrorBox error={error} />
       {done ? (
         <>
@@ -778,7 +778,7 @@ export function AddToDashboard({
           </p>
           <div className="button-row">
             <button type="button" className="primary" onClick={() => { const d = list?.find((x) => x.id === chosen); location.hash = "#dashboard/" + (d?.slug ?? chosen); onClose(); }}>
-              Open the dashboard
+              Open the Dashboard
             </button>
             <button type="button" onClick={onClose}>
               Close
@@ -820,7 +820,7 @@ export function AddToDashboard({
           <p className="muted">The panel is added at the bottom of the dashboard's wide-screen layout with {queries.length} {queries.length === 1 ? "query" : "queries"} on {ds.name}.</p>
           <div className="button-row">
             <button type="submit" className="primary" disabled={busy || !chosen}>
-              {busy ? "Adding…" : "Add the panel"}
+              {busy ? "Adding…" : "Add the Panel"}
             </button>
             <button type="button" onClick={onClose}>
               Cancel
@@ -845,7 +845,7 @@ function HistoryDrawer({ sources, onClose, onUse }: { sources: Datasource[]; onC
   const text = (t: Target) => String(t.expr ?? t.query ?? t.rawSql ?? JSON.stringify(t));
   const list = (h.data ?? []).filter((e) => !starred || e.starred);
   return (
-    <Modal title="Query history" onClose={onClose} wide>
+    <Modal title="Query History" onClose={onClose} wide>
       <div className="ox-options">
         <label>
           Search
@@ -880,7 +880,7 @@ function HistoryDrawer({ sources, onClose, onUse }: { sources: Datasource[]; onC
                 <Star size={16} aria-hidden="true" /> {e.starred ? "Starred" : "Star"}
               </button>
               <button type="button" onClick={() => onUse(e.datasource, e.queries ?? [])}>
-                Run again
+                Run Again
               </button>
               <button
                 type="button"

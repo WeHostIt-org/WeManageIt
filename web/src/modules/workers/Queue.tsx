@@ -110,7 +110,7 @@ export function QueuePanel() {
   }, [range]);
   if (!q)
     return (
-      <Panel title="Queue and concurrency">
+      <Panel title="Queue and Concurrency">
         {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
       </Panel>
     );
@@ -172,7 +172,7 @@ export function QueuePanel() {
       .map((d) => ({ at: d.at, value: d.p95 }));
   return (
     <Panel
-      title="Queue and concurrency"
+      title="Queue and Concurrency"
       className="queue-panel"
       action={
         <div className="st-range" role="group" aria-label="History range">

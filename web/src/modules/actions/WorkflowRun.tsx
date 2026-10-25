@@ -154,7 +154,7 @@ export default function WorkflowRunView({
   const { flow, runs } = useMemo(() => diagram(run?.tasks ?? []), [run]);
   const call = run?.tasks?.find((t) => "c" + t.seq === selected);
   return (
-    <Modal title={`Workflow run: ${run?.name ?? ""}`} onClose={onClose} wide>
+    <Modal title={`Workflow Run: ${run?.name ?? ""}`} onClose={onClose} wide>
       <ErrorBox error={error} />
       {!run ? (
         <p className="muted">Loading…</p>
@@ -174,7 +174,7 @@ export default function WorkflowRunView({
                   className="link-button"
                   onClick={() => onJob(run.replayJob!)}
                 >
-                  Latest replay
+                  Latest Replay
                 </button>
               </>
             )}
@@ -207,7 +207,7 @@ export default function WorkflowRunView({
                     .catch((e) => setError(message(e)))
                 }
               >
-                <Square size={16} /> Cancel the run
+                <Square size={16} /> Cancel the Run
               </button>
             </div>
           )}
@@ -261,7 +261,7 @@ export default function WorkflowRunView({
                       className="link-button"
                       onClick={() => onJob(call.jobId!)}
                     >
-                      View execution
+                      View Execution
                     </button>
                   )}
                 </aside>

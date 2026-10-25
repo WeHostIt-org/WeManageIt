@@ -75,7 +75,7 @@ export function ErrorHandler({
       <section className="panel" aria-label="Error handler">
         <h3>
           <Siren size={18} />
-          Error handler
+          Error Handler
         </h3>
         {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
       </section>
@@ -108,7 +108,7 @@ export function ErrorHandler({
     <section className="panel error-handler" aria-label="Error handler">
       <h3>
         <Siren size={18} />
-        Error handler
+        Error Handler
       </h3>
       <p className="muted small">
         An Action of this workspace that runs whenever one of its Actions or
@@ -202,11 +202,11 @@ export function ErrorHandler({
                 disabled={busy}
                 onClick={(e) => save(e, true)}
               >
-                Turn off
+                Turn Off
               </button>
             )}
             <button type="submit" disabled={busy || !actionId}>
-              Save error handler
+              Save Error Handler
             </button>
           </div>
         </form>
@@ -215,7 +215,7 @@ export function ErrorHandler({
           Only administrators set the error handler.
         </p>
       )}
-      <h4>Recently handled</h4>
+      <h4>Recently Handled</h4>
       {h.recent.length === 0 ? (
         <p className="muted">No failures handled yet.</p>
       ) : (

@@ -50,7 +50,7 @@ export default function Groups({
           {admin && (
             <button className="primary" onClick={() => setDraft(blank())}>
               <Plus size={16} aria-hidden />
-              New group
+              New Group
             </button>
           )}
         </header>
@@ -317,7 +317,7 @@ function GroupEditor({
       ? environments.filter((e) => e.endpoint.startsWith("agent://"))
       : environments;
   return (
-    <Modal title={draft.id ? "Edit group" : "New group"} onClose={onClose} wide>
+    <Modal title={draft.id ? "Edit Group" : "New Group"} onClose={onClose} wide>
       <form onSubmit={save} className="fleet-form">
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -454,7 +454,7 @@ function GroupEditor({
           </button>
           <button className="primary" disabled={busy}>
             <Save size={16} aria-hidden />
-            {busy ? "Saving…" : "Save group"}
+            {busy ? "Saving…" : "Save Group"}
           </button>
         </div>
       </form>
@@ -547,7 +547,7 @@ function AccessEditor({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="primary">Save access</button>
+          <button className="primary">Save Access</button>
         </div>
       </form>
     </Modal>
@@ -599,7 +599,7 @@ function DeviceVariables({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="primary">Save variables</button>
+          <button className="primary">Save Variables</button>
         </div>
       </form>
     </Modal>

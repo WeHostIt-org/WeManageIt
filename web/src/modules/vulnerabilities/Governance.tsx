@@ -272,7 +272,7 @@ export function ExceptionForm({
           Cancel
         </button>
         <button className="primary" disabled={!justification.trim()}>
-          Ask for approval
+          Ask for Approval
         </button>
       </div>
     </form>
@@ -333,12 +333,12 @@ export function Exceptions({
             " Someone other than the requester approves."}
         </span>
         {role !== "viewer" && (
-          <button onClick={() => setAsking(true)}>Ask for an exception</button>
+          <button onClick={() => setAsking(true)}>Ask for an Exception</button>
         )}
       </div>
       <ErrorBox error={error} />
       {items?.length === 0 && (
-        <Empty title="No exceptions">
+        <Empty title="No Exceptions">
           Ask for one from a finding, or here for gate exceptions.
         </Empty>
       )}
@@ -472,7 +472,7 @@ export function Exceptions({
       )}
       {asking && (
         <Modal
-          title="Ask for an exception"
+          title="Ask for an Exception"
           onClose={() => setAsking(false)}
           wide
         >
@@ -491,7 +491,7 @@ export function Exceptions({
       )}
       {deciding && (
         <Modal
-          title={deciding.approve ? "Approve exception" : "Reject exception"}
+          title={deciding.approve ? "Approve Exception" : "Reject Exception"}
           onClose={() => setDeciding(null)}
         >
           <p>
@@ -644,13 +644,13 @@ export function Plans({
           ))}
           <button className="primary">
             <ListChecks size={16} />
-            Generate plan
+            Generate Plan
           </button>
         </form>
       )}
       <ErrorBox error={error} />
       {plans?.length === 0 && (
-        <Empty title="No remediation plans">
+        <Empty title="No Remediation Plans">
           A plan turns open findings into steps: package upgrades, fixed images,
           rebuilds, mitigations and documented no-fix conditions.
         </Empty>
@@ -767,8 +767,8 @@ export function Plans({
                 >
                   <Sparkles size={16} />
                   {kind === "runbook"
-                    ? "Draft a runbook"
-                    : "Explain the update risk"}
+                    ? "Draft a Runbook"
+                    : "Explain the Update Risk"}
                 </button>
               ))}
             </div>
@@ -829,7 +829,7 @@ export function Plans({
                       .catch((e) => setError(message(e)))
                   }
                 >
-                  Mark reviewed
+                  Mark Reviewed
                 </button>
               </div>
             )
@@ -945,7 +945,7 @@ export function GateTab({ data }: { data: Overview }) {
       </p>
       <ErrorBox error={error} />
       {items?.length === 0 && (
-        <Empty title="No gate decisions yet">
+        <Empty title="No Gate Decisions Yet">
           Deployments and builds are recorded here once a gate is on.
         </Empty>
       )}
@@ -1076,7 +1076,7 @@ export function PolicyTab({
   return (
     <div className="settings-grid">
       <section className="panel" aria-label="Exploitation data">
-        <h3>Exploitation data</h3>
+        <h3>Exploitation Data</h3>
         <ErrorBox error={error} />
         {notice && (
           <div className="success" role="status">
@@ -1132,7 +1132,7 @@ export function PolicyTab({
               }
             >
               <RefreshCw size={16} />
-              Refresh now
+              Refresh Now
             </button>
             <select
               aria-label="Feed to upload"
@@ -1177,7 +1177,7 @@ export function PolicyTab({
             });
           }}
         >
-          <h4>Server criticality</h4>
+          <h4>Server Criticality</h4>
           <div className="form-grid">
             {environments
               .filter((e) => e.kind === "docker")
@@ -1206,7 +1206,7 @@ export function PolicyTab({
                 </Field>
               ))}
           </div>
-          <h4>Days to remediate</h4>
+          <h4>Days to Remediate</h4>
           <div className="form-grid sla-grid">
             {buckets.map((b) => (
               <Field key={b} label={b}>
@@ -1276,7 +1276,7 @@ export function PolicyTab({
               "Images not scanned",
             )}
           </div>
-          <h4>Exceptions and feeds</h4>
+          <h4>Exceptions and Feeds</h4>
           <label className="check">
             <input
               type="checkbox"
@@ -1317,7 +1317,7 @@ export function PolicyTab({
           {admin && (
             <div className="form-actions">
               <button className="primary" disabled={busy}>
-                Save policy
+                Save Policy
               </button>
             </div>
           )}

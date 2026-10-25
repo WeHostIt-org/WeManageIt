@@ -385,7 +385,7 @@ export default function Content({
                 onClick={() => setConfirm(true)}
               >
                 <RotateCcw size={18} />
-                Discard draft
+                Discard Draft
               </button>
               {onReview && (
                 <button
@@ -393,7 +393,7 @@ export default function Content({
                   disabled={!total || save !== "saved"}
                   onClick={onReview}
                 >
-                  Review {total || ""} change{total === 1 ? "" : "s"}
+                  Review {total || ""} Change{total === 1 ? "" : "s"}
                 </button>
               )}
             </>
@@ -416,11 +416,11 @@ export default function Content({
               {head.slice(0, 7)}). Move the draft to the latest version before
               publishing.
             </span>
-            <button onClick={() => void rebase()}>Update draft</button>
+            <button onClick={() => void rebase()}>Update Draft</button>
           </div>
         )}
         {content.files.length === 0 ? (
-          <Empty title="No content files">
+          <Empty title="No Content Files">
             {`No JSON files in ${site.contentDir} on ${content.branch}. Check the content directory in the site's connection, or move the site's content into files first.`}
           </Empty>
         ) : (
@@ -464,7 +464,7 @@ export default function Content({
                       onClick={() => void discardFile(current.path)}
                     >
                       <RotateCcw size={16} />
-                      Discard changes to this file
+                      Discard Changes to This File
                     </button>
                   ) : null}
                 </div>
@@ -491,16 +491,16 @@ export default function Content({
           </div>
         )}
         {confirm && (
-          <Modal title="Discard the draft?" onClose={() => setConfirm(false)}>
+          <Modal title="Discard the Draft?" onClose={() => setConfirm(false)}>
             <p>
               All {total} unpublished change{total === 1 ? "" : "s"} on{" "}
               {site.name} are removed for everyone working on the site. The live
               site is not affected.
             </p>
             <div className="form-actions">
-              <button onClick={() => setConfirm(false)}>Keep editing</button>
+              <button onClick={() => setConfirm(false)}>Keep Editing</button>
               <button className="danger" onClick={() => void discardAll()}>
-                Discard draft
+                Discard Draft
               </button>
             </div>
           </Modal>
@@ -843,7 +843,7 @@ function RecordList(props: EditorProps) {
           }}
         >
           <Plus size={18} />
-          Add {item.label === "Item" ? "record" : item.label.toLowerCase()}
+          Add {item.label === "Item" ? "Record" : item.label.toLowerCase()}
         </button>
       </div>
       <ul className="content-record-list">
@@ -960,7 +960,7 @@ function ImageInput({
         />
         {!readOnly && assets.length > 0 && (
           <button type="button" onClick={() => setPicking(true)}>
-            Choose image
+            Choose Image
           </button>
         )}
         {value && !current && assets.length > 0 && (
@@ -968,7 +968,7 @@ function ImageInput({
         )}
       </div>
       {picking && site && (
-        <Modal title="Choose an image" onClose={() => setPicking(false)} wide>
+        <Modal title="Choose an Image" onClose={() => setPicking(false)} wide>
           <label className="content-search">
             <Search size={16} />
             <span className="sr-only">Find images</span>

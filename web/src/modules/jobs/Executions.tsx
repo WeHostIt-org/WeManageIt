@@ -437,7 +437,7 @@ export default function Executions({
             applyFilters({ ...none, states: ["failed"], resolved: "no" })
           }
         >
-          {summary.unresolved} unresolved in all
+          {summary.unresolved} Unresolved in All
         </button>
       ) : (
         "None unresolved"
@@ -515,13 +515,13 @@ export default function Executions({
                   ) : (
                     <Pause size={16} aria-hidden="true" />
                   )}
-                  {paused ? "Resume queue" : "Pause queue"}
+                  {paused ? "Resume Queue" : "Pause Queue"}
                 </button>
               )}
               {config && (
                 <button type="button" onClick={() => setSettings(true)}>
                   <Settings2 size={16} aria-hidden="true" />
-                  Queue settings
+                  Queue Settings
                 </button>
               )}
             </div>
@@ -608,7 +608,7 @@ export default function Executions({
                 ) : (
                   <Play size={16} aria-hidden="true" />
                 )}
-                {live ? "Pause updates" : "Resume updates"}
+                {live ? "Pause Updates" : "Resume Updates"}
               </button>
               {!live && (
                 <button
@@ -650,7 +650,7 @@ export default function Executions({
               )}
               {resolvable.length > 0 && (
                 <button type="button" onClick={() => setBulk("resolve")}>
-                  Mark {resolvable.length} resolved
+                  Mark {resolvable.length} Resolved
                 </button>
               )}
               <button
@@ -658,7 +658,7 @@ export default function Executions({
                 className="text-button"
                 onClick={() => setSelected(new Set())}
               >
-                Clear selection
+                Clear Selection
               </button>
             </div>
           )}
@@ -671,16 +671,16 @@ export default function Executions({
             error ? (
               <div className="quiet-state">
                 <button type="button" onClick={() => setRefresh((n) => n + 1)}>
-                  Try again
+                  Try Again
                 </button>
               </div>
             ) : (
               <Empty
-                title={filtered ? "No executions match" : "No executions yet"}
+                title={filtered ? "No Executions Match" : "No Executions Yet"}
                 action={
                   filtered ? (
                     <button type="button" onClick={() => apply("")}>
-                      Clear filters
+                      Clear Filters
                     </button>
                   ) : undefined
                 }
@@ -832,7 +832,7 @@ export default function Executions({
               </span>
               {next > 0 && (
                 <button type="button" disabled={loadingMore} onClick={more}>
-                  {loadingMore ? "Loading…" : "Load older runs"}
+                  {loadingMore ? "Loading…" : "Load Older Runs"}
                 </button>
               )}
             </footer>
@@ -875,8 +875,8 @@ export default function Executions({
         <Modal
           title={
             bulk === "cancel"
-              ? `Cancel ${cancellable.length} run${cancellable.length === 1 ? "" : "s"}?`
-              : `Mark ${resolvable.length} run${resolvable.length === 1 ? "" : "s"} resolved?`
+              ? `Cancel ${cancellable.length} Run${cancellable.length === 1 ? "" : "s"}?`
+              : `Mark ${resolvable.length} Run${resolvable.length === 1 ? "" : "s"} Resolved?`
           }
           onClose={() => setBulk("")}
         >
@@ -887,7 +887,7 @@ export default function Executions({
           </p>
           <div className="form-actions">
             <button type="button" onClick={() => setBulk("")}>
-              {bulk === "cancel" ? "Keep them" : "Not now"}
+              {bulk === "cancel" ? "Keep Them" : "Not Now"}
             </button>
             <button
               type="button"
@@ -895,14 +895,14 @@ export default function Executions({
               disabled={busy}
               onClick={() => runBulk(bulk)}
             >
-              {bulk === "cancel" ? "Confirm cancellation" : "Mark resolved"}
+              {bulk === "cancel" ? "Confirm Cancellation" : "Mark Resolved"}
             </button>
           </div>
         </Modal>
       )}
       {cancelOne && (
         <Modal
-          title="Cancel this execution?"
+          title="Cancel This Execution?"
           onClose={() => setCancelOne(null)}
         >
           <p>
@@ -913,7 +913,7 @@ export default function Executions({
           </p>
           <div className="form-actions">
             <button type="button" onClick={() => setCancelOne(null)}>
-              Keep running
+              Keep Running
             </button>
             <button
               type="button"
@@ -921,7 +921,7 @@ export default function Executions({
               disabled={busy}
               onClick={() => cancelRun(cancelOne)}
             >
-              Confirm cancellation
+              Confirm Cancellation
             </button>
           </div>
         </Modal>
@@ -1190,7 +1190,7 @@ function FilterBar({
                       }}
                     >
                       {v.name}
-                      <span className="ex-mono">{v.line || "Every run"}</span>
+                      <span className="ex-mono">{v.line || "Every Run"}</span>
                     </button>
                     <button
                       type="button"
@@ -1231,7 +1231,7 @@ function FilterBar({
                 onChange={(e) => setName(e.target.value)}
               />
               <button type="submit" disabled={!name.trim()}>
-                Save view
+                Save View
               </button>
             </form>
           </div>
@@ -1439,7 +1439,7 @@ function AllFilters({
           Reset
         </button>
         <button type="submit" className="primary">
-          Apply filters
+          Apply Filters
         </button>
       </div>
     </form>

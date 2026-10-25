@@ -98,7 +98,7 @@ export function SecurityRestrictions({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save restrictions
+            Save Restrictions
           </button>
         </div>
       </form>

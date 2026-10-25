@@ -37,7 +37,7 @@ export default function MonitorChecks({
     <div className="workspace-stack">
       <ErrorBox error={error} />
       <Panel
-        title="Vantage points"
+        title="Vantage Points"
         flush
         meta={`${whereLabel[v.where]}${v.where === "core" ? "" : " · " + quorumLabel[v.quorum].split(":")[0] + " must fail"}`}
       >
@@ -105,7 +105,7 @@ export default function MonitorChecks({
         )}
       </Panel>
       {d && v.decisionAt && (
-        <Panel title="Last decision" meta={<Ago at={v.decisionAt} />}>
+        <Panel title="Last Decision" meta={<Ago at={v.decisionAt} />}>
           <p className="st-verdict">
             {d.note === "path" ? (
               <Status tone="warn">

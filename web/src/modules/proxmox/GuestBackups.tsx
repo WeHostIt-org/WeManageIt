@@ -157,7 +157,7 @@ export function GuestBackups({
           })
         }
       >
-        Back up now
+        Back Up Now
       </button>
       <div className="form-grid">
         <Field

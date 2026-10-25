@@ -131,7 +131,7 @@ export default function Inspector({
               </pre>
               {d.arguments && Object.keys(d.arguments).length > 0 && (
                 <>
-                  <h4>Default arguments</h4>
+                  <h4>Default Arguments</h4>
                   <pre className="code-view">
                     {JSON.stringify(d.arguments, null, 2)}
                   </pre>
@@ -243,7 +243,7 @@ export default function Inspector({
                               .catch((e) => setError(message(e)))
                           }
                         >
-                          View output
+                          View Output
                         </button>
                       </td>
                     </tr>
@@ -302,7 +302,7 @@ export default function Inspector({
           </button>
           <button type="button" onClick={() => void openTags()}>
             <Tags size={16} />
-            Edit tags
+            Edit Tags
           </button>
           {others.length > 0 && item.kind !== "schedule" && (
             <button type="button" onClick={() => setConfirm("move")}>
@@ -392,7 +392,7 @@ export default function Inspector({
                 )
               }
             >
-              Move to trash
+              Move to Trash
             </button>
           </div>
         </div>

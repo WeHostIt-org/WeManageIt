@@ -61,17 +61,17 @@ export function OnCall({ role }: { role: Role }) {
   return (
     <div className="workspace-page inc-page">
       <ResourceHeader
-        title="On-call"
+        title="On-Call"
         meta={list ? `${list.length} schedules` : "Loading…"}
         actions={
           <button type="button" className="primary" onClick={() => setCreating(true)}>
-            <Plus size={16} aria-hidden="true" /> New schedule
+            <Plus size={16} aria-hidden="true" /> New Schedule
           </button>
         }
       />
       <ErrorBox error={error} />
       {list && list.length === 0 ? (
-        <Empty title="No schedules">
+        <Empty title="No Schedules">
           A schedule says who is on call when: one or more rotations, with
           overrides for swaps and holidays. Escalation policies page whoever
           it puts on call.
@@ -111,7 +111,7 @@ export function OnCall({ role }: { role: Role }) {
                     <CalendarPlus size={16} aria-hidden="true" /> Override
                   </button>
                   <button type="button" onClick={ics}>
-                    Calendar feed
+                    Calendar Feed
                   </button>
                 </div>
               }
@@ -127,7 +127,7 @@ export function OnCall({ role }: { role: Role }) {
                   <Status tone="warn">{w}</Status>
                 </p>
               ))}
-              <h3 className="inc-sub">Next two weeks</h3>
+              <h3 className="inc-sub">Next Two Weeks</h3>
               <ol className="inc-shifts">
                 {shifts.map((s, n) => (
                   <li key={n} className={s.userId ? "" : "inc-gap"}>
@@ -208,7 +208,7 @@ function NewSchedule({ users, onClose, onSaved }: { users: User[]; onClose: () =
     }
   }
   return (
-    <Modal title="New schedule" onClose={onClose}>
+    <Modal title="New Schedule" onClose={onClose}>
       <form className="inc-form" onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="Name">
@@ -314,7 +314,7 @@ function NewOverride({
             Cancel
           </button>
           <button type="submit" className="primary">
-            Add override
+            Add Override
           </button>
         </div>
       </form>
@@ -349,11 +349,11 @@ export function EscalationPolicies({ role }: { role: Role }) {
   return (
     <div className="workspace-page inc-page">
       <ResourceHeader
-        title="Escalation policies"
+        title="Escalation Policies"
         meta={list ? `${list.length} policies` : "Loading…"}
         actions={
           <button type="button" className="primary" onClick={() => setCreating(true)}>
-            <Plus size={16} aria-hidden="true" /> New policy
+            <Plus size={16} aria-hidden="true" /> New Policy
           </button>
         }
       />
@@ -431,7 +431,7 @@ function NewPolicy({ schedules, onClose, onSaved }: { schedules: Schedule[]; onC
     }
   }
   return (
-    <Modal title="New escalation policy" onClose={onClose}>
+    <Modal title="New Escalation Policy" onClose={onClose}>
       <form className="inc-form" onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="Name">

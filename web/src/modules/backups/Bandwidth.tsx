@@ -189,9 +189,9 @@ export function Bandwidth() {
         </Field>
       </div>
       <button disabled={!form.target} onClick={() => void save(form)}>
-        Save limit
+        Save Limit
       </button>
-      <h4>Effective limits</h4>
+      <h4>Effective Limits</h4>
       <div className="form-grid">
         <Field label="Server">
           <select

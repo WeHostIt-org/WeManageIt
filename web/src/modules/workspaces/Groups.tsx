@@ -73,7 +73,7 @@ export default function Groups({
             className="text-button"
             onClick={() => open(null)}
           >
-            <Plus size={16} /> New group
+            <Plus size={16} /> New Group
           </button>
         )}
       </div>
@@ -117,7 +117,7 @@ export default function Groups({
       )}
       {editing !== undefined && (
         <Modal
-          title={editing ? "Edit group" : "New group"}
+          title={editing ? "Edit Group" : "New Group"}
           onClose={() => setEditing(undefined)}
         >
           <form onSubmit={save}>
@@ -163,7 +163,7 @@ export default function Groups({
               <button type="button" onClick={() => setEditing(undefined)}>
                 Cancel
               </button>
-              <button className="primary">Save group</button>
+              <button className="primary">Save Group</button>
             </div>
           </form>
         </Modal>

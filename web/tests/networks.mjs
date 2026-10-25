@@ -339,7 +339,7 @@ try {
   await viewer
     .getByLabel("Password", { exact: true })
     .fill("browser-networks-viewer-2026");
-  await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
+  await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await viewer.getByRole("button", { name: "Open navigation" }).click();
   await navigation(viewer).getByRole("button", { name: "Networks" }).click();
   await expect(viewer.getByRole("table", { name: "Networks" })).toContainText(

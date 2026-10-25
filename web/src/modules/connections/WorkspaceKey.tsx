@@ -65,7 +65,7 @@ export default function WorkspaceKey({ workspace }: { workspace: Workspace }) {
   }
   return (
     <section className="panel" aria-label="Encryption key">
-      <h3>Encryption key</h3>
+      <h3>Encryption Key</h3>
       <p className="muted small">
         The secrets of this workspace's connection resources are sealed with a
         key of its own, which Core keeps encrypted. Rotating it re-encrypts
@@ -108,13 +108,13 @@ export default function WorkspaceKey({ workspace }: { workspace: Workspace }) {
         <div className="form-actions">
           <button onClick={() => setConfirming(true)}>
             <RefreshCw size={16} />
-            Rotate key
+            Rotate Key
           </button>
         </div>
       )}
       {confirming && status && (
         <Modal
-          title="Rotate the workspace key?"
+          title="Rotate the Workspace Key?"
           onClose={() => setConfirming(false)}
         >
           <p>
@@ -145,7 +145,7 @@ export default function WorkspaceKey({ workspace }: { workspace: Workspace }) {
               onClick={() => void rotate()}
             >
               <KeyRound size={16} />
-              {imported.trim() ? "Import key" : "Rotate key"}
+              {imported.trim() ? "Import Key" : "Rotate Key"}
             </button>
           </div>
         </Modal>

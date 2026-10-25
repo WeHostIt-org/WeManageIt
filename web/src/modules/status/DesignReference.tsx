@@ -85,7 +85,7 @@ export default function DesignReference({
       {copyError && <p className="st-quiet">{copyError}</p>}
 
       {!text && (
-        <RefSection title="How templates work">
+        <RefSection title="How Templates Work">
           <div className="st-ref-prose">
             <p>
               A template is ordinary HTML with <strong>slots</strong>:{" "}
@@ -129,7 +129,7 @@ export default function DesignReference({
                 </div>
                 <p>{ex.description}</p>
                 <details>
-                  <summary>Show the code</summary>
+                  <summary>Show the Code</summary>
                   {ex.template && (
                     <pre className="st-ref-code">{ex.template}</pre>
                   )}
@@ -169,7 +169,7 @@ export default function DesignReference({
                             Insert
                             <span className="sr-only">
                               {" "}
-                              {tag} at the cursor
+                              {tag} at the Cursor
                             </span>
                           </button>
                         )}
@@ -220,7 +220,7 @@ export default function DesignReference({
         )}
       </RefSection>
 
-      <RefSection title="CSS custom properties" count={variables.length}>
+      <RefSection title="CSS Custom Properties" count={variables.length}>
         {variables.length === 0 ? (
           <p className="st-quiet">
             {text

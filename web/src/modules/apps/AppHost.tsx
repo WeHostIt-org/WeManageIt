@@ -123,7 +123,7 @@ export default function AppHost() {
   if (signIn && guestProviders.length > 0 && !memberSignIn)
     return (
       <div className="app-guest-signin">
-        <h1>Sign in to use this app</h1>
+        <h1>Sign In to Use This App</h1>
         <ErrorBox error={error} />
         {guestProviders.map((p) => (
           <button
@@ -132,7 +132,7 @@ export default function AppHost() {
             disabled={busy}
             onClick={() => void guestSignIn(p.id)}
           >
-            Sign in with {p.name}
+            Sign In with {p.name}
           </button>
         ))}
         <button
@@ -140,7 +140,7 @@ export default function AppHost() {
           type="button"
           onClick={() => setMemberSignIn(true)}
         >
-          Members of this organization: sign in here
+          Members of This Organization: Sign In Here
         </button>
       </div>
     );

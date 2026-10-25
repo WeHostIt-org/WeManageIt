@@ -156,7 +156,7 @@ export function Details({
           {onEdit && (
             <button className="text-button" onClick={onEdit}>
               <Pencil size={13} />
-              {empty ? "Add details" : "Edit details"}
+              {empty ? "Add Details" : "Edit Details"}
             </button>
           )}
         </div>
@@ -285,7 +285,7 @@ export function DetailsEditor({
               onClick={() => setLinks([...links, { title: "", url: "" }])}
             >
               <Plus size={15} />
-              Add link
+              Add Link
             </button>
           )}
         </fieldset>
@@ -294,7 +294,7 @@ export function DetailsEditor({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save details
+            Save Details
           </button>
         </div>
       </form>

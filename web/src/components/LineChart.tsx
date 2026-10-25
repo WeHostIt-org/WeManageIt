@@ -363,7 +363,7 @@ export default function LineChart({
           })}
         </ul>
         <details className="chart-data">
-          <summary>Show data</summary>
+          <summary>Show Data</summary>
           <div className="table-scroll">
             <table>
               <caption className="sr-only">{label}</caption>

@@ -77,7 +77,7 @@ export function InstanceWorkspaces() {
       <section className="panel" aria-label="Workspaces across the instance">
         <h3>
           <Boxes size={20} />
-          Workspaces across the instance
+          Workspaces Across the Instance
         </h3>
         {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
       </section>
@@ -125,7 +125,7 @@ export function InstanceWorkspaces() {
     >
       <h3>
         <Boxes size={20} />
-        Workspaces across the instance
+        Workspaces Across the Instance
       </h3>
       <p className="muted">
         Every automation workspace&apos;s settings in one place. Super
@@ -266,7 +266,7 @@ export function InstanceWorkspaces() {
             </Field>
           )}
           <button type="button" disabled={busy || !ready} onClick={apply}>
-            Apply to {selected.length} workspace
+            Apply to {selected.length} Workspace
             {selected.length === 1 ? "" : "s"}
           </button>
         </div>
@@ -291,7 +291,7 @@ export function InstanceWorkspaces() {
           );
         }}
       >
-        <h4>New workspaces start with</h4>
+        <h4>New Workspaces Start With</h4>
         <div className="form-grid">
           <Field label="Colour">
             <select
@@ -401,7 +401,7 @@ export function InstanceWorkspaces() {
         {sup && (
           <div className="button-row">
             <button type="submit" disabled={busy}>
-              Save defaults
+              Save Defaults
             </button>
           </div>
         )}

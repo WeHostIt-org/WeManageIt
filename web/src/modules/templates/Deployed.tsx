@@ -64,7 +64,7 @@ export default function Deployed({
     <div className="tab-panel">
       <section className="rpanel" aria-labelledby="app-deployed-title">
         <header>
-          <h2 id="app-deployed-title">{admin ? "Deployed applications" : "My applications"}</h2>
+          <h2 id="app-deployed-title">{admin ? "Deployed Applications" : "My Applications"}</h2>
           {pending > 0 && (
             <span className="rpanel-meta">
               {pending} waiting for approval
@@ -137,7 +137,7 @@ export default function Deployed({
                         {(d.state === "pending" || d.state === "active") &&
                           (confirm === d.id ? (
                             <button className="danger" onClick={() => void act(d, "remove")}>
-                              {d.state === "pending" ? "Withdraw request" : "Take down " + d.name}
+                              {d.state === "pending" ? "Withdraw Request" : "Take down " + d.name}
                             </button>
                           ) : (
                             <button onClick={() => setConfirm(d.id)}>
@@ -176,7 +176,7 @@ export default function Deployed({
               <button type="button" onClick={() => setRejecting(null)}>
                 Cancel
               </button>
-              <button className="primary">Reject request</button>
+              <button className="primary">Reject Request</button>
             </div>
           </form>
         </Modal>

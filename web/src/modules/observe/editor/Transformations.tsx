@@ -107,7 +107,7 @@ export default function Transformations({
         </div>
       ) : (
         <button type="button" onClick={() => setAdding(true)}>
-          <Plus size={15} aria-hidden="true" /> Add transformation
+          <Plus size={15} aria-hidden="true" /> Add Transformation
         </button>
       )}
     </div>

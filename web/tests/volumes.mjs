@@ -401,7 +401,7 @@ try {
   await viewer
     .getByLabel("Password", { exact: true })
     .fill("browser-volumes-viewer-2026");
-  await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
+  await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await viewer.getByRole("button", { name: "Open navigation" }).click();
   await navigation(viewer).getByRole("button", { name: "Volumes" }).click();
   const viewerTable = viewer.getByRole("table", { name: "Volumes" });

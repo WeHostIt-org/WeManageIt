@@ -385,7 +385,7 @@ try {
   await viewer
     .getByLabel("Password", { exact: true })
     .fill("browser-organization-viewer-2026");
-  await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
+  await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   // The system dark scheme applies without a saved choice.
   await expect(viewer.locator("html")).toHaveAttribute("data-theme", "dark");
   const viewerStatus = viewer.getByRole("region", { name: "Workspace status" });

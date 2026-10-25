@@ -187,7 +187,7 @@ export default function Kubernetes({
 
   if (!current)
     return (
-      <Empty title="No clusters connected">
+      <Empty title="No Clusters Connected">
         Connect a cluster from Environments with its API address and a token, by
         importing a kubeconfig, or by running the WeManageIt agent inside the
         cluster.
@@ -360,7 +360,7 @@ export default function Kubernetes({
           { id: "policies", label: "Policies" },
           { id: "kubectl", label: "kubectl" },
           { id: "access", label: "Access" },
-          { id: "protection", label: "Volume protection" },
+          { id: "protection", label: "Volume Protection" },
         ]}
         active={tab}
         onChange={setTab}

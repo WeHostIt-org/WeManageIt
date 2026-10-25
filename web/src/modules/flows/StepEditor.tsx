@@ -508,7 +508,7 @@ export default function StepEditor({
                 setExtra("");
               }}
             >
-              <Plus size={14} /> Add input
+              <Plus size={14} /> Add Input
             </button>
           </div>
         </section>
@@ -638,7 +638,7 @@ export default function StepEditor({
                     setValue({ branches: branches.filter((_, j) => j !== i) })
                   }
                 >
-                  <Trash2 size={14} /> Remove branch {i + 1}
+                  <Trash2 size={14} /> Remove Branch {i + 1}
                 </button>
               )}
             </div>
@@ -658,7 +658,7 @@ export default function StepEditor({
               })
             }
           >
-            <Plus size={14} /> Add a branch
+            <Plus size={14} /> Add a Branch
           </button>
           {v.type === "branchall" && (
             <label className="check">

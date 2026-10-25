@@ -42,7 +42,7 @@ export default function RelatedPanel({ assetKey }: { assetKey: string }) {
       <div className="inv-facts">
         {out.length > 0 && (
           <div>
-            <h3 className="small">It relies on ({out.length})</h3>
+            <h3 className="small">It Relies on ({out.length})</h3>
             <ul>
               {out
                 .slice(0, 8)
@@ -52,7 +52,7 @@ export default function RelatedPanel({ assetKey }: { assetKey: string }) {
         )}
         {inn.length > 0 && (
           <div>
-            <h3 className="small">Relies on it ({inn.length})</h3>
+            <h3 className="small">Relies on It ({inn.length})</h3>
             <ul>
               {inn
                 .slice(0, 8)

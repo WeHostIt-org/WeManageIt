@@ -155,7 +155,7 @@ export function ManifestDialog({
           disabled={busy || (mode === "url" ? !url.trim() : !text.trim())}
           onClick={() => void run(true)}
         >
-          Preview changes
+          Preview Changes
         </button>
         <button
           type="button"

@@ -480,7 +480,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
       />
       <ErrorBox error={error} />
       {!loading && supported.length === 0 ? (
-        <Empty title="No agent-managed Servers yet">
+        <Empty title="No Agent-Managed Servers Yet">
           Metrics are collected from Servers enrolled with the WeManageIt agent.
           Enroll one in Servers to start collecting.
         </Empty>
@@ -608,7 +608,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
                           aria-label={"Edit thresholds for " + s.name}
                         >
                           <SlidersHorizontal size={14} />
-                          Edit thresholds
+                          Edit Thresholds
                         </button>
                       )}
                     </>
@@ -622,7 +622,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
       {admin && settings && (
         <section className="panel monitor-settings">
           <div className="panel-heading">
-            <h2>Collection and retention</h2>
+            <h2>Collection and Retention</h2>
           </div>
           <form onSubmit={saveSettings} className="form-grid">
             <Field label="Collection interval (seconds)" hint="15–3600">
@@ -651,7 +651,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
             <div className="form-actions full">
               {saved && <span className="success">{saved}</span>}
               <button className="primary" disabled={busy}>
-                Save settings
+                Save Settings
               </button>
             </div>
           </form>
@@ -694,7 +694,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
                 Cancel
               </button>
               <button className="primary" disabled={busy}>
-                Save thresholds
+                Save Thresholds
               </button>
             </div>
           </form>

@@ -284,7 +284,7 @@ export default function ServerWorkspace({
                 }
               >
                 <SquareTerminal size={17} aria-hidden="true" />
-                Open host terminal
+                Open Host Terminal
               </button>
             )}
             <button type="button" onClick={onRefresh}>
@@ -311,7 +311,7 @@ export default function ServerWorkspace({
           <>
             <div className="workspace-columns">
               <Panel
-                title="Resource use"
+                title="Resource Use"
                 meta={
                   series
                     ? `Last hour · ${Math.round((history?.bucketSeconds ?? 60) / 60)}-minute averages`
@@ -350,7 +350,7 @@ export default function ServerWorkspace({
                   </p>
                 )}
               </Panel>
-              <Panel title="Server facts">
+              <Panel title="Server Facts">
                 <Facts
                   items={[
                     ["Address", <code key="a">{environment.endpoint}</code>],
@@ -396,7 +396,7 @@ export default function ServerWorkspace({
                 />
               </Panel>
             </div>
-            <Panel title="Operational context">
+            <Panel title="Operational Context">
               <ul className="context-links">
                 <li>
                   <button
@@ -404,7 +404,7 @@ export default function ServerWorkspace({
                     className="row-link"
                     onClick={() => onBackups(environment.name)}
                   >
-                    Recovery points
+                    Recovery Points
                   </button>
                   <span>
                     Backup policies and copies for {environment.name}, with

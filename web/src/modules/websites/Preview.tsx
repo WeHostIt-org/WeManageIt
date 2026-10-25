@@ -209,7 +209,7 @@ function Lane({
                 open={active || preview.state === "failed"}
               >
                 <summary>
-                  {active ? "Build output, live" : "What the build did"}
+                  {active ? "Build Output, Live" : "What the Build Did"}
                 </summary>
                 <pre
                   className="release-log"
@@ -246,8 +246,8 @@ function Lane({
               onClick={onBuild}
             >
               {preview && preview.state !== "expired"
-                ? "Build again"
-                : `Build ${source} preview`}
+                ? "Build Again"
+                : `Build ${source} Preview`}
             </button>
           )}
           {(ready || active) && (
@@ -392,7 +392,7 @@ export default function PreviewPage({
       {previews && earlier.length > 0 && (
         <section className="rpanel pv-history" aria-labelledby="pv-history">
           <header>
-            <h2 id="pv-history">Earlier previews</h2>
+            <h2 id="pv-history">Earlier Previews</h2>
           </header>
           <div className="rpanel-body flush table-wrap">
             <table>

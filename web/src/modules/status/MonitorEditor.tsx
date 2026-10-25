@@ -117,12 +117,12 @@ export default function MonitorEditor({
     (x) => x.type === "group" && x.id !== monitor?.id,
   );
   const sections: [string, string][] = [
-    ["mon-what", "What to check"],
+    ["mon-what", "What to Check"],
     ...((typeFields[type]?.length ?? 0) > 0
       ? ([["mon-settings", "Settings"]] as [string, string][])
       : []),
     ["mon-timing", "Timing"],
-    ["mon-vantage", "Vantage points"],
+    ["mon-vantage", "Vantage Points"],
     ...(web ? ([["mon-http", "Request"]] as [string, string][]) : []),
     ["mon-notify", "Notifications"],
     ["mon-organize", "Organize"],
@@ -197,7 +197,7 @@ export default function MonitorEditor({
       >
         <ErrorBox error={error} />
         <fieldset disabled={readOnly} className="st-fieldset">
-          <Section id="mon-what" title="What to check">
+          <Section id="mon-what" title="What to Check">
             <div className="form-grid">
               <Field label="Name">
                 <input
@@ -377,7 +377,7 @@ export default function MonitorEditor({
             agents={uptimeAgents}
             onChange={setVantage}
             section={(children) => (
-              <Section id="mon-vantage" title="Vantage points">
+              <Section id="mon-vantage" title="Vantage Points">
                 {children}
               </Section>
             )}
@@ -656,7 +656,7 @@ export default function MonitorEditor({
           </button>
           {!readOnly && (
             <button type="submit" className="primary" disabled={busy}>
-              {busy ? "Saving…" : monitor ? "Save monitor" : "Create monitor"}
+              {busy ? "Saving…" : monitor ? "Save Monitor" : "Create Monitor"}
             </button>
           )}
         </div>

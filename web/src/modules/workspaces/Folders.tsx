@@ -49,7 +49,7 @@ function FolderForm({
     }
   }
   return (
-    <Modal title={folder ? "Edit folder" : "New folder"} onClose={onClose}>
+    <Modal title={folder ? "Edit Folder" : "New Folder"} onClose={onClose}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="Folder name">
@@ -107,7 +107,7 @@ function FolderForm({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save folder
+            Save Folder
           </button>
         </div>
       </form>
@@ -155,14 +155,14 @@ export default function Folders({
           canManage(workspace) && (
             <button className="primary" onClick={() => setEditing(null)}>
               <FolderPlus size={18} />
-              New folder
+              New Folder
             </button>
           )
         }
       />
       <ErrorBox error={error} />
       {folders?.length === 0 && (
-        <Empty title="No folders yet">
+        <Empty title="No Folders Yet">
           {canManage(workspace)
             ? "Create a folder, then file items in it from their details."
             : "Workspace admins create folders."}
@@ -197,7 +197,7 @@ export default function Folders({
                       className="text-button"
                       onClick={() => onShow(f.id)}
                     >
-                      {f.items} item{f.items === 1 ? "" : "s"}
+                      {f.items} Item{f.items === 1 ? "" : "s"}
                     </button>
                   </td>
                   <td>
@@ -283,7 +283,7 @@ export default function Folders({
                   })
               }
             >
-              Delete folder
+              Delete Folder
             </button>
           </div>
         </Modal>

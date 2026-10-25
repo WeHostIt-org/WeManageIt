@@ -221,7 +221,7 @@ export default function DependenciesTab({
                     Runs install exactly these.
                   </p>
                   <details>
-                    <summary>Pinned packages</summary>
+                    <summary>Pinned Packages</summary>
                     <ul className="pinned">
                       {view.lock.packages.map((p) => (
                         <li key={p.name}>
@@ -252,7 +252,7 @@ export default function DependenciesTab({
                   onClick={() => void resolve(!!view.lock)}
                 >
                   <RefreshCw size={16} />
-                  {view.lock ? "Update lock" : "Resolve now"}
+                  {view.lock ? "Update Lock" : "Resolve Now"}
                 </button>
               </div>
               {container && !settings.environmentId && (
@@ -327,13 +327,13 @@ export default function DependenciesTab({
               {uploading
                 ? "Uploading…"
                 : codebase
-                  ? "Replace codebase"
-                  : "Upload codebase"}
+                  ? "Replace Codebase"
+                  : "Upload Codebase"}
             </button>
             {codebase && (
               <button type="button" onClick={() => onCodebase("")}>
                 <Trash2 size={16} />
-                Remove codebase
+                Remove Codebase
               </button>
             )}
           </div>

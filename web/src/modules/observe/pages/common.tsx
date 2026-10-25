@@ -278,7 +278,7 @@ export function TimePicker({
               Relative times such as now-6h, milliseconds or RFC 3339.
             </p>
             <button type="submit" className="primary">
-              Apply time range
+              Apply Time Range
             </button>
           </form>
         </div>

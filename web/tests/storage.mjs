@@ -119,7 +119,7 @@ try {
     .fill("browser-st-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   const workspace = "00000000-0000-4000-8000-000000000001";
   const created = await page.request.post(base + "/api/connection-resources", {

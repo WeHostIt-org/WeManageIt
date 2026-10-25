@@ -333,12 +333,12 @@ export default function Stacks({
           description="A definition, a few services, and a home on your infrastructure."
           action={
             <div className="stack-top-actions">
-              <button onClick={() => setShared(true)}>Shared values</button>
+              <button onClick={() => setShared(true)}>Shared Values</button>
               <button
                 disabled={dirty || busy || !env}
                 onClick={() => void discover()}
               >
-                Import project
+                Import Project
               </button>
               <button
                 className="primary"
@@ -353,7 +353,7 @@ export default function Stacks({
         />
       )}
       {environments.length === 0 ? (
-        <Empty title="An environment comes first">
+        <Empty title="An Environment Comes First">
           Connect a Docker engine before creating a Stack.
         </Empty>
       ) : (
@@ -417,7 +417,7 @@ export default function Stacks({
                 className="text-button open-stack"
                 onClick={() => onOpen(selected)}
               >
-                Open {name}'s page
+                Open {name}'s Page
               </button>
             )}
             {selected && (
@@ -547,7 +547,7 @@ export default function Stacks({
                   ? "Working…"
                   : importCandidate
                     ? "Import Stack"
-                    : "Save definition"}
+                    : "Save Definition"}
               </button>
               <button
                 disabled={busy || !selected || dirty}
@@ -592,7 +592,7 @@ export default function Stacks({
                 disabled={busy || !selected || dirty}
                 onClick={() => setConfirm("down")}
               >
-                Tear down
+                Tear Down
               </button>
               <button
                 title="Move to another Server with its data"
@@ -632,11 +632,11 @@ export default function Stacks({
                     {health}
                   </Badge>
                   <button disabled={busy} onClick={() => void loadServices()}>
-                    Refresh services
+                    Refresh Services
                   </button>
                   <button onClick={() => setLogService("")}>
                     <ScrollText size={16} />
-                    All logs
+                    All Logs
                   </button>
                 </div>
                 <ErrorBox error={serviceError} />
@@ -729,8 +729,8 @@ export default function Stacks({
                           }
                         >
                           {s.ignored
-                            ? "Include in health"
-                            : "Ignore for health"}
+                            ? "Include in Health"
+                            : "Ignore for Health"}
                         </button>
                       </div>
                     </article>
@@ -745,7 +745,7 @@ export default function Stacks({
         <Modal
           title={
             confirm === "forget"
-              ? "Forget saved definition?"
+              ? "Forget Saved Definition?"
               : "Run Compose " +
                 confirm +
                 (serviceTarget ? " for " + serviceTarget : "") +
@@ -793,7 +793,7 @@ export default function Stacks({
       {shared && <SharedValues close={() => setShared(false)} />}
       {importing && (
         <Modal
-          title="Import existing Compose project"
+          title="Import Existing Compose Project"
           onClose={() => setImporting(false)}
         >
           <p>
@@ -831,7 +831,7 @@ export default function Stacks({
                   {stacks.some(
                     (s) => s.environmentId === env && s.name === p.name,
                   )
-                    ? "Already managed"
+                    ? "Already Managed"
                     : "Select " + p.name}
                 </button>
               </div>

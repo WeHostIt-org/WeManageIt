@@ -88,7 +88,7 @@ try {
     .fill("browser-procedure-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   await api("/environments", "POST", {
     name: "Production north",
@@ -172,17 +172,17 @@ try {
     "Not started",
   );
   await page
-    .getByRole("button", { name: "Cancel execution", exact: true })
+    .getByRole("button", { name: "Cancel Execution", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Confirm cancellation", exact: true })
+    .getByRole("button", { name: "Confirm Cancellation", exact: true })
     .click();
   await expect(page.getByLabel("Execution output")).toContainText(
     "Cancelled before execution",
   );
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await page
-    .getByRole("button", { name: "Generate webhook secret", exact: true })
+    .getByRole("button", { name: "Generate Webhook Secret", exact: true })
     .click();
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   const secret = await page
@@ -192,7 +192,7 @@ try {
     .getByLabel("Webhook URL", { exact: true })
     .inputValue();
   await page
-    .getByRole("button", { name: "I saved the secret", exact: true })
+    .getByRole("button", { name: "I Saved the Secret", exact: true })
     .click();
   const timestamp = String(Math.floor(Date.now() / 1000)),
     delivery = randomUUID(),

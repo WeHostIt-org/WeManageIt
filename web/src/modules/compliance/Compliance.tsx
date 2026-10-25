@@ -388,7 +388,7 @@ function OverviewTab({ o, onTab }: { o: Overview; onTab: (t: Tab) => void }) {
           </tr>
         ))}
       </Table>
-      <h3>Lowest scores</h3>
+      <h3>Lowest Scores</h3>
       {o.lowestAssets.length === 0 ? (
         <Empty title="Nothing scanned yet">
           Scans run daily; start one from Benchmarks.
@@ -417,7 +417,7 @@ function OverviewTab({ o, onTab }: { o: Overview; onTab: (t: Tab) => void }) {
             className="text-button"
             onClick={() => onTab("waivers")}
           >
-            Review them
+            Review Them
           </button>
         </p>
       )}
@@ -494,16 +494,16 @@ function Findings({ operator, userId }: { operator: boolean; userId: string }) {
               className="primary"
               onClick={() => void plan()}
             >
-              Fix selected ({selected.length})
+              Fix Selected ({selected.length})
             </button>
             <button type="button" onClick={() => setWaive(true)}>
-              Request waiver
+              Request Waiver
             </button>
           </>
         )}
       </form>
       {items.length === 0 ? (
-        <Empty title="No findings">
+        <Empty title="No Findings">
           Nothing matches, or nothing has been scanned yet.
         </Empty>
       ) : (
@@ -632,7 +632,7 @@ function WaiverForm({
     }
   };
   return (
-    <Modal title={`Waive ${findings.length} finding(s)`} onClose={onClose}>
+    <Modal title={`Waive ${findings.length} Finding(s)`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <Field label="Kind">
@@ -662,7 +662,7 @@ function WaiverForm({
         </Field>
         <div className="button-row">
           <button className="primary" disabled={!reason.trim()}>
-            Request waiver
+            Request Waiver
           </button>
         </div>
       </form>
@@ -806,7 +806,7 @@ function Benchmarks({
             <td>
               {admin && (
                 <button type="button" onClick={() => void run(a.id)}>
-                  Scan now
+                  Scan Now
                 </button>
               )}
             </td>
@@ -827,14 +827,14 @@ function Benchmarks({
             <td>
               {admin && (
                 <button type="button" onClick={() => void assign(b.id)}>
-                  Assign to all
+                  Assign to All
                 </button>
               )}
             </td>
           </tr>
         ))}
       </Table>
-      <h3>TLS endpoints</h3>
+      <h3>TLS Endpoints</h3>
       <Table
         label="TLS endpoints"
         head={["Endpoint", "Source", "Certificate", "Posture"]}
@@ -961,7 +961,7 @@ function Policies({ operator }: { operator: boolean }) {
               })
             }
           >
-            New CEL policy
+            New CEL Policy
           </button>
         </div>
       )}
@@ -1006,7 +1006,7 @@ function Policies({ operator }: { operator: boolean }) {
       </Table>
       {editing && (
         <Modal
-          title={editing.id ? "Change a policy" : "New policy"}
+          title={editing.id ? "Change a Policy" : "New Policy"}
           onClose={() => setEditing(undefined)}
           wide
         >
@@ -1099,7 +1099,7 @@ function Policies({ operator }: { operator: boolean }) {
             )}
             <div className="button-row">
               <button type="button" onClick={() => void preview()}>
-                Preview on inventory
+                Preview on Inventory
               </button>
               <button className="primary">Save</button>
             </div>
@@ -1123,7 +1123,7 @@ function Admissions() {
     passed: "success",
   };
   return list.length === 0 ? (
-    <Empty title="No admission decisions">
+    <Empty title="No Admission Decisions">
       Changes that break admission policies are listed here.
     </Empty>
   ) : (
@@ -1181,12 +1181,12 @@ function DriftTab({
       {operator && (
         <div className="toolbar">
           <button type="button" onClick={() => void check()}>
-            Check for drift now
+            Check for Drift Now
           </button>
         </div>
       )}
       {list.length === 0 ? (
-        <Empty title="No drift">
+        <Empty title="No Drift">
           What runs matches what was saved, deployed and approved.
         </Empty>
       ) : (
@@ -1251,7 +1251,7 @@ function Waivers({ admin, userId }: { admin: boolean; userId: string }) {
     <>
       <ErrorBox error={error} />
       {list.length === 0 ? (
-        <Empty title="No waivers">
+        <Empty title="No Waivers">
           Accepted risk, with owners and expiry dates, is listed here.
         </Empty>
       ) : (
@@ -1368,7 +1368,7 @@ function Remediation({
     <>
       <ErrorBox error={error} />
       {list.length === 0 ? (
-        <Empty title="No plans">
+        <Empty title="No Plans">
           Select findings and choose Fix selected to build a plan.
         </Empty>
       ) : (
@@ -1402,7 +1402,7 @@ function Remediation({
                   type="button"
                   onClick={() => void act(`/compliance/plans/${p.id}/dry-run`)}
                 >
-                  Dry run
+                  Dry Run
                 </button>
               )}
               {operator &&
@@ -1413,7 +1413,7 @@ function Remediation({
                       void act(`/compliance/plans/${p.id}/approval`)
                     }
                   >
-                    Request approval
+                    Request Approval
                   </button>
                 )}
               {admin && p.status === "approved" && (

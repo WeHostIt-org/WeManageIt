@@ -111,7 +111,7 @@ function SyncForm({
   }
   return (
     <Modal
-      title={sync ? "Edit resource sync" : "Add resource sync"}
+      title={sync ? "Edit Resource Sync" : "Add Resource Sync"}
       onClose={onClose}
     >
       <form onSubmit={submit}>
@@ -172,7 +172,7 @@ function SyncForm({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {busy ? "Saving…" : "Save sync"}
+            {busy ? "Saving…" : "Save Sync"}
           </button>
         </div>
       </form>
@@ -310,7 +310,7 @@ function PlanDialog({
                   disabled={!reviewed || busy}
                   onClick={apply}
                 >
-                  {busy ? "Queuing…" : `Apply ${changes} change(s)`}
+                  {busy ? "Queuing…" : `Apply ${changes} Change(s)`}
                 </button>
               </div>
             </>
@@ -391,7 +391,7 @@ export default function ResourceSyncs() {
     <>
       <SectionTitle
         eyebrow="DELIVERY"
-        title="Resource syncs"
+        title="Resource Syncs"
         description="Your infrastructure as code — declared in Git, reviewed here, applied in order."
         action={
           <div className="button-row">
@@ -401,7 +401,7 @@ export default function ResourceSyncs() {
             </button>
             <button className="primary" onClick={() => setForm("new")}>
               <Plus size={18} />
-              Add sync
+              Add Sync
             </button>
           </div>
         }
@@ -464,11 +464,11 @@ export default function ResourceSyncs() {
               </dl>
               <div className="button-row">
                 <button disabled={busy} onClick={() => refresh(s.id)}>
-                  Refresh plan
+                  Refresh Plan
                 </button>
                 {s.planDigest && (
                   <button className="primary" onClick={() => setReview(s)}>
-                    Review plan
+                    Review Plan
                   </button>
                 )}
                 <button onClick={() => setForm(s)}>Edit</button>
@@ -478,7 +478,7 @@ export default function ResourceSyncs() {
           );
         })}
         {syncs.length === 0 && (
-          <Empty title="Manage infrastructure from Git">
+          <Empty title="Manage Infrastructure From Git">
             Declare repositories, Compose Stacks and container deployments in
             TOML files, commit them, then add a resource sync. Every change is
             planned and reviewed before it is applied. Export TOML to start from
@@ -518,7 +518,7 @@ export default function ResourceSyncs() {
       )}
       {exported !== null && (
         <Modal
-          title="Current configuration as TOML"
+          title="Current Configuration as TOML"
           onClose={() => setExported(null)}
           wide
         >
@@ -545,7 +545,7 @@ export default function ResourceSyncs() {
         </Modal>
       )}
       {forget && (
-        <Modal title="Forget resource sync?" onClose={() => setForget(null)}>
+        <Modal title="Forget Resource Sync?" onClose={() => setForget(null)}>
           <p>
             <strong>{forget.name}</strong>
           </p>

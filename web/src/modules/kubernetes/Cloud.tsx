@@ -345,7 +345,7 @@ function UpgradeDialog({
   }
   return (
     <Modal
-      title={pool ? `Upgrade node pool ${pool}` : "Upgrade the control plane"}
+      title={pool ? `Upgrade Node Pool ${pool}` : "Upgrade the Control Plane"}
       onClose={onClose}
     >
       <form onSubmit={submit}>
@@ -369,7 +369,7 @@ function UpgradeDialog({
             Cancel
           </button>
           <button className="primary" disabled={busy || !version}>
-            Start upgrade
+            Start Upgrade
           </button>
         </div>
       </form>
@@ -445,13 +445,13 @@ export function NodeMenu({
               disabled={busy}
               onClick={() => void run("drain")}
             >
-              Drain node
+              Drain Node
             </button>
           </div>
         </Modal>
       )}
       {result && (
-        <Modal title={`${node} drained`} onClose={() => setResult(null)}>
+        <Modal title={`${node} Drained`} onClose={() => setResult(null)}>
           <Facts
             items={[
               ["Evicted", String(result.evicted.length)],
@@ -517,18 +517,18 @@ export function OmniPanel({ onChanged }: { onChanged: () => void }) {
       .catch((e) => setError(message(e)));
   return (
     <Panel
-      title="Talos clusters from Sidero Omni"
+      title="Talos Clusters From Sidero Omni"
       meta={o?.connected ? o.endpoint : "Not connected"}
       action={
         o && (
           <>
             <button onClick={() => setDialog("connect")}>
-              {o.connected ? "Change connection" : "Connect Omni"}
+              {o.connected ? "Change Connection" : "Connect Omni"}
             </button>
             {o.connected && (
               <button onClick={() => setDialog("create")}>
                 <Plus size={16} />
-                New cluster
+                New Cluster
               </button>
             )}
           </>
@@ -593,7 +593,7 @@ export function OmniPanel({ onChanged }: { onChanged: () => void }) {
                       label={`${c.name} actions`}
                       actions={[
                         {
-                          label: "Check now",
+                          label: "Check Now",
                           disabled: c.state !== "provisioning",
                           reason: "Only clusters being provisioned are checked",
                           onSelect: () =>
@@ -603,7 +603,7 @@ export function OmniPanel({ onChanged }: { onChanged: () => void }) {
                             ),
                         },
                         {
-                          label: "Delete cluster",
+                          label: "Delete Cluster",
                           danger: true,
                           onSelect: () => setRemoving(c),
                         },
@@ -656,7 +656,7 @@ export function OmniPanel({ onChanged }: { onChanged: () => void }) {
                 void act(`/kubernetes/omni/clusters/${id}`, "DELETE");
               }}
             >
-              Delete cluster
+              Delete Cluster
             </button>
           </div>
         </Modal>
@@ -785,7 +785,7 @@ function OmniCreate({
     </select>
   );
   return (
-    <Modal title="New Talos cluster" onClose={onClose}>
+    <Modal title="New Talos Cluster" onClose={onClose}>
       <form onSubmit={submit}>
         <Field label="Name" hint="Lowercase letters, digits and dashes.">
           <input
@@ -853,7 +853,7 @@ function OmniCreate({
             Cancel
           </button>
           <button className="primary" disabled={busy || classes.length === 0}>
-            Create cluster
+            Create Cluster
           </button>
         </div>
       </form>

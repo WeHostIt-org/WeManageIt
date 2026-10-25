@@ -174,8 +174,8 @@ export default function AlertRules({ user }: { user: User }) {
   return (
     <div className="workspace-page ox-page">
       <ResourceHeader
-        crumbs={[{ label: "Observe" }, { label: "Alert rules" }]}
-        title="Alert rules"
+        crumbs={[{ label: "Observe" }, { label: "Alert Rules" }]}
+        title="Alert Rules"
         meta="Alerting and recording rules, by folder and group"
         actions={
           canWrite && (
@@ -184,7 +184,7 @@ export default function AlertRules({ user }: { user: User }) {
                 <Upload size={16} aria-hidden="true" /> Import
               </button>
               <button type="button" className="primary" onClick={() => setEditing("new")}>
-                <Plus size={16} aria-hidden="true" /> New rule
+                <Plus size={16} aria-hidden="true" /> New Rule
               </button>
             </>
           )
@@ -230,7 +230,7 @@ export default function AlertRules({ user }: { user: User }) {
       </div>
       {rules.loading && !rules.data && <p role="status">Loading rules…</p>}
       {rules.data && rules.data.length === 0 && (
-        <Empty title="No alert rules yet" action={canWrite ? <button type="button" className="primary" onClick={() => setEditing("new")}>New rule</button> : undefined}>
+        <Empty title="No Alert Rules Yet" action={canWrite ? <button type="button" className="primary" onClick={() => setEditing("new")}>New Rule</button> : undefined}>
           Rules evaluate queries on a schedule and raise alerts in WeManageIt when a condition holds. You can also import Prometheus or Grafana rule files.
         </Empty>
       )}
@@ -346,7 +346,7 @@ function RuleDetail({
   return (
     <div className="workspace-page ox-page">
       <ResourceHeader
-        crumbs={[{ label: "Observe" }, { label: "Alert rules", onClick: onBack }, { label: rule.title }]}
+        crumbs={[{ label: "Observe" }, { label: "Alert Rules", onClick: onBack }, { label: rule.title }]}
         title={rule.title}
         kind={rule.kind === "record" ? "Recording rule" : "Alert rule"}
         meta={
@@ -381,7 +381,7 @@ function RuleDetail({
           onChange={setTab}
           tabs={[
             { id: "state", label: "Instances", badge: state.data?.length },
-            { id: "history", label: "State history", badge: hist.data?.length },
+            { id: "history", label: "State History", badge: hist.data?.length },
             { id: "queries", label: "Queries" },
           ]}
         >
@@ -587,8 +587,8 @@ export function RuleEditor({
   return (
     <div className="workspace-page ox-page">
       <ResourceHeader
-        crumbs={[{ label: "Observe" }, { label: "Alert rules", onClick: onCancel }, { label: rule ? rule.title : "New rule" }]}
-        title={rule ? `Edit ${rule.title}` : "New rule"}
+        crumbs={[{ label: "Observe" }, { label: "Alert Rules", onClick: onCancel }, { label: rule ? rule.title : "New Rule" }]}
+        title={rule ? `Edit ${rule.title}` : "New Rule"}
       />
       <form
         className="ox-form"
@@ -597,7 +597,7 @@ export function RuleEditor({
           void save();
         }}
       >
-        <Panel title="1. Name and kind">
+        <Panel title="1. Name and Kind">
           <div className="ox-grid">
             <Field label="Title">
               <input value={r.title} onChange={(e) => setR({ ...r, title: e.target.value })} required maxLength={190} />
@@ -624,7 +624,7 @@ export function RuleEditor({
             </Field>
           </div>
         </Panel>
-        <Panel title="2. Queries and expressions" meta="The condition decides when the rule fires">
+        <Panel title="2. Queries and Expressions" meta="The condition decides when the rule fires">
           {r.queries.map((q, i) =>
             q.datasource?.uid === EXPR ? (
               <ExpressionEditor key={q.refId} q={q} refIds={refIds.filter((x) => x !== q.refId)} onChange={(n) => setQuery(i, n)} onRemove={() => setR({ ...r, queries: r.queries.filter((_, j) => j !== i) })} />
@@ -634,10 +634,10 @@ export function RuleEditor({
           )}
           <div className="button-row">
             <button type="button" disabled={!alerting.length} onClick={() => setR({ ...r, queries: [...r.queries, { ...newTarget(alerting[0], r.queries), relativeTimeRange: { from: 600, to: 0 } }] })}>
-              <Plus size={16} aria-hidden="true" /> Add a query
+              <Plus size={16} aria-hidden="true" /> Add a Query
             </button>
             <button type="button" onClick={() => setR({ ...r, queries: [...r.queries, { refId: nextRefId(r.queries), datasource: { uid: EXPR, type: EXPR }, type: "math", expression: "" }] })}>
-              <Plus size={16} aria-hidden="true" /> Add an expression
+              <Plus size={16} aria-hidden="true" /> Add an Expression
             </button>
           </div>
           <div className="ox-grid">
@@ -663,7 +663,7 @@ export function RuleEditor({
           {preview && <Preview preview={preview} />}
         </Panel>
         {r.kind === "alert" && (
-          <Panel title="3. Timing and states">
+          <Panel title="3. Timing and States">
             <div className="ox-grid">
               <Field label="Pending period" hint="How long the condition must hold before firing, such as 5m.">
                 <input value={r.for} onChange={(e) => setR({ ...r, for: e.target.value })} />
@@ -690,7 +690,7 @@ export function RuleEditor({
             </div>
           </Panel>
         )}
-        <Panel title={r.kind === "alert" ? "4. Labels and notification text" : "3. Labels"}>
+        <Panel title={r.kind === "alert" ? "4. Labels and Notification Text" : "3. Labels"}>
           <div className="ox-grid">
             {r.kind === "alert" && (
               <Field label="Severity">
@@ -736,7 +736,7 @@ export function RuleEditor({
         <ErrorBox error={error || sources.error} />
         <div className="button-row ox-actions">
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Saving…" : rule ? "Save the rule" : "Create the rule"}
+            {busy ? "Saving…" : rule ? "Save the Rule" : "Create the Rule"}
           </button>
           <button type="button" onClick={onCancel}>Cancel</button>
         </div>
@@ -1000,7 +1000,7 @@ function ImportRules({ folders, onClose, onDone }: { folders: Folder[]; onClose:
       .finally(() => setBusy(false));
   };
   return (
-    <Modal title="Import rules" onClose={onClose} wide>
+    <Modal title="Import Rules" onClose={onClose} wide>
       <div className="ox-grid">
         <Field label="Format">
           <select value={format} onChange={(e) => { setFormat(e.target.value); setPlan(null); }}>
@@ -1046,7 +1046,7 @@ function ImportRules({ folders, onClose, onDone }: { folders: Folder[]; onClose:
       )}
       <div className="button-row">
         <button type="button" onClick={() => send(true)} disabled={busy || !content.trim()}>
-          Check (dry run)
+          Check (Dry Run)
         </button>
         <button type="button" className="primary" onClick={() => send(false)} disabled={busy || !plan?.dryRun || plan.rules.every((x) => x.error)}>
           Import

@@ -113,7 +113,7 @@ export function HTTPS() {
       <section className="panel" aria-label="HTTPS certificate">
         <h3>
           <Lock size={20} />
-          HTTPS certificate
+          HTTPS Certificate
         </h3>
         {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
       </section>
@@ -166,7 +166,7 @@ export function HTTPS() {
     <section className="panel https-panel" aria-label="HTTPS certificate">
       <h3>
         <Lock size={20} />
-        HTTPS certificate
+        HTTPS Certificate
       </h3>
       <p>
         {s.serving ? (
@@ -350,7 +350,7 @@ export function HTTPS() {
               </label>
               <div className="button-row">
                 <button disabled={busy || !acmeTerms}>
-                  {s.acme.enabled ? "Save names" : "Get certificates"}
+                  {s.acme.enabled ? "Save Names" : "Get Certificates"}
                 </button>
                 {s.acme.enabled && (
                   <button
@@ -358,7 +358,7 @@ export function HTTPS() {
                     disabled={busy}
                     onClick={(e) => setACME(e, false)}
                   >
-                    Turn off
+                    Turn Off
                   </button>
                 )}
               </div>
@@ -375,7 +375,7 @@ export function HTTPS() {
       ) : (
         <>
           <details>
-            <summary>Generate a new certificate</summary>
+            <summary>Generate a New Certificate</summary>
             <form onSubmit={generate}>
               <Field
                 label="Hostnames and addresses"
@@ -401,11 +401,11 @@ export function HTTPS() {
                   onChange={(e) => setDays(Number(e.target.value))}
                 />
               </Field>
-              <button disabled={busy}>Generate certificate</button>
+              <button disabled={busy}>Generate Certificate</button>
             </form>
           </details>
           <details>
-            <summary>Upload a certificate</summary>
+            <summary>Upload a Certificate</summary>
             <form onSubmit={upload}>
               <Field
                 label="Certificate (PEM)"
@@ -436,7 +436,7 @@ export function HTTPS() {
                   autoComplete="off"
                 />
               </Field>
-              <button disabled={busy}>Upload certificate</button>
+              <button disabled={busy}>Upload Certificate</button>
             </form>
           </details>
         </>

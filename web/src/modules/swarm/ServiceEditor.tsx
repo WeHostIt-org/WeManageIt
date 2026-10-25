@@ -177,21 +177,21 @@ export default function ServiceEditor({
   }
   const sections: [string, string][] = [
     ["svc-general", "General"],
-    ["svc-command", "Command and environment"],
-    ["svc-network", "Ports and networks"],
+    ["svc-command", "Command and Environment"],
+    ["svc-network", "Ports and Networks"],
     ["svc-storage", "Storage"],
-    ["svc-files", "Configs and secrets"],
+    ["svc-files", "Configs and Secrets"],
     ["svc-placement", "Placement"],
     ["svc-resources", "Resources"],
-    ["svc-policies", "Restart and rollout"],
+    ["svc-policies", "Restart and Rollout"],
     ["svc-labels", "Labels"],
   ];
   const replicated = v.mode === "replicated" || v.mode === "replicated-job";
   return (
     <div className="workspace-page">
       <ResourceHeader
-        crumbs={[...crumbs, { label: editing ? initial!.name : "New service" }]}
-        title={editing ? `Edit ${initial!.name}` : "New service"}
+        crumbs={[...crumbs, { label: editing ? initial!.name : "New Service" }]}
+        title={editing ? `Edit ${initial!.name}` : "New Service"}
         kind="Swarm service"
         meta={
           editing
@@ -285,7 +285,7 @@ export default function ServiceEditor({
               )}
             </div>
           </Section>
-          <Section id="svc-command" title="Command and environment">
+          <Section id="svc-command" title="Command and Environment">
             <div className="form-grid">
               <Field
                 label="Entrypoint"
@@ -335,8 +335,8 @@ export default function ServiceEditor({
               />
             </Field>
           </Section>
-          <Section id="svc-network" title="Ports and networks">
-            <h3>Published ports</h3>
+          <Section id="svc-network" title="Ports and Networks">
+            <h3>Published Ports</h3>
             <p className="field-hint">
               Leave the published port empty to let Docker pick one. The routing
               mesh answers on every node; host mode only on nodes running a
@@ -436,7 +436,7 @@ export default function ServiceEditor({
                 })
               }
             >
-              <Plus size={16} aria-hidden="true" /> Add port
+              <Plus size={16} aria-hidden="true" /> Add Port
             </button>
             <h3>Networks</h3>
             <p className="field-hint">
@@ -499,7 +499,7 @@ export default function ServiceEditor({
                 set({ networks: [...v.networks, { target: "", aliases: [] }] })
               }
             >
-              <Plus size={16} aria-hidden="true" /> Attach network
+              <Plus size={16} aria-hidden="true" /> Attach Network
             </button>
           </Section>
           <Section id="svc-storage" title="Storage">
@@ -601,10 +601,10 @@ export default function ServiceEditor({
                 })
               }
             >
-              <Plus size={16} aria-hidden="true" /> Add mount
+              <Plus size={16} aria-hidden="true" /> Add Mount
             </button>
           </Section>
-          <Section id="svc-files" title="Configs and secrets">
+          <Section id="svc-files" title="Configs and Secrets">
             <p className="field-hint">
               Each task gets them as files. Configs default to /name and secrets
               to /run/secrets/name, readable by everyone in the container (0444)
@@ -704,7 +704,7 @@ export default function ServiceEditor({
               ))}
             </div>
           </Section>
-          <Section id="svc-policies" title="Restart and rollout">
+          <Section id="svc-policies" title="Restart and Rollout">
             <h3>Restart</h3>
             <div className="swarm-split">
               <Field label="Restart tasks">
@@ -790,8 +790,8 @@ export default function ServiceEditor({
               {busy
                 ? "Saving…"
                 : editing
-                  ? "Save and roll out"
-                  : "Create service"}
+                  ? "Save and Roll Out"
+                  : "Create Service"}
             </button>
           </div>
         </form>

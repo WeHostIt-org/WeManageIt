@@ -71,7 +71,7 @@ try {
     .fill("browser-authoring-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   await post("/api/actions", {
     name: "probe",
@@ -126,7 +126,7 @@ try {
   // Test the draft with the generated form beside the editor; required
   // inputs are checked before anything runs.
   const inputs = page.getByRole("complementary", { name: "Test inputs" });
-  await inputs.getByRole("button", { name: /Test draft/ }).click();
+  await inputs.getByRole("button", { name: /Test Draft/ }).click();
   await expect(inputs.getByRole("alert")).toHaveText(
     "Fill in host before testing.",
   );

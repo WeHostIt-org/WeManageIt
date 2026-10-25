@@ -241,7 +241,7 @@ function PodSecurity({
                       label={`${n.name} Pod Security`}
                       actions={[
                         {
-                          label: "Set levels",
+                          label: "Set Levels",
                           onSelect: () => setEditing(n),
                           disabled: !n.manage || !direct,
                           reason: !direct
@@ -361,7 +361,7 @@ function LevelsDialog({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save levels
+            Save Levels
           </button>
         </div>
       </form>
@@ -416,7 +416,7 @@ function AdmissionRules({
   }
   return (
     <Panel
-      title="Admission rules"
+      title="Admission Rules"
       meta="Checked before WeManageIt applies anything: forms, manifests, Helm, GitOps and kubectl"
     >
       <form onSubmit={save}>
@@ -486,7 +486,7 @@ function AdmissionRules({
         <ErrorBox error={error} />
         <div className="form-actions">
           <button type="submit" disabled={busy || !dirty}>
-            Save rules
+            Save Rules
           </button>
         </div>
       </form>
@@ -538,7 +538,7 @@ function Policies({
   }
   return (
     <Panel
-      title="Admission policies"
+      title="Admission Policies"
       meta={
         data?.checkedAt ? (
           <Ago at={data.checkedAt} prefix="checked " />
@@ -551,11 +551,11 @@ function Policies({
           <>
             <button onClick={() => void reconcile()} disabled={busy}>
               <RefreshCw size={16} />
-              Reconcile now
+              Reconcile Now
             </button>
             <button className="primary" onClick={() => setEditing("new")}>
               <Plus size={16} />
-              Add policy
+              Add Policy
             </button>
           </>
         )
@@ -634,7 +634,7 @@ function Policies({
                         actions={[
                           { label: "Edit", onSelect: () => setEditing(p) },
                           {
-                            label: p.enabled ? "Switch off" : "Switch on",
+                            label: p.enabled ? "Switch Off" : "Switch On",
                             onSelect: () => void toggle(p),
                           },
                           {
@@ -692,7 +692,7 @@ function Policies({
                   })
               }
             >
-              Delete policy
+              Delete Policy
             </button>
           </div>
         </Modal>
@@ -772,7 +772,7 @@ function PolicyDialog({
   const engine = engines[form.engine];
   return (
     <Modal
-      title={policy ? `Edit ${policy.name}` : "Add an admission policy"}
+      title={policy ? `Edit ${policy.name}` : "Add an Admission Policy"}
       onClose={onClose}
       wide
     >
@@ -911,7 +911,7 @@ function PolicyDialog({
             disabled={busy || !engine?.available}
             title={engine?.available ? undefined : engine?.reason}
           >
-            {policy ? "Save and apply" : "Add and apply"}
+            {policy ? "Save and Apply" : "Add and Apply"}
           </button>
         </div>
       </form>

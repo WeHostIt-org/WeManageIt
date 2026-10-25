@@ -160,7 +160,7 @@ try {
   });
   await page.reload();
   await navigation()
-    .getByRole("button", { name: "Shared configuration", exact: true })
+    .getByRole("button", { name: "Shared Configuration", exact: true })
     .click();
   await page
     .getByLabel("Shared value name", { exact: true })
@@ -169,7 +169,7 @@ try {
     .getByLabel("Shared value", { exact: true })
     .fill("browser-shared-secret");
   await page
-    .getByRole("button", { name: "Save shared value", exact: true })
+    .getByRole("button", { name: "Save Shared Value", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Edit PRODUCTION_DB_PASSWORD", exact: true })
@@ -182,21 +182,21 @@ try {
       "browser-shared-secret",
     ),
   );
-  await page.getByRole("button", { name: "New value", exact: true }).click();
+  await page.getByRole("button", { name: "New Value", exact: true }).click();
   await page
     .getByLabel("Shared value name", { exact: true })
     .fill("APP_REGION");
   await page.getByLabel("Value type", { exact: true }).selectOption("variable");
   await page.getByLabel("Shared value", { exact: true }).fill("ca-central");
   await page
-    .getByRole("button", { name: "Save shared value", exact: true })
+    .getByRole("button", { name: "Save Shared Value", exact: true })
     .click();
   await expect(page.getByText("ca-central", { exact: true })).toBeVisible();
   await navigation()
-    .getByRole("button", { name: "Compose stacks", exact: true })
+    .getByRole("button", { name: "Compose Stacks", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Shared values", exact: true })
+    .getByRole("button", { name: "Shared Values", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Edit APP_REGION", exact: true }),
@@ -221,7 +221,7 @@ try {
     page.getByLabel("Override 1 filename", { exact: true }),
   ).toHaveValue("production.yaml");
   await page
-    .getByText("Environment and shared values", { exact: true })
+    .getByText("Environment and Shared Values", { exact: true })
     .click();
   await page
     .getByLabel("Stack .env contents", { exact: true })
@@ -229,7 +229,7 @@ try {
   await page
     .getByLabel("Shared value bindings", { exact: true })
     .fill("PASSWORD=PRODUCTION_DB_PASSWORD");
-  await page.getByText("CLI options and health", { exact: true }).click();
+  await page.getByText("CLI Options and Health", { exact: true }).click();
   await page
     .getByLabel("Deploy arguments", { exact: true })
     .fill("--pull=always");
@@ -237,7 +237,7 @@ try {
     .getByLabel("Ignore services in health", { exact: true })
     .fill("migration");
   await page
-    .getByRole("button", { name: "Save definition", exact: true })
+    .getByRole("button", { name: "Save Definition", exact: true })
     .click();
   await expect(
     page.getByText("Definition saved. Validate it before deploying.", {
@@ -264,7 +264,7 @@ try {
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await api(`/jobs/${job.id}/cancel`, "POST");
   await page
-    .getByRole("button", { name: "Import project", exact: true })
+    .getByRole("button", { name: "Import Project", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Select imported-app", exact: true })
@@ -282,7 +282,7 @@ try {
     .getByLabel("Host Compose files", { exact: true })
     .fill("/srv/app/compose.yaml");
   await page
-    .getByRole("button", { name: "Save definition", exact: true })
+    .getByRole("button", { name: "Save Definition", exact: true })
     .click();
   await expect(page.getByRole("alert")).toContainText(
     "Host files require an agent or the local Docker socket",
@@ -290,7 +290,7 @@ try {
   // Reload abandons the deliberately rejected host edit; the saved editor bundle persists.
   await page.reload();
   await navigation()
-    .getByRole("button", { name: "Compose stacks", exact: true })
+    .getByRole("button", { name: "Compose Stacks", exact: true })
     .click();
   await page.getByRole("button", { name: /^app Production fixture$/ }).click();
   await expect(
@@ -313,7 +313,7 @@ try {
     .getByRole("button", { name: "Containers", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Create container", exact: true })
+    .getByRole("button", { name: "Create Container", exact: true })
     .click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Name", { exact: true }).fill("shared-app");
@@ -327,7 +327,7 @@ try {
       /\/containers$/.test(new URL(r.url()).pathname),
   );
   await editor
-    .getByRole("button", { name: "Create container", exact: true })
+    .getByRole("button", { name: "Create Container", exact: true })
     .click();
   const response = await created;
   assert.equal(response.status(), 202);
@@ -340,7 +340,7 @@ try {
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await api(`/jobs/${containerJob.id}/cancel`, "POST");
   await navigation()
-    .getByRole("button", { name: "Shared configuration", exact: true })
+    .getByRole("button", { name: "Shared Configuration", exact: true })
     .click();
   await expect(
     page.getByRole("button", {

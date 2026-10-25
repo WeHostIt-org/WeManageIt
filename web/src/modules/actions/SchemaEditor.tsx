@@ -332,7 +332,7 @@ export default function SchemaEditor({
                 }}
               >
                 <Plus size={16} />
-                Add input
+                Add Input
               </button>
             </div>
           )}
@@ -341,7 +341,7 @@ export default function SchemaEditor({
       {error && <p className="error">{error}</p>}
       {names(s).length > 0 && (
         <section className="schema-preview" aria-label="Form preview">
-          <h4>Form preview</h4>
+          <h4>Form Preview</h4>
           <SchemaForm
             schema={s}
             value={defaults(s, preview)}

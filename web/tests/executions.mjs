@@ -85,7 +85,7 @@ try {
     .fill("browser-executions-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   const action = (name, script) =>
     call("POST", "/api/actions", { name, script });
@@ -109,7 +109,7 @@ try {
   await expect(page.getByRole("heading", { name: "Executions" })).toBeVisible();
   await expect(page.getByText("No executions yet")).toBeVisible();
   await expect(page.getByText("Queue running")).toBeVisible();
-  await page.getByRole("button", { name: "Pause queue", exact: true }).click();
+  await page.getByRole("button", { name: "Pause Queue", exact: true }).click();
   await expect(
     page.getByText(
       "Queue paused. Running work finishes; nothing new starts until you resume it.",

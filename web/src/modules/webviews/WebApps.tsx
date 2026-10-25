@@ -91,7 +91,7 @@ export default function WebApps({
   return (
     <div className="workspace-page wv-page">
       <ResourceHeader
-        title="Web apps"
+        title="Web Apps"
         meta={
           scans
             ? `${found} web interface${found === 1 ? "" : "s"} on ${scans.length} Server${scans.length === 1 ? "" : "s"}`
@@ -100,7 +100,7 @@ export default function WebApps({
         actions={
           <button type="button" onClick={rescan}>
             <RefreshCw size={16} aria-hidden="true" />
-            Search again
+            Search Again
           </button>
         }
       />
@@ -147,8 +147,8 @@ export default function WebApps({
                   }
                 >
                   {d.addressSource === "saved"
-                    ? "Change address"
-                    : "Set address"}
+                    ? "Change Address"
+                    : "Set Address"}
                 </button>
               ) : undefined
             }

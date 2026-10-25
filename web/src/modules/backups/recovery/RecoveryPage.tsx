@@ -128,7 +128,7 @@ export default function RecoveryPage({
           ]}
         />
         <Panel
-          title="Containers and machines"
+          title="Containers and Machines"
           meta="Restore to the same or another Server, or to new hardware"
           flush
         >
@@ -222,7 +222,7 @@ export default function RecoveryPage({
                           onClick={() => void test(it)}
                         >
                           <FlaskConical size={16} aria-hidden="true" />
-                          Test restore
+                          Test Restore
                         </button>
                       </td>
                     </tr>
@@ -234,7 +234,7 @@ export default function RecoveryPage({
         </Panel>
         <div className="rc-lower">
           <RecoveryMedia />
-          <Panel title="Virtual machines">
+          <Panel title="Virtual Machines">
             <p className="rc-note">
               A Server that is a Proxmox VE guest can also be imaged by its
               hypervisor: a vzdump snapshot backup, application-consistent with

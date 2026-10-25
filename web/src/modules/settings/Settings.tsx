@@ -204,7 +204,7 @@ export default function Settings({
                 recorded in Activity.
               </p>
               <button className="primary" disabled={busy}>
-                Save settings
+                Save Settings
               </button>
             </form>
           </section>
@@ -212,7 +212,7 @@ export default function Settings({
         <section className="panel">
           <h3>
             <ShieldCheck size={20} />
-            Access boundaries
+            Access Boundaries
           </h3>
           <div className="role-info">
             <strong>Administrator</strong>
@@ -259,7 +259,7 @@ export default function Settings({
                       className="text-button"
                       onClick={() => setResetting(u)}
                     >
-                      Reset second factors
+                      Reset Second Factors
                     </button>
                   )}
                   <form
@@ -312,7 +312,7 @@ export default function Settings({
                 </select>
               </Field>
               <button className="primary" disabled={busy}>
-                Add user
+                Add User
               </button>
             </form>
           </section>
@@ -331,7 +331,7 @@ export default function Settings({
         <section className="panel">
           <h3>
             <KeyRound size={20} />
-            Your password
+            Your Password
           </h3>
           <p className="muted">
             Changing your password signs you out on all devices.
@@ -355,7 +355,7 @@ export default function Settings({
                 required
               />
             </Field>
-            <button disabled={busy}>Change password</button>
+            <button disabled={busy}>Change Password</button>
           </form>
         </section>
       </div>

@@ -260,7 +260,7 @@ export default function Registries({
             }}
           >
             <Plus size={18} />
-            Add registry
+            Add Registry
           </button>
         }
       />
@@ -302,7 +302,7 @@ export default function Registries({
           ))}
         </aside>
         {!draft || !preset ? (
-          <Empty title="Add a registry">
+          <Empty title="Add a Registry">
             Store credentials for Docker Hub, GitHub, GitLab, Quay, Google,
             Azure, Amazon ECR or your own registry. Pulls of matching images use
             them automatically.
@@ -519,7 +519,7 @@ export default function Registries({
                 {draft.id && (
                   <button type="button" disabled={busy} onClick={test}>
                     <PlugZap size={16} />
-                    Test connection
+                    Test Connection
                   </button>
                 )}
                 <button className="primary" disabled={busy}>
@@ -550,7 +550,7 @@ export default function Registries({
           <div className="form-actions">
             <button onClick={() => setRemove(false)}>Cancel</button>
             <button className="danger" onClick={() => void destroy()}>
-              Delete registry
+              Delete Registry
             </button>
           </div>
         </Modal>
@@ -620,7 +620,7 @@ function Browser({
         </div>
         <button disabled={loading} onClick={() => void listRepositories()}>
           <Search size={16} />
-          {loading ? "Loading…" : "List repositories"}
+          {loading ? "Loading…" : "List Repositories"}
         </button>
       </div>
       <ErrorBox error={error} />
@@ -638,7 +638,7 @@ function Browser({
           placeholder={browsable ? "Filter, or enter a repository" : "team/app"}
           onChange={(e) => setFilter(e.target.value)}
         />
-        <button type="submit">Show tags</button>
+        <button type="submit">Show Tags</button>
       </form>
       {shown.length > 0 && (
         <ul className="registry-repositories">
@@ -765,7 +765,7 @@ function PullDialog({
           </button>
           <button className="primary" disabled={!environmentId}>
             <Download size={16} />
-            Pull image
+            Pull Image
           </button>
         </div>
       </form>

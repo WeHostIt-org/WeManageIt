@@ -205,7 +205,7 @@ export default function Overview({
   return (
     <div className="workspace-page">
       <ResourceHeader
-        title="Operations overview"
+        title="Operations Overview"
         meta={
           <>
             {environments.length
@@ -241,7 +241,7 @@ export default function Overview({
       <MetricStrip label="Estate summary" items={metrics} />
       <div className="workspace-columns">
         <Panel
-          title="Needs attention"
+          title="Needs Attention"
           meta={attention ? "Critical first, then newest" : undefined}
           flush
         >
@@ -327,7 +327,7 @@ export default function Overview({
             </p>
           )}
         </Panel>
-        <Panel title="Continue working" meta="In this browser" flush>
+        <Panel title="Continue Working" meta="In this browser" flush>
           {recent.length === 0 ? (
             <p className="panel-note">
               Pages and resources you open appear here, so you can pick up where
@@ -351,7 +351,7 @@ export default function Overview({
         </Panel>
       </div>
       <Panel
-        title="Estate health"
+        title="Estate Health"
         meta={
           environments.length
             ? `Engines checked every ${refreshSeconds}s`
@@ -361,11 +361,11 @@ export default function Overview({
       >
         {environments.length === 0 ? (
           <Empty
-            title="Every fleet starts with one"
+            title="Every Fleet Starts with One"
             action={
               onConnect && (
                 <button className="primary" onClick={onConnect}>
-                  Connect your first engine
+                  Connect Your First Engine
                 </button>
               )
             }

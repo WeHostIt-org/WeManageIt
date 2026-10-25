@@ -138,11 +138,11 @@ export function ReplicationDialog({
               disabled={busy}
               onClick={() => void copyNow()}
             >
-              Copy now
+              Copy Now
             </button>
           )}
           <button className="primary" disabled={busy}>
-            Save replication
+            Save Replication
           </button>
         </div>
       </form>

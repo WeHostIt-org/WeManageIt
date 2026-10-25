@@ -22,10 +22,10 @@ type Report = {
 };
 
 const areas: [Check["area"], string][] = [
-  ["clients", "Browsers and clients"],
-  ["agents", "Agents and workers"],
-  ["services", "Core's own connections"],
-  ["outbound", "Outbound integrations"],
+  ["clients", "Browsers and Clients"],
+  ["agents", "Agents and Workers"],
+  ["services", "Core's Own Connections"],
+  ["outbound", "Outbound Integrations"],
 ];
 
 const states: Record<State, [Tone, string]> = {
@@ -74,7 +74,7 @@ export function Encryption() {
           disabled={busy}
         >
           <RefreshCw size={16} aria-hidden="true" />
-          {busy ? "Checking…" : "Check again"}
+          {busy ? "Checking…" : "Check Again"}
         </button>
       </div>
       <ErrorBox error={error} />

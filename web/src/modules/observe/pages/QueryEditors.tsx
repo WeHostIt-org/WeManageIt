@@ -245,7 +245,7 @@ function PromQLEditor({
               type="button"
               onClick={() => update(metric, [...filters, { label: "", op: "=", value: "" }], ops)}
             >
-              <Plus size={16} aria-hidden="true" /> Add a filter
+              <Plus size={16} aria-hidden="true" /> Add a Filter
             </button>
           </fieldset>
           <fieldset className="ox-builder-row">
@@ -742,7 +742,7 @@ export function QueryList({
       ))}
       {targets.length < 26 && (
         <button type="button" onClick={() => onChange([...targets, newTarget(ds, targets)])}>
-          <Plus size={16} aria-hidden="true" /> Add a query
+          <Plus size={16} aria-hidden="true" /> Add a Query
         </button>
       )}
     </div>

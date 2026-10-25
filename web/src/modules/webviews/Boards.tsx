@@ -227,9 +227,9 @@ function TabsView({
           <RowMenu
             label={current.title}
             actions={[
-              { label: "Edit page…", onSelect: () => onEdit(current) },
+              { label: "Edit Page…", onSelect: () => onEdit(current) },
               {
-                label: "Remove from board",
+                label: "Remove From Board",
                 danger: true,
                 onSelect: () => onRemove(current),
               },
@@ -450,7 +450,7 @@ export default function Boards({
 
   const offerList = offers.length > 0 && (
     <div className="wv-offers">
-      <h3>Found on your Servers</h3>
+      <h3>Found on Your Servers</h3>
       <ul>
         {offers.map((s) => (
           <li key={s.url}>
@@ -502,7 +502,7 @@ export default function Boards({
                 onClick={() => setNaming("new")}
               >
                 <Plus size={15} aria-hidden="true" />
-                New board
+                New Board
               </button>
             </li>
           </ul>
@@ -517,7 +517,7 @@ export default function Boards({
             <span />
           </div>
           <div className="wv-welcome-copy">
-            <h1 id="wv-welcome">Your web apps, beside your Servers</h1>
+            <h1 id="wv-welcome">Your Web Apps, Beside Your Servers</h1>
             <p>
               Pin the dashboards and admin pages you check every day, such as
               Grafana, your router or a container's own interface, to a board.
@@ -530,7 +530,7 @@ export default function Boards({
                 onClick={() => setNaming("new")}
               >
                 <Plus size={16} aria-hidden="true" />
-                Create a board
+                Create a Board
               </button>
             </div>
             {offerList}
@@ -584,27 +584,27 @@ export default function Boards({
                   onClick={() => setAdding(true)}
                 >
                   <Plus size={16} aria-hidden="true" />
-                  Add page
+                  Add Page
                 </button>
                 <RowMenu
                   label={board.name}
                   actions={[
                     {
-                      label: "Rename board…",
+                      label: "Rename Board…",
                       onSelect: () => setNaming("rename"),
                     },
                     {
-                      label: "Move board earlier",
+                      label: "Move Board Earlier",
                       onSelect: () => void moveBoard(-1),
                       disabled: boards[0]?.id === board.id,
                     },
                     {
-                      label: "Move board later",
+                      label: "Move Board Later",
                       onSelect: () => void moveBoard(1),
                       disabled: boards[boards.length - 1]?.id === board.id,
                     },
                     {
-                      label: "Delete board…",
+                      label: "Delete Board…",
                       danger: true,
                       onSelect: () => setDeleting(true),
                     },
@@ -622,7 +622,7 @@ export default function Boards({
               </p>
               <button type="button" onClick={() => setAdding(true)}>
                 <Plus size={16} aria-hidden="true" />
-                Find a page
+                Find a Page
               </button>
               {offerList}
             </section>
@@ -755,7 +755,7 @@ export default function Boards({
               className="danger"
               onClick={() => void removeBoard()}
             >
-              Delete board
+              Delete Board
             </button>
           </div>
         </Modal>

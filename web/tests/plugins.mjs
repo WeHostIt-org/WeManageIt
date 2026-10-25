@@ -194,7 +194,7 @@ try {
     .fill("browser-plugin-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   await page.getByRole("button", { name: /Workspace area:/ }).click();
   await page
@@ -237,7 +237,7 @@ try {
   // Review, then install as an execution.
   await page.getByRole("button", { name: "Review & install" }).click();
   dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("It can reach");
+  await expect(dialog).toContainText("It Can Reach");
   await expect(dialog).toContainText("the Service address you enter in setup");
   await expect(dialog).toContainText("List environments");
   await expect(dialog).toContainText("GET /api/environments");

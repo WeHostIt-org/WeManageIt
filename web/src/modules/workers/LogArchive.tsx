@@ -213,7 +213,7 @@ export function LogArchive() {
                 )
               }
             >
-              Archive now
+              Archive Now
             </button>
           )}
           {a.enabled ? (
@@ -223,7 +223,7 @@ export function LogArchive() {
                 disabled={busy}
                 onClick={() => void save(false)}
               >
-                Turn off
+                Turn Off
               </button>
               <button type="submit" disabled={busy}>
                 Save
@@ -235,7 +235,7 @@ export function LogArchive() {
               disabled={busy || !form.endpoint || !form.bucket}
               onClick={() => void save(true)}
             >
-              Test and turn on
+              Test and Turn On
             </button>
           )}
         </div>

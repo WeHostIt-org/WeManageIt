@@ -174,7 +174,7 @@ export default function Automation() {
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
       <SectionTitle
         eyebrow="GITOPS"
-        title="GitOps automation"
+        title="GitOps Automation"
         description="Deploy from Git without clicking: poll for new commits, reconcile drift on a schedule, apply only inside change windows, and make managed resources Git-only."
       />
       <ErrorBox error={error} />
@@ -474,7 +474,7 @@ function Editor({
               })
             }
           >
-            <Plus size={16} /> Add change window
+            <Plus size={16} /> Add Change Window
           </button>
         </fieldset>
         {existing && (
@@ -491,7 +491,7 @@ function Editor({
                 className="danger"
                 onClick={() => void remove()}
               >
-                Confirm removal
+                Confirm Removal
               </button>
             ) : (
               <button
@@ -499,13 +499,13 @@ function Editor({
                 className="danger"
                 onClick={() => setConfirmDelete(true)}
               >
-                <Trash2 size={16} /> Remove automation
+                <Trash2 size={16} /> Remove Automation
               </button>
             ))}
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="primary">Save automation</button>
+          <button className="primary">Save Automation</button>
         </div>
       </form>
     </Modal>

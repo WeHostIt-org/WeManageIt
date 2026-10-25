@@ -323,14 +323,14 @@ export default function PluginWorkspace({
               )}
               <button type="button" onClick={() => setEditing(null)}>
                 <Plus size={16} aria-hidden="true" />
-                Add connection
+                Add Connection
               </button>
             </div>
           ) : (
             plugin.configured && (
               <button type="button" onClick={() => setSetup(!setup)}>
                 <Settings2 size={16} aria-hidden="true" />
-                {setup ? "Close settings" : "Connection"}
+                {setup ? "Close Settings" : "Connection"}
               </button>
             )
           )
@@ -360,7 +360,7 @@ export default function PluginWorkspace({
             onClick={() => setEditing(null)}
           >
             <Plus size={16} aria-hidden="true" />
-            Add connection
+            Add Connection
           </button>
         </Panel>
       ) : multiple && !connected && current ? (
@@ -378,7 +378,7 @@ export default function PluginWorkspace({
               onClick={() => setEditing(current)}
             >
               <Settings2 size={16} aria-hidden="true" />
-              Open its settings
+              Open Its Settings
             </button>
           </p>
         </Panel>
@@ -498,7 +498,7 @@ function Setup({
         <div className="plugin-setup-actions">
           <button type="submit" className="primary" disabled={busy}>
             <Plug size={16} aria-hidden="true" />
-            {busy ? "Testing…" : "Save and test"}
+            {busy ? "Testing…" : "Save and Test"}
           </button>
           {plugin.testedAt && (
             <span className="muted">
@@ -581,8 +581,8 @@ function NamedSetup({
     <Modal
       title={
         connection
-          ? `${connection.name}: connection`
-          : `Add a ${m.name} connection`
+          ? `${connection.name}: Connection`
+          : `Add a ${m.name} Connection`
       }
       onClose={onClose}
     >
@@ -624,7 +624,7 @@ function NamedSetup({
           </button>
           <button type="submit" className="primary" disabled={busy}>
             <Plug size={16} aria-hidden="true" />
-            {busy ? "Testing…" : "Save and test"}
+            {busy ? "Testing…" : "Save and Test"}
           </button>
         </div>
       </form>
@@ -1239,7 +1239,7 @@ function TableView({
               setPage(page + 1);
             }}
           >
-            {s.loading ? "Loading…" : "Load more"}
+            {s.loading ? "Loading…" : "Load More"}
           </button>
         )}
       </div>
@@ -1427,7 +1427,7 @@ function TableView({
           {!paged && visible.length > shown && (
             <p className="plugin-more">
               <button type="button" onClick={() => setShown(shown + 200)}>
-                Show 200 more of {visible.length - shown}
+                Show 200 More of {visible.length - shown}
               </button>
             </p>
           )}

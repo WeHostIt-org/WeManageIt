@@ -102,13 +102,13 @@ export function ServicesTab({
           {access.admin && onFromContainer && (
             <button type="button" onClick={onFromContainer}>
               <Container size={17} aria-hidden="true" />
-              From a container
+              From a Container
             </button>
           )}
           {access.admin && onCreate && (
             <button type="button" className="primary" onClick={onCreate}>
               <Plus size={17} aria-hidden="true" />
-              Create service
+              Create Service
             </button>
           )}
         </div>
@@ -405,7 +405,7 @@ export function ServicePage({
               {access.operator && s.rollback && (
                 <button type="button" onClick={() => setDialog("rollback")}>
                   <RotateCcw size={17} aria-hidden="true" />
-                  Roll back
+                  Roll Back
                 </button>
               )}
               {access.admin && (
@@ -531,7 +531,7 @@ export function ServicePage({
                   ]}
                 />
               </Panel>
-              <Panel title="Placement and resources">
+              <Panel title="Placement and Resources">
                 <Facts
                   items={[
                     [
@@ -621,17 +621,17 @@ export function ServicePage({
         )}
         {tab === "tasks" && s && (
           <>
-            <TaskTable tasks={current} title="Current tasks" />
+            <TaskTable tasks={current} title="Current Tasks" />
             {history.length > 0 && (
-              <TaskTable tasks={history} title="Task history" />
+              <TaskTable tasks={history} title="Task History" />
             )}
           </>
         )}
         {tab === "logs" && (
-          <LogViewer title={`${name} logs`} path={base + "/logs"} />
+          <LogViewer title={`${name} Logs`} path={base + "/logs"} />
         )}
         {tab === "definition" && (
-          <Panel title="Docker's service object" meta="Read-only">
+          <Panel title="Docker's Service Object" meta="Read-only">
             <pre className="swarm-logs">{definition || "Reading…"}</pre>
           </Panel>
         )}
@@ -652,7 +652,7 @@ export function ServicePage({
       )}
       {s && (dialog === "restart" || dialog === "rollback") && (
         <Confirm
-          title={dialog === "restart" ? `Restart ${name}` : `Roll back ${name}`}
+          title={dialog === "restart" ? `Restart ${name}` : `Roll Back ${name}`}
           text={
             dialog === "restart"
               ? "Replaces every task with the same definition, a few at a time as the update policy says. Use it to pick up changed configs, secrets or a moved image tag."
@@ -713,7 +713,7 @@ function ScaleDialog({
     }
   }
   return (
-    <Modal title="Scale service" onClose={onClose}>
+    <Modal title="Scale Service" onClose={onClose}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <Field

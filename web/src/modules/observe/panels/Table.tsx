@@ -168,7 +168,7 @@ function FilterMenu({ col, values, selected, onChange }: { col: Column; values: 
           </ul>
           <div className="obs-filter-actions">
             <button type="button" onClick={() => onChange(undefined)}>
-              Clear filter
+              Clear Filter
             </button>
             <button type="button" onClick={() => setOpen(false)}>
               Done

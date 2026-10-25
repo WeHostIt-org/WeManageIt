@@ -485,7 +485,7 @@ export default function ContainerActions({
             >
               {busy
                 ? "Working…"
-                : `${confirm[0].toUpperCase() + confirm.slice(1)} container`}
+                : `${confirm[0].toUpperCase() + confirm.slice(1)} Container`}
             </button>
           </div>
         </Modal>
@@ -518,7 +518,7 @@ export default function ContainerActions({
               : "Environment values are masked."}{" "}
             {canReveal && !inspect.revealed && (
               <button className="text-button" onClick={() => view(true)}>
-                <Eye size={14} /> Reveal values
+                <Eye size={14} /> Reveal Values
               </button>
             )}
           </p>
@@ -605,7 +605,7 @@ export default function ContainerActions({
                 {busy
                   ? "Sending…"
                   : signal === "SIGKILL"
-                    ? "Kill container"
+                    ? "Kill Container"
                     : "Send " + signal}
               </button>
             </div>
@@ -668,7 +668,7 @@ export default function ContainerActions({
                 Cancel
               </button>
               <button className="primary" disabled={busy}>
-                {busy ? "Queuing…" : "Duplicate container"}
+                {busy ? "Queuing…" : "Duplicate Container"}
               </button>
             </div>
           </form>
@@ -720,7 +720,7 @@ export default function ContainerActions({
                 Cancel
               </button>
               <button className="primary" disabled={busy}>
-                {busy ? "Starting…" : "Run command"}
+                {busy ? "Starting…" : "Run Command"}
               </button>
             </div>
           </form>

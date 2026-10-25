@@ -62,7 +62,7 @@ export function ConfigurationFields({
       ) : (
         <>
           <div className="stack-subheading">
-            <h3>Override files</h3>
+            <h3>Override Files</h3>
             <button
               type="button"
               disabled={value.files.length >= 7}
@@ -80,7 +80,7 @@ export function ConfigurationFields({
               }
             >
               <Plus size={15} />
-              Add file
+              Add File
             </button>
           </div>
           <p className="muted small">
@@ -155,7 +155,7 @@ export function ConfigurationFields({
         className="stack-settings"
         open={!!value.envFile || Object.keys(value.bindings).length > 0}
       >
-        <summary>Environment and shared values</summary>
+        <summary>Environment and Shared Values</summary>
         <Field
           label="Stack .env contents"
           hint="One KEY=value per line; quotes and comments are supported on a single line. These values are encrypted in storage. Compose/Docker control variables are reserved."
@@ -194,7 +194,7 @@ export function ConfigurationFields({
         </Field>
       </details>
       <details className="stack-settings">
-        <summary>CLI options and health</summary>
+        <summary>CLI Options and Health</summary>
         <p className="muted small">
           One option per line. Global: --profile=name, --parallel=4,
           --compatibility. Deploy: --pull=always, --force-recreate,
@@ -351,13 +351,13 @@ export function SharedValues({ close }: { close?: () => void }) {
             className="danger"
             onClick={() => void deleteValue()}
           >
-            Confirm delete value
+            Confirm Delete Value
           </button>
-          <button onClick={() => setRemove(null)}>Keep value</button>
+          <button onClick={() => setRemove(null)}>Keep Value</button>
         </div>
       )}
       <form onSubmit={save}>
-        <h3>{version ? "Update value" : "New shared value"}</h3>
+        <h3>{version ? "Update Value" : "New Shared Value"}</h3>
         <Field label="Shared value name">
           <input
             required
@@ -398,18 +398,18 @@ export function SharedValues({ close }: { close?: () => void }) {
         <div className="form-actions">
           {version > 0 && (
             <button type="button" onClick={() => edit()}>
-              New value
+              New Value
             </button>
           )}
           <button className="primary" disabled={busy}>
-            {busy ? "Saving…" : "Save shared value"}
+            {busy ? "Saving…" : "Save Shared Value"}
           </button>
         </div>
       </form>
     </>
   );
   return close ? (
-    <Modal wide title="Shared variables and secrets" onClose={close}>
+    <Modal wide title="Shared Variables and Secrets" onClose={close}>
       {content}
     </Modal>
   ) : (

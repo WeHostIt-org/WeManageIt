@@ -86,7 +86,7 @@ try {
     .fill("browser-approvals-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   const workspace = (await call(page, "/api/workspaces", null, "GET"))[0].id;
 
@@ -109,16 +109,16 @@ try {
   await lead
     .getByLabel("Password", { exact: true })
     .fill("release-lead-password-2026");
-  await lead.getByRole("button", { name: "Sign in", exact: true }).click();
+  await lead.getByRole("button", { name: "Sign In", exact: true }).click();
   await lead
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   const [invite] = await call(lead, "/api/invitations", null, "GET");
   await call(lead, `/api/invitations/${invite.id}/accept`);
 
   // The admin makes a release group with them in it.
   await automation(page);
-  await nav(page, "Workspace settings");
+  await nav(page, "Workspace Settings");
   const groups = page.getByRole("region", { name: "Groups" });
   await groups.getByRole("button", { name: "New group" }).click();
   const groupDialog = page.locator("dialog", { hasText: "New group" });
@@ -170,7 +170,7 @@ try {
   // The release lead answers it from Approvals.
   await lead.reload();
   await lead
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   await automation(lead);
   await nav(lead, "Approvals");

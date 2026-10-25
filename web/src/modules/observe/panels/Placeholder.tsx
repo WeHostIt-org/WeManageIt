@@ -22,7 +22,7 @@ export default function PlaceholderPanel(props: PanelProps) {
         {json && (
           <>
             <button type="button" aria-expanded={show} onClick={() => setShow((s) => !s)}>
-              {show ? "Hide original JSON" : "View original JSON"}
+              {show ? "Hide Original JSON" : "View Original JSON"}
             </button>
             {show && (
               <pre className="obs-placeholder-json" style={{ maxHeight: Math.max(80, height - 110) }} tabIndex={0}>

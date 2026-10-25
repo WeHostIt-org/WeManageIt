@@ -102,7 +102,7 @@ export function LandsIn({ manifest: m }: { manifest: Manifest }) {
               aria-expanded={false}
               onClick={() => setAll(true)}
             >
-              +{more} more
+              +{more} More
             </button>
           )}
         </div>

@@ -61,8 +61,8 @@ export default function LogsBrowser(_props: { user: User }) {
   return (
     <div className="workspace-page ox-page">
       <ResourceHeader
-        crumbs={[{ label: "Observe" }, { label: "Logs browser" }]}
-        title="Logs browser"
+        crumbs={[{ label: "Observe" }, { label: "Logs Browser" }]}
+        title="Logs Browser"
         meta="Services, levels over time and the labels in your logs"
         actions={
           <>
@@ -107,10 +107,10 @@ export default function LogsBrowser(_props: { user: User }) {
           </ul>
         </Panel>
         <div className="ox-stack">
-          <Panel title={pick ? `Levels over time: ${group} ${pick}` : "Levels over time"} meta="Lines per interval, by level">
+          <Panel title={pick ? `Levels Over Time: ${group} ${pick}` : "Levels Over Time"} meta="Lines per interval, by level">
             <Viz
               type="timeseries"
-              title="Log volume by level"
+              title="Log Volume by Level"
               frames={framesOf(volume)}
               range={range}
               height={200}
@@ -121,7 +121,7 @@ export default function LogsBrowser(_props: { user: User }) {
           </Panel>
           {pick && (
             <Panel
-              title={`Latest lines: ${pick}`}
+              title={`Latest Lines: ${pick}`}
               action={
                 <button type="button" onClick={() => openExplore({ ds: uid, queries: [{ refId: "A", datasource: { uid }, expr: selector }], range })}>
                   <Telescope size={16} aria-hidden="true" /> Open in Explore
@@ -131,7 +131,7 @@ export default function LogsBrowser(_props: { user: User }) {
               <Viz type="logs" title={`Lines of ${pick}`} frames={framesOf(lines)} range={range} height={360} loading={!lines} options={{ showTime: true, wrapLogMessage: true }} />
             </Panel>
           )}
-          <Panel title="Top labels" meta="By number of values" flush>
+          <Panel title="Top Labels" meta="By number of values" flush>
             <div className="table-scroll" tabIndex={0} role="region" aria-label="Top labels">
               <table className="ox-table">
                 <thead>

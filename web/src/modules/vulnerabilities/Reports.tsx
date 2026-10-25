@@ -87,7 +87,7 @@ export function DraftList({
                       .catch((e) => setError(message(e)))
                   }
                 >
-                  {approve ? "Mark reviewed" : "Reject"}
+                  {approve ? "Mark Reviewed" : "Reject"}
                 </button>
               ))}
             </div>
@@ -214,7 +214,7 @@ export function ReportsTab({
       )}
       {role !== "viewer" && (
         <>
-          <h4>AI drafts</h4>
+          <h4>AI Drafts</h4>
           {data.policy.ai.enabled || drafts.length > 0 ? (
             <>
               <button
@@ -228,7 +228,7 @@ export function ReportsTab({
                 }
               >
                 <Sparkles size={16} />
-                Draft this week's report
+                Draft This Week's Report
               </button>
               <DraftList
                 drafts={drafts}

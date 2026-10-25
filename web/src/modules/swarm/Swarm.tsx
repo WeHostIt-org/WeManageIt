@@ -118,7 +118,7 @@ export default function Swarm({
         )}
         {swarms?.length === 0 && (
           <Empty
-            title="No Swarms connected"
+            title="No Swarms Connected"
             action={
               admin ? (
                 <button
@@ -401,13 +401,13 @@ function SwarmWorkspace({
                 disabled={loading}
               >
                 <RefreshCw size={17} aria-hidden="true" />
-                Check now
+                Check Now
               </button>
               {admin && (
                 <>
                   <button type="button" onClick={() => setJoin(true)}>
                     <KeyRound size={17} aria-hidden="true" />
-                    Join commands
+                    Join Commands
                   </button>
                   <button type="button" onClick={onEdit}>
                     <Pencil size={17} aria-hidden="true" />
@@ -707,7 +707,7 @@ function ConnectSwarm({
   }
   if (savedID)
     return (
-      <Modal title="Swarm saved with warnings" onClose={() => onSaved(savedID)}>
+      <Modal title="Swarm Saved with Warnings" onClose={() => onSaved(savedID)}>
         <p>
           The Swarm was saved, but some manager Servers did not answer. They
           stay in the list and are tried in order whenever the others are down.
@@ -826,7 +826,7 @@ function ConnectSwarm({
                 disabled={busy}
                 onClick={() => void remove()}
               >
-                Confirm disconnect
+                Confirm Disconnect
               </button>
             ) : (
               <button type="button" onClick={() => setConfirmRemove(true)}>
@@ -840,7 +840,7 @@ function ConnectSwarm({
             Cancel
           </button>
           <button className="primary" disabled={busy || managers.length === 0}>
-            {swarm ? "Save changes" : "Connect"}
+            {swarm ? "Save Changes" : "Connect"}
           </button>
         </div>
       </form>
@@ -869,7 +869,7 @@ function JoinCommands({
       .catch((e) => setError(message(e)));
   }, [swarm]);
   return (
-    <Modal title="Join commands" onClose={onClose} wide>
+    <Modal title="Join Commands" onClose={onClose} wide>
       <ErrorBox error={error} />
       <p>
         Run one of these on a host with Docker to add it to the Swarm. The

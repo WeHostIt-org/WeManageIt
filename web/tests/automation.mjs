@@ -108,7 +108,7 @@ try {
   );
   await page.reload();
   await navigation()
-    .getByRole("button", { name: "GitOps automation", exact: true })
+    .getByRole("button", { name: "GitOps Automation", exact: true })
     .click();
   const table = page.getByRole("table", { name: "GitOps automation" });
   const repoRow = table.locator("tbody tr", { hasText: "web-config" });
@@ -213,7 +213,7 @@ try {
   await viewer
     .getByLabel("Password", { exact: true })
     .fill("browser-automation-viewer-2026");
-  await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
+  await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer).waitFor();
   await expect(
     navigation(viewer).getByRole("button", { name: "GitOps automation" }),

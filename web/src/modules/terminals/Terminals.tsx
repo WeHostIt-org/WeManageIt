@@ -122,11 +122,11 @@ export default function Terminals({
           <div className="toolbar">
             <button onClick={() => setEditing(true)}>
               <Settings2 size={16} />
-              Terminal settings
+              Terminal Settings
             </button>
             <button className="primary" onClick={() => setCreating(true)}>
               <Plus size={18} />
-              New terminal
+              New Terminal
             </button>
           </div>
         }
@@ -160,11 +160,11 @@ export default function Terminals({
         </aside>
         {!current ? (
           <Empty
-            title="Open a terminal"
+            title="Open a Terminal"
             action={
               <button className="primary" onClick={() => setCreating(true)}>
                 <SquareTerminal size={16} />
-                New terminal
+                New Terminal
               </button>
             }
           >
@@ -199,7 +199,7 @@ export default function Terminals({
               )}
               <button className="danger" onClick={() => setConfirmClose(true)}>
                 <X size={16} />
-                {current.state === "exited" ? "Remove" : "Close terminal"}
+                {current.state === "exited" ? "Remove" : "Close Terminal"}
               </button>
             </div>
             <Suspense
@@ -260,7 +260,7 @@ export default function Terminals({
           <div className="form-actions">
             <button onClick={() => setConfirmClose(false)}>Cancel</button>
             <button className="danger" onClick={() => void close()}>
-              Close terminal
+              Close Terminal
             </button>
           </div>
         </Modal>
@@ -303,7 +303,7 @@ function NewTerminal({
     setBusy(false);
   }
   return (
-    <Modal title="New terminal" onClose={onClose}>
+    <Modal title="New Terminal" onClose={onClose}>
       <form onSubmit={submit}>
         <Field label="Environment">
           <select
@@ -388,7 +388,7 @@ function NewTerminal({
           </button>
           <button className="primary" disabled={busy || !environmentId}>
             <SquareTerminal size={16} />
-            Open terminal
+            Open Terminal
           </button>
         </div>
       </form>
@@ -416,7 +416,7 @@ function SettingsDialog({
     }
   }
   return (
-    <Modal title="Terminal settings" onClose={onClose}>
+    <Modal title="Terminal Settings" onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <label className="check">
@@ -472,7 +472,7 @@ function SettingsDialog({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="primary">Save settings</button>
+          <button className="primary">Save Settings</button>
         </div>
       </form>
     </Modal>

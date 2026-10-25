@@ -66,7 +66,7 @@ export default function Fleets({
   const tabs: [Tab, string, number][] = [
     ["groups", "Groups", groups?.length ?? 0],
     ["deployments", "Deployments", deployments.length],
-    ["edge", "Edge jobs", jobs.length],
+    ["edge", "Edge Jobs", jobs.length],
     ...(admin ? ([["policies", "Policies", policies.length]] as [Tab, string, number][]) : []),
   ];
   const current = tabs.some(([t]) => t === tab) ? tab : "groups";

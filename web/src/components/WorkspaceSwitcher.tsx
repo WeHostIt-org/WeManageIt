@@ -16,7 +16,11 @@ import {
   Check,
   type LucideIcon,
 } from "lucide-react";
-import { workspaceAreas, type WorkspaceArea } from "../lib/workspaces";
+import {
+  areaTitle,
+  workspaceAreas,
+  type WorkspaceArea,
+} from "../lib/workspaces";
 // Keyed by area, so an area added to workspaceAreas without an icon or a
 // description fails the type check instead of rendering an undefined icon,
 // which blanked the page when the list was positional.
@@ -107,13 +111,13 @@ export default function WorkspaceSwitcher({
       <button
         ref={trigger}
         className="workspace-trigger"
-        aria-label={`Workspace area: ${area}`}
+        aria-label={`Workspace area: ${areaTitle(area)}`}
         aria-expanded={open}
         aria-controls="workspace-options"
         onClick={() => setOpen(!open)}
       >
         <Icon size={19} />
-        <span>{area}</span>
+        <span>{areaTitle(area)}</span>
         <ChevronDown size={16} />
       </button>
       {open && (
@@ -138,7 +142,7 @@ export default function WorkspaceSwitcher({
               >
                 <AreaIcon size={21} />
                 <span>
-                  <strong>{name}</strong>
+                  <strong>{areaTitle(name)}</strong>
                   <small>
                     {allowed
                       ? descriptions[name]

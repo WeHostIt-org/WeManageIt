@@ -181,7 +181,7 @@ export default function Code({
         </div>
         <button onClick={() => setCreating(true)}>
           <FilePlus2 size={18} />
-          New file
+          New File
         </button>
       </div>
       <ErrorBox error={error} />
@@ -256,7 +256,7 @@ export default function Code({
                     disabled={!dirty}
                     onClick={() => setMode("compare")}
                   >
-                    Compare with live
+                    Compare with Live
                   </button>
                 </div>
                 {source.draft !== null && (
@@ -265,7 +265,7 @@ export default function Code({
                     onClick={() => void discard()}
                   >
                     <RotateCcw size={16} />
-                    Discard changes to this file
+                    Discard Changes to This File
                   </button>
                 )}
               </div>
@@ -275,7 +275,7 @@ export default function Code({
                     This is a content file. Editors change it in Content; change
                     it here only for what the forms cannot do.
                   </span>
-                  <button onClick={onContent}>Open content</button>
+                  <button onClick={onContent}>Open Content</button>
                 </p>
               )}
               <Suspense fallback={<p className="muted">Loading the editor…</p>}>
@@ -330,7 +330,7 @@ function NewFile({
     !path.startsWith(".git/") &&
     !path.endsWith("/");
   return (
-    <Modal title="New file" onClose={onClose}>
+    <Modal title="New File" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

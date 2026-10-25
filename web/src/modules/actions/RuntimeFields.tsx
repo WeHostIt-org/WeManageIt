@@ -326,7 +326,7 @@ export function RuntimeFields({
             className="text-button"
             onClick={() => setDefaults(true)}
           >
-            Instance defaults and requirement…
+            Instance Defaults and Requirement…
           </button>
           {defaults &&
             createPortal(
@@ -428,7 +428,7 @@ export function RuntimeFields({
               }
             >
               <Plus size={16} />
-              Add variable
+              Add Variable
             </button>
           </fieldset>
         </>

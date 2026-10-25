@@ -79,7 +79,7 @@ try {
     .fill("browser-schedules-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
-    .getByRole("heading", { name: "Operations overview", exact: true })
+    .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
   await call("/api/actions", {
     name: "report",

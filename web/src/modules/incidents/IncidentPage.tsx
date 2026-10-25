@@ -296,7 +296,7 @@ function Timeline({ i, onChanged }: { i: Incident; onChanged: () => void }) {
           </Field>
           <div className="form-actions">
             <button type="submit" className="primary">
-              Add note
+              Add Note
             </button>
           </div>
         </form>
@@ -399,7 +399,7 @@ function ReviewTab({ i }: { i: Incident }) {
                 setMissing(false);
               }}
             >
-              Start a review
+              Start a Review
             </button>
           )}
         </Panel>
@@ -428,7 +428,7 @@ function ReviewTab({ i }: { i: Incident }) {
             <div className="form-actions">
               {editable && (
                 <button type="button" onClick={save}>
-                  Save draft
+                  Save Draft
                 </button>
               )}
               {i.can?.includes("review") && review.state !== "published" && review.version > 0 && (
@@ -438,14 +438,14 @@ function ReviewTab({ i }: { i: Incident }) {
               )}
               {i.can?.includes("review") && review.state === "published" && (
                 <button type="button" onClick={() => publish("reopen")}>
-                  Reopen review
+                  Reopen Review
                 </button>
               )}
             </div>
           </Panel>
         )
       )}
-      <Panel title="Action items" flush>
+      <Panel title="Action Items" flush>
         <ul className="inc-list">
           {items.length === 0 && <li>No action items</li>}
           {items.map((a) => (

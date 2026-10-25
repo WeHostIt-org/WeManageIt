@@ -30,16 +30,16 @@ const areaOf = {
   Environments: "Infrastructure",
   Servers: "Infrastructure",
   Containers: "Infrastructure",
-  "Compose stacks": "Infrastructure",
+  "Compose Stacks": "Infrastructure",
   Executions: "Automation",
-  Security: "Security & access",
-  "Identity & access": "Security & access",
-  "Git repositories": "Integrations",
+  Security: "Security & Access",
+  "Identity & Access": "Security & Access",
+  "Git Repositories": "Integrations",
 };
 // Sign out lives in the account menu.
 async function signOut(p) {
   await p.locator('summary[aria-label^="Account:"]').click();
-  await p.getByRole("button", { name: "Sign out", exact: true }).click();
+  await p.getByRole("button", { name: "Sign Out", exact: true }).click();
 }
 async function go(p, name) {
   const button = p
@@ -61,7 +61,7 @@ try {
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
-  assert.equal(await page.getByText("Every fleet starts with one").count(), 1);
+  assert.equal(await page.getByText("Every Fleet Starts with One").count(), 1);
   if (process.env.WMI_SCREENSHOT_DIR)
     await page.screenshot({
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "overview.png"),
@@ -71,7 +71,7 @@ try {
   const security = async () => go(page, "Security");
   // Sign-in settings and providers live in Identity & access.
   const providersTab = async () => {
-    await go(page, "Identity & access");
+    await go(page, "Identity & Access");
     await page.getByRole("tab", { name: "Providers" }).click();
   };
   await providersTab();
@@ -80,12 +80,12 @@ try {
     .getByLabel("Allow self-registration (local and SSO)", { exact: true })
     .check();
   await page
-    .getByRole("button", { name: "Save sign-in settings", exact: true })
+    .getByRole("button", { name: "Save Sign-In Settings", exact: true })
     .click();
   await page.getByText("Sign-in settings saved.", { exact: true }).waitFor();
   await security();
   await page
-    .getByRole("button", { name: "Set up authenticator", exact: true })
+    .getByRole("button", { name: "Set Up Authenticator", exact: true })
     .click();
   const totpSecret = await page
     .getByLabel("Authenticator setup key", { exact: true })
@@ -106,11 +106,11 @@ try {
   ).padStart(6, "0");
   await page.getByLabel("Authenticator code", { exact: true }).fill(code);
   await page
-    .getByRole("button", { name: "Enable authenticator", exact: true })
+    .getByRole("button", { name: "Enable Authenticator", exact: true })
     .click();
   await page.getByLabel("Recovery codes", { exact: true }).waitFor();
   await page
-    .getByRole("button", { name: "I saved my recovery codes", exact: true })
+    .getByRole("button", { name: "I Saved My Recovery Codes", exact: true })
     .click();
   const cdp = await context.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
@@ -127,20 +127,20 @@ try {
   await page
     .getByLabel("Passkey name", { exact: true })
     .fill("Browser authenticator");
-  await page.getByRole("button", { name: "Add passkey", exact: true }).click();
+  await page.getByRole("button", { name: "Add Passkey", exact: true }).click();
   await page.getByLabel("Recovery codes", { exact: true }).waitFor();
   const recovery = (
     await page.getByLabel("Recovery codes", { exact: true }).inputValue()
   ).split("\n");
   assert.equal(recovery.length, 8);
   await page
-    .getByRole("button", { name: "I saved my recovery codes", exact: true })
+    .getByRole("button", { name: "I Saved My Recovery Codes", exact: true })
     .click();
   await page
     .getByLabel("API key name", { exact: true })
     .fill("Read-only browser key");
   await page
-    .getByRole("button", { name: "Create API key", exact: true })
+    .getByRole("button", { name: "Create API Key", exact: true })
     .click();
   const apiKey = await page
     .getByLabel("New API key", { exact: true })
@@ -162,11 +162,11 @@ try {
     403,
   );
   await page
-    .getByRole("button", { name: "I saved my API key", exact: true })
+    .getByRole("button", { name: "I Saved My API Key", exact: true })
     .click();
-  await page.getByRole("button", { name: "Revoke key", exact: true }).click();
+  await page.getByRole("button", { name: "Revoke Key", exact: true }).click();
   await page
-    .getByRole("button", { name: "Confirm removal", exact: true })
+    .getByRole("button", { name: "Confirm Removal", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   assert.equal(
@@ -179,7 +179,7 @@ try {
   );
   await providersTab();
   await page
-    .getByRole("button", { name: "Add identity provider", exact: true })
+    .getByRole("button", { name: "Add Identity Provider", exact: true })
     .click();
   await page
     .getByRole("radiogroup", { name: "Provider template" })
@@ -192,7 +192,7 @@ try {
     .getByLabel("OAuth client secret", { exact: true })
     .fill("browser-client-secret");
   await page
-    .getByRole("button", { name: "Save identity provider", exact: true })
+    .getByRole("button", { name: "Save Identity Provider", exact: true })
     .click();
   await page.getByRole("heading", { name: "Google", exact: true }).waitFor();
   await page
@@ -204,12 +204,12 @@ try {
   const signup = await registrationContext.newPage();
   await signup.goto(base);
   await signup
-    .getByRole("button", { name: "Create an account", exact: true })
+    .getByRole("button", { name: "Create an Account", exact: true })
     .click();
   await signup.getByLabel("Username", { exact: true }).fill("pending-member");
   await signup.getByLabel("Password", { exact: true }).fill(password);
   await signup
-    .getByRole("button", { name: "Create account", exact: true })
+    .getByRole("button", { name: "Create Account", exact: true })
     .click();
   await signup
     .getByText(
@@ -218,7 +218,7 @@ try {
     )
     .waitFor();
   await page.reload();
-  await go(page, "Identity & access");
+  await go(page, "Identity & Access");
   await page
     .getByRole("region", { name: "Waiting for approval" })
     .getByRole("button", { name: "Approve pending-member" })
@@ -231,7 +231,7 @@ try {
   await security();
   await signup.getByLabel("Username", { exact: true }).fill("pending-member");
   await signup.getByLabel("Password", { exact: true }).fill(password);
-  await signup.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signup.getByRole("button", { name: "Sign In", exact: true }).click();
   await signup.getByRole("heading", { name: "Operations overview" }).waitFor();
 
   // Your own sessions, and why someone has access.
@@ -240,7 +240,7 @@ try {
       .getByRole("region", { name: "Signed-in sessions" })
       .getByText("This browser"),
   ).toBeVisible();
-  await go(page, "Identity & access");
+  await go(page, "Identity & Access");
   await page
     .getByRole("table", { name: "Accounts" })
     .getByRole("button", { name: "pending-member", exact: true })
@@ -269,7 +269,7 @@ try {
     .click();
   await expect(page.getByText("Signed out 1 session.")).toBeVisible();
   await signup.reload();
-  await signup.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  await signup.getByRole("button", { name: "Sign In", exact: true }).waitFor();
   await page
     .getByRole("navigation", { name: "Breadcrumb" })
     .getByRole("button", { name: "Identity & access" })
@@ -291,7 +291,7 @@ try {
     .click();
   await page.getByText("pending-member is disabled.").waitFor();
   await signup.reload();
-  await signup.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  await signup.getByRole("button", { name: "Sign In", exact: true }).waitFor();
   await registrationContext.close();
   if (process.env.WMI_SCREENSHOT_DIR)
     await page.screenshot({
@@ -320,34 +320,34 @@ try {
   await signOut(page);
   await page.getByLabel("Username", { exact: true }).fill("browser-admin");
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await page
-    .getByRole("heading", { name: "Verify your sign-in", exact: true })
+    .getByRole("heading", { name: "Verify Your Sign-In", exact: true })
     .waitFor();
-  await page.getByRole("button", { name: "Use passkey", exact: true }).click();
+  await page.getByRole("button", { name: "Use Passkey", exact: true }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await signOut(page);
   await page.getByLabel("Username", { exact: true }).fill("browser-admin");
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await page
     .getByLabel("Authenticator or recovery code", { exact: true })
     .fill(recovery[0]);
-  await page.getByRole("button", { name: "Verify code", exact: true }).click();
+  await page.getByRole("button", { name: "Verify Code", exact: true }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await security();
   await page
-    .getByRole("button", { name: "Remove authenticator", exact: true })
+    .getByRole("button", { name: "Remove Authenticator", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Confirm removal", exact: true })
+    .getByRole("button", { name: "Confirm Removal", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page
-    .getByRole("button", { name: "Remove passkey", exact: true })
+    .getByRole("button", { name: "Remove Passkey", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Confirm removal", exact: true })
+    .getByRole("button", { name: "Confirm Removal", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await cdp.send("WebAuthn.removeVirtualAuthenticator", {
@@ -356,7 +356,7 @@ try {
   await cdp.detach();
   await go(page, "Environments");
   await page
-    .getByRole("button", { name: "Connect environment", exact: true })
+    .getByRole("button", { name: "Connect Environment", exact: true })
     .click();
   await page.getByLabel("Environment name").fill("Browser test engine");
   await page.getByLabel("Tags").fill("test, local");
@@ -373,12 +373,12 @@ try {
   await page.getByRole("heading", { name: "Renamed engine" }).waitFor();
   await go(page, "Servers");
   await page
-    .getByRole("button", { name: "Create onboarding key", exact: true })
+    .getByRole("button", { name: "Create Onboarding Key", exact: true })
     .click();
   await page.getByLabel("Key name", { exact: true }).fill("Fleet onboarding");
   await page.getByLabel("Default tags").fill("production, toronto");
   await page.getByLabel("Maximum enrolments").fill("2");
-  await page.getByRole("button", { name: "Create key", exact: true }).click();
+  await page.getByRole("button", { name: "Create Key", exact: true }).click();
   const enrollmentKey = await page
     .getByLabel("Onboarding key", { exact: true })
     .inputValue();
@@ -443,10 +443,10 @@ try {
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "servers.png"),
       fullPage: true,
     });
-  await page.getByRole("button", { name: "Revoke key", exact: true }).click();
+  await page.getByRole("button", { name: "Revoke Key", exact: true }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Revoke key", exact: true })
+    .getByRole("button", { name: "Revoke Key", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   const hostCard = page.locator("article").filter({
@@ -488,20 +488,20 @@ try {
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
 
   await go(page, "Executions");
-  await page.getByRole("button", { name: "Pause queue", exact: true }).click();
+  await page.getByRole("button", { name: "Pause Queue", exact: true }).click();
   await page
     .getByText(
       "Queue paused. Running work finishes; nothing new starts until you resume it.",
     )
     .waitFor();
-  await go(page, "Git repositories");
+  await go(page, "Git Repositories");
   await page.getByRole("button", { name: /^Accounts/ }).click();
   for (const [name, address] of [
     ["Work account", "https://git.example.org"],
     ["Other account", "https://other.example.org"],
   ]) {
     await page
-      .getByRole("button", { name: "Add account", exact: true })
+      .getByRole("button", { name: "Add Account", exact: true })
       .click();
     await page.getByLabel("Account name", { exact: true }).fill(name);
     await page.getByLabel("Account address", { exact: true }).fill(address);
@@ -510,7 +510,7 @@ try {
       .getByLabel("Access token", { exact: true })
       .fill("browser-test-token");
     await page
-      .getByRole("button", { name: "Save account", exact: true })
+      .getByRole("button", { name: "Save Account", exact: true })
       .click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
@@ -524,7 +524,7 @@ try {
     ],
   ]) {
     await page
-      .getByRole("button", { name: "Add repository", exact: true })
+      .getByRole("button", { name: "Add Repository", exact: true })
       .click();
     await page.getByLabel("Repository name", { exact: true }).fill(name);
     await page.getByLabel("Repository URL", { exact: true }).fill(address);
@@ -541,7 +541,7 @@ try {
         .getByLabel("Pinned commit", { exact: true })
         .fill("a".repeat(40));
     await page
-      .getByRole("button", { name: "Save repository", exact: true })
+      .getByRole("button", { name: "Save Repository", exact: true })
       .click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
@@ -554,10 +554,10 @@ try {
     .getByText("pending", { exact: true })
     .waitFor();
   await page
-    .getByRole("button", { name: "Cancel execution", exact: true })
+    .getByRole("button", { name: "Cancel Execution", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Confirm cancellation", exact: true })
+    .getByRole("button", { name: "Confirm Cancellation", exact: true })
     .click();
   await page
     .getByRole("dialog")
@@ -567,16 +567,16 @@ try {
   await workRepo.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Branch", { exact: true }).fill("release/stable");
   await page
-    .getByRole("button", { name: "Save repository", exact: true })
+    .getByRole("button", { name: "Save Repository", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await workRepo
-    .getByRole("button", { name: "Webhook secret", exact: true })
+    .getByRole("button", { name: "Webhook Secret", exact: true })
     .click();
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await page
     .getByRole("heading", {
-      name: "Webhook setup \u2014 copy the secret now",
+      name: "Webhook Setup \u2014 Copy the Secret Now",
       exact: true,
     })
     .waitFor();
@@ -620,33 +620,33 @@ try {
     .filter({
       has: page.getByRole("heading", { name: "Work account", exact: true }),
     })
-    .getByRole("button", { name: "Edit account", exact: true })
+    .getByRole("button", { name: "Edit Account", exact: true })
     .click();
   assert.equal(
     await page.getByLabel("Access token", { exact: true }).inputValue(),
     "",
   );
-  await page.getByRole("button", { name: "Save account", exact: true }).click();
+  await page.getByRole("button", { name: "Save Account", exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   for (const name of ["Work account", "Other account"]) {
     await page
       .locator(".git-card")
       .filter({ has: page.getByRole("heading", { name, exact: true }) })
-      .getByRole("button", { name: "Remove account", exact: true })
+      .getByRole("button", { name: "Remove Account", exact: true })
       .click();
     await page.getByRole("button", { name: "Confirm", exact: true }).click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   await go(page, "Containers");
   await page
-    .getByRole("button", { name: "Create container", exact: true })
+    .getByRole("button", { name: "Create Container", exact: true })
     .click();
   await page.getByLabel("Name", { exact: true }).fill("browser-container");
   await page.getByLabel("Image", { exact: true }).fill("nginx:alpine");
   await page.getByLabel("Network", { exact: true }).fill("bridge");
-  await page.getByRole("button", { name: "Add port", exact: true }).click();
+  await page.getByRole("button", { name: "Add Port", exact: true }).click();
   await page.getByLabel("Protocol 1", { exact: true }).selectOption("udp");
-  await page.getByRole("button", { name: "Add mount", exact: true }).click();
+  await page.getByRole("button", { name: "Add Mount", exact: true }).click();
   await page.getByLabel("Mount type 1", { exact: true }).selectOption("bind");
   await page.getByLabel("Source 1", { exact: true }).fill("/srv/data");
   await page.getByLabel("Container path 1", { exact: true }).fill("/data");
@@ -664,17 +664,17 @@ try {
     });
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Create container", exact: true })
+    .getByRole("button", { name: "Create Container", exact: true })
     .click();
   await page
     .getByRole("dialog")
     .getByText("pending", { exact: true })
     .waitFor();
   await page
-    .getByRole("button", { name: "Cancel execution", exact: true })
+    .getByRole("button", { name: "Cancel Execution", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Confirm cancellation", exact: true })
+    .getByRole("button", { name: "Confirm Cancellation", exact: true })
     .click();
   await page
     .getByRole("dialog")
@@ -757,7 +757,7 @@ try {
   await page.getByLabel("Image", { exact: true }).fill("nginx:new");
   await page.getByLabel("I understand this replaces", { exact: false }).check();
   await page
-    .getByRole("button", { name: "Queue replacement", exact: true })
+    .getByRole("button", { name: "Queue Replacement", exact: true })
     .click();
   await page
     .getByText("Container changed. Reopen the editor and review it again", {
@@ -813,14 +813,14 @@ try {
   const run = page.locator('[aria-label="Run"]');
   await run.getByText("Waiting", { exact: true }).waitFor();
   await run
-    .getByRole("button", { name: "Cancel execution", exact: true })
+    .getByRole("button", { name: "Cancel Execution", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Confirm cancellation", exact: true })
+    .getByRole("button", { name: "Confirm Cancellation", exact: true })
     .click();
   await run.getByText("Cancelled", { exact: true }).waitFor();
   await run.getByRole("button", { name: "Close run", exact: true }).click();
-  await page.getByRole("button", { name: "Resume queue", exact: true }).click();
+  await page.getByRole("button", { name: "Resume Queue", exact: true }).click();
   await page
     .getByText("Queue resumed. Waiting work starts as slots free up.")
     .waitFor();
@@ -833,7 +833,7 @@ try {
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "executions.png"),
       fullPage: true,
     });
-  await go(page, "Compose stacks");
+  await go(page, "Compose Stacks");
   await page.getByRole("button", { name: /browser-stack/ }).click();
   await page.getByRole("button", { name: "Forget Stack" }).click();
   await page.getByRole("button", { name: "Confirm forget" }).click();
@@ -862,7 +862,7 @@ try {
     .click();
   await page.getByRole("button", { name: "Forget Renamed engine" }).click();
   await page
-    .getByRole("button", { name: "Forget environment", exact: true })
+    .getByRole("button", { name: "Forget Environment", exact: true })
     .click();
   await page
     .getByRole("heading", { name: "Your first connection starts here" })
@@ -891,12 +891,12 @@ try {
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByLabel("Username", { exact: true }).fill("browser-viewer");
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await page.setViewportSize({ width: 1440, height: 1000 });
   assert.equal(
     await page
-      .getByRole("button", { name: "Connect environment", exact: true })
+      .getByRole("button", { name: "Connect Environment", exact: true })
       .count(),
     0,
   );
@@ -931,7 +931,7 @@ try {
   assert.equal(
     await page
       .getByRole("navigation", { name: "Main navigation", exact: true })
-      .getByRole("button", { name: "Git repositories", exact: true })
+      .getByRole("button", { name: "Git Repositories", exact: true })
       .count(),
     0,
   );

@@ -87,7 +87,7 @@ function InventoryHome({ admin }: { admin: boolean }) {
     ["projects", "Projects"],
     ["matches", "Matches"],
     ...(admin
-      ? ([["settings", "Sources and settings"]] as [Tab, string][])
+      ? ([["settings", "Sources and Settings"]] as [Tab, string][])
       : []),
   ];
   return (
@@ -366,7 +366,7 @@ function AssetList({
         {selected.length > 0 && (
           <button onClick={() => setBulk(true)}>
             <CheckSquare size={16} />
-            Change {selected.length} selected
+            Change {selected.length} Selected
           </button>
         )}
         <button
@@ -397,7 +397,7 @@ function AssetList({
         </button>
         <button className="primary" onClick={() => setCreating(true)}>
           <Plus size={16} />
-          New asset
+          New Asset
         </button>
       </div>
       <ErrorBox error={error} />
@@ -628,7 +628,7 @@ function BulkEdit({
     }
   }
   return (
-    <Modal title={`Change ${ids.length} assets`} onClose={onClose}>
+    <Modal title={`Change ${ids.length} Assets`} onClose={onClose}>
       <form onSubmit={save} className="details-form">
         <ErrorBox error={error} />
         {result ? (
@@ -747,7 +747,7 @@ function NewAsset({ onClose }: { onClose: () => void }) {
     }
   }
   return (
-    <Modal title="New asset" onClose={onClose}>
+    <Modal title="New Asset" onClose={onClose}>
       <form onSubmit={save} className="details-form">
         <ErrorBox error={error} />
         <Field
@@ -844,7 +844,7 @@ export function ImportDialog({
     }
   }
   return (
-    <Modal title="Import assets from CSV" onClose={onClose} wide>
+    <Modal title="Import Assets From CSV" onClose={onClose} wide>
       <div className="details-form">
         <ErrorBox error={error} />
         <p className="muted small">
@@ -958,12 +958,12 @@ function Projects() {
       <div className="inv-actions">
         <button className="primary" onClick={() => setEditing({})}>
           <Plus size={16} />
-          New project
+          New Project
         </button>
       </div>
       <ErrorBox error={error} />
       {projects.length === 0 ? (
-        <Empty title="No projects">
+        <Empty title="No Projects">
           Create one, then set it on assets or groups of assets.
         </Empty>
       ) : (
@@ -1016,7 +1016,7 @@ function Projects() {
       )}
       {editing && (
         <Modal
-          title={editing.id ? "Edit project" : "New project"}
+          title={editing.id ? "Edit Project" : "New Project"}
           onClose={() => setEditing(null)}
         >
           <form onSubmit={save} className="details-form">
@@ -1163,7 +1163,7 @@ function Matches() {
                           className="text-button"
                           onClick={() => decide(m, "reject")}
                         >
-                          {m.conflict ? "Dismiss" : "Keep apart"}
+                          {m.conflict ? "Dismiss" : "Keep Apart"}
                         </button>
                       </>
                     )}
@@ -1298,7 +1298,7 @@ function SettingsTab() {
           Resolve domains to find the Servers they point to (lookups only,
           through the probe guard; nothing connects)
         </label>
-        <h2>Warranty and ownership</h2>
+        <h2>Warranty and Ownership</h2>
         <Field
           label="Warranty alerts (days before the end)"
           hint="Up to four values, comma separated."
@@ -1331,7 +1331,7 @@ function SettingsTab() {
             ))}
           </select>
         </Field>
-        <h2>Impact policy</h2>
+        <h2>Impact Policy</h2>
         <p className="muted small">
           Impact is shown before disruptive operations. These rules add
           friction; they never replace step-up or approvals. All are off by
@@ -1392,7 +1392,7 @@ function SettingsTab() {
           approved
         </label>
         <div className="form-actions">
-          <button className="primary">Save settings</button>
+          <button className="primary">Save Settings</button>
         </div>
       </form>
       <section className="panel">
@@ -1438,7 +1438,7 @@ function SettingsTab() {
                       className="text-button"
                       onClick={() => collect(x.source)}
                     >
-                      Collect now
+                      Collect Now
                     </button>
                   </td>
                 </tr>
@@ -1448,7 +1448,7 @@ function SettingsTab() {
         </div>
       </section>
       <section className="panel details-form">
-        <h2>Backstage catalog import</h2>
+        <h2>Backstage Catalog Import</h2>
         <p className="muted small">
           Reads catalog-info.yaml files from Git repositories WeManageIt knows.
           Components and Systems become services, Resources external assets,
@@ -1524,10 +1524,10 @@ function SettingsTab() {
               })
             }
           >
-            Add repository
+            Add Repository
           </button>
           <button type="button" className="primary" onClick={saveBackstage}>
-            Save import
+            Save Import
           </button>
         </div>
       </section>

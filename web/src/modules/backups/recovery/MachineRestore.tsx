@@ -196,7 +196,7 @@ export function MachineTargetFields({
             onClick={() => void load(value.environmentId)}
           >
             <RefreshCw size={16} aria-hidden="true" />
-            {loading ? "Reading disks…" : "Read disks again"}
+            {loading ? "Reading disks…" : "Read Disks Again"}
           </button>
         </div>
       )}

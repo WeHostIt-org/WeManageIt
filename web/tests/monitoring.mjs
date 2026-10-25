@@ -321,7 +321,7 @@ try {
     "Agent required",
   );
   await expect(
-    card("Local socket").getByRole("button", { name: /Edit thresholds/ }),
+    card("Local socket").getByRole("button", { name: /Edit Thresholds/ }),
   ).toHaveCount(0);
   await expect(
     card("edge-toronto-01").getByRole("meter", { name: "CPU" }),
@@ -438,7 +438,7 @@ try {
   await viewer
     .getByLabel("Password", { exact: true })
     .fill("browser-monitoring-viewer-2026");
-  await viewer.getByRole("button", { name: "Sign in", exact: true }).click();
+  await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer)
     .getByRole("button", { name: "Monitoring", exact: true })
     .click();
@@ -446,7 +446,7 @@ try {
     viewer.getByRole("heading", { name: "edge-toronto-01" }),
   ).toBeVisible();
   await expect(
-    viewer.getByRole("button", { name: /Edit thresholds/ }),
+    viewer.getByRole("button", { name: /Edit Thresholds/ }),
   ).toHaveCount(0);
   await expect(viewer.getByText("Collection and retention")).toHaveCount(0);
   await expect(

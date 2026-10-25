@@ -87,20 +87,20 @@ try {
     branch: "main",
   });
   await navigation()
-    .getByRole("button", { name: "Git webhooks", exact: true })
+    .getByRole("button", { name: "Git Webhooks", exact: true })
     .click();
   await expect(
-    page.getByText("Connect a push to an Action", { exact: true }),
+    page.getByText("Connect a Push to an Action", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "New webhook", exact: true }).click();
+  await page.getByRole("button", { name: "New Webhook", exact: true }).click();
   await page
     .getByLabel("Name", { exact: true })
     .fill("Production repository refresh");
-  await page.getByRole("button", { name: "Save webhook", exact: true }).click();
+  await page.getByRole("button", { name: "Save Webhook", exact: true }).click();
   await expect(page.getByText("Needs secret", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Set up", exact: true }).click();
+  await page.getByRole("button", { name: "Set Up", exact: true }).click();
   await page
-    .getByRole("button", { name: "Generate secret", exact: true })
+    .getByRole("button", { name: "Generate Secret", exact: true })
     .click();
   const secret = await page.getByLabel("Secret", { exact: true }).inputValue();
   const url = await page
@@ -154,7 +154,7 @@ try {
   await expect(page.getByText("blocked", { exact: true })).toBeVisible();
   await expect(page.getByText("ignored", { exact: true })).toBeVisible();
   await page
-    .getByRole("button", { name: "View execution", exact: true })
+    .getByRole("button", { name: "View Execution", exact: true })
     .click();
   await expect(
     page.getByText("git.sync · Started by webhook-browser-admin", {
@@ -170,12 +170,12 @@ try {
   );
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Enabled", { exact: true }).uncheck();
-  await page.getByRole("button", { name: "Save webhook", exact: true }).click();
+  await page.getByRole("button", { name: "Save Webhook", exact: true }).click();
   await expect(page.getByText("Disabled", { exact: true })).toBeVisible();
   assert.equal((await push("d".repeat(40), "main", "disabled")).status(), 404);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Enabled", { exact: true }).check();
-  await page.getByRole("button", { name: "Save webhook", exact: true }).click();
+  await page.getByRole("button", { name: "Save Webhook", exact: true }).click();
   await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
   if (process.env.WMI_SCREENSHOT_DIR)
     await page.screenshot({
@@ -212,10 +212,10 @@ try {
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page
-    .getByRole("button", { name: "Delete webhook", exact: true })
+    .getByRole("button", { name: "Delete Webhook", exact: true })
     .click();
   await expect(
-    page.getByText("Connect a push to an Action", { exact: true }),
+    page.getByText("Connect a Push to an Action", { exact: true }),
   ).toBeVisible();
   assert.equal((await api("/webhooks")).length, 0);
   // Exercise the real server's action adapters without running workloads.

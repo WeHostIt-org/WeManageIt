@@ -210,7 +210,7 @@ export default function ServiceMap() {
     <>
       <SectionTitle
         eyebrow="INFRASTRUCTURE"
-        title="Service map"
+        title="Service Map"
         description="How what you run depends on each other, with health from monitors, alerts and incidents."
         action={
           <a className="button" href="#Inventory">
@@ -248,7 +248,7 @@ export default function ServiceMap() {
               <option value="in">What relies on it</option>
             </select>
             <button onClick={() => (location.hash = mapHash())}>
-              Whole estate
+              Whole Estate
             </button>
           </>
         ) : (
@@ -325,13 +325,13 @@ export default function ServiceMap() {
           ))}
         </select>
         <button onClick={saveView}>
-          <Save size={15} /> Save view
+          <Save size={15} /> Save View
         </button>
       </div>
       <div className="toolbar inv-layers">
         {[
           ["incidents", "Incidents"],
-          ["findings", "Compliance findings"],
+          ["findings", "Compliance Findings"],
           ["changes", "Changes (24 h)"],
         ].map(([k, label]) => (
           <label key={k} className="check">
@@ -433,7 +433,7 @@ export default function ServiceMap() {
                   Changed {new Date(node.changed).toLocaleString()}
                 </p>
               )}
-              <h3>Relationships here</h3>
+              <h3>Relationships Here</h3>
               <ul className="small">
                 {(graph?.edges ?? [])
                   .filter((e) => e.from === node.id || e.to === node.id)
@@ -453,7 +453,7 @@ export default function ServiceMap() {
               </ul>
               <p>
                 <button onClick={() => (location.hash = mapHash(node.id))}>
-                  <Crosshair size={14} /> Focus here
+                  <Crosshair size={14} /> Focus Here
                 </button>{" "}
                 <a href={assetHash(node.id)}>Open</a>
               </p>

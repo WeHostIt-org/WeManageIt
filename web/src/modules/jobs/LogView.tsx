@@ -194,7 +194,7 @@ export function LogView({
             }}
           >
             <ArrowDown size={16} aria-hidden="true" />
-            Resume live
+            Resume Live
           </button>
         )}
       </div>

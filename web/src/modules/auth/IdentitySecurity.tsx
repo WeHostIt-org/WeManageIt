@@ -196,7 +196,7 @@ export function SecurityPolicyPanel() {
               ))}
           </Panel>
           <Panel
-            title="Emergency access"
+            title="Emergency Access"
             meta={`${summary.emergencyAccounts.length}`}
           >
             <p className="muted">
@@ -327,13 +327,13 @@ export function SecurityPolicyPanel() {
             </label>
           </Panel>
           <Panel
-            title="Step-up"
+            title="Step-Up"
             action={
               <button
                 type="button"
                 onClick={() => setOps(recommended.join("\n"))}
               >
-                Use recommended
+                Use Recommended
               </button>
             }
           >
@@ -349,7 +349,7 @@ export function SecurityPolicyPanel() {
               />
             </Field>
           </Panel>
-          <Panel title="Temporary elevation and history">
+          <Panel title="Temporary Elevation and History">
             <div className="identity-form-grid">
               <Field label="Longest elevation (minutes)" hint="15–480.">
                 <input
@@ -393,12 +393,12 @@ export function SecurityPolicyPanel() {
           </Panel>
           <div className="form-actions">
             <button className="primary" disabled={busy}>
-              Save security policy
+              Save Security Policy
             </button>
           </div>
         </form>
       )}
-      <Panel title="Policy history" meta={`${history.length}`} flush>
+      <Panel title="Policy History" meta={`${history.length}`} flush>
         {history.length === 0 ? (
           <p className="panel-note">No changes recorded yet.</p>
         ) : (
@@ -485,7 +485,7 @@ export function AllSessions({
     <>
       <ErrorBox error={error} />
       <Panel
-        title="Signed-in sessions"
+        title="Signed-In Sessions"
         meta={list ? `${list.length}` : ""}
         flush
       >
@@ -552,7 +552,7 @@ export function AllSessions({
       </Panel>
       {ending && (
         <Modal
-          title={`End ${ending.username}'s session?`}
+          title={`End ${ending.username}'s Session?`}
           onClose={() => setEnding(null)}
         >
           <p>
@@ -582,7 +582,7 @@ export function AllSessions({
                 })()
               }
             >
-              End session
+              End Session
             </button>
           </div>
         </Modal>
@@ -721,7 +721,7 @@ export function Elevations({ me }: { me: string }) {
                       {(e.usage?.length ?? 0) > 0 && (
                         <details>
                           <summary>
-                            {e.usage!.length} actions while elevated
+                            {e.usage!.length} Actions While Elevated
                           </summary>
                           <ul className="identity-list">
                             {e.usage!.map((u, i) => (
@@ -845,7 +845,7 @@ export function MyElevation({
   if (role === "admin" && !open) return null;
   return (
     <section className="panel" aria-labelledby="elevation-title">
-      <h3 id="elevation-title">Temporary access</h3>
+      <h3 id="elevation-title">Temporary Access</h3>
       <p>
         Ask for a higher role for a limited time. Someone else approves it, and
         it ends on its own.
@@ -879,7 +879,7 @@ export function MyElevation({
                 }
               >
                 <ArrowUpCircle size={16} aria-hidden="true" />
-                Start now
+                Start Now
               </button>
             )}
             <button
@@ -894,7 +894,7 @@ export function MyElevation({
                 })
               }
             >
-              {open.state === "active" ? "End now" : "Cancel request"}
+              {open.state === "active" ? "End Now" : "Cancel Request"}
             </button>
           </div>
         </div>

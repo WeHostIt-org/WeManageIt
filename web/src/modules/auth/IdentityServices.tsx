@@ -88,7 +88,7 @@ export function ServiceAccounts({ people }: { people: Person[] }) {
   return (
     <>
       <Panel
-        title="Service accounts"
+        title="Service Accounts"
         meta="Automation identities: they never sign in, and act only through keys and trusted tokens."
         action={
           <button
@@ -107,7 +107,7 @@ export function ServiceAccounts({ people }: { people: Person[] }) {
               })
             }
           >
-            <Plus size={16} aria-hidden="true" /> New service account
+            <Plus size={16} aria-hidden="true" /> New Service Account
           </button>
         }
       >
@@ -223,7 +223,7 @@ function ServiceForm({
   }
   return (
     <Modal
-      title={a.id ? `Edit ${a.name}` : "New service account"}
+      title={a.id ? `Edit ${a.name}` : "New Service Account"}
       onClose={onClose}
     >
       <form onSubmit={save}>
@@ -374,7 +374,7 @@ function ServiceKeys({
           />
         </Field>
         <button className="primary">
-          <Plus size={16} aria-hidden="true" /> New key
+          <Plus size={16} aria-hidden="true" /> New Key
         </button>
       </form>
       <Field
@@ -474,7 +474,7 @@ function Issuers({ accounts }: { accounts: ServiceAccount[] }) {
   }, []);
   return (
     <Panel
-      title="Trusted token issuers"
+      title="Trusted Token Issuers"
       meta="Signed JWTs from these issuers act as service accounts; CI pipelines exchange their tokens for short-lived keys."
       action={
         <button
@@ -499,7 +499,7 @@ function Issuers({ accounts }: { accounts: ServiceAccount[] }) {
             })
           }
         >
-          <Plus size={16} aria-hidden="true" /> Trust an issuer
+          <Plus size={16} aria-hidden="true" /> Trust an Issuer
         </button>
       }
     >
@@ -550,7 +550,7 @@ function Issuers({ accounts }: { accounts: ServiceAccount[] }) {
                 </td>
                 <td className="button-row">
                   <button onClick={() => setTesting(i)}>
-                    <ShieldCheck size={14} aria-hidden="true" /> Test a token
+                    <ShieldCheck size={14} aria-hidden="true" /> Test a Token
                   </button>
                   <button onClick={() => setEditing(i)}>Edit</button>
                   <button
@@ -634,7 +634,7 @@ function IssuerForm({
   const ci = i.kind !== "generic";
   return (
     <Modal
-      title={i.id ? `Edit ${i.name}` : "Trust a token issuer"}
+      title={i.id ? `Edit ${i.name}` : "Trust a Token Issuer"}
       onClose={onClose}
       wide
     >
@@ -824,7 +824,7 @@ function IssuerForm({
                   setI({ ...i, rules: i.rules.filter((_, j) => j !== n) })
                 }
               >
-                Remove rule
+                Remove Rule
               </button>
             )}
           </fieldset>
@@ -838,7 +838,7 @@ function IssuerForm({
             })
           }
         >
-          <Plus size={14} aria-hidden="true" /> Add a rule
+          <Plus size={14} aria-hidden="true" /> Add a Rule
         </button>
         <label className="check">
           <input
@@ -850,7 +850,7 @@ function IssuerForm({
         </label>
         <div className="button-row">
           <button className="primary" type="submit">
-            Save issuer
+            Save Issuer
           </button>
           <button type="button" onClick={onClose}>
             Cancel
@@ -890,7 +890,7 @@ function TokenTester({
     }
   }
   return (
-    <Modal title={`Test a token from ${issuer.name}`} onClose={onClose} wide>
+    <Modal title={`Test a Token From ${issuer.name}`} onClose={onClose} wide>
       <form onSubmit={test}>
         <ErrorBox error={error} />
         <Field

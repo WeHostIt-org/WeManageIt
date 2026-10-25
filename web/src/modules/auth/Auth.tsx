@@ -440,7 +440,7 @@ export default function Auth({
                     />
                   </Field>
                   <button className="primary full" disabled={busy}>
-                    Create account
+                    Create Account
                   </button>
                 </form>
                 {providers.some(
@@ -472,12 +472,12 @@ export default function Auth({
                 setOffer(null);
               }}
             >
-              I already have an account
+              I Already Have an Account
             </button>
           </div>
         ) : reset && !setup ? (
           <form onSubmit={confirmReset} aria-label="Choose a new password">
-            <h3>Choose a new password</h3>
+            <h3>Choose a New Password</h3>
             <ErrorBox error={error} />
             <Field label="New password" hint="12 to 72 characters.">
               <input
@@ -501,15 +501,15 @@ export default function Auth({
               />
             </Field>
             <button className="primary full" disabled={busy}>
-              Set password
+              Set Password
             </button>
             <button type="button" onClick={() => setReset("")} disabled={busy}>
-              Back to sign in
+              Back to Sign In
             </button>
           </form>
         ) : forgot && !setup ? (
           <form onSubmit={requestReset} aria-label="Reset your password">
-            <h3>Reset your password</h3>
+            <h3>Reset Your Password</h3>
             <p className="muted">
               Enter your username or email address. If your account has a local
               password and an email address, a link to choose a new one is sent
@@ -520,19 +520,19 @@ export default function Auth({
               <input name="account" required maxLength={254} autoFocus />
             </Field>
             <button className="primary full" disabled={busy}>
-              Send reset link
+              Send Reset Link
             </button>
             <button
               type="button"
               onClick={() => setForgot(false)}
               disabled={busy}
             >
-              Back to sign in
+              Back to Sign In
             </button>
           </form>
         ) : mfa ? (
           <>
-            <h3>Verify your sign-in</h3>
+            <h3>Verify Your Sign-In</h3>
             <ErrorBox error={error} />
             {mfa.passkey && (
               <button
@@ -540,7 +540,7 @@ export default function Auth({
                 disabled={busy}
                 onClick={verifyPasskey}
               >
-                Use passkey
+                Use Passkey
               </button>
             )}
             <form onSubmit={verifyCode}>
@@ -557,11 +557,11 @@ export default function Auth({
                 />
               </Field>
               <button className="primary full" disabled={busy}>
-                Verify code
+                Verify Code
               </button>
             </form>
             <button onClick={() => setMfa(null)} disabled={busy}>
-              Back to sign in
+              Back to Sign In
             </button>
           </>
         ) : (
@@ -633,10 +633,10 @@ export default function Auth({
                 {busy
                   ? "Please wait…"
                   : setup
-                    ? "Create workspace"
+                    ? "Create Workspace"
                     : register
-                      ? "Create account"
-                      : "Sign in"}
+                      ? "Create Account"
+                      : "Sign In"}
                 <ArrowRight size={18} />
               </button>
             </form>
@@ -649,7 +649,7 @@ export default function Auth({
                     onClick={() => void signInWithPasskey()}
                   >
                     <KeyRound size={18} aria-hidden="true" />
-                    Sign in with a passkey
+                    Sign In with a Passkey
                   </button>
                 )}
                 {providers
@@ -693,7 +693,7 @@ export default function Auth({
                   setNotice("");
                 }}
               >
-                Forgot your password?
+                Forgot Your Password?
               </button>
             )}
             {!setup &&
@@ -715,7 +715,7 @@ export default function Auth({
                         onClick={() => provider(p.id)}
                       >
                         <ProviderIcon p={p} />
-                        Sign up with {p.name}
+                        Sign Up with {p.name}
                       </button>
                     ))}
                   </div>
@@ -735,7 +735,7 @@ export default function Auth({
                   setNotice("");
                 }}
               >
-                {register ? "Back to sign in" : "Create an account"}
+                {register ? "Back to Sign In" : "Create an Account"}
               </button>
             )}
           </>

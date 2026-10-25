@@ -644,7 +644,7 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
             {copied === "done"
               ? "Copied"
               : copied === "failed"
-                ? "Copy failed"
+                ? "Copy Failed"
                 : "Copy"}
           </span>
         </button>

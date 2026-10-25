@@ -56,7 +56,7 @@ export default function Inspector({
           { id: "data", label: "Data" },
           { id: "stats", label: "Stats" },
           { id: "query", label: "Query" },
-          { id: "frames", label: "Data frames JSON" },
+          { id: "frames", label: "Data Frames JSON" },
           { id: "json", label: "Panel JSON" },
         ]}
       >
@@ -130,7 +130,7 @@ export default function Inspector({
             <pre className="oe-pre" tabIndex={0}>
               {JSON.stringify(data.request ?? null, null, 2)}
             </pre>
-            <h3>Executed queries</h3>
+            <h3>Executed Queries</h3>
             {executed.length ? (
               <ul>
                 {executed.map((x, i) => (
@@ -190,7 +190,7 @@ export default function Inspector({
                   Reset
                 </button>
                 <button type="submit" className="primary">
-                  Apply panel JSON
+                  Apply Panel JSON
                 </button>
               </div>
             )}

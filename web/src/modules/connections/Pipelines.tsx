@@ -227,7 +227,7 @@ function Graph({
                   {m.lastRows ?? "—"} rows
                 </>
               ) : (
-                "source"
+                "Source"
               )}
             </span>
             {m && (
@@ -312,7 +312,7 @@ function Versions({
                             .catch((e) => setError(message(e)))
                         }
                       >
-                        View rows
+                        View Rows
                       </button>
                       {canEdit && s.version !== list[0].version && (
                         <button
@@ -328,7 +328,7 @@ function Versions({
                               .catch((e) => setError(message(e)))
                           }
                         >
-                          <RotateCcw size={16} /> Roll back
+                          <RotateCcw size={16} /> Roll Back
                         </button>
                       )}
                     </span>
@@ -381,7 +381,7 @@ function Settings({
   }, [workspace.id]);
   return (
     <Modal
-      title={pipeline ? `${pipeline.name} settings` : "New pipeline"}
+      title={pipeline ? `${pipeline.name} Settings` : "New Pipeline"}
       onClose={onClose}
       wide
     >
@@ -485,7 +485,7 @@ function Settings({
             Cancel
           </button>
           <button className="primary">
-            {pipeline ? "Save pipeline" : "Create pipeline"}
+            {pipeline ? "Save Pipeline" : "Create Pipeline"}
           </button>
         </div>
       </form>
@@ -560,14 +560,14 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
         action={
           develop && (
             <button onClick={() => setModal("new")}>
-              <Plus size={18} /> New pipeline
+              <Plus size={18} /> New Pipeline
             </button>
           )
         }
       />
       <ErrorBox error={error} />
       {list?.length === 0 && (
-        <Empty title="No pipelines yet">
+        <Empty title="No Pipelines Yet">
           {develop
             ? "Put SQL Actions with an @model header in a folder, then create a pipeline for that folder."
             : "Developers create pipelines from folders of SQL models."}
@@ -618,7 +618,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                       run?.state === "pending" || run?.state === "running"
                     }
                   >
-                    <Play size={16} /> Run pipeline
+                    <Play size={16} /> Run Pipeline
                   </button>
                 )}
               </span>
@@ -658,7 +658,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
           </Panel>
           {detail.problems.length > 0 && (
             <Panel
-              title="Scripts that are not models"
+              title="Scripts That Are Not Models"
               className="cn-storage-files"
             >
               <ul className="plain-list">
@@ -679,7 +679,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
           >
             <Panel title="Graph" flush>
               {detail.models.length === 0 ? (
-                <Empty title="No models in this folder">
+                <Empty title="No Models in This Folder">
                   Add SQL Actions that start with -- @model schema.table.
                 </Empty>
               ) : (
@@ -701,7 +701,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                         })
                       }
                     >
-                      <Play size={16} /> Run with downstream
+                      <Play size={16} /> Run with Downstream
                     </button>
                   )
                 }
@@ -775,7 +775,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                     </ul>
                   </>
                 )}
-                <h3>Column lineage</h3>
+                <h3>Column Lineage</h3>
                 {Object.keys(selected.lineage).length === 0 ? (
                   <p className="muted small">
                     The SQL's columns could not be traced.
@@ -827,7 +827,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                     )}
                     {canRun && selected.partition.grain !== "key" && (
                       <button onClick={() => setModal("backfill")}>
-                        Backfill partitions
+                        Backfill Partitions
                       </button>
                     )}
                   </>
@@ -843,7 +843,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
             )}
           </div>
           {(detail.semantic.measures?.length ?? 0) > 0 && (
-            <Panel title="Semantic layer" className="cn-storage-files" flush>
+            <Panel title="Semantic Layer" className="cn-storage-files" flush>
               <form
                 className="cn-console"
                 onSubmit={(e) => {
@@ -897,7 +897,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                 </fieldset>
                 <div className="form-actions">
                   <button disabled={measures.length === 0}>
-                    Show measures
+                    Show Measures
                   </button>
                 </div>
               </form>
@@ -906,7 +906,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
           )}
           <Panel title="Runs" flush className="cn-storage-files">
             {detail.runs.length === 0 ? (
-              <Empty title="No runs yet">
+              <Empty title="No Runs Yet">
                 Run the pipeline to build its models.
               </Empty>
             ) : (

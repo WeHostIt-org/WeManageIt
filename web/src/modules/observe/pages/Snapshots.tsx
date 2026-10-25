@@ -73,7 +73,7 @@ function SnapshotList({ admin }: { admin: boolean }) {
         <button type="submit">Open</button>
       </form>
       <p className="muted ox-small">Snapshot keys are stored only as a digest, so a snapshot opens from the link it was shared with. Share a dashboard's snapshot from its Share menu.</p>
-      {list.data && list.data.length === 0 && <Empty title="No snapshots">A snapshot freezes a dashboard with its data for every signed-in person with the link, for up to 30 days.</Empty>}
+      {list.data && list.data.length === 0 && <Empty title="No Snapshots">A snapshot freezes a dashboard with its data for every signed-in person with the link, for up to 30 days.</Empty>}
       {list.data && list.data.length > 0 && (
         <Panel title="Snapshots" meta={String(list.data.length)} flush>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Snapshots">

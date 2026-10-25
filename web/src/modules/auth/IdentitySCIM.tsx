@@ -54,7 +54,7 @@ export function ScimConnectors({
   const base = location.origin + "/scim/v2";
   return (
     <Panel
-      title="SCIM provisioning"
+      title="SCIM Provisioning"
       meta="Identity providers create, update, deactivate and group accounts through SCIM 2.0."
       action={
         <button
@@ -75,7 +75,7 @@ export function ScimConnectors({
             })
           }
         >
-          <Plus size={16} aria-hidden="true" /> New connector
+          <Plus size={16} aria-hidden="true" /> New Connector
         </button>
       }
     >
@@ -155,7 +155,7 @@ export function ScimConnectors({
                         .catch((e) => setError(message(e)))
                     }
                   >
-                    <RefreshCw size={14} aria-hidden="true" /> New token
+                    <RefreshCw size={14} aria-hidden="true" /> New Token
                   </button>
                   <button onClick={() => setEditing(c)}>Edit</button>
                   <button
@@ -191,7 +191,7 @@ export function ScimConnectors({
       )}
       {report && (
         <Modal
-          title={`${report.name} compared`}
+          title={`${report.name} Compared`}
           onClose={() => setReport(null)}
         >
           <p>
@@ -255,7 +255,7 @@ function ConnectorForm({
   }
   return (
     <Modal
-      title={c.id ? `Edit ${c.name}` : "New SCIM connector"}
+      title={c.id ? `Edit ${c.name}` : "New SCIM Connector"}
       onClose={onClose}
     >
       <form onSubmit={save}>
@@ -319,7 +319,7 @@ function ConnectorForm({
         </label>
         <div className="button-row">
           <button className="primary" type="submit">
-            Save connector
+            Save Connector
           </button>
           <button type="button" onClick={onClose}>
             Cancel
