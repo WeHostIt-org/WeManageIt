@@ -279,7 +279,7 @@ export default function Overview({
                     aria-label={`Review: ${e.name} is unreachable`}
                     onClick={() => onEnvironment(e)}
                   >
-                    Review <ArrowRight size={15} />
+                    Review <ArrowRight size={15} aria-hidden="true" />
                   </button>
                 </li>
               ))}
@@ -307,7 +307,7 @@ export default function Overview({
                       aria-label={`Review: ${i.title}`}
                       onClick={() => onAttention(i)}
                     >
-                      Review <ArrowRight size={15} />
+                      Review <ArrowRight size={15} aria-hidden="true" />
                     </button>
                   </li>
                 );

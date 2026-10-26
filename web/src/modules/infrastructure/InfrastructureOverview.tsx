@@ -138,7 +138,7 @@ function Item({ i, admin }: { i: InfrastructureItem; admin: boolean }) {
         href={itemHref(i, admin)}
         aria-label={`Review: ${i.title}`}
       >
-        Review <ArrowRight size={15} />
+        Review <ArrowRight size={15} aria-hidden="true" />
       </a>
     </li>
   );
@@ -237,7 +237,7 @@ function ServerCard({
           href={pageHash("Monitoring")}
           aria-label={"Edit thresholds for " + s.name}
         >
-          <SlidersHorizontal size={14} />
+          <SlidersHorizontal size={14} aria-hidden="true" />
           Edit Thresholds
         </a>
       )}
