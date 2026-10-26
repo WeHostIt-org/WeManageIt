@@ -218,8 +218,20 @@ export type Stack = {
   version: number;
   configuration: StackConfiguration;
   services?: { name: string; image: string; build?: boolean }[];
+  gitCommit?: string;
+  gitLatest?: string;
+  webhookSecret?: boolean;
+};
+export type StackGitSource = {
+  repositoryId: string;
+  branch: string;
+  commit: string;
+  runDirectory: string;
+  filePaths: string[];
+  reclone: boolean;
 };
 export type StackConfiguration = {
+  // "editor", "host" or "git".
   source: string;
   files: { name: string; content: string }[];
   hostFiles: string[];
@@ -227,6 +239,14 @@ export type StackConfiguration = {
   bindings: Record<string, string>;
   arguments: Record<string, string[]>;
   ignoredServices: string[];
+  git?: StackGitSource;
+  envFilePath?: string;
+  additionalEnvFiles?: { path: string; track: boolean }[];
+  links?: { label: string; url: string }[];
+  prePull?: boolean;
+  preBuild?: boolean;
+  destroyBeforeDeploy?: boolean;
+  webhook?: { enabled: boolean; auth: string; forceDeploy: boolean };
 };
 export type ResourceKind =
   | "environment"

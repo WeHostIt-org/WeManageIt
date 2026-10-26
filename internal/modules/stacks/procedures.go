@@ -27,6 +27,25 @@ func (m *Module) prepare(ctx context.Context, id, action string, services []stri
 	return m.prepareWith(ctx, id, action, services, version, false)
 }
 func (m *Module) prepareWith(ctx context.Context, id, action string, services []string, version int, pull bool) (jobs.Prepared, error) {
+	return m.prepareStack(ctx, id, action, services, version, pull, nil)
+}
+
+// PreparePush deploys a Git Stack at a pushed commit; unless force, a push
+// of the deployed commit deploys nothing.
+func (m *Module) PreparePush(ctx context.Context, id, commit string, force bool) (jobs.Prepared, error) {
+	return m.prepareStack(ctx, id, "deploy", nil, 0, false, func(o *ExecutionOptions) error {
+		if o.Configuration.Source != "git" || o.Configuration.Git == nil {
+			return errors.New("Only Git Stacks deploy on a push")
+		}
+		if o.Configuration.Git.Commit != "" {
+			return errors.New("This Git Stack is pinned to a commit, so pushes do not deploy it")
+		}
+		o.Configuration.Git.Commit, o.SkipUnchanged = commit, !force
+		return nil
+	})
+}
+
+func (m *Module) prepareStack(ctx context.Context, id, action string, services []string, version int, pull bool, adjust func(*ExecutionOptions) error) (jobs.Prepared, error) {
 	if _, err := composeArgs(action); err != nil {
 		return jobs.Prepared{}, err
 	}
@@ -47,6 +66,9 @@ func (m *Module) prepareWith(ctx context.Context, id, action string, services []
 	if err != nil {
 		return jobs.Prepared{}, errors.New("Environment unavailable")
 	}
+	if s.Configuration.Source == "git" && !strings.HasPrefix(e.Endpoint, "agent://") && !strings.HasPrefix(e.Endpoint, "unix://") {
+		return jobs.Prepared{}, errors.New("Git Stacks need a server running the agent, or Core's local engine socket")
+	}
 	values, err := m.resolve(ctx, s.Configuration)
 	if err != nil {
 		return jobs.Prepared{}, err
@@ -55,6 +77,11 @@ func (m *Module) prepareWith(ctx context.Context, id, action string, services []
 	config := s.Configuration
 	if config.Source != "" || len(config.Files) > 0 || len(config.HostFiles) > 0 || config.EnvFile != "" || len(config.Bindings) > 0 || len(config.Arguments) > 0 || len(services) > 0 || pull {
 		opts = &ExecutionOptions{Configuration: config, Variables: values, Services: services, Pull: pull}
+		if adjust != nil {
+			if err := adjust(opts); err != nil {
+				return jobs.Prepared{}, err
+			}
+		}
 		encoded, err := json.Marshal(opts)
 		if err != nil {
 			return jobs.Prepared{}, err
@@ -63,5 +90,8 @@ func (m *Module) prepareWith(ctx context.Context, id, action string, services []
 			return jobs.Prepared{}, errors.New("Resolved stack bundle exceeds 2 MiB; reduce file contents or shared values")
 		}
 	}
-	return jobs.Prepare("compose."+action, "compose:"+strings.TrimRight(e.Endpoint, "/")+":"+s.Name, s.Name+" · "+e.Name, execution{Action: action, Name: s.Name, Definition: s.Definition, Environment: e, TLS: c, Options: opts})
+	if adjust != nil && opts == nil {
+		return jobs.Prepared{}, errors.New("Only Git Stacks deploy on a push")
+	}
+	return jobs.Prepare("compose."+action, "compose:"+strings.TrimRight(e.Endpoint, "/")+":"+s.Name, s.Name+" · "+e.Name, execution{Action: action, Name: s.Name, Definition: s.Definition, Environment: e, TLS: c, Options: opts, StackID: s.ID})
 }

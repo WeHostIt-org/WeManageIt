@@ -29,6 +29,8 @@ type Target = {
   planDigest?: string;
   planCommit?: string;
   source?: string;
+  // configuration is a saved Stack's, for Git Stacks of a repository.
+  configuration?: { source?: string; git?: { repositoryId: string } };
 };
 type Repo = Target & { provider: string; branch: string; commit: string };
 type Delivery = {
@@ -46,6 +48,7 @@ type History = { items: Delivery[]; nextCursor: number };
 const actions: Record<string, string> = {
   "git.sync": "Fetch repository",
   "git.deploy": "Deploy repository Compose",
+  "stack.deploy": "Deploy Git Stack",
   "stack.refresh": "Refresh saved Stack",
   "gitops.refresh": "Refresh resource sync plan",
   "gitops.apply": "Apply reviewed resource sync plan",
@@ -88,19 +91,25 @@ function Editor({
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const targets =
-    action === "stack.refresh"
-      ? stacks
-      : action === "procedure.run"
-        ? procedures
-        : action === "flow.run"
-          ? flows
-          : action === "build.run"
-            ? builds.filter(
-                (b) => b.source === "git" && b.repositoryId === repositoryId,
-              )
-            : action === "checkout.pull"
-              ? checkouts.filter((c) => c.repositoryId === repositoryId)
-              : syncs.filter((s) => s.repositoryId === repositoryId);
+    action === "stack.deploy"
+      ? stacks.filter(
+          (s) =>
+            s.configuration?.source === "git" &&
+            s.configuration.git?.repositoryId === repositoryId,
+        )
+      : action === "stack.refresh"
+        ? stacks.filter((s) => s.configuration?.source !== "git")
+        : action === "procedure.run"
+          ? procedures
+          : action === "flow.run"
+            ? flows
+            : action === "build.run"
+              ? builds.filter(
+                  (b) => b.source === "git" && b.repositoryId === repositoryId,
+                )
+              : action === "checkout.pull"
+                ? checkouts.filter((c) => c.repositoryId === repositoryId)
+                : syncs.filter((s) => s.repositoryId === repositoryId);
   const target = targets.find((t) => t.id === targetId);
   const needsTarget = !action.startsWith("git.");
   async function save(e: FormEvent) {
@@ -204,6 +213,13 @@ function Editor({
           <p>
             Fetches an isolated snapshot of the pushed commit. It does not keep
             a working checkout on the host.
+          </p>
+        )}
+        {action === "stack.deploy" && (
+          <p>
+            Deploys the Git Stack at the pushed commit, with its files,
+            environment and deploy steps. Only Git Stacks deploying from this
+            repository are listed.
           </p>
         )}
         {action === "stack.refresh" && (

@@ -139,6 +139,11 @@ func (m *Module) validate(ctx context.Context, t Trigger) error {
 		if t.Action == "git.deploy" && (r.ComposePath == "" || r.EnvironmentID == "" || r.Project == "") {
 			return errors.New("Configure the source repository's Compose file, environment and project first")
 		}
+	case "stack.deploy":
+		s, err := m.Git.Stacks.WebhookTarget(ctx, t.TargetID)
+		if err != nil || s.Configuration.Source != "git" || s.Configuration.Git == nil || s.Configuration.Git.RepositoryID != r.ID {
+			return errors.New("Select a Git Stack deploying from this repository")
+		}
 	case "stack.refresh":
 		s, err := m.Git.Stacks.WebhookTarget(ctx, t.TargetID)
 		if err != nil || s.Configuration.Source == "host" || r.ComposePath == "" || r.EnvironmentID != s.EnvironmentID || r.Project != s.Name {

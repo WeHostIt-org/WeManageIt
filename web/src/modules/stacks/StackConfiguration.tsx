@@ -1,7 +1,13 @@
-import { useState, useEffect, type FormEvent } from "react";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { useState, useEffect, type FormEvent, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
 import { Field, ErrorBox, Modal } from "../../components/ui";
-import { api, message, type StackConfiguration } from "../../lib/api";
+import {
+  api,
+  message,
+  type Stack,
+  type StackConfiguration,
+  type StackGitSource,
+} from "../../lib/api";
 export const emptyConfiguration = (): StackConfiguration => ({
   source: "editor",
   files: [],
@@ -11,9 +17,18 @@ export const emptyConfiguration = (): StackConfiguration => ({
   arguments: {},
   ignoredServices: [],
 });
+export const emptyGit = (): StackGitSource => ({
+  repositoryId: "",
+  branch: "",
+  commit: "",
+  runDirectory: "",
+  filePaths: ["compose.yaml"],
+  reclone: false,
+});
 export const normalizeConfiguration = (
   c?: Partial<StackConfiguration>,
 ): StackConfiguration => ({
+  ...c,
   source: c?.source || "editor",
   files: c?.files || [],
   hostFiles: c?.hostFiles || [],
@@ -21,221 +36,1145 @@ export const normalizeConfiguration = (
   bindings: c?.bindings || {},
   arguments: c?.arguments || {},
   ignoredServices: c?.ignoredServices || [],
+  links: c?.links || [],
+  additionalEnvFiles: c?.additionalEnvFiles || [],
 });
-export function ConfigurationFields({
+// cleanConfiguration trims list entries and drops settings the source does
+// not use, as the server expects.
+export function cleanConfiguration(c: StackConfiguration): StackConfiguration {
+  const trimmed = (list: string[]) => list.map((s) => s.trim()).filter(Boolean);
+  const out: StackConfiguration = {
+    ...c,
+    hostFiles: trimmed(c.hostFiles),
+    ignoredServices: trimmed(c.ignoredServices),
+    arguments: Object.fromEntries(
+      Object.entries(c.arguments).map(([key, args]) => [key, trimmed(args)]),
+    ),
+    links: (c.links || [])
+      .map((l) => ({ label: l.label.trim(), url: l.url.trim() }))
+      .filter((l) => l.url),
+  };
+  if (c.source === "git") {
+    out.git = {
+      ...(c.git || emptyGit()),
+      branch: (c.git?.branch || "").trim(),
+      commit: (c.git?.commit || "").trim(),
+      runDirectory: (c.git?.runDirectory || "")
+        .trim()
+        .replace(/^\.?\/+|\/+$/g, ""),
+      filePaths: trimmed(c.git?.filePaths || []),
+    };
+    out.envFilePath = (c.envFilePath || "").trim();
+    out.additionalEnvFiles = (c.additionalEnvFiles || [])
+      .map((f) => ({ ...f, path: f.path.trim() }))
+      .filter((f) => f.path);
+  } else {
+    delete out.git;
+    delete out.envFilePath;
+    delete out.additionalEnvFiles;
+    delete out.webhook;
+    if (c.source !== "host") out.preBuild = false;
+  }
+  return out;
+}
+
+export type Repository = { id: string; name: string; branch: string };
+
+// SettingRow is one setting: its title and description, then its controls.
+function SettingRow({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="stack-setting" id={id}>
+      <div className="stack-setting-text">
+        <h4>{title}</h4>
+        <p>{description}</p>
+      </div>
+      <div className="stack-setting-control">{children}</div>
+    </div>
+  );
+}
+
+function Check({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="git-check">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      {label}
+    </label>
+  );
+}
+
+function OverrideFiles({
   value,
   onChange,
-  disabled,
 }: {
   value: StackConfiguration;
   onChange: (c: StackConfiguration) => void;
-  disabled: boolean;
 }) {
-  const [bindingText, setBindingText] = useState(
-    Object.entries(value.bindings)
-      .map(([k, v]) => `${k}=${v}`)
-      .join("\n"),
-  );
   function move(i: number, d: number) {
     const files = [...value.files];
     [files[i], files[i + d]] = [files[i + d], files[i]];
     onChange({ ...value, files });
   }
   return (
-    <fieldset className="stack-configuration" disabled={disabled}>
-      {value.source === "host" ? (
-        <Field
-          label="Host Compose files"
-          hint="One absolute Linux path per line, in merge order. Files are read on the agent host, or inside Core for its local socket. Relative paths use the first file’s directory."
+    <>
+      <div className="stack-subheading">
+        <h3>Override Files</h3>
+        <button
+          type="button"
+          disabled={value.files.length >= 7}
+          onClick={() =>
+            onChange({
+              ...value,
+              files: [
+                ...value.files,
+                {
+                  name: `override-${value.files.length + 1}.yaml`,
+                  content: "services: {}\n",
+                },
+              ],
+            })
+          }
         >
+          <Plus size={15} />
+          Add File
+        </button>
+      </div>
+      <p className="muted small">
+        Files merge after compose.yaml in the order below. Uploads copy YAML
+        into the editor.
+      </p>
+      {value.files.map((file, i) => (
+        <div className="stack-override" key={i}>
+          <div className="stack-file-heading">
+            <Field label={`Override ${i + 1} filename`}>
+              <input
+                value={file.name}
+                onChange={(e) =>
+                  onChange({
+                    ...value,
+                    files: value.files.map((f, n) =>
+                      n === i ? { ...f, name: e.target.value } : f,
+                    ),
+                  })
+                }
+              />
+            </Field>
+            <div className="stack-file-tools">
+              <button
+                type="button"
+                aria-label={`Move override ${i + 1} up`}
+                disabled={i === 0}
+                onClick={() => move(i, -1)}
+              >
+                <ArrowUp size={15} />
+              </button>
+              <button
+                type="button"
+                aria-label={`Move override ${i + 1} down`}
+                disabled={i === value.files.length - 1}
+                onClick={() => move(i, 1)}
+              >
+                <ArrowDown size={15} />
+              </button>
+              <button
+                type="button"
+                aria-label={`Remove override ${i + 1}`}
+                onClick={() =>
+                  onChange({
+                    ...value,
+                    files: value.files.filter((_, n) => n !== i),
+                  })
+                }
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+          </div>
           <textarea
-            rows={3}
-            value={value.hostFiles.join("\n")}
+            className="code-editor stack-override-editor"
+            aria-label={`Override ${i + 1} YAML`}
+            value={file.content}
             onChange={(e) =>
-              onChange({ ...value, hostFiles: e.target.value.split("\n") })
-            }
-            placeholder={
-              "/opt/my-app/compose.yaml\n/opt/my-app/compose.production.yaml"
+              onChange({
+                ...value,
+                files: value.files.map((f, n) =>
+                  n === i ? { ...f, content: e.target.value } : f,
+                ),
+              })
             }
           />
-        </Field>
-      ) : (
+        </div>
+      ))}
+    </>
+  );
+}
+
+// ImageUpdates turns automatic image updates on or off for a saved Stack.
+function ImageUpdates({ stack }: { stack: Stack }) {
+  type Policy = {
+    id: string;
+    kind: string;
+    target: string;
+    excluded: string[];
+    fullStack: boolean;
+  };
+  const [policy, setPolicy] = useState<Policy | null>(null),
+    [checks, setChecks] = useState<{
+      enabled: boolean;
+      intervalMinutes: number;
+    } | null>(null),
+    [on, setOn] = useState(false),
+    [fullStack, setFullStack] = useState(false),
+    [excluded, setExcluded] = useState(""),
+    [error, setError] = useState(""),
+    [saved, setSaved] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function load() {
+    const o = await api<{
+      settings: { enabled: boolean; intervalMinutes: number };
+      policies: Policy[];
+    }>("/image-updates");
+    const p =
+      o.policies.find((p) => p.kind === "stack" && p.target === stack.id) ??
+      null;
+    setChecks(o.settings);
+    setPolicy(p);
+    setOn(!!p);
+    setFullStack(!!p?.fullStack);
+    setExcluded((p?.excluded || []).join(", "));
+  }
+  useEffect(() => {
+    void load().catch((e) => setError(message(e)));
+  }, [stack.id]);
+  async function save() {
+    setBusy(true);
+    setError("");
+    setSaved("");
+    try {
+      if (on)
+        await api("/image-updates/policies", "PUT", {
+          kind: "stack",
+          target: stack.id,
+          excluded: excluded
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          fullStack,
+        });
+      else if (policy)
+        await api(`/image-updates/policies/${policy.id}`, "DELETE");
+      await load();
+      setSaved(
+        on ? "Automatic updates saved." : "Automatic updates turned off.",
+      );
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="stack-setting-panel">
+      <ErrorBox error={error} />
+      <p className="muted small">
+        {checks
+          ? checks.enabled
+            ? `Image update checks run every ${checks.intervalMinutes} minutes for every Server, so new images for this Stack are found and notified.`
+            : "Image update checks are off. Turn them on under Image Updates to find new images."
+          : "Loading image update checks…"}
+      </p>
+      <Check
+        label="Auto update: redeploy when images update"
+        checked={on}
+        onChange={setOn}
+      />
+      {on && (
         <>
-          <div className="stack-subheading">
-            <h3>Override Files</h3>
+          <Check
+            label="Full stack: redeploy every service, not only those with new images"
+            checked={fullStack}
+            onChange={setFullStack}
+          />
+          <Field
+            label="Ignore services during auto update"
+            hint="Comma-separated service names that keep their images."
+          >
+            <input
+              value={excluded}
+              onChange={(e) => setExcluded(e.target.value)}
+            />
+          </Field>
+        </>
+      )}
+      <div className="button-row">
+        <button type="button" disabled={busy} onClick={() => void save()}>
+          Save Image Updates
+        </button>
+        {saved && (
+          <span className="muted small" role="status">
+            {saved}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// GitPolling polls a Git Stack's branch for new commits.
+function GitPolling({ stack, pinned }: { stack: Stack; pinned: boolean }) {
+  type Automation = {
+    targetKind: string;
+    targetId: string;
+    enabled: boolean;
+    pollMinutes: number;
+    autoApply: boolean;
+    version: number;
+    status: string;
+    message: string;
+  };
+  const [current, setCurrent] = useState<Automation | null>(null),
+    [poll, setPoll] = useState(false),
+    [minutes, setMinutes] = useState(5),
+    [deploy, setDeploy] = useState(false),
+    [saved, setSaved] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function load() {
+    const list = await api<Automation[]>("/gitops/automations");
+    const a =
+      list.find((a) => a.targetKind === "stack" && a.targetId === stack.id) ??
+      null;
+    setCurrent(a);
+    setPoll(!!a?.enabled && (a?.pollMinutes || 0) > 0);
+    setMinutes(a?.pollMinutes || 5);
+    setDeploy(!!a?.autoApply);
+  }
+  useEffect(() => {
+    void load().catch((e) => setError(message(e)));
+  }, [stack.id]);
+  async function save() {
+    setBusy(true);
+    setError("");
+    try {
+      if (poll)
+        await api(`/gitops/automations/stack/${stack.id}`, "PUT", {
+          enabled: true,
+          pollMinutes: minutes,
+          reconcileMinutes: 0,
+          autoApply: deploy,
+          gitOnly: false,
+          windows: [],
+          timezone: "UTC",
+          version: current?.version || 0,
+        });
+      else if (current)
+        await api(`/gitops/automations/stack/${stack.id}`, "DELETE", {
+          version: current.version,
+        });
+      await load();
+      setSaved(poll ? "Polling saved." : "Polling turned off.");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (pinned)
+    return (
+      <p className="muted small">
+        This Stack is pinned to a commit, so polling would never find changes.
+      </p>
+    );
+  return (
+    <div className="stack-setting-panel">
+      <ErrorBox error={error} />
+      <Check
+        label="Poll the branch for new commits"
+        checked={poll}
+        onChange={setPoll}
+      />
+      {poll && (
+        <>
+          <Field label="Poll every (minutes)">
+            <input
+              type="number"
+              min={1}
+              max={1440}
+              value={minutes}
+              onChange={(e) => setMinutes(Number(e.target.value))}
+            />
+          </Field>
+          <Check
+            label="Deploy new commits automatically"
+            checked={deploy}
+            onChange={setDeploy}
+          />
+        </>
+      )}
+      {current?.message && (
+        <p className="muted small" role="status">
+          {current.message}
+        </p>
+      )}
+      <div className="button-row">
+        <button type="button" disabled={busy} onClick={() => void save()}>
+          Save Polling
+        </button>
+        {saved && (
+          <span className="muted small" role="status">
+            {saved}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// WebhookSecret sets a saved Git Stack's webhook secret and shows its
+// addresses.
+function WebhookSecret({
+  stack,
+  onChanged,
+}: {
+  stack: Stack;
+  onChanged: () => void;
+}) {
+  const [custom, setCustom] = useState(""),
+    [shown, setShown] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const origin = window.location.origin;
+  async function set(secret?: string) {
+    setBusy(true);
+    setError("");
+    setShown("");
+    try {
+      const r = await api<{ secret?: string }>(
+        `/stacks/${stack.id}/webhook/secret`,
+        "POST",
+        secret ? { secret } : {},
+      );
+      setShown(r.secret || "");
+      setCustom("");
+      onChanged();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="stack-setting-panel">
+      <ErrorBox error={error} />
+      {["deploy", "refresh"].map((action) => {
+        const address = `${origin}/hooks/stack/${stack.id}/${action}`;
+        return (
+          <div className="stack-webhook-url" key={action}>
+            <span>{action === "deploy" ? "Deploy" : "Refresh"}</span>
+            <code>{address}</code>
             <button
               type="button"
-              disabled={value.files.length >= 7}
-              onClick={() =>
-                onChange({
-                  ...value,
-                  files: [
-                    ...value.files,
-                    {
-                      name: `override-${value.files.length + 1}.yaml`,
-                      content: "services: {}\n",
-                    },
-                  ],
-                })
-              }
+              className="icon-button"
+              aria-label={`Copy the ${action} webhook address`}
+              onClick={() => void navigator.clipboard?.writeText(address)}
             >
-              <Plus size={15} />
-              Add File
+              <Copy size={15} />
             </button>
           </div>
-          <p className="muted small">
-            Files merge after compose.yaml in the order below. Uploads copy YAML
-            into the editor.
-          </p>
-          {value.files.map((file, i) => (
-            <div className="stack-override" key={i}>
-              <div className="stack-file-heading">
-                <Field label={`Override ${i + 1} filename`}>
-                  <input
-                    value={file.name}
+        );
+      })}
+      <p className="muted small">
+        {stack.webhookSecret
+          ? "A secret is set. Setting another replaces it; update it at the Git provider too."
+          : "Set a secret before the Git provider can call these addresses."}
+      </p>
+      {shown && (
+        <p className="notice" role="status">
+          Secret, shown once: <code>{shown}</code>
+        </p>
+      )}
+      <div className="button-row">
+        <button type="button" disabled={busy} onClick={() => void set()}>
+          {stack.webhookSecret ? "Generate New Secret" : "Generate Secret"}
+        </button>
+      </div>
+      <Field
+        label="Custom secret"
+        hint="24–256 characters, such as the secret a migrated webhook already sends. It is not shown again."
+      >
+        <input
+          type="password"
+          autoComplete="off"
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+        />
+      </Field>
+      <div className="button-row">
+        <button
+          type="button"
+          disabled={busy || custom.length < 24}
+          onClick={() => void set(custom)}
+        >
+          Use Custom Secret
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const general = [
+  ["stack-server", "Server"],
+  ["stack-source", "Source"],
+  ["stack-files", "Compose Files"],
+  ["stack-environment", "Environment"],
+  ["stack-updates", "Image Updates"],
+  ["stack-polling", "Git Polling"],
+  ["stack-links", "Links"],
+  ["stack-webhooks", "Webhooks"],
+] as const;
+const advanced = [
+  ["stack-project", "Project Name"],
+  ["stack-arguments", "Extra Args"],
+  ["stack-health", "Ignore Services"],
+  ["stack-registry", "Image Registry"],
+  ["stack-steps", "Deploy Steps"],
+] as const;
+
+// StackSettings lays a Stack's settings out in General and Advanced
+// sections with an index; server holds the name and Server fields, editor
+// the Compose editor for editor Stacks.
+export function StackSettings({
+  value,
+  onChange,
+  disabled,
+  server,
+  editor,
+  project,
+  stack,
+  repositories,
+  onReload,
+}: {
+  value: StackConfiguration;
+  onChange: (c: StackConfiguration) => void;
+  disabled: boolean;
+  server: ReactNode;
+  editor: ReactNode;
+  project: ReactNode;
+  stack?: Stack;
+  repositories: Repository[];
+  onReload: () => void;
+}) {
+  const [bindingText, setBindingText] = useState(
+    Object.entries(value.bindings)
+      .map(([k, v]) => `${k}=${v}`)
+      .join("\n"),
+  );
+  const git = value.source === "git";
+  const g = value.git || emptyGit();
+  const setGit = (next: Partial<StackGitSource>) =>
+    onChange({ ...value, git: { ...g, ...next } });
+  const repository = repositories.find((r) => r.id === g.repositoryId);
+  const hidden = new Set<string>([
+    ...(stack ? [] : ["stack-updates", "stack-polling"]),
+    ...(git ? [] : ["stack-polling", "stack-webhooks"]),
+  ]);
+  const jump = (id: string) =>
+    document
+      .getElementById(id)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const index = (
+    title: string,
+    items: readonly (readonly [string, string])[],
+  ) => (
+    <>
+      <strong>{title}</strong>
+      {items
+        .filter(([id]) => !hidden.has(id))
+        .map(([id, label]) => (
+          <button type="button" key={id} onClick={() => jump(id)}>
+            {label}
+          </button>
+        ))}
+    </>
+  );
+  const links = value.links || [];
+  const envFiles = value.additionalEnvFiles || [];
+  return (
+    <div className="stack-settings-layout">
+      <div className="stack-settings-grid">
+        <nav className="stack-settings-index" aria-label="Stack settings">
+          {index("General", general)}
+          {index("Advanced", advanced)}
+        </nav>
+        <fieldset className="stack-configuration" disabled={disabled}>
+          <section className="stack-card" aria-labelledby="stack-general-title">
+            <h3 id="stack-general-title">General</h3>
+            <SettingRow
+              id="stack-server"
+              title="Server"
+              description="The Server this Stack runs on. It cannot change once saved; Move takes a Stack to another Server with its data."
+            >
+              {server}
+            </SettingRow>
+            <SettingRow
+              id="stack-source"
+              title="Source"
+              description="Where the Compose files come from: edited here, files on the Server, or a Git repository."
+            >
+              <Field label="Compose source">
+                <select
+                  value={value.source}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      source: e.target.value,
+                      files: [],
+                      hostFiles: [],
+                      git:
+                        e.target.value === "git"
+                          ? value.git || emptyGit()
+                          : undefined,
+                    })
+                  }
+                >
+                  <option value="editor">Editor / uploaded files</option>
+                  <option value="host">Files on the host</option>
+                  <option value="git">Git repository</option>
+                </select>
+              </Field>
+              {git && (
+                <>
+                  <Field
+                    label="Repository"
+                    hint="A repository saved under Git. Its account's credentials fetch it; they never leave Core."
+                  >
+                    <select
+                      value={g.repositoryId}
+                      onChange={(e) => setGit({ repositoryId: e.target.value })}
+                    >
+                      <option value="">Choose a repository</option>
+                      {repositories.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <div className="form-grid">
+                    <Field
+                      label="Branch"
+                      hint={`Empty follows the repository's branch${repository ? ` (${repository.branch})` : ""}.`}
+                    >
+                      <input
+                        value={g.branch}
+                        spellCheck={false}
+                        placeholder={repository?.branch || "main"}
+                        onChange={(e) => setGit({ branch: e.target.value })}
+                      />
+                    </Field>
+                    <Field
+                      label="Commit"
+                      hint="A full 40-character SHA pins the Stack to it."
+                    >
+                      <input
+                        value={g.commit}
+                        spellCheck={false}
+                        maxLength={40}
+                        onChange={(e) => setGit({ commit: e.target.value })}
+                      />
+                    </Field>
+                  </div>
+                  <Check
+                    label="Reclone: remove the project directory and write the commit's files again on every deploy"
+                    checked={g.reclone}
+                    onChange={(reclone) => setGit({ reclone })}
+                  />
+                  {stack?.gitCommit && (
+                    <p className="muted small">
+                      Deployed at <code>{stack.gitCommit.slice(0, 12)}</code>
+                      {stack.gitLatest &&
+                        stack.gitLatest !== stack.gitCommit && (
+                          <>
+                            ; latest fetched{" "}
+                            <code>{stack.gitLatest.slice(0, 12)}</code>
+                          </>
+                        )}
+                      .
+                    </p>
+                  )}
+                </>
+              )}
+            </SettingRow>
+            <SettingRow
+              id="stack-files"
+              title="Compose Files"
+              description={
+                git
+                  ? "Compose runs in the run directory with each file, in merge order, so relative paths, env_file, configs, includes and build contexts resolve. Files stay in a project directory on the Server between deploys."
+                  : value.source === "host"
+                    ? "Files on the Server, merged in order. The first file's directory is the project directory."
+                    : "compose.yaml and its override files, merged in order."
+              }
+            >
+              {git ? (
+                <>
+                  <Field
+                    label="Run directory"
+                    hint="A directory in the repository; empty is its root."
+                  >
+                    <input
+                      value={g.runDirectory}
+                      spellCheck={false}
+                      placeholder="deploy"
+                      onChange={(e) => setGit({ runDirectory: e.target.value })}
+                    />
+                  </Field>
+                  <Field
+                    label="File paths"
+                    hint="One Compose file per line, relative to the run directory, passed with -f in order (up to 8)."
+                  >
+                    <textarea
+                      rows={3}
+                      className="stack-code"
+                      value={g.filePaths.join("\n")}
+                      onChange={(e) =>
+                        setGit({ filePaths: e.target.value.split("\n") })
+                      }
+                      placeholder={"compose.yaml\ncompose.production.yaml"}
+                    />
+                  </Field>
+                </>
+              ) : value.source === "host" ? (
+                <Field
+                  label="Host Compose files"
+                  hint="One absolute Linux path per line, in merge order. Files are read on the agent host, or inside Core for its local socket. Relative paths use the first file’s directory."
+                >
+                  <textarea
+                    rows={3}
+                    value={value.hostFiles.join("\n")}
                     onChange={(e) =>
                       onChange({
                         ...value,
-                        files: value.files.map((f, n) =>
-                          n === i ? { ...f, name: e.target.value } : f,
-                        ),
+                        hostFiles: e.target.value.split("\n"),
                       })
+                    }
+                    placeholder={
+                      "/opt/my-app/compose.yaml\n/opt/my-app/compose.production.yaml"
                     }
                   />
                 </Field>
-                <div className="stack-file-tools">
-                  <button
-                    type="button"
-                    aria-label={`Move override ${i + 1} up`}
-                    disabled={i === 0}
-                    onClick={() => move(i, -1)}
+              ) : (
+                <>
+                  {editor}
+                  <OverrideFiles value={value} onChange={onChange} />
+                </>
+              )}
+            </SettingRow>
+            <SettingRow
+              id="stack-environment"
+              title="Environment"
+              description={
+                git
+                  ? "Written to the env file path in the run directory before each deploy, and passed with --env-file after any additional env files."
+                  : "Compose interpolation values, encrypted in storage."
+              }
+            >
+              <Field
+                label="Stack .env contents"
+                hint="One KEY=value per line; quotes and comments are supported on a single line. These values are encrypted in storage. Compose/Docker control variables are reserved."
+              >
+                <textarea
+                  rows={5}
+                  className="stack-code"
+                  value={value.envFile}
+                  onChange={(e) =>
+                    onChange({ ...value, envFile: e.target.value })
+                  }
+                  placeholder={"APP_TAG=stable\nAPP_PORT=8080"}
+                />
+              </Field>
+              {git && (
+                <>
+                  <Field
+                    label="Env file path"
+                    hint="Relative to the run directory; .env when empty. A file there in the repository is replaced when the environment is set."
                   >
-                    <ArrowUp size={15} />
-                  </button>
+                    <input
+                      value={value.envFilePath || ""}
+                      spellCheck={false}
+                      placeholder=".env"
+                      onChange={(e) =>
+                        onChange({ ...value, envFilePath: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <div className="stack-subheading">
+                    <h4>Additional Env Files</h4>
+                    <button
+                      type="button"
+                      disabled={envFiles.length >= 8}
+                      onClick={() =>
+                        onChange({
+                          ...value,
+                          additionalEnvFiles: [
+                            ...envFiles,
+                            { path: "", track: true },
+                          ],
+                        })
+                      }
+                    >
+                      <Plus size={15} />
+                      Add Env File
+                    </button>
+                  </div>
+                  <p className="muted small">
+                    Repository files passed with --env-file, in order, before
+                    the environment above.
+                  </p>
+                  {envFiles.map((f, i) => (
+                    <div className="stack-env-file" key={i}>
+                      <Field label={`Env file ${i + 1}`}>
+                        <input
+                          value={f.path}
+                          spellCheck={false}
+                          placeholder="config/app.env"
+                          onChange={(e) =>
+                            onChange({
+                              ...value,
+                              additionalEnvFiles: envFiles.map((x, n) =>
+                                n === i ? { ...x, path: e.target.value } : x,
+                              ),
+                            })
+                          }
+                        />
+                      </Field>
+                      <Check
+                        label="Track"
+                        checked={f.track}
+                        onChange={(track) =>
+                          onChange({
+                            ...value,
+                            additionalEnvFiles: envFiles.map((x, n) =>
+                              n === i ? { ...x, track } : x,
+                            ),
+                          })
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Remove env file ${i + 1}`}
+                        onClick={() =>
+                          onChange({
+                            ...value,
+                            additionalEnvFiles: envFiles.filter(
+                              (_, n) => n !== i,
+                            ),
+                          })
+                        }
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
+              <Field
+                label="Shared value bindings"
+                hint="One ENV_NAME=SHARED_NAME per line. Use ${ENV_NAME} in Compose YAML. Bound values override .env values and are resolved when a run is queued."
+              >
+                <textarea
+                  rows={3}
+                  className="stack-code"
+                  value={bindingText}
+                  onChange={(e) => {
+                    setBindingText(e.target.value);
+                    const bindings: Record<string, string> = {};
+                    for (const line of e.target.value
+                      .split("\n")
+                      .filter((v) => v.trim())) {
+                      const index = line.indexOf("=");
+                      bindings[
+                        index < 0 ? line.trim() : line.slice(0, index).trim()
+                      ] = index < 0 ? "" : line.slice(index + 1).trim();
+                    }
+                    onChange({ ...value, bindings });
+                  }}
+                  placeholder="DATABASE_PASSWORD=PRODUCTION_DB_PASSWORD"
+                />
+              </Field>
+            </SettingRow>
+            {stack && (
+              <SettingRow
+                id="stack-updates"
+                title="Image Updates"
+                description="Redeploy this Stack when its images have new versions. Saved separately from the Stack."
+              >
+                <ImageUpdates stack={stack} />
+              </SettingRow>
+            )}
+            {stack && git && (
+              <SettingRow
+                id="stack-polling"
+                title="Git Polling"
+                description="Check the branch for new commits, and deploy them or show that one is available. Saved separately from the Stack."
+              >
+                <GitPolling
+                  stack={stack}
+                  pinned={!!stack.configuration.git?.commit}
+                />
+              </SettingRow>
+            )}
+            <SettingRow
+              id="stack-links"
+              title="Links"
+              description="Addresses shown on the Stack's page, such as the application it serves."
+            >
+              {links.map((l, i) => (
+                <div className="stack-link-row" key={i}>
+                  <Field label={`Link ${i + 1} label`}>
+                    <input
+                      value={l.label}
+                      maxLength={80}
+                      onChange={(e) =>
+                        onChange({
+                          ...value,
+                          links: links.map((x, n) =>
+                            n === i ? { ...x, label: e.target.value } : x,
+                          ),
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label={`Link ${i + 1} address`}>
+                    <input
+                      value={l.url}
+                      type="url"
+                      placeholder="https://app.example.org"
+                      onChange={(e) =>
+                        onChange({
+                          ...value,
+                          links: links.map((x, n) =>
+                            n === i ? { ...x, url: e.target.value } : x,
+                          ),
+                        })
+                      }
+                    />
+                  </Field>
                   <button
                     type="button"
-                    aria-label={`Move override ${i + 1} down`}
-                    disabled={i === value.files.length - 1}
-                    onClick={() => move(i, 1)}
-                  >
-                    <ArrowDown size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove override ${i + 1}`}
+                    className="icon-button"
+                    aria-label={`Remove link ${i + 1}`}
                     onClick={() =>
                       onChange({
                         ...value,
-                        files: value.files.filter((_, n) => n !== i),
+                        links: links.filter((_, n) => n !== i),
                       })
                     }
                   >
                     <Trash2 size={15} />
                   </button>
                 </div>
-              </div>
-              <textarea
-                className="code-editor stack-override-editor"
-                aria-label={`Override ${i + 1} YAML`}
-                value={file.content}
-                onChange={(e) =>
+              ))}
+              <button
+                type="button"
+                disabled={links.length >= 16}
+                onClick={() =>
                   onChange({
                     ...value,
-                    files: value.files.map((f, n) =>
-                      n === i ? { ...f, content: e.target.value } : f,
-                    ),
+                    links: [...links, { label: "", url: "" }],
                   })
                 }
-              />
-            </div>
-          ))}
-        </>
-      )}
-      <details
-        className="stack-settings"
-        open={!!value.envFile || Object.keys(value.bindings).length > 0}
-      >
-        <summary>Environment and Shared Values</summary>
-        <Field
-          label="Stack .env contents"
-          hint="One KEY=value per line; quotes and comments are supported on a single line. These values are encrypted in storage. Compose/Docker control variables are reserved."
-        >
-          <textarea
-            rows={5}
-            className="stack-code"
-            value={value.envFile}
-            onChange={(e) => onChange({ ...value, envFile: e.target.value })}
-            placeholder={"APP_TAG=stable\nAPP_PORT=8080"}
-          />
-        </Field>
-        <Field
-          label="Shared value bindings"
-          hint="One ENV_NAME=SHARED_NAME per line. Use ${ENV_NAME} in Compose YAML. Bound values override .env values and are resolved when a run is queued."
-        >
-          <textarea
-            rows={3}
-            className="stack-code"
-            value={bindingText}
-            onChange={(e) => {
-              setBindingText(e.target.value);
-              const bindings: Record<string, string> = {};
-              for (const line of e.target.value
-                .split("\n")
-                .filter((v) => v.trim())) {
-                const index = line.indexOf("=");
-                bindings[
-                  index < 0 ? line.trim() : line.slice(0, index).trim()
-                ] = index < 0 ? "" : line.slice(index + 1).trim();
-              }
-              onChange({ ...value, bindings });
-            }}
-            placeholder="DATABASE_PASSWORD=PRODUCTION_DB_PASSWORD"
-          />
-        </Field>
-      </details>
-      <details className="stack-settings">
-        <summary>CLI Options and Health</summary>
-        <p className="muted small">
-          One option per line. Global: --profile=name, --parallel=4,
-          --compatibility. Deploy: --pull=always, --force-recreate,
-          --no-recreate, --no-deps, --wait, --wait-timeout=120, --no-build.
-          --build requires host files. Deploy, stop and down accept
-          --timeout=30.
-        </p>
-        {["global", "deploy", "stop", "down"].map((action) => (
-          <Field
-            key={action}
-            label={`${action[0].toUpperCase() + action.slice(1)} arguments`}
+              >
+                <Plus size={15} />
+                Add Link
+              </button>
+            </SettingRow>
+            {git && (
+              <SettingRow
+                id="stack-webhooks"
+                title="Webhooks"
+                description="Let the Git provider deploy this Stack on a push to its branch. Pushes to the repository's own webhook also deploy it."
+              >
+                <Check
+                  label="Webhook enabled"
+                  checked={!!value.webhook?.enabled}
+                  onChange={(enabled) =>
+                    onChange({
+                      ...value,
+                      webhook: {
+                        auth: "",
+                        forceDeploy: false,
+                        ...value.webhook,
+                        enabled,
+                      },
+                    })
+                  }
+                />
+                <Field label="Authentication">
+                  <select
+                    value={value.webhook?.auth || ""}
+                    onChange={(e) =>
+                      onChange({
+                        ...value,
+                        webhook: {
+                          enabled: false,
+                          forceDeploy: false,
+                          ...value.webhook,
+                          auth: e.target.value,
+                        },
+                      })
+                    }
+                  >
+                    <option value="">As the repository's provider</option>
+                    <option value="github">GitHub (signature)</option>
+                    <option value="gitlab">GitLab (token)</option>
+                  </select>
+                </Field>
+                <Check
+                  label="Force deploy: deploy pushes of the commit already deployed"
+                  checked={!!value.webhook?.forceDeploy}
+                  onChange={(forceDeploy) =>
+                    onChange({
+                      ...value,
+                      webhook: {
+                        enabled: false,
+                        auth: "",
+                        ...value.webhook,
+                        forceDeploy,
+                      },
+                    })
+                  }
+                />
+                {stack && stack.configuration.source === "git" ? (
+                  <WebhookSecret stack={stack} onChanged={onReload} />
+                ) : (
+                  <p className="muted small">
+                    Save the Git Stack to see its webhook addresses and set a
+                    secret.
+                  </p>
+                )}
+              </SettingRow>
+            )}
+          </section>
+          <section
+            className="stack-card"
+            aria-labelledby="stack-advanced-title"
           >
-            <textarea
-              rows={2}
-              className="stack-code"
-              value={(value.arguments[action] || []).join("\n")}
-              onChange={(e) =>
-                onChange({
-                  ...value,
-                  arguments: {
-                    ...value.arguments,
-                    [action]: e.target.value.split("\n"),
-                  },
-                })
-              }
-            />
-          </Field>
-        ))}
-        <Field
-          label="Ignore services in health"
-          hint="Comma-separated service names. Ignored services remain visible and manageable."
-        >
-          <input
-            value={value.ignoredServices.join(",")}
-            onChange={(e) =>
-              onChange({ ...value, ignoredServices: e.target.value.split(",") })
-            }
-          />
-        </Field>
-      </details>
-    </fieldset>
+            <h3 id="stack-advanced-title">Advanced</h3>
+            <SettingRow
+              id="stack-project"
+              title="Project Name"
+              description="The Compose project name. It is the Stack's name and cannot change once saved."
+            >
+              {project}
+            </SettingRow>
+            <SettingRow
+              id="stack-arguments"
+              title="Extra Args"
+              description={`One option per line. Global: --profile=name, --parallel=4, --compatibility. Deploy: --pull=always, --force-recreate, --no-recreate, --no-deps, --wait, --wait-timeout=120, --no-build, --quiet-pull, --always-recreate-deps, --renew-anon-volumes${value.source === "editor" ? "" : ", --build"}. Deploy, stop and down accept --timeout=30; down accepts --remove-orphans.`}
+            >
+              {["global", "deploy", "stop", "down"].map((action) => (
+                <Field
+                  key={action}
+                  label={`${action[0].toUpperCase() + action.slice(1)} arguments`}
+                >
+                  <textarea
+                    rows={2}
+                    className="stack-code"
+                    value={(value.arguments[action] || []).join("\n")}
+                    onChange={(e) =>
+                      onChange({
+                        ...value,
+                        arguments: {
+                          ...value.arguments,
+                          [action]: e.target.value.split("\n"),
+                        },
+                      })
+                    }
+                  />
+                </Field>
+              ))}
+            </SettingRow>
+            <SettingRow
+              id="stack-health"
+              title="Ignore Services"
+              description="Services left out of the Stack's health, such as one-off jobs. They remain visible and manageable."
+            >
+              <Field
+                label="Ignore services in health"
+                hint="Comma-separated service names."
+              >
+                <input
+                  value={value.ignoredServices.join(",")}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      ignoredServices: e.target.value.split(","),
+                    })
+                  }
+                />
+              </Field>
+            </SettingRow>
+            <SettingRow
+              id="stack-registry"
+              title="Image Registry"
+              description="Pulls and builds log in with the registry credentials saved for this Stack's Server under Registries."
+            >
+              <p className="muted small">
+                No setting here: add or change credentials under Registries.
+              </p>
+            </SettingRow>
+            <SettingRow
+              id="stack-steps"
+              title="Deploy Steps"
+              description="Compose commands a deploy runs before up, in this order."
+            >
+              <Check
+                label="Pre pull images: compose pull before up"
+                checked={!!value.prePull}
+                onChange={(prePull) => onChange({ ...value, prePull })}
+              />
+              {value.source !== "editor" && (
+                <Check
+                  label="Pre build images: compose build before up"
+                  checked={!!value.preBuild}
+                  onChange={(preBuild) => onChange({ ...value, preBuild })}
+                />
+              )}
+              <Check
+                label="Destroy before deploy: compose down before up (whole-Stack deploys only)"
+                checked={!!value.destroyBeforeDeploy}
+                onChange={(destroyBeforeDeploy) =>
+                  onChange({ ...value, destroyBeforeDeploy })
+                }
+              />
+            </SettingRow>
+          </section>
+        </fieldset>
+      </div>
+    </div>
   );
 }
 type SharedValue = {

@@ -333,6 +333,8 @@ export type ForkUpdate = { changes: Record<string, unknown>; conflicts: string[]
 export type GateDecision = { at: string; environment: string; exceptions: string[] | null; id: string; jobId: string; kind: string; outcome: string; reasons: string[] | null; subject: string; };
 export type GitAccount = { address: string; hasCA: boolean; hasToken: boolean; id: string; kind: string; name: string; username: string; };
 export type GitAccountInput = { address: string; ca?: string; name: string; token?: string; username?: string; };
+export type GitConvert = { adopted: boolean; stackId: string; };
+export type GitConvertInput = { version?: number; };
 export type GitOpsAutomation = { autoApply: boolean; enabled: boolean; gitOnly: boolean; headCommit: string; id: string; inWindow: boolean; lastCheckedAt: string | null; lastJobId: string; lastJobState: string; lastRunAt: string | null; message: string; owner: string; pending: boolean; pollMinutes: number; reconcileMinutes: number; status: "idle" | "current" | "waiting" | "queued" | "error"; targetId: string; targetKind: "repository" | "sync"; targetName: string; timezone: string; version: number; windows: ({ days: string[] | null; end: string; start: string; })[] | null; };
 export type GitOpsAutomationInput = { autoApply?: boolean; enabled: boolean; gitOnly?: boolean; pollMinutes?: number; reconcileMinutes?: number; timezone?: string; version: number; windows?: ({ days?: string[] | null; end?: string; start?: string; })[] | null; };
 export type GitSnapshot = { commit: string; content: string; };
@@ -373,10 +375,10 @@ export type ImageUpdateApply = { environmentId?: string; kind: string; target: s
 export type ImageUpdateCheck = { apply?: boolean; environmentId?: string; };
 export type ImageUpdateDecision = { at: string; containers: ({ dataMounts: number; health: string; image: string; imageId: string; name: string; running: boolean; })[] | null; decidedAt: string | null; decidedBy: string; decision: string; environment: string; environmentId: string; id: string; jobId: string; kind: string; name: string; note: string; reason: string; target: string; };
 export type ImageUpdateDecisionInput = { decision: string; note?: string; };
-export type ImageUpdatePolicyInput = { environmentId?: string; excluded?: string[]; kind: string; target: string; };
+export type ImageUpdatePolicyInput = { environmentId?: string; excluded?: string[]; fullStack?: boolean; kind: string; target: string; };
 export type ImageUpdateSettings = { enabled: boolean; healthSeconds: number; intervalMinutes: number; lastRun: string | null; nextRun: string; notify: boolean; version: number; };
 export type ImageUpdateSettingsInput = { clearNotify?: boolean; enabled?: boolean; healthSeconds?: number; intervalMinutes: number; notifyUrl?: string; version: number; };
-export type ImageUpdates = { decisions: ({ at: string; containers: ({ dataMounts: number; health: string; image: string; imageId: string; name: string; running: boolean; })[] | null; decidedAt: string | null; decidedBy: string; decision: string; environment: string; environmentId: string; id: string; jobId: string; kind: string; name: string; note: string; reason: string; target: string; })[] | null; events: ({ at: string; environment: string; environmentId: string; image: string; jobId: string; kind: string; message: string; outcome: string; target: string; })[] | null; images: ({ availableSince: string | null; checkedAt: string; containers: string[] | null; environment: string; environmentId: string; image: string; message: string; outdated: string[] | null; pinning: { kind: string; pinned: string; risk: string; }; remoteDigest: string; state: string; targets: ({ id: string; kind: string; name: string; })[] | null; })[] | null; policies: ({ environment: string; environmentId: string; excluded: string[] | null; id: string; kind: string; owner: string; target: string; targetName: string; })[] | null; risky: number; settings: { enabled: boolean; healthSeconds: number; intervalMinutes: number; lastRun: string | null; nextRun: string; notify: boolean; version: number; }; };
+export type ImageUpdates = { decisions: ({ at: string; containers: ({ dataMounts: number; health: string; image: string; imageId: string; name: string; running: boolean; })[] | null; decidedAt: string | null; decidedBy: string; decision: string; environment: string; environmentId: string; id: string; jobId: string; kind: string; name: string; note: string; reason: string; target: string; })[] | null; events: ({ at: string; environment: string; environmentId: string; image: string; jobId: string; kind: string; message: string; outcome: string; target: string; })[] | null; images: ({ availableSince: string | null; checkedAt: string; containers: string[] | null; environment: string; environmentId: string; image: string; message: string; outdated: string[] | null; pinning: { kind: string; pinned: string; risk: string; }; remoteDigest: string; state: string; targets: ({ id: string; kind: string; name: string; })[] | null; })[] | null; policies: ({ environment: string; environmentId: string; excluded: string[] | null; fullStack: boolean; id: string; kind: string; owner: string; target: string; targetName: string; })[] | null; risky: number; settings: { enabled: boolean; healthSeconds: number; intervalMinutes: number; lastRun: string | null; nextRun: string; notify: boolean; version: number; }; };
 export type Import = { address: string; appliedAt: string | null; createdAt: string; createdBy: string; id: string; items: ({ detail: string; key: string; kind: string; name: string; notes: string[] | null; result: { id: string; message: string; status: string; } | null; selected: boolean; server: string; status: string; })[] | null; jobId: string; notes: string[] | null; servers: ({ connection: string; environment: string; environmentId: string; kind: string; name: string; tags: string[] | null; })[] | null; source: "komodo" | "portainer"; title: string; version: number; };
 export type ImportApply = { deploy?: boolean; items: string[] | null; version: number; };
 export type ImportMapping = { servers: Record<string, string> | null; version: number; };
@@ -845,14 +847,16 @@ export type Settings = { allowContainerRemoval?: boolean; inspectRole?: "viewer"
 export type Setup = { password: string; setupToken: string; username: string; };
 export type ShiftList = { final: ({ ends: string; layer: string; name: string; starts: string; userId: string; })[] | null; from: string; layers: Record<string, ({ ends: string; layer: string; name: string; starts: string; userId: string; })[] | null> | null; to: string; };
 export type SignalInput = { alertId: number; };
-export type Stack = { configuration: { arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; envFile: string; files: ({ content: string; name: string; })[] | null; hostFiles: string[] | null; ignoredServices: string[] | null; source: string; }; definition: string; environmentId: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; };
-export type StackConfiguration = { arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; envFile: string; files: ({ content: string; name: string; })[] | null; hostFiles: string[] | null; ignoredServices: string[] | null; source: "" | "editor" | "host"; };
+export type Stack = { configuration: { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: string; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; }; definition: string; environmentId: string; gitCommit: string; gitLatest: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; webhookSecret: boolean; };
+export type StackConfiguration = { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: "" | "editor" | "host" | "git"; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; };
 export type StackInput = { configuration?: StackConfiguration; definition?: string; environmentId: string; import?: boolean; name: string; version?: number; };
 export type StackRun = { services?: string[]; version?: number; };
 export type StackServices = { health: string; services: ComposeService[]; };
-export type StackSource = { files: string[] | null; hostFiles: string[] | null; mode: string; owner: { appliedAt: string | null; appliedCommit: string; branch: string; drift: boolean; gitOnly: boolean; id: string; kind: string; name: string; path: string; repository: string; url: string; } | null; updated: string; version: number; };
+export type StackSource = { files: string[] | null; git: { branch: string; deployed: string; latest: string; pinned: string; repository: string; repositoryId: string; runDirectory: string; url: string; } | null; hostFiles: string[] | null; mode: string; owner: { appliedAt: string | null; appliedCommit: string; branch: string; drift: boolean; gitOnly: boolean; id: string; kind: string; name: string; path: string; repository: string; url: string; } | null; updated: string; version: number; };
 export type StackValue = { name: string; secret: boolean; value: string; version: number; };
 export type StackValueInput = { secret?: boolean; value?: string; version: number; };
+export type StackWebhook = { deploy: string; refresh: string; secret: string; };
+export type StackWebhookSecretInput = { secret?: string; };
 export type Stats = { at: string; blockRead: number; blockWrite: number; cpu: number; memoryLimit: number; memoryPercent: number; memoryUsed: number; networkRx: number; networkTx: number; networks: ({ name: string; rxBytes: number; rxDropped: number; rxErrors: number; rxPackets: number; txBytes: number; txDropped: number; txErrors: number; txPackets: number; })[] | null; pids: number; };
 export type StatusDesign = { draft: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; } | null; published: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; } | null; reference: { classes: ({ description: string; selector: string; })[] | null; slots: ({ attributes: ({ description: string; name: string; values: string; })[] | null; description: string; example: string; name: string; })[] | null; variables: ({ description: string; name: string; })[] | null; }; starters: ({ css: string; description: string; id: string; name: string; template: string; theme: string; })[] | null; };
 export type StatusDesignDraft = { draft: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; }; findings: ({ column: number; kind: string; line: number; message: string; })[] | null; };
@@ -1161,7 +1165,7 @@ export interface Operations {
   listGitOpsAutomation(query?: Query): Promise<GitOpsAutomation[]>;
   /**
    * Save GitOps automation.
-   * kind is repository or sync. version=0 creates; updates require the current version. pollMinutes 1–1440 and reconcileMinutes 5–10080 (0 turns either off). autoApply (syncs only) applies plans without review. Windows use days sun–sat and HH:MM in timezone. Saving makes you the actor for automatic runs.
+   * kind is repository, sync or stack (a Git Stack). version=0 creates; updates require the current version. pollMinutes 1–1440 and reconcileMinutes 5–10080 (0 turns either off). autoApply applies Resource Sync plans without review, and deploys a Git Stack's new commits (without it a new commit is only reported; reconciliation needs it). Windows use days sun–sat and HH:MM in timezone. Saving makes you the actor for automatic runs.
    * `PUT /api/gitops/automations/{kind}/{id}` · requires administrator.
    */
   saveGitOpsAutomation(kind: string, id: string, body: GitOpsAutomationInput): Promise<GitOpsAutomation>;
@@ -1596,7 +1600,7 @@ export interface Operations {
   queueImageUpdateCheck(body?: ImageUpdateCheck): Promise<Job>;
   /**
    * Turn on automatic image updates.
-   * kind container (target is the container name, with environmentId) or stack (target is the saved stack ID; excluded lists services never updated automatically). Automatic updates run as you.
+   * kind container (target is the container name, with environmentId) or stack (target is the saved stack ID; excluded lists services never updated automatically; fullStack redeploys every other service when any has a new image, instead of only those that do). Automatic updates run as you.
    * `PUT /api/image-updates/policies` · requires administrator.
    */
   turnOnAutomaticImageUpdates(body: ImageUpdatePolicyInput): Promise<ID>;
@@ -3144,6 +3148,12 @@ export interface Operations {
    */
   queueComposeAction(id: string, action: string, body?: StackRun): Promise<Job>;
   /**
+   * Set a Git Stack's webhook secret.
+   * Without a secret, generates one and returns it once; a custom secret (24–256 characters) is never returned. deploy and refresh are the webhook paths: /hooks/stack/{id}/deploy deploys a push to the Stack's branch at its commit (skipping the deployed commit unless Force Deploy is on), refresh records it. The setter becomes the actor for webhook runs.
+   * `POST /api/stacks/{id}/webhook/secret` · requires administrator.
+   */
+  setGitStackSWebhookSecret(id: string, body: StackWebhookSecretInput): Promise<StackWebhook>;
+  /**
    * Read stack services and health.
    * Observed containers only; ignored services do not affect aggregate health.
    * `GET /api/stacks/{id}/services` · requires administrator.
@@ -3151,7 +3161,7 @@ export interface Operations {
   readStackServicesAndHealth(id: string, query?: Query): Promise<StackServices>;
   /**
    * Read where a stack's definition comes from.
-   * mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
+   * mode is editor (edited in WeManageIt), host (files on the server) or git (a Git Stack; git has its repository, branch, run directory and the commits deployed and latest fetched). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
    * `GET /api/stacks/{id}/source` · requires administrator.
    */
   readWhereStackSDefinitionComesFrom(id: string, query?: Query): Promise<StackSource>;
@@ -3327,6 +3337,12 @@ export interface Operations {
    * `POST /api/git/repositories/{id}/webhook-secret` · requires administrator.
    */
   rotateGitWebhookSecret(id: string): Promise<Secret>;
+  /**
+   * Convert a repository deployment to a Git Stack.
+   * The saved Stack of the same Server and project is adopted (keeping its id, environment, shared values, arguments and update policy) or created. The repository keeps its source settings and webhook; its automation and deploy triggers move to the Stack. Nothing is deployed. Refused for repositories a Resource Sync manages.
+   * `POST /api/git/repositories/{id}/convert` · requires administrator.
+   */
+  convertRepositoryDeploymentToGitStack(id: string, body: GitConvertInput): Promise<GitConvert>;
   /**
    * Queue Git sync or deployment.
    * Resolves the current repository into an immutable accepted snapshot; no automatic retries.
@@ -8987,6 +9003,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   connectSideroOmni: ["PUT","/api/kubernetes/omni",[],true],
   connectWebsite: ["POST","/api/websites/sites",[],true],
   convertFleetsPolicy: ["POST","/api/compliance/policies/convert",[],true],
+  convertRepositoryDeploymentToGitStack: ["POST","/api/git/repositories/{id}/convert",["id"],true],
   copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
   cordonUncordonOrDrainNode: ["POST","/api/environments/{id}/kubernetes/nodes/{node}/{action}",["id","node","action"],false],
   createAction: ["POST","/api/actions",[],true],
@@ -9992,6 +10009,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setBackupRepositorySCheckSchedule: ["PUT","/api/backup-repositories/{id}/verify-schedule",["id"],true],
   setBandwidthLimit: ["PUT","/api/backup-limits",[],true],
   setDeviceVariables: ["PUT","/api/fleets/devices/{id}/variables",["id"],true],
+  setGitStackSWebhookSecret: ["POST","/api/stacks/{id}/webhook/secret",["id"],true],
   setGroupWideAccess: ["PUT","/api/fleets/groups/{id}/access",["id"],true],
   setNamespaceQuotaAndContainerDefaults: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/limits",["id","ns"],true],
   setPersonSEmailAddress: ["PUT","/api/users/{id}/email",["id"],true],

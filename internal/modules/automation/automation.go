@@ -81,7 +81,7 @@ type Module struct {
 }
 
 const schema = `CREATE TABLE IF NOT EXISTS gitops_automations(id uuid PRIMARY KEY,
- target_kind text NOT NULL CHECK(target_kind IN ('repository','sync')), target_id uuid NOT NULL,
+ target_kind text NOT NULL CHECK(target_kind IN ('repository','sync','stack')), target_id uuid NOT NULL,
  enabled boolean NOT NULL DEFAULT true, poll_minutes integer NOT NULL DEFAULT 0, reconcile_minutes integer NOT NULL DEFAULT 0,
  auto_apply boolean NOT NULL DEFAULT false, git_only boolean NOT NULL DEFAULT false,
  windows jsonb NOT NULL DEFAULT '[]', timezone text NOT NULL DEFAULT 'UTC',
@@ -102,6 +102,17 @@ func New(ctx context.Context, db *pgxpool.Pool, q *jobs.Module, g *gitmodule.Mod
 	}
 	if _, err = tx.Exec(ctx, schema); err != nil {
 		return nil, err
+	}
+	// Git Stacks poll their branch too.
+	var stacksAllowed bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='gitops_automations_target_kind_check' AND conrelid='gitops_automations'::regclass AND pg_get_constraintdef(oid) LIKE '%stack%')`).Scan(&stacksAllowed); err != nil {
+		return nil, err
+	}
+	if !stacksAllowed {
+		if _, err = tx.Exec(ctx, `ALTER TABLE gitops_automations DROP CONSTRAINT IF EXISTS gitops_automations_target_kind_check;
+ALTER TABLE gitops_automations ADD CONSTRAINT gitops_automations_target_kind_check CHECK(target_kind IN ('repository','sync','stack'))`); err != nil {
+			return nil, err
+		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
@@ -185,10 +196,11 @@ func validate(in *Input) error {
 	return nil
 }
 
-const columns = `a.id,a.target_kind,a.target_id::text,COALESCE(g.name,s.name,''),a.enabled,a.poll_minutes,a.reconcile_minutes,a.auto_apply,a.git_only,a.windows,a.timezone,u.username,a.version,a.status,a.message,a.pending,a.head_commit,a.last_checked_at,a.last_run_at,COALESCE(a.last_job_id::text,''),COALESCE(j.state,'')`
+const columns = `a.id,a.target_kind,a.target_id::text,COALESCE(g.name,s.name,st.name,''),a.enabled,a.poll_minutes,a.reconcile_minutes,a.auto_apply,a.git_only,a.windows,a.timezone,u.username,a.version,a.status,a.message,a.pending,a.head_commit,a.last_checked_at,a.last_run_at,COALESCE(a.last_job_id::text,''),COALESCE(j.state,'')`
 const from = ` FROM gitops_automations a JOIN users u ON u.id=a.owner_id
  LEFT JOIN git_repositories g ON a.target_kind='repository' AND g.id=a.target_id
  LEFT JOIN gitops_syncs s ON a.target_kind='sync' AND s.id=a.target_id
+ LEFT JOIN stacks st ON a.target_kind='stack' AND st.id=a.target_id
  LEFT JOIN jobs j ON j.id=a.last_job_id`
 
 func (m *Module) scan(row pgx.Row) (Automation, error) {
@@ -206,7 +218,7 @@ func (m *Module) scan(row pgx.Row) (Automation, error) {
 }
 
 func (m *Module) all(ctx context.Context, where string, args ...any) ([]Automation, error) {
-	rows, err := m.DB.Query(ctx, `SELECT `+columns+from+` `+where+` ORDER BY COALESCE(g.name,s.name,'')`, args...)
+	rows, err := m.DB.Query(ctx, `SELECT `+columns+from+` `+where+` ORDER BY COALESCE(g.name,s.name,st.name,'')`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -243,6 +255,12 @@ func (m *Module) target(ctx context.Context, kind, id string) (gitmodule.Repo, s
 	case "sync":
 		s, err := m.Syncs.Get(ctx, id)
 		return gitmodule.Repo{}, s.Name, err
+	case "stack":
+		g, name, err := m.gitStack(ctx, id)
+		if err != nil {
+			return gitmodule.Repo{}, "", err
+		}
+		return gitmodule.Repo{Commit: g.Commit}, name, nil
 	}
 	return gitmodule.Repo{}, "", errors.New("unknown target")
 }
@@ -262,7 +280,11 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	repo, _, err := m.target(r.Context(), kind, id)
 	if err != nil {
-		platform.Error(w, 404, "Choose an existing Git repository or Resource Sync")
+		platform.Error(w, 404, "Choose an existing Git repository, Resource Sync or Git Stack")
+		return
+	}
+	if kind == "stack" && in.ReconcileMinutes > 0 && !in.AutoApply {
+		platform.Error(w, 400, "Reconciliation deploys the Stack; turn on automatic deploys to use it")
 		return
 	}
 	if kind == "repository" && in.AutoApply {
@@ -343,9 +365,16 @@ func (m *Module) runNow(w http.ResponseWriter, r *http.Request) {
 
 // prepare builds the target's automatic action: a repository's configured
 // deploy (or sync), or a sync's plan or reconcile.
-func (m *Module) prepare(ctx context.Context, a Automation, actor platform.User) (jobs.Prepared, error) {
+func (m *Module) prepare(ctx context.Context, a Automation, actor platform.User, commit string) (jobs.Prepared, error) {
 	if a.TargetKind == "sync" {
 		return m.Syncs.PrepareAutomation(ctx, a.TargetID, a.AutoApply, actor)
+	}
+	if a.TargetKind == "stack" {
+		// A new commit deploys at that commit; reconciliation at the head.
+		if commit != "" {
+			return m.Git.Stacks.PreparePush(ctx, a.TargetID, commit, true)
+		}
+		return m.Git.Stacks.PrepareProcedure(ctx, a.TargetID, "deploy")
 	}
 	r, err := m.Git.Repository(ctx, a.TargetID)
 	if err != nil {
@@ -359,7 +388,7 @@ func (m *Module) prepare(ctx context.Context, a Automation, actor platform.User)
 }
 
 func (m *Module) enqueue(ctx context.Context, a Automation, actor platform.User, reason, commit string) (jobs.Job, error) {
-	p, err := m.prepare(ctx, a, actor)
+	p, err := m.prepare(ctx, a, actor, commit)
 	if err != nil {
 		return jobs.Job{}, err
 	}
@@ -399,7 +428,7 @@ func (m *Module) Tick(ctx context.Context) {
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
 	// Automation outlives deleted targets only until the next tick.
-	_, _ = m.DB.Exec(ctx, `DELETE FROM gitops_automations a WHERE (a.target_kind='repository' AND NOT EXISTS(SELECT 1 FROM git_repositories g WHERE g.id=a.target_id)) OR (a.target_kind='sync' AND NOT EXISTS(SELECT 1 FROM gitops_syncs s WHERE s.id=a.target_id))`)
+	_, _ = m.DB.Exec(ctx, `DELETE FROM gitops_automations a WHERE (a.target_kind='repository' AND NOT EXISTS(SELECT 1 FROM git_repositories g WHERE g.id=a.target_id)) OR (a.target_kind='sync' AND NOT EXISTS(SELECT 1 FROM gitops_syncs s WHERE s.id=a.target_id)) OR (a.target_kind='stack' AND NOT EXISTS(SELECT 1 FROM stacks st WHERE st.id=a.target_id AND st.repository_id IS NOT NULL))`)
 	list, err := m.all(ctx, `WHERE a.enabled`)
 	if err != nil {
 		return
@@ -441,9 +470,21 @@ func (m *Module) evaluate(ctx context.Context, a Automation) {
 				baseline = s.AppliedCommit
 			}
 		}
-		repo, head, err := m.Git.Head(ctx, repositoryID)
-		if a.TargetKind == "repository" {
-			baseline = repo.LastCommit
+		var head string
+		var err error
+		switch a.TargetKind {
+		case "stack":
+			var g stacks.GitSource
+			if g, _, err = m.gitStack(ctx, a.TargetID); err == nil {
+				head, err = m.Git.StackHead(ctx, g)
+				baseline, _, _ = m.Git.Stacks.GitCommits(ctx, a.TargetID)
+			}
+		default:
+			var repo gitmodule.Repo
+			repo, head, err = m.Git.Head(ctx, repositoryID)
+			if a.TargetKind == "repository" {
+				baseline = repo.LastCommit
+			}
 		}
 		var attempted string
 		_ = m.DB.QueryRow(ctx, `SELECT attempted_commit FROM gitops_automations WHERE id=$1`, a.ID).Scan(&attempted)
@@ -453,7 +494,11 @@ func (m *Module) evaluate(ctx context.Context, a Automation) {
 			return
 		}
 		// A failed run for a commit is retried by reconciliation, not by every poll.
-		if head != baseline && head != attempted {
+		if head != baseline && head != attempted && a.TargetKind == "stack" && !a.AutoApply {
+			// Without automatic deploys a Git Stack only shows the update.
+			m.status(ctx, a.ID, "available", "New commit "+head[:12]+" is available; deploy the Stack to apply it")
+			return
+		} else if head != baseline && head != attempted {
 			reason, commit = "New commit "+head[:12], head
 		} else if reason == "" && !due(a.LastRunAt, a.ReconcileMinutes, now) {
 			m.status(ctx, a.ID, "current", "Up to date with "+head[:12])
@@ -515,6 +560,17 @@ func (m *Module) Locked(ctx context.Context, kind, key string) (string, error) {
 	if kind != "stack" && kind != "deployment" {
 		return "", nil
 	}
+	if kind == "stack" {
+		err = m.DB.QueryRow(ctx, `SELECT st.name FROM stacks st
+ JOIN gitops_automations a ON a.target_kind='stack' AND a.target_id=st.id AND a.enabled AND a.git_only
+ WHERE st.environment_id::text||'/'||st.name=$1`, key).Scan(&name)
+		if err == nil {
+			return fmt.Sprintf("Git Stack %s is Git-only; change it in Git instead", name), nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return "", err
+		}
+	}
 	// Repository deployments own their Compose project (and its containers).
 	err = m.DB.QueryRow(ctx, `SELECT g.name FROM git_repositories g
  JOIN gitops_automations a ON a.target_kind='repository' AND a.target_id=g.id AND a.enabled AND a.git_only
@@ -560,4 +616,13 @@ func (m *Module) StackOwner(ctx context.Context, environmentID, project, definit
 		return nil, err
 	}
 	return &o, nil
+}
+
+// gitStack returns a Git Stack's source and name.
+func (m *Module) gitStack(ctx context.Context, id string) (stacks.GitSource, string, error) {
+	s, err := m.Git.Stacks.WebhookTarget(ctx, id)
+	if err != nil || s.Configuration.Source != "git" || s.Configuration.Git == nil {
+		return stacks.GitSource{}, "", errors.New("Git Stack not found")
+	}
+	return *s.Configuration.Git, s.Name, nil
 }

@@ -8,7 +8,35 @@ Administrators manage stacks from **Compose stacks**. All deployment and lifecyc
 
 **Files on the host** accepts 1–8 absolute Linux paths. It runs on the selected agent host, or inside Core when using Core's local Docker socket. For a containerized Core, explicitly mount the required host directory into Core and enter the path visible inside that container. A remote HTTPS Docker endpoint cannot provide access to that host's filesystem; use an agent for host-file stacks. Upgrade agents alongside Core before using advanced stack settings: they use the new `compose-v2` operation. Old agents reject that operation rather than silently discarding options.
 
-Host paths are captured in a job, but their contents are read by Compose at execution time. They are not immutable content snapshots. The first file's directory is the project working directory, so companion files, relative mounts and build contexts must exist there. Host files are never rewritten or removed. The application checks that the selected files are regular files no larger than 256 KiB each, but host administrators can still change them between checks and execution. Editor/uploaded bundles contain only the supplied YAML files and `.env` contents; arbitrary companion files and build contexts are not uploaded. Git-backed deployment remains its existing single-file workflow.
+Host paths are captured in a job, but their contents are read by Compose at execution time. They are not immutable content snapshots. The first file's directory is the project working directory, so companion files, relative mounts and build contexts must exist there. Host files are never rewritten or removed. The application checks that the selected files are regular files no larger than 256 KiB each, but host administrators can still change them between checks and execution. Editor/uploaded bundles contain only the supplied YAML files and `.env` contents; arbitrary companion files and build contexts are not uploaded. For companion files and build contexts kept in Git, use a Git Stack (below).
+
+## Git Stacks
+
+**Git repository** makes a saved [Git repository](GIT.md) the Stack's source. Choose the repository, an optional branch (the repository's when empty) or a pinned 40-character commit, the **run directory** in the repository (its root when empty) and 1–8 **file paths** relative to it, passed to Compose with `-f` in order. **Reclone** removes the project directory before writing the commit's files, instead of updating them in place.
+
+Each deploy, validation, start, stop or down runs this pipeline:
+
+1. **Core** loads the Stack and its credentials, fetches the commit with the repository's account (credentials never leave Core), and reads the Compose files from it. A push of the commit already deployed stops here unless **Force deploy** is on.
+2. **Core** checks the Server's restrictions, governance policies (every Compose file) and the vulnerability gate, as for any Stack, and tars the commit.
+3. The files go to the **project directory**: on an agent, `<-projects>/<project>` through a signed `compose-tree-v2` task (the agent must run with `-projects`, and must be this version or later; older agents answer that they predate Git Stacks); with Core's local engine, `$DATA_DIR/projects/<environment>/<project>`. Remote Docker connections over TLS cannot hold the files, so Git Stacks are refused on them when saved.
+4. The **environment** is written to the env file path in the run directory (`.env` unless set; mode 0600, replacing a file of that name from the repository), and Compose gets `--env-file` for each **additional env file**, in order, then for the env file, so the environment wins.
+5. The **deploy steps** run, when turned on: `compose pull` (pre pull), `compose build` (pre build), `compose down` (destroy before deploy, whole-Stack deploys only), then `compose up -d --remove-orphans` with the Stack's arguments, in the run directory.
+
+Relative bind mounts, `env_file`, `configs`, `include` and build contexts resolve in the run directory. Files deleted upstream are removed and files the containers created are kept between deploys, as for [repositories deployed with their files](GIT.md#deploying-with-the-repositorys-files). The first Compose file at the deployed commit is saved as the Stack's definition, for its services, search and drift; saving a Git Stack never changes it. The Stack's page shows the repository, branch, run directory, files, the commit deployed and the latest one fetched.
+
+Pre/post deploy commands and Compose command wrappers (such as `sops exec-env`) are not available yet: they will need the agent's opt-in `-stack-commands` switch and a step-up to change.
+
+### Updates, polling and webhooks
+
+- **Image updates:** turn on **Auto update** in the Stack's settings to redeploy it when the image update check finds new images (an automatic update policy). By default only the services with new images are redeployed; **Full stack** redeploys every service but the ignored ones. **Ignore services during auto update** keeps those services' images.
+- **Git polling:** polls the branch every 1–1440 minutes. With **Deploy new commits automatically** a new commit is deployed at that commit; without it, the Stack shows that a commit is available. Polling is GitOps automation of kind `stack` and takes change windows and Git-only locks like repository automation.
+- **Webhooks:** with **Webhook enabled**, set a secret under Webhooks (generated, or your own of 24–256 characters, such as one a migrated webhook already sends; it is not shown again). The Git provider calls `/hooks/stack/{id}/deploy` to deploy a push to the Stack's branch at the pushed commit, or `/hooks/stack/{id}/refresh` to only record it. Authentication follows the repository's provider, or GitHub signatures or GitLab tokens when chosen. Deliveries are deduplicated; the administrator who set the secret owns the jobs. Pushes to the repository's own webhook, `/hooks/git/{repository-id}`, also deploy its Git Stacks that have webhooks on, so converted repositories keep working. Webhook triggers (`stack.deploy`) can deploy a Git Stack too.
+
+**Links** add addresses to the Stack's page. **Image registry**: pulls and builds log in with the registry credentials saved for the Stack's Server.
+
+### From Git repository deployments
+
+A [Git repository deployment](GIT.md#deploying-compose-from-git) keeps working unchanged. **Convert to Git Stack** on the repository turns it into a Git Stack of the same Server, project and Compose file (`POST /api/git/repositories/{id}/convert`). A saved Stack of that project is adopted, keeping its id, environment, shared values, arguments and update policy; its editor files are replaced. The repository keeps its source settings and webhook; its GitOps automation and deploy triggers move to the Stack; nothing is deployed. Repositories a Resource Sync manages are not converted: their `[[repository]]` declarations keep deploying as before.
 
 ## Environment and shared values
 
@@ -27,9 +55,10 @@ Options are separate argument tokens, never shell commands. Enter one argument p
 | Scope | Supported options |
 | --- | --- |
 | Global | `--profile=name`, `--parallel=1` through `32`, `--compatibility` |
-| Deploy | `--pull=always\|missing\|never`, `--force-recreate`, `--no-recreate`, `--no-deps`, `--wait`, `--wait-timeout=1..3600`, `--no-build` |
-| Host-file deploy | Also `--build` for an existing host build context |
+| Deploy | `--pull=always\|missing\|never`, `--force-recreate`, `--no-recreate`, `--no-deps`, `--wait`, `--wait-timeout=1..3600`, `--no-build`, `--quiet-pull`, `--always-recreate-deps`, `--renew-anon-volumes` |
+| Host-file and Git deploy | Also `--build` for the build contexts there |
 | Deploy, stop, down | `--timeout=0..600` |
+| Down | `--remove-orphans` |
 
 File/project/endpoint overrides, arbitrary subcommands, attached output, volume deletion and unsupported flags are rejected. Compose itself reports conflicting supported options. Whole-stack deploy retains the existing `up -d --remove-orphans` behavior. Service-only deploy uses `up -d --no-deps` and never adds orphan removal. Start/stop can also target selected services. All service and whole-stack jobs share the endpoint/project lock, including Git-backed deployments.
 
@@ -44,6 +73,8 @@ File/project/endpoint overrides, arbitrary subcommands, attached output, volume 
 All routes require administrator access; mutations require the normal `X-WMI-Request: 1` header.
 
 - Stack create/update accepts `configuration` with `source`, ordered `files` (`name`, `content`), `hostFiles`, `envFile`, `bindings`, `arguments` and `ignoredServices`; lists return configuration and `version`. Updates with configuration require the current version. Legacy updates that omit configuration preserve settings and use a version read inside that request.
+- Git Stacks use `source: "git"` with `git` (`repositoryId`, `branch`, `commit`, `runDirectory`, `filePaths`, `reclone`), `envFilePath` and `additionalEnvFiles` (`path`, `track`). Every source takes `links` (`label`, `url`), `prePull`, `destroyBeforeDeploy` and, for host and Git Stacks, `preBuild`; Git Stacks take `webhook` (`enabled`, `auth`: empty, `github` or `gitlab`, `forceDeploy`). Lists also return `gitCommit`, `gitLatest` and whether a webhook secret is set.
+- `POST /api/stacks/{id}/webhook/secret` generates a Git Stack's webhook secret (returned once), or sets `{"secret":"…"}` (never returned).
 - `POST /api/stacks` optionally accepts `import: true` to require an existing engine project.
 - `POST /api/stacks/{id}/{action}` optionally accepts `{"version":1,"services":["web"]}`. Service selection supports deploy/start/stop, up to 64 unique names. An empty service list targets the whole stack. Existing empty-body clients remain supported.
 - `GET /api/stacks/{id}/services` returns services and aggregate health.
@@ -56,7 +87,7 @@ Stack saves and shared-value mutations are transactionally audited. Stack settin
 
 ## Verification and live acceptance
 
-Automated checks cover encrypted persistence, hidden/retained secrets, stale writes, shared-value snapshots, reserved arguments/environment names, project filtering, health exclusions, imports, service locks, actual subprocess arguments/temp cleanup, and agent v2 routing. An optional `TEST_COMPOSE_BINARY` check runs real `docker compose config` to verify ordered-file merging and interpolation without a daemon. A Linux-only subprocess test checks that host-file execution preserves the working directory and leaves host files intact. Browser tests use the real app API and an HTTPS Docker fixture, with the queue paused; they do not operate real containers.
+Git Stack tests cover validation, the pipeline on Core's local engine and on an agent (ordered files, env files, the written environment, deploy steps, reclone, service deploys), a real HTTPS Git fetch with its files, webhook secrets and pushes, conversion and the Komodo importer's mapping. Automated checks also cover encrypted persistence, hidden/retained secrets, stale writes, shared-value snapshots, reserved arguments/environment names, project filtering, health exclusions, imports, service locks, actual subprocess arguments/temp cleanup, and agent v2 routing. An optional `TEST_COMPOSE_BINARY` check runs real `docker compose config` to verify ordered-file merging and interpolation without a daemon. A Linux-only subprocess test checks that host-file execution preserves the working directory and leaves host files intact. Browser tests use the real app API and an HTTPS Docker fixture, with the queue paused; they do not operate real containers.
 
 Run `npm run test:stacks` with a fresh disposable database and the executable-mode variables documented in [PROCEDURES.md](PROCEDURES.md), plus `WMI_FIXTURE_CERT` and `WMI_FIXTURE_KEY` pointing at a disposable test certificate/key with an IP SAN for `127.0.0.1`.
 

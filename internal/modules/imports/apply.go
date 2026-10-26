@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"path"
+	"strconv"
 	"strings"
 
 	"wemanageit/internal/migrate"
 	"wemanageit/internal/modules/backups"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"
 )
 
@@ -428,47 +431,80 @@ func (a *applying) apply(it Item) (string, []string, error) {
 func (a *applying) stack(st migrate.InvStack, t target) (string, []string, error) {
 	running := a.plan.projects[t.env][t.name]
 	var notes []string
-	if st.Repo != "" {
+	config := map[string]any{"source": "editor", "files": []any{}, "hostFiles": []string{}, "envFile": st.EnvFile, "bindings": map[string]string{}, "arguments": map[string][]string{}, "ignoredServices": []string{}}
+	definition := st.Compose
+	switch {
+	case st.Repo != "" && !a.projectDirectories(t.env):
+		return a.repositoryDeployment(st, t, running)
+	case st.Repo != "":
 		r, ok := a.repo(st.Repo)
 		if !ok {
 			return "", nil, errors.New("its repository is missing from the import")
 		}
-		body := map[string]any{"name": t.name, "url": r.URL, "provider": r.Provider, "branch": r.Branch, "commit": r.Commit, "composePath": st.File, "environmentId": t.env, "project": t.name}
-		if id := a.accountID(r.Account); id != "" {
-			body["accountId"] = id
-		}
-		var created struct {
-			ID string `json:"id"`
-		}
-		if err := a.call("POST", "/api/git/repositories", body, &created); err != nil {
+		repoID, repoNotes, err := a.sourceRepository(r)
+		if err != nil {
 			return "", nil, err
 		}
-		notes = append(notes, "Created as a Git deployment of "+st.File+".")
-		if st.EnvFile != "" {
-			notes = append(notes, "Its environment variables were not imported: Git deployments read .env from the repository, or use shared values.")
+		notes = append(notes, repoNotes...)
+		files := st.Files
+		if len(files) == 0 {
+			files = []string{path.Base(st.File)}
+			st.RunDirectory = strings.Trim(path.Dir(st.File), ".")
 		}
-		notes = append(notes, a.details("repository", created.ID, st.Meta)...)
-		if a.deploy && st.Running && !running {
-			if err := a.call("POST", "/api/git/repositories/"+created.ID+"/deploy", map[string]any{}, nil); err != nil {
-				notes = append(notes, "Deploying did not start: "+err.Error()+".")
-			} else {
-				notes = append(notes, "Deploy queued.")
-			}
+		envFiles := []map[string]any{}
+		for _, f := range st.AdditionalEnvFiles {
+			envFiles = append(envFiles, map[string]any{"path": f.Path, "track": f.Track})
 		}
-		return created.ID, notes, nil
-	}
-	config := map[string]any{"source": "editor", "files": []any{}, "hostFiles": []string{}, "envFile": st.EnvFile, "bindings": map[string]string{}, "arguments": map[string][]string{}, "ignoredServices": []string{}}
-	if len(st.HostFiles) > 0 {
+		config["source"], definition = "git", ""
+		config["git"] = map[string]any{"repositoryId": repoID, "branch": "", "commit": "", "runDirectory": st.RunDirectory, "filePaths": files, "reclone": st.Reclone}
+		config["envFilePath"], config["additionalEnvFiles"] = st.EnvFilePath, envFiles
+		config["webhook"] = map[string]any{"enabled": st.Webhook, "auth": "", "forceDeploy": st.ForceDeploy}
+		notes = append(notes, "Created as a Git Stack of "+strings.Join(files, ", ")+" in "+orRoot(st.RunDirectory)+".")
+	case len(st.HostFiles) > 0:
 		config["source"], config["hostFiles"] = "host", st.HostFiles
 	}
+	build := config["source"] != "editor"
+	args := []string{}
+	for _, arg := range st.ExtraArgs {
+		if stacks.AllowedArgument("deploy", arg, build) {
+			args = append(args, arg)
+		} else {
+			notes = append(notes, "Its Compose argument "+arg+" is not supported and was not imported.")
+		}
+	}
+	if len(args) > 0 {
+		config["arguments"] = map[string][]string{"deploy": args}
+	}
+	if len(st.IgnoredServices) > 0 {
+		config["ignoredServices"] = st.IgnoredServices
+	}
+	links := []map[string]string{}
+	for _, l := range st.Links {
+		if u, err := url.Parse(l); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+			links = append(links, map[string]string{"label": "", "url": l})
+		} else {
+			notes = append(notes, "Its link "+l+" is not an http or https address and was not imported.")
+		}
+	}
+	config["links"] = links
+	config["prePull"], config["destroyBeforeDeploy"] = st.PrePull, st.Destroy
+	config["preBuild"] = st.PreBuild && build
 	var created struct {
 		ID string `json:"id"`
 	}
-	if err := a.call("POST", "/api/stacks", map[string]any{"name": t.name, "environmentId": t.env, "definition": st.Compose, "configuration": config, "import": running, "version": 0}, &created); err != nil {
+	if err := a.call("POST", "/api/stacks", map[string]any{"name": t.name, "environmentId": t.env, "definition": definition, "configuration": config, "import": running, "version": 0}, &created); err != nil {
 		return "", nil, err
 	}
 	if running {
 		notes = append(notes, "Adopted the running Compose project.")
+	}
+	if st.AutoUpdate {
+		policy := map[string]any{"kind": "stack", "target": created.ID, "excluded": st.SkipServices, "fullStack": st.FullStack}
+		if err := a.call("PUT", "/api/image-updates/policies", policy, nil); err != nil {
+			notes = append(notes, "Automatic image updates were not turned on: "+err.Error()+".")
+		} else {
+			notes = append(notes, "Automatic image updates turned on.")
+		}
 	}
 	notes = append(notes, a.details("stack", created.ID, st.Meta)...)
 	if a.deploy && st.Running && !running {
@@ -481,6 +517,86 @@ func (a *applying) stack(st migrate.InvStack, t target) (string, []string, error
 	return created.ID, notes, nil
 }
 
+// projectDirectories reports whether a Server can hold Git Stacks' project
+// directories: an agent, or Core's local engine.
+func (a *applying) projectDirectories(env string) bool {
+	var endpoint string
+	_ = a.m.DB.QueryRow(a.ctx, `SELECT endpoint FROM environments WHERE id::text=$1`, env).Scan(&endpoint)
+	return strings.HasPrefix(endpoint, "agent://") || strings.HasPrefix(endpoint, "unix://")
+}
+
+// repositoryDeployment imports a repository stack on a Server reached over
+// a Docker connection, which cannot hold a Git Stack, as a Git repository
+// deploying its first Compose file.
+func (a *applying) repositoryDeployment(st migrate.InvStack, t target, running bool) (string, []string, error) {
+	r, ok := a.repo(st.Repo)
+	if !ok {
+		return "", nil, errors.New("its repository is missing from the import")
+	}
+	body := map[string]any{"name": t.name, "url": r.URL, "provider": r.Provider, "branch": r.Branch, "commit": r.Commit, "composePath": st.File, "environmentId": t.env, "project": t.name}
+	if id := a.accountID(r.Account); id != "" {
+		body["accountId"] = id
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := a.call("POST", "/api/git/repositories", body, &created); err != nil {
+		return "", nil, err
+	}
+	notes := []string{"Created as a Git deployment of " + st.File + ": Git Stacks need a Server running the agent. Connect the Server with the agent, then convert the repository to a Git Stack for its other settings."}
+	if len(st.Files) > 1 {
+		notes = append(notes, "Only its first Compose file, "+st.File+", is deployed.")
+	}
+	if st.EnvFile != "" {
+		notes = append(notes, "Its environment variables were not imported: Git deployments read .env from the repository, or use shared values.")
+	}
+	notes = append(notes, a.details("repository", created.ID, st.Meta)...)
+	if a.deploy && st.Running && !running {
+		if err := a.call("POST", "/api/git/repositories/"+created.ID+"/deploy", map[string]any{}, nil); err != nil {
+			notes = append(notes, "Deploying did not start: "+err.Error()+".")
+		} else {
+			notes = append(notes, "Deploy queued.")
+		}
+	}
+	return created.ID, notes, nil
+}
+
+func orRoot(dir string) string {
+	if dir == "" {
+		return "the repository's root"
+	}
+	return dir
+}
+
+// sourceRepository finds or creates the saved repository a Git Stack
+// deploys from: one already saved with the same address, branch and pin is
+// reused.
+func (a *applying) sourceRepository(r migrate.Repo) (string, []string, error) {
+	var id string
+	if a.m.DB.QueryRow(a.ctx, `SELECT id::text FROM git_repositories WHERE url=$1 AND branch=$2 AND commit_pin=$3 AND environment_id IS NULL ORDER BY name LIMIT 1`, r.URL, r.Branch, r.Commit).Scan(&id) == nil {
+		return id, nil, nil
+	}
+	body := map[string]any{"name": short(r.Name), "url": r.URL, "provider": r.Provider, "branch": r.Branch, "commit": r.Commit}
+	var notes []string
+	if account := a.accountID(r.Account); account != "" {
+		body["accountId"] = account
+	} else if r.Account != "" {
+		notes = append(notes, "Its Git account "+r.Account+" was not imported; choose an account for repository "+short(r.Name)+" if it is private.")
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	err := a.call("POST", "/api/git/repositories", body, &created)
+	for i := 2; err != nil && i <= 5; i++ {
+		body["name"] = short(r.Name) + "-" + strconv.Itoa(i)
+		err = a.call("POST", "/api/git/repositories", body, &created)
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	return created.ID, append(notes, "Its repository was saved as "+body["name"].(string)+"."), nil
+}
+
 // stepTarget resolves a source resource named in a Procedure step.
 func (a *applying) stepTarget(action, name string) (string, string, error) {
 	switch {
@@ -490,17 +606,16 @@ func (a *applying) stepTarget(action, name string) (string, string, error) {
 			return "", "", errors.New("stack " + name + " is not in the import")
 		}
 		t := a.plan.targets["stack:"+st.Server+"/"+st.Name]
-		if st.Repo != "" {
+		id := a.stackID(t.env, t.name)
+		// A repository stack on a Docker connection is a Git deployment.
+		if id == "" && st.Repo != "" {
 			if action != "compose.deploy" {
 				return "", "", errors.New("stack " + name + " deploys from Git, which has no " + action)
 			}
-			id := a.id("git_repositories", t.name)
-			if id == "" {
-				return "", "", errors.New("stack " + name + " was not imported")
+			if id = a.id("git_repositories", t.name); id != "" {
+				return "git.deploy", id, nil
 			}
-			return "git.deploy", id, nil
 		}
-		id := a.stackID(t.env, t.name)
 		if id == "" {
 			return "", "", errors.New("stack " + name + " was not imported")
 		}

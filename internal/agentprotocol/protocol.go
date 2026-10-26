@@ -131,6 +131,15 @@ type ComposeTree struct {
 	DockerConfig json.RawMessage
 }
 
+// ComposeTreeV2 is the body of a "compose-tree-v2" task, a Git Stack: as
+// ComposeTree, with the Stack's settings (Compose files, environment, env
+// files and deploy steps) as stacks.ExecutionOptions, registry credentials
+// included.
+type ComposeTreeV2 struct {
+	File, Commit string
+	Options      json.RawMessage
+}
+
 // Build is the body of a "build" task: an imagebuild.Spec, run in the
 // task's archive (Task.Artifact) or a context on the server, with registry
 // credentials as a Docker config.json.

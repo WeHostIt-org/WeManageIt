@@ -64,8 +64,26 @@ async function api(route, method = "GET", data) {
   assert.ok(r.ok(), `${method} ${route}: ${r.status()} ${await r.text()}`);
   return r.json();
 }
-const navigation = () =>
-  page.getByRole("navigation", { name: "Main navigation", exact: true });
+// go opens a page, switching to its workspace area when its navigation
+// is not showing; entries may carry a count badge.
+const areaOf = {
+  "Shared Configuration": "Integrations",
+  "Compose Stacks": "Infrastructure",
+  Containers: "Infrastructure",
+};
+async function go(name) {
+  const button = page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("button", { name: new RegExp("^" + name + "( \\d+)?$") });
+  if (!(await button.isVisible())) {
+    await page.getByRole("button", { name: /Workspace area:/ }).click();
+    await page
+      .getByRole("navigation", { name: "Workspace areas" })
+      .getByRole("button", { name: new RegExp("^" + areaOf[name]) })
+      .click();
+  }
+  await button.click();
+}
 const certificate = fs.readFileSync(process.env.WMI_FIXTURE_CERT, "utf8"),
   key = fs.readFileSync(process.env.WMI_FIXTURE_KEY, "utf8");
 const containers = [
@@ -159,9 +177,7 @@ try {
     tls: { ca: certificate, certificate, key },
   });
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "Shared Configuration", exact: true })
-    .click();
+  await go("Shared Configuration");
   await page
     .getByLabel("Shared value name", { exact: true })
     .fill("PRODUCTION_DB_PASSWORD");
@@ -192,9 +208,7 @@ try {
     .getByRole("button", { name: "Save Shared Value", exact: true })
     .click();
   await expect(page.getByText("ca-central", { exact: true })).toBeVisible();
-  await navigation()
-    .getByRole("button", { name: "Compose Stacks", exact: true })
-    .click();
+  await go("Compose Stacks");
   await page
     .getByRole("button", { name: "Shared Values", exact: true })
     .click();
@@ -221,15 +235,11 @@ try {
     page.getByLabel("Override 1 filename", { exact: true }),
   ).toHaveValue("production.yaml");
   await page
-    .getByText("Environment and Shared Values", { exact: true })
-    .click();
-  await page
     .getByLabel("Stack .env contents", { exact: true })
     .fill("APP_TAG=alpine\nLOCAL=production");
   await page
     .getByLabel("Shared value bindings", { exact: true })
     .fill("PASSWORD=PRODUCTION_DB_PASSWORD");
-  await page.getByText("CLI Options and Health", { exact: true }).click();
   await page
     .getByLabel("Deploy arguments", { exact: true })
     .fill("--pull=always");
@@ -287,11 +297,60 @@ try {
   await expect(page.getByRole("alert")).toContainText(
     "Host files require an agent or the local Docker socket",
   );
+  // A Git Stack takes its files from a saved repository; this fixture's
+  // engine is a remote Docker connection, which cannot hold its project
+  // directory, so saving is refused there.
+  await api("/git/repositories", "POST", {
+    name: "blog",
+    url: "https://git.example.org/team/blog.git",
+    provider: "gitlab",
+    branch: "main",
+  });
+  await page.reload();
+  await go("Compose Stacks");
+  await page.getByRole("button", { name: "New Stack", exact: true }).click();
+  const index = page.getByRole("navigation", { name: "Stack settings" });
+  for (const section of [
+    "Source",
+    "Compose Files",
+    "Environment",
+    "Links",
+    "Webhooks",
+    "Extra Args",
+    "Deploy Steps",
+  ])
+    if (section !== "Webhooks")
+      await expect(
+        index.getByRole("button", { name: section, exact: true }),
+      ).toBeVisible();
+  await page.getByLabel("Project name", { exact: true }).fill("blog");
+  await page.getByLabel("Compose source", { exact: true }).selectOption("git");
+  await expect(
+    index.getByRole("button", { name: "Webhooks", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByLabel("Repository", { exact: true })
+    .selectOption({ label: "blog" });
+  await page.getByLabel("Run directory", { exact: true }).fill("deploy");
+  await page
+    .getByLabel("File paths", { exact: true })
+    .fill("compose.yaml\ncompose.prod.yaml");
+  await page.getByRole("button", { name: "Add Env File", exact: true }).click();
+  await page.getByLabel("Env file 1", { exact: true }).fill("common.env");
+  await page.getByText("Webhook enabled", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Save Definition", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Git Stacks need a server running the agent, or Core's local engine socket",
+  );
+  assert.equal(
+    (await api("/stacks")).filter((s) => s.name === "blog").length,
+    0,
+  );
   // Reload abandons the deliberately rejected host edit; the saved editor bundle persists.
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "Compose Stacks", exact: true })
-    .click();
+  await go("Compose Stacks");
   await page.getByRole("button", { name: /^app Production fixture$/ }).click();
   await expect(
     page.getByLabel("Override 1 filename", { exact: true }),
@@ -309,9 +368,7 @@ try {
     });
   }
 
-  await navigation()
-    .getByRole("button", { name: "Containers", exact: true })
-    .click();
+  await go("Containers");
   await page
     .getByRole("button", { name: "Create Container", exact: true })
     .click();
@@ -339,9 +396,7 @@ try {
   await page.getByRole("dialog").waitFor();
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await api(`/jobs/${containerJob.id}/cancel`, "POST");
-  await navigation()
-    .getByRole("button", { name: "Shared Configuration", exact: true })
-    .click();
+  await go("Shared Configuration");
   await expect(
     page.getByRole("button", {
       name: "Edit PRODUCTION_DB_PASSWORD",

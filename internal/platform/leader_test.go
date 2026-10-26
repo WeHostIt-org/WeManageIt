@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // TestLead elects one of two Cores sharing a database; the other waits as
@@ -79,5 +81,32 @@ func TestLead(t *testing.T) {
 	}
 	if role.Load() != RoleActive {
 		t.Fatalf("role %v", role.Load())
+	}
+}
+
+// TestLockConnWithoutSchema refuses a lock while the search_path's schema
+// is missing: the lock key would be NULL, which locks nothing.
+func TestLockConnWithoutSchema(t *testing.T) {
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	u, _ := url.Parse(raw)
+	q := u.Query()
+	q.Set("search_path", "absent_"+strings.ReplaceAll(ID(), "-", ""))
+	u.RawQuery = q.Encode()
+	// A plain pool: OpenDatabase would migrate, which needs the schema.
+	db, err := pgxpool.New(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, wait := range []bool{false, true} {
+		conn, err := LockConn(ctx, db, LeaderLock, wait)
+		if conn != nil || err == nil || !strings.Contains(err.Error(), "no schema") {
+			t.Fatalf("wait=%v: lock taken without a schema (%v)", wait, err)
+		}
 	}
 }

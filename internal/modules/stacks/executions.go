@@ -35,6 +35,10 @@ type execution struct {
 	// RegistryConfig is the Docker config.json an agent receives with a
 	// repository-files task.
 	RegistryConfig []byte `json:",omitempty"`
+	// gitFiles are a Git Stack's Compose files fetched for this run.
+	gitFiles []string
+	// StackID is the saved stack run, for a Git Stack's deployed commit.
+	StackID string `json:",omitempty"`
 }
 
 type ExecutionOptions struct {
@@ -47,6 +51,9 @@ type ExecutionOptions struct {
 	// DockerConfig carries registry credentials to an agent for one run. Core
 	// resolves it at execution time; it is never part of a saved job.
 	DockerConfig json.RawMessage `json:"dockerConfig,omitempty"`
+	// SkipUnchanged deploys a Git Stack only when the fetched commit is not
+	// the one deployed (pushes without Force Deploy). Core reads it.
+	SkipUnchanged bool `json:"skipUnchanged,omitempty"`
 }
 
 func composeArgs(action string) ([]string, error) {
@@ -153,19 +160,40 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			}
 		}
 	}
+	// Core fetches a Git Stack's commit; the agent receives its files.
+	if in.Options != nil && in.Options.Configuration.Source == "git" && in.Archive == "" {
+		checkout, skip, err := m.fetchGit(ctx, in, output)
+		if err != nil || skip {
+			return err
+		}
+		defer checkout.Close()
+		in.Archive, in.Commit, in.File = checkout.Archive, checkout.Commit, in.Options.Configuration.Git.Files()[0]
+		in.Definition, in.gitFiles = checkout.Files[0], checkout.Files
+		if in.Action == "deploy" && in.StackID != "" {
+			defer func() {
+				if result == nil {
+					m.recordGit(ctx, in.StackID, checkout.Commit, checkout.Files[0], true)
+				}
+			}()
+		}
+	}
 	if in.Action == "deploy" {
 		if err := checkRestrictions(in); err != nil {
 			return err
 		}
 	}
 	// Governance policies check the definition and its inline override
-	// files; host files are read on the server and cannot be checked here.
+	// files (a Git Stack's Compose files); host files are read on the
+	// server and cannot be checked here.
 	if in.Action == "deploy" && m.Policy != nil {
 		files := []string{in.Definition}
 		if in.Options != nil {
 			for _, f := range in.Options.Configuration.Files {
 				files = append(files, f.Content)
 			}
+		}
+		if len(in.gitFiles) > 0 {
+			files = in.gitFiles
 		}
 		if err := m.Policy(ctx, in.Environment, in.Name, files, output); err != nil {
 			return err
@@ -193,13 +221,25 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	}
 	if in.Archive != "" {
 		switch {
+		case strings.HasPrefix(in.Environment.Endpoint, "agent://") && in.Options != nil:
+			// Git Stacks: the task carries the Stack's settings.
+			if m.Environments == nil || m.Environments.AgentComposeTreeV2 == nil {
+				return errors.New("Agent transport unavailable")
+			}
+			opts := *in.Options
+			opts.DockerConfig, opts.SkipUnchanged = dockerConfig, false
+			options, err := json.Marshal(opts)
+			if err != nil {
+				return err
+			}
+			return m.Environments.AgentComposeTreeV2(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.File, in.Commit, in.Archive, options, output)
 		case strings.HasPrefix(in.Environment.Endpoint, "agent://"):
 			if m.Environments == nil || m.Environments.AgentComposeTree == nil {
 				return errors.New("Agent transport unavailable")
 			}
 			return m.Environments.AgentComposeTree(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.File, in.Commit, in.Archive, dockerConfig, output)
 		case !strings.HasPrefix(in.Environment.Endpoint, "unix://"):
-			return errors.New("Repository files need a server running the agent, or Core's local engine socket")
+			return errors.New("Repository files and Git Stacks need a server running the agent, or Core's local engine socket")
 		}
 	}
 	if strings.HasPrefix(in.Environment.Endpoint, "agent://") {
@@ -264,10 +304,20 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		}
 		base = []string{"compose", "--ansi", "never", "--project-name", in.Name, "--file", project}
 		workingDir = filepath.Dir(project)
+		if in.Options != nil && in.Options.Configuration.Source == "git" {
+			files, run, err := gitCompose(in.Options.Configuration, m.projectDir(in), output)
+			if err != nil {
+				return err
+			}
+			base = append([]string{"compose", "--ansi", "never", "--project-name", in.Name}, files...)
+			workingDir = run
+		}
 	}
 	if in.Options != nil {
 		c := in.Options.Configuration
-		if c.Source == "host" {
+		if c.Source == "git" {
+			// Prepared in the project directory above.
+		} else if c.Source == "host" {
 			if !strings.HasPrefix(in.Environment.Endpoint, "unix://") {
 				return errors.New("Host files require execution on the Docker host")
 			}
@@ -289,11 +339,13 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 				base = append(base, "--file", p)
 			}
 		}
-		p := filepath.Join(dir, "stack.env")
-		if err = os.WriteFile(p, []byte(c.EnvFile), 0600); err != nil {
-			return err
+		if c.Source != "git" {
+			p := filepath.Join(dir, "stack.env")
+			if err = os.WriteFile(p, []byte(c.EnvFile), 0600); err != nil {
+				return err
+			}
+			base = append(base, "--env-file", p)
 		}
-		base = append(base, "--env-file", p)
 		base = append(base, c.Arguments["global"]...)
 		args = append(args, c.Arguments[in.Action]...)
 		if len(in.Options.Services) > 0 {
@@ -319,23 +371,30 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			env = append(env, key+"="+in.Options.Variables[key])
 		}
 	}
-	fmt.Fprintf(output, "Running Compose %s for %s.\n", in.Action, in.Name)
+	steps := [][]string{}
+	if in.Action == "deploy" && in.Options != nil {
+		steps = deploySteps(in.Options.Configuration, in.Options.Services)
+	}
+	steps = append(steps, args)
 	command := m.command
 	if command == nil {
 		command = exec.CommandContext
 	}
-	cmd := command(ctx, "docker", append(base, args...)...)
-	platform.IsolateCommand(cmd)
-	cmd.Dir = workingDir
-	cmd.Env = env
-	cmd.Stdout = output
-	cmd.Stderr = output
-	cmd.WaitDelay = 5 * time.Second
-	if err = cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return errors.New("Compose was stopped. Remote engine operations may still complete; verify the project before retrying")
+	for _, step := range steps {
+		fmt.Fprintf(output, "Running Compose %s for %s.\n", step[0], in.Name)
+		cmd := command(ctx, "docker", append(append([]string{}, base...), step...)...)
+		platform.IsolateCommand(cmd)
+		cmd.Dir = workingDir
+		cmd.Env = env
+		cmd.Stdout = output
+		cmd.Stderr = output
+		cmd.WaitDelay = 5 * time.Second
+		if err = cmd.Run(); err != nil {
+			if ctx.Err() != nil {
+				return errors.New("Compose was stopped. Remote engine operations may still complete; verify the project before retrying")
+			}
+			return fmt.Errorf("Compose %s failed: %w", step[0], err)
 		}
-		return fmt.Errorf("Compose %s failed: %w", in.Action, err)
 	}
 	return nil
 }

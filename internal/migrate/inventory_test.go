@@ -60,6 +60,26 @@ repo = "team/blog"
 git_provider = "git.example.org"
 file_paths = ["compose.yaml", "compose.prod.yaml"]
 run_directory = "deploy"
+reclone = true
+environment = "TAG=1"
+env_file_path = "stack.env"
+additional_env_files = ["common.env", { path = "secrets.env", track = false }]
+links = ["https://blog.example.org", "not a link"]
+extra_args = ["--force-recreate", "--abort-on-container-exit"]
+ignore_services = ["migrate"]
+auto_pull = false
+run_build = true
+destroy_before_deploy = true
+webhook_force_deploy = true
+webhook_secret = "own-secret"
+auto_update = true
+auto_update_all_services = true
+auto_update_skip_services = ["db"]
+compose_cmd_wrapper = "sops exec-env .env.sops '[[COMPOSE_COMMAND]]'"
+registry_provider = "ghcr.io"
+registry_account = "bot"
+[stack.config.pre_deploy]
+command = "./prepare.sh"
 
 [[stack]]
 name = "hosted"
@@ -175,8 +195,24 @@ func TestKomodoFiles(t *testing.T) {
 	if s := stacks["shop"]; s.Compose == "" || s.EnvFile != "MODE=prod\n" || s.Project != "shop" || s.Tags[0] != "web" || !s.Running {
 		t.Fatalf("shop %+v", s)
 	}
-	if s := stacks["Blog Site"]; s.Repo != "Blog Site" || s.File != "deploy/compose.yaml" || !strings.Contains(notes, "combines 2 Compose files") {
-		t.Fatalf("blog %+v", s)
+	// A repository stack keeps every Komodo Stack setting WeManageIt has.
+	blog := stacks["Blog Site"]
+	if blog.Repo != "Blog Site" || blog.File != "deploy/compose.yaml" || blog.RunDirectory != "deploy" || !reflect.DeepEqual(blog.Files, []string{"compose.yaml", "compose.prod.yaml"}) ||
+		!blog.Reclone || blog.EnvFile != "TAG=1\n" || blog.EnvFilePath != "stack.env" ||
+		!reflect.DeepEqual(blog.AdditionalEnvFiles, []InvEnvFile{{"common.env", true}, {"secrets.env", false}}) ||
+		!reflect.DeepEqual(blog.Links, []string{"https://blog.example.org", "not a link"}) ||
+		!reflect.DeepEqual(blog.ExtraArgs, []string{"--force-recreate", "--abort-on-container-exit"}) || !reflect.DeepEqual(blog.IgnoredServices, []string{"migrate"}) ||
+		blog.PrePull || !blog.PreBuild || !blog.Destroy || !blog.Webhook || !blog.ForceDeploy ||
+		!blog.AutoUpdate || !blog.FullStack || !reflect.DeepEqual(blog.SkipServices, []string{"db"}) {
+		t.Fatalf("blog %+v", blog)
+	}
+	for _, want := range []string{"Stack Blog Site has its own webhook secret", "Stack Blog Site runs a pre-deploy command", "Stack Blog Site wraps Compose commands", "Stack Blog Site logs in to ghcr.io as bot"} {
+		if !strings.Contains(notes, want) {
+			t.Fatalf("notes lack %q:\n%s", want, notes)
+		}
+	}
+	if strings.Contains(notes, "combines 2 Compose files") {
+		t.Fatalf("every Compose file is imported now:\n%s", notes)
 	}
 	if s := stacks["hosted"]; !reflect.DeepEqual(s.HostFiles, []string{"/srv/hosted/compose.yaml"}) {
 		t.Fatalf("hosted %+v", s)
@@ -214,7 +250,7 @@ func TestKomodoFiles(t *testing.T) {
 		!reflect.DeepEqual(inv.Alerters[0].Allow, []Ref{{Kind: "server", Name: "edge-01"}}) || !reflect.DeepEqual(inv.Alerters[0].Block, []Ref{{Kind: "stack", Name: "shop"}}) {
 		t.Fatalf("alerters %+v", inv.Alerters)
 	}
-	for _, want := range []string{"Alerter phone sends to Pushover", "1 Komodo resource sync(s)", "Stack Blog Site combines"} {
+	for _, want := range []string{"Alerter phone sends to Pushover", "1 Komodo resource sync(s)"} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("missing note %q in\n%s", want, notes)
 		}

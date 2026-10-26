@@ -35,6 +35,10 @@ type Module struct {
 	// Policy, when set, checks a deployment's Compose files against the
 	// governance policies of the environment's groups before deploying.
 	Policy func(ctx context.Context, env environments.Environment, project string, files []string, out io.Writer) error
+	// GitFetch fetches Git Stacks' commits on Core; GitRepository checks a
+	// Git Stack's repository when it is saved. The git module sets both.
+	GitFetch      GitFetch
+	GitRepository func(ctx context.Context, id string) error
 }
 type Stack struct {
 	ID            string        `json:"id"`
@@ -46,6 +50,11 @@ type Stack struct {
 	Version       int           `json:"version"`
 	// Services are the services the definition declares (list only).
 	Services []DeclaredService `json:"services,omitempty"`
+	// GitCommit is the commit a Git Stack was last deployed at, GitLatest
+	// the latest one fetched; WebhookSecret reports a webhook secret set.
+	GitCommit     string `json:"gitCommit,omitempty"`
+	GitLatest     string `json:"gitLatest,omitempty"`
+	WebhookSecret bool   `json:"webhookSecret"`
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -72,7 +81,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), "SELECT id,environment_id,name,definition,updated_at::text,configuration,version FROM stacks ORDER BY name")
+	rows, err := m.DB.Query(r.Context(), "SELECT id,environment_id,name,definition,updated_at::text,configuration,version,git_commit,git_latest,webhook_secret<>'' FROM stacks ORDER BY name")
 	if err != nil {
 		platform.Error(w, 500, "Could not load stacks")
 		return
@@ -85,7 +94,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var s Stack
 		var configuration string
-		if rows.Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &configuration, &s.Version) != nil {
+		if rows.Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &configuration, &s.Version, &s.GitCommit, &s.GitLatest, &s.WebhookSecret) != nil {
 			platform.Error(w, 500, "Could not read stack")
 			return
 		}
@@ -153,6 +162,20 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			in.Version = old.Version
 		}
 	}
+	// A Git Stack's definition is its Compose file at the deployed commit,
+	// which only deploys change.
+	repository := ""
+	if c.Source == "git" {
+		in.Definition = ""
+		if id != "" {
+			if old, err := m.load(r.Context(), id); err == nil && old.Configuration.Source == "git" {
+				in.Definition = old.Definition
+			}
+		}
+		if c.Git != nil {
+			repository = c.Git.RepositoryID
+		}
+	}
 	if err := validateConfiguration(c, in.Definition); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -169,6 +192,20 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if c.Source == "host" && !strings.HasPrefix(e.Endpoint, "agent://") && !strings.HasPrefix(e.Endpoint, "unix://") {
 		platform.Error(w, 400, "Host files require an agent or the local Docker socket")
 		return
+	}
+	if c.Source == "git" {
+		if !strings.HasPrefix(e.Endpoint, "agent://") && !strings.HasPrefix(e.Endpoint, "unix://") {
+			platform.Error(w, 400, "Git Stacks need a server running the agent, or Core's local engine socket")
+			return
+		}
+		if m.GitRepository == nil {
+			platform.Error(w, 400, "Git Stacks are unavailable")
+			return
+		}
+		if err := m.GitRepository(r.Context(), repository); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
 	}
 	if in.Import {
 		projects, err := m.projectInventory(r.Context(), in.EnvironmentID)
@@ -207,6 +244,11 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		platform.Error(w, 409, "Could not save stack. Reload stale edits and check the environment and unique project name.")
+		return
+	}
+	// The repository column keeps a repository in use from being deleted.
+	if _, err = tx.Exec(r.Context(), `UPDATE stacks SET repository_id=NULLIF($2,'')::uuid WHERE id=$1`, id, repository); err != nil {
+		platform.Error(w, 500, "Could not save the Stack's repository")
 		return
 	}
 	if _, err = tx.Exec(r.Context(), `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'stack.save',$2,'success')`, platform.CurrentUser(r).Username, id); err != nil {
