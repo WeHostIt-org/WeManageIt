@@ -1518,7 +1518,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	versionModule.Jobs, versionModule.Environments, versionModule.RegistryAuth = queue, env, registryModule.EngineAuth
+	versionModule.Jobs, versionModule.Environments, versionModule.RegistryAuth, versionModule.Vault = queue, env, registryModule.EngineAuth, vault
 	versionModule.Register(private)
 	// The health check needs no sign-in, so it says only whether Core is
 	// up: the version (which tells what to attack) is for signed-in users.

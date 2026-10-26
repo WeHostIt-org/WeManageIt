@@ -4,6 +4,18 @@
 
 The newest release comes from a **release feed**: an https latest-release API in GitLab's or GitHub's format, the project's by default. **Check now** asks it once; **Check for a new release daily** asks it once a day (on by default; turning it off is kept across upgrades). The request is a plain `GET` with nothing about the installation: no version, address or identifier is sent.
 
+**Private projects.** While the project is private, its feed answers anonymous requests with *404 Project Not Found*, so the check fails until the feed can be read. Either enter an **Access token** (a GitLab personal, project or group access token with `read_api` scope, or a GitHub token), or point the feed at a public mirror of the releases. The token is sent as `Authorization: Bearer`, only to the feed's host (Go drops it on a redirect to another host). It is sealed with the master key and never shown again. It is forgotten when the feed moves to another host; **Remove Token** clears it. In-app upgrades need a working feed, because the signed manifest naming the image digests comes from the release description.
+
+**When a check fails**, the page says what came back instead of a release:
+
+- the HTTP status and the feed's own reason (*404 Project Not Found*);
+- an answer that is not JSON, such as an HTML sign-in page, with where a redirect led;
+- an empty answer;
+- JSON that is not one release (a list API);
+- no answer at all.
+
+**Check Now** answers 200 with that message in `latest.error`, as the daily check records it. A reverse proxy that replaces 5xx answers with its own page therefore cannot hide it (that was the "unreadable response"). Saving a different feed forgets what the old one said. A Core whose version is X.Y.Z is never called a development build; when the newest release is unknown because the check failed, the page says so.
+
 ## In-app upgrades
 
 When Core or an agent runs the `:latest` image (or an untagged one, which means the same), it can be upgraded from Settings → Versions instead of pulling a new Compose stack. Administrators see **Update available** in the header when a newer release is known; it opens Settings → Versions, and can be dismissed for that release. Images pinned to a version (`:1.4.0`, `:1`) or a digest, Kubernetes agents and native installs keep the manual steps below, and the page says why.
@@ -17,7 +29,7 @@ When Core or an agent runs the `:latest` image (or an untagged one, which means 
 
 Core needs `/var/run/docker.sock` mounted, as `compose.yaml` does. Only one upgrade runs at a time.
 
-**Upgrade agents** (per agent, or **Upgrade N agents** for every agent older than Core): available once Core runs the newest release. Core works through each agent: it pulls the agent image on that server and starts the helper there, which replaces the agent the same way. Core then waits for the agent to reconnect with the new version before the next server, and stops the rollout at the first that does not. Agents report the container they run in and its image; agents from before in-app upgrades are found by their container's command (one per server) the first time.
+**Upgrade agents** (per agent, or **Upgrade N agents** for every agent older than Core): available once Core runs the newest release and the feed has given its signed manifest. Until then the page says why (Core is behind, or the release check failed) and offers no upgrade that would be refused. It also lists what older agents lack, by the release that brought it. Core works through each agent: it pulls the agent image on that server and starts the helper there, which replaces the agent the same way. Core then waits for the agent to reconnect with the new version before the next server, and stops the rollout at the first that does not. Agents report the container they run in and its image; agents from before in-app upgrades are found by their container's command (one per server) the first time.
 
 ## Anonymous telemetry
 

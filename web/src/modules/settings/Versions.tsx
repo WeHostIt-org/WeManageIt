@@ -8,6 +8,8 @@ type Eligibility = { eligible: boolean; reason: string; image: string };
 
 export type Overview = {
   core: string;
+  // Core's version is not a release (dev, 0.0.0-git.*).
+  development: boolean;
   update: "available" | "current" | "unknown";
   latest: {
     version: string;
@@ -17,11 +19,16 @@ export type Overview = {
     error: string;
   };
   feed: string;
+  // An access token for the feed is stored (never returned).
+  tokenSet: boolean;
   autoCheck: boolean;
   version: number;
   // Whether Core can upgrade itself here, and its latest in-app upgrade.
   coreUpgrade: Eligibility;
   upgrade: UpgradeRow | null;
+  // Whether agents can be upgraded from here at all (they need the signed
+  // release for Core's version, from the feed).
+  agentUpgrade: Eligibility;
   agents: {
     id: string;
     name: string;
@@ -29,6 +36,8 @@ export type Overview = {
     platform: string;
     lastSeen: string;
     status: "current" | "behind" | "ahead" | "unknown";
+    // What Core does that this older agent cannot.
+    missing: string[];
     upgrade: Eligibility;
     lastUpgrade: UpgradeRow | null;
   }[];
@@ -59,9 +68,12 @@ const stageWords: Record<UpgradeRow["stage"], string> = {
   done: "done",
 };
 
+// sentence ends a reason from Core with a full stop.
+const sentence = (s: string) => (s && !/[.!?]$/.test(s) ? s + "." : s);
+
 // Agents older than Core that can be upgraded from here.
 const upgradable = (o: Overview) =>
-  o.update !== "available"
+  o.update !== "available" && o.agentUpgrade?.eligible
     ? o.agents.filter(
         (a) =>
           a.upgrade.eligible &&
@@ -75,6 +87,7 @@ const upgradable = (o: Overview) =>
 export function Versions() {
   const [o, setO] = useState<Overview | null>(null),
     [feed, setFeed] = useState(""),
+    [token, setToken] = useState(""),
     [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -97,13 +110,16 @@ export function Versions() {
     const t = setInterval(() => void load().catch(() => {}), 3000);
     return () => clearInterval(t);
   }, [agentsRunning]);
-  async function act(fn: () => Promise<Overview>, done: string) {
+  async function act(
+    fn: () => Promise<Overview>,
+    done: string | ((v: Overview) => string),
+  ) {
     setBusy(true);
     try {
       const v = await fn();
       setO(v);
       setFeed(v.feed);
-      setNotice(done);
+      setNotice(typeof done === "string" ? done : done(v));
       setError("");
     } catch (e) {
       setError(message(e));
@@ -112,16 +128,18 @@ export function Versions() {
     }
   }
   if (!o) return <ErrorBox error={error} />;
-  const save = (autoCheck: boolean) =>
-    act(
-      () =>
-        api<Overview>("/versions/settings", "PUT", {
-          feed,
-          autoCheck,
-          version: o.version,
-        }),
-      "Saved.",
-    );
+  const save = (autoCheck: boolean, clearToken = false) =>
+    act(async () => {
+      const v = await api<Overview>("/versions/settings", "PUT", {
+        feed,
+        autoCheck,
+        version: o.version,
+        token: clearToken ? "" : token,
+        clearToken,
+      });
+      setToken("");
+      return v;
+    }, "Saved.");
   async function upgradeCore() {
     setBusy(true);
     try {
@@ -159,6 +177,8 @@ export function Versions() {
     canUpgradeCore =
       o.update === "available" && o.coreUpgrade.eligible && !coreRunning,
     agentTargets = upgradable(o),
+    behind = o.agents.filter((a) => a.status === "behind"),
+    lacking = [...new Set(behind.flatMap((a) => a.missing ?? []))],
     names = (ids: string[]) =>
       o.agents
         .filter((a) => ids.includes(a.id))
@@ -170,7 +190,12 @@ export function Versions() {
         <PackageCheck size={20} />
         Versions
       </h3>
-      <ErrorBox error={error || o.latest.error} />
+      <ErrorBox error={error} />
+      {o.latest.error && (
+        <div className="error" role="alert" aria-label="Release check">
+          <strong>Release check failed.</strong> {o.latest.error}
+        </div>
+      )}
       {notice && <p role="status">{notice}</p>}
       <p aria-label="Core version">
         Core runs <strong>{o.core}</strong>{" "}
@@ -187,7 +212,11 @@ export function Versions() {
           <Badge tone="good">up to date</Badge>
         ) : (
           <small className="muted">
-            {o.latest.checkedAt ? "a development build" : "not checked yet"}
+            {o.development
+              ? "a development build"
+              : o.latest.error
+                ? "newest release unknown"
+                : "not checked yet"}
           </small>
         )}
         {o.latest.checkedAt && (
@@ -239,15 +268,49 @@ export function Versions() {
         </p>
       )}
       <p className="muted small">
-        Upgrade Core first, then agents. Core and agents on the :latest image
-        upgrade from here; others follow the upgrade guide (docs/UPGRADES.md).
+        Upgrade Core first, then agents. Core and agents that run the :latest
+        image upgrade from here. Pinned images, agents installed as a binary and
+        Kubernetes agents are upgraded where they're deployed (see “Upgrading
+        agents by hand” in docs/UPGRADES.md).
       </p>
+      {behind.length > 0 && (
+        <div className="notice versions-agents" aria-label="Agent upgrades">
+          <strong>
+            {behind.length === 1
+              ? "1 Agent is older than Core."
+              : `${behind.length} Agents are older than Core.`}
+          </strong>{" "}
+          {lacking.length > 0 &&
+            `Until they're upgraded, their servers don't have: ${lacking.join(", ")}. `}
+          {o.agentUpgrade?.eligible
+            ? agentTargets.length > 0
+              ? `${agentTargets.length === behind.length ? "All of them" : `${agentTargets.length} of them`} can be upgraded from here.`
+              : "None of them can be upgraded from here; the table says why."
+            : sentence(o.agentUpgrade?.reason ?? "")}
+        </div>
+      )}
       <div className="form-grid">
         <Field
           label="Release feed"
           hint="An https latest-release API (GitLab or GitHub). Checking sends nothing about this installation."
         >
           <input value={feed} onChange={(e) => setFeed(e.target.value)} />
+        </Field>
+        <Field
+          label="Access token"
+          hint={
+            o.tokenSet
+              ? "Stored. Enter a new one to replace it."
+              : "Only for a private project: a GitLab access token with read_api scope (or a GitHub token). It's sealed and never shown again."
+          }
+        >
+          <input
+            type="password"
+            value={token}
+            placeholder={o.tokenSet ? "••••••••" : ""}
+            onChange={(e) => setToken(e.target.value)}
+            autoComplete="new-password"
+          />
         </Field>
       </div>
       <label className="check">
@@ -263,10 +326,18 @@ export function Versions() {
         <button disabled={busy} onClick={() => void save(o.autoCheck)}>
           Save Feed
         </button>
+        {o.tokenSet && (
+          <button disabled={busy} onClick={() => void save(o.autoCheck, true)}>
+            Remove Token
+          </button>
+        )}
         <button
           disabled={busy || !o.feed}
           onClick={() =>
-            void act(() => api<Overview>("/versions/check", "POST"), "Checked.")
+            void act(
+              () => api<Overview>("/versions/check", "POST"),
+              (v) => (v.latest.error ? "" : "Checked."),
+            )
           }
         >
           Check Now
@@ -282,71 +353,68 @@ export function Versions() {
         )}
       </div>
       {o.agents.length > 0 && (
-        <div className="table-wrap">
-          <table aria-label="Agent versions">
-            <thead>
-              <tr>
-                <th>SERVER</th>
-                <th>VERSION</th>
-                <th>PLATFORM</th>
-                <th />
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {o.agents.map((a) => {
-                const u = a.lastUpgrade,
-                  can = agentTargets.some((t) => t.id === a.id);
-                return (
-                  <tr key={a.id}>
-                    <td>{a.name}</td>
-                    <td className="mono">{a.version || "not reported"}</td>
-                    <td className="mono">{a.platform}</td>
-                    <td>
-                      {u?.status === "running" ? (
-                        <Badge tone="neutral">
-                          Upgrading · {stageWords[u.stage]}
+        <table aria-label="Agent versions" className="versions-agents-table">
+          <thead>
+            <tr>
+              <th>Server</th>
+              <th>Version</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {o.agents.map((a) => {
+              const u = a.lastUpgrade,
+                can = agentTargets.some((t) => t.id === a.id);
+              return (
+                <tr key={a.id}>
+                  <td>{a.name}</td>
+                  <td>
+                    <span className="mono">{a.version || "not reported"}</span>
+                    {a.platform && (
+                      <small className="muted mono">{a.platform}</small>
+                    )}
+                  </td>
+                  <td>
+                    {u?.status === "running" ? (
+                      <Badge tone="neutral">
+                        Upgrading · {stageWords[u.stage]}
+                      </Badge>
+                    ) : u && u.status !== "succeeded" ? (
+                      <span title={u.detail}>
+                        <Badge tone={upgradeTones[u.status]}>
+                          {u.status === "rolled-back"
+                            ? "upgrade rolled back"
+                            : u.status === "skipped"
+                              ? "upgrade skipped"
+                              : "upgrade failed"}
                         </Badge>
-                      ) : u && u.status !== "succeeded" ? (
-                        <span title={u.detail}>
-                          <Badge tone={upgradeTones[u.status]}>
-                            {u.status === "rolled-back"
-                              ? "upgrade rolled back"
-                              : u.status === "skipped"
-                                ? "upgrade skipped"
-                                : "upgrade failed"}
-                          </Badge>
-                        </span>
-                      ) : (
-                        <Badge tone={tones[a.status]}>
-                          {a.status === "behind"
-                            ? "older than Core"
-                            : a.status === "ahead"
-                              ? "newer than Core"
-                              : a.status}
-                        </Badge>
-                      )}
-                    </td>
-                    <td>
-                      {can ? (
-                        <button
-                          disabled={busy || agentsRunning}
-                          onClick={() => setConfirm([a.id])}
-                        >
-                          Upgrade
-                        </button>
-                      ) : a.status === "behind" && !a.upgrade.eligible ? (
-                        <small className="muted">{a.upgrade.reason}</small>
-                      ) : a.status === "behind" && o.update === "available" ? (
-                        <small className="muted">Upgrade Core first</small>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      </span>
+                    ) : (
+                      <Badge tone={tones[a.status]}>
+                        {a.status === "behind"
+                          ? "older than Core"
+                          : a.status === "ahead"
+                            ? "newer than Core"
+                            : a.status}
+                      </Badge>
+                    )}
+                    {can ? (
+                      <button
+                        className="small"
+                        disabled={busy || agentsRunning}
+                        onClick={() => setConfirm([a.id])}
+                      >
+                        Upgrade
+                      </button>
+                    ) : a.status === "behind" && !a.upgrade.eligible ? (
+                      <small className="muted">{a.upgrade.reason}</small>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       )}
       {confirm === "core" && (
         <Modal

@@ -353,9 +353,15 @@ export async function api<T = unknown>(
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = await response
-    .json()
-    .catch(() => ({ error: "The server returned an unreadable response" }));
+  // A body that isn't JSON comes from something in front of Core (a reverse
+  // proxy's error page, a sign-in page) rather than Core; say which status.
+  const data = await response.json().catch(() => ({
+    error: `The server returned an unreadable response (HTTP ${response.status})${
+      response.status >= 500
+        ? "; a reverse proxy may have replaced Core's answer"
+        : ""
+    }`,
+  }));
   if (!response.ok) {
     if (response.status === 401 && !path.startsWith("/auth") && path !== "/me")
       window.dispatchEvent(new Event("session-expired"));

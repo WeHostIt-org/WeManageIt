@@ -8769,7 +8769,7 @@ impl Client {
 
     /// Save the release feed.
     ///
-    /// feed is an https latest-release API in GitLab's or GitHub's format; autoCheck checks it daily. Current version required.
+    /// feed is an https latest-release API in GitLab's or GitHub's format; autoCheck checks it daily. token (write-only, sealed) is sent to the feed as a bearer token, for a private project; clearToken removes it, and moving the feed to another host without a new token forgets it. Current version required.
     ///
     /// `PUT /api/versions/settings` · requires administrator.
     ///
@@ -8780,7 +8780,7 @@ impl Client {
 
     /// Check for a new release.
     ///
-    /// Asks the release feed once, sending nothing about this installation; 502 with why when it fails.
+    /// Asks the release feed once, sending nothing about this installation but its access token when one is set. A feed that fails is recorded: 200 with latest.error saying what came back (HTTP status, not JSON, empty, redirected). 400 when no feed is set.
     ///
     /// `POST /api/versions/check` · requires administrator.
     pub async fn check_for_new_release(&self) -> Result<Value> {

@@ -84402,7 +84402,13 @@
           "autoCheck": {
             "type": "boolean"
           },
+          "clearToken": {
+            "type": "boolean"
+          },
           "feed": {
+            "type": "string"
+          },
+          "token": {
             "type": "string"
           },
           "version": {
@@ -84559,6 +84565,21 @@
       "Versions": {
         "additionalProperties": false,
         "properties": {
+          "agentUpgrade": {
+            "additionalProperties": false,
+            "properties": {
+              "eligible": {
+                "type": "boolean"
+              },
+              "image": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "agents": {
             "anyOf": [
               {
@@ -84630,6 +84651,19 @@
                         }
                       ]
                     },
+                    "missing": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "name": {
                       "type": "string"
                     },
@@ -84688,6 +84722,9 @@
             },
             "type": "object"
           },
+          "development": {
+            "type": "boolean"
+          },
           "feed": {
             "type": "string"
           },
@@ -84727,6 +84764,9 @@
               }
             },
             "type": "object"
+          },
+          "tokenSet": {
+            "type": "boolean"
           },
           "update": {
             "type": "string"
@@ -271585,7 +271625,7 @@
     },
     "/api/versions/check": {
       "post": {
-        "description": "Asks the release feed once, sending nothing about this installation; 502 with why when it fails.",
+        "description": "Asks the release feed once, sending nothing about this installation but its access token when one is set. A feed that fails is recorded: 200 with latest.error saying what came back (HTTP status, not JSON, empty, redirected). 400 when no feed is set.",
         "operationId": "post_api_versions_check",
         "parameters": [
           {
@@ -271718,7 +271758,7 @@
     },
     "/api/versions/settings": {
       "put": {
-        "description": "feed is an https latest-release API in GitLab's or GitHub's format; autoCheck checks it daily. Current version required.",
+        "description": "feed is an https latest-release API in GitLab's or GitHub's format; autoCheck checks it daily. token (write-only, sealed) is sent to the feed as a bearer token, for a private project; clearToken removes it, and moving the feed to another host without a new token forgets it. Current version required.",
         "operationId": "put_api_versions_settings",
         "parameters": [
           {
