@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,6 +75,12 @@ func TestVersions(t *testing.T) {
 	// Agents wait for Core: 1.5.0 is published and Core runs 1.4.0.
 	f.call("POST", "/api/versions/upgrade/agents", map[string]any{"ids": []string{upgrade.Agents[0].ID}}, 409)
 	f.call("GET", "/api/versions/upgrades/00000000-0000-0000-0000-000000000000", nil, 404)
+	// Another feed starts over: what the old one said no longer applies.
+	json.Unmarshal(f.call("GET", "/api/versions", nil, 200), &o)
+	json.Unmarshal(f.call("PUT", "/api/versions/settings", map[string]any{"feed": "https://releases.example.org/latest", "autoCheck": true, "version": o.Version}, 200), &o)
+	if o.Update != "unknown" || o.Latest.Version != "" || o.Latest.URL != "" {
+		t.Fatalf("after changing the feed %+v", o)
+	}
 }
 
 // TestVersionChecksDefaultOn checks for releases daily unless an
@@ -97,4 +104,76 @@ func TestVersionChecksDefaultOn(t *testing.T) {
 	if o.AutoCheck {
 		t.Fatal("an administrator's choice was overridden on start")
 	}
+}
+
+// TestVersionCheckFailures records a feed that fails as the check's result
+// and answers with the overview (a 502 is replaced by HTML at many reverse
+// proxies), keeps a feed token sealed and write-only, and says why agents
+// cannot be upgraded until the feed works.
+func TestVersionCheckFailures(t *testing.T) {
+	f := newBackupFixture(t)
+	f.app.Versions.Current = "1.21.0"
+	auth := ""
+	feed := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(404)
+		w.Write([]byte(`{"message":"404 Project Not Found"}`))
+	}))
+	defer feed.Close()
+	f.app.Versions.Client = feed.Client()
+	type overview struct {
+		Core, Update, Feed    string
+		Development, TokenSet bool
+		Version               int
+		Latest                struct{ Version, Error string }
+		AgentUpgrade          struct {
+			Eligible bool
+			Reason   string
+		}
+	}
+	var o overview
+	json.Unmarshal(f.call("GET", "/api/versions", nil, 200), &o)
+	json.Unmarshal(f.call("PUT", "/api/versions/settings", map[string]any{"feed": feed.URL + "/latest", "autoCheck": true, "version": o.Version}, 200), &o)
+	body := f.call("POST", "/api/versions/check", nil, 200)
+	json.Unmarshal(body, &o)
+	if o.Development || o.Update != "unknown" || !strings.Contains(o.Latest.Error, "HTTP 404 (404 Project Not Found)") || !strings.Contains(o.Latest.Error, "access token") {
+		t.Fatalf("a private feed: %+v", o)
+	}
+	if o.AgentUpgrade.Eligible || !strings.Contains(o.AgentUpgrade.Reason, "release feed") {
+		t.Fatalf("agents are offered an upgrade without a signed release: %+v", o.AgentUpgrade)
+	}
+	// The token is sealed, sent to the feed, and never returned.
+	body = f.call("PUT", "/api/versions/settings", map[string]any{"feed": o.Feed, "autoCheck": true, "version": o.Version, "token": "glpat-versions-test"}, 200)
+	json.Unmarshal(body, &o)
+	if !o.TokenSet || strings.Contains(string(body), "glpat") {
+		t.Fatalf("token: %s", body)
+	}
+	var stored string
+	f.db.QueryRow(f.ctx, `SELECT feed_token FROM version_settings`).Scan(&stored)
+	if stored == "" || strings.Contains(stored, "glpat") {
+		t.Fatalf("the token is stored as %q", stored)
+	}
+	json.Unmarshal(f.call("POST", "/api/versions/check", nil, 200), &o)
+	if auth != "Bearer glpat-versions-test" || !strings.Contains(o.Latest.Error, "Check that the access token is valid") {
+		t.Fatalf("with a token: %q %+v", auth, o)
+	}
+	// Saving the same feed keeps it; another host forgets it.
+	json.Unmarshal(f.call("PUT", "/api/versions/settings", map[string]any{"feed": o.Feed, "autoCheck": true, "version": o.Version}, 200), &o)
+	if !o.TokenSet {
+		t.Fatal("saving the feed again dropped the token")
+	}
+	json.Unmarshal(f.call("PUT", "/api/versions/settings", map[string]any{"feed": "https://releases.example.org/latest", "autoCheck": true, "version": o.Version}, 200), &o)
+	if o.TokenSet {
+		t.Fatal("the token was kept for another host")
+	}
+	f.call("PUT", "/api/versions/settings", map[string]any{"feed": o.Feed, "version": o.Version, "token": "two\nlines"}, 400)
+	json.Unmarshal(f.call("PUT", "/api/versions/settings", map[string]any{"feed": o.Feed, "version": o.Version, "token": "abc"}, 200), &o)
+	json.Unmarshal(f.call("PUT", "/api/versions/settings", map[string]any{"feed": o.Feed, "version": o.Version, "clearToken": true}, 200), &o)
+	if o.TokenSet {
+		t.Fatal("clearToken kept the token")
+	}
+	// No feed: the check cannot run.
+	json.Unmarshal(f.call("PUT", "/api/versions/settings", map[string]any{"feed": "", "version": o.Version}, 200), &o)
+	f.call("POST", "/api/versions/check", nil, 400)
 }

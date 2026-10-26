@@ -2657,6 +2657,7 @@ try {
   let versionChecked = false;
   const versionOverview = () => ({
     core: "1.4.0",
+    development: false,
     update: versionChecked ? "available" : "unknown",
     latest: versionChecked
       ? {
@@ -2668,6 +2669,7 @@ try {
         }
       : { version: "", url: "", releasedAt: null, checkedAt: null, error: "" },
     feed: "https://git.example.org/api/latest",
+    tokenSet: false,
     autoCheck: false,
     version: 1,
     coreUpgrade: {
@@ -2676,6 +2678,14 @@ try {
       image: "registry.example.org/wemanageit/server:latest",
     },
     upgrade: null,
+    agentUpgrade: versionChecked
+      ? {
+          eligible: false,
+          reason:
+            "Upgrade Core to 1.5.0 first; agents then upgrade to Core's version",
+          image: "",
+        }
+      : { eligible: true, reason: "", image: "" },
     agents: [
       {
         id: storage.id,
@@ -2684,6 +2694,7 @@ try {
         platform: "linux/arm64",
         lastSeen: new Date().toISOString(),
         status: "behind",
+        missing: ["host metrics and logs (1.20.0)"],
         upgrade: { eligible: true, reason: "", image: "" },
         lastUpgrade: null,
       },
@@ -2712,9 +2723,9 @@ try {
     "1.5.0 available",
   );
   // Core on :latest upgrades in place; agents wait until Core is current.
-  await expect(
-    versionsPanel.getByRole("table", { name: "Agent versions" }),
-  ).toContainText("Upgrade Core first");
+  await expect(versionsPanel.getByLabel("Agent upgrades")).toContainText(
+    "Upgrade Core to 1.5.0 first",
+  );
   const upgrade = {
     id: "0a1b2c3d-0000-4000-8000-000000000001",
     kind: "core",
