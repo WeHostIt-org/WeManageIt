@@ -53,7 +53,7 @@ Notes under an item, and the source notes at the top, list what is not carried o
 | Git repositories | Repos, and the repositories builds use | — |
 | Checkouts | Repos assigned to a server, with their clone and pull commands | — |
 | Networks and volumes | Networks and named volumes outside Compose (API) | The same, through Portainer's Docker proxy |
-| Compose stacks | Stacks: inline files as editor stacks with their environment, Git files as Git deployments, files on the server as host-file stacks | Compose stacks: stored files with their environment variables, Git stacks as Git deployments |
+| Compose stacks | Stacks: inline files as editor stacks with their environment, Git stacks as Git Stacks (every Compose file, run directory, environment, env files, links, allowed extra arguments, ignored services, pre-pull, pre-build, destroy before deploy, webhook settings and automatic image updates; on a Server without the agent, a Git deployment of the first file), files on the server as host-file stacks | Compose stacks: stored files with their environment variables, Git stacks as Git Stacks with all their Compose files (a Git deployment on a Server without the agent) |
 | Containers | Deployments, including their extra `docker run` arguments and images from builds | Standalone containers, from their inspection: ports, mounts, environment, labels, limits, capabilities, logging and more |
 | Image builds | Builds on server builders, with registry, tags, build arguments and labels | — |
 | Actions | Actions, with their arguments (review their scripts: Komodo's client is not available) | — |
@@ -63,7 +63,7 @@ Notes under an item, and the source notes at the top, list what is not carried o
 
 Imported users have a random password that nobody knows. Set a password or link single sign-on, then enable each account. Importing users needs a recent browser sign-in, like creating them.
 
-Volume data, container writable layers and secrets the source does not return (Portainer passwords, Komodo stack secrets) are not copied. Komodo resource syncs, server templates, user groups, Swarm resources and maintenance windows, and Portainer custom templates, Edge stacks and groups, Swarm and Kubernetes stacks and identity provider settings have no equivalent and are listed in the notes.
+Volume data, container writable layers and secrets the source does not return (Portainer passwords, Komodo stack secrets) are not copied. Komodo resource syncs, server templates, user groups, Swarm resources and maintenance windows, and Portainer custom templates, Edge stacks and groups, Swarm and Kubernetes stacks and identity provider settings have no equivalent and are listed in the notes. Komodo pre-deploy and post-deploy commands, Compose command wrappers, per-stack registry logins, config files edited in Komodo, build extra arguments and custom webhook secrets are not imported; each one gets a note naming the stack.
 
 ## 4. Apply
 

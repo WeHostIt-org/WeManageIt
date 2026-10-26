@@ -402,7 +402,11 @@ func (m *Module) plan(ctx context.Context, user platform.User, s stored) (planne
 		it := Item{Key: "stack:" + st.Server + "/" + st.Name, Kind: "stack", Name: name, Server: st.Server}
 		switch {
 		case st.Repo != "":
-			it.Detail = st.File + " from repository " + st.Repo + ", deployed from Git"
+			files := st.Files
+			if len(files) == 0 {
+				files = []string{st.File}
+			}
+			it.Detail = "Git Stack of " + strings.Join(files, ", ") + " from repository " + st.Repo
 		case len(st.HostFiles) > 0:
 			it.Detail = "Compose files on the server: " + strings.Join(st.HostFiles, ", ")
 		default:
@@ -412,16 +416,18 @@ func (m *Module) plan(ctx context.Context, user platform.User, s stored) (planne
 			it.Detail += ", with its environment variables"
 		}
 		if id, e := scoped(&it, st.Server); id != "" {
-			if st.Repo != "" {
-				it.Status = status(have["repository"][short(name)])
-			} else {
-				it.Status = status(have["stack"][id+"/"+name])
-			}
+			it.Status = status(have["stack"][id+"/"+name])
 			if e != nil && e.projects[name] {
 				it.Notes = append(it.Notes, "The Compose project already runs on "+envName[id]+"; WeManageIt adopts it without redeploying")
 			}
-			if len(st.HostFiles) > 0 && !strings.HasPrefix(endpoint[id], "agent://") && !strings.HasPrefix(endpoint[id], "unix://") {
+			direct := !strings.HasPrefix(endpoint[id], "agent://") && !strings.HasPrefix(endpoint[id], "unix://")
+			switch {
+			case len(st.HostFiles) > 0 && direct:
 				it.Status, it.Detail = "unsupported", "Host files need an agent-managed server or the local Docker socket"
+			case st.Repo != "" && direct:
+				// Without the agent it becomes a Git deployment of one file.
+				it.Status = status(have["repository"][short(name)])
+				it.Detail = st.File + " from repository " + st.Repo + ", deployed from Git; Git Stacks need the agent on " + envName[id]
 			}
 		}
 		renamed(&it, st.Name)

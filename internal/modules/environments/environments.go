@@ -87,8 +87,11 @@ type Module struct {
 	// holding a commit's files: id, action, project, Compose file, commit,
 	// local archive path and registry config.
 	AgentComposeTree func(ctx context.Context, id, action, project, file, commit, archive string, dockerConfig []byte, out io.Writer) error
-	AgentHost        func(ctx context.Context, id, action, path string) (*http.Response, error)
-	AgentStats       func(ctx context.Context, id string) (*http.Response, error)
+	// AgentComposeTreeV2 runs a Git Stack on an agent: as AgentComposeTree,
+	// with the Stack's settings (stacks.ExecutionOptions) in the task.
+	AgentComposeTreeV2 func(ctx context.Context, id, action, project, file, commit, archive string, options []byte, out io.Writer) error
+	AgentHost          func(ctx context.Context, id, action, path string) (*http.Response, error)
+	AgentStats         func(ctx context.Context, id string) (*http.Response, error)
 	// AgentAsleep reports whether an asynchronous agent is between check-ins.
 	AgentAsleep func(ctx context.Context, id string) bool
 	// CloudToken signs in to a managed cluster and returns a bearer token.

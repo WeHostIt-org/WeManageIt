@@ -31,7 +31,7 @@ type Service = {
   containers: Container[];
 };
 export type StackSource = {
-  mode: "editor" | "host";
+  mode: "editor" | "host" | "git";
   version: number;
   updated: string;
   files: string[];
@@ -49,7 +49,19 @@ export type StackSource = {
     gitOnly: boolean;
     drift: boolean;
   };
+  // git is a Git Stack's repository and commits.
+  git?: {
+    repositoryId: string;
+    repository: string;
+    url: string;
+    branch: string;
+    pinned?: string;
+    runDirectory: string;
+    deployed?: string;
+    latest?: string;
+  };
 };
+const short = (commit?: string) => commit?.slice(0, 12) ?? "";
 
 const healthTone: Record<string, Tone> = {
   healthy: "good",
@@ -67,6 +79,7 @@ export function sourceLabel(s?: StackSource | null) {
     return s.owner.kind === "sync"
       ? "Git managed · Resource sync"
       : "Git managed · repository";
+  if (s.mode === "git") return "Git Stack";
   return s.mode === "host" ? "Host files" : "Edited in WeManageIt";
 }
 
@@ -149,6 +162,16 @@ export default function StackWorkspace({
                 : health[0].toUpperCase() + health.slice(1)}
             </Status>{" "}
             · version {stack.version} saved <Ago at={stack.updated} />
+            {(stack.configuration.links ?? []).length > 0 && (
+              <span className="stack-header-links">
+                {(stack.configuration.links ?? []).map((l) => (
+                  <a key={l.url} href={l.url} target="_blank" rel="noreferrer">
+                    {l.label || l.url.replace(/^https?:\/\//, "")}
+                    <ExternalLink size={13} aria-hidden="true" />
+                  </a>
+                ))}
+              </span>
+            )}
           </>
         }
         actions={
@@ -186,9 +209,11 @@ export default function StackWorkspace({
             value: source
               ? source.owner
                 ? source.owner.name
-                : source.mode === "host"
-                  ? "Host files"
-                  : "WeManageIt"
+                : source.git
+                  ? source.git.repository || "Git"
+                  : source.mode === "host"
+                    ? "Host files"
+                    : "WeManageIt"
               : "…",
             detail: source?.owner
               ? source.owner.drift
@@ -196,9 +221,16 @@ export default function StackWorkspace({
                 : source.owner.gitOnly
                   ? "Git-only: change it in Git"
                   : "Matches the last sync"
-              : source
-                ? `${source.files.length} file${source.files.length === 1 ? "" : "s"}`
-                : "Loading",
+              : source?.git
+                ? !source.git.deployed
+                  ? "Not deployed yet"
+                  : source.git.latest &&
+                      source.git.latest !== source.git.deployed
+                    ? `${short(source.git.latest)} available`
+                    : `At ${short(source.git.deployed)}`
+                : source
+                  ? `${source.files.length} file${source.files.length === 1 ? "" : "s"}`
+                  : "Loading",
           },
           {
             label: "Version",
@@ -389,6 +421,47 @@ export default function StackWorkspace({
                         : "the Repository"}
                       <ExternalLink size={14} aria-hidden="true" />
                     </button>
+                  </>
+                ) : source.git ? (
+                  <>
+                    <Facts
+                      items={[
+                        ["Repository", source.git.repository],
+                        [
+                          "Branch",
+                          source.git.pinned
+                            ? `Pinned to ${short(source.git.pinned)}`
+                            : source.git.branch,
+                        ],
+                        [
+                          "Run directory",
+                          <code key="d">
+                            {source.git.runDirectory || "repository root"}
+                          </code>,
+                        ],
+                        ["Files", source.files.join(", ")],
+                        [
+                          "Deployed commit",
+                          source.git.deployed ? (
+                            <code key="c">{short(source.git.deployed)}</code>
+                          ) : (
+                            "Not deployed yet"
+                          ),
+                        ],
+                        [
+                          "Latest fetched",
+                          source.git.latest &&
+                          source.git.latest !== source.git.deployed ? (
+                            <code key="l">{short(source.git.latest)}</code>
+                          ) : undefined,
+                        ],
+                      ]}
+                    />
+                    <p className="panel-text">
+                      Each deploy fetches the commit with its files and runs
+                      Compose in a project directory on the Server. Change the
+                      repository and file paths under Configuration.
+                    </p>
                   </>
                 ) : (
                   <>

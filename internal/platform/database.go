@@ -302,6 +302,13 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS configuration text NOT NULL DEFAULT '';
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1;
+-- Git Stacks: the repository (its foreign key is the git module's), the
+-- commit deployed and the latest fetched, and the webhook's secret and owner.
+ALTER TABLE stacks ADD COLUMN IF NOT EXISTS repository_id uuid;
+ALTER TABLE stacks ADD COLUMN IF NOT EXISTS git_commit text NOT NULL DEFAULT '';
+ALTER TABLE stacks ADD COLUMN IF NOT EXISTS git_latest text NOT NULL DEFAULT '';
+ALTER TABLE stacks ADD COLUMN IF NOT EXISTS webhook_secret text NOT NULL DEFAULT '';
+ALTER TABLE stacks ADD COLUMN IF NOT EXISTS webhook_owner uuid REFERENCES users(id) ON DELETE SET NULL;
 CREATE TABLE IF NOT EXISTS stack_values (
  name text PRIMARY KEY, value text NOT NULL, secret boolean NOT NULL DEFAULT false, version integer NOT NULL DEFAULT 1
 );

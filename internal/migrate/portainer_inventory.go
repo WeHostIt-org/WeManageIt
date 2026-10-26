@@ -239,11 +239,17 @@ func (p PortainerClient) Inventory(ctx context.Context) (Inventory, error) {
 				stack.File = "docker-compose.yml"
 			}
 			stack.File = path.Clean(stack.File)
-			if len(s.AdditionalFiles) > 0 {
-				inv.note("Stack %s adds %v to its Compose file; WeManageIt deploys only %s from Git", s.Name, s.AdditionalFiles, stack.File)
+			// Portainer runs Compose at the repository root with every file.
+			stack.Files = []string{stack.File}
+			for _, extra := range s.AdditionalFiles {
+				stack.Files = append(stack.Files, path.Clean(extra))
+			}
+			if len(stack.Files) > 8 {
+				inv.note("Stack %s combines %d Compose files; a Git Stack uses at most 8, so the first 8 are imported. Merge the rest into them", s.Name, len(stack.Files))
+				stack.Files = stack.Files[:8]
 			}
 			if s.AutoUpdate != nil && (s.AutoUpdate.Interval != "" || s.AutoUpdate.Webhook != "") {
-				inv.note("Stack %s updates automatically from Git; turn on GitOps automation or a Git webhook for its repository", s.Name)
+				inv.note("Stack %s updates automatically from Git; turn on polling or the webhook in the Git Stack's settings", s.Name)
 			}
 		} else {
 			var file struct {

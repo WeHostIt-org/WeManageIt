@@ -144,6 +144,22 @@ func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Webhook owner is no longer an administrator")
 		return
 	}
+	// A repository converted to Git Stacks deploys those with webhooks on.
+	if repo.EnvironmentID == "" && m.Stacks != nil {
+		ids, err := m.fanOut(r.Context(), repo, repo.Branch, event.After, user)
+		if err != nil {
+			platform.Error(w, 409, err.Error())
+			return
+		}
+		if len(ids) > 0 {
+			if _, err = tx.Exec(r.Context(), `INSERT INTO git_deliveries(repository_id,digest,job_id) VALUES($1,$2,$3)`, repo.ID, key, ids[0]); err != nil || tx.Commit(r.Context()) != nil {
+				platform.Error(w, 503, "Could not record delivery")
+				return
+			}
+			platform.JSON(w, 202, map[string]any{"status": "queued", "jobId": ids[0], "jobIds": ids})
+			return
+		}
+	}
 	in, resource, err := m.prepareWith(r.Context(), tx, repo, repo.AutoDeploy)
 	if err != nil {
 		platform.Error(w, 409, err.Error())

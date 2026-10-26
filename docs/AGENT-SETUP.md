@@ -142,7 +142,7 @@ Repository checkouts are off unless the agent runs with `-checkouts`, because th
 
 ## Projects with repository files
 
-Git repositories set to deploy with their repository's files need the agent's `-projects` directory, where each project's files are kept between deployments. Install [deploy/wemanageit-agent-projects.conf](../deploy/wemanageit-agent-projects.conf) as a drop-in (or set `wemanageit_agent_projects` with the Ansible role) and restart the agent. When the agent runs in a container, mount the directory at the same path on the host and in the container, so bind mounts in the Compose files point at real host paths. See [GIT.md](GIT.md#deploying-with-the-repositorys-files).
+Git Stacks, and Git repositories set to deploy with their repository's files, need the agent's `-projects` directory, where each project's files are kept between deployments. Install [deploy/wemanageit-agent-projects.conf](../deploy/wemanageit-agent-projects.conf) as a drop-in (or set `wemanageit_agent_projects` with the Ansible role) and restart the agent. When the agent runs in a container, mount the directory at the same path on the host and in the container, so bind mounts in the Compose files point at real host paths. See [Git Stacks](STACKS.md#git-stacks) and [GIT.md](GIT.md#deploying-with-the-repositorys-files).
 
 ## Image builds
 

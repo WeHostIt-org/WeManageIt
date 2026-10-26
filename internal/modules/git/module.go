@@ -115,10 +115,28 @@ INSERT INTO module_migrations VALUES('git',2);`); err != nil {
 			return nil, err
 		}
 	}
+	// Version 3: Git Stacks. A repository a Stack deploys from cannot be
+	// deleted; Stack webhook deliveries are deduplicated.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='git' AND version=3)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, `UPDATE stacks SET repository_id=NULL WHERE repository_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM git_repositories g WHERE g.id=stacks.repository_id);
+ALTER TABLE stacks ADD CONSTRAINT stacks_repository_fk FOREIGN KEY(repository_id) REFERENCES git_repositories(id) ON DELETE RESTRICT;
+CREATE INDEX stacks_repository ON stacks(repository_id) WHERE repository_id IS NOT NULL;
+CREATE TABLE git_stack_deliveries(stack_id uuid NOT NULL REFERENCES stacks(id) ON DELETE CASCADE,digest text NOT NULL,job_id uuid NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,received_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(stack_id,digest));
+INSERT INTO module_migrations VALUES('git',3);`); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, Jobs: q, Environments: e, Stacks: s}, nil
+	m := &Module{DB: db, Vault: vault, Jobs: q, Environments: e, Stacks: s}
+	if s != nil {
+		s.GitFetch, s.GitRepository = m.FetchStack, m.StackRepository
+	}
+	return m, nil
 }
 func httpsAddress(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)

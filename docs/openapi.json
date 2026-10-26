@@ -27882,6 +27882,27 @@
         ],
         "type": "object"
       },
+      "GitConvert": {
+        "additionalProperties": false,
+        "properties": {
+          "adopted": {
+            "type": "boolean"
+          },
+          "stackId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "GitConvertInput": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "GitOpsAutomation": {
         "additionalProperties": false,
         "properties": {
@@ -30573,6 +30594,9 @@
             },
             "type": "array"
           },
+          "fullStack": {
+            "type": "boolean"
+          },
           "kind": {
             "type": "string"
           },
@@ -30934,6 +30958,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "fullStack": {
+                      "type": "boolean"
                     },
                     "id": {
                       "type": "string"
@@ -73708,6 +73735,28 @@
           "configuration": {
             "additionalProperties": false,
             "properties": {
+              "additionalEnvFiles": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "track": {
+                          "type": "boolean"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "arguments": {
                 "anyOf": [
                   {
@@ -73744,7 +73793,13 @@
                   }
                 ]
               },
+              "destroyBeforeDeploy": {
+                "type": "boolean"
+              },
               "envFile": {
+                "type": "string"
+              },
+              "envFilePath": {
                 "type": "string"
               },
               "files": {
@@ -73763,6 +73818,47 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "git": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "branch": {
+                        "type": "string"
+                      },
+                      "commit": {
+                        "type": "string"
+                      },
+                      "filePaths": {
+                        "anyOf": [
+                          {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reclone": {
+                        "type": "boolean"
+                      },
+                      "repositoryId": {
+                        "type": "string"
+                      },
+                      "runDirectory": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
                   },
                   {
                     "type": "null"
@@ -73795,8 +73891,58 @@
                   }
                 ]
               },
+              "links": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "preBuild": {
+                "type": "boolean"
+              },
+              "prePull": {
+                "type": "boolean"
+              },
               "source": {
                 "type": "string"
+              },
+              "webhook": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "auth": {
+                        "type": "string"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "forceDeploy": {
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "type": "object"
@@ -73805,6 +73951,12 @@
             "type": "string"
           },
           "environmentId": {
+            "type": "string"
+          },
+          "gitCommit": {
+            "type": "string"
+          },
+          "gitLatest": {
             "type": "string"
           },
           "id": {
@@ -73843,6 +73995,9 @@
           },
           "version": {
             "type": "integer"
+          },
+          "webhookSecret": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -73850,6 +74005,28 @@
       "StackConfiguration": {
         "additionalProperties": false,
         "properties": {
+          "additionalEnvFiles": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "track": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "arguments": {
             "anyOf": [
               {
@@ -73886,7 +74063,13 @@
               }
             ]
           },
+          "destroyBeforeDeploy": {
+            "type": "boolean"
+          },
           "envFile": {
+            "type": "string"
+          },
+          "envFilePath": {
             "type": "string"
           },
           "files": {
@@ -73905,6 +74088,47 @@
                   "type": "object"
                 },
                 "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "git": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "branch": {
+                    "type": "string"
+                  },
+                  "commit": {
+                    "type": "string"
+                  },
+                  "filePaths": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reclone": {
+                    "type": "boolean"
+                  },
+                  "repositoryId": {
+                    "type": "string"
+                  },
+                  "runDirectory": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
               },
               {
                 "type": "null"
@@ -73937,13 +74161,64 @@
               }
             ]
           },
+          "links": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preBuild": {
+            "type": "boolean"
+          },
+          "prePull": {
+            "type": "boolean"
+          },
           "source": {
             "enum": [
               "",
               "editor",
-              "host"
+              "host",
+              "git"
             ],
             "type": "string"
+          },
+          "webhook": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "auth": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "forceDeploy": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -74016,6 +74291,43 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "git": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "branch": {
+                    "type": "string"
+                  },
+                  "deployed": {
+                    "type": "string"
+                  },
+                  "latest": {
+                    "type": "string"
+                  },
+                  "pinned": {
+                    "type": "string"
+                  },
+                  "repository": {
+                    "type": "string"
+                  },
+                  "repositoryId": {
+                    "type": "string"
+                  },
+                  "runDirectory": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
               },
               {
                 "type": "null"
@@ -74135,6 +74447,30 @@
         "required": [
           "version"
         ],
+        "type": "object"
+      },
+      "StackWebhook": {
+        "additionalProperties": false,
+        "properties": {
+          "deploy": {
+            "type": "string"
+          },
+          "refresh": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StackWebhookSecretInput": {
+        "additionalProperties": false,
+        "properties": {
+          "secret": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Stats": {
@@ -170557,6 +170893,158 @@
         "x-access": "admin"
       }
     },
+    "/api/git/repositories/{id}/convert": {
+      "post": {
+        "description": "The saved Stack of the same Server and project is adopted (keeping its id, environment, shared values, arguments and update policy) or created. The repository keeps its source settings and webhook; its automation and deploy triggers move to the Stack. Nothing is deployed. Refused for repositories a Resource Sync manages.",
+        "operationId": "post_api_git_repositories_id_convert",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitConvertInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitConvert"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Convert a repository deployment to a Git Stack",
+        "tags": [
+          "git"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/git/repositories/{id}/snapshot": {
       "get": {
         "description": "May contain secrets.",
@@ -171284,7 +171772,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "kind is repository or sync. version=0 creates; updates require the current version. pollMinutes 1–1440 and reconcileMinutes 5–10080 (0 turns either off). autoApply (syncs only) applies plans without review. Windows use days sun–sat and HH:MM in timezone. Saving makes you the actor for automatic runs.",
+        "description": "kind is repository, sync or stack (a Git Stack). version=0 creates; updates require the current version. pollMinutes 1–1440 and reconcileMinutes 5–10080 (0 turns either off). autoApply applies Resource Sync plans without review, and deploys a Git Stack's new commits (without it a new commit is only reported; reconciliation needs it). Windows use days sun–sat and HH:MM in timezone. Saving makes you the actor for automatic runs.",
         "operationId": "put_api_gitops_automations_kind_id_",
         "parameters": [
           {
@@ -181185,7 +181673,7 @@
     },
     "/api/image-updates/policies": {
       "put": {
-        "description": "kind container (target is the container name, with environmentId) or stack (target is the saved stack ID; excluded lists services never updated automatically). Automatic updates run as you.",
+        "description": "kind container (target is the container name, with environmentId) or stack (target is the saved stack ID; excluded lists services never updated automatically; fullStack redeploys every other service when any has a new image, instead of only those that do). Automatic updates run as you.",
         "operationId": "put_api_image_updates_policies",
         "parameters": [
           {
@@ -246818,7 +247306,7 @@
     },
     "/api/stacks/{id}/source": {
       "get": {
-        "description": "mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.",
+        "description": "mode is editor (edited in WeManageIt), host (files on the server) or git (a Git Stack; git has its repository, branch, run directory and the commits deployed and latest fetched). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.",
         "operationId": "get_api_stacks_id_source",
         "parameters": [
           {
@@ -246942,6 +247430,158 @@
           }
         ],
         "summary": "Read where a stack's definition comes from",
+        "tags": [
+          "stacks"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/stacks/{id}/webhook/secret": {
+      "post": {
+        "description": "Without a secret, generates one and returns it once; a custom secret (24–256 characters) is never returned. deploy and refresh are the webhook paths: /hooks/stack/{id}/deploy deploys a push to the Stack's branch at its commit (skipping the deployed commit unless Force Deploy is on), refresh records it. The setter becomes the actor for webhook runs.",
+        "operationId": "post_api_stacks_id_webhook_secret",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackWebhookSecretInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackWebhook"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Set a Git Stack's webhook secret",
         "tags": [
           "stacks"
         ],

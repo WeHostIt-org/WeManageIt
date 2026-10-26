@@ -67,11 +67,12 @@ func (m *Module) materialize(in execution, out io.Writer) (string, error) {
 		return "", err
 	}
 	defer root.Close()
-	// Core keeps one directory per environment and project; an agent's
-	// directory belongs to its own server.
-	dir := in.Name
-	if in.Environment.ID != "" {
-		dir = in.Environment.ID + "/" + in.Name
+	dir := projectSubdir(in)
+	if in.Options != nil && in.Options.Configuration.Git != nil && in.Options.Configuration.Git.Reclone {
+		if err = root.RemoveAll(dir); err != nil {
+			return "", fmt.Errorf("Could not remove the project directory to clone again: %w", err)
+		}
+		fmt.Fprintln(out, "Removed the project directory to clone the repository again.")
 	}
 	f, err := os.Open(in.Archive)
 	if err != nil {
@@ -107,6 +108,21 @@ func (m *Module) materialize(in execution, out io.Writer) (string, error) {
 		}
 	}
 	return filepath.Join(full, filepath.FromSlash(clean)), nil
+}
+
+// projectSubdir is the project's directory in ProjectsDir: Core keeps one
+// per environment and project; an agent's belongs to its own server.
+func projectSubdir(in execution) string {
+	if in.Environment.ID != "" {
+		return in.Environment.ID + "/" + in.Name
+	}
+	return in.Name
+}
+
+// projectDir is the absolute project directory materialize wrote.
+func (m *Module) projectDir(in execution) string {
+	base, _ := filepath.Abs(m.ProjectsDir)
+	return filepath.Join(base, filepath.FromSlash(projectSubdir(in)))
 }
 
 func short(commit string) string {

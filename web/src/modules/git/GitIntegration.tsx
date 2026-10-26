@@ -296,7 +296,7 @@ function RepoForm({
         </div>
         <Field
           label="Compose file path"
-          hint="Optional repository-relative file, for example deploy/compose.yaml. One self-contained, image-based Compose file; relative build contexts and companion files are not supported."
+          hint="Optional repository-relative file, for example deploy/compose.yaml. On its own it must be self-contained and image-based; deploy with the repository's files (below) for relative build contexts, .env and companion files. For several Compose files, an environment, webhooks and image updates, use a Git Stack."
         >
           <input
             name="composePath"
@@ -464,6 +464,20 @@ export default function GitIntegration({
           "POST",
         );
         setJob(j.id);
+      } else if (confirm.kind === "convert") {
+        const v = await api<{ stackId: string; adopted: boolean }>(
+          "/git/repositories/" + confirm.id + "/convert",
+          "POST",
+          { version: repos.find((r) => r.id === confirm.id)?.version ?? 0 },
+        );
+        setDetail({
+          title: "Converted to a Git Stack",
+          content:
+            (v.adopted
+              ? "The saved Stack of the same Server and project now deploys from this repository."
+              : "A Git Stack now deploys from this repository.") +
+            " Nothing was deployed. Open it under Infrastructure to review its settings and deploy.\n\nThis repository keeps its source settings and webhook address; pushes to it deploy the Git Stack while the Stack's webhook is enabled.",
+        });
       } else if (confirm.kind === "secret") {
         const v = await api<{ secret: string; path: string }>(
           "/git/repositories/" + confirm.id + "/webhook-secret",
@@ -602,6 +616,16 @@ export default function GitIntegration({
                     Move
                   </button>
                 )}
+                {r.environmentId && (
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      setConfirm({ kind: "convert", id: r.id, name: r.name })
+                    }
+                  >
+                    Convert to Git Stack
+                  </button>
+                )}
                 <button onClick={() => setRepo(r)}>Edit</button>
                 <button onClick={() => snapshot(r)}>Snapshot</button>
                 {r.webhook && (
@@ -723,9 +747,11 @@ export default function GitIntegration({
           title={
             confirm.kind === "deploy"
               ? "Deploy From Git?"
-              : confirm.kind === "secret"
-                ? "Generate a New Webhook Secret?"
-                : "Remove Saved Configuration?"
+              : confirm.kind === "convert"
+                ? "Convert to a Git Stack?"
+                : confirm.kind === "secret"
+                  ? "Generate a New Webhook Secret?"
+                  : "Remove Saved Configuration?"
           }
           onClose={() => setConfirm(null)}
         >
@@ -735,9 +761,11 @@ export default function GitIntegration({
           <p>
             {confirm.kind === "deploy"
               ? "This fetches the configured branch or pinned commit and deploys its Compose file. It may change running services and remove orphan services in the target project."
-              : confirm.kind === "secret"
-                ? "Any previous secret stops working immediately. Update your provider with the new secret before sending more events."
-                : "Existing deployments are preserved. Pending jobs for a deleted repository will fail; running deployments may still finish. Accounts cannot be removed while repositories reference them."}
+              : confirm.kind === "convert"
+                ? "The deployment becomes a Git Stack with the same Server, project and Compose file, so it gains several Compose files, an environment, webhooks and image updates. A saved Stack of the same project is adopted and its editor files are replaced; its environment, shared values and update policy are kept. This repository's automation and deploy triggers move to the Stack. Git Stacks always deploy with the repository's files. Nothing is deployed now."
+                : confirm.kind === "secret"
+                  ? "Any previous secret stops working immediately. Update your provider with the new secret before sending more events."
+                  : "Existing deployments are preserved. Pending jobs for a deleted repository will fail; running deployments may still finish. Accounts cannot be removed while repositories reference them."}
           </p>
           <div className="form-actions">
             <button onClick={() => setConfirm(null)}>Cancel</button>

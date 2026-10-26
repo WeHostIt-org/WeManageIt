@@ -35,6 +35,19 @@ type Source struct {
 	Files     []string   `json:"files"`
 	HostFiles []string   `json:"hostFiles"`
 	Owner     *Ownership `json:"owner,omitempty"`
+	Git       *GitState  `json:"git,omitempty"`
+}
+
+// GitState is a Git Stack's repository and commits.
+type GitState struct {
+	RepositoryID string `json:"repositoryId"`
+	Repository   string `json:"repository"`
+	URL          string `json:"url"`
+	Branch       string `json:"branch"`
+	Pinned       string `json:"pinned,omitempty"`
+	RunDirectory string `json:"runDirectory"`
+	Deployed     string `json:"deployed,omitempty"`
+	Latest       string `json:"latest,omitempty"`
 }
 
 func (m *Module) source(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +68,15 @@ func (m *Module) source(w http.ResponseWriter, r *http.Request) {
 	}
 	if out.HostFiles == nil {
 		out.HostFiles = []string{}
+	}
+	if g := s.Configuration.Git; out.Mode == "git" && g != nil {
+		out.Files = g.FilePaths
+		state := GitState{RepositoryID: g.RepositoryID, Branch: g.Branch, Pinned: g.Commit, RunDirectory: g.RunDirectory, Deployed: s.GitCommit, Latest: s.GitLatest}
+		var branch string
+		if m.DB.QueryRow(r.Context(), `SELECT name,url,branch FROM git_repositories WHERE id::text=$1`, g.RepositoryID).Scan(&state.Repository, &state.URL, &branch) == nil && state.Branch == "" {
+			state.Branch = branch
+		}
+		out.Git = &state
 	}
 	if m.Owner != nil {
 		if out.Owner, err = m.Owner(r.Context(), s.EnvironmentID, s.Name, s.Definition); err != nil {

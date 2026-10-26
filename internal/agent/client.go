@@ -880,6 +880,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.kubernetes(ctx, task, out)
 	case "checkout":
 		err = c.checkout(ctx, task, out)
+	case "compose-tree-v2":
+		err = c.composeTreeV2(ctx, task, out)
 	case "compose-tree":
 		err = c.composeTree(ctx, task, out)
 	case "build":

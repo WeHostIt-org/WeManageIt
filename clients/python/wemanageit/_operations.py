@@ -136,7 +136,7 @@ class Operations:
     def save_git_ops_automation(self, kind: str, id: str, body: Any) -> Any:
         """Save GitOps automation.
 
-        kind is repository or sync. version=0 creates; updates require the current version. pollMinutes 1–1440 and reconcileMinutes 5–10080 (0 turns either off). autoApply (syncs only) applies plans without review. Windows use days sun–sat and HH:MM in timezone. Saving makes you the actor for automatic runs.
+        kind is repository, sync or stack (a Git Stack). version=0 creates; updates require the current version. pollMinutes 1–1440 and reconcileMinutes 5–10080 (0 turns either off). autoApply applies Resource Sync plans without review, and deploys a Git Stack's new commits (without it a new commit is only reported; reconciliation needs it). Windows use days sun–sat and HH:MM in timezone. Saving makes you the actor for automatic runs.
 
         ``PUT /api/gitops/automations/{kind}/{id}`` · requires administrator.
         Body schema: ``GitOpsAutomationInput`` in the OpenAPI contract.
@@ -823,7 +823,7 @@ class Operations:
     def turn_on_automatic_image_updates(self, body: Any) -> Any:
         """Turn on automatic image updates.
 
-        kind container (target is the container name, with environmentId) or stack (target is the saved stack ID; excluded lists services never updated automatically). Automatic updates run as you.
+        kind container (target is the container name, with environmentId) or stack (target is the saved stack ID; excluded lists services never updated automatically; fullStack redeploys every other service when any has a new image, instead of only those that do). Automatic updates run as you.
 
         ``PUT /api/image-updates/policies`` · requires administrator.
         Body schema: ``ImageUpdatePolicyInput`` in the OpenAPI contract.
@@ -3262,6 +3262,16 @@ class Operations:
         """
         return self.call("POST", self._path("/api/stacks/{id}/{action}", {"id": id, "action": action}), None, body)
 
+    def set_git_stack_s_webhook_secret(self, id: str, body: Any) -> Any:
+        """Set a Git Stack's webhook secret.
+
+        Without a secret, generates one and returns it once; a custom secret (24–256 characters) is never returned. deploy and refresh are the webhook paths: /hooks/stack/{id}/deploy deploys a push to the Stack's branch at its commit (skipping the deployed commit unless Force Deploy is on), refresh records it. The setter becomes the actor for webhook runs.
+
+        ``POST /api/stacks/{id}/webhook/secret`` · requires administrator.
+        Body schema: ``StackWebhookSecretInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/stacks/{id}/webhook/secret", {"id": id}), None, body)
+
     def read_stack_services_and_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read stack services and health.
 
@@ -3274,7 +3284,7 @@ class Operations:
     def read_where_stack_s_definition_comes_from(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read where a stack's definition comes from.
 
-        mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
+        mode is editor (edited in WeManageIt), host (files on the server) or git (a Git Stack; git has its repository, branch, run directory and the commits deployed and latest fetched). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
 
         ``GET /api/stacks/{id}/source`` · requires administrator.
         """
@@ -3548,6 +3558,16 @@ class Operations:
         ``POST /api/git/repositories/{id}/webhook-secret`` · requires administrator.
         """
         return self.call("POST", self._path("/api/git/repositories/{id}/webhook-secret", {"id": id}), None, None)
+
+    def convert_repository_deployment_to_git_stack(self, id: str, body: Any) -> Any:
+        """Convert a repository deployment to a Git Stack.
+
+        The saved Stack of the same Server and project is adopted (keeping its id, environment, shared values, arguments and update policy) or created. The repository keeps its source settings and webhook; its automation and deploy triggers move to the Stack. Nothing is deployed. Refused for repositories a Resource Sync manages.
+
+        ``POST /api/git/repositories/{id}/convert`` · requires administrator.
+        Body schema: ``GitConvertInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/git/repositories/{id}/convert", {"id": id}), None, body)
 
     def queue_git_sync_or_deployment(self, id: str, action: str) -> Any:
         """Queue Git sync or deployment.

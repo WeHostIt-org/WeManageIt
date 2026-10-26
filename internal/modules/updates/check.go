@@ -229,6 +229,9 @@ type target struct {
 	services       []string
 	images         []string
 	policy         string
+	// fullStack redeploys every service but the excluded ones.
+	fullStack bool
+	excluded  []string
 }
 
 // applyPolicies queues redeploys for containers and stacks with automatic
@@ -238,16 +241,17 @@ func (m *Module) applyPolicies(ctx context.Context, envID, envName string, updat
 	type policy struct {
 		id, kind, target string
 		excluded         []string
+		fullStack        bool
 	}
 	policies := map[string]policy{}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,kind,target,excluded FROM image_update_policies WHERE environment_id=$1::uuid`, envID)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,kind,target,excluded,full_stack FROM image_update_policies WHERE environment_id=$1::uuid`, envID)
 	if err != nil {
 		fmt.Fprintf(out, "%s: could not read automatic update settings: %v\n", envName, err)
 		return 0
 	}
 	for rows.Next() {
 		var p policy
-		if rows.Scan(&p.id, &p.kind, &p.target, &p.excluded) == nil {
+		if rows.Scan(&p.id, &p.kind, &p.target, &p.excluded, &p.fullStack) == nil {
 			policies[p.kind+"/"+p.target] = p
 		}
 	}
@@ -279,7 +283,7 @@ func (m *Module) applyPolicies(ctx context.Context, envID, envName string, updat
 					fmt.Fprintf(out, "%s: %s in %s is excluded from automatic updates.\n", envName, c.Service, stackName)
 					continue
 				}
-				add("stack/"+stackID, target{kind: "stack", id: stackID, name: stackName, policy: p.id}, u.Image, u.Remote, c.Service)
+				add("stack/"+stackID, target{kind: "stack", id: stackID, name: stackName, policy: p.id, fullStack: p.fullStack, excluded: p.excluded}, u.Image, u.Remote, c.Service)
 			} else if p, ok := policies["container/"+c.Name]; ok {
 				add("container/"+c.Name, target{kind: "container", id: c.Name, name: c.Name, policy: p.id}, u.Image, u.Remote, "")
 			}
@@ -332,7 +336,13 @@ func (m *Module) applyPolicies(ctx context.Context, envID, envName string, updat
 		}
 		var p jobs.Prepared
 		if t.kind == "stack" {
-			p, err = m.UpdateStack(ctx, t.id, t.services)
+			services := t.services
+			if t.fullStack {
+				services, err = m.stackServices(ctx, t.id, t.excluded)
+			}
+			if err == nil {
+				p, err = m.UpdateStack(ctx, t.id, services)
+			}
 		} else {
 			p, err = m.UpdateContainer(ctx, envID, t.id)
 		}

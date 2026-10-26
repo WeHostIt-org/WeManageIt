@@ -106,7 +106,10 @@ type Policy struct {
 	Target     string   `json:"target"`
 	TargetName string   `json:"targetName"`
 	Excluded   []string `json:"excluded"`
-	Owner      string   `json:"owner"`
+	// FullStack redeploys every service of a stack (but the excluded ones)
+	// when any has a new image, instead of only those that do.
+	FullStack bool   `json:"fullStack"`
+	Owner     string `json:"owner"`
 }
 
 // Event records what a check found and did.
@@ -181,6 +184,16 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, schema2+`;INSERT INTO module_migrations VALUES('updates',2);`); err != nil {
+			return nil, err
+		}
+	}
+	// Version 3: a stack's policy may redeploy the whole stack, not only the
+	// services with new images.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='updates' AND version=3)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, `ALTER TABLE image_update_policies ADD COLUMN full_stack boolean NOT NULL DEFAULT false;INSERT INTO module_migrations VALUES('updates',3);`); err != nil {
 			return nil, err
 		}
 	}
@@ -286,14 +299,14 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 	if err == nil {
-		rows, err = m.DB.Query(ctx, `SELECT p.id::text,p.kind,p.environment_id::text,e.name,p.target,COALESCE(s.name,p.target),p.excluded,u.username
+		rows, err = m.DB.Query(ctx, `SELECT p.id::text,p.kind,p.environment_id::text,e.name,p.target,COALESCE(s.name,p.target),p.excluded,p.full_stack,u.username
  FROM image_update_policies p JOIN environments e ON e.id=p.environment_id JOIN users u ON u.id=p.owner_id
  LEFT JOIN stacks s ON p.kind='stack' AND s.id::text=p.target ORDER BY e.name,p.kind,2`)
 	}
 	if err == nil {
 		for rows.Next() {
 			var p Policy
-			if err = rows.Scan(&p.ID, &p.Kind, &p.EnvironmentID, &p.Environment, &p.Target, &p.TargetName, &p.Excluded, &p.Owner); err != nil {
+			if err = rows.Scan(&p.ID, &p.Kind, &p.EnvironmentID, &p.Environment, &p.Target, &p.TargetName, &p.Excluded, &p.FullStack, &p.Owner); err != nil {
 				break
 			}
 			out.Policies = append(out.Policies, p)
@@ -498,8 +511,8 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 	slices.Sort(in.Excluded)
 	in.Excluded = slices.Compact(in.Excluded)
 	var id string
-	err := m.DB.QueryRow(r.Context(), `INSERT INTO image_update_policies(id,kind,environment_id,target,excluded,owner_id) VALUES($1,$2,$3::uuid,$4,$5,$6)
- ON CONFLICT(kind,environment_id,target) DO UPDATE SET excluded=$5,owner_id=$6 RETURNING id::text`, platform.ID(), in.Kind, in.EnvironmentID, in.Target, in.Excluded, platform.CurrentUser(r).ID).Scan(&id)
+	err := m.DB.QueryRow(r.Context(), `INSERT INTO image_update_policies(id,kind,environment_id,target,excluded,owner_id,full_stack) VALUES($1,$2,$3::uuid,$4,$5,$6,$7)
+ ON CONFLICT(kind,environment_id,target) DO UPDATE SET excluded=$5,owner_id=$6,full_stack=$7 RETURNING id::text`, platform.ID(), in.Kind, in.EnvironmentID, in.Target, in.Excluded, platform.CurrentUser(r).ID, in.Kind == "stack" && in.FullStack).Scan(&id)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the policy")
 		return

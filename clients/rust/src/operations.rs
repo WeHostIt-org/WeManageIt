@@ -141,7 +141,7 @@ impl Client {
 
     /// Save GitOps automation.
     ///
-    /// kind is repository or sync. version=0 creates; updates require the current version. pollMinutes 1–1440 and reconcileMinutes 5–10080 (0 turns either off). autoApply (syncs only) applies plans without review. Windows use days sun–sat and HH:MM in timezone. Saving makes you the actor for automatic runs.
+    /// kind is repository, sync or stack (a Git Stack). version=0 creates; updates require the current version. pollMinutes 1–1440 and reconcileMinutes 5–10080 (0 turns either off). autoApply applies Resource Sync plans without review, and deploys a Git Stack's new commits (without it a new commit is only reported; reconciliation needs it). Windows use days sun–sat and HH:MM in timezone. Saving makes you the actor for automatic runs.
     ///
     /// `PUT /api/gitops/automations/{kind}/{id}` · requires administrator.
     ///
@@ -855,7 +855,7 @@ impl Client {
 
     /// Turn on automatic image updates.
     ///
-    /// kind container (target is the container name, with environmentId) or stack (target is the saved stack ID; excluded lists services never updated automatically). Automatic updates run as you.
+    /// kind container (target is the container name, with environmentId) or stack (target is the saved stack ID; excluded lists services never updated automatically; fullStack redeploys every other service when any has a new image, instead of only those that do). Automatic updates run as you.
     ///
     /// `PUT /api/image-updates/policies` · requires administrator.
     ///
@@ -3401,6 +3401,17 @@ impl Client {
         self.call("POST", &crate::path("/api/stacks/{id}/{action}", &[("id", id), ("action", action)]), &[], match body { Some(b) => Some(serde_json::to_value(b)?), None => None }).await
     }
 
+    /// Set a Git Stack's webhook secret.
+    ///
+    /// Without a secret, generates one and returns it once; a custom secret (24–256 characters) is never returned. deploy and refresh are the webhook paths: /hooks/stack/{id}/deploy deploys a push to the Stack's branch at its commit (skipping the deployed commit unless Force Deploy is on), refresh records it. The setter becomes the actor for webhook runs.
+    ///
+    /// `POST /api/stacks/{id}/webhook/secret` · requires administrator.
+    ///
+    /// Body schema: `StackWebhookSecretInput` in the OpenAPI contract.
+    pub async fn set_git_stack_s_webhook_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/stacks/{id}/webhook/secret", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read stack services and health.
     ///
     /// Observed containers only; ignored services do not affect aggregate health.
@@ -3412,7 +3423,7 @@ impl Client {
 
     /// Read where a stack's definition comes from.
     ///
-    /// mode is editor (edited in WeManageIt) or host (files on the server). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
+    /// mode is editor (edited in WeManageIt), host (files on the server) or git (a Git Stack; git has its repository, branch, run directory and the commits deployed and latest fetched). owner names the Resource Sync or Git repository deployment that manages the Compose project, with its repository, branch and path, whether a Git-only automation locks manual saves, and for syncs the last applied commit and whether the saved definition has drifted from what the sync applied.
     ///
     /// `GET /api/stacks/{id}/source` · requires administrator.
     pub async fn read_where_stack_s_definition_comes_from(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -3697,6 +3708,17 @@ impl Client {
     /// `POST /api/git/repositories/{id}/webhook-secret` · requires administrator.
     pub async fn rotate_git_webhook_secret(&self, id: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/git/repositories/{id}/webhook-secret", &[("id", id)]), &[], None).await
+    }
+
+    /// Convert a repository deployment to a Git Stack.
+    ///
+    /// The saved Stack of the same Server and project is adopted (keeping its id, environment, shared values, arguments and update policy) or created. The repository keeps its source settings and webhook; its automation and deploy triggers move to the Stack. Nothing is deployed. Refused for repositories a Resource Sync manages.
+    ///
+    /// `POST /api/git/repositories/{id}/convert` · requires administrator.
+    ///
+    /// Body schema: `GitConvertInput` in the OpenAPI contract.
+    pub async fn convert_repository_deployment_to_git_stack<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/git/repositories/{id}/convert", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Queue Git sync or deployment.

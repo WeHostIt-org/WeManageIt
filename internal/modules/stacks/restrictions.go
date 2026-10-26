@@ -15,7 +15,9 @@ func checkRestrictions(in execution) error {
 	files, values := []string{in.Definition}, map[string]string{}
 	if in.Options != nil {
 		c := in.Options.Configuration
-		if c.Source == "host" {
+		if len(in.gitFiles) > 0 {
+			files = in.gitFiles
+		} else if c.Source == "host" {
 			files = nil
 			for _, p := range c.HostFiles {
 				b, err := os.ReadFile(p)

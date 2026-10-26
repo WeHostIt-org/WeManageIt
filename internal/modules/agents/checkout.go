@@ -325,3 +325,23 @@ func (m *Module) ComplianceTool(ctx context.Context, id string, in agentprotocol
 	err = m.agentJSON(ctx, id, agentprotocol.Task{Kind: "compliance-tool", Body: body}, "compliance tools", &res)
 	return res, err
 }
+
+// ComposeTreeV2 runs a Git Stack on an agent: the commit's files with the
+// Stack's settings (stacks.ExecutionOptions) in the signed task.
+func (m *Module) ComposeTreeV2(ctx context.Context, id, action, project, file, commit, archive string, options []byte, out io.Writer) error {
+	body, err := json.Marshal(agentprotocol.ComposeTreeV2{File: file, Commit: commit, Options: options})
+	if err != nil {
+		return err
+	}
+	ctx = context.WithValue(ctx, artifactKey{}, archive)
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: "compose-tree-v2", Action: action, Project: project, Body: body, Artifact: true})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This server's agent predates Git Stacks. Upgrade the agent and start it with -projects")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}

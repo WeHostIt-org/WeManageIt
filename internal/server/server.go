@@ -233,6 +233,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	env.AgentCompose = agentModule.Compose
 	env.AgentComposeV2 = agentModule.ComposeV2
 	env.AgentComposeTree = agentModule.ComposeTree
+	env.AgentComposeTreeV2 = agentModule.ComposeTreeV2
 	env.AgentHost = agentModule.Host
 	env.AgentStats = agentModule.Stats
 	env.AgentAsleep = agentModule.Asleep
@@ -937,6 +938,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 				guards = append(guards, webhooks.Guard{Table: "stacks", ID: t.TargetID, Version: v})
 			}
 			return p, guards, e
+		case "stack.deploy":
+			s, e := stackModule.WebhookTarget(ctx, t.TargetID)
+			if e != nil {
+				return jobs.Prepared{}, nil, e
+			}
+			p, e := stackModule.PreparePush(ctx, t.TargetID, commit, true)
+			return p, []webhooks.Guard{{Table: "stacks", ID: t.TargetID, Version: s.Version}}, e
 		case "build.run":
 			p, v, e := buildModule.PrepareWebhook(ctx, t.TargetID, t.RepositoryID, commit, actor)
 			return p, []webhooks.Guard{{Table: "builds", ID: t.TargetID, Version: v}}, e

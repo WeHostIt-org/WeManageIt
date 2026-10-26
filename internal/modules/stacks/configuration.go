@@ -17,6 +17,7 @@ type ComposeFile struct {
 	Content string `json:"content"`
 }
 type Configuration struct {
+	// Source is "editor" (or empty), "host" or "git".
 	Source          string              `json:"source"`
 	Files           []ComposeFile       `json:"files"`
 	HostFiles       []string            `json:"hostFiles"`
@@ -24,6 +25,23 @@ type Configuration struct {
 	Bindings        map[string]string   `json:"bindings"`
 	Arguments       map[string][]string `json:"arguments"`
 	IgnoredServices []string            `json:"ignoredServices"`
+	// Git is the repository a Git Stack deploys from (gitsource.go).
+	Git *GitSource `json:"git,omitempty"`
+	// EnvFilePath is where a Git Stack's environment is written, relative
+	// to its run directory (.env when empty).
+	EnvFilePath string `json:"envFilePath,omitempty"`
+	// AdditionalEnvFiles are repository files passed with --env-file before
+	// the environment.
+	AdditionalEnvFiles []EnvFileRef `json:"additionalEnvFiles,omitempty"`
+	// Links are shown on the Stack's page.
+	Links []Link `json:"links,omitempty"`
+	// PrePull and PreBuild pull and build images before a deploy;
+	// DestroyBeforeDeploy takes the project down first.
+	PrePull             bool `json:"prePull,omitempty"`
+	PreBuild            bool `json:"preBuild,omitempty"`
+	DestroyBeforeDeploy bool `json:"destroyBeforeDeploy,omitempty"`
+	// Webhook lets the Git provider deploy a Git Stack on a push.
+	Webhook *Webhook `json:"webhook,omitempty"`
 }
 
 var serviceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
@@ -53,10 +71,22 @@ func validateConfiguration(c Configuration, definition string) error {
 	if total > 1024*1024 {
 		return errors.New("Combined Compose and environment contents must fit within 1 MiB")
 	}
-	if c.Source != "" && c.Source != "editor" && c.Source != "host" {
-		return errors.New("Choose editor files or host files")
+	if c.Source != "" && c.Source != "editor" && c.Source != "host" && c.Source != "git" {
+		return errors.New("Choose editor files, host files or Git")
 	}
-	if c.Source == "host" {
+	if err := validateCommon(c); err != nil {
+		return err
+	}
+	if c.Source == "git" {
+		// The definition is the first Compose file at the deployed commit,
+		// empty before the first deploy.
+		if len(definition) > 256*1024 {
+			return errors.New("The Compose snapshot exceeds 256 KiB")
+		}
+		if err := validateGit(c); err != nil {
+			return err
+		}
+	} else if c.Source == "host" {
 		if len(c.HostFiles) < 1 || len(c.HostFiles) > 8 || len(c.Files) > 0 || definition != "" {
 			return errors.New("Host stacks need 1–8 absolute host paths and no uploaded definitions")
 		}
@@ -108,7 +138,7 @@ func validateConfiguration(c Configuration, definition string) error {
 		}
 	}
 	for action, args := range c.Arguments {
-		if err := validateArguments(action, args, c.Source == "host"); err != nil {
+		if err := validateArguments(action, args, c.Source == "host" || c.Source == "git"); err != nil {
 			return err
 		}
 	}
@@ -136,8 +166,10 @@ func validateArguments(action string, args []string, host bool) error {
 			}
 		} else {
 			switch flag {
-			case "--no-deps", "--force-recreate", "--no-recreate", "--wait", "--no-build":
+			case "--no-deps", "--force-recreate", "--no-recreate", "--wait", "--no-build", "--quiet-pull", "--always-recreate-deps", "--renew-anon-volumes":
 				allowed = action == "deploy" && !hasValue
+			case "--remove-orphans":
+				allowed = action == "down" && !hasValue
 			case "--build":
 				allowed = action == "deploy" && host && !hasValue
 			case "--pull":
@@ -159,7 +191,7 @@ func validateArguments(action string, args []string, host bool) error {
 func (m *Module) load(ctx context.Context, id string) (Stack, error) {
 	var s Stack
 	var config string
-	err := m.DB.QueryRow(ctx, `SELECT id,environment_id,name,definition,updated_at::text,configuration,version FROM stacks WHERE id=$1`, id).Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &config, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT id,environment_id,name,definition,updated_at::text,configuration,version,git_commit,git_latest,webhook_secret<>'' FROM stacks WHERE id=$1`, id).Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &config, &s.Version, &s.GitCommit, &s.GitLatest, &s.WebhookSecret)
 	if err != nil {
 		return s, err
 	}

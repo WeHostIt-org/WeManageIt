@@ -12,6 +12,10 @@ Add each repository with its direct HTTPS clone URL, provider, selected account 
 
 The worker uses temporary bare Git repositories, an isolated Git environment, verified HTTPS and disabled redirects. It does not check out files or run repository hooks, filters, submodules or LFS helpers. Credentials are supplied through the child process environment, not URL arguments or persisted Git config. Remote Git output is suppressed so credentials cannot be echoed into progress/errors. Temp repositories are removed on normal completion/cancellation; abrupt process termination may leave temporary files for operator cleanup. Repository objects are temporary plaintext disk data; PostgreSQL credentials, job payloads and saved Compose snapshots are encrypted. Git objects fetched from configured servers should be trusted; there is no repository transfer/disk quota yet.
 
+## Git Stacks
+
+For several Compose files, a run directory, an environment and env files, deploy steps, image updates, polling and per-Stack webhooks, deploy from a **Git Stack**: a Compose Stack whose source is a repository saved here. See [Git Stacks](STACKS.md#git-stacks). A repository a Git Stack deploys from cannot be deleted. **Convert to Git Stack** turns a repository deployment (below) into one; after that the repository keeps only its source settings and webhook, and pushes to `/hooks/git/{id}` deploy its Git Stacks that have webhooks on.
+
 ## Deploying Compose from Git
 
 Set a repository-relative Compose file path, Docker environment and project name. **Deploy** fetches the configured branch/pin and passes that exact fetched file to the existing Compose worker. It runs `up -d --remove-orphans`; the UI asks for confirmation. A saved snapshot alone does not deploy anything. A configured project may adopt/update an existing project with the same name.
@@ -48,7 +52,7 @@ Enable webhooks on a repository, save, then use **Webhook secret** to generate a
 - Gitea: HMAC-SHA256 in `X-Gitea-Signature`.
 - Forgejo: HMAC-SHA256 in `X-Forgejo-Signature`, with Gitea-compatible headers also accepted.
 
-Only push events for the configured branch are accepted. Deleted branches, other event types/branches and pinned repositories are ignored. Events trigger sync by default. Enabling **Automatically deploy** authorizes matching pushes to deploy the selected project, including replacing/removing orphan services. People who can push that branch can thereby change its Docker workloads.
+Only push events for the configured branch are accepted. Deleted branches, other event types/branches and pinned repositories are ignored. Events trigger sync by default; a repository converted to Git Stacks deploys those Stacks instead (see [Git Stacks](STACKS.md#updates-polling-and-webhooks)). Enabling **Automatically deploy** authorizes matching pushes to deploy the selected project, including replacing/removing orphan services. People who can push that branch can thereby change its Docker workloads.
 
 Authentication is checked before processing payload content. Payloads are limited to 1 MiB. A hash of each accepted body is deduplicated transactionally with queue insertion; replaying it returns the original job ID without scheduling again, even after completion. Conflicting active jobs return 409 and are not recorded as delivered. There is no automatic coalescing, polling, provider retry management or catch-up: check delivery results and manually sync/redeploy after a conflict if needed. Jobs fetch the branch's current head when executed, rather than promising the exact commit in a webhook body. The repository's last-saving administrator owns webhook jobs; role revocation prevents new webhook jobs and queued jobs are rechecked by the worker.
 
@@ -68,6 +72,7 @@ All paths below start with `/api/git` and require the normal authenticated sessi
 | POST /repositories/{id}/sync | Queue fetch and snapshot; 202 Job + Location |
 | POST /repositories/{id}/deploy | Queue fetch and Compose deployment; 202 Job + Location |
 | POST /repositories/{id}/webhook-secret | Generate/rotate secret; returned once |
+| POST /repositories/{id}/convert | Convert the repository's deployment to a Git Stack; nothing is deployed |
 
 Repository fields: `name`, `url`, `provider`, `accountId`, `branch`, `commit`, `composePath`, `environmentId`, `project`, `webhook`, `autoDeploy`. Updates also require the current `version`. Empty account ID means public access; empty deployment environment/project means sync only. Lists include `lastCommit` and `syncedAt`. Snapshot success means fetch success, not deployment health; use execution history for deployment status.
 

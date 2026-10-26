@@ -24,8 +24,12 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("DELETE /api/git/repositories/{id}", m.deleteRepo)
 	private.HandleFunc("GET /api/git/repositories/{id}/snapshot", m.snapshot)
 	private.HandleFunc("POST /api/git/repositories/{id}/webhook-secret", m.rotateSecret)
+	private.HandleFunc("POST /api/git/repositories/{id}/convert", m.convert)
 	private.HandleFunc("POST /api/git/repositories/{id}/{action}", m.run)
+	private.HandleFunc("POST /api/stacks/{id}/webhook/secret", m.stackSecret)
 	public.HandleFunc("POST /hooks/git/{id}", m.webhook)
+	public.HandleFunc("POST /hooks/stack/{id}/{action}", m.stackHook)
+	m.Jobs.Handle("git.stack-refresh", m.refreshStack)
 }
 func (m *Module) accounts(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -312,7 +316,7 @@ func (m *Module) deleteRepo(w http.ResponseWriter, r *http.Request) {
 	}
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM git_repositories WHERE id=$1`, r.PathValue("id"))
 	if err != nil {
-		platform.Error(w, 409, "Could not delete repository. Remove resource syncs, checkouts and builds that use it first")
+		platform.Error(w, 409, "Could not delete repository. Remove the Git Stacks, Resource Syncs, checkouts and builds that use it first")
 		return
 	}
 	if tag.RowsAffected() == 0 {

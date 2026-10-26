@@ -424,15 +424,39 @@ func (inv *Inventory) komodoStack(res map[string]any) {
 	case str(c, "file_contents") != "":
 		s.Compose = str(c, "file_contents")
 	case str(c, "repo") != "" || str(c, "linked_repo") != "":
+		// A Git Stack: every Compose file, run in its run directory.
 		s.Repo = inv.komodoRepoRef("stack", name, c)
-		file := "compose.yaml"
-		if len(files) > 0 {
-			file = files[0]
+		if len(files) == 0 {
+			files = []string{"compose.yaml"}
 		}
-		if len(files) > 1 {
-			inv.note("Stack %s combines %d Compose files; WeManageIt deploys %s from its repository. Merge them, or upload them to an editor stack", name, len(files), file)
+		s.RunDirectory = strings.Trim(path.Clean("/"+str(c, "run_directory")), "/")
+		s.Files = files
+		s.File = path.Join(s.RunDirectory, files[0])
+		s.Reclone = boolean(c, "reclone", false)
+		if p := str(c, "env_file_path"); p != "" && p != ".env" {
+			s.EnvFilePath = p
 		}
-		s.File = path.Clean(path.Join(str(c, "run_directory"), file))
+		switch list := c["additional_env_files"].(type) {
+		case []any:
+			for _, f := range list {
+				switch f := f.(type) {
+				case string:
+					s.AdditionalEnvFiles = append(s.AdditionalEnvFiles, InvEnvFile{Path: f, Track: true})
+				case map[string]any:
+					if str(f, "path") != "" {
+						s.AdditionalEnvFiles = append(s.AdditionalEnvFiles, InvEnvFile{Path: str(f, "path"), Track: boolean(f, "track", true)})
+					}
+				}
+			}
+		}
+		s.Webhook = boolean(c, "webhook_enabled", true)
+		s.ForceDeploy = boolean(c, "webhook_force_deploy", false)
+		if s.Webhook && str(c, "webhook_secret") != "" {
+			inv.note("Stack %s has its own webhook secret; set a secret on the Git Stack and update the webhook at the Git provider", name)
+		}
+		if n := len(tables(c["config_files"])) + len(strs(c["config_files"])); n > 0 {
+			inv.note("Stack %s edits %d config file(s) in the UI; edit them in the repository for now", name, n)
+		}
 	case boolean(c, "files_on_host", false):
 		if len(files) == 0 {
 			files = []string{"compose.yaml"}
@@ -450,8 +474,31 @@ func (inv *Inventory) komodoStack(res map[string]any) {
 	if env := strings.TrimSpace(str(c, "environment")); env != "" {
 		s.EnvFile = env + "\n"
 	}
-	if extra := strs(c["extra_args"]); len(extra) > 0 {
-		inv.note("Stack %s passes %v to docker compose; add them in the stack's settings", name, extra)
+	s.ExtraArgs = strs(c["extra_args"])
+	s.IgnoredServices = strs(c["ignore_services"])
+	s.Links = strs(c["links"])
+	s.PrePull = boolean(c, "auto_pull", true)
+	s.PreBuild = boolean(c, "run_build", false) && s.Compose == ""
+	s.Destroy = boolean(c, "destroy_before_deploy", false)
+	s.AutoUpdate = boolean(c, "auto_update", false)
+	s.FullStack = boolean(c, "auto_update_all_services", false)
+	s.SkipServices = strs(c["auto_update_skip_services"])
+	if boolean(c, "poll_for_updates", false) && !s.AutoUpdate {
+		inv.note("Stack %s checks for image updates; WeManageIt checks every Server's images when image update checks are on", name)
+	}
+	for key, label := range map[string]string{"pre_deploy": "pre-deploy", "post_deploy": "post-deploy"} {
+		if hook, _ := c[key].(map[string]any); hook != nil && strings.TrimSpace(str(hook, "command")) != "" {
+			inv.note("Stack %s runs a %s command; it is not imported, so run it from an Action until Stack commands are available", name, label)
+		}
+	}
+	if strings.TrimSpace(str(c, "compose_cmd_wrapper")) != "" {
+		inv.note("Stack %s wraps Compose commands (%s); it is not imported, so decrypt or provide its values another way", name, str(c, "compose_cmd_wrapper"))
+	}
+	if str(c, "registry_account") != "" {
+		inv.note("Stack %s logs in to %s as %s; WeManageIt uses each Server's registry credentials, so add them under Registries", name, str(c, "registry_provider"), str(c, "registry_account"))
+	}
+	if extra := strs(c["build_extra_args"]); len(extra) > 0 {
+		inv.note("Stack %s passes %v to docker compose build; they are not imported", name, extra)
 	}
 	inv.Stacks = append(inv.Stacks, s)
 }

@@ -103,7 +103,35 @@ type InvStack struct {
 	// HostFiles are Compose files already on the server.
 	HostFiles []string `json:"hostFiles,omitempty"`
 	Running   bool     `json:"running"`
+	// A stack deploying from Repo (a Git Stack): the directory Compose runs
+	// in, its Compose files there, and its env files.
+	RunDirectory       string       `json:"runDirectory,omitempty"`
+	Files              []string     `json:"files,omitempty"`
+	Reclone            bool         `json:"reclone,omitempty"`
+	EnvFilePath        string       `json:"envFilePath,omitempty"`
+	AdditionalEnvFiles []InvEnvFile `json:"additionalEnvFiles,omitempty"`
+	// Settings every stack shares.
+	Links           []string `json:"links,omitempty"`
+	ExtraArgs       []string `json:"extraArgs,omitempty"`
+	IgnoredServices []string `json:"ignoredServices,omitempty"`
+	PrePull         bool     `json:"prePull,omitempty"`
+	PreBuild        bool     `json:"preBuild,omitempty"`
+	Destroy         bool     `json:"destroy,omitempty"`
+	// Pushes deploy the stack; ForceDeploy deploys an already deployed commit.
+	Webhook     bool `json:"webhook,omitempty"`
+	ForceDeploy bool `json:"forceDeploy,omitempty"`
+	// AutoUpdate redeploys on new images: every service but SkipServices
+	// when FullStack, otherwise only those with new images.
+	AutoUpdate   bool     `json:"autoUpdate,omitempty"`
+	FullStack    bool     `json:"fullStack,omitempty"`
+	SkipServices []string `json:"skipServices,omitempty"`
 	Meta
+}
+
+// InvEnvFile is an env file in a Git Stack's run directory.
+type InvEnvFile struct {
+	Path  string `json:"path"`
+	Track bool   `json:"track"`
 }
 
 type ContainerPort struct {

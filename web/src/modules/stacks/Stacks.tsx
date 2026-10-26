@@ -32,7 +32,9 @@ import {
   useResourceDetails,
 } from "../resources/Resources";
 import {
-  ConfigurationFields,
+  StackSettings,
+  cleanConfiguration,
+  type Repository,
   SharedValues,
   emptyConfiguration,
   normalizeConfiguration,
@@ -95,6 +97,13 @@ export default function Stacks({
     [projects, setProjects] = useState<Project[]>([]),
     [projectError, setProjectError] = useState("");
   const [logService, setLogService] = useState<string | null>(null);
+  const [repositories, setRepositories] = useState<Repository[]>([]);
+  useEffect(() => {
+    // Git Stacks choose a saved repository; without access the list is empty.
+    void api<Repository[]>("/git/repositories")
+      .then(setRepositories)
+      .catch(() => setRepositories([]));
+  }, []);
   const [moving, setMoving] = useState(false);
   const [services, setServices] = useState<Service[]>([]),
     [health, setHealth] = useState("unknown"),
@@ -219,26 +228,14 @@ export default function Stacks({
     setBusy(true);
     setError("");
     try {
-      const cleaned = {
-        ...configuration,
-        hostFiles: configuration.hostFiles.map((s) => s.trim()).filter(Boolean),
-        ignoredServices: configuration.ignoredServices
-          .map((s) => s.trim())
-          .filter(Boolean),
-        arguments: Object.fromEntries(
-          Object.entries(configuration.arguments).map(([key, args]) => [
-            key,
-            args.map((v) => v.trim()).filter(Boolean),
-          ]),
-        ),
-      };
+      const cleaned = cleanConfiguration(configuration);
       const result = await api<{ id: string; version: number }>(
         selected ? "/stacks/" + selected : "/stacks",
         selected ? "PUT" : "POST",
         {
           environmentId: env,
           name,
-          definition: configuration.source === "host" ? "" : definition,
+          definition: configuration.source === "editor" ? definition : "",
           configuration: cleaned,
           version,
           import: importCandidate,
@@ -251,7 +248,11 @@ export default function Stacks({
       setEditorKey((k) => k + 1);
       setDirty(false);
       await load();
-      setOutput("Definition saved. Validate it before deploying.");
+      setOutput(
+        configuration.source === "git"
+          ? "Git Stack saved. Validate fetches the repository and checks its Compose files."
+          : "Definition saved. Validate it before deploying.",
+      );
     } catch (e) {
       setError(message(e));
     } finally {
@@ -430,112 +431,101 @@ export default function Stacks({
                 }
               />
             )}
-            <div className="form-grid">
-              <Field label="Project name">
-                <input
-                  required
-                  value={name}
-                  disabled={!!selected || busy || importCandidate}
-                  placeholder="my-application"
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    setDirty(true);
-                  }}
-                />
-              </Field>
-              <Field label="Environment">
-                <select
-                  value={env}
-                  disabled={!!selected || busy || importCandidate}
-                  onChange={(e) => {
-                    setEnv(e.target.value);
-                    setDirty(true);
-                  }}
-                >
-                  {environments.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
             {importCandidate && (
               <p className="notice">
                 Importing existing project <strong>{name}</strong>. Supply its
-                Compose definition or host file paths. Saving does not change
-                running containers; a later deploy may recreate them.
+                Compose definition, host file paths or Git repository. Saving
+                does not change running containers; a later deploy may recreate
+                them.
               </p>
             )}
-            <Field label="Compose source">
-              <select
-                disabled={busy}
-                value={configuration.source}
-                onChange={(e) => {
-                  changeConfiguration({
-                    ...configuration,
-                    source: e.target.value,
-                    files: [],
-                    hostFiles: [],
-                  });
-                  setEditorKey((k) => k + 1);
-                }}
-              >
-                <option value="editor">Editor / uploaded files</option>
-                <option value="host">Files on the host</option>
-              </select>
-            </Field>
-            {configuration.source !== "host" && (
-              <>
-                <Field
-                  label="Upload Compose files"
-                  hint="The first selected file becomes compose.yaml; remaining files are applied in order. This replaces the current editor files."
-                >
-                  <input
-                    type="file"
-                    accept=".yaml,.yml"
-                    multiple
-                    disabled={busy}
-                    onChange={(e) => {
-                      void upload(e.target.files);
-                      e.target.value = "";
-                    }}
-                  />
-                </Field>
-                <div className="editor-title">
-                  <span>compose.yaml</span>
-                  <span>
-                    {dirty
-                      ? "Unsaved changes"
-                      : selected
-                        ? "Saved definition"
-                        : "NEW DEFINITION"}
-                  </span>
-                </div>
-                <textarea
-                  className="code-editor"
-                  aria-label="Compose YAML"
-                  spellCheck={false}
-                  value={definition}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setDefinition(e.target.value);
-                    setDirty(true);
-                  }}
-                />
-              </>
-            )}
-            <ConfigurationFields
+            <StackSettings
               key={editorKey}
               value={configuration}
               onChange={changeConfiguration}
               disabled={busy}
+              stack={stacks.find((s) => s.id === selected)}
+              repositories={repositories}
+              onReload={() => void load()}
+              server={
+                <Field label="Server">
+                  <select
+                    value={env}
+                    disabled={!!selected || busy || importCandidate}
+                    onChange={(e) => {
+                      setEnv(e.target.value);
+                      setDirty(true);
+                    }}
+                  >
+                    {environments.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              }
+              project={
+                <Field label="Project name">
+                  <input
+                    required
+                    value={name}
+                    disabled={!!selected || busy || importCandidate}
+                    placeholder="my-application"
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setDirty(true);
+                    }}
+                  />
+                </Field>
+              }
+              editor={
+                <>
+                  <Field
+                    label="Upload Compose files"
+                    hint="The first selected file becomes compose.yaml; remaining files are applied in order. This replaces the current editor files."
+                  >
+                    <input
+                      type="file"
+                      accept=".yaml,.yml"
+                      multiple
+                      disabled={busy}
+                      onChange={(e) => {
+                        void upload(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </Field>
+                  <div className="editor-title">
+                    <span>compose.yaml</span>
+                    <span>
+                      {dirty
+                        ? "Unsaved changes"
+                        : selected
+                          ? "Saved definition"
+                          : "NEW DEFINITION"}
+                    </span>
+                  </div>
+                  <textarea
+                    className="code-editor"
+                    aria-label="Compose YAML"
+                    spellCheck={false}
+                    value={definition}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setDefinition(e.target.value);
+                      setDirty(true);
+                    }}
+                  />
+                </>
+              }
             />
             <p className="muted small">
               Editor files use an isolated temporary directory. Host files use
-              the first file’s directory for relative paths. Deploying manages
-              the exact project name on the selected engine. Upgrade agents
-              before using advanced Stack settings.
+              the first file’s directory for relative paths. Git Stacks keep the
+              commit's files in a project directory on the Server. Deploying
+              manages the exact project name on the selected engine. Upgrade
+              agents before using advanced Stack settings.
             </p>
             <div className="editor-actions">
               <button
