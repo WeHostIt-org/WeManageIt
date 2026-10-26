@@ -84,6 +84,9 @@ type Module struct {
 	proxy   *httputil.ReverseProxy
 
 	role atomic.Value
+	// written serializes recording the role, so a heartbeat that read the
+	// role before a change cannot record it after the change.
+	written sync.Mutex
 
 	mu     sync.Mutex
 	active string
@@ -176,12 +179,14 @@ func (m *Module) Run(ctx context.Context) {
 	defer t.Stop()
 	for {
 		c, cancel := context.WithTimeout(ctx, 4*time.Second)
+		m.written.Lock()
 		role := m.Role()
 		if role == "" {
 			role = platform.RoleActive
 		}
 		_, err := m.DB.Exec(c, `INSERT INTO core_replicas(id,url,role,version,started_at,seen_at) VALUES($1,$2,$3,$4,$5,now())
  ON CONFLICT(id) DO UPDATE SET url=EXCLUDED.url, role=EXCLUDED.role, version=EXCLUDED.version, seen_at=now()`, m.ID, m.URL, role, version.Version, m.started)
+		m.written.Unlock()
 		if err == nil {
 			// A Core that restarted at the same address replaces its old entry.
 			_, _ = m.DB.Exec(c, `DELETE FROM core_replicas WHERE seen_at<now()-interval '1 hour' OR (url=$1 AND id<>$2 AND seen_at<now()-$3::interval)`, m.URL, m.ID, stale.String())
@@ -205,14 +210,26 @@ func (m *Module) Role() string {
 	return r
 }
 
-// SetRole records this Core's role (see platform.Lead).
-func (m *Module) SetRole(r string) { m.role.Store(r) }
+// SetRole records this Core's role (see platform.Lead), and at once in
+// core_replicas: a heartbeat before the first role records an active Core.
+func (m *Module) SetRole(r string) {
+	m.written.Lock()
+	defer m.written.Unlock()
+	m.role.Store(r)
+	if m.DB != nil && m.ID != "" {
+		c, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		_, _ = m.DB.Exec(c, `UPDATE core_replicas SET role=$2 WHERE id=$1`, m.ID, r)
+		cancel()
+	}
+}
 
 // Beat records this Core's role now, so a takeover shows at once.
 func (m *Module) Beat(ctx context.Context) {
 	c, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
+	m.written.Lock()
 	_, _ = m.DB.Exec(c, `UPDATE core_replicas SET role=$2, seen_at=now() WHERE id=$1`, m.ID, m.Role())
+	m.written.Unlock()
 	m.forget()
 }
 

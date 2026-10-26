@@ -43,11 +43,22 @@ func LockConn(ctx context.Context, db *pgxpool.Pool, key string, wait bool) (*pg
 	if err != nil {
 		return nil, err
 	}
+	// Without a schema (its search_path names one that was dropped) the
+	// lock key is NULL: pg_try_advisory_lock answers NULL and
+	// pg_advisory_lock returns without locking. Neither holds the lock.
+	var schema bool
+	if err = conn.QueryRow(ctx, `SELECT current_schema() IS NOT NULL`).Scan(&schema); err != nil || !schema {
+		conn.Close(context.Background())
+		if err == nil {
+			err = errors.New("the database has no schema for this Core's search_path")
+		}
+		return nil, err
+	}
 	held := true
 	if wait {
 		_, err = conn.Exec(ctx, `SELECT pg_advisory_lock(hashtext(current_schema() || $1))`, key)
 	} else {
-		err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext(current_schema() || $1))`, key).Scan(&held)
+		err = conn.QueryRow(ctx, `SELECT COALESCE(pg_try_advisory_lock(hashtext(current_schema() || $1)),false)`, key).Scan(&held)
 	}
 	if err != nil || !held {
 		conn.Close(context.Background())
