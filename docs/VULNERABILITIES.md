@@ -56,12 +56,16 @@ Each finding shows:
 - **Evidence:** the scanner and adapter version, the advisory database it used, and what it reported, each time it was seen.
 - **History:**
   - **detected:** first reported
-  - **changed:** the fixed version, status or severity changed
+  - **changed:** the fixed version, status or severity changed, or the package was upgraded to a version that is still affected
   - **resolved:** no longer reported, for example after an update
   - **reopened:** reported again
   - **disputed** and **undisputed**
 
   Findings are never deleted by scans, and first and last seen are kept.
+
+**What a finding is.** A finding is an advisory for a package in an SBOM. The installed version is where it was last seen. Upgrading a package to a version that is still affected keeps its findings open and records the new version; it does not resolve them and detect them again. A package installed in several versions at once, such as a library bundled twice in an image, has a finding per version. Findings from before this version are matched the same way on their next scan.
+
+**Counting advisories.** Distribution packages are built from source packages, and an advisory of the source affects all its binary packages. Debian's `linux` source, for example, gives every installed `linux-image-*`, `linux-headers-*` and `linux-libc-dev` the same kernel advisories, so a server with two kernels can list thousands of findings. Each scan counts both: "18403 findings of 4210 advisories" counts each advisory once per source package. A kernel upgrade replaces whole packages, so the scan reports their findings as new and resolved. When more than 100 findings change, the scan's output names the packages behind most of the change, such as "mostly linux-image-6.12.38-amd64 3402 resolved; linux-image-6.12.41-amd64 3398 new".
 
 ### Uncertain findings
 
@@ -299,7 +303,11 @@ A **dry run** (operators and administrators, a `vulnerability.dryrun` execution)
 - the maintenance window and the backup gate;
 - the registry still serves the image that was checked (a moved tag fails it: check for fixes again);
 - the Compose and Git lines it would change, as removed and added lines;
-- for packages, the package manager's own simulation (`apt-get -s`, `dnf --assumeno` and so on, with removals flagged) and the services that use the packages now and would restart.
+- for packages, the package manager's own simulation (`apt-get -s`, `dnf --assumeno` and so on, with removals flagged) and the services that use the packages now and would restart;
+- **Repositories**: once per server, the agent refreshes the package metadata (`apt-get update`, `dnf makecache`, `apk update`, `zypper refresh`), as the upgrade itself does first. A repository that fails fails the check, by name (its sources file, or the repository ID), URL and message, such as "crowdsec_crowdsec.list (https://packagecloud.io/crowdsec/crowdsec/debian trixie): The repository … does not have a Release file". Warnings are listed and pass. Refreshing needs the agent's `-os-updates`, which upgrades need too; without it the check fails. Agents from before this version report only the package manager's error line;
+- **Versions**: the planned versions are still what the package manager would install. A package no longer offered, or offered below its fix, fails the check. One already at the newest version (installed outside the plan, for example by unattended-upgrades) or offered at another version than planned is a warning: rescan the server to update the plan. Agents report the version installed now with apt; with other package managers, and older agents, the check compares with the scanned version;
+- **Redeploy**: for image steps, WeManageIt asks the server whether it can redeploy their containers: standalone, or in Compose projects that are saved Stacks. Others fail the check (see **Steps managed outside WeManageIt** below);
+- excluded steps, Servers and containers, with why.
 
 **Approving a plan.** *Plans are approved* under **Policy → Patching** says how:
 
@@ -311,6 +319,10 @@ Approving never runs a plan; running it stays a separate action. The exception i
 **Out of date.** Each step keeps a digest of what it was planned from: its findings, still open at the same versions, and its update as checked. A run, and a dry run, skip a step whose digest changed (a newer scan or fix check) as **Out of date**, and the plan has to be made again.
 
 Plans from before this version have no summary or digest, and run as they did.
+
+**Steps managed outside WeManageIt.** WeManageIt redeploys a container itself, or through its saved Stack. A container in a Compose project that is not a saved Stack (run by Komodo, or with `docker compose` by hand) is not WeManageIt's to redeploy. When a plan is made, those containers are excluded automatically: the step shows **Manual: Managed outside WeManageIt (Compose project komodo)** with what to do instead (save the project as a Stack and make the plan again, or update it in the tool that manages it). A Procedure substituted for the step runs it anyway. Scans record each container's Compose project. For containers scanned before this version, the dry run asks the server, and a run leaves them to a person (see [Remediation runs](#remediation-runs)).
+
+**Excluding steps.** Administrators exclude a step, or part of it, with a reason, under the step's **Exclude Step**: the whole step, one Server, or one container. *In every step* excludes that Server or container from all the plan's steps (`PUT …/plans/{id}/exclusions`). Excluded steps are shown greyed with the reason and who excluded them, and never run. Excluding only shrinks what was approved, so the plan stays reviewed or approved, and a waiting approval's description lists it. **Include Again** undoes an exclusion before a run (not while one is scheduled or running). That widens the plan, so it returns to draft and is reviewed or approved again; with *Four eyes*, by someone else. Both are audited (`vulnerability.plan.exclude`, `vulnerability.plan.include`).
 
 | Step | When |
 |---|---|
@@ -347,7 +359,21 @@ An administrator runs a reviewed plan from the plan's **Runs** panel (`POST …/
 
 Maintenance windows are set under **Policy**: a name, days of the week, a start and end time (an end before the start crosses midnight) and a timezone.
 
-**How it runs:** the steps run in batches. The first batch is a single step, the **canary**; the rest run *Batch size* at a time (default 3). After *Stop after failed steps* failed steps (default 1) the remaining steps are skipped. Each step, on each server that uses the image or package set:
+**How it runs:** the steps run in batches. The first step that changes something is the **canary**, run alone; the rest run *Batch size* at a time (default 3). After *Stop after failed steps* failed steps (default 1) the remaining steps are **stopped**.
+
+What counts as failed, and stops the run:
+
+- **failed**: the action failed (the agent, the package manager, a redeploy, a build or a Procedure), a backup gate failed or blocked it, the workloads were unhealthy afterwards, or findings are still reported after the rescan;
+- **rolled back** and **rollback failed**;
+- **out of date**: the step no longer matches what was approved.
+
+What does not count, and the run goes on:
+
+- **excluded**: the plan excludes the step;
+- **manual**: WeManageIt redeploys none of its containers (Compose projects that are not saved Stacks), or it ran where it could and its findings stay open because excluded or unmanaged containers still run the image. The step lists what is left to do by hand;
+- **skipped**: nothing to run, or its images are no longer in use where it was planned.
+
+A step that changes nothing is not a canary: the next step is. A run in which nothing failed has succeeded, and says how many steps were left to do by hand. Each step, on each server that uses the image or package set:
 
 1. **Backup gate.** With *Backup no older than* set, the server needs a successful backup policy run that recent. With *Back the server up first when it has no recent backup*, its backup policies run now instead. Without a backup the step fails and nothing changes. The step records the policy and run ID it relied on.
 2. **Before.** The state, image and health of the affected containers (for a server's packages, every running container on it).
@@ -367,7 +393,7 @@ Maintenance windows are set under **Policy**: a name, days of the week, a start 
 4. **Health.** The containers must be running, and healthy if they have a health check, for *Health wait* (default 60 seconds).
 5. **Rollback.** If an image step leaves a workload unhealthy, or its redeploy fails, the previous image IDs are tagged again and the workloads are redeployed from them without pulling. Containers given a new image are recreated with the reference they ran before, and the stopped originals are removed once they run again. Saved stacks get their previous Compose file back. App and plugin updates are not undone automatically; the step says to restore from its backup. The step is *rolled back*, or *rollback failed* with the reason. Package upgrades and Procedures are not rolled back automatically; the step says to restore from the recorded backup.
 6. **Rescan.** The server's images (or packages) are scanned again, exactly as they run now.
-7. **Verify.** A finding is **verified** when the rescan no longer reports it: either the scan resolved it, or the old image is no longer in use and nothing that replaced it reports the same advisory and package. Verified findings get a history entry with the run, the backup and the before and after states. Findings still reported stay open with a *Still reported* entry, and the step fails.
+7. **Verify.** A finding is **verified** when the rescan no longer reports it: either the scan resolved it, or the old image is no longer in use and nothing that replaced it reports the same advisory and package. Verified findings get a history entry with the run, the backup and the before and after states. Findings still reported stay open with a *Still reported* entry, and the step fails, unless excluded or unmanaged containers still run the image: then it is *manual*.
 
 Each run keeps every step's backup, before and after states, rollback condition and result, and the findings verified or remaining. A verified finding that a later scan reports again is **reopened** and goes back to investigating, as before. Runs are executions (`vulnerability.remediate`), so their output, cancellation and history work like any other.
 
@@ -520,6 +546,8 @@ Live acceptance on real hosts and images is tracked as CVE-LIVE: real package up
 - `internal/agent` `TestOSCandidates` asks apt, dnf, apk, zypper and pacman for candidates and compares them by the distribution's rules (newer, below the fix, nothing newer, no package), without changing metadata unless asked; `TestOSProcesses` finds replaced files on a fake `/proc` by unit, container and otherwise, limited to the packages' files, and PID 1's need for a restart; `TestOSRestart` restarts units (SSH last) and refuses ones that need a reboot; `TestOSInstallVersions` installs exact versions and simulates without `-os-updates`.
 - `internal/server` `TestVulnerabilityHostFixes` fixes a server's packages through a real agent with a fake package manager, `/proc` and systemd: candidates compared by dpkg, a package the repositories cannot fix with OSV's note, an install of the exact versions, a restart of the service running the old library, verification, and the kernel fix waiting for a restart outside a window, verified once the server restarted.
 - `internal/server` `TestRemediationReview` covers a plan before it runs: its summary (clears, remains with reasons, risk, downtime), a plan for one finding, dry runs that pass and that find a moved tag, approval in Approvals (only administrators, not the requester, rejection, review refused in that mode), an automatic rule that plans and schedules a patch tag for the next window, a step that went out of date, and the suggestions and rechecks of findings without a fix.
+- `internal/server` `TestRemediationUnmanaged` runs a plan on a server whose containers are partly managed elsewhere: a Compose project that is not a saved Stack excluded when the plan is made, one whose project the scan did not record left to a person by the dry run and the run, the canary moving on to the first step that changes something, a step a person excluded (review kept, audited), and including it again (back to draft, reviewed by someone else with four eyes).
+- `internal/server` `TestVulnerabilityHostChurn` scans a server through a real agent with a fake apt: upgrades that leave packages affected keep their findings (changed, not resolved and new), only a replaced kernel package is new and resolved, kernel advisories count once per source package, and the dry run names the repository that fails its refresh and a package upgraded outside the plan. `internal/agent` `TestRepositoryProblems` reads failing repositories from apt, dnf, apk and zypper, and names apt's by their sources file. `internal/modules/vulnerabilities` `TestSplitPlaces` and `TestScanCounts` check exclusions and the counts.
 - `internal/server` `TestRemediationLifecycle` runs the discovery-to-remediation lifecycle against a fake engine and scanner with known-vulnerable and fixed images. It covers:
   - mitigations that stay open with their residual risk, and a denied approval
   - runs refused for draft plans and outside maintenance windows, and an override with its reason

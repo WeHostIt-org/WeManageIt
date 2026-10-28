@@ -10592,6 +10592,26 @@ impl Client {
         self.call("PUT", &crate::path("/api/vulnerabilities/plans/{id}/amendment", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Exclude steps of a remediation plan.
+    ///
+    /// Excludes the steps listed (from 0), or without steps every executable step on environmentId, for the Compose project project or the container container; those narrow a listed step to part of it. reason is required. Excluded steps, servers and containers never run and a run records them as excluded or manual, not failed. Excluding only shrinks the plan, so it keeps its review or approval (a waiting approval's description is updated). Audited as vulnerability.plan.exclude. Plans list automatic exclusions too: containers of Compose projects that are not saved Stacks (auto true), which give way to a substituted Procedure.
+    ///
+    /// `PUT /api/vulnerabilities/plans/{id}/exclusions` · requires administrator.
+    ///
+    /// Body schema: `ExcludeRequest` in the OpenAPI contract.
+    pub async fn exclude_steps_of_remediation_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/vulnerabilities/plans/{id}/exclusions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Undo an exclusion.
+    ///
+    /// index is the exclusion's position in exclusions. The plan covers more than was approved, so it returns to draft and is reviewed or approved again, by another administrator with noSelfApproval. 409 for automatic exclusions, stale or automatic plans, and while a run of the plan is scheduled, queued or running.
+    ///
+    /// `DELETE /api/vulnerabilities/plans/{id}/exclusions/{index}` · requires administrator.
+    pub async fn undo_exclusion(&self, id: &str, index: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/vulnerabilities/plans/{id}/exclusions/{index}", &[("id", id), ("index", index)]), &[], None).await
+    }
+
     /// Dry-run a remediation plan.
     ///
     /// Queues a vulnerability.dryrun execution that checks every step without changing anything: whether it still matches what it was planned from, the maintenance window, the backup gate, that the registry still serves the checked image, the Compose and Git lines it would change, and for packages the package manager's simulation (removals flagged) and the services that would restart. The result is saved on the plan as dryRun.

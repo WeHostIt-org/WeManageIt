@@ -184,7 +184,7 @@ func scanDB(raw []byte) *vulnscan.DB {
 // one when id is set.
 func (m *Module) artifacts(ctx context.Context, id string, sc scope) ([]Artifact, error) {
 	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.kind,a.identity,a.platform,a.name,a.digests,a.format,a.generator,a.components,a.os,a.coverage,a.notes,a.ecosystems,a.created_at,
- s.id::text,COALESCE(s.job_id::text,''),s.scanner,s.scanner_version,s.adapter,s.db,s.status,s.error,s.findings,s.new,s.resolved,s.at
+ s.id::text,COALESCE(s.job_id::text,''),s.scanner,s.scanner_version,s.adapter,s.db,s.status,s.error,s.findings,s.new,s.resolved,s.at,COALESCE(s.advisories,s.findings)
  FROM vuln_artifacts a LEFT JOIN LATERAL (SELECT * FROM vuln_scans WHERE artifact_id=a.id ORDER BY at DESC LIMIT 1) s ON true
  WHERE ($1='' OR a.id::text=$1) AND ($1<>'' OR NOT a.candidate) AND (NOT $2 OR EXISTS(SELECT 1 FROM vuln_links sl WHERE sl.artifact_id=a.id AND sl.environment_id::text=ANY($3)))
  ORDER BY a.kind,a.name`, id, !sc.all, sc.envs)
@@ -197,10 +197,10 @@ func (m *Module) artifacts(ctx context.Context, id string, sc scope) ([]Artifact
 		var a Artifact
 		var digests, notes, ecosystems, db []byte
 		var scanID, jobID, scanner, version, adapter, status, scanErr *string
-		var findings, created, resolved *int
+		var findings, created, resolved, advisories *int
 		var at *time.Time
 		if err = rows.Scan(&a.ID, &a.Kind, &a.Identity, &a.Platform, &a.Name, &digests, &a.Format, &a.Generator, &a.Components, &a.OS, &a.Coverage, &notes, &ecosystems, &a.CreatedAt,
-			&scanID, &jobID, &scanner, &version, &adapter, &db, &status, &scanErr, &findings, &created, &resolved, &at); err != nil {
+			&scanID, &jobID, &scanner, &version, &adapter, &db, &status, &scanErr, &findings, &created, &resolved, &at, &advisories); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -208,7 +208,7 @@ func (m *Module) artifacts(ctx context.Context, id string, sc scope) ([]Artifact
 		_ = json.Unmarshal(notes, &a.Notes)
 		_ = json.Unmarshal(ecosystems, &a.Ecosystems)
 		if scanID != nil {
-			a.LastScan = &Scan{ID: *scanID, JobID: *jobID, Scanner: *scanner, ScannerVersion: *version, Adapter: *adapter, DB: scanDB(db), Status: *status, Error: *scanErr, Findings: *findings, New: *created, Resolved: *resolved, At: *at}
+			a.LastScan = &Scan{ID: *scanID, JobID: *jobID, Scanner: *scanner, ScannerVersion: *version, Adapter: *adapter, DB: scanDB(db), Status: *status, Error: *scanErr, Findings: *findings, Advisories: *advisories, New: *created, Resolved: *resolved, At: *at}
 		}
 		a.Open, a.Resources = map[string]int{}, []Resource{}
 		out = append(out, a)
@@ -261,7 +261,7 @@ func (m *Module) artifact(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "SBOM not found")
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id::text,COALESCE(job_id::text,''),scanner,scanner_version,adapter,db,status,error,findings,new,resolved,at FROM vuln_scans WHERE artifact_id=$1 ORDER BY at DESC LIMIT 50`, list[0].ID)
+	rows, err := m.DB.Query(r.Context(), `SELECT id::text,COALESCE(job_id::text,''),scanner,scanner_version,adapter,db,status,error,findings,new,resolved,at,COALESCE(advisories,findings) FROM vuln_scans WHERE artifact_id=$1 ORDER BY at DESC LIMIT 50`, list[0].ID)
 	if err != nil {
 		platform.Error(w, 500, "Could not load scans")
 		return
@@ -271,7 +271,7 @@ func (m *Module) artifact(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var s Scan
 		var db []byte
-		if err = rows.Scan(&s.ID, &s.JobID, &s.Scanner, &s.ScannerVersion, &s.Adapter, &db, &s.Status, &s.Error, &s.Findings, &s.New, &s.Resolved, &s.At); err != nil {
+		if err = rows.Scan(&s.ID, &s.JobID, &s.Scanner, &s.ScannerVersion, &s.Adapter, &db, &s.Status, &s.Error, &s.Findings, &s.New, &s.Resolved, &s.At, &s.Advisories); err != nil {
 			platform.Error(w, 500, "Could not load scans")
 			return
 		}

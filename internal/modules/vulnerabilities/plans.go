@@ -122,6 +122,10 @@ type Plan struct {
 	// until restored; ArchivedBy is "system" when retention archived it.
 	ArchivedAt *time.Time `json:"archivedAt"`
 	ArchivedBy string     `json:"archivedBy"`
+	// Exclusions keep steps, or servers and containers of them, from
+	// running; IncludedBy undid one last, which needs a new approval.
+	Exclusions []Exclusion `json:"exclusions"`
+	IncludedBy string      `json:"includedBy"`
 	// LastRun is the plan's latest run, in lists.
 	LastRun *PlanRun `json:"lastRun,omitempty"`
 }
@@ -451,18 +455,23 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 }
 
 const planColumns = `id::text,name,status,filter,items,created_by,created_at,reviewed_by,reviewed_at,review_note,version,summary,dry_run,COALESCE(approval_id::text,''),auto,procedures,override,amended_by,
- archived_at,archived_by`
+ archived_at,archived_by,exclusions,included_by`
 
 func scanPlan(row pgx.Row, extra ...any) (Plan, error) {
 	var p Plan
-	var filter, items, summary, dry, procedures []byte
+	var filter, items, summary, dry, procedures, exclusions []byte
 	err := row.Scan(append([]any{&p.ID, &p.Name, &p.Status, &filter, &items, &p.CreatedBy, &p.CreatedAt, &p.ReviewedBy, &p.ReviewedAt, &p.ReviewNote, &p.Version, &summary, &dry, &p.ApprovalID, &p.Auto,
-		&procedures, &p.Override, &p.AmendedBy, &p.ArchivedAt, &p.ArchivedBy}, extra...)...)
+		&procedures, &p.Override, &p.AmendedBy, &p.ArchivedAt, &p.ArchivedBy, &exclusions, &p.IncludedBy}, extra...)...)
 	_ = json.Unmarshal(filter, &p.Filter)
 	_ = json.Unmarshal(items, &p.Items)
 	_ = json.Unmarshal(summary, &p.Summary)
 	p.Procedures = map[string]string{}
 	_ = json.Unmarshal(procedures, &p.Procedures)
+	p.Exclusions = []Exclusion{}
+	_ = json.Unmarshal(exclusions, &p.Exclusions)
+	if p.Exclusions == nil {
+		p.Exclusions = []Exclusion{}
+	}
 	if len(dry) > 0 {
 		_ = json.Unmarshal(dry, &p.DryRun)
 	}
@@ -567,8 +576,9 @@ func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
 	filter, _ := json.Marshal(in.Filter)
 	raw, _ := json.Marshal(items)
 	summary, _ := json.Marshal(summarize(items))
+	excluded, _ := json.Marshal(m.autoExclusions(r.Context(), items, platform.CurrentUser(r).Username))
 	id := platform.ID()
-	if _, err = m.DB.Exec(r.Context(), `INSERT INTO vuln_plans(id,name,filter,items,created_by,version,summary) VALUES($1,$2,$3,$4,$5,2,$6)`, id, in.Name, filter, raw, platform.CurrentUser(r).Username, summary); err != nil {
+	if _, err = m.DB.Exec(r.Context(), `INSERT INTO vuln_plans(id,name,filter,items,created_by,version,summary,exclusions) VALUES($1,$2,$3,$4,$5,2,$6,$7)`, id, in.Name, filter, raw, platform.CurrentUser(r).Username, summary, excluded); err != nil {
 		platform.Error(w, 500, "Could not save the plan")
 		return
 	}
@@ -609,18 +619,23 @@ func (m *Module) reviewPlan(w http.ResponseWriter, r *http.Request) {
 	if g.Patching.Approval.NoSelfApproval {
 		fourEyes = u.Username
 	}
-	tag, err := m.DB.Exec(r.Context(), `UPDATE vuln_plans SET status='reviewed',reviewed_by=$2,reviewed_at=now(),review_note=$3 WHERE id::text=$1 AND status IN ('draft','rejected') AND archived_at IS NULL
- AND ($4='' OR amended_by<>$4 OR (override='' AND procedures='{}'::jsonb))`,
+	tag, err := m.DB.Exec(r.Context(), `UPDATE vuln_plans SET status='reviewed',reviewed_by=$2,reviewed_at=now(),review_note=$3,included_by='' WHERE id::text=$1 AND status IN ('draft','rejected') AND archived_at IS NULL
+ AND ($4='' OR amended_by<>$4 OR (override='' AND procedures='{}'::jsonb)) AND ($4='' OR included_by<>$4)`,
 		r.PathValue("id"), u.Username, strings.TrimSpace(in.Note), fourEyes)
 	if err != nil {
 		platform.Error(w, 500, "Could not review the plan")
 		return
 	}
 	if tag.RowsAffected() == 0 {
-		if p, err := scanPlan(m.DB.QueryRow(r.Context(), `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id"))); err == nil && fourEyes != "" &&
-			p.AmendedBy == u.Username && (p.Override != "" || len(p.Procedures) > 0) && (p.Status == "draft" || p.Status == "rejected") {
-			platform.Error(w, 409, "You set this plan's override or Procedure substitutions; another administrator reviews them")
-			return
+		if p, err := scanPlan(m.DB.QueryRow(r.Context(), `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id"))); err == nil && fourEyes != "" && (p.Status == "draft" || p.Status == "rejected") {
+			if p.AmendedBy == u.Username && (p.Override != "" || len(p.Procedures) > 0) {
+				platform.Error(w, 409, "You set this plan's override or Procedure substitutions; another administrator reviews them")
+				return
+			}
+			if p.IncludedBy == u.Username {
+				platform.Error(w, 409, "You added an excluded step back to this plan; another administrator reviews it")
+				return
+			}
 		}
 		platform.Error(w, 409, "The plan was reviewed already, archived or deleted")
 		return

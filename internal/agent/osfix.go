@@ -86,9 +86,10 @@ var (
 )
 
 // queryCandidates asks the package manager which version of each package
-// it would install, and from where: name → [candidate, repository].
-func (c *Client) queryCandidates(ctx context.Context, manager string, names []string) (map[string][2]string, string, error) {
-	out := map[string][2]string{}
+// it would install, and from where: name → [candidate, repository]; and,
+// where the manager says (apt), the version installed now.
+func (c *Client) queryCandidates(ctx context.Context, manager string, names []string) (map[string][2]string, map[string]string, string, error) {
+	out, installed := map[string][2]string{}, map[string]string{}
 	var args []string
 	switch manager {
 	case "apt":
@@ -102,16 +103,16 @@ func (c *Client) queryCandidates(ctx context.Context, manager string, names []st
 	case "pacman":
 		args = append([]string{"pacman", "-Si"}, names...)
 	default:
-		return nil, "", errors.New("not supported")
+		return nil, nil, "", errors.New("not supported")
 	}
 	text, exit, err := c.hostRun(ctx, 3*time.Minute, args...)
 	command := strings.Join(args[:min(len(args), 4)], " ")
 	if err != nil {
-		return nil, command, err
+		return nil, nil, command, err
 	}
 	// pacman -Si exits 1 when a package is not in the repositories.
 	if exit != 0 && manager != "pacman" && manager != "zypper" {
-		return nil, command, fmt.Errorf("%s exited with status %d", args[0], exit)
+		return nil, nil, command, fmt.Errorf("%s exited with status %d", args[0], exit)
 	}
 	switch manager {
 	case "apt":
@@ -128,6 +129,10 @@ func (c *Client) queryCandidates(ctx context.Context, manager string, names []st
 			switch {
 			case !strings.HasPrefix(line, " ") && strings.HasSuffix(line, ":"):
 				name, candidate, sources = strings.TrimSuffix(line, ":"), "", false
+			case strings.HasPrefix(trimmed, "Installed:"):
+				if v := strings.TrimSpace(strings.TrimPrefix(trimmed, "Installed:")); v != "(none)" {
+					installed[name] = v
+				}
 			case strings.HasPrefix(trimmed, "Candidate:"):
 				if candidate = strings.TrimSpace(strings.TrimPrefix(trimmed, "Candidate:")); candidate == "(none)" {
 					candidate = ""
@@ -202,7 +207,7 @@ func (c *Client) queryCandidates(ctx context.Context, manager string, names []st
 		}
 		flush()
 	}
-	return out, command, nil
+	return out, installed, command, nil
 }
 
 // compareVersions compares two versions with the distribution's own rules
@@ -288,8 +293,17 @@ func (c *Client) osCandidates(ctx context.Context, task agentprotocol.Task) agen
 			return res
 		}
 		if args := refreshCommand(res.Manager); args != nil {
-			if text, exit, err := c.hostRun(ctx, 10*time.Minute, args...); err != nil || exit != 0 {
-				res.Error = fmt.Sprintf("%s failed: %s", strings.Join(args, " "), strings.TrimSpace(firstNonEmpty(errString(err), lastLine(text))))
+			text, exit, err := c.hostRun(ctx, 10*time.Minute, args...)
+			res.Repositories = repositoryProblems(res.Manager, text, c.config.HostRoot)
+			if err != nil || exit != 0 {
+				first := ""
+				for _, p := range res.Repositories {
+					if p.Error {
+						first = p.Message
+						break
+					}
+				}
+				res.Error = fmt.Sprintf("%s failed: %s", strings.Join(args, " "), strings.TrimSpace(firstNonEmpty(errString(err), first, lastLine(text))))
 				return res
 			}
 			res.Refreshed = true
@@ -307,14 +321,14 @@ func (c *Client) osCandidates(ctx context.Context, task agentprotocol.Task) agen
 	for _, p := range in.Packages {
 		names = append(names, p.Name)
 	}
-	found, command, err := c.queryCandidates(ctx, res.Manager, names)
+	found, installed, command, err := c.queryCandidates(ctx, res.Manager, names)
 	res.Command = command
 	if err != nil {
 		res.Error = err.Error()
 		return res
 	}
 	for _, p := range in.Packages {
-		pc := agentprotocol.PackageCandidate{Name: p.Name, Installed: p.Installed, Fixed: p.Fixed}
+		pc := agentprotocol.PackageCandidate{Name: p.Name, Installed: p.Installed, Fixed: p.Fixed, Current: installed[p.Name]}
 		if f, ok := found[p.Name]; ok {
 			pc.Candidate, pc.Repository = f[0], f[1]
 			pc.Security = strings.Contains(strings.ToLower(f[1]), "security")
@@ -324,8 +338,9 @@ func (c *Client) osCandidates(ctx context.Context, task agentprotocol.Task) agen
 			res.Candidates = append(res.Candidates, pc)
 			continue
 		}
-		if p.Installed != "" {
-			cmp, _ := c.compareVersions(ctx, res.Manager, pc.Candidate, p.Installed)
+		// Newer than what is installed now, when the manager says.
+		if base := firstNonEmpty(pc.Current, p.Installed); base != "" {
+			cmp, _ := c.compareVersions(ctx, res.Manager, pc.Candidate, base)
 			pc.Newer = cmp == "gt"
 		}
 		if p.Fixed != "" {

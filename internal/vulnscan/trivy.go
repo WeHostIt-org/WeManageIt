@@ -263,12 +263,12 @@ func ParseTrivy(b []byte) (Report, error) {
 			Target, Class, Type string
 			Packages            []json.RawMessage
 			Vulnerabilities     []struct {
-				VulnerabilityID, PkgName, InstalledVersion, FixedVersion, Status, Severity, PrimaryURL, Title string
-				VendorIDs                                                                                     []string
-				PkgIdentifier                                                                                 struct{ PURL string }
-				DataSource                                                                                    *struct{ ID, Name, URL string }
-				CVSS                                                                                          map[string]struct{ V3Score, V2Score float64 }
-				PublishedDate                                                                                 *time.Time
+				VulnerabilityID, PkgID, PkgName, InstalledVersion, FixedVersion, Status, Severity, PrimaryURL, Title string
+				VendorIDs                                                                                            []string
+				PkgIdentifier                                                                                        struct{ PURL, UID string }
+				DataSource                                                                                           *struct{ ID, Name, URL string }
+				CVSS                                                                                                 map[string]struct{ V3Score, V2Score float64 }
+				PublishedDate                                                                                        *time.Time
 			}
 		}
 	}
@@ -289,8 +289,26 @@ func ParseTrivy(b []byte) (Report, error) {
 		case "lang-pkgs":
 			langPackages = true
 		}
+		// Source packages, by the package's UID or ID.
+		sources := map[string]string{}
+		for _, raw := range result.Packages {
+			var p struct {
+				ID, SrcName string
+				Identifier  struct{ UID string }
+			}
+			if json.Unmarshal(raw, &p) == nil && p.SrcName != "" {
+				sources[p.ID] = p.SrcName
+				if p.Identifier.UID != "" {
+					sources["uid:"+p.Identifier.UID] = p.SrcName
+				}
+			}
+		}
 		for _, v := range result.Vulnerabilities {
-			f := Finding{Advisory: v.VulnerabilityID, Aliases: v.VendorIDs, Package: v.PkgName, Ecosystem: result.Type, PURL: v.PkgIdentifier.PURL,
+			source := sources[v.PkgID]
+			if v.PkgIdentifier.UID != "" && sources["uid:"+v.PkgIdentifier.UID] != "" {
+				source = sources["uid:"+v.PkgIdentifier.UID]
+			}
+			f := Finding{SourcePackage: source, Advisory: v.VulnerabilityID, Aliases: v.VendorIDs, Package: v.PkgName, Ecosystem: result.Type, PURL: v.PkgIdentifier.PURL,
 				Installed: v.InstalledVersion, Fixed: v.FixedVersion, Status: v.Status, Severity: strings.ToUpper(v.Severity), Title: v.Title, URL: v.PrimaryURL, Published: v.PublishedDate}
 			if f.Status == "" {
 				f.Status = "unknown"

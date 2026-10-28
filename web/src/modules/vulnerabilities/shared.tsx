@@ -428,6 +428,21 @@ export type Plan = {
     createdAt: string;
     finishedAt: string | null;
   };
+  // Steps, Servers or containers that never run: automatic ones are
+  // Compose projects WeManageIt does not manage. includedBy undid one last.
+  exclusions?: Exclusion[];
+  includedBy?: string;
+};
+export type Exclusion = {
+  step: number;
+  environmentId?: string;
+  environment?: string;
+  containers?: string[];
+  project?: string;
+  reason: string;
+  auto: boolean;
+  by: string;
+  at: string;
 };
 export type SummaryFinding = {
   id: string;
@@ -530,6 +545,8 @@ export type RunStep = {
   remaining: string[];
   rollback: { condition: string; attempted: boolean; result: string };
   batch: number;
+  // What was left to a person, or excluded.
+  manual?: string[];
 };
 export type Run = {
   id: string;
