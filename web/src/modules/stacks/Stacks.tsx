@@ -46,6 +46,7 @@ import {
   ErrorBox,
   Modal,
   Badge,
+  BreakableName,
 } from "../../components/ui";
 const example =
   'services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "127.0.0.1:8081:80"\n    restart: unless-stopped\n';
@@ -95,7 +96,8 @@ export default function Stacks({
     [importing, setImporting] = useState(false),
     [importCandidate, setImportCandidate] = useState(false),
     [projects, setProjects] = useState<Project[]>([]),
-    [projectError, setProjectError] = useState("");
+    [projectError, setProjectError] = useState(""),
+    [projectFilter, setProjectFilter] = useState("");
   const [logService, setLogService] = useState<string | null>(null);
   const [repositories, setRepositories] = useState<Repository[]>([]);
   useEffect(() => {
@@ -134,6 +136,7 @@ export default function Stacks({
   }, [selected, version]);
   async function discover() {
     setProjectError("");
+    setProjectFilter("");
     setProjects([]);
     setImporting(true);
     try {
@@ -210,6 +213,9 @@ export default function Stacks({
           environments.find((e) => e.id === stack.environmentId)?.name ?? "",
         ),
     );
+  const shownProjects = projects.filter((p) =>
+    p.name.toLowerCase().includes(projectFilter.trim().toLowerCase()),
+  );
   function choose(s?: Stack) {
     setSelected(s?.id || "");
     setName(s?.name || "");
@@ -433,10 +439,13 @@ export default function Stacks({
             )}
             {importCandidate && (
               <p className="notice">
-                Importing existing project <strong>{name}</strong>. Supply its
-                Compose definition, host file paths or Git repository. Saving
-                does not change running containers; a later deploy may recreate
-                them.
+                Importing existing project{" "}
+                <strong>
+                  <BreakableName name={name} />
+                </strong>
+                . Supply its Compose definition, host file paths or Git
+                repository. Saving does not change running containers; a later
+                deploy may recreate them.
               </p>
             )}
             <StackSettings
@@ -785,6 +794,7 @@ export default function Stacks({
         <Modal
           title="Import Existing Compose Project"
           onClose={() => setImporting(false)}
+          medium
         >
           <p>
             Projects discovered on{" "}
@@ -792,40 +802,61 @@ export default function Stacks({
             project name, then supply its configuration.
           </p>
           <ErrorBox error={projectError} />
+          {projects.length > 8 && (
+            <Field label="Find a Project">
+              <input
+                type="search"
+                placeholder="Project name…"
+                value={projectFilter}
+                onChange={(e) => setProjectFilter(e.target.value)}
+              />
+            </Field>
+          )}
           {projects.length === 0 ? (
             <p>No projects found.</p>
+          ) : shownProjects.length === 0 ? (
+            <p>No projects match.</p>
           ) : (
-            projects.map((p) => (
-              <div className="stack-import-row" key={p.name}>
-                <div>
-                  <strong>{p.name}</strong>
-                  <p>
-                    {p.services} services · {p.containers} containers
-                  </p>
-                </div>
-                <button
-                  disabled={stacks.some(
-                    (s) => s.environmentId === env && s.name === p.name,
-                  )}
-                  onClick={() => {
-                    const environment = env;
-                    choose();
-                    setEnv(environment);
-                    setName(p.name);
-                    setDefinition("");
-                    setImportCandidate(true);
-                    setDirty(true);
-                    setImporting(false);
-                  }}
-                >
-                  {stacks.some(
-                    (s) => s.environmentId === env && s.name === p.name,
-                  )
-                    ? "Already Managed"
-                    : "Select " + p.name}
-                </button>
-              </div>
-            ))
+            <ul className="pick-list">
+              {shownProjects.map((p) => {
+                const managed = stacks.some(
+                  (s) => s.environmentId === env && s.name === p.name,
+                );
+                return (
+                  <li key={p.name}>
+                    <div>
+                      <strong>
+                        <BreakableName name={p.name} />
+                      </strong>
+                      <p>
+                        {p.services} {p.services === 1 ? "service" : "services"}{" "}
+                        · {p.containers}{" "}
+                        {p.containers === 1 ? "container" : "containers"}
+                      </p>
+                    </div>
+                    {managed ? (
+                      <Badge>Already a Stack</Badge>
+                    ) : (
+                      <button
+                        aria-label={"Select " + p.name}
+                        onClick={() => {
+                          const environment = env;
+                          choose();
+                          setEnv(environment);
+                          setName(p.name);
+                          setDefinition("");
+                          setImportCandidate(true);
+                          setDirty(true);
+                          setImporting(false);
+                        }}
+                      >
+                        Select
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </Modal>
       )}

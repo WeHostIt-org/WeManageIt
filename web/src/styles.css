@@ -1062,6 +1062,62 @@ td.mono {
 .modal.wide {
   width: 950px;
 }
+/* A medium modal holds a pick-list: the head and intro stay put while the
+   list scrolls. */
+.modal.medium {
+  width: min(90vw, 760px);
+}
+.modal.medium[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal.medium > * {
+  flex-shrink: 0;
+}
+.modal.medium > .pick-list {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+/* Pick-lists: a name that keeps its full width, a meta line beneath, and a
+   compact action that moves under the text on narrow screens. */
+.pick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.pick-list > li {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pick-list > li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.pick-list > li p {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: var(--text-72806d);
+}
+.pick-list > li > :last-child:not(div) {
+  flex-shrink: 0;
+}
+@media (max-width: 650px) {
+  .pick-list > li {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .pick-list > li > div {
+    width: 100%;
+  }
+}
 .modal::backdrop {
   background: var(--surface-102a2877);
   backdrop-filter: blur(3px);
@@ -2193,16 +2249,14 @@ td.mono {
 .stack-service-actions {
   margin-top: 14px;
 }
-.stack-value-list > div,
-.stack-import-row {
+.stack-value-list > div {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 14px 0;
   border-bottom: 1px solid var(--line);
 }
-.stack-value-list > div > div,
-.stack-import-row > div {
+.stack-value-list > div > div {
   flex: 1;
   overflow-wrap: anywhere;
   min-width: 0;
@@ -2218,12 +2272,10 @@ td.mono {
     grid-template-columns: 1fr;
     gap: 5px;
   }
-  .stack-value-list > div,
-  .stack-import-row {
+  .stack-value-list > div {
     flex-wrap: wrap;
   }
-  .stack-value-list > div > div,
-  .stack-import-row > div {
+  .stack-value-list > div > div {
     flex-basis: 100%;
   }
 }
