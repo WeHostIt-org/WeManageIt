@@ -29,12 +29,14 @@ Settings → **HTTPS certificate** shows where the certificate comes from, the n
 
 The certificate is one of:
 
-- **Let's Encrypt** (ACME) for public names. Set `TLS_ACME_DOMAINS`, or open **Certificates from Let's Encrypt** in Settings, enter the names (the public URL's host is suggested), accept the authority's terms and select **Get certificates**. Core asks in the background and answers the tls-alpn-01 challenge on its HTTPS port and http-01 on plain HTTP, so the names must reach Core on port 443 or 80. It keeps serving its other certificate until one arrives, so a name the authority cannot reach never breaks access. Failures are shown with the next attempt and retried after an hour, doubling up to a day. Certificates renew 30 days before expiry. The account key and certificates are stored encrypted in PostgreSQL. Names without an ACME certificate keep the certificate below. `PUT /api/tls/acme`.
-- **Generated** (the default). On first start, Core creates a local certificate authority (*WeManageIt local CA*, ECDSA P-256, ten years) and issues a server certificate from it for `TLS_HOSTNAMES`. A client that asks for another DNS name gets a certificate for that name from the same authority on demand (90 days, kept in memory, up to 100 names). Trusting the authority once on each device (**Download authority**, `GET /api/tls/authority`) therefore removes browser warnings for every name used to reach Core. **Generate a new certificate** issues another for the hostnames and validity (1–825 days) you choose, and keeps the authority. Generated certificates renew themselves 30 days before they expire.
-- **Custom.** **Upload a certificate** takes a PEM certificate chain and its unencrypted PEM key (RSA of at least 2048 bits, ECDSA or Ed25519). The key must match, the chain must be in order, and the certificate must be valid now. Generating again later returns to the local authority.
+- **Let's Encrypt** (ACME) for public names. Set `TLS_ACME_DOMAINS`, or in the Let's Encrypt part of **Settings → HTTPS Certificate** enter the **Public names** (the public URL's host is suggested), accept the authority's terms and select **Get Certificates**. Core asks in the background and answers the tls-alpn-01 challenge on its HTTPS port and http-01 on plain HTTP, so the names must reach Core on port 443 or 80. It keeps serving its other certificate until one arrives, so a name the authority cannot reach never breaks access. Failures are shown with the next attempt and retried after an hour, doubling up to a day. Certificates renew 30 days before expiry. The account key and certificates are stored encrypted in PostgreSQL. Names without an ACME certificate keep the certificate below. `PUT /api/tls/acme`.
+- **Generated** (the default). On first start, Core creates a local certificate authority (*WeManageIt local CA*, ECDSA P-256, five years) and issues a server certificate from it for `TLS_HOSTNAMES`. The authority carries name constraints: it can sign only Core's names (`TLS_HOSTNAMES`, the public URL's host, ACME names, names registered for it such as internal status-page domains), private suffixes (`localhost`, `local`, `lan`, `internal`, `home.arpa`, `localdomain`, `intranet`, `corp`, `private`, `test`) and private, loopback, CGNAT, link-local and ULA addresses. A client that asks for another such name gets a certificate for it from the same authority on demand (90 days, kept in memory, up to 100 names, the least recently used dropped first). Trusting the authority once on each device (**Download authority**, `GET /api/tls/authority`) therefore removes browser warnings for every name used to reach Core. **Generate a New Certificate** issues another for the hostnames and validity (1–825 days) you choose, and keeps the authority. Generated certificates renew themselves 30 days before they expire.
+- **Custom.** **Upload a Certificate** takes a PEM certificate chain and its unencrypted PEM key (RSA of at least 2048 bits, ECDSA or Ed25519). The key must match, the chain must be in order, and the certificate must be valid now. Generating again later returns to the local authority.
 - **Files**, from `TLS_CERT_FILE` and `TLS_KEY_FILE`.
 
-Status pages' [custom domains](STATUS-PAGES.md#custom-domains) use the same machinery once their routing is proved: Let's Encrypt names join Core's ACME account (whether or not Core's own names use it), names on the local authority get its certificates without the on-demand limit, and names behind a proxy get nothing. Settings → HTTPS lists them.
+Status pages' [custom domains](STATUS-PAGES.md#custom-domains) use the same machinery once their routing is proved: Let's Encrypt names join Core's ACME account (whether or not Core's own names use it), names on the local authority get its certificates without the on-demand limit, and names behind a proxy get nothing. Settings → HTTPS Certificate lists them.
+
+**Rotating the local authority.** Authorities created by older versions have no name constraints and last ten years; the panel warns about that until you rotate. `POST /api/tls/authority/rotate` with `{"action":"stage","version":N}` creates a new constrained authority that Core trusts beside the current one (`GET /api/tls/authority`, `/agent/v1/ca.pem` and the authority sent to agents carry both). Agents pick it up within a day, so wait at least that long before `activate`, which issues the served certificate from the new authority and drops the old one; `cancel` discards it. Devices then need the authority downloaded again. A name registered for the local authority after it was created also needs a rotation. See [security/12-agents-transport.md](security/12-agents-transport.md#local-certificate-authority).
 
 Changes apply to new connections at once, without a restart. Private keys are stored encrypted with Core's master key and are never returned by the API. Uploads, generation and ACME changes are audited; a stale version answers 409.
 
@@ -63,7 +65,8 @@ Git, registries, Kubernetes, Proxmox, single sign-on and LDAP refuse plain text 
 
 | Variable | Meaning |
 | --- | --- |
-| `DATABASE_HOST` | `host:port`, or the directory of PostgreSQL's Unix socket |
+| `DATABASE_HOST` | `host:port`, or the directory of PostgreSQL's Unix socket (default `db:5432`) |
+| `DATABASE_PASSWORD_FILE` | The file holding the `wmi` role's password (default `/run/secrets/db_password`) |
 | `DATABASE_SSLMODE` | `disable`, `allow`, `prefer` (the default over TCP: TLS whenever the server offers it), `require`, `verify-ca` or `verify-full` (recommended). `disable` on a socket. |
 | `DATABASE_SSLROOTCERT` | The CA file for `verify-ca` and `verify-full` |
 | `DATABASE_MAX_CONNS` | Core's connection pool size, 4–1000. The default is 20, or 4 per CPU when that is more (up to 64). `pool_max_conns` in `DATABASE_URL` takes precedence. |
@@ -75,6 +78,24 @@ Git, registries, Kubernetes, Proxmox, single sign-on and LDAP refuse plain text 
 - With your old `compose.yaml`, Core keeps `TLS=off` and the database on TCP; Settings → Encryption shows both, with the fix. The new `compose.yaml` turns on HTTPS on the same port (`http://` links redirect) and the socket; the database volume is unchanged.
 - A reverse proxy that forwards `X-Forwarded-Proto: https` keeps working when TLS turns on. Point it at `https://` to encrypt that hop too.
 - Agents keep working: older agents connect with signed requests over TLS as before and show as needing an update; updated agents switch to mutual TLS on their own.
+
+## Other Core variables
+
+Core reads its settings from its environment (a native installation also from `--env-file` or `WMI_ENV_FILE`, see [Native installation](NATIVE.md#settings)). Besides the TLS and database variables above:
+
+| Variable | Meaning |
+| --- | --- |
+| `LISTEN_ADDR` | Address and port Core serves on. Default `127.0.0.1:8080`; the image sets `0.0.0.0:8080`. |
+| `DATA_DIR` | The vault's `master.key`, database snapshots and caches. Default `data`; the image sets `/data`. |
+| `MASTER_KEY_FILE` | Read the master key from this file instead of `DATA_DIR/master.key` (32 raw bytes, 64 hex digits or base64), such as a Docker or Kubernetes secret. It is never created: a missing file stops Core rather than starting with a new key. |
+| `WEB_DIR` | The built web app. The image sets `/app/web`; a native installation finds `web/` next to the server. |
+| `TRUSTED_PROXIES` | Reverse proxies whose `X-Forwarded-For` or `Forwarded` header Core believes: CIDRs or addresses, comma or space separated, plus `private` and `cloudflare`. More can be added in the authentication settings. |
+| `WMI_HA`, `WMI_ADVERTISE_URL` | Several Cores on one database ([High availability](HIGH-AVAILABILITY.md)). |
+| `ACTIONS_API_URL` | The address Actions and plugin handlers call Core back on (see [Serving HTTPS](#serving-https)). |
+| `WMI_SMTP_ADDR`, `WMI_SMTP_DOMAIN` | Receive email for event triggers, such as `:2525` ([Triggers](TRIGGERS.md)). |
+| `DENO_BIN`, `HELM_BIN`, `KUBECTL_BIN`, `OMNICTL_BIN`, `TRIVY_BINARY`, `UPTIME_CHROMIUM` | Other paths for the tools Core runs. |
+| `AGENT_DIR`, `WMI_AGENT_IMAGE` | Where Core finds the agent binaries it serves to install commands (the image sets `/app/agents`), and the agent image install commands use (default: the agent image at Core's version). |
+| `WMI_RUN_AS_ROOT`, `DOCKER_GID` | Image entrypoint only: keep running as root, or join this group for the Docker socket ([security/04-release-integrity.md](security/04-release-integrity.md)). |
 
 ## Environment security restrictions
 

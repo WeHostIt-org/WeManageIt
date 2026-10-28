@@ -21,7 +21,7 @@ Then:
 
 1. Start the Cores. The first to start becomes active; its log says "This Core is now the active Core". The others log that they wait as standbys.
 2. Put a load balancer or a Kubernetes Service in front of them.
-3. Check **Settings → Core replicas**. It lists every Core with its role, version, start time and last heartbeat (every 5 seconds). A Core unseen for 20 seconds is shown as not responding. Its entry is removed after an hour, or when a Core starts again at its address.
+3. Check **Settings → Core Replicas**. It lists every Core with its role, version, start time and last heartbeat (every 5 seconds). A Core unseen for 20 seconds is shown as not responding. Its entry is removed after an hour, or when a Core starts again at its address.
 
 The first-run setup token is the same on every Core when `WMI_HA=on`, whichever Core prints it.
 
@@ -77,7 +77,7 @@ Core connects to the first host that accepts writes.
 
 ## Kubernetes
 
-Run Core as a Deployment with 2 or 3 replicas, `WMI_HA=on`, and:
+Run Core as a Deployment with 2 or 3 replicas, `WMI_HA=on`, and (the image listens on 8080):
 
 - `DATA_DIR` on a ReadWriteMany volume, or `master.key` from a Secret mounted at `DATA_DIR/master.key` with the rest on the shared volume
 - `WMI_ADVERTISE_URL` built from the pod's IP:
@@ -89,11 +89,11 @@ env:
   - name: POD_IP
     valueFrom: { fieldRef: { fieldPath: status.podIP } }
   - name: WMI_ADVERTISE_URL
-    value: "https://$(POD_IP):9387"
+    value: "https://$(POD_IP):8080"
 readinessProbe:
-  httpGet: { path: /readyz, port: 9387, scheme: HTTPS }
+  httpGet: { path: /readyz, port: 8080, scheme: HTTPS }
 livenessProbe:
-  httpGet: { path: /livez, port: 9387, scheme: HTTPS }
+  httpGet: { path: /livez, port: 8080, scheme: HTTPS }
 ```
 
 - a PodDisruptionBudget with `minAvailable: 1`
@@ -110,7 +110,7 @@ Standbys are ready, so rolling updates proceed. When the active pod is replaced,
 
 - One Core is active at a time. Standbys add availability, not throughput; add worker groups for more executions.
 - A takeover interrupts what the old Core was running. Executions in progress fail as interrupted, open terminals close, and agents reconnect.
-- All Cores should run the same version. **Core replicas** warns when they differ. Upgrade them together, standbys first, so the last takeover lands on the new version.
+- All Cores should run the same version. **Core Replicas** warns when they differ. Upgrade them together, standbys first, so the last takeover lands on the new version.
 - The in-app upgrade (Settings → Versions) replaces only the Core it runs on. With several Cores, upgrade them through your orchestrator.
 
 ## Verification

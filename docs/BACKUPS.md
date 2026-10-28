@@ -1,6 +1,6 @@
 # Database backup and restore
 
-Core keeps everything in PostgreSQL: users, environments, stacks, credentials, settings, execution history and the audit log. **Backups → Core database** takes compressed snapshots of that database, keeps the newest on Core and restores them from the command line. To back up servers' files, volumes and databases, see [Backup policies](BACKUP-POLICIES.md).
+Core keeps everything in PostgreSQL: users, environments, stacks, credentials, settings, execution history and the audit log. **Backup & Recovery → Backups → Core Database** takes compressed snapshots of that database, keeps the newest on Core and restores them from the command line. To back up servers' files, volumes and databases, see [Backup policies](BACKUP-POLICIES.md).
 
 ## Snapshots
 
@@ -9,16 +9,17 @@ A snapshot is a gzip-compressed SQL script of Core's schema: sequences and table
 - A snapshot is read in one repeatable-read transaction, so it is consistent while Core keeps working.
 - The last line records the table and row counts and the Core version. A cut or damaged file is refused before anything changes.
 - Only the objects Core creates are covered: tables, sequences, constraints and indexes. If the schema contains views, functions, triggers, custom types or generated columns, the backup fails and names the object, rather than leaving it out of the snapshot.
-- Credentials stay encrypted in the snapshot. Reading them on another installation needs `master.key` from Core's data directory (`/data` in the Docker image). Keep a copy of that file somewhere safe, separate from the snapshots. [Disaster recovery](DISASTER-RECOVERY.md) lists everything to keep and how to rebuild Core.
+- **Observe's telemetry is not in it.** Metrics, logs and traces stored in PostgreSQL live in their own schema, `<schema>_telemetry` (`public_telemetry` by default), with their own retention, and `pg_trgm` lives in `wmi_ext`. A restored Core creates its telemetry schema again, empty. Add-on engines (VictoriaMetrics and the others) keep their own data; see [Core add-ons](ADDONS.md).
+- Credentials stay encrypted in the snapshot. Reading them on another installation needs `master.key` from Core's data directory (`/data` in the Docker image), or the file `MASTER_KEY_FILE` names. Keep a copy of that file somewhere safe, separate from the snapshots. [Disaster recovery](DISASTER-RECOVERY.md) lists everything to keep and how to rebuild Core.
 
 Snapshots are stored in `$DATA_DIR/backups` (`/data/backups` in the image), named after their UTC time, such as `wemanageit-20261009-030000.sql.gz`, with a small `.json` file describing each one. A snapshot appears under its final name only once complete.
 
 ## Taking backups
 
-- **Backups → Back up now** queues a `database.backup` execution. Progress and the result are saved in Executions.
+- **Back Up Now** on the Core Database tab queues a `database.backup` execution. Progress and the result are saved in **Automation → Executions**.
 - **Procedures** have a **Back up the Core database** step (target: *Core database*). Put it before an application backup, or after a deployment.
 - **Daily Core database backup**: on its first start with this version, Core creates a Procedure with that step and a Schedule that runs it at 03:00 UTC every day. Existing installations get it too, once an active administrator exists. Edit the Schedule to change the time, or delete it. A deleted default is not created again.
-- After every snapshot, the oldest beyond the **retention** count (default 14, 1–365) are deleted. Set it under **Backups → Retention**.
+- After every snapshot, the oldest beyond the **retention** count (default 14, 1–365) are deleted. Set it under **Retention** on the same tab (**Save Retention**).
 
 Only one backup runs at a time. Snapshots can be downloaded from the Backups page or deleted there; both are audited.
 

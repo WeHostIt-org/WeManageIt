@@ -1,6 +1,8 @@
 # Tracing and OpenTelemetry
 
-Core can send its traces and service logs to an OpenTelemetry collector, such as the OpenTelemetry Collector, Grafana Alloy or Tempo, Jaeger, Honeycomb, Datadog or Elastic. It uses OTLP over HTTP with the JSON encoding. Export is **off until an administrator turns it on**. While it is off, nothing is recorded, nothing is sent, and outbound requests carry no trace headers.
+Core can send its traces and service logs to an OpenTelemetry collector, such as the OpenTelemetry Collector, Grafana Alloy or Tempo, Jaeger, Honeycomb, Datadog or Elastic. It uses OTLP over HTTP with the JSON encoding. Export is **off until an administrator turns it on**. While it is off, nothing is sent to a collector, API requests are not traced, and outbound requests carry no trace headers.
+
+Separately, Core keeps its own telemetry in the [Observe](OBSERVABILITY.md) area whether or not export is on: its service logs, and at least 10 % of the traces it starts (executions; API and outbound requests only while export is on), shown under **Observe → Traces** and kept 3 days by default. The `localTraces` setting of `PUT /api/observe/settings` turns that off. Collectors that send OTLP to Core are described in [Observability](OBSERVABILITY.md#ingestion).
 
 ## What is traced
 
@@ -33,8 +35,8 @@ Every span and log record carries the resource attributes `service.name` (defaul
 - **Collector endpoint**: the collector's OTLP/HTTP base address, such as `https://otel.example.org:4318`. Traces go to `/v1/traces` and logs to `/v1/logs`.
 - **Headers** sent with every export, such as `Authorization: Bearer …` or a vendor's API key header. Values are stored encrypted, are never shown again, and are kept when left empty. A header left out is removed.
 - **Service name**, and **Sample traces (%)**: the share of traces Core starts that are exported. Traces whose caller sampled them are always followed.
-- **Export traces**, **Export service logs**.
-- **Send a test** sends one span and one log record at once and reports the collector's answer.
+- **Export traces**, **Export service logs**, then **Turn Export On** (**Turn Export Off** stops it).
+- **Send a Test** sends one span and one log record at once and reports the collector's answer.
 
 The panel shows what this Core sent and dropped, its last export and its last error. Changes are recorded in Activity (`opentelemetry.settings`). Other Cores sharing the database pick up changes within 30 seconds.
 

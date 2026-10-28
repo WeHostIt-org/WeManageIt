@@ -2,7 +2,7 @@
 
 ## Container logs
 
-**Containers → Logs** opens a log viewer for a container. Docker does the selection, Core does the search:
+**Infrastructure → Containers → Logs** opens a log viewer for a container. Docker does the selection, Core does the search:
 
 - **Lines**: the last 100, 500 (default), 1,000, 5,000 or 10,000 lines.
 - **Time range**: any time, or the last 15 minutes, hour, 6 hours, 24 hours or 7 days. The API also takes `since` and `until` as durations (`15m`, `2h`, `7d`) or RFC 3339 times.
@@ -14,17 +14,23 @@ When the line count is reached, the viewer says older lines exist.
 
 ## Compose service logs
 
-**Compose stacks → Services → All logs** or a service's **Logs** merge the logs of the stack's containers in time order, like `docker compose logs`. Each line starts with its container name. The same options apply, plus a service filter. The newest lines across all containers are kept. Swarm service logs arrive with Swarm support.
+**Infrastructure → Compose Stacks → Services → All Logs** or a service's **Logs** merge the logs of the stack's containers in time order, like `docker compose logs`. Each line starts with its container name. The same options apply, plus a service filter. The newest lines across all containers are kept.
 
-**Docker Swarm → a service → Logs** reads `docker service logs` across the service's tasks with the same options, each line prefixed with its task and node. See [Docker Swarm](SWARM.md#services).
+**Infrastructure → Docker Swarm → a service → Logs** reads `docker service logs` across the service's tasks with the same options, each line prefixed with its task and node. See [Docker Swarm](SWARM.md#services).
+
+## Other logs
+
+- **Overview → Service Logs** shows Core's and its workers' own log ([Service logs](WORKERS.md#service-logs)).
+- **Observe → Logs Browser** and **Observe → Explore** query logs kept over time: agents' journal and container logs, log files you allow, Core's service logs and OpenTelemetry logs, in LogQL ([Observability](OBSERVABILITY.md)). The viewers above read Docker live instead.
+- [Search](SEARCH.md#logs-executions-and-history) (`in:logs`) searches service logs, a container's logs and the Observe log store together.
 
 ## Inspection
 
-**Inspect** shows a container's full Docker inspection. Environment variable values are masked (`KEY=••••••`), since they often hold passwords and tokens. Administrators can **Reveal values**, which is recorded in Activity as `container.inspect.reveal`. Every inspection is audited.
+**Inspect** shows a container's full Docker inspection. Environment variable values are masked (`KEY=••••••`), since they often hold passwords and tokens. Administrators can **Reveal Values**, which is recorded in Activity as `container.inspect.reveal`. Every inspection is audited.
 
 ## Who can see what
 
-Settings → Workspace decides:
+**Settings → Workspace** decides:
 
 | Setting | Choices | Default |
 |---|---|---|
@@ -32,7 +38,7 @@ Settings → Workspace decides:
 | Who can inspect containers | viewers and above, operators and above, administrators | administrators |
 | Never reveal environment values in inspections | on or off | off: administrators may reveal |
 
-The server enforces these settings for container logs, Compose service logs and inspections, whether through the browser, the API or API keys. Changes are audited. Per-resource permissions are part of granular RBAC (WMI-0240–0241).
+The server enforces these settings for container logs, Compose service logs and inspections, whether through the browser, the API or API keys. Changes are audited. On top of the role, a [resource permission](PERMISSIONS.md#resource-permissions) with the specific **Logs** or **Inspect** permission lets someone read one server's or stack's logs or inspections; such a request never reveals masked values. In resource mode, these permissions are required.
 
 ## API
 
