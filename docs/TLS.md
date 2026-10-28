@@ -38,7 +38,39 @@ Status pages' [custom domains](STATUS-PAGES.md#custom-domains) use the same mach
 
 Changes apply to new connections at once, without a restart. Private keys are stored encrypted with Core's master key and are never returned by the API. Uploads, generation and ACME changes are audited; a stale version answers 409.
 
-Agents and install commands trust Core's own authority without copying files: see [Multi-server management](AGENT-SETUP.md).
+Agents and install commands trust Core's own authority without copying files: see [Multi-server management](AGENT-SETUP.md). Before moving Core from its own authority to a publicly trusted certificate, tell agents with [Agent Trust](#agent-trust).
+
+### Agent Trust
+
+An agent that enrolled while Core served a certificate from its own authority (generated, or a private one) keeps that authority and, from 1.19 on, trusts **only** it for Core's certificate. That pin stops anyone with another certificate for Core's name, even a publicly trusted one, from impersonating Core, which signs the tasks agents run as root. It also means that when Core moves to a publicly trusted certificate (Let's Encrypt, or a proxy in front of Core), those agents refuse the new certificate, unless they were told first.
+
+The **Agent Trust** card on Settings → HTTPS does that. It lists each Server with what its agent trusts, and Core sends the choice to agents, which ask at start and every hour:
+
+| Choice | Agents trust | Use |
+|---|---|---|
+| (not set) | Whatever each agent has: its pinned authority, or the system's authorities when it has none | Default |
+| **Core Now Uses a Publicly Trusted Certificate** (`both`) | The pinned authority and the system's | Before changing Core's certificate |
+| **Stop Trusting the Private Authority** (`public`) | The system's only (a `-ca` file given on the server stays) | After the change |
+| **Trust Only Core's Authority** (`pinned`) | The pinned authority only | Back to a private certificate |
+
+An agent takes a choice only when Core's current certificate verifies under it, so Core cannot cut agents off: asked for `public` while Core still serves its private certificate, an agent trusts both until it does not. Changing the choice asks you to confirm it's you and is recorded in Activity (`agents.trust`).
+
+To move Core to a publicly trusted certificate:
+
+1. Upgrade agents to this release or later (agents from before 1.19 keep trusting the system's authorities after the upgrade, as they did).
+2. On Settings → HTTPS, select **Core Now Uses a Publicly Trusted Certificate**, and wait until every Server shows *Pinned and system* (online agents take it within an hour; restarting an agent takes it at once).
+3. Change Core's certificate (or the proxy's).
+4. Optionally select **Stop Trusting the Private Authority**.
+
+The card warns when Core's public address already presents a publicly trusted certificate while some agents trust only Core's authority. An agent that cannot verify Core's certificate says why in its log, for example that the certificate is issued by a publicly trusted authority it does not trust, and how to fix it. When the system's authorities would trust it, the agent also tells Core (a signed report, sent once every 15 minutes, which Core only displays), and the Server shows **Agent can't verify Core's certificate** until the agent reaches Core again.
+
+An agent cut off this way cannot be told by Core. On its server, run:
+
+```bash
+curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- --update-options --system-roots <its other options>
+```
+
+or add `WMI_SYSTEM_ROOTS=true` to `/etc/wemanageit/agent.env` and restart the agent (`-system-roots` in a container's command). Both trust the system's authorities as well as the pinned one, whatever Core says; see [AGENT-SETUP.md](AGENT-SETUP.md#changing-an-agents-options).
 
 ## Encryption status
 

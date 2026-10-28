@@ -1416,6 +1416,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// TLS when they reach Core directly.
 	certificateModule.ClientCAs = agentModule.ClientCAs
 	agentModule.CoreCA = certificateModule.AgentTrust
+	// Agent Trust (Settings → HTTPS) changes need step-up, and checks
+	// Core's public address against the system's authorities.
+	agentModule.StepUp = a.Recent
+	agentModule.PublicURL = actionModule.PublicURL
 	builderModule.CoreCA = certificateModule.AgentTrust
 	// Settings → Encryption: how every network path is protected.
 	encryptionModule := &encryption.Module{DB: db, Vault: vault, Certificates: certificateModule, APIBase: func() string { return actionModule.APIBase }, PublicURL: actionModule.PublicURL}
@@ -1519,6 +1523,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	versionModule.Jobs, versionModule.Environments, versionModule.RegistryAuth, versionModule.Vault = queue, env, registryModule.EngineAuth, vault
+	// Agents that run as the system service upgrade their own binary.
+	versionModule.NativeUpgrade = agentModule.NativeUpgrade
 	versionModule.Register(private)
 	// The health check needs no sign-in, so it says only whether Core is
 	// up: the version (which tells what to attack) is for signed-in users.

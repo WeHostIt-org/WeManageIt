@@ -50,7 +50,61 @@ func Transport(r *http.Request) string {
 	return platform.RequestTransport(r)
 }
 
+// authenticate verifies a signed agent request and records what the agent
+// reports with it (its version, container, trust in Core's certificate…)
+// and that it was seen.
 func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
+	id, err := m.verify(r, body)
+	if err != nil {
+		return "", err
+	}
+	invalid := errors.New("Invalid or revoked agent identity")
+	// The version and platform it reports, when well formed.
+	agentVersion, platform := r.Header.Get("X-WMI-Agent-Version"), r.Header.Get("X-WMI-Agent-Platform")
+	if !versionPattern.MatchString(agentVersion) {
+		agentVersion = ""
+	}
+	if !versionPattern.MatchString(platform) {
+		platform = ""
+	}
+	// And the container it runs in with its image, for in-app upgrades.
+	container, image := r.Header.Get("X-WMI-Agent-Container"), r.Header.Get("X-WMI-Agent-Image")
+	if !containerPattern.MatchString(container) || (image != "" && !imagePattern.MatchString(image)) {
+		container, image = "", ""
+	}
+	// What it trusts for Core's certificate (Agent Trust); a request that
+	// arrived means it verified the certificate, so a reported problem is
+	// over. How it is installed and its last native upgrade's outcome.
+	trust := r.Header.Get("X-WMI-Agent-Trust")
+	if !agentprotocol.ValidTrust(trust) {
+		trust = ""
+	}
+	install := r.Header.Get("X-WMI-Agent-Install")
+	if install != "systemd" {
+		install = ""
+	}
+	note := r.Header.Get("X-WMI-Agent-Upgrade")
+	if !upgradeNotePattern.MatchString(note) {
+		note = ""
+	}
+	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END,
+ container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END,transport=$6,
+ mtls_seen=CASE WHEN $6='mtls' THEN now() ELSE mtls_seen END,trust_mode=CASE WHEN $7<>'' THEN $7 ELSE trust_mode END,trust_problem='',
+ install=CASE WHEN $2<>'' THEN $8 ELSE install END,upgrade_note=CASE WHEN $2<>'' THEN $9 ELSE upgrade_note END WHERE id=$1 AND NOT revoked`,
+		id, agentVersion, platform, container, image, Transport(r), trust, install, note)
+	if err != nil {
+		return "", invalid
+	}
+	return id, nil
+}
+
+// upgradeNotePattern is a native upgrade's outcome as the agent reports it.
+var upgradeNotePattern = regexp.MustCompile(`^[0-9a-f-]{36}:(rolled-back|failed)$`)
+
+// verify checks a signed agent request: its certificate from the agent
+// authority, its signature, its connection (mutual TLS when required) and
+// that its nonce is fresh. It records nothing else.
+func (m *Module) verify(r *http.Request, body []byte) (string, error) {
 	invalid := errors.New("Invalid or revoked agent identity")
 	timestamp, err := strconv.ParseInt(r.Header.Get("X-WMI-Time"), 10, 64)
 	if err != nil || time.Since(time.Unix(timestamp, 0)) > 2*time.Minute || time.Until(time.Unix(timestamp, 0)) > 2*time.Minute {
@@ -111,25 +165,6 @@ func (m *Module) authenticate(r *http.Request, body []byte) (string, error) {
 		return "", invalid
 	}
 	_, _ = m.DB.Exec(r.Context(), `DELETE FROM agent_nonces WHERE expires_at<now()`)
-	// The version and platform it reports, when well formed.
-	agentVersion, platform := r.Header.Get("X-WMI-Agent-Version"), r.Header.Get("X-WMI-Agent-Platform")
-	if !versionPattern.MatchString(agentVersion) {
-		agentVersion = ""
-	}
-	if !versionPattern.MatchString(platform) {
-		platform = ""
-	}
-	// And the container it runs in with its image, for in-app upgrades.
-	container, image := r.Header.Get("X-WMI-Agent-Container"), r.Header.Get("X-WMI-Agent-Image")
-	if !containerPattern.MatchString(container) || (image != "" && !imagePattern.MatchString(image)) {
-		container, image = "", ""
-	}
-	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END,
- container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END,transport=$6,
- mtls_seen=CASE WHEN $6='mtls' THEN now() ELSE mtls_seen END WHERE id=$1 AND NOT revoked`, id, agentVersion, platform, container, image, transport)
-	if err != nil {
-		return "", invalid
-	}
 	return id, nil
 }
 func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
@@ -144,6 +179,18 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		platform.Error(w, 413, "Agent request too large")
+		return
+	}
+	// An agent that cannot verify Core's certificate says so on a
+	// connection it does not trust for anything else: it is verified, but
+	// not recorded as seen.
+	if r.PathValue("action") == "trust-problem" {
+		id, err := m.verify(r, body)
+		if err != nil {
+			platform.Error(w, 401, err.Error())
+			return
+		}
+		m.trustProblem(w, r, id, body)
 		return
 	}
 	id, err := m.authenticate(r, body)
@@ -197,8 +244,9 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 	case "trust":
 		// What the agent trusts Core with: its HTTPS authority (which may
 		// change, as when the local authority is rotated) and the task key,
-		// which agents pin once and never replace from this answer.
-		platform.JSON(w, 200, agentprotocol.Identity{ID: id, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey()})
+		// which agents pin once and never replace from this answer, and
+		// which authorities to trust (Agent Trust).
+		platform.JSON(w, 200, agentprotocol.Identity{ID: id, CoreCA: m.coreCA(r.Context()), TaskKey: m.TaskKey(), CoreTrust: m.trustSetting(r.Context())})
 	default:
 		platform.Error(w, 404, "Unknown agent operation")
 	}
@@ -561,3 +609,22 @@ var (
 	containerPattern = regexp.MustCompile(`^([0-9a-f]{64}|none)$`)
 	imagePattern     = regexp.MustCompile(`^[A-Za-z0-9._/:@+-]{1,512}$`)
 )
+
+// NativeUpgrade asks a systemd agent to replace its binary with a signed
+// release (agentprotocol.NativeUpgradeTask): binary is the file the agent
+// downloads, whose digest the task's signature covers. It returns once the
+// agent has started its upgrade helper, with the agent's report in out.
+func (m *Module) NativeUpgrade(ctx context.Context, id string, upgrade agentprotocol.NativeUpgrade, binary string, out io.Writer) error {
+	body, err := json.Marshal(upgrade)
+	if err != nil {
+		return err
+	}
+	ctx = context.WithValue(ctx, artifactKey{}, binary)
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.NativeUpgradeTask, Body: body, Artifact: true})
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}

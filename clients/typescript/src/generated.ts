@@ -42,13 +42,16 @@ export type AddonList = { addons: ({ category: string; connect: string[] | null;
 export type AddonUninstall = { id: string; jobId: string; state: string; };
 export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: boolean; toUserId: string; };
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
-export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; };
+export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; install: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; trustMode: string; trustProblem: AgentTrustProblem; };
 export type AgentApprove = { fingerprint?: string; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentInstall = { command: string; core: string; expiresAt: string; ipxe: string; keyId: string; name: string; pinnedAuthority: boolean; };
-export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; tags?: string[]; terminal?: boolean; uptime?: boolean; };
+export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; osUpdates?: boolean; tags?: string[]; terminal?: boolean; uptime?: boolean; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
+export type AgentTrust = { mode: string; public: { checkedAt: string; error: string; issuer: string; trusted: boolean; url: string; } | null; servers: ({ id: string; lastSeen: string; name: string; online: boolean; problem: { at: string; issuer: string; } | null; trust: string; })[] | null; updatedAt: string | null; updatedBy: string; warning: string; };
+export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
+export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
 export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
@@ -991,7 +994,7 @@ export type VersionUpgrade = { detail: string; finishedAt: string | null; from: 
 export type VersionUpgradeAgents = { ids: string[]; };
 export type VersionUpgradeCore = { backup?: boolean; };
 export type VersionUpgradesStarted = { upgrades: ({ detail: string; finishedAt: string | null; from: string; id: string; kind: string; log: string; name: string; stage: string; startedAt: string; status: string; target: string; to: string; })[] | null; };
-export type Versions = { agentUpgrade: { eligible: boolean; image: string; reason: string; }; agents: ({ id: string; lastSeen: string; lastUpgrade: { detail: string; finishedAt: string | null; from: string; id: string; kind: string; log: string; name: string; stage: string; startedAt: string; status: string; target: string; to: string; } | null; missing: string[] | null; name: string; platform: string; status: string; upgrade: { eligible: boolean; image: string; reason: string; }; version: string; })[] | null; autoCheck: boolean; core: string; coreUpgrade: { eligible: boolean; image: string; reason: string; }; development: boolean; feed: string; latest: { checkedAt: string | null; error: string; releasedAt: string | null; url: string; version: string; }; tokenSet: boolean; update: string; upgrade: { detail: string; finishedAt: string | null; from: string; id: string; kind: string; log: string; name: string; stage: string; startedAt: string; status: string; target: string; to: string; } | null; version: number; };
+export type Versions = { agentUpgrade: { eligible: boolean; image: string; method: string; reason: string; }; agents: ({ id: string; lastSeen: string; lastUpgrade: { detail: string; finishedAt: string | null; from: string; id: string; kind: string; log: string; name: string; stage: string; startedAt: string; status: string; target: string; to: string; } | null; missing: string[] | null; name: string; platform: string; status: string; upgrade: { eligible: boolean; image: string; method: string; reason: string; }; version: string; })[] | null; autoCheck: boolean; core: string; coreUpgrade: { eligible: boolean; image: string; method: string; reason: string; }; development: boolean; feed: string; latest: { checkedAt: string | null; error: string; releasedAt: string | null; url: string; version: string; }; tokenSet: boolean; update: string; upgrade: { detail: string; finishedAt: string | null; from: string; id: string; kind: string; log: string; name: string; stage: string; startedAt: string; status: string; target: string; to: string; } | null; version: number; };
 export type VolumeAttachment = { container: string; readOnly?: boolean; target: string; };
 export type VolumeInput = { driver?: string; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; };
 export type VolumePrune = { removed: string[]; spaceReclaimed: number; };
@@ -3069,9 +3072,22 @@ export interface Operations {
   saveServerAlertThresholds(id: string, body: Thresholds): Promise<Thresholds>;
   /**
    * List managed servers.
+   * trustMode is what the agent reports it trusts for Core's certificate (pinned, both or public); trustProblem is its latest report that it cannot verify Core's certificate although the system's authorities trust it, until it reaches Core again; install is systemd for agents that upgrade their own binary.
    * `GET /api/agents` · requires any role.
    */
   listManagedServers(query?: Query): Promise<Agent[]>;
+  /**
+   * Read Agent Trust.
+   * Which authorities Core tells agents to trust for its certificate (mode: empty, pinned, both or public), what each server's agent reports, trust problems, and whether Core's public address is publicly trusted (checked at most hourly), with a warning when agents that pin Core's authority would refuse it.
+   * `GET /api/agents/trust` · requires administrator.
+   */
+  readAgentTrust(query?: Query): Promise<AgentTrust>;
+  /**
+   * Set Agent Trust.
+   * Sets the mode Core sends agents in its trust answer: both before moving Core to a publicly trusted certificate, public after, pinned for Core's own authority only, or empty to send nothing. Agents take it at start and hourly, only when Core's current certificate verifies under it. Needs a recent sign-in (step-up). Audited (agents.trust).
+   * `PUT /api/agents/trust` · requires administrator.
+   */
+  setAgentTrust(body: AgentTrustInput): Promise<AgentTrust>;
   /**
    * Update server name and tags.
    * `PUT /api/agents/{id}` · requires administrator.
@@ -6441,7 +6457,7 @@ export interface Operations {
   upgradeCoreInPlace(body: VersionUpgradeCore): Promise<Job>;
   /**
    * Upgrade agents in place.
-   * Agents on the :latest image, one at a time, through each agent: pulls the image on its server and starts a helper that replaces the agent, then waits for it to reconnect with the new version; stops at the first that does not upgrade. 409 while Core is older than the newest release, for an agent that cannot be upgraded here (with why), or while another upgrade runs. Audited.
+   * Agents on the :latest image, and agents that run as the systemd service (upgrade.method native), one at a time, through each agent: pulls the image on its server and starts a helper that replaces the agent, or sends the binary the signed release names, which the agent checks against the release key it carries and swaps with a helper that rolls back if the new agent does not reach Core within 5 minutes; then waits for it to reconnect with the new version, and stops at the first that does not upgrade (rolled-back when the previous version runs again). 409 while Core is older than the newest release, for an agent that cannot be upgraded here (with why), or while another upgrade runs. Audited.
    * `POST /api/versions/upgrade/agents` · requires administrator.
    */
   upgradeAgentsInPlace(body: VersionUpgradeAgents): Promise<Job>;
@@ -9629,6 +9645,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readActionSInputsFromItsScript: ["POST","/api/actions/infer",[],true],
   readActionsRuntime: ["GET","/api/actions/runtime",[],false],
   readActivityHistory: ["GET","/api/audit",[],false],
+  readAgentTrust: ["GET","/api/agents/trust",[],false],
   readAllRunningContainersStatistics: ["GET","/api/environments/{id}/stats",["id"],false],
   readAndSearchServiceSLogs: ["GET","/api/swarms/{id}/services/{service}/logs",["id","service"],false],
   readApp: ["GET","/api/apps/{id}",["id"],false],
@@ -10027,6 +10044,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
   sendTestPing: ["POST","/api/backup-policies/{id}/healthcheck/test",["id"],false],
   sendTestTraceAndLog: ["POST","/api/opentelemetry/test",[],false],
+  setAgentTrust: ["PUT","/api/agents/trust",[],true],
   setAutomaticCertificates: ["PUT","/api/tls/acme",[],true],
   setBackupRepositorySCheckSchedule: ["PUT","/api/backup-repositories/{id}/verify-schedule",["id"],true],
   setBandwidthLimit: ["PUT","/api/backup-limits",[],true],

@@ -2,16 +2,17 @@
 # Signs a release's images in the release job, after they are pushed:
 #   - signs the server and agent image indexes in the registry with cosign
 #     (cosign verify --key cosign.pub --insecure-ignore-tlog=true IMAGE@DIGEST);
-#   - writes a manifest naming each image's digest, signs it, and appends the
+#   - writes a manifest naming each image's digest and the digest of each
+#     agent binary the server image serves, signs it, and appends the
 #     digests, the manifest and its signature to the release notes. In-app
-#     upgrades only install an image whose digest a manifest signed with this
-#     key names (internal/modules/versions/manifest.go).
+#     upgrades only install an image or agent binary whose digest a manifest
+#     signed with this key names (internal/releasekey).
 #
 #   VERSION=1.4.0 SERVER_IMAGE=... AGENT_IMAGE=... sh scripts/release-sign.sh release
 #
 # COSIGN_PRIVATE_KEY (the key's contents, or a file variable's path) and
 # COSIGN_PASSWORD come from the protected release environment. Its public
-# half must be internal/modules/versions/release-signing.pub. See
+# half must be internal/releasekey/release-signing.pub. See
 # docs/security/04-release-integrity.md.
 set -eu
 
@@ -22,7 +23,7 @@ dir=${1:-release}
 : "${SERVER_IMAGE:?must be exported}"
 : "${AGENT_IMAGE:?must be exported}"
 COSIGN_VERSION=2.6.5
-pub=internal/modules/versions/release-signing.pub
+pub=internal/releasekey/release-signing.pub
 
 if [ -z "${COSIGN_PRIVATE_KEY:-}" ]; then
 	echo "COSIGN_PRIVATE_KEY is not set: releases are signed with the key in the release environment. See docs/security/04-release-integrity.md." >&2
@@ -76,8 +77,28 @@ for ref in "$SERVER_IMAGE@$server" "$AGENT_IMAGE@$agent"; do
 	cosign verify --key "$bin/cosign.pub" --insecure-ignore-tlog=true "$ref" >/dev/null
 done
 
-printf '{"version":"%s","images":{"server":{"repository":"%s","digest":"%s"},"agent":{"repository":"%s","digest":"%s"}}}' \
-	"$VERSION" "$SERVER_IMAGE" "$server" "$AGENT_IMAGE" "$agent" >"$dir/manifest.json"
+# The agent binaries Core serves from its image (AGENT_DIR), which agents
+# that run as a system service upgrade to: read their checksums from the
+# published server image. The Dockerfile builds them once for every
+# platform (--platform=$BUILDPLATFORM, -trimpath), so each platform's image
+# carries the same files. Agents check the binary against this manifest
+# with the release key they carry (docs/UPGRADES.md).
+docker pull -q "$SERVER_IMAGE@$server" >/dev/null
+box=$(docker create "$SERVER_IMAGE@$server")
+docker cp "$box:/app/agents/SHA256SUMS" "$bin/SHA256SUMS"
+docker rm "$box" >/dev/null
+binaries=
+for platform in linux-amd64 linux-arm64 linux-arm; do
+	bsum=$(awk -v f="wemanageit-agent-$platform" '$2 == f || $2 == "*"f {print $1}' "$bin/SHA256SUMS")
+	if ! echo "$bsum" | grep -qx '[0-9a-f]\{64\}'; then
+		echo "The server image has no checksum for the $platform agent." >&2
+		exit 1
+	fi
+	binaries="$binaries${binaries:+,}\"$platform\":\"sha256:$bsum\""
+done
+
+printf '{"version":"%s","images":{"server":{"repository":"%s","digest":"%s"},"agent":{"repository":"%s","digest":"%s"}},"binaries":{%s}}' \
+	"$VERSION" "$SERVER_IMAGE" "$server" "$AGENT_IMAGE" "$agent" "$binaries" >"$dir/manifest.json"
 cosign sign-blob --key "$key" --tlog-upload=false --output-signature "$dir/manifest.sig" "$dir/manifest.json" >/dev/null
 cosign verify-blob --key "$bin/cosign.pub" --insecure-ignore-tlog=true --signature "$dir/manifest.sig" "$dir/manifest.json"
 manifest=$(base64 <"$dir/manifest.json" | tr -d '\n')
@@ -87,13 +108,19 @@ cat >>"$dir/RELEASE_NOTES.md" <<EOF
 
 ### Image digests
 
-Both images are signed with the WeManageIt release key (\`internal/modules/versions/release-signing.pub\`):
+Both images are signed with the WeManageIt release key (\`internal/releasekey/release-signing.pub\`):
 
 - \`$SERVER_IMAGE@$server\`
 - \`$AGENT_IMAGE@$agent\`
 
 \`\`\`
 cosign verify --key release-signing.pub --insecure-ignore-tlog=true $SERVER_IMAGE@$server
+\`\`\`
+
+The signed manifest also names the agent binaries Core serves, which agents that run as a system service upgrade to:
+
+\`\`\`
+$(sed -n 's/^\([0-9a-f]\{64\}\)  *\*\{0,1\}\(wemanageit-agent-linux-[a-z0-9]*\)$/\1  \2/p' "$bin/SHA256SUMS")
 \`\`\`
 
 <!-- wemanageit-release-manifest:$manifest -->

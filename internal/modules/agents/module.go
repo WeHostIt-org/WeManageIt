@@ -71,6 +71,13 @@ type Module struct {
 	// nothing.
 	TelemetryConfig func(ctx context.Context, environmentID string) ([]byte, error)
 	observe         observeState
+	// StepUp asks for a recent sign-in (the auth module's Recent) before
+	// agent trust changes; nil refuses them.
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// PublicURL is Core's address for agents and browsers, which Agent
+	// Trust checks against the system's authorities; nil skips the check.
+	PublicURL func(context.Context) string
+	probe     trustProbe
 }
 
 const schema = `
@@ -121,6 +128,19 @@ ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT ''
 ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS restore_job text NOT NULL DEFAULT '';
 -- Servers the key enrols become uptime vantage points (EnableVantage).
 ALTER TABLE agent_keys ADD COLUMN IF NOT EXISTS uptime boolean NOT NULL DEFAULT false;
+-- Agent Trust (Settings → HTTPS): which authorities agents trust for Core's
+-- certificate ('' leaves each agent's choice), what each agent reports it
+-- trusts, and the last time it could not verify Core's certificate.
+CREATE TABLE IF NOT EXISTS agent_trust (singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),mode text NOT NULL DEFAULT '' CHECK(mode IN ('','pinned','both','public')),
+ updated_by text NOT NULL DEFAULT '',updated_at timestamptz);
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS trust_mode text NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS trust_problem text NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS trust_problem_at timestamptz;
+-- 'systemd' for agents that run as the system service and upgrade
+-- themselves (native upgrades), and the last native upgrade's outcome the
+-- agent reports ('<upgrade id>:rolled-back').
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS install text NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS upgrade_note text NOT NULL DEFAULT '';
 `
 
 // Purposes and the row the agent authority's secrets are sealed for.
@@ -232,6 +252,8 @@ func digest(s string) string                   { h := sha256.Sum256([]byte(s)); 
 
 func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/agents", m.list)
+	private.HandleFunc("GET /api/agents/trust", m.getTrust)
+	private.HandleFunc("PUT /api/agents/trust", m.setTrust)
 	private.HandleFunc("PUT /api/agents/{id}", m.update)
 	private.HandleFunc("POST /api/agents/{id}/revoke", m.revoke)
 	private.HandleFunc("POST /api/agents/{id}/wake", m.wake)
@@ -251,7 +273,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.DB.Query(r.Context(), `SELECT a.id,e.name,e.tags,a.last_seen,a.revoked,COALESCE((SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id),now()),e.kind,a.mode,a.checkin_seconds,a.snapshot_at,a.transport,
- a.approved,a.pending_tags,a.fingerprint,a.purpose,a.require_mtls,a.mtls_seen FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
+ a.approved,a.pending_tags,a.fingerprint,a.purpose,a.require_mtls,a.mtls_seen,a.trust_mode,a.trust_problem,a.trust_problem_at,a.install FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load servers")
 		return
@@ -264,10 +286,10 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		var tags, pendingTags []string
 		var seen, expiry time.Time
 		var revoked, approved, requireMTLS bool
-		var kind, mode, transport, fp, purpose string
+		var kind, mode, transport, fp, purpose, trust, problem, install string
 		var seconds int
-		var snapshotAt, mtlsSeen *time.Time
-		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt, &transport, &approved, &pendingTags, &fp, &purpose, &requireMTLS, &mtlsSeen) != nil {
+		var snapshotAt, mtlsSeen, problemAt *time.Time
+		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt, &transport, &approved, &pendingTags, &fp, &purpose, &requireMTLS, &mtlsSeen, &trust, &problem, &problemAt, &install) != nil {
 			platform.Error(w, 500, "Could not read servers")
 			return
 		}
@@ -281,7 +303,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		}
 		c := connection{name: name, mode: mode}
 		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "lastSeen": seen, "revoked": revoked, "online": !revoked && time.Since(seen) < window, "certificateExpires": expiry, "kind": kind, "mode": mode, "checkinSeconds": seconds, "snapshotAt": snapshotAt, "asleep": m.asleep(c, id), "transport": transport,
-			"approved": approved, "pendingTags": pendingTags, "fingerprint": fp, "recovery": purpose == "recovery", "requireMtls": requireMTLS, "mtlsSeen": mtlsSeen})
+			"approved": approved, "pendingTags": pendingTags, "fingerprint": fp, "recovery": purpose == "recovery", "requireMtls": requireMTLS, "mtlsSeen": mtlsSeen,
+			"trustMode": trust, "trustProblem": currentProblem(problem, problemAt, seen), "install": install})
 	}
 	if rows.Err() != nil {
 		platform.Error(w, 500, "Could not load servers")

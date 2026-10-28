@@ -2,16 +2,23 @@ package versions
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
@@ -68,6 +75,9 @@ type Eligibility struct {
 	Eligible bool   `json:"eligible"`
 	Reason   string `json:"reason"`
 	Image    string `json:"image"`
+	// Method is how an agent upgrades: container (its image is replaced)
+	// or native (the system service replaces its binary).
+	Method string `json:"method,omitempty"`
 }
 
 // upgrades holds what in-app upgrades need besides the database.
@@ -76,6 +86,11 @@ type upgrades struct {
 	Environments *environments.Module
 	// RegistryAuth resolves pull credentials (the Registries module's).
 	RegistryAuth func(ctx context.Context, environmentID, image string) (string, string, error)
+	// AgentDir holds the agent binaries Core serves (AGENT_DIR); native
+	// upgrades send them. NativeUpgrade asks a systemd agent to replace
+	// its binary (the agents module's NativeUpgrade).
+	AgentDir      string
+	NativeUpgrade func(ctx context.Context, id string, upgrade agentprotocol.NativeUpgrade, binary string, out io.Writer) error
 	// Socket is Core's Docker socket.
 	Socket string
 
@@ -150,17 +165,21 @@ func (m *Module) coreEligibility(ctx context.Context, fresh bool) (Eligibility, 
 
 // agentEligibility judges an agent from what it reports. Agents from before
 // in-app upgrades report no container; they are checked when upgraded.
-func agentEligibility(kind, container, image string) Eligibility {
+// Agents that run as the wemanageit-agent system service upgrade their
+// binary themselves (native upgrades).
+func agentEligibility(kind, container, image, install string) Eligibility {
 	switch {
 	case kind == "kubernetes":
 		return Eligibility{Reason: "Upgrade a Kubernetes agent with its Helm chart or manifest"}
+	case install == "systemd":
+		return Eligibility{Eligible: true, Method: "native"}
 	case container == "none":
-		return Eligibility{Reason: "This agent does not run in a container; replace its binary on the server"}
+		return Eligibility{Reason: "This agent does not run in a container, and it is either from before in-app upgrades of system services or not the wemanageit-agent service; upgrade it on the server with install.sh --upgrade"}
 	case container == "":
 		return Eligibility{Eligible: true}
 	}
 	ok, reason := selfupgrade.Eligible(image)
-	return Eligibility{Eligible: ok, Reason: reason, Image: image}
+	return Eligibility{Eligible: ok, Reason: reason, Image: image, Method: "container"}
 }
 
 // recentUpgrades adds the latest Core upgrade and each agent's to o, while
@@ -442,6 +461,16 @@ func (m *Module) upgradeAgentsNow(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, err.Error())
 		return
 	}
+	// System services need a signed binary for their platform.
+	for _, a := range selected {
+		if a.Upgrade.Method != "native" {
+			continue
+		}
+		if _, _, _, err := m.nativeBinary(r.Context(), a.Platform); err != nil {
+			platform.Error(w, 409, a.Name+": "+err.Error())
+			return
+		}
+	}
 	if !m.claim() {
 		platform.Error(w, 409, "An upgrade is already running")
 		return
@@ -499,8 +528,13 @@ var (
 
 // upgradeAgent pulls the agent's image on its server and starts the helper
 // there, through the agent, then waits until the agent reconnects with the
-// new version and the helper reports it healthy.
+// new version and the helper reports it healthy. Agents that run as the
+// system service replace their binary instead (upgradeNative).
 func (m *Module) upgradeAgent(ctx context.Context, u Upgrade, want ManifestImage) error {
+	var install, platform, version string
+	if err := m.DB.QueryRow(ctx, `SELECT install,platform,version FROM agents WHERE id=$1`, u.Target).Scan(&install, &platform, &version); err == nil && install == "systemd" {
+		return m.upgradeNative(ctx, u, platform, version)
+	}
 	out := upgradeLog{m, u.ID}
 	m.stage(u.ID, "pull")
 	env, tls, err := m.Environments.Get(ctx, u.Target)
@@ -683,4 +717,107 @@ func keys(m map[string]bool) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// nativeTimeout is how long a natively upgraded agent has to reach Core
+// before its helper puts the previous binary back; shortened in tests.
+var nativeTimeout = 5 * time.Minute
+
+// binaryName is a platform Core serves agent binaries for.
+var binaryName = regexp.MustCompile(`^linux-(amd64|arm64|arm)$`)
+
+// binaryPlatform is the name Core serves an agent binary under for a
+// platform an agent reports (linux/amd64 → linux-amd64).
+func binaryPlatform(platform string) string {
+	return strings.ReplaceAll(platform, "/", "-")
+}
+
+// nativeBinary finds the agent binary for platform in AGENT_DIR and checks
+// it against the signed release for Core's version, which it returns with
+// its signature for the agent to check too.
+func (m *Module) nativeBinary(ctx context.Context, platform string) (file, manifest, signature string, err error) {
+	man, manifest, signature, err := m.signedRelease(ctx, m.Current)
+	if err != nil {
+		return "", "", "", err
+	}
+	name := binaryPlatform(platform)
+	want, ok := man.Binaries[name]
+	if !ok {
+		return "", "", "", fmt.Errorf("Release %s has no signed agent binary for %s; upgrade this agent on the server with install.sh --upgrade", m.Current, name)
+	}
+	dir := m.AgentDir
+	if dir == "" {
+		dir = os.Getenv("AGENT_DIR")
+	}
+	if dir == "" || !binaryName.MatchString(name) {
+		return "", "", "", errors.New("This Core has no agent binaries (AGENT_DIR)")
+	}
+	file = filepath.Join(dir, "wemanageit-agent-"+name)
+	f, err := os.Open(file)
+	if err != nil {
+		return "", "", "", fmt.Errorf("This Core has no agent binary for %s", name)
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return "", "", "", err
+	}
+	if "sha256:"+hex.EncodeToString(h.Sum(nil)) != want {
+		return "", "", "", fmt.Errorf("Core's agent binary for %s is not the one release %s signed; nothing was sent", name, m.Current)
+	}
+	return file, manifest, signature, nil
+}
+
+// upgradeNative upgrades an agent that runs as the wemanageit-agent system
+// service: it sends the signed binary, the agent checks it against the
+// release key it carries and starts a helper that swaps the binary and
+// restarts the service, and Core waits until the agent reconnects with the
+// new version. The helper puts the previous binary back when the new agent
+// does not reach Core in time, and the agent reports that.
+func (m *Module) upgradeNative(ctx context.Context, u Upgrade, platform, agentVersion string) error {
+	out := upgradeLog{m, u.ID}
+	if m.NativeUpgrade == nil {
+		return errors.New("This Core cannot upgrade agents that run as a system service")
+	}
+	newVersion := m.Current
+	if c, ok := Compare(newVersion, agentVersion); ok && c <= 0 {
+		return fmt.Errorf("The agent already runs %s, not older than Core's %s", agentVersion, newVersion)
+	}
+	m.stage(u.ID, "download")
+	file, manifest, signature, err := m.nativeBinary(ctx, platform)
+	if err != nil {
+		return err
+	}
+	name := binaryPlatform(platform)
+	fmt.Fprintf(out, "Sending the signed %s agent for %s to %s.\n", newVersion, name, u.Name)
+	upgrade := agentprotocol.NativeUpgrade{ID: u.ID, Version: newVersion, Platform: name, Manifest: manifest, Signature: signature, Timeout: nativeTimeout}
+	if err = m.NativeUpgrade(ctx, u.Target, upgrade, file, out); err != nil {
+		return fmt.Errorf("The agent did not start the upgrade: %w", err)
+	}
+	m.stage(u.ID, "reconnect")
+	fmt.Fprintln(out, "Waiting for the agent to restart and reconnect.")
+	deadline := time.Now().Add(nativeTimeout + time.Minute)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(agentPoll):
+		}
+		var current, note string
+		if m.DB.QueryRow(ctx, `SELECT version,upgrade_note FROM agents WHERE id=$1`, u.Target).Scan(&current, &note) != nil {
+			continue
+		}
+		switch note {
+		case u.ID + ":rolled-back":
+			return &rolledBack{"The new agent did not reach Core in time; the previous version runs again (see journalctl -u wemanageit-agent-upgrade-* on the server)"}
+		case u.ID + ":failed":
+			return errors.New("The upgrade helper failed on the server; see journalctl -u wemanageit-agent-upgrade-* there")
+		}
+		if current == newVersion {
+			fmt.Fprintf(out, "The agent reconnected with %s.\n", current)
+			m.finish(u.ID, "succeeded", "Upgraded to "+current)
+			return nil
+		}
+	}
+	return errors.New("The agent did not reconnect with the new version in time; check the server")
 }

@@ -42,7 +42,7 @@ func TestAgentEligibility(t *testing.T) {
 		// Agents from before in-app upgrades are checked when upgraded.
 		{"docker", "", "", true},
 	} {
-		if got := agentEligibility(c.kind, c.container, c.image); got.Eligible != c.want || (!got.Eligible && got.Reason == "") {
+		if got := agentEligibility(c.kind, c.container, c.image, ""); got.Eligible != c.want || (!got.Eligible && got.Reason == "") {
 			t.Errorf("agentEligibility(%q, %q, %q) = %+v", c.kind, c.container, c.image, got)
 		}
 	}
