@@ -2703,7 +2703,7 @@ export interface Operations {
   callPluginHandler(id: string, handler: string, body: PluginCallInput): Promise<PluginResult>;
   /**
    * List what plugins add outside their pages.
-   * Container panels, Identity & access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.
+   * Container panels, Identity & Access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.
    * `GET /api/plugins/contributions` · requires any role.
    */
   listWhatPluginsAddOutsideTheirPages(query?: Query): Promise<PluginContribution[]>;
@@ -2762,7 +2762,7 @@ export interface Operations {
    */
   listPluginSEvents(id: string, query?: Query): Promise<PluginEvent[]>;
   /**
-   * Draw a plugin's Identity & access tab.
+   * Draw a plugin's Identity & Access tab.
    * Runs the tab's view handler for the chosen connection; the result holds blocks.
    * `POST /api/plugins/{id}/identity-tab` · requires administrator.
    */
@@ -3031,7 +3031,7 @@ export interface Operations {
    */
   readServerMonitoringStatus(query?: Query): Promise<MonitoredServer[]>;
   /**
-   * Read the Infrastructure overview.
+   * Read the Infrastructure Overview.
    * Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds.
    * `GET /api/infrastructure/overview` · requires any role.
    */
@@ -4567,7 +4567,7 @@ export interface Operations {
   addStatusPageDomain(id: string, body: StatusDomainInput): Promise<StatusDomain>;
   /**
    * Change a status page domain.
-   * tls acme, internal or proxy. Base domain names take their mode from the Status settings. domain is the domain's ID or name.
+   * tls acme, internal or proxy. Base domain names take their mode from the Status Settings page. domain is the domain's ID or name.
    * `PUT /api/uptime/pages/{id}/domains/{domain}` · requires administrator.
    */
   changeStatusPageDomain(id: string, domain: string, body: StatusDomainTLS): Promise<StatusDomain>;
@@ -4914,7 +4914,7 @@ export interface Operations {
   deleteAction(id: string, body: Version): Promise<OK>;
   /**
    * Run an Action.
-   * Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
+   * Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
    * `POST /api/actions/{id}/run` · requires administrator.
    */
   runAction(id: string, body: ActionRun): Promise<Job>;
@@ -5027,7 +5027,7 @@ export interface Operations {
   listConnectionResources(query?: Query): Promise<ConnectionResource[]>;
   /**
    * Create a connection resource.
-   * Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.
+   * Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared Configuration, for administrators only.
    * `POST /api/connection-resources` · requires any role.
    */
   createConnectionResource(body: ConnectionResourceInput): Promise<ConnectionResource>;
@@ -5497,7 +5497,7 @@ export interface Operations {
   readDependencyLock(key: string, query?: Query): Promise<ActionLock>;
   /**
    * Read dependency settings.
-   * Private registries by ecosystem, the cache retention and the S3 cache bucket. Credentials are Shared configuration secret names.
+   * Private registries by ecosystem, the cache retention and the S3 cache bucket. Credentials are Shared Configuration secret names.
    * `GET /api/action-dependencies/settings` · requires administrator.
    */
   readDependencySettings(query?: Query): Promise<ActionDependencySettings>;
@@ -5751,7 +5751,7 @@ export interface Operations {
   runEdgeJob(id: string): Promise<Job>;
   /**
    * List Edge job runs.
-   * The 50 latest runs, newest first, each with its servers' execution states; output is in Jobs & Executions.
+   * The 50 latest runs, newest first, each with its servers' execution states; output is in Executions.
    * `GET /api/fleets/edge-jobs/{id}/runs` · requires any role.
    */
   listEdgeJobRuns(id: string, query?: Query): Promise<FleetEdgeRun[]>;

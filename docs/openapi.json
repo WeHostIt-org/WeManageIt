@@ -92478,7 +92478,7 @@
     },
     "/api/action-dependencies/settings": {
       "get": {
-        "description": "Private registries by ecosystem, the cache retention and the S3 cache bucket. Credentials are Shared configuration secret names.",
+        "description": "Private registries by ecosystem, the cache retention and the S3 cache bucket. Credentials are Shared Configuration secret names.",
         "operationId": "get_api_action_dependencies_settings",
         "parameters": [],
         "responses": {
@@ -95648,7 +95648,7 @@
     },
     "/api/actions/{id}/run": {
       "post": {
-        "description": "Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.",
+        "description": "Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.",
         "operationId": "post_api_actions_id_run",
         "parameters": [
           {
@@ -135448,7 +135448,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.",
+        "description": "Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared Configuration, for administrators only.",
         "operationId": "post_api_connection_resources",
         "parameters": [
           {
@@ -165285,7 +165285,7 @@
     },
     "/api/fleets/edge-jobs/{id}/runs": {
       "get": {
-        "description": "The 50 latest runs, newest first, each with its servers' execution states; output is in Jobs \u0026 Executions.",
+        "description": "The 50 latest runs, newest first, each with its servers' execution states; output is in Executions.",
         "operationId": "get_api_fleets_edge_jobs_id_runs",
         "parameters": [
           {
@@ -191292,7 +191292,7 @@
             "apiKey": []
           }
         ],
-        "summary": "Read the Infrastructure overview",
+        "summary": "Read the Infrastructure Overview",
         "tags": [
           "infrastructure"
         ],
@@ -226900,7 +226900,7 @@
     },
     "/api/plugins/contributions": {
       "get": {
-        "description": "Container panels, Identity \u0026 access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.",
+        "description": "Container panels, Identity \u0026 Access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.",
         "operationId": "get_api_plugins_contributions",
         "parameters": [],
         "responses": {
@@ -230040,7 +230040,7 @@
             "apiKey": []
           }
         ],
-        "summary": "Draw a plugin's Identity \u0026 access tab",
+        "summary": "Draw a plugin's Identity \u0026 Access tab",
         "tags": [
           "plugins"
         ],
@@ -268171,7 +268171,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "tls acme, internal or proxy. Base domain names take their mode from the Status settings. domain is the domain's ID or name.",
+        "description": "tls acme, internal or proxy. Base domain names take their mode from the Status Settings page. domain is the domain's ID or name.",
         "operationId": "put_api_uptime_pages_id_domains_domain_",
         "parameters": [
           {
