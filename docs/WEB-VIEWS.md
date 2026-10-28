@@ -1,43 +1,43 @@
 # Web views
 
-**Web views** is a workspace area for the web pages you keep open next to WeManageIt: Grafana, a router, Uptime Kuma, a NAS, or the admin page of an app in one of your containers. You arrange them on **boards**, as a grid of tiles or as tabs. Pages come from two places:
+**Web Views** is a workspace area for the web pages you keep open next to WeManageIt: Grafana, a router, Uptime Kuma, a NAS, or the admin page of an app in one of your containers. You arrange them on **boards**, as a grid of tiles or as tabs. Pages come from two places:
 
 - **Any address**, pasted or typed (`grafana.lan:3000` becomes `https://grafana.lan:3000/`; IP addresses and single names get `http://`).
 - **Web interfaces found on your servers**, from the containers you can see (below).
 
-Choose **Web views** in the header's area switcher. It has three pages: **Boards**, **Web apps** and, for administrators, **Embed policy**.
+Choose **Web Views** in the header's area switcher. It has three pages: **Boards**, **Web Apps** and, for administrators, **Embed Policy**.
 
 ## Boards
 
 Each board belongs to the person who made it. Nobody else sees it, administrators included. You can keep up to 50 boards of up to 48 pages each. Boards remember their layout and save every change at once. Two windows changing the same board don't overwrite each other: the second save is refused and the board reloads.
 
-- **New board**, **Rename board**, **Move board earlier or later** and **Delete board** are in the board strip and the board's **⋯** menu. Deleting a board removes its pages from WeManageIt; the pages and containers themselves are not touched.
+- **New Board**, **Rename Board…**, **Move Board Earlier** or **Later** and **Delete Board…** are in the board strip and the board's **⋯** menu. Deleting a board removes its pages from WeManageIt; the pages and containers themselves are not touched.
 - **Grid** places tiles on twelve columns.
   - Drag a tile by its grip to move it, or focus the grip and use the arrow keys, Home and End.
   - Drag the corner handle to resize it in columns and rows, or focus the handle and use the arrow keys.
   - The tile menu can also make a tile wider, narrower, taller or shorter, and move it.
   - Below 800 pixels, tiles stack in one column.
 - **Tabs** shows one page at a time. Pages you have opened stay loaded, so switching tabs keeps their state. The arrow keys, Home and End move between tabs.
-- Each page has **Reload**, **Open in a new tab**, **Full screen** and a menu with **Edit page** and **Remove from board**.
-- **Edit page** changes the title, the address, the width and height, the zoom (50–100%), automatic reloading (every 30 seconds to every hour, while the window is visible) and the sandbox.
+- Each page has **Reload**, **Open in a new tab**, **Full screen** and a menu with **Edit Page…** and **Remove From Board**.
+- **Edit Page…** changes the title, the address, the width and height, the zoom (50–100%), automatic reloading (every 30 seconds to every hour, while the window is visible) and the sandbox.
 - A page found on a container shows the container's state beside its title (Healthy, Running, Starting, Unhealthy, Stopped or Not found), refreshed every minute. Selecting it opens the container's page.
 
 With no boards yet, Boards offers to create one and suggests web interfaces found on your servers; one click adds a suggestion to a new board. An empty board makes the same suggestions.
 
 ## Adding pages
 
-**Add page** opens a picker:
+**Add Page** opens a picker:
 
 - Type to search the web interfaces found on your servers by name, container, image, stack, server or address. **Running only** is on by default. With several servers, a server filter appears.
 - Each container shows its state and health, and one button per address, such as **Traefik grafana.example.com** or **Port 3000**. Ports that are not usual web ports are marked *maybe not web*. Addresses already on the board are ticked.
-- Type or paste an address and press Enter, or select **Add this page**, to add any page.
+- Type or paste an address and press Enter, or select **Add This Page**, to add any page.
 - A server that cannot be read is named ("Not checked: …"), not left out silently.
 
 When a page is added, WeManageIt checks it (see [Page checks](#page-checks)) to take its title and icon. The picker stays open, so you can add several pages, and says how many you have added.
 
 ## Web apps
 
-**Web apps** lists every web interface found, server by server: the app, its state, each address with where it came from, and a menu to add it to one of your boards. Select an app to open its container.
+**Web Apps** lists every web interface found, server by server: the app, its state, each address with where it came from, and a menu to add it to one of your boards. Select an app to open its container.
 
 WeManageIt finds web interfaces in each server's containers from:
 
@@ -62,7 +62,7 @@ Published ports need the address that browsers use to reach the server. WeManage
 2. otherwise, the host of the server's `https://`, `tcp://` or `ssh://` endpoint;
 3. for Core's local engine socket, the host you reached WeManageIt at.
 
-Agent servers do not report an address. Until one is saved, their web ports are listed as needing it. Administrators, and people with write access to the server, set it under **Web apps → Set address**, or straight from the picker. The address is a host name or IP address, without a scheme or port. Leaving it empty goes back to the endpoint's host.
+Agent servers do not report an address. Until one is saved, their web ports are listed as needing it. Administrators, and people with write access to the server, set it under **Web Apps → Set Address**, or straight from the picker. The address is a host name or IP address, without a scheme or port. Leaving it empty goes back to the endpoint's host.
 
 ## Page checks
 
@@ -71,7 +71,7 @@ WeManageIt can fetch a page from its own network to read its title and icon, and
 A page refuses framing when its `Content-Security-Policy` has a `frame-ancestors` directive that does not include WeManageIt's address, or, without one, when it sends `X-Frame-Options: DENY` or `SAMEORIGIN`. Instead of a blank tile, it shows a card that says so and why, for example "It sends X-Frame-Options: DENY", with:
 
 - **Open in a new tab**;
-- **Try embedding anyway**, for when Core's view is wrong (the browser may see a different page);
+- **Try Embedding Anyway**, for when Core's view is wrong (the browser may see a different page);
 - **Check again**.
 
 Results are kept for the browser session.
@@ -104,7 +104,7 @@ To keep checks from being used to probe the network:
 
 ## Embed policy
 
-Administrators set what people may embed under **Web views → Embed policy**:
+Administrators set what people may embed under **Web Views → Embed Policy**:
 
 | Setting | Default | Effect |
 | --- | --- | --- |
