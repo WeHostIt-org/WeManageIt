@@ -330,9 +330,15 @@ export function Panel({
   );
 }
 
-export function Facts({ items }: { items: [string, ReactNode | undefined][] }) {
+export function Facts({
+  items,
+  className,
+}: {
+  items: [string, ReactNode | undefined][];
+  className?: string;
+}) {
   return (
-    <dl className="facts">
+    <dl className={className ? "facts " + className : "facts"}>
       {items
         .filter(([, v]) => v !== undefined)
         .map(([k, v]) => (
