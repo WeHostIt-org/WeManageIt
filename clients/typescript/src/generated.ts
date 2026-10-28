@@ -42,6 +42,8 @@ export type AddonList = { addons: ({ category: string; connect: string[] | null;
 export type AddonUninstall = { id: string; jobId: string; state: string; };
 export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: boolean; toUserId: string; };
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
+export type AdoptDirectoriesInput = { apply?: boolean; };
+export type AdoptedDirectory = { id: string; message: string; name: string; outcome: string; workingDirectory: string; };
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; id: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; };
 export type AgentApprove = { fingerprint?: string; };
 export type AgentInput = { name: string; tags?: string[]; };
@@ -847,8 +849,8 @@ export type Settings = { allowContainerRemoval?: boolean; inspectRole?: "viewer"
 export type Setup = { password: string; setupToken: string; username: string; };
 export type ShiftList = { final: ({ ends: string; layer: string; name: string; starts: string; userId: string; })[] | null; from: string; layers: Record<string, ({ ends: string; layer: string; name: string; starts: string; userId: string; })[] | null> | null; to: string; };
 export type SignalInput = { alertId: number; };
-export type Stack = { configuration: { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: string; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; }; definition: string; environmentId: string; gitCommit: string; gitLatest: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; webhookSecret: boolean; };
-export type StackConfiguration = { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: "" | "editor" | "host" | "git"; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; };
+export type Stack = { configuration: { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: string; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; }; definition: string; environmentId: string; gitCommit: string; gitLatest: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; webhookSecret: boolean; };
+export type StackConfiguration = { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: "" | "editor" | "host" | "git"; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; };
 export type StackInput = { configuration?: StackConfiguration; definition?: string; environmentId: string; import?: boolean; name: string; version?: number; };
 export type StackRun = { services?: string[]; version?: number; };
 export type StackServices = { health: string; services: ComposeService[]; };
@@ -3153,6 +3155,12 @@ export interface Operations {
    * `POST /api/stacks/{id}/webhook/secret` · requires administrator.
    */
   setGitStackSWebhookSecret(id: string, body: StackWebhookSecretInput): Promise<StackWebhook>;
+  /**
+   * Adopt Git Stacks' running directories.
+   * For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
+   * `POST /api/stacks/working-directories` · requires administrator.
+   */
+  adoptGitStacksRunningDirectories(body: AdoptDirectoriesInput): Promise<AdoptedDirectory[]>;
   /**
    * Read stack services and health.
    * Observed containers only; ignored services do not affect aggregate health.
@@ -8889,6 +8897,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addResponder: ["POST","/api/incidents/{id}/responders",["id"],true],
   addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
   addTLSEndpoint: ["POST","/api/compliance/endpoints",[],true],
+  adoptGitStacksRunningDirectories: ["POST","/api/stacks/working-directories",[],true],
   analyseImpactOfOperation: ["POST","/api/inventory/impact",[],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyInstanceConfiguration: ["POST","/api/instance/config/apply",[],true],

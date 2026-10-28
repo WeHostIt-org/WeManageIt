@@ -23,6 +23,9 @@
 #   --backups           backup policies (restic)
 #   --machine-backups   machine images of this server (implies --backups)
 #   --builds            image builds
+#   --projects          Git Stacks, in /var/lib/wemanageit-agent/projects
+#   --stack-dirs DIRS   comma-separated directories adopted Git Stacks keep
+#                       running in, such as /etc/komodo/stacks (systemd only)
 #   --terminal          host shells (systemd only)
 #   --uptime            uptime checks for Status (a vantage point)
 #   --force             replace an existing installation and identity
@@ -38,7 +41,7 @@ set -eu
 
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
-host_management= backups= builds= terminal= machine_backups= uptime=
+host_management= backups= builds= terminal= machine_backups= uptime= projects= stack_dirs=
 
 fail() { printf 'wemanageit-agent: %s\n' "$*" >&2; exit 1; }
 say() { printf '==> %s\n' "$*"; }
@@ -166,6 +169,8 @@ UNIT
 	[ -z "$backups" ] || flags="$flags -backups"
 	[ -z "$machine_backups" ] || flags="$flags -machine-backups"
 	[ -z "$builds" ] || flags="$flags -builds"
+	[ -z "$projects" ] || flags="$flags -projects /var/lib/wemanageit-agent/projects"
+	[ -z "$stack_dirs" ] || flags="$flags -stack-dirs $stack_dirs"
 	[ -z "$terminal" ] || flags="$flags -terminal"
 	[ -z "$uptime" ] || flags="$flags -uptime"
 	if [ -n "$ca_file" ]; then
@@ -179,6 +184,8 @@ UNIT
 			echo "[Service]"
 			echo "ExecStart="
 			echo "ExecStart=/usr/local/bin/wemanageit-agent -core \${WMI_CORE} -name \${WMI_NAME}$flags"
+			# Adopted Git Stacks write into their own directories.
+			[ -z "$stack_dirs" ] || echo "ReadWritePaths=$(printf '%s' "$stack_dirs" | tr ',' ' ')"
 			# Backup policies read home directories.
 			[ -z "$backups" ] || echo "ProtectHome=read-only"
 			# Block images of logical volumes take LVM snapshots.
@@ -325,6 +332,8 @@ main() {
 		--backups) backups=1; shift ;;
 		--machine-backups) machine_backups=1 backups=1; shift ;;
 		--builds) builds=1; shift ;;
+		--projects) projects=1; shift ;;
+		--stack-dirs) stack_dirs=${2:-}; shift 2 ;;
 		--terminal) terminal=1; shift ;;
 		--uptime) uptime=1; shift ;;
 		--force) force=1; shift ;;
@@ -341,6 +350,10 @@ main() {
 	[ "$(id -u)" -eq 0 ] || fail "run as root, for example with sudo"
 	[ "$(uname -s)" = Linux ] || fail "this installer supports Linux; see docs/AGENT-SETUP.md for macOS and Windows"
 	[ -n "$name" ] || name=$(uname -n)
+	if [ -n "$stack_dirs" ]; then
+		[ "$method" = systemd ] || fail "--stack-dirs needs the systemd method"
+		case ",$stack_dirs," in *[!A-Za-z0-9_.,/-]* | *,[!/]* | *,/,*) fail "--stack-dirs takes absolute directories other than /, separated by commas" ;; esac
+	fi
 	if [ -n "$ca_file" ]; then
 		# Work on a copy only root can change, then check its digest.
 		copy=$(mktemp)

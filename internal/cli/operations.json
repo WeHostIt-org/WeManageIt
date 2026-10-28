@@ -4885,6 +4885,18 @@
     "Status": 200
   },
   {
+    "Name": "adoptGitStacksRunningDirectories",
+    "Method": "POST",
+    "Path": "/api/stacks/working-directories",
+    "Title": "Adopt Git Stacks' running directories",
+    "Note": "For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.",
+    "Access": "admin",
+    "Input": "AdoptDirectoriesInput",
+    "Output": "AdoptedDirectory[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readStackServicesAndHealth",
     "Method": "GET",
     "Path": "/api/stacks/{id}/services",

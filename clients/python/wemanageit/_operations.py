@@ -3272,6 +3272,16 @@ class Operations:
         """
         return self.call("POST", self._path("/api/stacks/{id}/webhook/secret", {"id": id}), None, body)
 
+    def adopt_git_stacks_running_directories(self, body: Any) -> Any:
+        """Adopt Git Stacks' running directories.
+
+        For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
+
+        ``POST /api/stacks/working-directories`` · requires administrator.
+        Body schema: ``AdoptDirectoriesInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/stacks/working-directories", None, body)
+
     def read_stack_services_and_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read stack services and health.
 

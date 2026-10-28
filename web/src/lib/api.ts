@@ -247,6 +247,8 @@ export type StackConfiguration = {
   preBuild?: boolean;
   destroyBeforeDeploy?: boolean;
   webhook?: { enabled: boolean; auth: string; forceDeploy: boolean };
+  // workingDirectory is where an adopted Git Stack runs on its Server.
+  workingDirectory?: string;
 };
 export type ResourceKind =
   | "environment"

@@ -3412,6 +3412,17 @@ impl Client {
         self.call("POST", &crate::path("/api/stacks/{id}/webhook/secret", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Adopt Git Stacks' running directories.
+    ///
+    /// For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
+    ///
+    /// `POST /api/stacks/working-directories` · requires administrator.
+    ///
+    /// Body schema: `AdoptDirectoriesInput` in the OpenAPI contract.
+    pub async fn adopt_git_stacks_running_directories<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/stacks/working-directories", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read stack services and health.
     ///
     /// Observed containers only; ignored services do not affect aggregate health.

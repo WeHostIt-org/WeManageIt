@@ -119,6 +119,9 @@ func validateGit(c Configuration) error {
 		}
 		seen[f] = true
 	}
+	if err := validateWorkingDirectory(c); err != nil {
+		return err
+	}
 	if c.EnvFilePath != "" && !cleanRelative(c.EnvFilePath) {
 		return errors.New("The env file path is a clean path inside the run directory, such as .env")
 	}
@@ -161,7 +164,7 @@ func validateCommon(c Configuration) error {
 			return errors.New("Authenticate webhooks as the repository's provider, GitHub or GitLab")
 		}
 	}
-	if c.Source != "git" && (c.Git != nil || c.EnvFilePath != "" || len(c.AdditionalEnvFiles) > 0) {
+	if c.Source != "git" && (c.Git != nil || c.EnvFilePath != "" || len(c.AdditionalEnvFiles) > 0 || c.WorkingDirectory != "") {
 		return errors.New("Repositories, env file paths and additional env files are for Git Stacks")
 	}
 	if c.PreBuild && c.Source != "git" && c.Source != "host" {

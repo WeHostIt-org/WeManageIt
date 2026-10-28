@@ -311,6 +311,13 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			}
 			base = append([]string{"compose", "--ansi", "never", "--project-name", in.Name}, files...)
 			workingDir = run
+			// Recreating containers from another directory would move their
+			// relative bind mounts.
+			if in.Action == "deploy" || in.Action == "create" {
+				if err := m.checkMovedMounts(ctx, env, in.Name, run); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	if in.Options != nil {

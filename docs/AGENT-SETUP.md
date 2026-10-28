@@ -142,7 +142,11 @@ Repository checkouts are off unless the agent runs with `-checkouts`, because th
 
 ## Projects with repository files
 
-Git Stacks, and Git repositories set to deploy with their repository's files, need the agent's `-projects` directory, where each project's files are kept between deployments. Install [deploy/wemanageit-agent-projects.conf](../deploy/wemanageit-agent-projects.conf) as a drop-in (or set `wemanageit_agent_projects` with the Ansible role) and restart the agent. When the agent runs in a container, mount the directory at the same path on the host and in the container, so bind mounts in the Compose files point at real host paths. See [Git Stacks](STACKS.md#git-stacks) and [GIT.md](GIT.md#deploying-with-the-repositorys-files).
+Git Stacks, and Git repositories set to deploy with their repository's files, need a directory for each project's files, kept between deployments. Set `WMI_PROJECTS=/var/lib/wemanageit-agent/projects` for the agent: install [deploy/wemanageit-agent-projects.conf](../deploy/wemanageit-agent-projects.conf) as `/etc/systemd/system/wemanageit-agent.service.d/projects.conf` (it sets the variable and keeps the options the installer gave), or install with `--projects`, or set `wemanageit_agent_projects` with the Ansible role; then restart the agent. `-projects DIR` on the command line does the same. When the agent runs in a container, mount the directory at the same path on the host and in the container, so bind mounts in the Compose files point at real host paths. See [Git Stacks](STACKS.md#git-stacks) and [GIT.md](GIT.md#deploying-with-the-repositorys-files).
+
+## Adopted Stacks and their directories
+
+A Git Stack adopted from another tool keeps running in the directory its containers already ran from, such as `/etc/komodo/stacks/<stack>/<run directory>`, so its relative bind mounts keep their data ([Adopted Stacks](STACKS.md#adopted-stacks-and-their-working-directory)). The agent writes the commit's files there only below the directories in `WMI_STACK_DIRS`, and systemd's sandbox must let it write them: install [deploy/wemanageit-agent-stack-dirs.conf](../deploy/wemanageit-agent-stack-dirs.conf) as `/etc/systemd/system/wemanageit-agent.service.d/stack-dirs.conf`, change `/etc/komodo/stacks` in both lines to where your stacks live, then run `systemctl daemon-reload && systemctl restart wemanageit-agent`. New installs take `--stack-dirs /etc/komodo/stacks`. Such Stacks do not need `-projects`. For Core's own engine, set `WMI_STACK_DIRS` for Core.
 
 ## Image builds
 
