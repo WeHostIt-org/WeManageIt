@@ -38,7 +38,7 @@ Every browser page has **Open in Explore**, which carries its query over.
 |---|---|---|
 | Metrics | Agents (node_exporter and cAdvisor names), Core itself (`job="wemanageit"`), scrape jobs, OpenTelemetry (OTLP/HTTP), Prometheus remote write, text import; history of servers, Kubernetes and uptime monitors read in place as `wmi_host_*`, `wmi_kube_*` and `wmi_uptime_*` | 15 days raw, 90 days at 5 minutes, 400 days hourly |
 | Logs | Core's service logs, agent container and journal logs (warnings and errors by default), log files you allow, OpenTelemetry logs | 7 days |
-| Traces | Core's own requests and executions (10 % of traces), OpenTelemetry traces | 3 days |
+| Traces | Core's own executions (10 % of traces; its API and outbound requests only while OpenTelemetry export is on), OpenTelemetry traces | 3 days |
 
 Retention is set under **Observe → Telemetry Storage → Retention**: raw samples up to 400 days, each rollup at least as long as the one before, logs up to 400 days and traces up to 90. The same form sets the **Default agent log collection** (warnings and errors, everything, or off). Data is kept in Postgres in partitions that are dropped whole, so retention never slows the database. Retention applies to the Postgres store; engines keep their own.
 
