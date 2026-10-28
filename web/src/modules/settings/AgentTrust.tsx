@@ -80,8 +80,10 @@ export function AgentTrust() {
         {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
       </section>
     );
-  const online = o.servers.filter((s) => s.online),
-    pinned = online.filter((s) => s.trust === "pinned"),
+  // Agents still pinned to Core's authority only; offline ones take the
+  // choice when they reconnect, unless they can no longer verify Core.
+  const pinned = o.servers.filter((s) => s.trust === "pinned"),
+    offline = pinned.filter((s) => !s.online && !s.problem),
     problems = o.servers.filter((s) => s.problem);
   return (
     <section className="panel" aria-label="Agent Trust" id="agent-trust">
@@ -113,24 +115,29 @@ export function AgentTrust() {
             {problems.length === 1
               ? `${problems[0].name} can't verify Core's certificate`
               : `${problems.length} Servers can't verify Core's certificate`}
-            . Core can no longer tell them; on each, run the installer with
-            --update-options --system-roots (and its other options), or set
-            WMI_SYSTEM_ROOTS=true in /etc/wemanageit/agent.env and restart the
-            agent.
+            , so Core can no longer reach{" "}
+            {problems.length === 1 ? "it" : "them"} to change what{" "}
+            {problems.length === 1 ? "it trusts" : "they trust"}. On each, run
+            the installer with --update-options --system-roots (and its other
+            options), or set WMI_SYSTEM_ROOTS=true in /etc/wemanageit/agent.env
+            and restart the agent.
           </Status>
         </p>
       )}
-      {o.mode === "both" && online.length > 0 && (
+      {o.mode === "both" && o.servers.length > 0 && (
         <p>
           {pinned.length === 0 ? (
             <Status tone="good">
-              Every connected agent trusts both. Change Core&rsquo;s certificate
-              now; afterwards, stop trusting the private authority.
+              Every agent trusts both. Change Core&rsquo;s certificate now;
+              afterwards, stop trusting the private authority.
             </Status>
           ) : (
-            <Status tone="neutral">
-              {online.length - pinned.length} of {online.length} connected
-              agents trust both. The others take it within an hour.
+            <Status tone="warn">
+              {o.servers.length - pinned.length} of {o.servers.length} agents
+              trust both. Connected agents take it within an hour
+              {offline.length > 0 &&
+                `; ${offline.map((s) => s.name).join(", ")} ${offline.length === 1 ? "is" : "are"} offline and will refuse a new certificate until ${offline.length === 1 ? "it reconnects" : "they reconnect"}`}
+              .
             </Status>
           )}
         </p>
@@ -195,39 +202,41 @@ export function AgentTrust() {
         )}
       </div>
       {o.servers.length > 0 && (
-        <table aria-label="Agent trust by Server">
-          <thead>
-            <tr>
-              <th>Server</th>
-              <th>Trusts</th>
-              <th>State</th>
-            </tr>
-          </thead>
-          <tbody>
-            {o.servers.map((s) => (
-              <tr key={s.id}>
-                <td>{s.name}</td>
-                <td>{trusts[s.trust]}</td>
-                <td>
-                  {s.problem ? (
-                    <span
-                      title={`Reported ${new Date(s.problem.at).toLocaleString()}`}
-                    >
-                      <Badge tone="bad">
-                        Can&rsquo;t verify Core&rsquo;s certificate (issued by{" "}
-                        {s.problem.issuer})
-                      </Badge>
-                    </span>
-                  ) : s.online ? (
-                    <Badge tone="good">Connected</Badge>
-                  ) : (
-                    <Badge tone="neutral">Offline</Badge>
-                  )}
-                </td>
+        <div className="table-scroll">
+          <table aria-label="Agent trust by Server">
+            <thead>
+              <tr>
+                <th>Server</th>
+                <th>Trusts</th>
+                <th>State</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {o.servers.map((s) => (
+                <tr key={s.id}>
+                  <td>{s.name}</td>
+                  <td>{trusts[s.trust]}</td>
+                  <td>
+                    {s.problem ? (
+                      <span
+                        title={`Reported ${new Date(s.problem.at).toLocaleString()}`}
+                      >
+                        <Badge tone="bad">
+                          Can&rsquo;t verify Core&rsquo;s certificate (issued by{" "}
+                          {s.problem.issuer})
+                        </Badge>
+                      </span>
+                    ) : s.online ? (
+                      <Badge tone="good">Connected</Badge>
+                    ) : (
+                      <Badge tone="neutral">Offline</Badge>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {o.updatedAt && (
         <p className="muted small">

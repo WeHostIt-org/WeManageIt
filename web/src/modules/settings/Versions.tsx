@@ -277,9 +277,11 @@ export function Versions() {
       )}
       <p className="muted small">
         Upgrade Core first, then agents. Core and agents that run the :latest
-        image upgrade from here. Pinned images, agents installed as a binary and
-        Kubernetes agents are upgraded where they're deployed (see “Upgrading
-        agents by hand” in docs/UPGRADES.md).
+        image upgrade from here, and so do agents that run as the system
+        service, which check the signed release themselves. Pinned images, older
+        system services, other binary installs and Kubernetes agents are
+        upgraded where they're deployed (see “Upgrading agents by hand” in
+        docs/UPGRADES.md).
       </p>
       {behind.length > 0 && (
         <div className="notice versions-agents" aria-label="Agent upgrades">

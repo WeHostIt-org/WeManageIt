@@ -146,7 +146,7 @@ func TestInstallCommandPinsCoreAuthority(t *testing.T) {
 		t.Error("recovery hook passes the key on a command line")
 	}
 	// The script verifies the digest itself, and passes the authority on.
-	for _, s := range []string{`--ca-sha256) ca_sha256=`, `[ "$got" = "$ca_sha256" ] || fail`, `--cacert "$ca_file"`, `-ca /etc/wemanageit/core-ca.pem`, `-ca=/etc/wemanageit/core-ca.pem`} {
+	for _, s := range []string{`--ca-sha256) ca_sha256=`, `[ "$got" = "$ca_sha256" ] || fail`, `--cacert "$3"`, `fetch "$1" "$2" "$ca_file"`, `-ca /etc/wemanageit/core-ca.pem`, `-ca=/etc/wemanageit/core-ca.pem`} {
 		if !bytes.Contains(installScript, []byte(s)) {
 			t.Errorf("install.sh lacks %s", s)
 		}
