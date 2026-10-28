@@ -386,8 +386,10 @@ func (m *Module) dryRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if _, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id"))); err != nil {
+	if plan, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id"))); err != nil {
 		platform.Error(w, 404, "Plan not found")
+		return
+	} else if !planActive(w, plan) {
 		return
 	}
 	runner := platform.CurrentUser(r)
@@ -685,6 +687,9 @@ func (m *Module) requestApproval(w http.ResponseWriter, r *http.Request) {
 	plan, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id")))
 	if err != nil {
 		platform.Error(w, 404, "Plan not found")
+		return
+	}
+	if !planActive(w, plan) {
 		return
 	}
 	if plan.Status != "draft" && plan.Status != "rejected" {

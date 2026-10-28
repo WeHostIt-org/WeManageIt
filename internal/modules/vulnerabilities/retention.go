@@ -8,7 +8,8 @@ import (
 // prune removes records older than the policy keeps, at most once a day:
 // resolved findings with their history, scan history (keeping each SBOM's
 // latest), gate decisions, finished remediation runs, AI drafts, report
-// deliveries and backup run history (keeping each policy's latest).
+// deliveries, backup run history (keeping each policy's latest) and
+// remediation plans (cleanPlans).
 func (m *Module) prune(ctx context.Context, g Governance) error {
 	var last *time.Time
 	if err := m.DB.QueryRow(ctx, `SELECT pruned_at FROM vuln_settings`).Scan(&last); err != nil {
@@ -42,6 +43,9 @@ func (m *Module) prune(ctx context.Context, g Governance) error {
 		if _, err := m.DB.Exec(ctx, s.sql, m.now().AddDate(0, 0, -s.days)); err != nil {
 			return err
 		}
+	}
+	if err := m.cleanPlans(ctx, r); err != nil {
+		return err
 	}
 	_, err := m.DB.Exec(ctx, `UPDATE vuln_settings SET pruned_at=$1`, m.now())
 	return err

@@ -5,11 +5,14 @@ import {
 } from "../marketplace/Contributions";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  Archive,
+  ArchiveRestore,
   Check,
   FileUp,
   ListChecks,
   RefreshCw,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -17,6 +20,7 @@ import {
   PolicyMore,
   RunsPanel,
   StepPlaces,
+  runTone,
 } from "./Remediation";
 import {
   PatchingPolicy,
@@ -554,6 +558,40 @@ const actionLabels: Record<string, string> = {
   "no-fix": "No fix available",
 };
 
+const runLabels: Record<string, string> = {
+  succeeded: "Succeeded",
+  partial: "Partly succeeded",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  scheduled: "Scheduled",
+  queued: "Queued",
+  running: "Running",
+};
+
+// lastActivity is when anything last happened to a plan: made, reviewed
+// or run.
+function lastActivity(p: Plan) {
+  return Math.max(
+    Date.parse(p.createdAt),
+    p.reviewedAt ? Date.parse(p.reviewedAt) : 0,
+    p.lastRun ? Date.parse(p.lastRun.finishedAt ?? p.lastRun.createdAt) : 0,
+  );
+}
+
+// planBusy is a plan waiting in Approvals or with a run in progress, which
+// is not archived.
+function planBusy(p: Plan) {
+  return (
+    p.status === "pending" ||
+    ["scheduled", "queued", "running"].includes(p.lastRun?.status ?? "")
+  );
+}
+
+type PlanBatch = {
+  done: string[];
+  skipped: { id: string; name: string; reason: string }[];
+};
+
 export function Plans({
   data,
   role,
@@ -573,18 +611,67 @@ export function Plans({
     [environment, setEnvironment] = useState(""),
     [priority, setPriority] = useState<string[]>(["P1", "P2"]),
     [note, setNote] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [archived, setArchived] = useState(false),
+    [status, setStatus] = useState(""),
+    [lastRun, setLastRun] = useState(""),
+    [idleDays, setIdleDays] = useState(0),
+    [server, setServer] = useState(""),
+    [selected, setSelected] = useState<string[]>([]),
+    [notice, setNotice] = useState(""),
+    [remove, setRemove] = useState<Plan | null>(null);
+  const admin = role === "admin";
   async function load() {
     try {
-      setPlans(await api<Plan[]>("/vulnerabilities/plans"));
+      setPlans(
+        await api<Plan[]>(
+          "/vulnerabilities/plans" + (archived ? "?archived=true" : ""),
+        ),
+      );
       setError("");
     } catch (e) {
       setError(message(e));
     }
   }
   useEffect(() => {
+    setSelected([]);
     void load();
-  }, []);
+  }, [archived]);
+  const shown = (plans ?? []).filter(
+    (p) =>
+      (!status || p.status === status) &&
+      (!lastRun || (p.lastRun?.status ?? "never") === lastRun) &&
+      (!idleDays || Date.now() - lastActivity(p) > idleDays * 86_400_000) &&
+      (!server || p.filter.environment === server),
+  );
+  const selectable = shown.filter((p) => archived || !planBusy(p));
+  const allSelected =
+    selectable.length > 0 && selectable.every((p) => selected.includes(p.id));
+  // Only selected plans the filters still show are archived or restored.
+  const chosen = selected.filter((id) => shown.some((p) => p.id === id));
+  // batch archives or restores plans and says what it skipped and why.
+  async function batch(action: "archive" | "restore", ids: string[]) {
+    try {
+      const r = await api<PlanBatch>(
+        `/vulnerabilities/plans/${action}`,
+        "POST",
+        { ids },
+      );
+      const n = r.done.length;
+      setNotice(
+        `${action === "archive" ? "Archived" : "Restored"} ${n} plan${n === 1 ? "" : "s"}.` +
+          r.skipped
+            .map((s) => ` Skipped ${s.name || s.id}: ${s.reason}.`)
+            .join(""),
+      );
+      setSelected([]);
+      setOpen(null);
+      setError("");
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   async function generate(e: FormEvent) {
     e.preventDefault();
     try {
@@ -649,25 +736,171 @@ export function Plans({
         </form>
       )}
       <ErrorBox error={error} />
-      {plans?.length === 0 && (
-        <Empty title="No Remediation Plans">
-          A plan turns open findings into steps: package upgrades, fixed images,
-          rebuilds, mitigations and documented no-fix conditions.
-        </Empty>
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
       )}
-      {plans && plans.length > 0 && (
+      {plans && (
+        <div className="toolbar" aria-label="Filter plans" role="group">
+          <select
+            aria-label="Show"
+            value={archived ? "archived" : "active"}
+            onChange={(e) => {
+              setNotice("");
+              setArchived(e.target.value === "archived");
+            }}
+          >
+            <option value="active">Active Plans</option>
+            <option value="archived">Archived Plans</option>
+          </select>
+          <select
+            aria-label="Status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">Any Status</option>
+            {Object.entries(planStatus).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Last run"
+            value={lastRun}
+            onChange={(e) => setLastRun(e.target.value)}
+          >
+            <option value="">Any Last Run</option>
+            <option value="never">Never Run</option>
+            {Object.entries(runLabels).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Idle for"
+            value={idleDays}
+            onChange={(e) => setIdleDays(Number(e.target.value))}
+          >
+            <option value={0}>Any Age</option>
+            {[30, 90, 180, 365].map((d) => (
+              <option key={d} value={d}>
+                Idle {d}+ Days
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Server"
+            value={server}
+            onChange={(e) => setServer(e.target.value)}
+          >
+            <option value="">Every Server</option>
+            {environments
+              .filter((e) => e.kind === "docker")
+              .map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+          </select>
+        </div>
+      )}
+      {admin && chosen.length > 0 && (
+        <div className="toolbar" role="group" aria-label="Selected plans">
+          <span>
+            {chosen.length} plan{chosen.length === 1 ? "" : "s"} selected
+          </span>
+          {archived ? (
+            <button
+              className="primary"
+              onClick={() => void batch("restore", chosen)}
+            >
+              <ArchiveRestore size={16} />
+              Restore Selected
+            </button>
+          ) : (
+            <button
+              className="primary"
+              onClick={() => void batch("archive", chosen)}
+            >
+              <Archive size={16} />
+              Archive Selected
+            </button>
+          )}
+          <button onClick={() => setSelected([])}>
+            <X size={16} />
+            Clear Selection
+          </button>
+        </div>
+      )}
+      {plans?.length === 0 &&
+        (archived ? (
+          <Empty title="No Archived Plans">
+            Archived plans keep their runs and audit history, and can be
+            restored.
+          </Empty>
+        ) : (
+          <Empty title="No Remediation Plans">
+            A plan turns open findings into steps: package upgrades, fixed
+            images, rebuilds, mitigations and documented no-fix conditions.
+          </Empty>
+        ))}
+      {plans && plans.length > 0 && shown.length === 0 && (
+        <p className="muted">No plans match these filters.</p>
+      )}
+      {shown.length > 0 && (
         <div className="table-wrap">
           <table aria-label="Plans">
             <thead>
               <tr>
+                {admin && (
+                  <th>
+                    <input
+                      type="checkbox"
+                      aria-label="Select all shown plans"
+                      checked={allSelected}
+                      disabled={selectable.length === 0}
+                      onChange={(e) =>
+                        setSelected(
+                          e.target.checked ? selectable.map((p) => p.id) : [],
+                        )
+                      }
+                    />
+                  </th>
+                )}
                 <th>PLAN</th>
                 <th>STEPS</th>
                 <th>STATUS</th>
+                <th>LAST RUN</th>
               </tr>
             </thead>
             <tbody>
-              {plans.map((p) => (
+              {shown.map((p) => (
                 <tr key={p.id}>
+                  {admin && (
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${p.name}`}
+                        title={
+                          !archived && planBusy(p)
+                            ? "Waiting in Approvals or running"
+                            : undefined
+                        }
+                        disabled={!archived && planBusy(p)}
+                        checked={selected.includes(p.id)}
+                        onChange={(e) =>
+                          setSelected(
+                            e.target.checked
+                              ? [...selected, p.id]
+                              : selected.filter((id) => id !== p.id),
+                          )
+                        }
+                      />
+                    </td>
+                  )}
                   <td>
                     <button className="link-button" onClick={() => setOpen(p)}>
                       {p.name}
@@ -699,6 +932,25 @@ export function Plans({
                         {p.reviewedBy}, {day(p.reviewedAt)}
                       </small>
                     )}
+                    {p.archivedAt && (
+                      <small>
+                        Archived by {p.archivedBy}, {day(p.archivedAt)}
+                      </small>
+                    )}
+                  </td>
+                  <td>
+                    {p.lastRun ? (
+                      <>
+                        <Badge tone={runTone[p.lastRun.status] ?? "neutral"}>
+                          {runLabels[p.lastRun.status] ?? p.lastRun.status}
+                        </Badge>
+                        <small>
+                          {day(p.lastRun.finishedAt ?? p.lastRun.createdAt)}
+                        </small>
+                      </>
+                    ) : (
+                      <span className="muted">Never run</span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -708,6 +960,35 @@ export function Plans({
       )}
       {open && (
         <Modal title={open.name} onClose={() => setOpen(null)} wide>
+          {open.archivedAt && (
+            <p className="notice" role="note">
+              Archived by {open.archivedBy} on {day(open.archivedAt)}. It is
+              not changed or run until it is restored.
+            </p>
+          )}
+          {admin && (
+            <div className="button-row">
+              {open.archivedAt ? (
+                <>
+                  <button onClick={() => void batch("restore", [open.id])}>
+                    <ArchiveRestore size={16} />
+                    Restore Plan
+                  </button>
+                  <button className="danger" onClick={() => setRemove(open)}>
+                    <Trash2 size={16} />
+                    Delete Plan
+                  </button>
+                </>
+              ) : (
+                !planBusy(open) && (
+                  <button onClick={() => void batch("archive", [open.id])}>
+                    <Archive size={16} />
+                    Archive Plan
+                  </button>
+                )
+              )}
+            </div>
+          )}
           <PlanSummary plan={open} />
           <ol className="plain-list plan-items" aria-label="Plan steps">
             {open.items.map((item, i) => (
@@ -776,7 +1057,7 @@ export function Plans({
           <PlanReview
             plan={open}
             policy={data.policy}
-            operator={role !== "viewer"}
+            operator={role !== "viewer" && !open.archivedAt}
             onJob={onJob}
             onChanged={() =>
               void api<Plan>(`/vulnerabilities/plans/${open.id}`)
@@ -787,7 +1068,10 @@ export function Plans({
                 .catch((e) => setError(message(e)))
             }
           />
-          {role === "admin" && !open.auto && open.status !== "stale" && (
+          {admin &&
+            !open.auto &&
+            !open.archivedAt &&
+            open.status !== "stale" && (
             <PlanAmendment
               plan={open}
               onChanged={(p) => {
@@ -796,8 +1080,13 @@ export function Plans({
               }}
             />
           )}
-          <RunsPanel plan={open} admin={role === "admin"} onJob={onJob} />
-          {open.status === "pending" ||
+          <RunsPanel
+            plan={open}
+            admin={admin && !open.archivedAt}
+            onJob={onJob}
+          />
+          {open.archivedAt ||
+          open.status === "pending" ||
           open.status === "stale" ||
           (data.policy.patching?.approval?.mode === "approvals" &&
             open.status !== "reviewed") ? null : open.status === "reviewed" ? (
@@ -834,6 +1123,36 @@ export function Plans({
               </div>
             )
           )}
+        </Modal>
+      )}
+      {remove && (
+        <Modal title="Delete Plan?" onClose={() => setRemove(null)}>
+          <p>
+            <strong>{remove.name}</strong> is deleted with its runs and their
+            step logs. The audit log keeps a record of the plan and what
+            happened to it. This cannot be undone.
+          </p>
+          <div className="form-actions">
+            <button onClick={() => setRemove(null)}>Cancel</button>
+            <button
+              className="danger"
+              onClick={() =>
+                void api(`/vulnerabilities/plans/${remove.id}`, "DELETE")
+                  .then(() => {
+                    setNotice(`Deleted ${remove.name}.`);
+                    setRemove(null);
+                    setOpen(null);
+                    void load();
+                  })
+                  .catch((e) => {
+                    setRemove(null);
+                    setError(message(e));
+                  })
+              }
+            >
+              Delete Plan
+            </button>
+          </div>
         </Modal>
       )}
     </>

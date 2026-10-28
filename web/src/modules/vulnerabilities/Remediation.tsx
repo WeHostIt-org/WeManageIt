@@ -14,7 +14,7 @@ import {
   type Window,
 } from "./shared";
 
-const runTone: Record<string, string> = {
+export const runTone: Record<string, string> = {
   succeeded: "good",
   partial: "warn",
   failed: "bad",
@@ -641,6 +641,8 @@ export function PolicyMore({
             ["draftDays", "AI drafts"],
             ["reportDays", "Sent reports"],
             ["backupRunDays", "Backup run history"],
+            ["planArchiveDays", "Idle remediation plans, then archived"],
+            ["planDeleteDays", "Archived remediation plans"],
           ] as [keyof Policy["retention"], string][]
         ).map(([k, label]) =>
           number(label, policy.retention[k], (n) =>

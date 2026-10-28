@@ -118,6 +118,19 @@ type Plan struct {
 	Procedures map[string]string `json:"procedures"`
 	Override   string            `json:"override"`
 	AmendedBy  string            `json:"amendedBy"`
+	// Archived plans are hidden from the list and do not change or run
+	// until restored; ArchivedBy is "system" when retention archived it.
+	ArchivedAt *time.Time `json:"archivedAt"`
+	ArchivedBy string     `json:"archivedBy"`
+	// LastRun is the plan's latest run, in lists.
+	LastRun *PlanRun `json:"lastRun,omitempty"`
+}
+
+// PlanRun is the status and times of a plan's latest run.
+type PlanRun struct {
+	Status     string     `json:"status"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	FinishedAt *time.Time `json:"finishedAt"`
 }
 
 // PlanAmendment sets a plan's Procedure substitutions and override reason.
@@ -437,13 +450,14 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 	return items, nil
 }
 
-const planColumns = `id::text,name,status,filter,items,created_by,created_at,reviewed_by,reviewed_at,review_note,version,summary,dry_run,COALESCE(approval_id::text,''),auto,procedures,override,amended_by`
+const planColumns = `id::text,name,status,filter,items,created_by,created_at,reviewed_by,reviewed_at,review_note,version,summary,dry_run,COALESCE(approval_id::text,''),auto,procedures,override,amended_by,
+ archived_at,archived_by`
 
-func scanPlan(row pgx.Row) (Plan, error) {
+func scanPlan(row pgx.Row, extra ...any) (Plan, error) {
 	var p Plan
 	var filter, items, summary, dry, procedures []byte
-	err := row.Scan(&p.ID, &p.Name, &p.Status, &filter, &items, &p.CreatedBy, &p.CreatedAt, &p.ReviewedBy, &p.ReviewedAt, &p.ReviewNote, &p.Version, &summary, &dry, &p.ApprovalID, &p.Auto,
-		&procedures, &p.Override, &p.AmendedBy)
+	err := row.Scan(append([]any{&p.ID, &p.Name, &p.Status, &filter, &items, &p.CreatedBy, &p.CreatedAt, &p.ReviewedBy, &p.ReviewedAt, &p.ReviewNote, &p.Version, &summary, &dry, &p.ApprovalID, &p.Auto,
+		&procedures, &p.Override, &p.AmendedBy, &p.ArchivedAt, &p.ArchivedBy}, extra...)...)
 	_ = json.Unmarshal(filter, &p.Filter)
 	_ = json.Unmarshal(items, &p.Items)
 	_ = json.Unmarshal(summary, &p.Summary)
@@ -463,7 +477,11 @@ func (m *Module) plans(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT `+planColumns+` FROM vuln_plans WHERE $1 OR filter->>'environment'=ANY($2) ORDER BY created_at DESC LIMIT 100`, sc.all, sc.envs)
+	// Archived plans are listed apart, with ?archived=true.
+	archived := r.URL.Query().Get("archived") == "true"
+	rows, err := m.DB.Query(r.Context(), `SELECT `+planColumns+`,l.run_status,l.run_created,l.run_finished FROM vuln_plans
+ LEFT JOIN LATERAL (SELECT status AS run_status,created_at AS run_created,finished_at AS run_finished FROM vuln_runs WHERE plan_id=vuln_plans.id ORDER BY created_at DESC LIMIT 1) l ON true
+ WHERE ($1 OR filter->>'environment'=ANY($2)) AND (archived_at IS NOT NULL)=$3 ORDER BY created_at DESC LIMIT 500`, sc.all, sc.envs, archived)
 	if err != nil {
 		platform.Error(w, 500, "Could not load plans")
 		return
@@ -471,10 +489,15 @@ func (m *Module) plans(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	out := []Plan{}
 	for rows.Next() {
-		p, err := scanPlan(rows)
+		var status *string
+		var created, finished *time.Time
+		p, err := scanPlan(rows, &status, &created, &finished)
 		if err != nil {
 			platform.Error(w, 500, "Could not load plans")
 			return
+		}
+		if status != nil {
+			p.LastRun = &PlanRun{Status: *status, CreatedAt: *created, FinishedAt: finished}
 		}
 		out = append(out, p)
 	}
@@ -586,7 +609,7 @@ func (m *Module) reviewPlan(w http.ResponseWriter, r *http.Request) {
 	if g.Patching.Approval.NoSelfApproval {
 		fourEyes = u.Username
 	}
-	tag, err := m.DB.Exec(r.Context(), `UPDATE vuln_plans SET status='reviewed',reviewed_by=$2,reviewed_at=now(),review_note=$3 WHERE id::text=$1 AND status IN ('draft','rejected')
+	tag, err := m.DB.Exec(r.Context(), `UPDATE vuln_plans SET status='reviewed',reviewed_by=$2,reviewed_at=now(),review_note=$3 WHERE id::text=$1 AND status IN ('draft','rejected') AND archived_at IS NULL
  AND ($4='' OR amended_by<>$4 OR (override='' AND procedures='{}'::jsonb))`,
 		r.PathValue("id"), u.Username, strings.TrimSpace(in.Note), fourEyes)
 	if err != nil {
@@ -599,7 +622,7 @@ func (m *Module) reviewPlan(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, "You set this plan's override or Procedure substitutions; another administrator reviews them")
 			return
 		}
-		platform.Error(w, 409, "The plan was reviewed already or deleted")
+		platform.Error(w, 409, "The plan was reviewed already, archived or deleted")
 		return
 	}
 	platform.Audit(m.DB, r, "vulnerability.plan.review", r.PathValue("id"), "success")
@@ -626,6 +649,9 @@ func (m *Module) amendPlan(w http.ResponseWriter, r *http.Request) {
 	plan, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id")))
 	if err != nil {
 		platform.Error(w, 404, "Plan not found")
+		return
+	}
+	if !planActive(w, plan) {
 		return
 	}
 	if plan.Status == "stale" || plan.Auto != "" {
@@ -755,19 +781,6 @@ func placeNames(places []PlanPlace) string {
 		out = append(out, s)
 	}
 	return strings.Join(out, "; ")
-}
-
-func (m *Module) removePlan(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
-	}
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM vuln_plans WHERE id::text=$1`, r.PathValue("id"))
-	if err != nil || tag.RowsAffected() == 0 {
-		platform.Error(w, 404, "Plan not found")
-		return
-	}
-	platform.Audit(m.DB, r, "vulnerability.plan.delete", r.PathValue("id"), "success")
-	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
 var changeLabel = map[string]string{"digest": "the same tag, rebuilt", "patch": "a patch release", "minor": "a minor release", "major": "a major release"}

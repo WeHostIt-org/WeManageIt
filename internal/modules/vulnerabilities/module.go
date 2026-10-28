@@ -496,6 +496,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=12)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, archiveSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',12);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, wake: make(chan struct{}, 1)}, tx.Commit(ctx)
 }
 
@@ -542,6 +550,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/vulnerabilities/gate", m.gateDecisions)
 	mux.HandleFunc("GET /api/vulnerabilities/plans", m.plans)
 	mux.HandleFunc("POST /api/vulnerabilities/plans", m.createPlan)
+	mux.HandleFunc("POST /api/vulnerabilities/plans/archive", m.archivePlans)
+	mux.HandleFunc("POST /api/vulnerabilities/plans/restore", m.restorePlans)
 	mux.HandleFunc("GET /api/vulnerabilities/plans/{id}", m.plan)
 	mux.HandleFunc("PUT /api/vulnerabilities/plans/{id}/review", m.reviewPlan)
 	mux.HandleFunc("PUT /api/vulnerabilities/plans/{id}/amendment", m.amendPlan)

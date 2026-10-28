@@ -10523,11 +10523,33 @@ impl Client {
 
     /// List remediation plans.
     ///
-    /// Newest first, with their items and review.
+    /// Newest first (up to 500), with their items, review and lastRun (the latest run's status and times). Archived plans are left out; archived=true lists only them.
     ///
     /// `GET /api/vulnerabilities/plans` · requires any role.
     pub async fn list_remediation_plans(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/vulnerabilities/plans", query, None).await
+    }
+
+    /// Archive remediation plans.
+    ///
+    /// Archives up to 500 plans by ID: they leave the list, keep their runs, approvals and audit history, and are not changed, dry-run, approved or run until restored. Plans waiting in Approvals or with a run scheduled, queued or running are skipped, with the reason, and the rest are archived. Each plan is recorded in the audit log (vulnerability.plan.archive; refused for skipped plans). Also done by the policy's retention.planArchiveDays.
+    ///
+    /// `POST /api/vulnerabilities/plans/archive` · requires administrator.
+    ///
+    /// Body schema: `PlanSelection` in the OpenAPI contract.
+    pub async fn archive_remediation_plans<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/plans/archive", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore archived remediation plans.
+    ///
+    /// Returns archived plans to the list with the status they had; plans not archived are skipped with the reason. Recorded in the audit log (vulnerability.plan.restore).
+    ///
+    /// `POST /api/vulnerabilities/plans/restore` · requires administrator.
+    ///
+    /// Body schema: `PlanSelection` in the OpenAPI contract.
+    pub async fn restore_archived_remediation_plans<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/plans/restore", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Generate a remediation plan.
@@ -10599,6 +10621,8 @@ impl Client {
     }
 
     /// Delete a remediation plan.
+    ///
+    /// Deletes an archived plan and its runs; 409 when the plan is not archived. Needs a step-up by default. The audit log keeps the plan's history (vulnerability.plan.delete, with its name and how many runs went). Also done by the policy's retention.planDeleteDays.
     ///
     /// `DELETE /api/vulnerabilities/plans/{id}` · requires administrator.
     pub async fn delete_remediation_plan(&self, id: &str) -> Result<Value> {
