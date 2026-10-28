@@ -53,6 +53,7 @@ import {
   type TerminalRequest,
   type Resource,
 } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import {
   Details,
   DetailsEditor,
@@ -256,6 +257,10 @@ export default function Stacks({
       if (s) choose(s);
     });
   }, [focus?.stack]);
+  // The list and its states follow saves, deploys and other Stack jobs, by
+  // anyone; the editor keeps its own input. Reading every state asks each
+  // Server, so it polls only once a minute while the stream is down.
+  useLive(["api:/stacks", "job@compose:*"], load, { poll: 60_000 });
   useEffect(() => {
     if (focus?.service) setFilters((f) => ({ ...f, text: focus.service! }));
   }, [focus]);

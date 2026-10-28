@@ -6,6 +6,7 @@ import { api, message, type Container, type Stack } from "../../lib/api";
 import { ErrorBox, Modal } from "../../components/ui";
 import { Ago, Facts, Panel, Status } from "../../components/workspace";
 import { JobDialog } from "../jobs/JobDialog";
+import { useLive } from "../../lib/live";
 import { diffLines } from "./gitdiff";
 
 export type CommitInfo = {
@@ -367,6 +368,10 @@ export default function GitInfo({ stack }: { stack: Stack }) {
       .then((r) => setServices(r.services))
       .catch((e) => setServiceError(message(e)));
   }, [stack.id, stack.version, stack.gitCommit]);
+  // The deployed commit follows the Stack's changes and the deploy it started.
+  useLive([`api:/stacks/${stack.id}`, ...(job ? [`job:${job}`] : [])], () =>
+    load(),
+  );
   async function deploy() {
     setConfirm(false);
     setError("");
