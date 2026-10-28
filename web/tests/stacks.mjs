@@ -348,6 +348,54 @@ try {
     (await api("/stacks")).filter((s) => s.name === "blog").length,
     0,
   );
+  // A Git Stack on Core's local engine has an Info tab. Its repository
+  // answers nothing here, so the fetch fails with Git's error, never with
+  // credentials.
+  const local = await api("/environments", "POST", {
+    name: "Local engine",
+    endpoint: "unix:///var/run/docker.sock",
+    tags: [],
+  });
+  const unreachable = await api("/git/repositories", "POST", {
+    name: "unreachable",
+    url: "https://127.0.0.1:9/team/blog.git",
+    provider: "gitlab",
+    branch: "main",
+  });
+  const gitStack = await api("/stacks", "POST", {
+    name: "blog-info",
+    environmentId: local.id,
+    definition: "",
+    configuration: {
+      source: "git",
+      files: [],
+      hostFiles: [],
+      envFile: "",
+      bindings: {},
+      arguments: {},
+      ignoredServices: [],
+      git: {
+        repositoryId: unreachable.id,
+        branch: "",
+        commit: "",
+        runDirectory: "",
+        filePaths: ["compose.yaml"],
+        reclone: false,
+      },
+    },
+  });
+  await page.goto(`${base}/#stack/${gitStack.id}/info`);
+  await expect(
+    page.getByRole("tab", { name: "Info", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  for (const panel of ["Deployed", "Latest", "Compose Files", "Services"])
+    await expect(
+      page.getByRole("heading", { name: panel, exact: true }),
+    ).toBeVisible();
+  await expect(page.getByRole("alert").first()).toContainText(
+    "Git operation failed",
+    { timeout: 90000 },
+  );
   // Reload abandons the deliberately rejected host edit; the saved editor bundle persists.
   await page.reload();
   await go("Compose Stacks");

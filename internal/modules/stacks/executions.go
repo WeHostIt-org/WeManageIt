@@ -169,10 +169,16 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		defer checkout.Close()
 		in.Archive, in.Commit, in.File = checkout.Archive, checkout.Commit, in.Options.Configuration.Git.Files()[0]
 		in.Definition, in.gitFiles = checkout.Files[0], checkout.Files
+		// The Server hands back the configuration it rendered for the
+		// deploy on a marker line, kept with the deploy's record.
+		capture := &configCapture{w: output}
+		output = capture
+		defer capture.flush()
 		if in.Action == "deploy" && in.StackID != "" {
 			defer func() {
 				if result == nil {
 					m.recordGit(ctx, in.StackID, checkout.Commit, checkout.Files[0], true)
+					m.recordDeployment(ctx, in, checkout, capture)
 				}
 			}()
 		}
@@ -388,6 +394,17 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		command = exec.CommandContext
 	}
 	for _, step := range steps {
+		// A Git Stack keeps the configuration Compose is about to apply.
+		if step[0] == "up" && in.Action == "deploy" && in.Options != nil && in.Options.Configuration.Source == "git" {
+			values := []string{}
+			for _, v := range in.Options.Variables {
+				values = append(values, v)
+			}
+			for _, v := range parseEnv(in.Options.Configuration.EnvFile) {
+				values = append(values, v)
+			}
+			m.renderConfig(ctx, base, workingDir, env, values, output)
+		}
 		fmt.Fprintf(output, "Running Compose %s for %s.\n", step[0], in.Name)
 		cmd := command(ctx, "docker", append(append([]string{}, base...), step...)...)
 		platform.IsolateCommand(cmd)

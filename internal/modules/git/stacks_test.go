@@ -25,6 +25,14 @@ import (
 // committed on main; it returns the URL, the server's CA and the commit.
 func gitServer(t *testing.T, files map[string]string) (string, string, string) {
 	t.Helper()
+	address, ca, sha, _ := gitServerPush(t, files)
+	return address, ca, sha
+}
+
+// gitServerPush is gitServer, with a function that commits more files to
+// main and returns the new commit.
+func gitServerPush(t *testing.T, files map[string]string) (string, string, string, func(map[string]string, string) string) {
+	t.Helper()
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("git executable required")
@@ -54,7 +62,9 @@ func gitServer(t *testing.T, files map[string]string) (string, string, string) {
 	run("commit", "-m", "fixture")
 	sha := run("rev-parse", "HEAD")
 	run("clone", "--bare", source, filepath.Join(root, "project.git"))
-	handler := &cgi.Handler{Path: git, Args: []string{"http-backend"}, Dir: root, Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + filepath.Join(root, "empty")}}
+	handler := &cgi.Handler{Path: git, Args: []string{"http-backend"}, Dir: root, Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + filepath.Join(root, "empty"),
+		// Like GitHub and GitLab, serve partial fetches (commits only).
+		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=uploadpack.allowFilter", "GIT_CONFIG_VALUE_0=true"}}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if u, p, ok := r.BasicAuth(); !ok || u != "reader" || p != "private-token" {
 			w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
@@ -65,7 +75,18 @@ func gitServer(t *testing.T, files map[string]string) (string, string, string) {
 	}))
 	t.Cleanup(server.Close)
 	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.TLS.Certificates[0].Certificate[0]}))
-	return server.URL + "/project.git", ca, sha
+	push := func(changes map[string]string, message string) string {
+		t.Helper()
+		for name, body := range changes {
+			_ = os.MkdirAll(filepath.Join(source, filepath.Dir(name)), 0700)
+			_ = os.WriteFile(filepath.Join(source, name), []byte(body), 0600)
+		}
+		run("add", ".")
+		run("commit", "-m", message)
+		run("push", filepath.Join(root, "project.git"), "main")
+		return run("rev-parse", "HEAD")
+	}
+	return server.URL + "/project.git", ca, sha, push
 }
 
 func hook(t *testing.T, mux http.Handler, path, token, ref, after string, want int) map[string]any {
@@ -125,7 +146,7 @@ func TestGitStacks(t *testing.T) {
 	}
 
 	// Core fetches the commit with its files.
-	checkout, err := m.FetchStack(ctx, git, io.Discard)
+	checkout, err := m.FetchStack(ctx, git, nil, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +178,7 @@ func TestGitStacks(t *testing.T) {
 	}
 	bad := git
 	bad.FilePaths = []string{"absent.yaml"}
-	if _, err = m.FetchStack(ctx, bad, io.Discard); err == nil {
+	if _, err = m.FetchStack(ctx, bad, nil, io.Discard); err == nil {
 		t.Fatal("missing Compose file fetched")
 	}
 	if head, err := m.StackHead(ctx, git); err != nil || head != sha {

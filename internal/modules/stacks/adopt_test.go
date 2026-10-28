@@ -11,7 +11,7 @@ import (
 
 // TestAdoptedWorkingDirectories records the directory an adopted Git
 // Stack's containers run from: when it is imported, and afterwards with
-// Adopt Running Directories.
+// Adopt Running Directories. It also keeps the last deploy records.
 func TestAdoptedWorkingDirectories(t *testing.T) {
 	m, h, u, env := stackFixture(t)
 	ctx := context.Background()
@@ -66,4 +66,29 @@ func TestAdoptedWorkingDirectories(t *testing.T) {
 		t.Fatalf("adoption audited %d times", audited)
 	}
 
+	// Deploy records: newest first, sealed, the last ten kept.
+	c := git("deploy")
+	c.EnvFile = "PASSWORD=hunter2\n"
+	in := execution{StackID: pangolin, Options: &ExecutionOptions{Configuration: c}}
+	for i := 0; i < KeptDeployments+2; i++ {
+		capture := &configCapture{config: "services:\n  web:\n    image: nginx\n", found: i%2 == 1}
+		m.recordDeployment(ctx, in, &GitCheckout{Commit: strings.Repeat(string(rune('a'+i)), 40), Branch: "main", Files: []string{"services: {web: {image: nginx}}\n"}, EnvFiles: []RecordFile{{Path: "deploy/common.env", Content: MaskEnv("TOKEN=x")}}}, capture)
+	}
+	records, err := m.Deployments(ctx, pangolin)
+	if err != nil || len(records) != KeptDeployments {
+		t.Fatalf("records %d %v", len(records), err)
+	}
+	newest := records[0]
+	if newest.Commit != strings.Repeat("l", 40) || newest.Branch != "main" || !newest.Rendered || !strings.Contains(newest.Config, "image: nginx") ||
+		len(newest.Files) != 1 || newest.Files[0].Path != "deploy/compose.yaml" || len(newest.Env) != 2 || strings.Contains(newest.Env[1].Content, "hunter2") {
+		t.Fatalf("newest %+v", newest)
+	}
+	if records[1].Rendered || records[1].Config != "" || records[1].Files != nil {
+		t.Fatalf("older records carry only their summary: %+v", records[1])
+	}
+	var sealed string
+	_ = m.DB.QueryRow(ctx, `SELECT record FROM stack_deployments WHERE stack_id=$1 ORDER BY id DESC LIMIT 1`, pangolin).Scan(&sealed)
+	if strings.Contains(sealed, "nginx") {
+		t.Fatal("a deploy record is stored in plain text")
+	}
 }

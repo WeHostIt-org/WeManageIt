@@ -13,12 +13,16 @@ import (
 )
 
 type Container struct {
-	ID     string            `json:"Id"`
-	Names  []string          `json:"Names"`
-	Image  string            `json:"Image"`
-	State  string            `json:"State"`
-	Status string            `json:"Status"`
-	Labels map[string]string `json:"Labels"`
+	ID     string   `json:"Id"`
+	Names  []string `json:"Names"`
+	Image  string   `json:"Image"`
+	State  string   `json:"State"`
+	Status string   `json:"Status"`
+	// ImageID is the image the container runs; Digests are its registry
+	// digests, listed when asked for (?digests=true).
+	ImageID string            `json:"ImageID,omitempty"`
+	Digests []string          `json:"Digests,omitempty"`
+	Labels  map[string]string `json:"Labels"`
 }
 type Service struct {
 	Name       string      `json:"name"`
@@ -156,6 +160,13 @@ func (m *Module) services(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, "Could not load services: "+err.Error())
 		return
 	}
+	if r.URL.Query().Get("digests") == "true" {
+		if digests, err := m.imageDigests(r.Context(), s.EnvironmentID); err == nil {
+			for i := range rows {
+				rows[i].Digests = digests[rows[i].ImageID]
+			}
+		}
+	}
 	services, health := serviceInventory(rows, s.Configuration.IgnoredServices)
 	platform.JSON(w, 200, map[string]any{"services": services, "health": health})
 }
@@ -205,6 +216,35 @@ func (m *Module) Health(ctx context.Context, environmentID string, rows []map[st
 		}
 		_, health := serviceInventory(mine, s.Configuration.IgnoredServices)
 		out = append(out, StackHealth{ID: s.ID, Name: s.Name, Health: health, Running: running, Containers: len(mine)})
+	}
+	return out, nil
+}
+
+// imageDigests maps a Server's image IDs to their registry digests.
+func (m *Module) imageDigests(ctx context.Context, environment string) (map[string][]string, error) {
+	e, tls, err := m.Environments.Get(ctx, environment)
+	if err != nil {
+		return nil, err
+	}
+	engine, err := containers.NewEngine(ctx, e, tls, m.Environments.AgentTransport)
+	if err != nil {
+		return nil, err
+	}
+	defer engine.Close()
+	b, err := engine.Call(ctx, "GET", "/images/json", nil)
+	if err != nil {
+		return nil, err
+	}
+	var images []struct {
+		ID          string   `json:"Id"`
+		RepoDigests []string `json:"RepoDigests"`
+	}
+	if err = json.Unmarshal(b, &images); err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, i := range images {
+		out[i.ID] = i.RepoDigests
 	}
 	return out, nil
 }

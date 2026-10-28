@@ -2677,3 +2677,59 @@ input[type="file"]::file-selector-button:hover {
   margin-left: 1rem;
   overflow-wrap: anywhere;
 }
+
+/* A Git Stack's Info: read-only files at the deployed and latest commits. */
+.git-file {
+  border-top: 1px solid var(--divider);
+  padding: 14px 0;
+}
+.git-file:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.git-file-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 10px;
+}
+.git-file-heading h4 {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.git-code {
+  margin: 0;
+  max-height: 520px;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--canvas);
+  font-family: Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  white-space: pre;
+}
+.git-code .tok-comment {
+  color: var(--text-detail);
+  font-style: italic;
+}
+.git-code .tok-key {
+  color: var(--cyan);
+}
+.git-code .tok-string {
+  color: var(--pink);
+}
+.git-code .diff-add {
+  background: color-mix(in srgb, var(--status-good) 18%, transparent);
+}
+.git-code .diff-del {
+  background: color-mix(in srgb, var(--status-bad) 18%, transparent);
+}
+.git-code .code-line {
+  display: block;
+  min-height: 1.5em;
+}

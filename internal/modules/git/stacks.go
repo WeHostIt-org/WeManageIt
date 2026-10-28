@@ -26,7 +26,7 @@ import (
 
 // FetchStack fetches a Git Stack's commit with its files: a tar of the
 // commit and the contents of its Compose files.
-func (m *Module) FetchStack(ctx context.Context, g stacks.GitSource, out io.Writer) (*stacks.GitCheckout, error) {
+func (m *Module) FetchStack(ctx context.Context, g stacks.GitSource, envFiles []string, out io.Writer) (*stacks.GitCheckout, error) {
 	repo, err := m.getRepo(ctx, g.RepositoryID)
 	if err != nil {
 		return nil, errors.New("The Stack's Git repository was deleted")
@@ -62,6 +62,16 @@ func (m *Module) FetchStack(ctx context.Context, g stacks.GitSource, out io.Writ
 		}
 		files = append(files, content)
 	}
+	// Env files the repository has are kept with the deploy, keys only.
+	env := []stacks.RecordFile{}
+	for _, f := range envFiles {
+		if mode, err := tree.run(1024, "ls-tree", tree.commit, "--", f); err != nil || strings.TrimSpace(mode) == "" {
+			continue
+		}
+		if content, err := tree.Read(f); err == nil {
+			env = append(env, stacks.RecordFile{Path: f, Content: stacks.MaskEnv(content)})
+		}
+	}
 	file, err := os.CreateTemp("", "wmi-git-stack-*.tar")
 	if err != nil {
 		return nil, err
@@ -78,7 +88,7 @@ func (m *Module) FetchStack(ctx context.Context, g stacks.GitSource, out io.Writ
 	tree.Close()
 	closeTree = false
 	fmt.Fprintf(out, "Resolved commit %s.\n", commit)
-	return &stacks.GitCheckout{Commit: commit, Archive: file.Name(), Files: files, Close: func() { os.Remove(file.Name()) }}, nil
+	return &stacks.GitCheckout{Commit: commit, Branch: repo.Branch, Archive: file.Name(), Files: files, EnvFiles: env, Close: func() { os.Remove(file.Name()) }}, nil
 }
 
 // StackRepository checks that a Git Stack's repository exists.
