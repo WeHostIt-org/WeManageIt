@@ -870,6 +870,22 @@
   padding: 0.375rem 0.625rem 0.375rem 2rem;
   font-size: var(--text-detail);
 }
+/* The find box and every tool share one height, so they sit on one
+   centre line; the prefix outranks the app-wide control height. */
+.ex-log .ex-log-tools {
+  --ex-tool: 2.25rem;
+}
+.ex-log .ex-log-tools .ex-log-find input[type="search"],
+.ex-log .ex-log-tools button {
+  height: var(--ex-tool);
+  min-height: var(--ex-tool);
+}
+.ex-log .ex-log-tools button.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--ex-tool);
+}
 .ex-log-count {
   color: var(--secondary);
   font-size: var(--text-detail);
@@ -973,6 +989,12 @@
   min-height: 1.25rem;
   color: var(--secondary);
   font-size: var(--text-detail);
+}
+/* With nothing to say, the status line takes no room and no gap, yet stays
+   a live region so a later message is still announced. */
+.ex-log-status:empty {
+  min-height: 0;
+  margin-top: -0.5rem;
 }
 
 /* Sheets: queue settings, and the run on narrow screens. */
