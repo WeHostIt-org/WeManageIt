@@ -35,7 +35,7 @@ Flagged images show **Floating tag** or **No tag** with why, and, when the regis
 
 ## Schedule and notifications
 
-The scheduled check is **on by default**, every 6 hours, for every Docker environment. Change the frequency (15 minutes to a week) or turn it off under **Image updates → Schedule and notifications**.
+The scheduled check is **on by default**, every 6 hours, for every Docker environment. Change the frequency (15 minutes to a week) or turn it off under **Infrastructure → Image Updates → Schedule and Notifications**.
 
 Scheduled checks run as executions:
 
@@ -43,9 +43,9 @@ Scheduled checks run as executions:
 - **Where they appear:** under **Executions**.
 - **Replicas:** with several Core replicas, each run starts once.
 
-**Check now** (administrators) runs the same check immediately. Operators can still use the per-environment **Check for updates** on the **Images** page.
+**Check Now** (administrators) runs the same check immediately. Operators can still use the per-environment **Check for Updates** on the **Images** page.
 
-When a check finds an update for the first time, it records it in **Recent activity**. If a **notification webhook** is set, it also posts JSON to that address:
+When a check finds an update for the first time, it records it in **Recent Activity**. If a **notification webhook** is set, it also posts JSON to that address:
 
 - `text` (and `content`) carries a readable summary, which Slack, Mattermost and Discord incoming webhooks accept;
 - `updates` lists each environment, image, new digest and outdated containers.
@@ -57,15 +57,15 @@ Each new digest is notified once. The address is encrypted and never shown again
 Turn automatic updates on per container or per saved Compose stack, with the checkbox next to the image. Each check that finds a newer image then queues a redeploy:
 
 - **Containers** are recreated with the image pulled again and their current configuration (environment, command, ports, volumes, restart policy and the settings WeManageIt does not edit). It is the same replacement as **Edit / redeploy**, with its revision check, so a container changed in the meantime is left alone.
-- **Compose stacks** run `docker compose up -d --pull always` for the services whose images changed. **Services excluded** from a stack are never updated automatically; list them under **Automatic updates**. Stacks managed by an agent need an upgraded agent to pull; older agents deploy without pulling.
+- **Compose stacks** run `docker compose up -d --pull always` for the services whose images changed, or for every service when the Stack's **Full stack** setting is on ([Stack settings](STACKS.md#updates-polling-and-webhooks)). **Services excluded** from a stack are never updated automatically; list them under **Automatic Updates** or in the Stack's **Ignore services during auto update**. Stacks managed by an agent need an upgraded agent to pull; older agents deploy without pulling.
 
 Each container or stack is updated once per new set of digests. A target that is busy with another operation is retried at the next check. Updates run as the administrator who turned them on, and stop with a recorded reason if that person is no longer an active administrator. Containers of Compose projects that are not saved as stacks can't be updated automatically.
 
-**Update now** queues the same redeploy immediately. For a stack, it updates every service except the excluded ones.
+**Update Now** queues the same redeploy immediately. For a stack, it updates every service except the excluded ones.
 
 ## Health checks and rollback
 
-Every update, on request or automatic, records which image each affected container runs (for a stack, its containers of the updated services), redeploys, and then watches the containers for the **health window** (60 seconds by default, 0 to 1800, under **Schedule and notifications**):
+Every update, on request or automatic, records which image each affected container runs (for a stack, its containers of the updated services), redeploys, and then watches the containers for the **health window** (60 seconds by default, 0 to 1800, under **Schedule and Notifications**):
 
 - each container that was running must keep running;
 - none may report *unhealthy* from its Docker health check, or still be *starting* when the window ends;
@@ -77,10 +77,10 @@ When that fails, or the redeploy fails after replacing containers, the update is
 
 A rollback restores images and configuration, not data. When the new version ran with write access to a volume or bind mount (read-only mounts and the Docker socket don't count), it may have changed that data, for example with a schema migration the previous version can't read. The rollback then leaves a **data decision**:
 
-- **Keep the data** as the new version left it, or
-- **Restore from backup**, from a snapshot taken before the update (Backups → Snapshots, as a reviewed restore). The decision records this; the restore itself is the reviewed restore, so you see what it replaces first.
+- **Keep the Data** as the new version left it, or
+- **Restore From Backup**, from a snapshot taken before the update (Backups → Snapshots, as a reviewed restore). The decision records this; the restore itself is the reviewed restore, so you see what it replaces first.
 
-Until it is decided, **Update now** is refused and automatic updates of that container or stack are held back. Decisions, with who made them and an optional note, are listed on the page and in the activity. With the [backup gate](#backup-gate) on, the data had a verified backup before the update ran.
+Until it is decided, **Update Now** is refused and automatic updates of that container or stack are held back. Decisions, with who made them and an optional note, are listed on the page under **Data Decisions After Rollbacks** and in the activity. With the [backup gate](#backup-gate) on, the data had a verified backup before the update ran.
 
 ## Procedures
 
@@ -88,14 +88,14 @@ The **Check image updates and apply automatic updates** step checks the selected
 
 ## Dashboard and API
 
-The overview shows an **Image updates** card with the images and containers that have updates.
+Dashboards can show an **Image updates** widget with the images and containers that have updates. The Infrastructure **Overview** counts waiting image updates and lists them under **Needs Attention** ([Infrastructure Overview](MONITORING.md#infrastructure-overview)).
 
 API routes:
 
 - `GET /api/image-updates`: settings, results, policies and the last 50 events. Everyone can read it.
 - `PUT /api/image-updates/settings`: current `version` required, plus `notifyUrl` or `clearNotify`, and `healthSeconds` (kept when left out).
 - `POST /api/image-updates/check`: optional `environmentId` and `apply`; returns 202 Job.
-- `PUT /api/image-updates/policies` and `DELETE /api/image-updates/policies/{id}`: `kind` container (`target` is the name, with `environmentId`) or stack (`target` is the stack ID, with `excluded`).
+- `PUT /api/image-updates/policies` and `DELETE /api/image-updates/policies/{id}`: `kind` container (`target` is the name, with `environmentId`) or stack (`target` is the stack ID, with `excluded` and `fullStack`).
 - `POST /api/image-updates/apply`: returns 202 Job; 409 while a data decision is pending.
 - `POST /api/image-updates/decisions/{id}`: `decision` keep or restore, optional `note`; 409 once decided.
 

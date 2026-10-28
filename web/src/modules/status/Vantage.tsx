@@ -218,7 +218,7 @@ export default function Vantage({ role }: { role: Role }) {
           <Empty title="No Agent Runs Uptime Checks Yet">
             Start an agent with <code>-uptime</code>, or tick{" "}
             <strong>Run uptime checks</strong> in its install command
-            (Infrastructure → Add environment), then approve it here. Monitors
+            (Add Environment, at the top of every page), then approve it here. Monitors
             then check from WeManageIt and the agents, and an outage is
             confirmed before anyone is told.
           </Empty>

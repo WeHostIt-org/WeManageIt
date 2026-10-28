@@ -4,7 +4,7 @@ A **Builder** is where [image builds](BUILDS.md) and [checkouts](CHECKOUTS.md) r
 
 There are two kinds:
 
-- **Servers you manage:** a pool of Docker engines and agent-managed servers. Each run takes the least busy online server with a free slot (**Runs per server at once**, 1–16). When every server is busy or offline, the run waits, saying so in its output, until a slot frees. Simultaneous runs therefore spread across the pool.
+- **Servers you manage:** a pool of Docker engines and agent-managed servers. Each run takes the least busy online server with a free slot (**Runs per Server at once**, 1–16). When every server is busy or offline, the run waits, saying so in its output, until a slot frees. Simultaneous runs therefore spread across the pool.
 - **Temporary AWS instances:** each run launches one EC2 instance, on-demand or Spot, runs the work on it and terminates it.
 
 Choose a Builder as **Build on** in an image build, or **Runs on** in a checkout.
@@ -17,7 +17,7 @@ Choose a Builder as **Build on** in an image build, or **Runs on** in a checkout
 - Checkouts need servers that run the agent, so a pool used by checkouts must contain only agent servers.
 - Builds on agent servers need the agent's `-builds` flag, and checkouts need `-checkouts`, as on a single server.
 
-**Check servers** reports how many of the pool's servers can take work.
+**Check Servers** reports how many of the pool's servers can take work.
 
 ## AWS instances
 
@@ -38,7 +38,7 @@ Settings: region, access key ID and secret access key (stored encrypted, write-o
 
 A minute-by-minute cleanup terminates instances whose execution has ended, for example after a Core restart. It also retries terminations AWS refused. The Builder page lists recent instances with their state and any error.
 
-**Check AWS access** asks AWS for a dry-run launch with the saved settings. It confirms the credentials, permissions, AMI and network settings without starting anything.
+**Check AWS Access** asks AWS for a dry-run launch with the saved settings. It confirms the credentials, permissions, AMI and network settings without starting anything.
 
 ### AWS permissions
 
@@ -47,7 +47,7 @@ The access key needs `ec2:RunInstances`, `ec2:TerminateInstances` and `ec2:Creat
 ## Builds and checkouts on a Builder
 
 - **Image builds** on a Builder must push their images, because the server that built them may be gone or different next time. They can use a Git repository or a Dockerfile written in WeManageIt, not a context on a server. Registry credentials scoped to particular environments do not apply to temporary instances; use credentials for every environment, or an instance profile for ECR.
-- **Checkouts** on a Builder start from a fresh clone each time: the on-clone script runs, then the command for **Run**, and the directory is removed afterwards. **Remove from server** does not apply. Their operations can run at the same time, spread across the Builder.
+- **Checkouts** on a Builder start from a fresh clone each time: the on-clone script runs, then the command for **Run**, and the directory is removed afterwards. **Remove From Server** does not apply. Their operations can run at the same time, spread across the Builder.
 - **Git webhooks:** the **Pull checkout** action pulls the pushed commit into a checkout. On a Builder with a saved command, each push clones afresh and runs that command, for example tests or a build script. **Build image** triggers work for builds on Builders as for any build.
 
 ## API

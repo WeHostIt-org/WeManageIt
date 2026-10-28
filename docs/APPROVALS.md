@@ -55,7 +55,7 @@ Each approval waits up to 30 days (7 by default) and then expires. Responses are
 
 ## Where people respond
 
-- **Approvals** (Automation): what waits in the selected workspace, with **you can respond** or **view only**, and **Recent** for answered ones. Workspace members who are not administrators see it too.
+- **Automation → Approvals**: what waits in the selected workspace, with **you can respond** or **view only**, and **Recent** for answered ones. Workspace members who are not administrators see it too.
 - The workflow run view and the Flow run view show the prompt inline.
 - The approval page (`/approve/…` with its token) works without the app. When the approval needs sign-in, it uses the signed-in session or asks the person to sign in.
 - Other systems `POST` the resume link with a JSON object as the response (or the cancel link, optionally with `{"message": …}`), for approvals open to anyone. Links are derived from a per-run secret with HMAC-SHA256, so they cannot be guessed or reused for another run.

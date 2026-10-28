@@ -1,5 +1,7 @@
 # Compliance and drift
 
+> **Status:** Built (v1.20.0, merged in !198 with the other core features). User docs: [Compliance](../COMPLIANCE.md).
+
 Status: **approved 2026-10-22** (see [Decisions](#19-decisions)); being built. Facts about today's code are from `main` at `4eea9450`.
 
 **Goal.** WeManageIt tells you, per server, stack, container, cluster, endpoint and workspace, how far your infrastructure is from the hardening benchmarks and the rules you wrote, what changed since it was deployed, and what to do about it. It blocks or flags changes that break your rules before they land, fixes what can be fixed through reviewed Procedures and Actions, records accepted risk with an owner and an expiry date, and produces reports an auditor can use.

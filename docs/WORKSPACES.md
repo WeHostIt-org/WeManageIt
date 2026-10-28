@@ -1,8 +1,8 @@
 # Automation workspaces
 
-Automation workspaces organize Actions, [Flows](FLOWS.md), Procedures and Schedules. Each workspace has its own members, folders, trash and settings. They are separate from the product areas in the header (Overview, Infrastructure, Automation and so on): a workspace is a namespace inside **Automation**, chosen with **Automation workspace** at the top of the Automation sidebar.
+Automation workspaces organize Actions (shown as **Scripts** in the sidebar), [Flows](FLOWS.md), [Apps](APPS.md), Procedures, Schedules, [HTTP routes](HTTP-ROUTES.md), [Triggers](TRIGGERS.md), [connection resources](AUTOMATION-RESOURCES.md) and [pipelines](AUTOMATION-PIPELINES.md). Each workspace has its own members, folders, trash and settings. They are separate from the product areas in the header (Overview, Infrastructure, Automation and so on): a workspace is a namespace inside **Automation**, chosen with **Automation workspace** at the top of the Automation sidebar.
 
-The design follows [the Automation workspace design plan](AUTOMATION-DESIGN-PLAN.md), stage A: workspaces, catalog and folders. Development and Production pairing, drafts and promotion are later stages and are not built yet.
+The design follows [the Automation workspace design plan](AUTOMATION-DESIGN-PLAN.md). Versions, Git sync, forks and promotion from a development workspace to its production one are described in [Delivery](DELIVERY.md).
 
 ## The default workspace
 
@@ -34,29 +34,29 @@ Permissions are listed under **Folders → Share**, and in the API as `GET /api/
 
 ## Members and invitations
 
-Under **Workspace settings**, workspace admins invite an existing account by its exact user name, as a viewer, operator, developer or workspace admin. The account cannot be browsed from there. The invitation appears on the invitee's **Workspace home**, with a count in the sidebar, until they accept or decline it or it expires after 14 days. Inviting again renews it. New people still join through registration and approval or an identity provider first.
+Under **Workspace Settings**, workspace admins invite an existing account by its exact user name, as a viewer, operator, developer or workspace admin. The account cannot be browsed from there. The invitation appears on the invitee's **Workspace Home**, with a count in the sidebar, until they accept or decline it or it expires after 14 days. Inviting again renews it. New people still join through registration and approval or an identity provider first.
 
 Workspace admins change roles and remove members; anyone can leave. A member who leaves stops owning the workspace's folders.
 
 ## Workspace home
 
-**Workspace home** is the workspace's catalog:
+**Workspace Home** is the workspace's catalog:
 
-- **Recent failures**: items whose last run failed.
+- **Recent Failures**: items whose last run failed.
 - **Search content** (see below).
-- **All items**: every Action, Flow, Procedure and Schedule, with its folder, tags, modification time and last run. You can filter by type, folder (including *No folder*), tag and text in names and descriptions.
+- **All items**: every Action, Flow, App, Procedure, Schedule, connection resource and pipeline, with its folder, tags, modification time and last run. You can filter by type, folder (including *No folder*), tag and text in names and descriptions.
 
 Selecting an item shows its details:
 
 - its definition: an Action's script and default arguments, a Flow's steps drawn as a graph, a Procedure's stages, or a Schedule's timing
 - its last 20 runs, with their output and results; a Flow run also shows each step's state on the graph, and members can open its steps' executions
 - for workspace admins and people who may edit it, its folder
-- for developers, **Open in Actions/Flows/Procedures**
-- for administrators, also **Edit tags**, **Move** and **Delete**
+- for developers, **Open in** the item's page (for example **Open in Flows**)
+- for administrators, also **Edit Tags**, **Move** and **Delete**
 
 ## Groups
 
-Workspace admins and administrators name groups of the workspace's members in **Workspace settings → Groups**. [Approvals](APPROVALS.md) can be limited to a group's members. Removing a member takes them out of its groups.
+Workspace admins and administrators name groups of the workspace's members in **Workspace Settings → Groups**. [Approvals](APPROVALS.md) can be limited to a group's members. Removing a member takes them out of its groups.
 
 ## Folders
 
@@ -64,7 +64,7 @@ Folders group a workspace's items. Each folder has owners: members who manage it
 
 ## Tags
 
-Items use the same tags as **Resources**: administrators edit them from an item's details or in Resources, and the catalog filters by them. Kinds added to workspaces later get tags the same way.
+Items use the same tags as other resources: administrators edit them from an item's details (**Edit Tags**), and the catalog filters by them.
 
 ## Search
 
@@ -102,7 +102,7 @@ What a restore does not bring back:
 - a Schedule's occurrence history, which is deleted with the Schedule
 - a Procedure's webhook delivery history
 
-Entries are removed for good after the workspace's retention, 30 days by default and 1–365 days under **Workspace settings**. The trash keeps the stored item as it was, so Action scripts and webhook secrets stay encrypted.
+Entries are removed for good after the workspace's retention, 30 days by default and 1–365 days under **Workspace Settings**. The trash keeps the stored item as it was, so Action scripts and webhook secrets stay encrypted.
 
 ## Co-editing Actions
 
@@ -121,7 +121,7 @@ Each workspace has a name (1–80 characters, no slash), a description, a colour
 
 ## Error handler
 
-**Workspace settings → Error handler** names an Action of the workspace that runs whenever one of the workspace's Actions or Flows fails. It gets these arguments, and keeps those it declares:
+**Workspace Settings → Error Handler** names an Action of the workspace that runs whenever one of the workspace's Actions or Flows fails. It gets these arguments, and keeps those it declares:
 
 | Argument | Value |
 |---|---|
@@ -145,12 +145,12 @@ The handler runs **as the administrator who set it**, like a Schedule. Only admi
 
 ## Across the instance
 
-**Settings → Workspaces across the instance** lists every workspace with its colour, trash retention, items, members and workspace admins. Administrators can read it. **Super administrators** (see [Permissions](PERMISSIONS.md)) can also change it:
+**Settings → Workspaces Across the Instance** lists every workspace with its colour, trash retention, items, members and workspace admins. Administrators can read it. **Super administrators** (see [Permissions](PERMISSIONS.md)) can also change it:
 
 - **Change many workspaces at once.** Select workspaces, then set the trash retention or colour. You can also add a person (or change their role) in every selected workspace, or remove them. A person removed this way also leaves the workspace's groups and stops owning its folders, as when they leave. Administrators have every workspace already and cannot be added. The change happens in one transaction, with one Activity record per workspace (`instance.workspaces.change`).
 - **New workspaces start with**: a colour, a trash retention and members with their roles. They apply when a workspace is created without its own colour or retention. Default members who are no longer active, or have since become administrators, are skipped. Recorded as `instance.workspace_defaults`.
 
-Each workspace still has its own **Workspace settings** for everything else. The API is `GET`/`PUT /api/instance/workspaces` and `PUT /api/instance/workspace-defaults`.
+Each workspace still has its own **Workspace Settings** for everything else. The API is `GET`/`PUT /api/instance/workspaces` and `PUT /api/instance/workspace-defaults`.
 
 ## API
 
@@ -158,8 +158,7 @@ See [API.md](API.md#automation-workspaces).
 
 ## Not covered yet
 
-- Scripts, flows, apps, agents and data pipelines beyond the existing Actions and Procedures. They will join the same catalog, tags, search and trash.
-- Development and Production pairing, drafts and promotion for non-administrators; Schedules saved by non-administrators.
+- Schedules saved by non-administrators.
 - Durable workflow tasks started by runs that a workspace role raised (they need an administrator actor).
 - Recent and favourite items, and pinned sidebar entries.
 

@@ -4,27 +4,30 @@ The **Status** workspace checks whether your services answer. It covers websites
 
 Status is separate from [Monitoring](MONITORING.md), which measures the CPU, memory and disk of agent servers. Status asks whether a service answers, from the outside.
 
-> **What is built.** This page describes the engine, the workspace, notifications, Docker hosts through a [socket proxy](#docker-socket-proxy) and checks verified by agents ([vantage points](#vantage-points)); [status pages](STATUS-PAGES.md), incidents, custom domains and the page editor are described there. [Uptime Kuma import](IMPORT.md#uptime-kuma) is described in IMPORT.md.
+> **Where else to look.** This page describes the engine, the workspace, notifications, Docker hosts through a [socket proxy](#docker-socket-proxy) and checks verified by agents ([vantage points](#vantage-points)). [Status pages](STATUS-PAGES.md), their public incidents, custom domains and the page editor are described there, and [Uptime Kuma import](IMPORT.md#uptime-kuma) in IMPORT.md. A monitor that goes down raises an alert; [Alerts](ALERTS.md#from-a-check-to-a-page) explains how that reaches Alerters, [incidents](INCIDENTS.md) and the person on call.
 
-> **Moving from Uptime Kuma?** **Status → Uptime import** reads a Kuma backup file, a running Kuma 1.x or 2.x, or Kuma 2.x's MariaDB. It imports monitors (push tokens included), notifications as Alerters, tags, proxies, maintenance, status pages and, if you choose, history. **Export for Kuma** writes the other way. See [IMPORT.md](IMPORT.md#uptime-kuma).
+> **Moving from Uptime Kuma?** **Status → Uptime Import** reads a Kuma backup file, a running Kuma 1.x or 2.x, or Kuma 2.x's MariaDB. It imports monitors (push tokens included), notifications as Alerters, tags, proxies, maintenance, status pages and, if you choose, history. **Export for Kuma** writes the other way. See [IMPORT.md](IMPORT.md#uptime-kuma).
 
 ## Pages
 
 | Page | What it shows |
 |---|---|
-| **Status overview** | A one-line verdict, monitor counts by state, uptime over 24 hours, monitors that are down or retrying, certificates expiring within the warning days, maintenance now or within 7 days, and checks the scheduler had to skip |
+| **Status Overview** | A one-line verdict, monitor counts by state, uptime over 24 hours, monitors that are down or retrying, certificates expiring within the warning days, maintenance now or within 7 days, and checks the scheduler had to skip |
 | **Monitors** | Every monitor with its state, its last 30 checks, uptime over 24 hours and latest response time. Groups show their members beneath them. Search by name, address or host, and filter by state, type and tag. Select monitors to pause, resume or delete them together |
 | **Monitor page** (`#monitor/<id>`) | State, uptime over 24 hours, 30 days and a year, average response time and certificate. **Overview** holds the last 100 checks, the response-time chart (1 hour to 1 year), the push URL or screenshot where they apply, and details. **Checks** shows each vantage point's latest result and the last decision. **Events** lists changes of state. **Settings** is the editor |
-| **Maintenance** | One-off and recurring windows |
-| **Docker sockets** | Administrators only: Docker hosts outside WeManageIt read through a read-only socket proxy, with each host's last test ([below](#docker-socket-proxy)) |
-| **Vantage points** | WeManageIt's network (canaries, degraded mode), the agents that run uptime checks with their freshness, plans and monitors, the watchers, and the defaults for choosing agents |
-| **Status settings** | History retention, certificate warning days, how many checks run at once, the Chromium path, the canaries, tags and proxies |
+| **Status Pages** | Public status pages and their editor (`#page/<id>`); see [Status pages](STATUS-PAGES.md) |
+| **Status Page Incidents** | Incidents shown to visitors on status pages; see [Status pages](STATUS-PAGES.md#incidents). These are separate from the [Incidents](INCIDENTS.md) area, where people own and are paged for problems |
+| **Maintenance** | One-off and recurring windows ([below](#maintenance)) |
+| **Docker Sockets** | Administrators only: Docker hosts outside WeManageIt read through a read-only socket proxy, with each host's last test ([below](#docker-socket-proxy)) |
+| **Vantage Points** | WeManageIt's network (canaries, degraded mode), the agents that run uptime checks with their freshness, plans and monitors, the watchers, and the defaults for choosing agents |
+| **Status Settings** | History retention, certificate warning days, how many checks run at once, the Chromium path, the canaries, the dead-man's switch, custom domains, notifications, tags and proxies |
+| **Uptime Import** | Import from Uptime Kuma, and **Export for Kuma** ([IMPORT.md](IMPORT.md#uptime-kuma)) |
 
 The beat bar draws each check by shape as well as colour: up is a filled bar, down a crossed bar, pending half filled, maintenance a dashed outline, and a slot with no check yet a dot. Hovering a mark shows its time, result, response time and message.
 
 ## Monitor types
 
-Pick what to check under **What to check**. Types are grouped as in the editor:
+Pick what to check under **What to Check**. Types are grouped as in the editor:
 
 | Group | Types |
 |---|---|
@@ -39,7 +42,7 @@ Pick what to check under **What to check**. Types are grouped as in the editor:
 HTTP checks also take a method, headers and a body (JSON, form, XML or raw), accepted status codes (`200-299`, `301`, …), how many redirects to follow, IPv4 or IPv6 only, a cache-busting query parameter, ignoring certificate errors, keeping the response body of failures, authentication and a proxy:
 
 - **Authentication**: basic, bearer token, NTLM, OAuth 2 client credentials and client certificates (mTLS).
-- **Proxies**: HTTP, HTTPS, SOCKS4, SOCKS5 and SOCKS5 with names resolved by the proxy. They are defined once under Status settings, and a default proxy is chosen for new HTTP monitors.
+- **Proxies**: HTTP, HTTPS, SOCKS4, SOCKS5 and SOCKS5 with names resolved by the proxy. They are defined once under Status Settings, and a default proxy is chosen for new HTTP monitors.
 
 Every check that makes a TLS connection records the certificate: subject, issuer, expiry and whether it is trusted. The earliest expiry in the chain counts.
 
@@ -71,27 +74,27 @@ The path and parameters are Uptime Kuma's: `status` is `up` (the default) or `do
 
 Monitors notify through [Alerters](ALERTS.md), the same destinations every other WeManageIt alert uses, with the same retries, delivery list and inbox.
 
-- **Per monitor:** the editor's **Notifications** section ticks the Alerters a monitor tells, as in Uptime Kuma. Alerters marked **Tick on new uptime monitors** start ticked on new monitors, and **Add to every monitor** (Status settings → Notifications) ticks one on every existing monitor. A ticked Alerter receives the monitor's alerts whatever its own rules select, but still applies its minimum level and its send-resolved setting.
-- **By rules:** a monitor with no Alerters ticked goes by Alerters' rules. Choose the alert type **Uptime monitor** (or certificate) on an Alerter to receive every such monitor's alerts. Allow and block lists can name uptime monitors and monitor tags.
+- **Per monitor:** the editor's **Notifications** section ticks the Alerters a monitor tells, as in Uptime Kuma. Alerters marked **Tick on new uptime monitors** start ticked on new monitors, and **Add to Every Monitor** (Status Settings → Notifications) ticks one on every existing monitor. A ticked Alerter receives the monitor's alerts whatever its own rules select, but still applies its minimum level and its send-resolved setting.
+- **By rules:** a monitor with no Alerters ticked goes by Alerters' rules. Choose the alert type **Uptime monitor down** (or **Certificate or domain expiring**) on an Alerter to receive every such monitor's alerts. Allow and block lists can name uptime monitors and monitor tags.
 - **What is sent:**
   - **Down:** a critical alert, "Shop is down", with the result, response time and what was checked. It is resolved when the monitor is up again, and a resolution is sent to Alerters that send resolutions.
   - **Reminders while down:** one-time events, when **Remind while down** is set.
   - **Pending, maintenance and pause:** not notified, as in Kuma.
-- **Expiry warnings:** for monitors that make TLS connections, the certificate's earliest expiry in the chain is compared with the warning days (Status settings, default 7, 14 and 21). Crossing the first warning day opens an **Uptime certificate** alert, critical at the shortest day or once expired. Each later day sends a reminder, and a renewed certificate resolves it. **Warn before the domain registration expires** does the same for the domain's registration, read once a day through [RDAP](https://about.rdap.org) from the registry IANA lists for its top-level domain. Domains whose registry publishes no RDAP service say so on the monitor.
+- **Expiry warnings:** for monitors that make TLS connections, the certificate's earliest expiry in the chain is compared with the warning days (Status Settings, default 7, 14 and 21). Crossing the first warning day opens a **Certificate or domain expiring** alert, critical at the shortest day or once expired. Each later day sends a reminder, and a renewed certificate resolves it. **Warn before the domain registration expires** does the same for the domain's registration, read once a day through [RDAP](https://about.rdap.org) from the registry IANA lists for its top-level domain. Domains whose registry publishes no RDAP service say so on the monitor.
 - **Destinations:** besides Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise, email and webhooks, Alerters reach the services Uptime Kuma supports: native kinds for chat, incident-response, push, SMS and email services, and template webhooks with presets for the others. [ALERTS.md](ALERTS.md#destinations) lists them.
 - **Prometheus:** `GET /api/uptime/metrics` answers with Uptime Kuma's metric names (`monitor_status`, `monitor_response_time`, `monitor_cert_days_remaining`, `monitor_cert_is_valid`) for scraping with an API key.
-- **Dead-man's switch:** Status settings take a heartbeat URL, such as healthchecks.io, Cronitor, Better Stack or an Uptime Kuma push monitor. WeManageIt requests it every 30–3600 seconds while it checks monitors, so an outside service tells you when WeManageIt itself stops. The address is stored encrypted, and the last result is shown.
+- **Dead-man's switch:** Status Settings take a heartbeat URL, such as healthchecks.io, Cronitor, Better Stack or an Uptime Kuma push monitor. WeManageIt requests it every 30–3600 seconds while it checks monitors, so an outside service tells you when WeManageIt itself stops. The address is stored encrypted, and the last result is shown.
 
 ## Vantage points
 
-A **vantage point** is WeManageIt itself (Core) or an agent started with `-uptime` ([AGENT-SETUP.md](AGENT-SETUP.md#uptime-checks)) that an administrator **approved** on the **Vantage points** page. An agent that posts results without approval is listed under *Waiting for approval* and its results are ignored; it gets no plan. Approved agents can also be **trusted**: only trusted agents receive monitors' credentials and can be watchers ([docs/security/07-uptime-agents.md](security/07-uptime-agents.md)). With agents, a monitor goes down only when its vantage points agree, so WeManageIt's own network trouble never reads as an outage of your services.
+A **vantage point** is WeManageIt itself (Core) or an agent started with `-uptime` ([AGENT-SETUP.md](AGENT-SETUP.md#uptime-checks)) that an administrator **approved** on the **Vantage Points** page. An agent that posts results without approval is listed under *Waiting for approval* and its results are ignored; it gets no plan. Approved agents can also be **trusted**: only trusted agents receive monitors' credentials and can be watchers ([docs/security/07-uptime-agents.md](security/07-uptime-agents.md)). With agents, a monitor goes down only when its vantage points agree, so WeManageIt's own network trouble never reads as an outage of your services.
 
 ### Where a monitor is checked
 
-The editor's **Vantage points** section chooses:
+The editor's **Vantage Points** section chooses:
 
 - **Check from:** *WeManageIt only*, *Agents only* (for what only they can reach, such as a service on their private network), or *WeManageIt and agents*. The default is WeManageIt alone until an agent runs uptime checks, then WeManageIt and agents.
-- **Which agents:** chosen servers, or *any N* of the uptime agents, optionally only those with a tag. Each monitor keeps the same agents while they last, and monitors are spread over the agents. The defaults (2 agents, every agent, majority) are set on the **Vantage points** page.
+- **Which agents:** chosen servers, or *any N* of the uptime agents, optionally only those with a tag. Each monitor keeps the same agents while they last, and monitors are spread over the agents. The defaults (2 agents, every agent, majority) are set on the **Vantage Points** page.
 - **Agreement:** *majority* (more than half fail, WeManageIt counted; the default), *all* (down only when every vantage point that answered fails) or *any* (one failure is enough, as Uptime Kuma does). Whatever the agreement, agents overrule WeManageIt's failed check only when at least two of them see the monitor up and they are a majority of the answers.
 - **Share credentials with agents:** off by default. A monitor with credentials (passwords, tokens, headers, bodies, a proxy password) is then checked only by trusted agents, or by WeManageIt alone when none is trusted. Turning it on sends them to every agent that checks the monitor.
 
@@ -126,14 +129,14 @@ The monitor page's **Checks** tab lists each vantage point's latest result, whet
 
 ### When WeManageIt is the problem
 
-- **Canaries.** WeManageIt checks a few independent targets every 30 seconds: by default its default gateway (by ping), `1.1.1.1:53` and `9.9.9.9:53` over TCP, and its public URL. Change them under **Status settings → WeManageIt's own network**: `gateway`, `public`, `host:port` or an `http(s)` address. A canary that cannot be checked (no default gateway found, no public URL set) does not count.
-- **Degraded mode.** When most canaries fail, or at least 30 % of WeManageIt's checks (5 at least) fail within a minute while agents report those monitors up, WeManageIt's network counts as **degraded**. Downs resting only on its own checks are held back (agent-verified downs still count), and one **Uptime core** alert says "WeManageIt's network is degraded; N monitors could only be checked by agents." It ends, and the alert is resolved, after two clean minutes. The **Vantage points** page shows the canaries and the state. Only checks that at least two agents saw up count as failing. When the canaries alone say so (no agent corroborates it), the alert is **critical** and WeManageIt's own downs are held for at most **15 minutes**; after that they count again and a second critical alert says so.
-- **Agents that cannot reach Core** show as stale or offline on the Vantage points page; their monitors fall back to the other vantage points, the *Server offline* alert covers the agent itself, and their buffered results arrive on reconnect.
+- **Canaries.** WeManageIt checks a few independent targets every 30 seconds: by default its default gateway (by ping), `1.1.1.1:53` and `9.9.9.9:53` over TCP, and its public URL. Change them under **Status Settings → WeManageIt's Own Network**: `gateway`, `public`, `host:port` or an `http(s)` address. A canary that cannot be checked (no default gateway found, no public URL set) does not count.
+- **Degraded mode.** When most canaries fail, or at least 30 % of WeManageIt's checks (5 at least) fail within a minute while agents report those monitors up, WeManageIt's network counts as **degraded**. Downs resting only on its own checks are held back (agent-verified downs still count), and one **Uptime core** alert says "WeManageIt's network is degraded; N monitors could only be checked by agents." It ends, and the alert is resolved, after two clean minutes. The **Vantage Points** page shows the canaries and the state. Only checks that at least two agents saw up count as failing. When the canaries alone say so (no agent corroborates it), the alert is **critical** and WeManageIt's own downs are held for at most **15 minutes**; after that they count again and a second critical alert says so.
+- **Agents that cannot reach Core** show as stale or offline on the Vantage Points page; their monitors fall back to the other vantage points, the *Server offline* alert covers the agent itself, and their buffered results arrive on reconnect.
 - **Dead-man's switch.** When everything is down, including the agents, the [dead-man's switch](#notifications) is the backstop: an outside service notices that WeManageIt stopped.
 
 ### Watchers
 
-Watchers tell people when WeManageIt itself is down or unreachable, which WeManageIt cannot say about itself. On the **Vantage points** page, administrators choose 1–3 trusted uptime agents in priority order and, for each, the Alerters it may use. Only Alerters that are one plain HTTPS request qualify: webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty and Opsgenie; never email.
+Watchers tell people when WeManageIt itself is down or unreachable, which WeManageIt cannot say about itself. On the **Vantage Points** page, administrators choose 1–3 trusted uptime agents in priority order and, for each, the Alerters it may use. Only Alerters that are one plain HTTPS request qualify: webhook, template webhook, ntfy, Gotify, Slack, Discord, Telegram, Teams, Google Chat, Matrix, Pushover, PagerDuty and Opsgenie; never email.
 
 - A watcher that has had no answer from WeManageIt for **3 minutes** sends through its Alerters: "web-01 cannot reach WeManageIt (https://manage.example.org) since 14:03 UTC: connection refused. From web-01: 41 monitors up, 1 down (mail.example.org)."
 - It sends again **every 6 hours** while the outage lasts, and **once more** when WeManageIt answers.
@@ -150,7 +153,7 @@ One Core runs the scheduler at a time, under a database lock, so a second Core r
 - **Skipped checks:** a check still running when its next one is due skips that turn. The overview counts these, so an overloaded scheduler is visible instead of silently late.
 - **Writes:** results are written in batches every second. A change of state is written at once, with its event.
 
-Real-browser checks start a local Chromium (**Status settings**, or `UPTIME_CHROMIUM`) or use a remote browser such as browserless. The local browser is driven over a pipe, never a debugging port another local process could reach. On Windows Core, use a remote browser. GameDig runs in Deno with network access to the game server only: no files, environment or subprocesses.
+Real-browser checks start a local Chromium (**Status Settings**, or `UPTIME_CHROMIUM`) or use a remote browser such as browserless. The local browser is driven over a pipe, never a debugging port another local process could reach. On Windows Core, use a remote browser. GameDig runs in Deno with network access to the game server only: no files, environment or subprocesses.
 
 ## History and retention
 
@@ -171,13 +174,18 @@ A window silences the monitors it names, and a group includes its members. It ca
 
 Times are in the window's time zone. A span that ends before it starts runs past midnight. Recurring windows can be limited to a date range.
 
+Windows reach beyond monitors:
+
+- **Incidents.** A window can also cover servers, stacks, services and incident rules. Incidents about what it covers still open, but nobody is paged while it is on, and incidents still open when it ends are paged then ([Incidents](INCIDENTS.md#paging)). The Maintenance page picks monitors only; `targets`, `suppressPaging` and `pageAfter` (both on by default) are set through `/api/uptime/maintenance`.
+- **Observe alert rules** can be muted during chosen windows, from the rule's editor ([Observability](OBSERVABILITY.md#alerting)).
+
 ## Monitoring what WeManageIt runs
 
 Choose **In WeManageIt** types to watch your own infrastructure without typing addresses. Choose the server, then the container, workload or service, or choose the stack or server directly. The lists show only what you may read. The monitor stores IDs, so it follows renames. When the resource is removed, the monitor reports it as gone until you change or delete it.
 
 ## Docker socket proxy
 
-For Docker hosts that are not WeManageIt environments, such as a NAS, someone else's server or a customer's host, WeManageIt can watch the containers with read-only access through a Docker socket proxy. Add them under **Status → Docker sockets** (administrators only). **Infrastructure → Add environment → Docker host through a read-only socket proxy** leads there too. These hosts can be watched but not managed, so they never appear in Infrastructure.
+For Docker hosts that are not WeManageIt environments, such as a NAS, someone else's server or a customer's host, WeManageIt can watch the containers with read-only access through a Docker socket proxy. Add them under **Status → Docker Sockets** (administrators only). **Infrastructure → Add environment → Docker host through a read-only socket proxy** leads there too. These hosts can be watched but not managed, so they never appear in Infrastructure.
 
 For hosts you control, an agent is the better choice: it connects out to Core with mutual TLS, needs no open port, and can manage the host as well ([AGENT-SETUP.md](AGENT-SETUP.md)).
 

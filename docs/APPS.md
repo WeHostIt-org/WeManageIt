@@ -1,10 +1,10 @@
 # Apps
 
-**Apps** (Automation) builds internal applications from code: a React, Svelte or plain TypeScript frontend, backend scripts that run on your workers, and the database tables the app may use. Apps belong to an [automation workspace](WORKSPACES.md) like Actions and Flows, and are served at `/apps/<path>`.
+**Automation → Apps** builds internal applications from code: a React, Svelte or plain TypeScript frontend, backend scripts that run on your workers, and the database tables the app may use. Apps belong to an [automation workspace](WORKSPACES.md) like Actions and Flows, and are served at `/apps/<path>`.
 
 ## Creating and editing
 
-- **New app** starts from a template (React, Svelte, or TypeScript without a framework): `index.html`, `src/`, `package.json`, a stylesheet and a backend in `backend/hello.ts`.
+- **New App** starts from a template (React, Svelte, or TypeScript without a framework): `index.html`, `src/`, `package.json`, a stylesheet and a backend in `backend/hello.ts`.
 - **Editing in the browser:** the **Code** tab edits the files with Monaco: add, rename and delete files. TypeScript is checked across the app's files and against the `wmi` module's types. npm packages are declared loosely, since the editor does not download them.
 - **Styling:** use CSS files, CSS imported from npm packages, and any frontend library in `package.json`. Files in `public/` are served as they are.
 
@@ -109,7 +109,7 @@ A visitor opening the app sees **Sign in with** buttons for those providers and 
 - are viewers, named `guest-…` with the provider's display name, without a password; role mappings, groups and role changes give them nothing;
 - reach app traffic, `GET /api/me` and their own sessions; every other API request is refused (403);
 - open only apps that admit their provider (and group), and apps whose backends run as the publisher;
-- appear under **Identity & access** with a *Guest* tag, where administrators suspend or remove them like other accounts.
+- appear under **Security & Access → Identity & Access** with a *Guest* tag, where administrators suspend or remove them like other accounts.
 
 Apps see guests through `user()`, which returns `guest: true` and `displayName`.
 

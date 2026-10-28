@@ -305,7 +305,7 @@ export function NamespacesTab({
                                   onSelect: () => setAccess(n),
                                 },
                                 {
-                                  label: "Delete namespace",
+                                  label: "Delete Namespace",
                                   danger: true,
                                   disabled: n.system,
                                   reason: n.system

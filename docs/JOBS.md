@@ -14,13 +14,13 @@ On startup, previously running jobs are marked failed/interrupted, keeping saved
 
 ## Execution controls
 
-Administrators manage these under **Executions → Queue settings** (a side sheet); **Pause queue** and **Resume queue** sit in the page header:
+Administrators manage these under **Executions → Queue Settings** (a side sheet); **Pause Queue** and **Resume Queue** sit in the page header:
 
 - Concurrent workers: 1–32, default 2. Procedure runs, Flow runs and plugin installs have their own slots (up to four of each), so they never wait behind other work. A plugin install that cannot start within 10 minutes (for example while executions are paused) fails, saying why.
 - Timeout: 1–1440 minutes, default 30; captured when each job starts.
 - Pause: prevents new claims while letting running work finish. Already claimed work may start during the brief settings-poll interval.
 - Worker tags Core runs: Core claims untagged work, and work with these tags; other tagged work waits for a [worker group](WORKERS.md) with its tag.
-- Keep run history: finished runs older than this many days are deleted daily (0, the default, keeps them all). Rows that refer to a deleted run lose the reference.
+- Keep successful runs, and keep failed, cancelled and interrupted runs: finished runs older than these many days (0–3650) are deleted (0, the default, keeps them all). See [Retention](#retention).
 
 Waiting work is claimed by **priority** (−100 to 100, set on Actions and Flow steps), then in order. A **debounced** Action's run waits its debounce time, and a newer run of the same Action replaces a waiting one. See [Workers](WORKERS.md#queue-controls).
 
@@ -30,12 +30,12 @@ Queue settings persist in PostgreSQL. Output retains its most recent 64 KiB and 
 
 **Automation → Executions** shows every background run, live.
 
-- **Header:** the queue's state in words (running, paused, or dispatcher stopped), **Pause queue** or **Resume queue**, and **Queue settings**. A banner explains a problem when there is one: the dispatcher is not running, the queue is paused with work waiting, or a run that did not stop after its timeout still holds a slot.
+- **Header:** the queue's state in words (running, paused, or dispatcher stopped), **Pause Queue** or **Resume Queue**, and **Queue Settings**. A banner explains a problem when there is one: the dispatcher is not running, the queue is paused with work waiting, or a run that did not stop after its timeout still holds a slot.
 - **Summary strip:** running runs and shared slot use (busy of total), waiting runs and how long the oldest has waited, failures in the last 24 hours with a link to every unresolved failure, the success rate (succeeded over succeeded and failed; cancellations aside) and the 95th percentile duration over the last 24 hours. A value Core could not read shows "Unknown".
 - **Filters:** one search line of tokens, such as `state:failed kind:action.run person:kyle after:24h deploy`. Keys are `state` (one or several, comma-separated; `waiting` means pending), `kind`, `person`, `tag`, `resource`, `resolved` (yes or no), `after` and `before` (a date, a local time, `today`, `yesterday`, or an age such as `30m`, `24h` or `7d`). Words without a key search the runs' output. The line suggests keys and values (kinds, people and tags seen in the last 30 days), and **Enter** applies it. Quick filters (Active, Waiting, Failed, Unresolved, Mine, Today) switch their part of the line on and off; **All filters** edits the same line as a form; **Views** saves named lines in this browser. A date that cannot be read is named rather than ignored.
 - **The address keeps the view:** `#Executions?q=<line>&run=<id>`. A filtered list or an open run can be bookmarked or shared, survives a reload, and Back closes a run you opened.
-- **Runs:** grouped by day, newest first, 50 at a time with **Load older runs**. Each row shows the run and its kind, tag, priority and number; its state in words with progress while it runs; why it waits while it waits; who started it, when, and how long it ran. Active runs can be cancelled from the row. Rows can be selected (or all shown) to cancel or mark resolved together. Keyboard: arrow keys or `j` and `k` move between runs, `x` selects, Escape closes the open run and returns focus to its row.
-- **The run:** opens beside the list on wide screens (over it below 1280 pixels): its state, why it waits, progress, and **Cancel execution** or **Open the Action** (or Flows, Procedures). Tabs hold the **Output** (line numbers, find with match count, wrap, copy and download; it follows new output and pauses while you scroll up, offering **Resume live**), **Inputs & result**, a Procedure's **Stages** (each opens in place, with Back), and **Details**: a timeline of queued, started and finished with the wait and run times, facts (peak memory, where it ran, worker tag, priority, resource, ID), resolution and public links.
+- **Runs:** grouped by day, newest first, 50 at a time with **Load Older Runs**. Each row shows the run and its kind, tag, priority and number; its state in words with progress while it runs; why it waits while it waits; who started it, when, and how long it ran. Active runs can be cancelled from the row. Rows can be selected (or all shown) to cancel or mark resolved together. Keyboard: arrow keys or `j` and `k` move between runs, `x` selects, Escape closes the open run and returns focus to its row.
+- **The run:** opens beside the list on wide screens (over it below 1280 pixels): its state, why it waits, progress, and **Cancel Execution** or **Open the Action** (or Flows, Procedures). Tabs hold the **Output** (line numbers, find with match count, wrap, copy and download; it follows new output and pauses while you scroll up, offering **Resume Live**), **Inputs & result**, a Procedure's **Stages** (each opens in place, with Back), and **Details**: a timeline of queued, started and finished with the wait and run times, facts (peak memory, where it ran, worker tag, priority, resource, ID), resolution and public links.
 - Live updates can be paused from the Runs panel. The page is usable down to phone widths, in light, dark and high-contrast themes.
 
 ### Why a run waits
@@ -47,7 +47,7 @@ A waiting run says why it has not started (`waiting` on `GET /api/jobs/{id}`, an
 | `scheduled` | A debounced run, waiting until its time unless a newer run replaces it. |
 | `parent` | A stage whose Procedure or Flow is not running; the run offers its parent. |
 | `worker` | An Action run with a worker tag Core does not run; it names the worker groups with that tag and how many of their workers are connected, and links to Worker groups. |
-| `paused` | The queue is paused; the run offers **Resume queue**. |
+| `paused` | The queue is paused; the run offers **Resume Queue**. |
 | `slots` | Every slot it could use is taken, and by which runs. |
 | `dispatcher` | Core's dispatcher is not dispatching (starting, standby, failing, or silent too long), with what to do. |
 | `next` | Nothing holds it back; it is next, or behind earlier and higher-priority runs. |
@@ -65,12 +65,12 @@ Failed or cancelled runs can be **marked resolved**, with a note. Resolution rec
 
 ### Retention
 
-Finished runs and their output are kept for two separate periods, under **Execution settings**:
+Finished runs and their output are kept for two separate periods, under **Queue Settings → History**:
 
 - **Keep successful runs**: informational runs, which succeeded without interruption.
 - **Keep failed, cancelled and interrupted runs**: runs with warnings or errors, often worth keeping longer for investigation.
 
-Either can be **0, which keeps those runs forever**. Core prunes runs past their period every hour, and **Prune now** applies the periods at once and says how many runs it removed. A run is kept while any of its child executions is still running; records that point at a pruned run are detached from it or removed with it. Settings saved before the two periods were separate use their one period for both until the second is set. Pruning is recorded in Activity.
+Either can be **0, which keeps those runs forever**. Core prunes runs past their period every hour, and **Prune Now** applies the periods at once and says how many runs it removed. A run is kept while any of its child executions is still running; records that point at a pruned run are detached from it or removed with it. Settings saved before the two periods were separate use their one period for both until the second is set. Pruning is recorded in Activity.
 
 A run can be **shared by public link** for 1 hour to 30 days: anyone with the link sees its state, output and result, read as whoever shared it, until it expires or is revoked. Workspaces can forbid public links ([Delivery](DELIVERY.md#protection-and-rules)).
 
@@ -90,7 +90,7 @@ The dispatcher holds a PostgreSQL session advisory lock on a connection of its o
 
 Compose runs without shell interpolation, with private temporary files and a restricted environment. Cancellation targets the process group on Unix and the process tree on Windows; remote engine operations may continue after the local client exits. Image pulls stream bounded JSON events under the worker context. Always inspect the managed resource after cancellation, interruption, or timeout before retrying.
 
-History is pruned only with *Keep run history* set. Procedures, Flows and outbound agents are implemented; Procedures and Flows each run up to four coordinating executions outside the worker limit, and their steps are child executions; see [Procedures](PROCEDURES.md) and [Agent setup](AGENT-SETUP.md).
+History is pruned only when a retention period is set. Procedures, Flows and outbound agents are implemented; Procedures and Flows each run up to four coordinating executions outside the worker limit, and their steps are child executions; see [Procedures](PROCEDURES.md) and [Agent setup](AGENT-SETUP.md).
 
 ## Verification
 

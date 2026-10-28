@@ -15,11 +15,11 @@ A sandbox limits what an Action's script can reach. Choose one per Action (**Set
 
 Only unsandboxed Deno runs by instance administrators get `--allow-run`; every sandboxed run, and every delegated run (always sandboxed), cannot start subprocesses. `allowRun: false` in `PUT /api/actions/isolation` takes it from administrators' unsandboxed runs too. Extra **readable** and **writable** paths are absolute host paths; `/`, `/proc`, `/sys`, `/dev`, `/boot`, `/root`, `/etc/shadow` and the Docker socket are refused.
 
-Process sandboxes need Linux with `bwrap` installed (`apt install bubblewrap`, `apk add bubblewrap`). Core's image and workers without it refuse sandboxed runs with that reason rather than running them unsandboxed; **Instance defaults** shows whether Core can run them. Unprivileged user namespaces must be allowed on the host (or `bwrap` installed setuid). Container sandboxes need a Docker server, and run from Core: an Action with a worker tag takes a process sandbox. A network allowlist works only for Deno; other runtimes take full or no network.
+Process sandboxes need Linux with `bwrap` installed (`apt install bubblewrap`, `apk add bubblewrap`). Core's image and workers without it refuse sandboxed runs with that reason rather than running them unsandboxed; **Instance Defaults and Requirement…** shows whether Core can run them. Unprivileged user namespaces must be allowed on the host (or `bwrap` installed setuid). Container sandboxes need a Docker server, and run from Core: an Action with a worker tag takes a process sandbox. A network allowlist works only for Deno; other runtimes take full or no network.
 
 ## Defaults and requirement
 
-**Instance defaults and requirement…** (from any Action's isolation settings, or `PUT /api/actions/isolation`) sets:
+**Instance Defaults and Requirement…** (from any Action's isolation settings, or `PUT /api/actions/isolation`) sets:
 
 - the **default sandbox** for Actions that choose none: a container default suits container runtimes, while Deno Actions without a Docker server then fail with a request to choose one;
 - **Require a sandbox for every run**: an Action without its own sandbox and without a default does not run, with the reason in its execution;

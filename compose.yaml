@@ -4,8 +4,8 @@
 # The image comes from the project's private GitLab registry, so log in first
 # with a token that has read_registry:
 #   docker login registry.wehostit.org
-# Set WEMANAGEIT_IMAGE to run another tag, or an image built from this
-# directory with `docker build -t wemanageit-server:local .`.
+# To run another tag, or an image built from this directory with
+# `docker build -t wemanageit-server:local .`, change the image: line below.
 name: wemanageit
 services:
   app:

@@ -96,7 +96,7 @@ This workstream fixes the agent and transport findings of the 2026-10-20 audit (
 ## Secrets at rest
 
 - **Bound values:** `platform.Vault.SealFor(purpose, id, value)` seals with AES-GCM associated data (purpose and row ID) and a `v2:` prefix. `OpenFor` opens those, and opens older `Seal` values as legacy so the caller re-seals them. A value copied to another column or row no longer opens.
-- **Migrated now:** the agent CA key, the task key and the HTTPS keys (served key, CA key, staged CA key). They are re-sealed at startup. Other modules still use `Seal`/`Open`; they can move to `SealFor` row by row the same way (follow-up).
+- **Migrated now:** the agent CA key, the task key and the HTTPS keys (served key, CA key, staged CA key). They are re-sealed at startup. Other modules still use `Seal`/`Open`; they can move to `SealFor` row by row the same way (follow-up). Modules added since, such as incidents, observability, compliance, certificates and versions, seal with `SealFor`.
 - **`MASTER_KEY_FILE`:** points Core at an existing key: 32 raw bytes, 64 hex digits or base64. It is never created, so a missing secret fails startup instead of starting with a new key. Use it to keep the key on another volume than `$DATA_DIR/backups` (a Docker or Kubernetes secret). Without it, the key stays at `$DATA_DIR/master.key` as before. Snapshots are written to `$DATA_DIR/backups`; copy them off the host without the key.
 
 ## Per-agent "require mTLS once seen"

@@ -1,5 +1,7 @@
 # Graphite evolution — approved design package
 
+> **Status:** Built (v1.10.1, merged in !70): the Graphite UI and workspace areas follow this package; capabilities it marks as pending or proposed are tracked in the [feature checklist](../../FEATURE-CHECKLIST.md). User docs: [Design system](../../../DESIGN.md).
+
 Prepared 2026-10-10. The direction and ten interview decisions were approved in this design session. These are implementation references, not a shipped UI or proof that proposed capabilities exist.
 
 ## Start here

@@ -37,9 +37,9 @@ spec:
 | Section | Fields | Same as |
 |---|---|---|
 | `general` | `instanceName`, `refreshSeconds`, `allowContainerRemoval`, `logsRole`, `inspectRole`, `maskEnvironment` | Settings → Workspace |
-| `executions` | `concurrency`, `timeoutMinutes`, `paused`, `coreTags`, `retentionDays`, `problemRetentionDays` | Settings → Executions ([Jobs](JOBS.md)) |
-| `serviceLogs` | `retentionDays` | Service logs |
-| `monitoring` | `intervalSeconds`, `retentionDays` | Monitoring → Collection and retention |
+| `executions` | `concurrency`, `timeoutMinutes`, `paused`, `coreTags`, `retentionDays`, `problemRetentionDays` | Automation → Executions → Queue Settings ([Jobs](JOBS.md)) |
+| `serviceLogs` | `retentionDays` | Overview → Service Logs |
+| `monitoring` | `intervalSeconds`, `retentionDays` | Infrastructure → Monitoring → Collection and Retention |
 | `workerGroups` | `name`, `description`, `tags`, `concurrency`, `dedicated`, `initScript`, `periodicScript`, `periodicMinutes`, `autoscale` | Automation → Workers ([Workers](WORKERS.md)) |
 
 Rules:
@@ -64,7 +64,7 @@ In CI, run `wmi instance plan` on merge requests and `wmi instance apply --yes` 
 
 ## In the UI and the API
 
-**Settings → Configuration as code** downloads the current document. You can also paste one, **Plan** it, and **Apply** it.
+**Settings → Configuration as Code** downloads the current document (**Download Configuration**). You can also paste one, **Plan** it, and **Apply** it.
 
 The API is:
 

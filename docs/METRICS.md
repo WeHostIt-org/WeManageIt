@@ -4,16 +4,18 @@ Core serves its own metrics at `GET /metrics` in the Prometheus text exposition 
 
 This is separate from the [uptime metrics](STATUS.md) at `GET /api/uptime/metrics`, which describe the services Status monitors and are read with an API key.
 
+Independently of `/metrics`, Core writes the same series every 15 seconds into its own [Observe](OBSERVABILITY.md) store, labelled `job="wemanageit"` and `instance` (the host name), so they can be queried and alerted on there without a scraper. The `selfMetrics` setting of `PUT /api/observe/settings` turns that off.
+
 ## Turning it on
 
-Under **Settings → Prometheus metrics**, an administrator:
+Under **Settings → Prometheus Metrics**, an administrator:
 
-1. **Issues a scrape token.** The `wmm_…` token is shown once. Only its SHA-256 digest is stored. Issuing another token replaces the first; **Revoke token** removes it.
+1. **Issues a scrape token** (**Issue Scrape Token**). The `wmm_…` token is shown once. Only its SHA-256 digest is stored. Issuing another (**Replace Scrape Token**) replaces the first; **Revoke Token** removes it.
 2. Optionally **allows scrapes from this machine without the token**, for a scraper on Core's own host. Only connections from `127.0.0.1` or `::1` count, and only when they carry no `X-Forwarded-For`, `Forwarded` or `X-Real-IP` header. A reverse proxy on the same host forwards requests from anywhere, so its requests never count as local. When Core serves HTTPS, its loopback listener (`LOCAL_ADDR`, 127.0.0.1:8081 by default) answers `/metrics` over plain HTTP too.
 3. Optionally lists **allowed networks**: addresses or CIDR ranges, at most 32. When the list is not empty, a scrape from any other address is refused, even with the token. Behind a reverse proxy, Core sees the proxy's address, so list the proxy, not the scraper.
-4. Selects **Turn metrics on**. This needs a token or loopback scrapes.
+4. Selects **Turn Metrics On** (after **Save Access** for the two options above). This needs a token or loopback scrapes.
 
-**Show what is served** previews exactly what a scrape returns. Changes to the settings and tokens are recorded in Activity (`metrics.settings`, `metrics.token.issue`, `metrics.token.revoke`). The panel also shows when this Core was last scraped and from where.
+**Show What Is Served** previews exactly what a scrape returns. Changes to the settings and tokens are recorded in Activity (`metrics.settings`, `metrics.token.issue`, `metrics.token.revoke`). The panel also shows when this Core was last scraped and from where.
 
 A refused scrape gets `401` with `WWW-Authenticate: Bearer`. It is counted in `wmi_metrics_scrapes_total{result="denied"}`.
 
@@ -31,7 +33,7 @@ scrape_configs:
       - targets: ["manage.example.org"]
 ```
 
-When Core uses a certificate from its local authority, add `tls_config: { ca_file: … }` with the authority from **Settings → HTTPS**.
+When Core uses a certificate from its local authority, add `tls_config: { ca_file: … }` with the authority from **Settings → HTTPS Certificate**.
 
 ## What is exposed
 

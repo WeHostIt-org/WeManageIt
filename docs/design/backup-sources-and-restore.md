@@ -1,5 +1,7 @@
 # Backup sources and restore: files, containers, whole machines
 
+> **Status:** Built (v1.17.2, merged in !108). Live acceptance on real hardware is still open (`MACHINE-LIVE`, `CONTAINER-RESTORE-LIVE`). User docs: [Containers and whole machines](../BACKUP-POLICIES.md#containers-and-whole-machines).
+
 Status: implemented in phases (agent capture, Core orchestration and API, UI). Live acceptance on real hardware is tracked as `MACHINE-LIVE` and `CONTAINER-RESTORE-LIVE`.
 
 This extends [backup policies](../BACKUP-POLICIES.md), which already back up paths, Docker volumes and command output with restic, restore files into a directory or back in place through reviewed plans, and test restores. It adds two source kinds, **container** and **machine**, and the restore workflows that go with them. It does not build on Proxmox Backup Server: PBS moves out of Core into a plugin, and nothing here depends on it.

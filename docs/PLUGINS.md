@@ -188,7 +188,7 @@ It asks Cloudflare's DNS-over-HTTPS resolver (`cloudflare-dns.com`, declared in 
 
 ### Pangolin
 
-Links [Pangolin](https://docs.pangolin.net)'s routing and access to your servers and containers: inventory and workload mapping, publishing, sites and connectors, blueprints in Resource Sync, reviewed changes and recoveries as Procedure steps, vulnerability containment, health alerts, events, and identity and role alignment. It uses plugin API 3, so it also appears under Containers, Identity & access, Procedures, Resource Sync, Alerts and Vulnerabilities. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md).
+Links [Pangolin](https://docs.pangolin.net)'s routing and access to your servers and containers: inventory and workload mapping, publishing, sites and connectors, blueprints in Resource Sync, reviewed changes and recoveries as Procedure steps, vulnerability containment, health alerts, events, and identity and role alignment. It uses plugin API 3, so it also appears under Containers, Identity & Access, Procedures, Resource Sync, Alerts and Vulnerabilities. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md).
 
 Pangolin used to be built into WeManageIt. Upgrading keeps the old tables; installing the plugin carries over the connections (under their old IDs), inventory, links, changes, recoveries, events and role alignment, and WeManageIt renames saved Procedure steps, alert types, role sources and mitigations to the plugin's. Turn event streaming on again afterwards: its address moved to `/hooks/plugins/wemanageit.pangolin/events/<connection>/<key>`.
 
@@ -240,8 +240,8 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `id` | 3–64 lowercase letters, digits, dots and hyphens. Use a domain you control, such as `dev.example.mailcow`. |
 | `name`, `publisher`, `summary`, `description`, `license`, `homepage` | Shown in the Marketplace. |
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
-| `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`; `billing` and `support` need API 4. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes. |
+| `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`; `billing` and `support` need API 4, and `cloud`, `security` and `access` API 6. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -363,7 +363,7 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | Field | |
 | --- | --- |
 | `connection.multiple` | Several named connections, such as one per organization. The page gets a connection picker; handlers get the chosen one as `ctx.connection` and `ctx.connectionId`; schedules, start-up handlers and hooks run per connection. |
-| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only). |
+| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only); API 6 adds `search`, `logs` and `metrics`. |
 | `schedules` | `[{ "handler", "every" }]`: run a read or job handler every 1 minute to 24 hours, per connection. One instance claims each run. |
 | `startup` | A handler run when Core starts, per connection, such as one marking interrupted work. |
 | `install` | A handler run after each install or update, before there is a connection, as part of the install's Execution. Its `{ "message" }` is logged; a failure is reported and the plugin stays installed. |
@@ -376,7 +376,7 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | --- | --- | --- |
 | `alerts` | Alert types `plugin:<id>:<type>`, with their `label` | Raised through `ctx.alerts` |
 | `containerPanel` | A panel on every container, under its `label` | `source` (view), given `{ environmentId, container, project, service }` |
-| `identityTab` | A tab under Identity & access | `source` (view) |
+| `identityTab` | A tab under Identity & Access | `source` (view) |
 | `procedureSteps` | Procedure steps `plugin:<id>:<step>` | `targets` (read, returns `[{ id, name }]`) and `run` (job, given `{ target }`) |
 | `syncKinds` | Resource Sync tables, such as `[[pangolin_blueprint]]` | `plan` (read), `apply` (job) and `release` (write) |
 | `exposure` | Ingress evidence for vulnerability priorities | `source` (read, returns `{ workloads, incomplete }`) |
@@ -584,7 +584,7 @@ API 5 plugins are left out by WeManageIt versions that implement API 4 or older,
 
 ### Fields (API 5)
 
-These work in action dialogs, form sections and row details; the connection keeps the API 4 types.
+These work in action dialogs, form sections and row details; the connection keeps the API 4 types, and API 6 also allows `list`, `multiple` and `when` there.
 
 ```json
 { "id": "groups", "label": "Groups", "type": "select", "multiple": true, "optionsFrom": "groupOptions", "search": true },
@@ -656,9 +656,9 @@ The level comes from the event's `data.severity`: `map` turns a value into `info
 
 ## Plugins inside Core (API 6)
 
-`"api": 6` lets a plugin take part in Core's workspaces, approvals and features. The design, with every item's status,
-is [plugin-api-6.md](design/plugin-api-6.md); `wmi plugin init` writes `handlers/wmi-plugin.d.ts` with the types of
-`ctx`.
+`"api": 6` lets a plugin take part in Core's workspaces, approvals and features. Everything from API 5 still applies, and
+API 6 plugins are left out by WeManageIt versions that implement API 5 or older. [The design](design/plugin-api-6.md)
+records why each part works as it does; `wmi plugin init` writes `handlers/wmi-plugin.d.ts` with the types of `ctx`.
 
 ### Workspaces and scopes
 
@@ -717,6 +717,7 @@ for Incidents, and `ctx.alerts.acknowledge` reports an acknowledgement made in t
 | `POST /api/plugin-runtime/relay` | A running handler's request through an agent (its call's token only) |
 | `GET/POST /api/plugins/{id}/connections`, `PUT/DELETE …/connections/{conn}`, `POST …/{conn}/test` | Named connections (API 3) |
 | `GET /api/plugins/{id}/schedules` | Each schedule's last run per connection |
+| `GET /api/plugins/legacy` | Settings from formerly built-in integrations (Pangolin, Proxmox Backup Server) waiting for their plugin |
 | `GET /api/plugins/contributions` | What installed plugins add outside their pages |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
 | `POST /hooks/plugins/{plugin}/{hook}/{conn}/{key}` | A plugin's public hook (no WeManageIt sign-in; WeManageIt checks the connection's hook key) |

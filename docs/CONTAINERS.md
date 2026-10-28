@@ -2,9 +2,13 @@
 
 Implemented on 2026-09-29. Automated verification uses Docker API fixtures and disposable PostgreSQL workspaces. Live Docker acceptance is deferred to deployment testing.
 
+## A container's page
+
+Opening a container opens its page (`#container/<environment>/<name>/<tab>`). Its tabs are **Overview** (**CPU & Memory**, **Runtime Identity**, **Risk & Recovery** and **Attached Resources**), **Logs** (for those who may read logs), **Terminal** (administrators), **Configuration** (for those who may inspect it), **Statistics**, **Networking** (**Ports and Networks**) and **Storage** (**Mounts**). The actions below are in its menu and in the container list.
+
 ## Using the module
 
-Administrators can create standalone containers from **Containers → Create container**. The editor supports image selection, optional public-image pull, optional startup, restart policy, TCP/UDP port bindings with IPv4/IPv6 host addresses, named volumes and Linux host bind paths with read-only access, one existing Docker network, environment variables, labels, and command arguments. Arguments use one argument per line without shell interpolation. Private registry credentials remain a future module.
+Administrators can create standalone containers from **Infrastructure → Containers → Create Container**. The editor supports image selection, optional public-image pull, optional startup, restart policy, TCP/UDP port bindings with IPv4/IPv6 host addresses, named volumes and Linux host bind paths with read-only access, one existing Docker network, environment variables, labels, and command arguments. Arguments use one argument per line without shell interpolation. Pulls from private registries use the credentials saved under [Registries](REGISTRIES.md).
 
 Use **Edit / redeploy** on a container to load its current configuration. Change fields or submit the unchanged form to redeploy. The name is immutable during replacement. Explicit replacement confirmation is required. Both create and replacement return a persistent execution; leaving the browser does not cancel it.
 
@@ -30,7 +34,7 @@ New creation that succeeds but fails to start leaves the created container avail
 - One queued/running container deployment per normalized endpoint, conservatively across all containers on that endpoint. Existing direct lifecycle/removal actions return a conflict while one is queued/running. In-process locks also prevent immediate actions overlapping submission/execution. This follows the application's single-server-replica requirement.
 - Locks do not coordinate external Docker clients, endpoint aliases for the same engine, or Compose jobs. Revision checks reduce stale edits; they are not engine-level transactions. Avoid concurrent external changes during deployment.
 - Compose/Swarm-owned containers, auto-remove containers, paused/restarting/dead states, multiple networks, host/container networking, and configurations the guided form cannot represent are rejected for editing. Multiline field values, empty command arguments and label keys containing `=` require the original deployment definition. Linux Docker hosts are the target; Windows-container mount paths are not supported.
-- No automatic retries, backup pruning, rollback after process crashes, application-health monitoring, or private-registry support is claimed.
+- No automatic retries, backup pruning, rollback after process crashes or application-health monitoring is claimed.
 
 ## API
 
@@ -89,7 +93,7 @@ A container's **Statistics** tab samples it while open, every refresh interval (
 
 ## Running commands
 
-**Run a command** on a running container (administrators) runs one command without a terminal, like `docker exec`. It runs as a `container.exec` execution, so the output streams into Executions and the CLI can follow it. With **Run with /bin/sh -c**, pipes, variables and quotes work; otherwise the command is split on spaces, or the API's `args` array runs as it is. A user and working directory are optional. A non-zero exit status fails the execution. Cancelling stops following the output; Docker cannot stop an exec, so the command may keep running. Commands follow the **container terminals** switch in Terminal settings. For interactive shells, use [Terminals](TERMINALS.md).
+**Run a command** on a running container (administrators) runs one command without a terminal, like `docker exec`. It runs as a `container.exec` execution, so the output streams into Executions and the CLI can follow it. With **Run with /bin/sh -c**, pipes, variables and quotes work; otherwise the command is split on spaces, or the API's `args` array runs as it is. A user and working directory are optional. A non-zero exit status fails the execution. Cancelling stops following the output; Docker cannot stop an exec, so the command may keep running. Commands follow the **Allow container terminals** switch in **Terminal Settings**. For interactive shells, use [Terminals](TERMINALS.md).
 
 `POST /api/environments/{id}/containers/{container}/exec` with `{command, shell, args, user, workdir}` returns `202 Job`.
 

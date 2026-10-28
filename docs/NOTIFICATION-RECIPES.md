@@ -14,6 +14,8 @@ The examples are real payloads: `TestNotificationExamples` (in `internal/modules
 
 Choose these types on the Alerter, and its minimum level: *warning* sends failures only; *info* adds every success and finished maintenance.
 
+Every other alert type ([ALERTS.md](ALERTS.md#what-raises-an-alert) lists them) arrives in the same payload with its own `alert.type` and `alert.details`. Observe alert rules, for example, put their labels and annotations in `alert.details` as `label.<name>` and `annotation.<name>`. To page a person and track who owns a problem, rather than only notify a channel, use [Incidents](INCIDENTS.md).
+
 ## The webhook payload
 
 A **Custom webhook** Alerter sends `POST` JSON. Headers: `Content-Type: application/json`, `X-WMI-Event: alert.open` (or `alert.resolve`, `alert.test`), and, with a signing secret, `X-WMI-Signature: sha256=<hex HMAC-SHA256 of the body>`.

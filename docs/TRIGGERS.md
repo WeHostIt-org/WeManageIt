@@ -28,7 +28,7 @@ With **Pass the event as** set (an argument name such as `event`), the run gets 
 | `gcalendar` | `calendar`, `intervalSeconds` | Google credentials as for Pub/Sub | Polls with a sync token; each created, changed or cancelled event |
 | `plugin` | `plugin`, `event`, optionally `connection` (a connection's ID) | — | An installed plugin's event; see below |
 
-Credentials are shared secrets (**Shared configuration**), read when the listener starts; the trigger names the secret. Polling sources check every `intervalSeconds` (10 seconds to a day, 60 by default).
+Credentials are shared secrets (**Integrations → Shared Configuration**), read when the listener starts; the trigger names the secret. Polling sources check every `intervalSeconds` (10 seconds to a day, 60 by default).
 
 **Delivery guarantees.** Brokers with acknowledgements (MQTT, Kafka, AMQP, SQS, Pub/Sub) and PostgreSQL only acknowledge, commit or confirm an event after its run is queued. If Core stops, or a run cannot be queued, the source delivers it again. A run can therefore start twice for the same event; Actions should tolerate that. Core NATS, WebSockets and Event Grid have no acknowledgement to hold: a message that arrives while a run cannot be queued is lost (NATS, WebSocket) or answered with an error so Event Grid retries it.
 

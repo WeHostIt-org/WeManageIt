@@ -1,13 +1,13 @@
 # Scheduled automation
 
-Administrators can schedule saved Procedures, [Flows](FLOWS.md) and [Actions](ACTIONS.md) from **Schedules**, repeating or once. This implements WMI-0170, WMI-0172 and WMI-0174, and the Windmill schedules and polling section. Built-in image update checks and automated backups remain separate work (WMI-0173).
+Administrators can schedule saved Procedures, [Flows](FLOWS.md) and [Actions](ACTIONS.md) from **Automation → Schedules**, repeating or once. This implements WMI-0170, WMI-0172 and WMI-0174, and the Windmill schedules and polling section. [Image update](IMAGE-UPDATES.md) checks and [backup policies](BACKUP-POLICIES.md) have their own timing; backup policies and database backups create Procedures and Schedules for it.
 
 A Schedule lives in its target's [automation workspace](WORKSPACES.md); **Schedules** offers the selected workspace's Procedures, Flows and Actions. Deleting a Schedule moves it to the trash; a restored Schedule comes back disabled.
 
 ## Flows and Actions
 
 - **Arguments:** each Schedule of a Flow or Action has its own arguments, filled in a form generated from the target's inputs (or as JSON). Missing values take the inputs' defaults. A run whose arguments don't fit the inputs fails to start, and the occurrence is recorded as failed. Procedures take no arguments.
-- **Primary schedule:** one Schedule of a Flow or Action can be its primary one. The Action's page and the Flow's **Runs** tab list the item's Schedules, the primary one first, and add, edit and delete them there.
+- **Primary Schedule:** one Schedule of a Flow or Action can be its primary one. The Action's page and the Flow's **Runs** tab list the item's Schedules, the primary one first, and add, edit and delete them there.
 - **Durable workflows:** a Schedule of a [durable workflow](ACTIONS.md#durable-workflows) Action starts a workflow run, which is followed until it ends.
 
 ## Once
@@ -31,7 +31,7 @@ This makes polling Schedules: the check reads an external system, returns only w
 - **On failure** names an Action that runs after an occurrence fails: its run fails, a check fails, or it cannot start. It receives `error`, `failures` (in a row), `schedule`, `scheduleId`, `scheduledFor` and `jobs`, when declared.
 - **On recovery** runs after the first success that follows failures, with `failures`.
 
-Handlers run as the Schedule's owner and appear in the occurrence's history (**View handler**). Schedules show how many occurrences failed in a row.
+Handlers run as the Schedule's owner and appear in the occurrence's history (**View Handler**). Schedules show how many occurrences failed in a row.
 
 ## Building a timetable
 

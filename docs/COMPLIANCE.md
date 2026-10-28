@@ -1,6 +1,6 @@
 # Compliance and drift
 
-**Security & access → Compliance** scores servers, containers, clusters and TLS endpoints against hardening benchmarks and against policies you write in CEL. It also detects configuration drift, holds or blocks changes that break policies, records accepted risk as waivers with owners and expiry dates, fixes findings through reviewed plans, and produces reports for auditors. The design is in [design/compliance-drift.md](design/compliance-drift.md).
+**Security & Access → Compliance** scores servers, containers, clusters and TLS endpoints against hardening benchmarks and against policies you write in CEL. It also detects configuration drift, holds or blocks changes that break policies, records accepted risk as waivers with owners and expiry dates, fixes findings through reviewed plans, and produces reports for auditors. The design is in [design/compliance-drift.md](design/compliance-drift.md).
 
 > Automated checks support framework controls; they do not establish compliance. Control owners and auditors decide.
 
@@ -106,7 +106,7 @@ A waiver needs a reason, a kind (accept, compensating, false positive, admission
 
 ## Remediation
 
-**Fix selected** builds a plan with one step per asset and fix. A step can be:
+**Fix Selected** builds a plan with one step per asset and fix. A step can be:
 
 - a Procedure (for example *Compliance: harden-sshd*);
 - an Action;
@@ -138,10 +138,10 @@ The **Reports** tab downloads framework, asset, waivers, drift, admissions and e
 | Who | May |
 |---|---|
 | Viewers | Read scores, findings, drift, policies, waivers, admissions and reports for what they may see |
-| Operators | Scan, check drift, request waivers, test policies, propose baselines, build plans and dry runs, request approvals |
+| Operators (and the **Security analysis** right) | Scan, check drift, request waivers, test policies, propose baselines, build plans and dry runs, request approvals |
 | Administrators | Policies, assignments, frameworks and settings; approve baselines, waivers and plans; run plans |
 
-Two rights are separated from administration under separation of duties: **Compliance approval** (waivers, baselines, held changes) and **Compliance remediation** (running plans). Step-up is required by default for these operations: changing compliance settings, deleting policies or baselines, running plans and saving assignments.
+Two [rights](PERMISSIONS.md#rights) are separated from administration under separation of duties: **Compliance approval** (waivers, baselines, held changes) and **Compliance remediation** (running plans). Step-up is required by default for these operations: changing compliance settings, deleting policies or baselines, running plans and saving assignments.
 
 ## API
 

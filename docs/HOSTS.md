@@ -1,6 +1,6 @@
 # Host management
 
-The **Hosts** screen shows what each connected engine runs on. It also offers opt-in, read-only host management for agent-managed servers. Source product names identify requirements; this is not Portainer agent wire compatibility.
+The **Hosts** page (**Infrastructure → Hosts**, and the **Host** tab of each Server's page) shows what each connected engine runs on. It also offers opt-in, read-only host management for agent-managed servers. Source product names identify requirements; this is not Portainer agent wire compatibility.
 
 ## Engine host details
 
@@ -17,7 +17,7 @@ Managed-plugin listing is optional; engines that do not implement `/plugins` sti
 
 Host management is **disabled by default** and controlled by two independent switches. Both must be on:
 
-1. **Core switch, per environment.** An administrator enables it in **Hosts → Host management** after a confirmation that explains the risk. The switch is stored in PostgreSQL and checked on every request, so disabling takes effect immediately. Changes are recorded in Activity as `host.enable` / `host.disable`.
+1. **Core switch, per environment.** An administrator enables it in **Hosts → Host Management** after a confirmation that explains the risk. The switch is stored in PostgreSQL and checked on every request, so disabling takes effect immediately. Changes are recorded in Activity as `host.enable` / `host.disable`.
 2. **Agent switch, per server.** The agent must be started with `-host-root`, usually `-host-root /`. Without it, the agent refuses every host request, even if Core's switch is on. See [Agent setup](AGENT-SETUP.md#host-management).
 
 Only agent-managed servers support host management. Direct socket and remote TLS connections cannot enable it: Core usually runs in a container and has no trustworthy view of the engine host. Only administrators can enable it or use it. Viewers and operators see engine details only.
@@ -31,7 +31,7 @@ When both switches are on, administrators can:
 
 ## Package updates
 
-With host management on, **Package updates** on Hosts (**Check for updates**) lists the server's pending package updates with its own package manager. It reads, and changes nothing:
+With host management on, **Package Updates** on Hosts (**Check for Updates**) lists the server's pending package updates with its own package manager. It reads, and changes nothing:
 
 | Systems | Command (through `chroot` into the host root when it is not `/`) | Security updates |
 |---|---|---|
@@ -46,10 +46,10 @@ The check uses the package lists the server already has and does not refresh the
 
 ## Reviewed package updates
 
-Below the check, **Update packages** turns pending updates into a reviewed plan and runs it as an execution:
+Below the check, **Update Packages** turns pending updates into a reviewed plan and runs it as an execution:
 
-1. **Review a plan** from the latest check: all pending packages or the ones you tick, what happens about a restart (*when the server asks for one*, the default; *always*; *never*) and, optionally, a **Procedure that verifies** the server afterwards (for example one that checks your services). The plan shows the exact commands the agent will run (`apt-get install -y --only-upgrade …`, `apk add --upgrade …`, `dnf -y upgrade …` or `zypper --non-interactive update …`) and keeps the versions it reviewed. A newer check makes the plan **stale**; review a new one.
-2. **Run** it now or in the next **maintenance window**. Windows (days, start and end in a timezone, shared rules with vulnerability remediation) are set under **Maintenance windows**. When windows are required, running outside one needs a reason, which is recorded. A scheduled run starts when its window opens, as the administrator who scheduled it, and can be cancelled until then. One package update per server is scheduled or running at a time.
+1. **Review Plan** from the latest check: all pending packages or the ones you tick, what happens about a **Restart** (*When the Server asks for one*, the default; *Always*; *Never*) and, optionally, **Verify with a Procedure**: a Procedure that checks the server afterwards (for example one that checks your services). The plan shows the exact commands the agent will run (`apt-get install -y --only-upgrade …`, `apk add --upgrade …`, `dnf -y upgrade …` or `zypper --non-interactive update …`) and keeps the versions it reviewed. A newer check makes the plan **stale**; review a new one.
+2. **Run Now**, or **Run in the Next Window** (the next **maintenance window**). Windows (days, start and end in a timezone, shared rules with vulnerability remediation) are set under **Maintenance Windows**, with **Allow for a restart (minutes)**. When windows are required, running outside one needs a reason, which is recorded. A scheduled run starts when its window opens, as the administrator who scheduled it, and can be cancelled until then. One package update per server is scheduled or running at a time.
 
 A run, in order:
 
@@ -61,6 +61,20 @@ A run, in order:
 It **succeeds** only when the upgraded packages are no longer pending, a restart it made left nothing asking for another, and the Procedure succeeded. Each run keeps its **evidence**: the gate's verdict, packages upgraded and still pending, whether the server asked for a restart, boot times before and after, the Procedure's execution and result. The latest check is replaced by the run's last one.
 
 Upgrading and restarting need the agent's `-host-root` and `-os-updates`. In a container, the restart runs `systemctl --no-block reboot` through `chroot`, so the host root must be mounted recursively (`/:/host:rslave`) for the host's `/run/systemd` to be reachable. A server that goes down before the agent confirms the restart is judged by its boot time.
+
+## Server pages
+
+Opening a Server from **Infrastructure → Servers**, **Environments**, the Infrastructure **Overview** or search opens its page (`#server/<environment>/<tab>`). The header shows the connection (**Agent connected**, **Engine connected** or **Unreachable**), when it was checked and when telemetry last arrived; administrators of agent-managed Servers get **Open Host Terminal**. A summary strip shows CPU, memory, storage (usage needs an agent-managed Server, see [Monitoring](MONITORING.md)) and workloads. Its tabs:
+
+| Tab | Shows |
+|---|---|
+| **Overview** | **Resource Use** (the last hour of CPU and memory), **Server Facts** (address, runtime, operating system, capacity, connection, and uptime and restart needs while host management is on), **Operational Context** (links to the Server's recovery points and vulnerability findings) and **Workloads**: Compose Stacks, Compose projects not saved in WeManageIt and standalone containers, each opening its own page |
+| **Containers** | The [Containers](CONTAINERS.md) list for this Server |
+| **Statistics** | Every running container's usage at once (Docker engines; see [Statistics](CONTAINERS.md#statistics)) |
+| **Networking**, **Storage**, **Images** | The [Networks](NETWORKS.md), [Volumes](VOLUMES.md) and [Images](IMAGES.md) pages for this Server |
+| **Host** | This page's engine details, host management and package updates |
+
+When the engine cannot be reached, the page says so and does not show its containers as stopped.
 
 ## Security model
 

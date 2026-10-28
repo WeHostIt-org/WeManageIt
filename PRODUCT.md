@@ -13,7 +13,7 @@ web
 - **Small IT and managed-service teams**, looking after many servers, often for several customers.
 - **Website editors (Websites workspace):** non-technical staff, such as marketing or support, who keep an existing website's text, prices, images, promotions and pages current. They work in content forms and a live preview, not in code. A technical administrator connects the site, reviews code-level changes and approves publishing.
 
-The first three are infrastructure operators working on real servers, containers, deployments, backups and automation; they own connections, credentials, deployments and approvals. Access is by role: administrators, operators and viewers, with server-enforced checks.
+The first three are infrastructure operators working on real servers, containers, deployments, backups and automation; they own connections, credentials, deployments and approvals. Access is by role: administrators, operators and viewers, refined by groups and per-resource permissions, with server-enforced checks.
 
 ## Product Purpose
 
@@ -23,13 +23,13 @@ The Websites workspace lets a team edit a website they already run in a WeManage
 
 ## Positioning
 
-- **One place for everything:** containers and Compose stacks, monitoring and alerts, backups and recovery, vulnerability scanning and remediation, automation (Actions, Procedures, Flows, schedules, triggers, apps), GitOps, websites, and integrations such as Proxmox and Kubernetes, plus plugins from the Marketplace (such as Pangolin, Mailcow and Cloudflare), in one tool instead of several.
+- **One place for everything:** containers and Compose stacks, inventory and the service map, monitoring, observability and alerts, incidents and on-call, uptime and status pages, backups and recovery, vulnerability scanning and remediation, compliance and drift, automation (Actions, Procedures, Flows, schedules, triggers, apps), GitOps, websites, and integrations such as Proxmox and Kubernetes, plus plugins and Core add-ons from the Marketplace (such as Pangolin, Mailcow and Cloudflare), in one tool instead of several.
 - **Free with no tiers:** AGPL-3.0-only, with no paid features and nothing held back for an enterprise edition.
 - **Websites keep their own source:** Git is the source of truth, and Docker only runs the built image. WeManageIt already owns the repositories, builds, registries, containers and redeploys, so an edit can go from form field to commit to running container under the same permissions and audit trail. Sites keep their framework, components and design; there is no conversion to a builder format.
 
 ## Operating Context
 
-- Installed with Docker Compose and PostgreSQL. It can also be installed in the browser as an app.
+- Installed with Docker Compose and PostgreSQL by default; Docker Swarm, Kubernetes (Helm or manifests), AWS Fargate and native installs on Linux, Windows and macOS are also supported. It can also be installed in the browser as an app.
 - Usually reached through an HTTPS reverse proxy (Pangolin is supported).
 - Managed hosts connect outward to Core through agents with mutual TLS and per-host certificates.
 - Work runs as queued jobs and executions with live logs.
@@ -45,8 +45,8 @@ The Websites workspace lets a team edit a website they already run in a WeManage
 
 - Every setting is configurable in the UI; operators should not need to hand-edit configuration files.
 - Features are built as modules so the codebase stays easy to review.
-- Roles: administrator, operator and viewer globally; owner, admin and viewer per workspace. Checks are enforced on the server; the UI never grants what the API refuses.
-- The workspace areas (Overview, Infrastructure, Automation, Backup & recovery, Security & access, Integrations, Websites, Web views, and Status) are defined in `web/src/lib/workspaces.ts`.
+- Roles: administrator, operator and viewer globally, refined by groups, per-resource permissions and role templates (docs/PERMISSIONS.md); admin, developer, operator and viewer per automation workspace. Checks are enforced on the server; the UI never grants what the API refuses.
+- The workspace areas (Dashboard, Overview, Infrastructure, Automation, Backup & Recovery, Security & Access, Integrations, Websites, Web Views, Status, Incidents and Observe) and their pages are defined in `web/src/lib/workspaces.ts`; the UI shows page and area names in Title Case.
 - Docker is the primary engine. Podman works through its Docker-compatible API with documented differences (docs/PODMAN.md); live Podman acceptance is outstanding.
 - Websites v1 scope: Git + Docker sites only. Existing-CMS adapters and drag-and-drop layout editing are later.
 - Displayed prices on a website are marketing content; they never change billing. A billing integration, if any, is a separate, later capability.

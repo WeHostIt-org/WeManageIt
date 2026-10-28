@@ -85,4 +85,4 @@ Core probes once whether bubblewrap can run Deno.
   - `scripts/catalog.ts` should accept the new hook fields.
   - Any Pangolin read view that writes to `ctx.store` while someone has the page open now gets an error and should move that write to a write or job handler.
   - Pangolin's later `containers.deploy` calls to servers it linked before keep working once a deploy has run through this build, which records the binding. Servers linked under an older build need one deploy by an administrator first.
-- **Rate limits** key on `platform.ClientAddress`. Behind a proxy, all hooks share the proxy's address until workstream 5's trusted-proxy handling lands.
+- **Rate limits** key on `platform.ClientAddress`. Done: workstream 5's trusted-proxy handling has landed, so behind a proxy listed under **Trusted proxies** (or `TRUSTED_PROXIES`) hooks are limited per client, not per proxy ([05-auth-limits.md](05-auth-limits.md)).

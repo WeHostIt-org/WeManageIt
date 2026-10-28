@@ -11,13 +11,14 @@ Use a `wmi` built from the same release as Core: the operation list is compiled 
 
 ## Sign in
 
-Create a key under **Security → API keys**. Choose the lowest role the work needs (`viewer`, `operator` or `admin`) and an expiry. Then:
+Create a key under **Security & Access → Security → API Keys**. Choose the lowest role the work needs (`viewer`, `operator` or `admin`) and an expiry. Then:
 
 ```sh
 wmi login --url https://wmi.example.com    # prompts for the key without echo
 echo "$WMI_KEY" | wmi login --url https://wmi.example.com
 wmi whoami                                  # cli-bot (operator) on https://wmi.example.com
 wmi logout                                  # forgets the key; revoke it in the browser as well
+wmi version                                 # the client's version
 ```
 
 The server and key are saved to `wemanageit/cli.json` in the user configuration directory (`~/.config` on Linux, `%AppData%` on Windows), readable only by the owner. Settings from the environment take precedence:
@@ -29,7 +30,7 @@ The server and key are saved to `wemanageit/cli.json` in the user configuration 
 | `WMI_PANGOLIN_TOKEN` | A Pangolin resource access token (`id.token`) when [Pangolin protects WeManageIt](PANGOLIN.md#running-wemanageit-behind-pangolin); sent as `P-Access-Token-Id` and `P-Access-Token` on every request, including terminals |
 | `WMI_CONFIG` | Path of the configuration file |
 
-Keys keep their limits: a key's role cannot exceed its owner's current role, and account-security, user and authentication-provider routes need a browser session. `wmi login` warns when it is given a plain-HTTP address other than localhost.
+Keys keep their limits: a key's role cannot exceed its owner's current role, the owner's [per-resource permissions](PERMISSIONS.md) apply to it, and account-security, user and authentication-provider routes need a browser session. `wmi login` warns when it is given a plain-HTTP address other than localhost.
 
 ## Everyday commands
 
@@ -85,7 +86,7 @@ wmi report send summary                     # to the Alerters (administrators)
 - Interrupting with Ctrl+C stops waiting, not the execution. Cancel it with `wmi jobs cancel <id>`.
 - Every run uses the resource's current version, so the server rejects it (HTTP 409) if someone changed the resource in the meantime. Run the command again.
 - `--arg key=value` passes strings to Actions. `--args` takes a JSON object, `@file` or `-` for stdin. Both are merged over the Action's saved defaults.
-- `vars` manages the shared values that Compose stacks bind to (see [STACKS.md](STACKS.md)). Secret values are never shown. When no value is given, `vars set` prompts for it without echo, or reads it from stdin, so secrets stay out of shell history. A changed value takes effect on each stack's next deploy.
+- `vars` manages the shared values that Compose stacks bind to (see [STACKS.md](STACKS.md)). Secret values are never shown. When no value is given, `vars set` prompts for it without echo, or reads it from stdin, so secrets stay out of shell history. `--secret` or `--plain` sets whether the value is secret; otherwise an existing value keeps its kind. A changed value takes effect on each stack's next deploy.
 - `init`, `lint`, `sync`, `versions` and `promote` work with [workspace definitions](DELIVERY.md#local-development): `init` writes editor schemas, Deno types and an example; `lint` checks files offline (`--server` also against Core, with a dry run); `sync pull` writes a workspace's definitions (removing stale ones in the directories it owns, keeping other files); `sync diff` and `sync push` show and deploy changes (`--env E` applies `variables.E.yaml`, `--prune` deletes what the files lack); `versions` lists, compares and redeploys versions; `promote` requests, reviews and applies promotions.
 - List commands accept `--json`.
 - `backups` needs an administrator key. `download` checks the whole file before keeping it. See [Backups](BACKUPS.md).
@@ -143,7 +144,7 @@ wmi plugin uninstall wemanageit.mailcow --yes
 
 ## Migrating from Komodo or Portainer
 
-For a full import with a reviewed plan, use **Administration → Import** in the app ([Import](IMPORT.md)).
+For a full import with a reviewed plan, use **Integrations → Import** in the app ([Import](IMPORT.md)).
 
 `wmi import` writes Resource Sync TOML to review, commit and apply through a Resource Sync's plan. It changes nothing in WeManageIt and needs no sign-in.
 
@@ -157,6 +158,8 @@ WMI_PORTAINER_TOKEN=ptr_… wmi import portainer --url https://portainer.example
 ## Instance configuration
 
 `wmi instance export|plan|apply` manages the instance and worker configuration as one YAML document: general settings, executions, service logs, monitoring and worker groups. `apply` shows the plan and changes nothing without `--yes`; `--prune` also deletes worker groups the file does not list. See [Configuration as code](CONFIGURATION.md).
+
+`wmi operator` applies WeManageIt custom resources in Kubernetes (`--namespace`, `--interval`, `--resync`, `--once`). See [Kubernetes operator](OPERATOR.md).
 
 ## Administration on Core
 

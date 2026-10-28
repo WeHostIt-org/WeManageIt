@@ -1,5 +1,7 @@
 # Object storage and files
 
+> **Status:** Built (v1.19.0, the Automation stack !137 merged through !190). User docs: [Object storage](../../AUTOMATION-STORAGE.md).
+
 Checklist: WMI-0903–0911. Reference: Windmill [large data files](https://www.windmill.dev/docs/core_concepts/persistent_storage/large_data_files), [files and binary data](https://www.windmill.dev/docs/core_concepts/files_binary_data) and [volumes](https://www.windmill.dev/docs/core_concepts/volumes), read 2026-10-21.
 
 ## Decisions

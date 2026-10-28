@@ -60,7 +60,7 @@ export default function AppTemplates({ environments, user }: { environments: Env
   const pending = deployments.filter((d) => d.state === "pending").length;
   const tabs: [Tab, string, number | null][] = [
     ["browse", "Deploy", offers.length],
-    ["deployed", admin ? "Deployed" : "My applications", deployments.filter((d) => d.state !== "removed").length],
+    ["deployed", admin ? "Deployed" : "My Applications", deployments.filter((d) => d.state !== "removed").length],
     ...(admin
       ? ([
           ["templates", "Templates", templates.length],
@@ -116,7 +116,7 @@ export default function AppTemplates({ environments, user }: { environments: Env
               setNotice(
                 d.state === "pending"
                   ? `${d.name} is waiting for an administrator's approval.`
-                  : `Deploying ${d.name} to ${d.environment}. Follow it under ${admin ? "Deployed" : "My applications"}.`,
+                  : `Deploying ${d.name} to ${d.environment}. Follow it under ${admin ? "Deployed" : "My Applications"}.`,
               );
               void load();
             }}

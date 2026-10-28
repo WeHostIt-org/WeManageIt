@@ -1,6 +1,6 @@
 # Search
 
-Press **Ctrl+K** (or **/** when you are not typing) to search everything WeManageIt knows: servers, containers, stacks and their services, workspaces and their Actions, Flows, Apps, Procedures, Schedules, connection resources and pipelines, websites, backup policies, uptime monitors and status pages, people and groups, Git repositories, checkouts, builds, builders, registries, webhooks, HTTP routes, Swarms, plugins and their pages, what plugins add, settings pages and docs. The same box runs commands. **Ctrl+Enter** opens the full search page with your query.
+Press **Ctrl+K** (or **/** when you are not typing) to search everything WeManageIt knows: servers, containers, stacks and their services, workspaces and their Actions, Flows, Apps, Procedures, Schedules, connection resources and pipelines, websites, backup policies, uptime monitors and status pages, people and groups, Git repositories, checkouts, builds, builders, registries, webhooks, HTTP routes, Swarms, inventory assets, plugins and their pages, what plugins add, every page (Observe and Incidents pages included), settings sections and docs. The same box runs commands. **Ctrl+Enter** opens the full **Search** page (in the Overview area, `#Search?q=…`) with your query. Pages only administrators open are left out of everyone else's results.
 
 The design is [docs/design/search.md](design/search.md).
 
@@ -45,7 +45,8 @@ A field that names a resource you cannot see (`server:secret-box`) finds nothing
 | `(a OR b) c` | Grouping |
 | `port:[80 TO 443]`, `port:80..443` | Ranges |
 | `expires:<14d`, `at:>-24h`, `at:2026-10-20..2026-10-22` | Comparisons and time ranges (s, m, h, d, w; now; dates; RFC 3339) |
-| `is:recent`, `is:plugin`, `has:description`, `has:tag` | Flags (modules add more, such as `is:drifted`) |
+| `is:recent`, `is:plugin`, `has:description`, `has:tag` | Flags (modules add more, such as `is:drifted` and `has:finding` on servers, stacks and containers) |
+| `type:asset` | [Inventory](INVENTORY.md) assets |
 | `in:logs /timeout after \d+s/` | Regular expressions (RE2), in logs |
 
 - **Unknown fields** are errors that point at the mistake ("Unknown field sever:. Did you mean server?").
@@ -57,12 +58,14 @@ A field that names a resource you cannot see (`server:secret-box`) finds nothing
 
 | Source | What | Who |
 |---|---|---|
-| `in:logs` | Core's service logs; a container's logs, read live, with `server:` and `container:`; and the Observability log store when it is set up | Service logs: administrators. Container logs: whoever may read that container's logs |
+| `in:logs` | Core's service logs; a container's logs, read live, with `server:` and `container:`; and [Observe](OBSERVABILITY.md)'s log store when it is set up | Service logs: administrators. Container logs: whoever may read that container's logs |
 | `in:executions` | Execution output | Administrators |
 | `in:scripts` | Action scripts, Flow definitions and App sources | Whoever can read the item |
 | `in:audit` | The audit trail (`actor:`, `action:stack.*`, `outcome:`, `resource:`, `category:`) | Administrators |
 | `in:alerts` | Alert history (`level:`, `type:`, `state:open`) | As the alerts page |
-| `in:incidents` | Status-page incidents and their updates | Whoever can read every page and monitor an incident names |
+| `in:incidents` | Status Page Incidents and their updates | Whoever can read every page and monitor an incident names |
+| `in:oncall` | [Incidents](INCIDENTS.md) (the Incidents area), with `state:` and `severity:` | Whoever can see the incident, as on the Incidents list |
+| `in:findings` | [Compliance](COMPLIANCE.md) findings, with `severity:`, `state:` and `check:` | As the Compliance page |
 
 **Searches are time-boxed to 3 seconds.** When the time runs out, you get the newest matches and **Search older** continues.
 

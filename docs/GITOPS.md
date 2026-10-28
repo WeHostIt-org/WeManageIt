@@ -6,10 +6,10 @@ Every change follows the same path: **refresh** (fetch and plan, changes nothing
 
 ## Getting started
 
-1. Under **Git repositories**, add an account (if the repository is private) and the repository that will hold your definitions.
-2. Commit one or more `.toml` files, for example under `resources/`. **Export TOML** on the Resource syncs page renders your current repositories, saved Compose stacks and sync-managed deployments as a starting point.
-3. Under **Resource syncs**, add a sync: choose the repository and a path. A file path reads that file; a directory path merges every `.toml` file beneath it, in path order. `.` is the repository root.
-4. **Refresh plan**, then **Review plan**. Each resource shows its action, target environment, whether it deploys, its ordering dependencies, notes and a line diff.
+1. Under **Integrations → Git Repositories**, add an account (if the repository is private) and the repository that will hold your definitions.
+2. Commit one or more `.toml` files, for example under `resources/`. **Export TOML** on the **Automation → Resource Syncs** page renders your current repositories, saved Compose stacks and sync-managed deployments as a starting point.
+3. Under **Resource Syncs**, **Add Sync**: choose the repository and a path. A file path reads that file; a directory path merges every `.toml` file beneath it, in path order. `.` is the repository root.
+4. **Refresh Plan**, then **Review Plan**. Each resource shows its action, target environment, whether it deploys, its ordering dependencies, notes and a line diff.
 5. Confirm the review and **Apply**. Progress, the reviewed commit and each step are recorded in **Executions**.
 
 Add `#:schema https://<your-host>/schemas/resource-sync.json` as the first line of a file for autocomplete and validation in editors that support JSON Schema for TOML (for example Taplo / Even Better TOML). The schema is served without a session because it documents the format only.
@@ -127,8 +127,8 @@ All under `/api/gitops`, administrator-only, with the normal session and mutatio
 ## Limits and boundaries
 
 - Up to 64 TOML files, 1 MiB in total and 200 resources per sync; Compose files up to 256 KiB. The sync and source repositories use the existing isolated, no-checkout Git fetch.
-- Planning and applying are manual. Push webhooks, polling, scheduled reconciliation and drift alerts for syncs are not implemented. Repository webhooks keep working independently.
-- Declarable kinds are repositories, Compose stacks and single-container deployments. Environments, servers, accounts, users, settings, Swarm and Kubernetes resources are not declarable.
+- Planning and applying are manual unless automated: [Git webhooks](WEBHOOKS.md) can refresh a plan or apply a reviewed one on push, and [GitOps automation](GITOPS-AUTOMATION.md) polls for new commits and reconciles on a schedule (optionally applying automatically). Drift alerts for syncs are not implemented.
+- Declarable kinds are repositories, Compose stacks, single-container deployments and kinds plugins add (such as Pangolin blueprints). Environments, servers, accounts, users, settings, Swarm and Kubernetes resources are not declarable.
 - Deployment changes are detected against what the sync last applied, not the live engine; edits made directly on the engine are not reported as drift. Stacks are compared with their saved definitions.
 - Apply is sequential and is not a transaction: earlier steps stay applied when a later step fails. Inspect the reported state, fix the cause, then refresh and apply again.
 - Deleting a resource only ever forgets configuration; no workload, container or volume is removed.

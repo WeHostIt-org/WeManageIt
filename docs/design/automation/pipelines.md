@@ -1,5 +1,7 @@
 # Pipelines
 
+> **Status:** Built (v1.19.0, the Automation stack !137 merged through !190); the DuckDB, DuckLake and macro-library items (WMI-0881, WMI-0882, WMI-0891) stay open as decided below. User docs: [Pipelines](../../AUTOMATION-PIPELINES.md).
+
 Checklist: WMI-0876–0895. Reference: Windmill [data pipelines](https://www.windmill.dev/docs/core_concepts/data_pipelines) and [assets](https://www.windmill.dev/docs/core_concepts/assets), read 2026-10-21.
 
 ## Decisions

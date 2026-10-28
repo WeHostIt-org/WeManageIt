@@ -1,5 +1,7 @@
 # Websites workspace concept
 
+> **Status:** Built (v1.10.0, merged in !72; Compose redeploys, previews and Compare added in v1.19.0 through !140 and !190). User docs: [Websites](../../WEBSITES.md).
+
 Interactive design concept for a proposed seventh workspace area, **Websites**: editing a site the team already runs in a WeManageIt-managed container. Git holds the source; Docker runs the built image. Product context is in [PRODUCT.md](../../../PRODUCT.md); the visual system is unchanged Graphite ([DESIGN.md](../../../DESIGN.md)).
 
 Open `index.html` from a local static server rooted at the repository (the wordmark font loads from `web/public/fonts`). Game artwork loads from the public wehostit.org image URLs and needs network access.

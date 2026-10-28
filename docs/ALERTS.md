@@ -1,6 +1,6 @@
 # Alerting
 
-**Alerts** lists problems with servers, containers and stacks. **Alerters** deliver them to Slack, Discord, Telegram, ntfy, Gotify, Apprise, email or your own webhook, each with its own rules.
+**Alerts** (in the Overview area) lists problems with servers, containers, stacks, monitors and everything else below. **Alerters** deliver them to Slack, Discord, Telegram, ntfy, Gotify, Apprise, email or your own webhook, each with its own rules.
 
 ## What raises an alert
 
@@ -16,21 +16,37 @@
 | Repository maintenance | critical when an integrity check finds a repository damaged; warning when maintenance fails | The check or maintenance finishes | An integrity check passes. Finished checks, measurements and catalog syncs are info events |
 | A plugin's alerts | Types an installed [plugin](PLUGINS.md) declares, such as the [Pangolin plugin](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md#health-events-and-audit)'s **Pangolin sites and targets**, at the level the plugin raises | The plugin raises it, or (plugin API 4) reports an event of a type that declares an alert, such as **Invoice overdue** | The plugin resolves it, or reports the event cleared |
 | Swarm degraded or down | warning when a [Docker Swarm](SWARM.md#health) is degraded (a manager server, node or manager node unreachable, a service below its desired tasks, a paused update); critical when it is down (no manager answers, no leader, quorum lost) | The Swarm check, every minute and whenever its page is opened | The Swarm is healthy again |
-| Uptime monitor | critical | An [uptime monitor](STATUS.md#notifications) goes down (after its retries) | It is up again. Reminders while it stays down are info events |
-| Uptime certificate | warning; critical at the shortest warning day or once expired | A monitored certificate or domain registration crosses its first warning day (later days are reminders) | It is renewed |
+| Uptime monitor down | critical | An [uptime monitor](STATUS.md#notifications) goes down (after its retries) | It is up again. Reminders while it stays down are info events |
+| Certificate or domain expiring | warning; critical at the shortest warning day or once expired | A monitored certificate or domain registration crosses its first warning day (later days are reminders) | It is renewed |
 | Core or worker failure | critical or warning; see [Instance health](#instance-health) | A check of Core or its workers fails | The check passes again |
+| Account security | as the event | An account-security event, such as a new authenticator, a role change or an unfamiliar sign-in (see [Authentication](AUTHENTICATION.md)) | One-time event |
+| Critical compliance findings | critical | An asset has critical open [compliance](COMPLIANCE.md#alerts-and-incidents) findings, one alert per asset | The findings are fixed or waived |
+| Incident nobody could be paged for | critical | An [incident](INCIDENTS.md#paging)'s escalation reached nobody who acknowledged | Someone takes the incident |
+| Observe alert rule | the instance's `severity` label (`critical`, `warning` or `info`; warning otherwise) | An [Observe alert rule](OBSERVABILITY.md#alerting) fires; its labels and annotations are in the alert's details as `label.<name>` and `annotation.<name>` | The rule stops firing |
 
 Core checks every Docker environment once a minute, four at a time. Containers and stacks alert only on a change from a good state. A container that was already stopped when Core started is not reported; one that stops while Core watches is. Unreachable servers are always reported, but after Core restarts, agents first get a full check-in window to reconnect. Compose containers are covered by their stack, and the stopped backups that container redeploys keep (`wmi-backup-…`) are ignored.
 
 Backup alerts carry **details**: the policy, run and execution, each repository's result, and the error; for maintenance, the repository, server, action and check mode. Notifications list them after the message, the webhook's `alert.details` has them as fields, and the Alerts page shows them. To be told about every successful backup, set an Alerter's minimum level to info; otherwise only failures arrive.
 
-Each condition has at most one open alert. When the level rises (warning to critical), Alerters are notified again; when it falls, they are not. Operators and administrators can resolve an alert by hand. If the problem is still there at the next check, a new alert opens. Resolved alerts are kept for 90 days. Swarm alerts arrive with Swarm support.
+Each condition has at most one open alert. When the level rises (warning to critical), Alerters are notified again; when it falls, they are not. Operators and administrators can resolve an alert by hand. If the problem is still there at the next check, a new alert opens. Resolved alerts are kept for 90 days.
 
 Uptime monitors choose their Alerters: an alert about a monitor goes to the Alerters ticked on it, whatever their rules select (each still applies its minimum level and send-resolved setting), and to Alerters by their rules only when the monitor ticks none. See [Status](STATUS.md#notifications).
 
+## From a check to a page
+
+Alerts sit in the middle of WeManageIt's signal path:
+
+1. **Checks find a problem.** [Status](STATUS.md) monitors, Core's own pollers (servers, containers, stacks, backups, Swarms), plugins, [compliance](COMPLIANCE.md) and [Observe alert rules](OBSERVABILITY.md#alerting) (with their [silences](OBSERVABILITY.md#alerting)) each raise an alert of their type.
+2. **Alerts are recorded and delivered.** Each alert appears under Alerts and in people's inboxes, and [Alerters](#alerters) deliver it to chat, push, email or webhooks by their rules (or, for uptime monitors, to the Alerters ticked on the monitor).
+3. **Incident rules decide who owns it.** Every alert also goes through the [incident rules](INCIDENTS.md#where-incidents-come-from), which can open an incident (deduplicated and grouped), suppress it or ignore it. Inbound events from Alertmanager, Grafana or PagerDuty-style senders, failed executions and vulnerability findings enter here too.
+4. **On-call is paged.** An incident's [escalation policy](INCIDENTS.md#paging) pages the people and schedules on each step through their own contact methods until someone acknowledges. Maintenance windows (Status → Maintenance) hold back paging, and an incident nobody can be paged for raises an **Incident nobody could be paged for** alert.
+5. **Visitors are told.** An incident can be published to a [status page](STATUS-PAGES.md#incidents) as a Status Page Incident.
+
+Alerters and incidents are independent: without any incident rule turned on, alerts are delivered by Alerters exactly as before.
+
 ## Instance health
 
-Core checks itself and its workers every 30 seconds. A failing check raises a **Core or worker failure** alert (type `instance_health`). Alerters deliver it like any other alert, and it reaches people's inboxes. Administrators also see it in a **banner on every page** until they **Acknowledge** it. Acknowledging hides the banner for that administrator only. The alert stays open, and listed in Alerts, until the check passes, and then it resolves on its own. **Alerts → Instance health** lists every failing check with what to do about it.
+Core checks itself and its workers every 30 seconds. A failing check raises a **Core or worker failure** alert (type `instance_health`). Alerters deliver it like any other alert, and it reaches people's inboxes. Administrators also see it in a **banner on every page** until they **Acknowledge** it. Acknowledging hides the banner for that administrator only. The alert stays open, and listed in Alerts, until the check passes, and then it resolves on its own. The **Instance Health** panel on Alerts (administrators) lists every failing check with what to do about it.
 
 | Check | Level | Fails when |
 |---|---|---|
@@ -93,7 +109,7 @@ Each Alerter chooses:
 - **Blocklist**: alerts about these resources are never sent.
 - **Also send when an alert resolves.**
 - **Enabled**: pause an Alerter without deleting it.
-- **Tick on new uptime monitors**: new uptime monitors start with this Alerter chosen. **Add to every monitor** in Status settings chooses it on every existing monitor.
+- **Tick on new uptime monitors**: new uptime monitors start with this Alerter chosen. **Add to every monitor** in Status Settings chooses it on every existing monitor.
 
 ## Delivery
 
@@ -108,7 +124,7 @@ Notifications are queued with the alert and sent by Core's worker within a few s
 
 ## Notification inbox
 
-Besides Alerters, every person has an **inbox** under the bell in the header: each alert that opens or resolves is added to the inbox of everyone it concerns, with an **unread count** on the bell. Opening a notification marks it read and shows the alerts; **Mark all read** clears the count. Each person chooses, under **Settings** in the inbox, the minimum level (warning and critical by default) and the alert types that reach them (every type when none is ticked). Notifications are personal: reading one marks it read only for you. They are kept with their alert, for 90 days.
+Besides Alerters, every person has an **inbox** under the bell in the header: each alert that opens or resolves is added to the inbox of everyone it concerns, with an **unread count** on the bell. Opening a notification marks it read and shows the alerts; **Mark All Read** clears the count. Each person chooses, under **Settings** in the inbox, the minimum level (warning and critical by default) and the alert types that reach them (every type when none is ticked). Notifications are personal: reading one marks it read only for you. They are kept with their alert, for 90 days.
 
 ## Roles
 
@@ -132,6 +148,7 @@ Everyone can see alerts. Operators and administrators can resolve them. Only adm
 ## Verification
 
 Go tests cover rule matching (types, levels, allowlists and blocklists for environments, stacks and containers) and container state classification. They also cover opening, escalation and resolution, and delivery to every destination against local HTTP and SMTP servers: message format, ntfy and Gotify priorities and authentication, Telegram's Bot API path, Apprise types, webhook HMAC signatures, and SMTP authentication and headers. Retry, backoff and give-up are tested, as is keeping tokens out of error messages.
-n`internal/server` `TestInstanceHealth` covers the instance health checks on PostgreSQL. A worker group with waiting work and no workers is raised after two minutes; an unserved tag is raised at once once its executions have waited five minutes, and a younger one is not; a stopped dispatcher is raised. It also covers the report, per-administrator acknowledgement (403 for viewers), resolution when the conditions clear (404 when acknowledging a resolved alert), interrupted executions reported once, and the audit record.
+
+`internal/server` `TestInstanceHealth` covers the instance health checks on PostgreSQL. A worker group with waiting work and no workers is raised after two minutes; an unserved tag is raised at once once its executions have waited five minutes, and a younger one is not; a stopped dispatcher is raised. It also covers the report, per-administrator acknowledgement (403 for viewers), resolution when the conditions clear (404 when acknowledging a resolved alert), interrupted executions reported once, and the audit record.
 
 The poller tests check that conditions present at startup are not reported, then cover container stop and recovery, stack degradation and escalation, removal, unreachable engines needing two failures, offline agents and usage transitions. Server tests cover the API: validation, write-only secrets, version conflicts, synchronous tests, delivery state, resolution and permissions. Browser checks create a signed webhook Alerter, test it and edit it without re-entering its secret. Live delivery to real services is tracked by ALERT-LIVE.

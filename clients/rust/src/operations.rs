@@ -2664,7 +2664,7 @@ impl Client {
 
     /// List what plugins add outside their pages.
     ///
-    /// Container panels, Identity & access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.
+    /// Container panels, Identity & Access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.
     ///
     /// `GET /api/plugins/contributions` · requires any role.
     pub async fn list_what_plugins_add_outside_their_pages(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -2758,7 +2758,7 @@ impl Client {
         self.call("GET", &crate::path("/api/plugins/{id}/events", &[("id", id)]), query, None).await
     }
 
-    /// Draw a plugin's Identity & access tab.
+    /// Draw a plugin's Identity & Access tab.
     ///
     /// Runs the tab's view handler for the chosen connection; the result holds blocks.
     ///
@@ -3208,7 +3208,7 @@ impl Client {
         self.call("GET", "/api/monitoring", query, None).await
     }
 
-    /// Read the Infrastructure overview.
+    /// Read the Infrastructure Overview.
     ///
     /// Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds.
     ///
@@ -5723,7 +5723,7 @@ impl Client {
 
     /// Change a status page domain.
     ///
-    /// tls acme, internal or proxy. Base domain names take their mode from the Status settings. domain is the domain's ID or name.
+    /// tls acme, internal or proxy. Base domain names take their mode from the Status Settings page. domain is the domain's ID or name.
     ///
     /// `PUT /api/uptime/pages/{id}/domains/{domain}` · requires administrator.
     ///
@@ -6298,7 +6298,7 @@ impl Client {
 
     /// Run an Action.
     ///
-    /// Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
+    /// Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
     ///
     /// `POST /api/actions/{id}/run` · requires administrator.
     ///
@@ -6489,7 +6489,7 @@ impl Client {
 
     /// Create a connection resource.
     ///
-    /// Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared configuration, for administrators only.
+    /// Workspace developers and admins. Values are checked against the type; secret fields are sealed with the workspace key. $res:name refers to another resource; $var:NAME to Shared Configuration, for administrators only.
     ///
     /// `POST /api/connection-resources` · requires any role.
     ///
@@ -7270,7 +7270,7 @@ impl Client {
 
     /// Read dependency settings.
     ///
-    /// Private registries by ecosystem, the cache retention and the S3 cache bucket. Credentials are Shared configuration secret names.
+    /// Private registries by ecosystem, the cache retention and the S3 cache bucket. Credentials are Shared Configuration secret names.
     ///
     /// `GET /api/action-dependencies/settings` · requires administrator.
     pub async fn read_dependency_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -7692,7 +7692,7 @@ impl Client {
 
     /// List Edge job runs.
     ///
-    /// The 50 latest runs, newest first, each with its servers' execution states; output is in Jobs & Executions.
+    /// The 50 latest runs, newest first, each with its servers' execution states; output is in Executions.
     ///
     /// `GET /api/fleets/edge-jobs/{id}/runs` · requires any role.
     pub async fn list_edge_job_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {

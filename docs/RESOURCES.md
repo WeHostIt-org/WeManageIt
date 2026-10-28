@@ -5,37 +5,26 @@ WeManageIt helps you find and describe what you run as a workspace grows. It giv
 - tags, descriptions and quick links on every resource;
 - one search across the workspace;
 - lists filtered, sorted and paged on the server;
-- a status summary on the dashboard;
+- a status summary on the Overview;
 - dark and high-contrast themes.
 
-## Resources, tags, descriptions and quick links
+## Tags, descriptions and quick links
 
-**Resources** lists everything in the workspace:
+The **Resources** page was replaced by **Infrastructure → Inventory**, which lists every asset WeManageIt knows with its tags, owner, stage and health; the old `#Resources` link opens it. Inventory filters by text (tags included), kind, health, owner, project, stage and criticality, and adds tags to several assets at once. See [Inventory and service map](INVENTORY.md).
 
-- environments and servers;
-- Compose stacks;
-- Git repositories, Resource Syncs and GitOps automations;
-- Procedures, Actions and schedules;
-- registries and Git webhooks.
-
-Filter by text, kind or tag, and sort by name, kind or location. Each resource can carry three kinds of details:
+Each resource can carry three kinds of details:
 
 - **Tags** (up to 20, 40 characters each): environment tags are the environment's own tags, which servers, onboarding keys and Procedure targets already use. Other kinds keep their own.
 - **Description** (up to 500 characters): Procedures and Actions keep the description you edit with them.
 - **Quick links** (up to 10 `http` or `https` addresses with titles): runbooks, dashboards or tickets. They open in a new tab with `noopener noreferrer`.
 
-Details show on the Resources page and beside environments, Git repositories, Procedures and the selected Compose stack. Administrators edit them from any of those places; other roles see environments only and cannot edit. Details are removed when their resource is deleted.
+Details show in Inventory and beside environments, Compose stacks, Git repositories, Procedures, image builds, Builders, checkouts and automation workspace items. Administrators edit them from those pages; other roles cannot edit. Inventory and these pages read and write the same details, which are removed when their resource is deleted.
 
 ## Search
 
-The search box in the top bar (press `/` or Ctrl+K) finds:
+The search box in the top bar (press `/` or Ctrl+K) searches everything WeManageIt knows and runs commands; Ctrl+Enter opens the full **Overview → Search** page. It has its own guide: [Search](SEARCH.md).
 
-- **pages** by name;
-- **resources** by name, location, description, tag or link;
-- **stack services** by service name or image (administrators). Choosing one opens the stack with its list filtered to that service;
-- **containers** by name or image across Docker environments. Choosing one opens **Containers** for its environment, filtered to it. Each environment gets four seconds; slower ones are named under the results.
-
-Results show up to 20 per kind. Use the arrow keys and Enter, or click.
+Until Core's search index has been built, the box falls back to the catalog search: pages by name; resources by name, location, description, tag or link; stack services by service name or image (administrators); and containers by name or image across Docker environments, each environment getting four seconds.
 
 **Compose stacks** also has its own search across stack names, environments and service names and images, with matching services shown under each stack.
 
@@ -44,28 +33,26 @@ Results show up to 20 per kind. Use the arrow keys and Enter, or click.
 Lists that can grow large are filtered, sorted and paged by Core rather than the browser:
 
 - **Containers**: 50 per page, with sortable name, state and created columns; search and the state filter (with counts per state) run on the server too.
-- **Resources**: 25 per page.
+- **Inventory**: 50 per page.
 - **Activity**: 200 entries at a time, with **Load older activity**.
 - **Executions**: already paged.
 
-## Dashboard status
+## Overview status
 
-The overview shows status cards; each opens the page where the issue can be handled:
+**Overview** (the Operations Overview) starts with a strip of counts:
 
-| Card | Shows | Who sees it |
-|---|---|---|
-| Servers | Online out of active, with offline and asleep counts | Everyone |
-| Alerts | Open monitoring alerts, critical first | Everyone |
-| Executions · 24h | Failed and succeeded in the last 24 hours, plus running and queued | Administrators |
-| GitOps automation | Automations failing, or waiting for a change window | Administrators |
-| Schedules | Enabled schedules and failed or blocked runs in 24 hours | Administrators |
-| Certificates | Server certificates expiring within 14 days | Administrators |
+| Cell | Shows |
+|---|---|
+| Environments | How many, with connected, unreachable and still-checking counts |
+| Workloads | Containers on the engines that answered, running and stopped |
+| Backups | Backup policies and how many need attention (when backup policies are in use; otherwise **Servers**, with offline counts) |
+| Needs attention | Open items, with critical, unreachable and approvals awaiting your answer |
 
-Cards follow the workspace refresh interval.
+Below it, **Needs Attention** lists the items, critical first and then newest (approvals, vulnerabilities, failed executions, expiring certificates and the like), each opening the page where it can be handled. Administrator-only sources are left out for other roles. The page follows the workspace refresh interval; **Refresh** reloads it. **Infrastructure → Overview** is a separate, live view of Servers' usage (see [Monitoring](MONITORING.md)).
 
 ## Themes
 
-**Settings → Appearance** chooses the theme (System, Light or Dark) and contrast (System, Standard or High) for this browser. The moon and sun button in the top bar switches between light and dark. **System** follows `prefers-color-scheme` and `prefers-contrast`.
+**Appearance & Reading** (in Settings, and in the account menu) chooses the theme (System, Light or Dark) and contrast (Device, Standard or High) for this browser, with text size and spacing. **Use Dark Theme** or **Use Light Theme** in the account menu switches between light and dark. **System** and **Device** follow `prefers-color-scheme` and `prefers-contrast`.
 
 The themes are generated rather than hand-written:
 
@@ -83,11 +70,11 @@ The themes are generated rather than hand-written:
 
 ## API
 
-- `GET /api/resources`: the catalog.
+- `GET /api/resources`: the catalog (still served; Inventory uses `/api/inventory/…`, see [Inventory](INVENTORY.md#api)).
   - Query parameters: `q`, `kind`, `tag`, `sort` (`name`, `kind` or `context`), `order`, `limit` (1–500) and `offset`.
   - Returns `items`, `total`, `kinds` (counts per kind) and `tags` (every tag in use).
 - `PUT /api/resources/{kind}/{id}` (administrators): replaces the `description`, `tags` and `links`.
-- `GET /api/search?q=` (2–100 characters): returns `results`, `truncated` and `unreachable`.
+- `GET /api/search?q=` (1–200 characters): the palette's grouped results and commands from the search index (see [Search](SEARCH.md)). While the index is empty, queries of 2–100 characters get the catalog search's `results`, `truncated` and `unreachable`.
 - `GET /api/summary`: the dashboard counts. Administrator-only groups are left out for other roles.
 - `GET /api/environments/{id}/containers/page`:
   - Query parameters: `q`, `state`, `sort` (`name`, `image`, `state` or `created`), `order`, `limit` (1–200) and `offset`.
@@ -100,8 +87,8 @@ The new operations are also available in `wmi call` and the Actions client, for 
 
 ## Not included
 
-- Environment groups (WMI-0317) and fleet-wide tag policies.
-- Per-user saved searches or server-stored appearance preferences; appearance is saved per browser.
+- Fleet-wide tag policies. Environment groups are in [Fleets](FLEETS.md), and saved searches in [Search](SEARCH.md#saved-searches).
+- Server-stored appearance preferences; appearance is saved per browser.
 - Paging for images, Git repositories and other lists that stay small in practice.
 
 ## Verification

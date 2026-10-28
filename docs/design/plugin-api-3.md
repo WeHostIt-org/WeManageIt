@@ -1,5 +1,7 @@
 # Plugin API 3: plugins that extend Core
 
+> **Status:** Built (v1.15.0, merged in !94). User docs: [Extending WeManageIt (API 3)](../PLUGINS.md#extending-wemanageit-api-3).
+
 Status: implemented. The reference is [PLUGINS.md](../PLUGINS.md#extending-wemanageit-api-3); this records the design.
 
 Plugin API 2 lets handlers call WeManageIt's API (`ctx.wmi`) and reach services through an agent. API 3 adds what an

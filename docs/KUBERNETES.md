@@ -54,9 +54,9 @@ Each action is audited.
 
 ### Talos clusters from Sidero Omni
 
-[Sidero Omni](https://omni.siderolabs.com) runs Talos Linux clusters on registered machines. Administrators connect Omni on the Environments page with its address and a service account key (`omnictl serviceaccount create wemanageit --role Operator`), stored encrypted. **New cluster** builds an Omni cluster template: the Kubernetes and Talos versions, 1, 3 or 5 control plane machines and up to 200 workers, each from a machine class. Core validates and syncs it with `omnictl` (bundled with Core).
+[Sidero Omni](https://omni.siderolabs.com) runs Talos Linux clusters on registered machines. Administrators connect Omni on the Environments page with its address and a service account key (`omnictl serviceaccount create wemanageit --role Operator`), stored encrypted. **New Cluster** builds an Omni cluster template: the Kubernetes and Talos versions, 1, 3 or 5 control plane machines and up to 200 workers, each from a machine class. Core validates and syncs it with `omnictl` (bundled with Core).
 
-The background loop asks Omni about clusters being provisioned at the check interval, or at once with **Check now**. When Omni reports a cluster ready, WeManageIt asks Omni for a service account kubeconfig and connects the cluster as a Kubernetes environment, tagged `talos` and `omni`. **Delete cluster** deletes the template in Omni, which tears the cluster down and frees its machines, and removes the environment.
+The background loop asks Omni about clusters being provisioned at the check interval, or at once with **Check Now**. When Omni reports a cluster ready, WeManageIt asks Omni for a service account kubeconfig and connects the cluster as a Kubernetes environment, tagged `talos` and `omni`. **Delete Cluster** deletes the template in Omni, which tears the cluster down and frees its machines, and removes the environment.
 
 ## Metrics
 
@@ -77,7 +77,7 @@ A pod page has **Logs** and, for people allowed to use it, **Console**.
 - **Logs** read one container at a time with the same options as Docker logs: tail, since, timestamps and search. After a restart, **Previous instance** reads the log of the container that ended. Logs need the logs role from Settings and a role in the pod's namespace.
 - **Console** opens a shell in a running container: bash when the image has it, otherwise sh, or a shell you name. It needs the exec permission in the namespace (the operator role and above), container terminals switched on in the terminal settings, and an environment whose security settings allow terminals. Clusters connected through an agent are read-only and have no consoles.
 
-The console connects only when you press **Open console**. Core hands out a single-use ticket, valid for a minute and only for you, then the terminal connects with it and Core checks your access again. When the cluster keeps role bindings, the session runs as you in the cluster (impersonating your user and groups), so the cluster enforces the same rules. Each session is audited when it starts (`kubernetes.exec`, with the container and shell) and when it ends (`kubernetes.exec.end`, with its duration and exit code). Leaving the page ends the session.
+The console connects only when you press **Open Console**. Core hands out a single-use ticket, valid for a minute and only for you, then the terminal connects with it and Core checks your access again. When the cluster keeps role bindings, the session runs as you in the cluster (impersonating your user and groups), so the cluster enforces the same rules. Each session is audited when it starts (`kubernetes.exec`, with the container and shell) and when it ends (`kubernetes.exec.end`, with its duration and exit code). Leaving the page ends the session.
 
 ## Applications
 
@@ -85,7 +85,7 @@ The **Applications** tab lists Deployments, StatefulSets and DaemonSets as appli
 
 ### The application form
 
-**Create application** turns an image into a running application without writing YAML. People with the user role in a namespace fill in:
+**Create Application** turns an image into a running application without writing YAML. People with the user role in a namespace fill in:
 
 | Section | Fields |
 | --- | --- |
@@ -96,17 +96,17 @@ The **Applications** tab lists Deployments, StatefulSets and DaemonSets as appli
 | Folders kept in volumes | A new volume of a size, class and access mode (one per replica for StatefulSets), an existing claim, a ConfigMap's or Secret's keys as files, or scratch space lost with the pod |
 | Resources and health | Requests and limits, an HTTP path that says the application is ready, and an image pull Secret |
 
-**Preview** runs everything as a dry run and lists each object it creates or changes, with a diff; **Create application** then applies exactly what was previewed (editing the form after previewing asks for a new preview). Every object goes through the same checks as YAML: roles, networking and storage rules, governance policies.
+**Preview** runs everything as a dry run and lists each object it creates or changes, with a diff; **Create Application** then applies exactly what was previewed (editing the form after previewing asks for a new preview). Every object goes through the same checks as YAML: roles, networking and storage rules, governance policies.
 
 The objects are labelled `wemanageit.io/application: <name>` and `app.kubernetes.io/name`, and `app.kubernetes.io/part-of: <stack>` when it has a stack. The form itself is kept on the workload (`wemanageit.io/application-spec`), so **Change** opens the application in the same form again. Changing removes objects the form no longer has (a Service, an Ingress), but never volume claims: those are kept with their data and named, to delete on the Storage tab when no longer needed. An application cannot change between Deployment, StatefulSet and DaemonSet. Workloads not made with the form are changed through **Edit YAML**.
 
 ### Inspecting, operating and removing
 
-Opening an application shows its state, kind, stack, image, addresses, how it was made (the form, a manifest, or the controller managing it), its objects, pods and recent events, and its webhooks; **Open workload** goes to the workload page.
+Opening an application shows its state, kind, stack, image, addresses, how it was made (the form, a manifest, or the controller managing it), its objects, pods and recent events, and its webhooks; **Open Workload** goes to the workload page.
 
 - **Restart** rolls new pods out one by one; **Scale** sets the replicas (0 stops it without removing it). Both need the operator role.
 - **Remove** deletes the application's workload, Service, Ingress and webhooks. Its volume claims are deleted only when chosen, after typing the name, since their data goes with them.
-- **Remove stack** does the same for every application of a stack made with the form.
+- **Remove Stack** does the same for every application of a stack made with the form.
 - **Deploy YAML** opens the manifest editor for anything else.
 
 ### Webhooks
@@ -137,7 +137,7 @@ A username and password or token are optional; the password is sealed and never 
 
 ### Installing and upgrading
 
-**Install a chart** (the user role in a namespace):
+**Install a Chart** (the user role in a namespace):
 
 1. **Chart:** a repository and chart (search by name and description, or type it for OCI) and a version (the newest stable one when not chosen), or a **Git folder**: a saved Git repository you may read, the folder holding `Chart.yaml`, and optionally a pinned commit.
 2. **Release:** the namespace and release name.
@@ -153,7 +153,7 @@ WeManageIt downloads the chart itself (from the repository or registry, with its
 
 WeManageIt records the source and values (sealed) of releases it installs. For those:
 
-- **Check against its source** renders the source at the deployed version or commit and compares it with the deployed release (*differs from the source*: changed values or a changed chart), compares the deployed objects with the cluster (*changed in the cluster*: edited or deleted objects), and names a newer chart version or commit.
+- **Check Against Its Source** renders the source at the deployed version or commit and compares it with the deployed release (*differs from the source*: changed values or a changed chart), compares the deployed objects with the cluster (*changed in the cluster*: edited or deleted objects), and names a newer chart version or commit.
 - **Follow new chart versions** (or commits, for Git charts without a pinned commit) upgrades the release when something newer appears.
 - **Keep it in step with its source** re-applies the deployed version when the cluster or the rendering drifts. This enforces the release's compliance with its source.
 
@@ -168,7 +168,7 @@ The **GitOps** tab keeps a cluster in step with Git in two ways:
 
 ### Deployments from Git
 
-**Deploy from Git** (the user role in the namespace, and permission to read the Git repository) takes a name, the repository, a folder, an optional pinned commit, and the namespace for objects that name none. Every `.yaml`, `.yml` and `.json` file in the folder is read (Kustomize overlays are refused: commit the rendered manifests or use a Helm chart), each object is labelled `wemanageit.io/gitops: <id>`, checked like any manifest and applied with server-side apply. **Preview** shows the dry run first; saving syncs at once and reports a failed first sync.
+**Deploy From Git** (the user role in the namespace, and permission to read the Git repository) takes a name, the repository, a folder, an optional pinned commit, and the namespace for objects that name none. Every `.yaml`, `.yml` and `.json` file in the folder is read (Kustomize overlays are refused: commit the rendered manifests or use a Helm chart), each object is labelled `wemanageit.io/gitops: <id>`, checked like any manifest and applied with server-side apply. **Preview** shows the dry run first; saving syncs at once and reports a failed first sync.
 
 | Setting | Effect |
 | --- | --- |
@@ -176,11 +176,11 @@ The **GitOps** tab keeps a cluster in step with Git in two ways:
 | **Re-apply at every check** | Applies even when Git did not change, undoing changes made in the cluster |
 | **Delete objects removed from Git** | Prunes objects this deployment applied that are gone from the folder, only while they still carry its label |
 
-Syncs act with the role of the person who last saved the deployment, checked every time; each records its commit, result (changed, unchanged and pruned counts) and the changes, and is audited. **Sync now** (operator role) forces a sync; the **webhook** (`POST /hooks/kubernetes-git/<id>` with `X-WMI-Token`, `X-Gitlab-Token` or a GitHub-style signature) syncs at once from a push. **Remove** stops syncing, and optionally deletes the objects it applied.
+Syncs act with the role of the person who last saved the deployment, checked every time; each records its commit, result (changed, unchanged and pruned counts) and the changes, and is audited. **Sync Now** (operator role) forces a sync; the **webhook** (`POST /hooks/kubernetes-git/<id>` with `X-WMI-Token`, `X-Gitlab-Token` or a GitHub-style signature) syncs at once from a push. **Remove** stops syncing, and optionally deletes the objects it applied.
 
 ## Manifests
 
-**From YAML** (on lists that create things, and **Edit YAML** on objects) opens the manifest editor: YAML with highlighting, **Preview changes**, then **Apply**. Several documents can be separated by `---`, and List kinds are read as their items (at most 200 objects, 1 MiB). Objects without a namespace go to the namespace shown.
+**From YAML** (on lists that create things, and **Edit YAML** on objects) opens the manifest editor: YAML with highlighting, **Preview Changes**, then **Apply**. Several documents can be separated by `---`, and List kinds are read as their items (at most 200 objects, 1 MiB). Objects without a namespace go to the namespace shown.
 
 - **Preview** sends the objects to the cluster as a dry run (`dryRun=All`), so admission checks and defaults apply, and lists each one as created, changed or unchanged, with a side-by-side diff of the object before and after. Secret values in the diff are hidden unless your role may read them.
 - **Apply** sends exactly the previewed manifest, with server-side apply as field manager `wemanageit`; it is disabled again when you edit after previewing.
@@ -223,7 +223,7 @@ The **Networking** tab lists Services and Ingresses. People with the user role i
 
 ### Networking rules
 
-Cluster administrators set rules for everyone below cluster administrator, under **Networking rules**. They hold for forms, YAML and every other way objects are applied:
+Cluster administrators set rules for everyone below cluster administrator, under **Networking Rules**. They hold for forms, YAML and every other way objects are applied:
 
 | Rule | Effect |
 | --- | --- |
@@ -254,16 +254,16 @@ Claims are checked against these rules and the class's capabilities wherever the
 
 People with the user role in a namespace:
 
-- **Create a claim** with a class (or the default), a size, access modes (limited to what the class supports) and optionally as a raw block device. The form says whether the class can grow claims later and whether it creates the volume only when a pod first uses it.
+- **Create Claim** with a class (or the default), a size, access modes (limited to what the class supports) and optionally as a raw block device. The form says whether the class can grow claims later and whether it creates the volume only when a pod first uses it.
 - **Resize** a claim, when its class allows expansion. Volumes only grow; some drivers grow the filesystem only when a pod restarts.
-- **Attach** a claim to a Deployment, StatefulSet, DaemonSet or CronJob at a mount path, optionally a sub-path and read only, in one container or all; and **detach** it, which removes the volume and its mounts but keeps the claim and its data.
+- **Attach to a Workload**: mount a claim in a Deployment, StatefulSet, DaemonSet or CronJob at a mount path, optionally a sub-path and read only, in one container or all; and **Detach From a Workload**, which removes the volume and its mounts but keeps the claim and its data.
 - **Delete** a claim, with a warning naming the pods that mount it and whether its volume's data is deleted with it.
 
 ## Namespaces
 
 The **Namespaces** tab lists the namespaces you may read with their quota and its use, container defaults and who may use them. Cluster administrators also:
 
-- **Create a namespace** with labels, a quota, container defaults, and people or groups who may use it (helpdesk, operator or user in that namespace only).
+- **Create Namespace** with labels, a quota, container defaults, and people or groups who may use it (helpdesk, operator or user in that namespace only).
 - **Change the quota and defaults** of any namespace. WeManageIt keeps one ResourceQuota (`wemanageit-quota`) and one LimitRange (`wemanageit-limits`) per namespace; clearing every field removes them. Quotas set outside WeManageIt are listed and counted too, and Kubernetes applies the strictest.
 - **Change who may use a namespace.** This replaces the namespace-limited access entries naming it; cluster-wide roles are not affected.
 - **Delete a namespace** after typing its name. Kubernetes deletes everything in it. The system namespaces (default, kube-system, kube-public, kube-node-lease) cannot be deleted here, and access entries lose the namespace (entries left with none are removed).
@@ -279,7 +279,7 @@ Container defaults are the request and limit a container gets when its manifest 
 
 ### Capacity and overcommit
 
-The **Capacity and quotas** panel (people with a cluster-wide role) adds up the CPU and memory the nodes offer (allocatable) and what every namespace's quota promises, and counts the namespaces without a CPU and memory quota, which may use any amount. Cluster administrators set an **overcommit limit**: how much all quotas together may promise, as a share of capacity (100% is no overcommit; 10% to 1000%). A quota that would pass it is refused with the numbers, on creation and on change. Without a limit, quotas may promise any amount.
+The **Capacity and Quotas** panel (people with a cluster-wide role) adds up the CPU and memory the nodes offer (allocatable) and what every namespace's quota promises, and counts the namespaces without a CPU and memory quota, which may use any amount. Cluster administrators set an **overcommit limit**: how much all quotas together may promise, as a share of capacity (100% is no overcommit; 10% to 1000%). A quota that would pass it is refused with the numbers, on creation and on change. Without a limit, quotas may promise any amount.
 
 ## Access and tenancy
 
@@ -303,7 +303,7 @@ Several sources add up: in each namespace the highest role counts. So each perso
 
 People with only namespace roles see only those namespaces: the namespace list, pod counts, dashboard lists, workloads and applications leave the others out, and nodes stay visible. PersistentVolumes belong to the whole cluster and need a cluster-wide role. In resource mode, an access entry is enough to reach the cluster.
 
-Logs also follow the logs role in **Settings**, and Volume protection stays with instance administrators.
+Logs also follow the logs role in **Settings**, and the **Volume Protection** tab stays with instance administrators.
 
 ### Settings
 
@@ -329,7 +329,7 @@ Each role is also a Kubernetes ClusterRole: `wemanageit:helpdesk`, `wemanageit:o
 
 so the cluster enforces the same roles and namespaces. When the default namespace is kept to administrators, cluster-wide roles below administrator are bound namespace by namespace, leaving default out.
 
-**Preview** on the Access tab lists the bindings and the stale ones a sync would remove; **Apply to the cluster** applies them with server-side apply (field manager `wemanageit`), labelled `app.kubernetes.io/managed-by: wemanageit`. The connection needs permission to manage ClusterRoles and bindings, and clusters connected through an agent are read-only.
+**Preview** on the Access tab lists the bindings and the stale ones a sync would remove; **Apply to the Cluster** applies them with server-side apply (field manager `wemanageit`), labelled `app.kubernetes.io/managed-by: wemanageit`. The connection needs permission to manage ClusterRoles and bindings, and clusters connected through an agent are read-only.
 
 ## Policies
 
@@ -339,7 +339,7 @@ The **Policies** tab covers what the cluster lets run: Pod Security levels, the 
 
 Kubernetes' [Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/) come in three levels: **privileged** (anything), **baseline** (no privileged containers, host namespaces, host paths or ports, or extra capabilities) and **restricted** (baseline, plus non-root users, no privilege escalation, all capabilities dropped and the RuntimeDefault seccomp profile). A namespace's `pod-security.kubernetes.io` labels set the level the cluster **enforces**, **warns** about and **records**.
 
-The table lists each namespace's levels and how many of its running pods the baseline and restricted levels would refuse; **Set levels** (cluster administrators) shows which pods break a level, and why, before it is enforced. Running pods keep running; their replacements must meet the level. WeManageIt refuses workloads that break their namespace's enforced level when they are applied, with the reason, where the cluster itself would only warn and refuse their pods later.
+The table lists each namespace's levels and how many of its running pods the baseline and restricted levels would refuse; **Set Levels** (cluster administrators) shows which pods break a level, and why, before it is enforced. Running pods keep running; their replacements must meet the level. WeManageIt refuses workloads that break their namespace's enforced level when they are applied, with the reason, where the cluster itself would only warn and refuse their pods later.
 
 ### Admission rules
 
@@ -359,7 +359,7 @@ Admission policies are kept in the cluster by WeManageIt and enforced by the clu
 - what happens **on breach**: refuse the request, allow it with a warning, or allow it and record the breach;
 - the **namespaces** it covers (otherwise all but kube-system).
 
-**Preview YAML** shows the objects before they are applied. Policies are applied when saved and **reconciled** by the background loop at the check interval, or with **Reconcile now**: objects changed in the cluster are restored (the policy says so and the audit trail records `kubernetes.policy.restore`), policies switched off or deleted are removed, and Gatekeeper's count of running objects that break each constraint is read. A Gatekeeper policy waits until Gatekeeper has created its constraint kind, then is applied on the next check.
+**Preview YAML** shows the objects before they are applied. Policies are applied when saved and **reconciled** by the background loop at the check interval, or with **Reconcile Now**: objects changed in the cluster are restored (the policy says so and the audit trail records `kubernetes.policy.restore`), policies switched off or deleted are removed, and Gatekeeper's count of running objects that break each constraint is read. A Gatekeeper policy waits until Gatekeeper has created its constraint kind, then is applied on the next check.
 
 ### Code-only deployment
 

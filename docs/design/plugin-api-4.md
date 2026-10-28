@@ -1,5 +1,7 @@
 # Plugin API 4: large integrations
 
+> **Status:** Built (v1.15.0, merged in !97). User docs: [Large integrations (API 4)](../PLUGINS.md#large-integrations-api-4).
+
 Status: implemented. The reference is [PLUGINS.md](../PLUGINS.md#large-integrations-api-4); this records the design.
 
 Plugin API 3 ([design](plugin-api-3.md)) lets a plugin extend Core: storage, schedules, hooks, host functions, several

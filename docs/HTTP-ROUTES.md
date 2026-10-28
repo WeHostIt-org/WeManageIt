@@ -1,6 +1,6 @@
 # HTTP routes and webhooks
 
-**HTTP routes** (Automation) gives Actions and Flows their own URLs, and serves static files. Each Action and Flow also has a webhook endpoint, and every execution can be followed as a stream of server-sent events.
+**Automation → HTTP Routes** gives Actions and Flows their own URLs, and serves static files. Each Action and Flow also has a webhook endpoint, and every execution can be followed as a stream of server-sent events.
 
 ## Routes
 

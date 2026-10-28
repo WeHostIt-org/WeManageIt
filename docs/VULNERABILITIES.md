@@ -125,7 +125,7 @@ The finding shows how it got there: each factor, its points, where the informati
 
 Ingress is matched to the exact image a container runs: a Pangolin target maps to a container (or a Compose service's containers), and the scan links that container to its image. It adds to the published-ports exposure rather than replacing it, since a workload may be reachable both ways. Stale Pangolin evidence still counts, marked as stale. No Pangolin evidence never lowers a priority, and incomplete evidence is shown as unknown, not as isolation. Findings show **Public** or **Public, no authentication**, and the list filters by ingress (`ingress=public|unauthenticated|authenticated|private`). Reports have an Ingress column. Priorities are recomputed after each Pangolin import or link change.
 
-KEV and EPSS are downloaded daily when automatic downloads are on. Offline installations upload CISA's JSON catalog and the EPSS CSV under **Policy → Exploitation data**. Until they are loaded, priorities use severity, exposure and criticality only, and the page says so.
+KEV and EPSS are downloaded daily when automatic downloads are on. Offline installations upload CISA's JSON catalog and the EPSS CSV under **Policy → Exploitation Data**. Until they are loaded, priorities use severity, exposure and criticality only, and the page says so.
 
 ## Dashboard and coverage
 
@@ -219,7 +219,7 @@ For each open finding, WeManageIt works out whether an update you can apply woul
 
 Findings with no fix, no candidate or an insufficient update get a **recheck date**, *Recheck after* days (7 by default) later. Filter the list by fix state (`fix=available` and so on).
 
-**Check for fixes** on a finding, an SBOM or a server (operators and administrators) runs a `vulnerability.candidates` execution. With *Check for fixes after each scan* under **Policy → Patching**, servers are checked after every scan too. It is off by default, because a check pulls images onto the server.
+**Check for Fixes** on a finding, an SBOM or a server (operators and administrators) runs a `vulnerability.candidates` execution. With *Check for fixes after each scan* under **Policy → Patching**, servers are checked after every scan too. It is off by default, because a check pulls images onto the server.
 
 For each vulnerable image a container runs, a check looks for **candidates**:
 
@@ -288,7 +288,7 @@ A plan then has an **Install packages** step, with the exact versions checked, a
 
 ## Remediation plans
 
-**Remediation → Generate plan** turns the open findings of a server and priorities into steps. **Plan this fix** on a finding's Fixes makes a plan for that finding alone (`filter.findings`). Each step lists the findings it fixes.
+**Remediation → Generate Plan** turns the open findings of a server and priorities into steps. **Plan This Fix** on a finding's Fixes makes a plan for that finding alone (`filter.findings`). Each step lists the findings it fixes.
 
 Every plan says, before anyone approves it:
 
@@ -462,7 +462,7 @@ SBOM downloads and report downloads are audited with the user. Image and SBOM na
 
 Trivy's database lives in `DATA_DIR/vulnerabilities/trivy` on Core. It is about 1.5 GB, so leave space for it and a second copy while it updates.
 
-The **Advisory data** tab shows:
+The **Advisory Data** tab shows:
 
 - the scanner and adapter versions
 - when the database was updated, its next update, and when it arrived on Core

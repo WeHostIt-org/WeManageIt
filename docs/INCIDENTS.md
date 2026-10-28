@@ -6,30 +6,34 @@ Alerts stay as they are. Alerters keep notifying, and incidents are added on top
 
 ## Where it lives
 
-The **Incidents** header area has these pages:
+The **Incidents** workspace area has these pages:
 
-- **Incidents overview**: open incidents, who is on call now, and MTTA and MTTR for 30 days. When no rule is on yet, it offers **Turn on**.
-- **Incidents**: the list, with filters. Each incident has its own page, `#incident/<number>/<tab>`, with Overview, Timeline, Review, Pages and Proposals tabs.
-- **On-call**: schedules and their overrides.
-- **Escalation policies**: the policies, with who each step would page now.
-- **My on-call**: your shifts and incidents, your contact methods and your notification rules.
-- **Incident reports**: MTTA, MTTR and on-call load.
-- **Incident rules**, **Inbound integrations** and **Incident settings**: administrators and the Incident management right.
+- **Incidents Overview**: open incidents, who is on call now, and MTTA and MTTR for 30 days. When no rule is on yet, it offers **Turn On**.
+- **Incidents**: the list, with filters, and **Declare Incident**. Each incident has its own page, `#incident/<number>/<tab>`, with Overview, Timeline, Review, Pages and Proposals tabs.
+- **On-Call**: schedules and their overrides.
+- **Escalation Policies**: the policies, with who each step would page now.
+- **My On-Call**: your shifts for the next 30 days, the incidents you are on, your contact methods and your notification rules.
+- **Incident Reports**: time to acknowledge and resolve, and on-call load.
+- **Incident Rules**: the rules in order, each with a switch and up and down buttons, and **Test the Rules**, which shows what a sample alert (type, level and title) would do.
+- **Inbound Integrations**: endpoints for Alertmanager, Grafana and other systems. A new integration shows its endpoint and token once.
+- **Incident Settings**: the grouping window (5 minutes by default), the reopen window (30 minutes), how long acknowledge links last (24 hours, at most 168), how long resolved incidents and reviews are kept (730 days, 90 to 3650), the private hosts people may page through, and whether everyone who can read an incident sees audit details on its timeline.
 
-Status's public incidents are now **Status page incidents**.
+Incident Rules, Inbound Integrations and Incident Settings are for administrators and the Incident management right.
+
+Status's public incidents are now **Status Page Incidents**, in the Status area ([Status pages](STATUS-PAGES.md#incidents)). How monitors, alerts, incidents and paging fit together is in [Alerts](ALERTS.md#from-a-check-to-a-page).
 
 ## Where incidents come from
 
 | Source | How |
 |---|---|
-| Alerts | Every alert, of any type, goes through the incident rules. That covers uptime monitors, containers, backups, plugins and Observability rules. The built-in rule *Critical alerts* (critical alerts become SEV2 incidents) ships off. |
+| Alerts | Every alert, of any type, goes through the incident rules. That covers uptime monitors, containers, backups, plugins, compliance and [Observe alert rules](OBSERVABILITY.md#alerting). The built-in rule *Critical alerts* (critical alerts become SEV2 incidents) ships off. |
 | Inbound events | `POST /hooks/incidents/events/<integration>` with `Authorization: Token <token>`. Accepts PagerDuty Events v2 bodies, Alertmanager and Grafana webhooks, or `{title, severity, dedupKey, action, details}`. |
 | Failed executions | Execution rules: root runs of Actions and Flows that fail, in the workspaces, items, folders or tags a rule names. |
 | Vulnerability findings | Vulnerability rules: new findings, with conditions on CVSS, known exploitation (KEV) and whether a fix is available. |
 | Compliance | The compliance module opens incidents through `incidents.Open`. |
-| By hand | **Declare incident** (operators). |
+| By hand | **Declare Incident** (operators). |
 
-Rules are evaluated in order, and the first that matches decides. A rule can open an incident, suppress one (record it but page nobody) or ignore the signal. Conditions include types, levels, servers, stacks, monitors and tags, inventory assets, projects and stages, and **label matchers** (`=`, `!=`, `=~`, `!~` over alert details, such as `label.team` on Observability alerts).
+Rules are evaluated in order, and the first that matches decides. A rule can open an incident, suppress one (record it but page nobody) or ignore the signal. Conditions include types, levels, servers, stacks, monitors and tags, inventory assets, projects and stages, and **label matchers** (`=`, `!=`, `=~`, `!~` over alert details, such as `label.team` on Observe alert rules).
 
 - **Deduplication.** One incident per key is open at a time.
 - **Reopen.** A signal arriving within the reopen window (30 minutes by default) reopens the incident that resolved.
@@ -63,7 +67,7 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
 - **Notification rules** say which method is paged at once and which after a delay, for each urgency. Pages not sent yet are cancelled once someone acknowledges.
 - **Paging providers.** Email and SMS go out through a paging provider. That is the incident's team's provider, then its asset owner's, then its workspace's, then the instance's. Email falls back to the instance mail settings.
 - **Acknowledge links.** Every page carries an acknowledge link, and ntfy shows it as a button. Opening the link changes nothing until you press **Acknowledge**. Links only ever acknowledge, never resolve. They expire after 24 hours by default.
-- **Maintenance windows** (Status → Maintenance) can cover servers, stacks, services and incident rules. Incidents about them still open, but nobody is paged. When the window ends, incidents still open are paged, unless the window says not to.
+- **Maintenance windows** (Status → Maintenance) can cover servers, stacks, services and incident rules as well as monitors. Incidents about them still open, but nobody is paged. When the window ends, incidents still open are paged, unless the window says not to. The Maintenance page picks monitors only; the other targets (`targets`), and the switches `suppressPaging` and `pageAfter` (both on by default), are set through `/api/uptime/maintenance`.
 - **When Core itself is down**, Core cannot page anyone. Give the uptime **watchers** a dedicated ntfy topic or Pushover group, and subscribe the on-call phone to it. Watchers never receive people's contact methods.
 
 ## Reviews, metrics and the timeline
@@ -72,6 +76,7 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
 - **Reviews** have Markdown sections. A review is published by the commander, its owner or Incident management, and stays read-only until reopened.
 - **Action items** have an owner, a due date and an optional https ticket link.
 - **Publishing to a status page** creates or links a status page incident. The public text is written separately.
+- **Search.** `in:oncall` searches incidents' text in [Search](SEARCH.md#logs-executions-and-history), with the same visibility as the Incidents list.
 - **Reports** show MTTA, MTTR and time to mitigate (mean, median and p90), the share acknowledged within five minutes, and pages per person including those outside 08:00–20:00 UTC. Merged, wholly suppressed and retroactive incidents are left out.
 
 ## Automated responders

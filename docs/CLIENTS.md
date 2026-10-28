@@ -23,7 +23,7 @@ Other tools already available:
 
 The clients are generated from the same catalog as the OpenAPI document:
 
-- **Generated files:** `go run ./cmd/clients` writes `clients/typescript/src/generated.ts` (every schema as an exported type, the operation interface and its route table), `clients/rust/src/operations.rs` and `clients/python/wemanageit/_operations.py` (one method per operation), and the VS Code extension's schemas of definition files (`clients/vscode/schemas`).
+- **Generated files:** `go run ./cmd/clients` writes `clients/typescript/src/generated.ts` (every schema as an exported type, the operation interface and its route table), `clients/rust/src/operations.rs` and `clients/python/wemanageit/_operations.py` (one method per operation), the `wmi` CLI's operation list (`internal/cli/operations.json`), and the VS Code extension's schemas of definition files (`clients/vscode/schemas`).
 - **Freshness check:** `TestClientsFresh` and `TestEditorSchemasFresh` fail when any is stale, so a route change can't leave the clients behind.
 - **Naming:** operations have the same names everywhere (`listEnvironments`, `queueComposeAction`, `searchWorkspace`…). Rust and Python use snake case.
 
@@ -45,7 +45,7 @@ Servers running the agent enroll themselves. Install them with the Ansible role 
 
 ## Migrating from Komodo or Portainer
 
-To move a whole installation in one go, including registries, Git accounts, shared values, containers, networks, volumes, builds, Procedures, Alerters and users, use **Administration → Import** in the app. See [Import](IMPORT.md). `wmi import` is for GitOps: it covers stacks, deployments and repositories as Resource Sync files.
+To move a whole installation in one go, including registries, Git accounts, shared values, containers, networks, volumes, builds, Procedures, Alerters and users, use **Integrations → Import** in the app. See [Import](IMPORT.md). `wmi import` is for GitOps: it covers stacks, deployments and repositories as Resource Sync files.
 
 `wmi import` converts another tool's configuration into [Resource Sync](GITOPS.md) TOML. It reads only the source and writes a file; nothing changes in WeManageIt. Commit the file to Git, create a Resource Sync for it, and review the plan before applying.
 
@@ -87,6 +87,8 @@ WMI_PORTAINER_TOKEN=ptr_… wmi import portainer --url https://portainer.example
 
 - **TypeScript:** `npm test` (mock server: every operation present, headers, encoding, queries, bodies, waiting and errors). `test/live.mjs` runs against a real workspace.
 - **Rust:** `cargo test` (unit, mock-server and documentation tests). `examples/live.rs` runs against a real workspace.
+- **Python:** `python -m unittest discover -s tests` (mock server).
+- **VS Code:** `npm test` (mock server).
 - **Terraform:** `TestAcceptance` drives the Terraform CLI against a real workspace: apply, no-change plan, update, recreating after outside deletion, import and destroy.
 - **Ansible:** `tests/integration/modules.yml` runs the modules against a real workspace (idempotency, check mode, updates, waits and errors). `tests/integration/role.yml` renders the agent role and checks files, modes and a no-change second run. The CI job checks syntax and module documentation.
 - **Imports:** `internal/migrate` tests convert Komodo and Portainer fixtures and check that the output passes the Resource Sync parser. `internal/cli` covers `wmi import`.
