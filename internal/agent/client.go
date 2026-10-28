@@ -142,6 +142,13 @@ type Client struct {
 	coreMu  sync.Mutex
 	coreOK  time.Time
 	coreErr string
+	// lastChain is the certificate chain Core presented in the last
+	// verified handshake; problemAt when an unverifiable certificate was
+	// last reported (see trust.go). systemRoots returns the system's
+	// authorities; tests replace it.
+	lastChain   []*x509.Certificate
+	problemAt   time.Time
+	systemRoots func() (*x509.CertPool, error)
 	// signedTasks requires task signatures (see storedIdentity); seen holds
 	// the IDs of tasks accepted, until their deadline, so none runs twice;
 	// artifacts the digests of accepted tasks' artifacts by task ID.
@@ -225,6 +232,18 @@ func New(config Config) (*Client, error) {
 			return nil, err
 		}
 		c.identity, c.signedTasks = saved.Identity, saved.SignedTasks
+		// An identity with Core's authority but no task key was saved by
+		// an agent from before Security 12, which trusted the system's
+		// authorities as well as Core's. Keep trusting both, so an upgrade
+		// never cuts the agent off a Core it reached before; Settings →
+		// HTTPS → Agent Trust can narrow it later.
+		if c.identity.CoreTrust == "" && c.identity.CoreCA != "" && c.identity.TaskKey == "" {
+			c.identity.CoreTrust = agentprotocol.TrustBoth
+			if err := c.writeState(c.identity); err != nil {
+				return nil, err
+			}
+			log.Print("Trusting the system's certificate authorities for Core as well as its own, as the previous version of the agent did; Settings → HTTPS → Agent Trust in Core changes this")
+		}
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
@@ -238,36 +257,6 @@ func New(config Config) (*Client, error) {
 		}
 	}
 	return c, nil
-}
-
-// roots are the authorities trusted for Core: -ca, the CA fetched with
-// -ca-fingerprint and the one stored with the identity when any is set
-// (pinned: the system's authorities are then not trusted, unless
-// -system-roots), otherwise the system's.
-func (c *Client) roots() *x509.CertPool {
-	c.mu.RLock()
-	extra := [][]byte{c.caFile, []byte(c.pinnedCA), []byte(c.identity.CoreCA)}
-	c.mu.RUnlock()
-	pinned := x509.NewCertPool()
-	found := false
-	for _, pem := range extra {
-		if len(pem) > 0 && pinned.AppendCertsFromPEM(pem) {
-			found = true
-		}
-	}
-	if found && !c.config.SystemRoots {
-		return pinned
-	}
-	pool, err := x509.SystemCertPool()
-	if err != nil {
-		pool = x509.NewCertPool()
-	}
-	for _, pem := range extra {
-		if len(pem) > 0 {
-			pool.AppendCertsFromPEM(pem)
-		}
-	}
-	return pool
 }
 
 // dialCore opens a verified TLS connection to Core. It offers the agent
@@ -289,8 +278,12 @@ func (c *Client) dialCore(ctx context.Context, network, addr string) (net.Conn, 
 	defer cancel()
 	if err = conn.HandshakeContext(hctx); err != nil {
 		raw.Close()
+		if verr, ok := asVerificationError(err); ok {
+			return nil, c.untrusted(verr)
+		}
 		return nil, err
 	}
+	c.sawChain(conn.ConnectionState().PeerCertificates)
 	return conn, nil
 }
 
@@ -396,6 +389,8 @@ func (c *Client) save(identity agentprotocol.Identity) error {
 	if identity.CoreCA == "" {
 		identity.CoreCA = c.pinnedCA
 	}
+	// The trust mode changes only through refreshTrust, which checks it.
+	identity.CoreTrust = c.identity.CoreTrust
 	// The task key is pinned: the first one received stays, whatever a
 	// later answer says.
 	if pinned := c.identity.TaskKey; pinned != "" {
@@ -532,12 +527,18 @@ func (c *Client) refuse(ctx context.Context, task agentprotocol.Task, err error)
 	_ = out.send(nil, true, fmt.Errorf("The agent refused this task: %w", err))
 }
 
-// refreshTrust asks Core, once a day, for the authority to trust for its
-// HTTPS (which changes when the local authority is rotated) and, if none is
-// pinned yet, its task key. Cores without the operation are left alone.
+// trustEvery is how often the agent asks Core what to trust: at start and
+// then hourly, so moving Core to a publicly trusted certificate reaches
+// every agent before the certificate changes.
+var trustEvery = time.Hour
+
+// refreshTrust asks Core, at start and every trustEvery, for the authority
+// to trust for its HTTPS (which changes when the local authority is
+// rotated), the trust mode (see trust.go) and, if none is pinned yet, its
+// task key. Cores without the operation are left alone.
 func (c *Client) refreshTrust(ctx context.Context) {
 	c.taskMu.Lock()
-	due := time.Since(c.trusted) > 24*time.Hour
+	due := time.Since(c.trusted) > trustEvery
 	if due {
 		c.trusted = time.Now()
 	}
@@ -559,6 +560,12 @@ func (c *Client) refreshTrust(ctx context.Context) {
 	if identity.TaskKey == "" && answer.TaskKey != "" {
 		identity.TaskKey, changed = answer.TaskKey, true
 	}
+	if agentprotocol.ValidTrust(answer.CoreTrust) && answer.CoreTrust != identity.CoreTrust {
+		if mode := c.adoptTrust(answer.CoreTrust, identity); mode != identity.CoreTrust {
+			identity.CoreTrust, changed = mode, true
+			log.Printf("Core set how this agent trusts its certificate: %s", mode)
+		}
+	}
 	if !changed {
 		return
 	}
@@ -569,6 +576,37 @@ func (c *Client) refreshTrust(ctx context.Context) {
 	c.mu.Lock()
 	c.identity = identity
 	c.mu.Unlock()
+}
+
+// postWith sends one signed request through client, other than the agent's
+// own (see reportTrustProblem), and reads only its status.
+func (c *Client) postWith(ctx context.Context, client *http.Client, path string, in any) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", c.config.Core+"/agent/v1/"+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	c.mu.RLock()
+	identity := c.identity
+	c.mu.RUnlock()
+	key, err := privateKey(identity)
+	if err != nil {
+		return err
+	}
+	agentprotocol.Sign(req, body, identity.Certificate, key)
+	res, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return fmt.Errorf("HTTP %d", res.StatusCode)
+	}
+	return nil
 }
 
 func (c *Client) post(ctx context.Context, path string, in, out any, signed bool) (int, error) {
@@ -590,6 +628,8 @@ func (c *Client) post(ctx context.Context, path string, in, out any, signed bool
 			return 0, err
 		}
 		agentprotocol.Sign(req, body, identity.Certificate, key)
+		// Core shows which servers trust what for its certificate.
+		req.Header.Set("X-WMI-Agent-Trust", c.effectiveTrust())
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
