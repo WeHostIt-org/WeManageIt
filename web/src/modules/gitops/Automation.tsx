@@ -8,6 +8,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 
 type Kind = "repository" | "sync";
@@ -139,6 +140,7 @@ export default function Automation() {
     const timer = setInterval(load, 15000);
     return () => clearInterval(timer);
   }, []);
+  useLive(["api:/gitops", ...(job ? [`job:${job}`] : [])], load);
   const find = (t: Target) =>
     automations.find((a) => a.targetKind === t.kind && a.targetId === t.id);
   function edit(t: Target) {

@@ -33,6 +33,7 @@ type RetentionPreview = {
     remove: PreviewItem[];
   }[];
 };
+import { useLive } from "../../lib/live";
 import { JobDialog, type Job } from "../jobs/Executions";
 import type { Repository } from "./Repositories";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
@@ -1183,11 +1184,23 @@ function Runs({
 }) {
   const [runs, setRuns] = useState<Run[] | null>(null),
     [error, setError] = useState("");
-  useEffect(() => {
+  const load = () =>
     api<Policy & { runs: Run[] }>(`/backup-policies/${policy.id}`)
       .then((p) => setRuns(p.runs))
       .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void load();
   }, [policy.id]);
+  // New runs appear and unfinished ones follow their executions.
+  useLive(
+    [
+      `api:/backup-policies/${policy.id}`,
+      ...(runs ?? [])
+        .filter((r) => r.jobId && !tones[r.status])
+        .map((r) => `job:${r.jobId}`),
+    ],
+    load,
+  );
   return (
     <Modal title={"History of " + policy.name} onClose={onClose} wide>
       <ErrorBox error={error} />

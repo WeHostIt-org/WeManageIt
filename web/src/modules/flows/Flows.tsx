@@ -22,6 +22,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import type { RuntimeOption } from "../actions/RuntimeFields";
 import SchemaForm, {
@@ -294,6 +295,14 @@ export default function Flows({
   useEffect(() => {
     if (tab === "runs" && editing?.id) void loadRuns(editing.id);
   }, [tab, editing?.id, run?.jobId, run?.state]);
+  useLive(
+    ["api:/flows", "api:/flow-runs", ...(job ? [`job:${job}`] : [])],
+    () =>
+      Promise.all([
+        load(),
+        tab === "runs" && editing?.id ? loadRuns(editing.id) : undefined,
+      ]),
+  );
   function show(f: Flow) {
     const e = {
       id: f.id,

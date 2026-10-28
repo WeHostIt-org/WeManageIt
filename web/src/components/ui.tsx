@@ -140,6 +140,30 @@ export function BreakableName({ name }: { name: string }) {
     </>
   );
 }
+
+/** LiveNotice offers to reload a view that changed elsewhere while it held
+ * unsaved input (see useLive). */
+export function LiveNotice({
+  stale,
+  onReload,
+}: {
+  stale: boolean;
+  onReload: () => unknown;
+}) {
+  return stale ? (
+    <div className="notice live-notice" role="status">
+      Updated elsewhere. Reload to see the changes; your unsaved input here will
+      be replaced.{" "}
+      <button
+        type="button"
+        className="link-button"
+        onClick={() => void onReload()}
+      >
+        Reload
+      </button>
+    </div>
+  ) : null;
+}
 export function ErrorBox({ error }: { error: string }) {
   return error ? (
     <div className="error" role="alert">

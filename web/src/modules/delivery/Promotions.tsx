@@ -9,6 +9,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { useLive } from "../../lib/live";
 import { DiffView, kindLabels } from "./Versions";
 import { Ago, Status, type Tone } from "../../components/workspace";
 
@@ -195,11 +196,23 @@ function PromotionDialog({
     [comment, setComment] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  useEffect(() => {
-    void api<Promotion>("/promotions/" + id)
+  const load = () =>
+    api<Promotion>("/promotions/" + id)
       .then(setP)
       .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void load();
   }, [id]);
+  // Reviews, gates and test runs change while it is open.
+  useLive(
+    [
+      `api:/promotions/${id}`,
+      ...(p?.tests ?? []).flatMap((t) =>
+        (t.runs ?? []).map((r) => `job:${r.jobId}`),
+      ),
+    ],
+    load,
+  );
   async function act(path: string, body: unknown = {}) {
     setBusy(true);
     try {

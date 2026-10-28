@@ -5,6 +5,7 @@ import {
   WindowsEditor,
   type Window,
 } from "../../components/MaintenanceWindows";
+import { useLive } from "../../lib/live";
 import { JobDialog, type Job } from "../jobs/Executions";
 
 type Guest = {
@@ -116,6 +117,16 @@ export function GuestUpdates({
       .then(setServers)
       .catch(() => {});
   }, [cluster]);
+  // Only the plans follow changes: a new settings copy would discard
+  // unsaved window edits.
+  useLive(
+    [
+      `api:/proxmox/${cluster}/update-plans`,
+      "api:/proxmox-update-plans",
+      ...(job ? [`job:${job}`] : []),
+    ],
+    async () => setPlans(await api<Plan[]>(`/proxmox/${cluster}/update-plans`)),
+  );
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     try {
