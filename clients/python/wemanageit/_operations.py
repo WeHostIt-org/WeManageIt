@@ -3272,6 +3272,15 @@ class Operations:
         """
         return self.call("POST", self._path("/api/stacks/{id}/webhook/secret", {"id": id}), None, body)
 
+    def read_every_stack_s_state(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read every stack's state.
+
+        For the list's filters: state is running, partial, stopped or unknown (the server did not answer within a few seconds, or may not be read), counted without ignored services, with the latest finished deploy (succeeded or failed). Lists each server's containers once.
+
+        ``GET /api/stacks/status`` · requires administrator.
+        """
+        return self.call("GET", "/api/stacks/status", query, None)
+
     def read_stack_services_and_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read stack services and health.
 

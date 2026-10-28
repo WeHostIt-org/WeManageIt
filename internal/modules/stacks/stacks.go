@@ -62,6 +62,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 		m.Jobs.Handle("compose."+action, m.execute)
 	}
 	mux.HandleFunc("GET /api/stacks", m.list)
+	mux.HandleFunc("GET /api/stacks/status", m.status)
 	mux.HandleFunc("POST /api/stacks", m.save)
 	mux.HandleFunc("PUT /api/stacks/{id}", m.save)
 	mux.HandleFunc("DELETE /api/stacks/{id}", m.remove)

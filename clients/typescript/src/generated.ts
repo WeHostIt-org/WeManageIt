@@ -853,6 +853,7 @@ export type StackInput = { configuration?: StackConfiguration; definition?: stri
 export type StackRun = { services?: string[]; version?: number; };
 export type StackServices = { health: string; services: ComposeService[]; };
 export type StackSource = { files: string[] | null; git: { branch: string; deployed: string; latest: string; pinned: string; repository: string; repositoryId: string; runDirectory: string; url: string; } | null; hostFiles: string[] | null; mode: string; owner: { appliedAt: string | null; appliedCommit: string; branch: string; drift: boolean; gitOnly: boolean; id: string; kind: string; name: string; path: string; repository: string; url: string; } | null; updated: string; version: number; };
+export type StackStatus = { containers: number; health: string; id: string; lastDeploy: { finished: string; state: string; } | null; running: number; state: string; };
 export type StackValue = { name: string; secret: boolean; value: string; version: number; };
 export type StackValueInput = { secret?: boolean; value?: string; version: number; };
 export type StackWebhook = { deploy: string; refresh: string; secret: string; };
@@ -3153,6 +3154,12 @@ export interface Operations {
    * `POST /api/stacks/{id}/webhook/secret` · requires administrator.
    */
   setGitStackSWebhookSecret(id: string, body: StackWebhookSecretInput): Promise<StackWebhook>;
+  /**
+   * Read every stack's state.
+   * For the list's filters: state is running, partial, stopped or unknown (the server did not answer within a few seconds, or may not be read), counted without ignored services, with the latest finished deploy (succeeded or failed). Lists each server's containers once.
+   * `GET /api/stacks/status` · requires administrator.
+   */
+  readEveryStackSState(query?: Query): Promise<StackStatus[]>;
   /**
    * Read stack services and health.
    * Observed containers only; ignored services do not affect aggregate health.
@@ -9663,6 +9670,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
   readEscalationPolicy: ["GET","/api/escalation-policies/{id}",["id"],false],
   readEventTrigger: ["GET","/api/triggers/{id}",["id"],false],
+  readEveryStackSState: ["GET","/api/stacks/status",[],false],
   readEveryWorkspaceSSettings: ["GET","/api/instance/workspaces",[],false],
   readExecutionAndOutput: ["GET","/api/jobs/{id}",["id"],false],
   readExecutionDetails: ["GET","/api/jobs/{id}/details",["id"],false],
