@@ -116,8 +116,16 @@ func TestKubernetesKubectl(t *testing.T) {
 	if r := run(`kubectl get cm -n "shop"`, ""); r.ExitCode != 0 || !strings.Contains(r.Output, "site") {
 		t.Fatalf("get: %+v", r)
 	}
-	if h := k.Requests()[len(k.Requests())-1].Header; h.Get("Impersonate-User") != "wemanageit:kube-dev" {
-		t.Fatalf("shell not impersonated: %v", h)
+	// The shell's own request: inventory collection may read the cluster,
+	// as Core, at the same time.
+	var shell http.Header
+	for _, q := range k.Requests() {
+		if q.Path == "/api/v1/namespaces/shop/configmaps" {
+			shell = q.Header
+		}
+	}
+	if shell.Get("Impersonate-User") != "wemanageit:kube-dev" {
+		t.Fatalf("shell not impersonated: %v", shell)
 	}
 	if r := run("apply -f - -n shop", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: from-shell\ndata:\n  x: y\n"); r.ExitCode != 0 || k.Get("v1", "ConfigMap", "shop", "from-shell") == nil {
 		t.Fatalf("apply: %+v", r)
