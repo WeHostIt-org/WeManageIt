@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Link2, CheckCircle2 } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import { Badge, ErrorBox, Modal } from "../../components/ui";
 import {
   active,
@@ -43,7 +44,11 @@ export function JobDialog({
     [note, setNote] = useState(""),
     [error, setError] = useState(""),
     [confirm, setConfirm] = useState(false),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [changed, setChanged] = useState(0);
+  // It polls for output while the execution runs, and reads it again at
+  // once whenever its state changes: queued, started, finished, re-run.
+  useLive([`job:${id}`, `api:/jobs/${id}`], () => setChanged((n) => n + 1));
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -76,7 +81,7 @@ export function JobDialog({
       live = false;
       clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, changed]);
   async function act(fn: () => Promise<void>) {
     setBusy(true);
     try {

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { CalendarClock, Play, Plus, X } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
-import { Badge, ErrorBox, Field } from "../../components/ui";
+import { Badge, ErrorBox, Field, LiveNotice } from "../../components/ui";
+import { useLive } from "../../lib/live";
 import type { Job } from "../jobs/Executions";
 import {
   date,
@@ -79,13 +80,33 @@ export function PlanAmendment({
   plan: Plan;
   onChanged: (p: Plan) => void;
 }) {
-  const [override, setOverride] = useState(plan.override ?? ""),
-    [procedures, setProcedures] = useState(
-      Object.entries(plan.procedures ?? {})
+  const saved = {
+      override: plan.override ?? "",
+      procedures: Object.entries(plan.procedures ?? {})
         .map(([step, id]) => `${Number(step) + 1}=${id}`)
         .join(", "),
-    ),
+    },
+    [override, setOverride] = useState(saved.override),
+    [procedures, setProcedures] = useState(saved.procedures),
+    [base, setBase] = useState(saved),
     [error, setError] = useState("");
+  // When the plan changes elsewhere, untouched fields follow it; edited
+  // ones are kept, with an offer to reload.
+  const edited = override !== base.override || procedures !== base.procedures;
+  const changed =
+    saved.override !== base.override || saved.procedures !== base.procedures;
+  useEffect(() => {
+    if (changed && !edited) {
+      setOverride(saved.override);
+      setProcedures(saved.procedures);
+      setBase(saved);
+    }
+  }, [changed, edited]);
+  function reload() {
+    setOverride(saved.override);
+    setProcedures(saved.procedures);
+    setBase(saved);
+  }
   async function save() {
     const map: Record<string, string> = {};
     for (const part of procedures.split(",")) {
@@ -98,12 +119,13 @@ export function PlanAmendment({
       map[String(Number(step) - 1)] = id;
     }
     try {
-      onChanged(
-        await api<Plan>(`/vulnerabilities/plans/${plan.id}/amendment`, "PUT", {
-          override,
-          procedures: map,
-        }),
+      const p = await api<Plan>(
+        `/vulnerabilities/plans/${plan.id}/amendment`,
+        "PUT",
+        { override, procedures: map },
       );
+      setBase({ override, procedures });
+      onChanged(p);
       setError("");
     } catch (e) {
       setError(message(e));
@@ -118,6 +140,7 @@ export function PlanAmendment({
         {plan.amendedBy ? ` (last set by ${plan.amendedBy})` : ""}.
       </p>
       <ErrorBox error={error} />
+      <LiveNotice stale={changed && edited} onReload={reload} />
       <Field label="Reason to run outside the maintenance windows">
         <input
           value={override}
@@ -164,6 +187,9 @@ export function RunsPanel({
   useEffect(() => {
     void load();
   }, [plan.id]);
+  // Runs change as they progress, whoever started them; runs publish
+  // their plan's path.
+  useLive([`api:/vulnerabilities/plans/${plan.id}`], load);
   async function start(when: "now" | "window") {
     setNotice("");
     try {

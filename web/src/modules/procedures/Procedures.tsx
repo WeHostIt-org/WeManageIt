@@ -14,6 +14,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { useLive } from "../../lib/live";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useContributions } from "../marketplace/Contributions";
 
@@ -515,6 +516,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
       .catch((e) => setError(message(e)))
       .finally(() => setLoading(false));
   }, [workspace]);
+  useLive(["api:/procedures", ...(job ? [`job:${job}`] : [])], load);
   async function confirm() {
     if (!confirmation) return;
     setBusy(true);

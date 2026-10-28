@@ -3,7 +3,7 @@
 Several Cores can share one database, so WeManageIt keeps running when a Core, its machine or its database server fails.
 
 - **One Core is active.** It runs executions, schedules, the agents' connections, terminals and every background task.
-- **The others are standbys.** A standby forwards every request it receives to the active Core, so a load balancer can send traffic to any Core.
+- **The others are standbys.** A standby forwards every request it receives to the active Core, so a load balancer can send traffic to any Core. This includes the [live updates](LIVE-UPDATES.md) stream, which carries changes made by any Core, worker or agent, since they are published through the database.
 - **A standby takes over within seconds** when the active Core stops or loses the database.
 
 Workers scale on their own: add [worker groups](WORKERS.md) to run more executions at once. Core replicas add availability, not capacity: two active Cores cannot share agents, terminals or the execution dispatcher, which live in the active Core's memory.

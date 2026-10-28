@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field } from "../../components/ui";
+import { useLive } from "../../lib/live";
 import { JobDialog, type Job } from "../jobs/Executions";
 import {
   WindowsEditor,
@@ -110,6 +111,19 @@ export function PackagePlans({
       .then(setProcedures)
       .catch(() => {});
   }, [environment, checkedAt]);
+  // Only the plans follow changes: a new settings copy would discard
+  // unsaved window edits.
+  useLive(
+    [
+      `api:/environments/${environment}/host/update-plans`,
+      "api:/host-update-runs",
+      ...(job ? [`job:${job}`] : []),
+    ],
+    async () =>
+      setPlans(
+        await api<Plan[]>(`/environments/${environment}/host/update-plans`),
+      ),
+  );
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     try {

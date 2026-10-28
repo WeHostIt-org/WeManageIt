@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, Trash2, X } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
+import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import { ExecutionState, when } from "../fleets/shared";
 import { kinds, type AppDeployment } from "./types";
@@ -60,6 +61,11 @@ export default function Deployed({
     const t = setTimeout(onChanged, 3000);
     return () => clearTimeout(t);
   }, [deployments]);
+  // The deployments come from the parent: it reloads them.
+  useLive(
+    ["api:/templates/deployments", ...(job ? [`job:${job}`] : [])],
+    onChanged,
+  );
   return (
     <div className="tab-panel">
       <section className="rpanel" aria-labelledby="app-deployed-title">

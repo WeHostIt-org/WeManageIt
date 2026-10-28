@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { GitBranch, Plus, Rocket, Save, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
+import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import {
   ExecutionState,
@@ -63,6 +64,11 @@ export default function Deployments({
     setNotice("");
     setError("");
   }, [d?.id]);
+  // The deployments come from the parent: it reloads them.
+  useLive(
+    ["api:/fleets/deployments", ...(job ? [`job:${job}`] : [])],
+    onChanged,
+  );
   async function review() {
     if (!d) return;
     setBusy(true);

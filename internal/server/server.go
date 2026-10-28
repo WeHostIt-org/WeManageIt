@@ -50,6 +50,7 @@ import (
 	"wemanageit/internal/modules/inventory"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/kubernetes"
+	liveupdates "wemanageit/internal/modules/live"
 	"wemanageit/internal/modules/mcp"
 	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
@@ -1438,8 +1439,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	inventorySources{db: db, auth: a, env: env, agents: agentModule, containers: containerModule, kubernetes: kubernetesModule, stacks: stackModule, alerts: alertModule, git: gitModule}.wire(inventoryModule)
 	inventoryModule.Register(private)
 	leader = append(leader, func(ctx context.Context) error { inventoryModule.Start(ctx); return nil })
+	// Live updates: open pages and dialogs hear what changed and refetch.
+	// Its triggers watch tables of the modules above, so it starts after
+	// them; the active Core serves the streams, as standbys forward them.
+	liveModule, err := liveupdates.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	liveModule.CanReadPath, liveModule.Sockets = a.CanReadPath, live
+	liveModule.Register(private)
+	leader = append(leader, func(ctx context.Context) error { go liveModule.Run(ctx); return nil })
 	// Every API operation is recorded before it runs (see the audit module).
-	recorded := auditModule.Inner(searchModule.Watch(guarded))
+	recorded := auditModule.Inner(searchModule.Watch(liveModule.Watch(guarded)))
 	(&apimodule.Module{Handler: Security(a.Protect(recorded)), Secure: secure}).Register(private)
 	// Dashboards read their widgets' data in process, through the same
 	// authentication, authorization and filtering as the API.

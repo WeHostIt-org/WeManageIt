@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FlaskConical, ListChecks, RefreshCw, Send } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 import { MetricStrip, Status, type Tone } from "../../components/workspace";
 import type { Job } from "../jobs/Executions";
@@ -142,6 +143,8 @@ export function FindingFixes({
   useEffect(() => {
     void load();
   }, [id]);
+  // Checking for fixes runs in the background and updates the findings.
+  useLive(["api:/vulnerabilities/findings"], load);
   async function act(fn: () => Promise<void>) {
     setBusy(true);
     try {

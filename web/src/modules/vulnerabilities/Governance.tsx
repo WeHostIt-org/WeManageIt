@@ -26,6 +26,7 @@ import {
   riskTone,
 } from "./Fixes";
 import { api, message, type Environment } from "../../lib/api";
+import { useLive } from "../../lib/live";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import type { Job } from "../jobs/Executions";
 import {
@@ -585,6 +586,24 @@ export function Plans({
   useEffect(() => {
     void load();
   }, []);
+  useLive(["api:/vulnerabilities/plans"], load);
+  // The open plan is read again when it opens and whenever it changes
+  // (a dry run, a run, a review or an edit, by anyone), so the dialog never
+  // shows the copy the list was loaded with.
+  const openId = open?.id ?? "";
+  async function refreshOpen() {
+    if (!openId) return;
+    try {
+      const p = await api<Plan>(`/vulnerabilities/plans/${openId}`);
+      setOpen((o) => (o?.id === p.id ? p : o));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void refreshOpen();
+  }, [openId]);
+  useLive(openId ? [`api:/vulnerabilities/plans/${openId}`] : [], refreshOpen);
   async function generate(e: FormEvent) {
     e.preventDefault();
     try {

@@ -9,6 +9,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 
 type Trigger = {
@@ -360,6 +361,7 @@ export default function Webhooks() {
       .catch((e) => setError(message(e)))
       .finally(() => setLoading(false));
   }, []);
+  useLive(["api:/webhooks", ...(job ? [`job:${job}`] : [])], load);
   async function deliveries(t: Trigger, before = 0) {
     setSelected(t);
     setHistoryError("");
