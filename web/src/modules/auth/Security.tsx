@@ -247,8 +247,8 @@ export default function Security({ user }: { user: User }) {
             nobody can use them to get a fresh account. An administrator can
             release this one under{" "}
             <strong>
-              Identity &amp; access → Users → {conflict.username} → Linked
-              sign-ins
+              Security &amp; Access → Identity &amp; Access → Users →{" "}
+              {conflict.username} → Linked Sign-Ins
             </strong>
             . Then link {conflict.provider} here again.
           </p>

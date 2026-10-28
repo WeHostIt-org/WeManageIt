@@ -265,7 +265,7 @@ export default function Servers({
         <p role="status">Loading Servers…</p>
       ) : hosts.length === 0 ? (
         <Empty title="Connect Your First Server">
-          Use Add environment to get a one-line install command for a Linux
+          Use Add Environment to get a one-line install command for a Linux
           Server, or create an onboarding key and install the agent yourself.
           Enrolled Servers appear here automatically.
         </Empty>
