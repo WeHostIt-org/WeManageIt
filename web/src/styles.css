@@ -322,7 +322,8 @@ textarea {
   border-radius: 6px;
   background: var(--surface-ffffff);
   color: var(--ink);
-  padding: 10px 12px;
+  /* A button's padding, so a field is as tall as the button beside it. */
+  padding: 9px 12px;
   min-height: 41px;
   width: 100%;
   outline-offset: 1px;
