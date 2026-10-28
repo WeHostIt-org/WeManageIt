@@ -37,6 +37,9 @@ BEGIN
 END $$;
 `
 
+// Core snapshots leave these functions and triggers out, since they are
+// installed on every start: add new ones to recreated in internal/backup.
+//
 // tracked are the tables background work writes, with the API paths that
 // show them. Writes through the API are published by Watch as well.
 var tracked = []struct{ table, trigger string }{
