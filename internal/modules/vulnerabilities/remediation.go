@@ -230,6 +230,9 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Plan not found")
 		return
 	}
+	if !planActive(w, plan) {
+		return
+	}
 	if plan.Status != "reviewed" {
 		platform.Error(w, 409, "Only reviewed plans run; review it first")
 		return

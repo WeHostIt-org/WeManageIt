@@ -259,6 +259,10 @@ export type Policy = {
     draftDays: number;
     backupRunDays: number;
     reportDays: number;
+    // Plans with nothing happening are archived after planArchiveDays;
+    // archived plans are deleted after planDeleteDays.
+    planArchiveDays: number;
+    planDeleteDays: number;
   };
   version: number;
 };
@@ -415,6 +419,15 @@ export type Plan = {
   procedures?: Record<string, string>;
   override?: string;
   amendedBy?: string;
+  // Archived plans are listed apart and do not change or run until
+  // restored; archivedBy is "system" when retention archived it.
+  archivedAt?: string | null;
+  archivedBy?: string;
+  lastRun?: {
+    status: string;
+    createdAt: string;
+    finishedAt: string | null;
+  };
 };
 export type SummaryFinding = {
   id: string;

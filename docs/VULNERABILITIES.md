@@ -322,6 +322,18 @@ Plans from before this version have no summary or digest, and run as they did.
 | Mitigated | Findings with an approved mitigation, with the control and residual risk; a compensating control, not a fix |
 | No fix available | No fixed version exists: the documented condition (affected, will not fix, fix deferred, end of life), to mitigate or accept |
 
+### Clearing old plans
+
+Old plans are **archived** rather than deleted. The **Plans** tab filters plans by status, last run (or never run), how long nothing has happened to them (made, reviewed or run) and Server. Administrators tick plans, or every plan shown, and choose **Archive Selected** (`POST …/plans/archive`), or **Archive Plan** in a plan.
+
+- **What archiving keeps:** the plan, its runs and step logs, its approval and the audit log. Archived plans leave the list. **Show → Archived Plans** lists them; **Restore Selected** (`POST …/plans/restore`) or **Restore Plan** brings them back with the status they had.
+- **What an archived plan does not do:** it is not changed, dry-run, reviewed, sent for approval or run until it is restored.
+- **What is not archived:** plans waiting in Approvals, and plans with a run scheduled, queued or running. The rest of the selection is archived, and the skipped plans are listed with the reason: cancel the approval or the scheduled run, or let the run finish, first.
+- **Deleting:** only an archived plan is deleted (**Delete Plan**, `DELETE …/plans/{id}`), together with its runs. Deleting is a step-up operation by default (a sign-in within five minutes, or a fresh second factor). There is no bulk delete; retention deletes archived plans instead.
+- **Automatically:** under **Policy → Retention**, *Idle remediation plans, then archived* archives plans with nothing happening for that many days. A reviewed plan that never ran is not archived, because it is still waiting to run, and neither are the plans above. *Archived remediation plans* deletes plans archived that long. Both are off (0) by default and run with the rest of retention, at most once a day.
+- **Who:** administrators, or holders of the *Remediation approval* right; not *Security analysis*.
+- **Audit:** every plan archived, restored or deleted has its own entry (`vulnerability.plan.archive`, `.restore`, `.delete`), with the plan's name. Plans a batch skipped are recorded as *refused* with the reason, and retention's entries are by `system`. Deleting a plan never removes audit entries.
+
 ## Remediation runs
 
 An administrator runs a reviewed plan from the plan's **Runs** panel (`POST …/plans/{id}/runs`). A plan that is still a draft, waiting for approval, rejected or out of date does not run.
@@ -417,6 +429,8 @@ SBOM downloads and report downloads are audited with the user. Image and SBOM na
 | AI drafts | 365 days |
 | Sent reports | 365 days |
 | Backup policy runs (the latest of each policy is kept; restic snapshots are not touched) | Kept |
+| Idle remediation plans, then [archived](#clearing-old-plans) | Never archived |
+| Archived remediation plans, deleted with their runs | Kept |
 
 ## Advisory data
 
