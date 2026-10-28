@@ -8,7 +8,7 @@ Backup policies back up servers' files, Docker volumes and command output, such 
 
 Restoring needs only restic and the repository password, not WeManageIt.
 
-Find them under **Backup & recovery → Backups**, whose tabs follow how you work through backups:
+Find them under **Backup & Recovery → Backups**, whose tabs follow how you work through backups:
 
 - **Overview:** whether everything is protected (below)
 - **Policies:** policies, their schedules, last runs and history
@@ -16,11 +16,11 @@ Find them under **Backup & recovery → Backups**, whose tabs follow how you wor
 - **Recovery:** containers and whole machines to restore whole, and recovery media ([below](#containers-and-whole-machines))
 - **Repositories:** where policies save to
 - **Coverage:** what is protected and what is left out
-- **Core database:** snapshots of WeManageIt's own database ([BACKUPS.md](BACKUPS.md))
+- **Core Database:** snapshots of WeManageIt's own database ([BACKUPS.md](BACKUPS.md))
 
 Proxmox Backup Server is a plugin now ([PBS.md](PBS.md)). While servers saved by the former built-in integration wait for it, Backups says how many and links to the Marketplace; once it is installed, it links to the plugin's page.
 
-All of it is for administrators.
+All of it is for administrators, and for people given the **Backup operations** [right](PERMISSIONS.md#rights) (destructive restores, deletion and recovery-material export are separate rights). A **Backup policies** [resource permission](PERMISSIONS.md#resource-permissions) gives someone one policy and its runs.
 
 ## Overview
 
@@ -431,7 +431,7 @@ Each run is a `backup.run` execution, with live output and cancellation. One run
 - volumes added or removed
 - a link to the output
 
-Runs can take up to 24 hours, within the execution timeout under **Executions → Settings**.
+Runs can take up to 24 hours, within the execution timeout under **Executions → Queue Settings**.
 
 ## Restoring
 

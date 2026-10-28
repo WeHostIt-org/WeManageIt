@@ -1,8 +1,8 @@
 # Importing from Komodo, Portainer or Uptime Kuma
 
-**Administration → Import** brings an existing Komodo or Portainer installation into WeManageIt. It reads the source once, shows a plan of everything it found, and creates only the items you select. Existing WeManageIt resources are never changed.
+**Integrations → Import** brings an existing Komodo or Portainer installation into WeManageIt. It reads the source once, shows a plan of everything it found, and creates only the items you select. Existing WeManageIt resources are never changed.
 
-Uptime Kuma is imported under **Status → Uptime import**: see [Uptime Kuma](#uptime-kuma).
+Uptime Kuma is imported under **Status → Uptime Import**: see [Uptime Kuma](#uptime-kuma).
 
 ## 1. Read the source
 
@@ -26,7 +26,7 @@ Redirects are not followed, so the API key never goes anywhere else. If the addr
 
 Each Komodo server or Portainer environment is mapped to a WeManageIt Docker environment, automatically when the names match (ignoring case). Change or clear a mapping in the **Servers** table.
 
-- Komodo's Periphery agents and Portainer agents are not compatible with WeManageIt. Enroll a WeManageIt agent on each server (**Servers → Add server**), or connect its Docker engine, then map the server to it.
+- Komodo's Periphery agents and Portainer agents are not compatible with WeManageIt. Enroll a WeManageIt agent on each server (**Infrastructure → Servers**), or connect its Docker engine, then map the server to it.
 - Map a server to the environment that runs the same Docker host, and the containers, networks, volumes and Compose projects already there are found and skipped. Map it to a new host, and the missing ones are created there.
 - Items on unmapped servers wait (*Map its server*). Kubernetes environments are listed but not imported.
 
@@ -96,7 +96,7 @@ Browser checks read a fake Komodo with a wrong and then a right secret, map and 
 
 ## Uptime Kuma
 
-**Status → Uptime import** (administrators) brings Uptime Kuma's monitors, notifications, tags, proxies, maintenance windows and status pages into the [Status](STATUS.md) workspace. Like the imports above, it reads Kuma once, shows a plan, and changes nothing until you apply it. **Integrations → Import** links to it.
+**Status → Uptime Import** (administrators) brings Uptime Kuma's monitors, notifications, tags, proxies, maintenance windows and status pages into the [Status](STATUS.md) workspace. Like the imports above, it reads Kuma once, shows a plan, and changes nothing until you apply it. **Integrations → Import** links to it.
 
 ### Sources
 

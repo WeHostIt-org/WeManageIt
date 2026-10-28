@@ -1,6 +1,6 @@
 # Permissions and roles
 
-Every account has an instance role: **viewer**, **operator** or **administrator**. Groups, resource permissions, rights and role templates refine that: they give people more on particular resources and features, and in resource mode they decide which servers, stacks and other resources people who are not administrators can reach at all. Administrators manage them under **Security & access → Identity & access → Groups & permissions**.
+Every account has an instance role: **viewer**, **operator** or **administrator**. Groups, resource permissions, rights and role templates refine that: they give people more on particular resources and features, and in resource mode they decide which servers, stacks and other resources people who are not administrators can reach at all. Administrators manage them under **Security & Access → Identity & Access → Groups & Permissions**.
 
 Everything here is enforced on the server, once per request, before any module runs: browser sessions, API keys, Action run tokens, the CLI and WebSockets go through the same decision.
 
@@ -16,7 +16,7 @@ A group (team) holds people. Each membership records where it comes from:
 
 Each source changes only its own memberships: removing a provider-managed membership by hand is refused, and a manual membership is never removed by a provider.
 
-- **Instance role.** A group can carry a role. Members get at least that role while they belong to it; the role is then owned by the group (`group:<id>`), like a provider-granted role, so it falls back (to the next group's role, or viewer) when they leave. A role set by hand or by a provider is never lowered by a group, and the last active administrator is always kept. Groups that grant administrator are created, changed and filled only by super administrators, and provider rules that add people to them need `allowAdmin` and a second administrator's approval.
+- **Instance role.** A group can carry a role. Members get at least that role while they belong to it; the role is then owned by the group (`group:<id>`), like a provider-granted role, so it falls back (to the next group's role, or viewer) when they leave. A role set by hand or by a provider is never lowered by a group, and the last active administrator is always kept. Only super administrators create or delete groups that grant administrator, change whether a group grants it, and change its members (renaming such a group or changing its managers is not limited yet; see [security record 1](security/01-authorization-boundary.md#not-covered-here-follow-ups)), and provider rules that add people to them need `allowAdmin` and a second administrator's approval.
 - **Everyone** is a group every account belongs to. It cannot be removed or given a role; its permissions and role templates are the **default permissions** for all people.
 - **Managers** add and remove manual members of their groups. They never add themselves, and cannot change groups that grant administrator.
 
@@ -41,9 +41,11 @@ It names its resources as:
 | Servers | The server, its containers, images, networks, volumes, host details and terminals. On a Kubernetes cluster, read, execute and write give the helpdesk, operator and cluster administrator roles ([Kubernetes access](KUBERNETES.md#access-and-tenancy)) |
 | Compose stacks | The stack and its logs |
 | Builds, Git repositories, checkouts, Procedures, registries, backup policies | The resource and its runs |
+| Docker Swarms | The Swarm, its nodes, services, tasks, stacks, configs, secrets, networks and volumes ([Docker Swarm](SWARM.md#access)) |
 | Uptime monitors | The monitor and its history. Execute checks, pauses, resumes and sets a manual monitor; write changes, deletes and clones it, replaces its push token and reads saved responses ([Status](STATUS.md#who-can-do-what)) |
+| Status pages | The page. Write lets someone who is not an administrator edit its content, design and files ([Status pages](STATUS-PAGES.md#who-can-do-what)) |
 
-Servers and stacks also have **specific permissions**, needed on top of the level:
+Servers, stacks and Docker Swarms also have **specific permissions**, needed on top of the level (servers have all five, stacks Logs, Swarms Logs and Inspect):
 
 | Permission | Allows |
 | --- | --- |
@@ -89,18 +91,23 @@ Rights grant features rather than resources:
 | Right | Covers |
 | --- | --- |
 | Identity administration | Users, groups, permissions, role templates, providers, mappings, invitations, reviews and sessions. Never makes administrators or super administrators, never changes the authentication policy, and never grants its holder more. |
-| Infrastructure administration | Servers, agents, enrollment keys, hosts and their updates, clusters, Proxmox, registries, monitoring, fleets and certificates |
+| Infrastructure administration | Servers, agents, enrollment keys, hosts and their updates, clusters, Docker Swarms, Proxmox, registries, monitoring, fleets and certificates |
 | Deployment operations | Reading and running stacks, containers, builds, checkouts, repositories and Procedures, without changing their definitions |
-| Security analysis | Vulnerability findings, scans, triage, exceptions and reports |
+| Security analysis | Vulnerability and [compliance](COMPLIANCE.md) findings, SBOMs, scans, triage, exceptions, waiver requests, drift and reports; not approving or running remediation, or changing policies |
+| Compliance approval | Approving changes compliance policies hold, waivers and host baselines |
+| Compliance remediation | Running approved compliance remediation plans |
 | Backup operations | Backup policies, repositories, snapshots, holds, checks and restore tests |
 | Inventory management | Manual assets, hardware, lifecycle and warranty fields, ownership, projects, relationships, identity matches and CSV imports in the [inventory](INVENTORY.md); no power over the resources themselves |
 | Auditing | Reading, verifying and exporting the [audit trail](AUDIT.md) and service logs |
-| Worker management | Worker groups, tokens and events |
-| Read instance settings | General, HTTPS, telemetry, terminal, job, audit and permission settings, read-only |
-| Create servers | Adding servers, enrollment keys and clusters |
+| Worker management | Worker groups, tokens and events, and service log settings |
+| Observability administration | Data sources and their credentials, ingest tokens, scrape jobs, agent log collection, correlations, telemetry storage and retention, and Grafana migrations in [Observe](OBSERVABILITY.md) |
+| Alerting and SLOs | Alert and recording rules, silences, SLOs and organization-wide annotations in Observe |
+| Incident management | Incident rules, inbound integrations, on-call schedules, escalation policies, paging providers, asset incident settings and runbooks across every team ([Incidents](INCIDENTS.md)); it never shows incidents its holder could not otherwise see |
+| Read instance settings | General, HTTPS, encryption status, telemetry, terminal, job, audit and permission settings, read-only |
+| Create servers | Adding servers, enrollment keys, clusters and Docker Swarms |
 | Create builds | Adding image builds |
 
-Five rights are **separated from administration**: destructive restores, backup deletion, recovery-material export (backup downloads and repository passwords), remediation approval (reviewing and running vulnerability remediation plans) and the authentication policy. With **Separate duties** on, administrators need these rights too; super administrators keep them so nobody is locked out. Nobody but a super administrator gives themselves a separated right.
+Seven rights are **separated from administration**: destructive restores, backup deletion, recovery-material export (backup downloads and repository passwords), remediation approval (reviewing and running vulnerability remediation plans), compliance approval, compliance remediation and the authentication policy (the security policy, authentication settings and the permission mode). With **Separate duties** on, administrators need these rights too; super administrators keep them so nobody is locked out. Nobody but a super administrator gives themselves a separated right.
 
 ## Role templates
 
@@ -110,11 +117,12 @@ A role template bundles rights and permissions, and is assigned to people and gr
 | --- | --- |
 | Identity administrator | Identity administration |
 | Infrastructure administrator | Infrastructure administration, create servers and builds; write on every server with inspect, logs and processes |
-| Deployment operator | Deployment operations; execute on every server (with logs), stack (with logs), build and Procedure |
+| Deployment operator | Deployment operations and incident management; execute on every server (with logs), stack (with logs), build and Procedure |
 | Security analyst | Security analysis and auditing |
 | Backup operator | Backup operations |
 | Auditor | Auditing |
-| DevOps | Auditing, worker management and read instance settings |
+| DevOps | Auditing, worker management, read instance settings and incident management |
+| Incident manager | Incident management |
 
 Built-in templates cannot be changed or removed; custom templates can combine any rights and up to 50 permissions. Templates with identity administration or the authentication policy are created, changed and assigned only by super administrators.
 
@@ -129,11 +137,11 @@ Super administrators are administrators who alone can:
 
 The first account is a super administrator. When an installation upgrades, its administrators become super administrators if none exists. At least one active super administrator always remains, and `wmi admin promote` on Core makes an account an active super administrator when none is left. Super administrators keep separated rights when duties are separated.
 
-**DevOps** is a switch on a person's page that assigns the built-in DevOps template: settings, the audit trail and service logs read-only, and worker management, without administering the instance.
+**DevOps** is a switch on a person's page that assigns the built-in DevOps template: settings, the audit trail and service logs read-only, worker management, and incident routing and on-call, without administering the instance.
 
 ## Service accounts
 
-A service account is an automation identity, listed under **Identity & access → Service accounts** and marked *Service account* among users. It never signs in interactively: it has no password, provider, factor or session, cannot be given a password by email reset or `wmi admin reset-password`, and acts only through its keys, trusted JWTs and exchanged CI tokens. Each has:
+A service account is an automation identity, listed under **Identity & Access → Service Accounts** and marked *Service account* among users. It never signs in interactively: it has no password, provider, factor or session, cannot be given a password by email reset or `wmi admin reset-password`, and acts only through its keys, trusted JWTs and exchanged CI tokens. Each has:
 
 - an **accountable owner**, an active person (never another service account);
 - a **purpose** (5–500 characters) and an optional **expiry**;
@@ -146,7 +154,7 @@ Keys are made by administrators (identity administrators too) for 1–365 days, 
 
 ## Trusted token issuers
 
-External systems can call the API with JWTs they sign themselves (`Authorization: Bearer <jwt>`), acting as a service account. Nothing is trusted by default; each issuer under **Service accounts → Trusted token issuers** names:
+External systems can call the API with JWTs they sign themselves (`Authorization: Bearer <jwt>`), acting as a service account. Nothing is trusted by default; each issuer under **Service Accounts → Trusted Token Issuers** names:
 
 - the exact **issuer** (`iss`, https) and **audience** (`aud`): a value only these tokens carry. An audience that is a sign-in provider's client ID is refused, and tokens with a `nonce` (as OpenID Connect ID tokens have) are refused, so sign-in ID tokens can never be used as API credentials;
 - where its **keys** come from: a JWKS URL, the issuer's OpenID discovery document, or a static JWKS of public keys. Fetched keys are cached for an hour and fetched again (at most once a minute) when a token names a key ID the cache does not have, so the issuer can rotate keys;
@@ -189,7 +197,7 @@ steps:
 
 ## Who can do what
 
-- A person's page lists their groups (with where each membership comes from), every permission and right with its source and expiry, and the super administrator and DevOps switches. `GET /api/iam/users/me/effective` gives anyone their own.
+- **Who Can Access** (a tab of Identity & Access) shows who can reach a resource. A person's page lists their groups (with where each membership comes from), every permission and right with its source and expiry, and the super administrator and DevOps switches. `GET /api/iam/users/me/effective` gives anyone their own.
 - `GET /api/iam/access?kind=server&id=…` lists everyone who can reach one resource, their level, specific permissions and where each comes from.
 - Every change to groups, members, permissions, templates, assignments and settings is audited with before and after values, and rotates the session tokens of the people it reaches (not the person making it).
 
@@ -214,6 +222,6 @@ These need a browser session (not an API key or token) and, for changes, a sign-
 ## Limits
 
 - Resource kinds are those listed above. Workspace items (Actions, Flows, apps, Procedures and Schedules in workspaces) follow their [workspace roles and folder and item permissions](WORKSPACES.md#who-can-do-what); Procedures take the higher of both.
-- A raised request checks the servers its body names in `environmentId`, `environmentIds` and `serverId`; other references are checked by the module as for an administrator.
+- A raised request checks the servers its body names in `environmentId`, `targetEnvironmentId`, `serverId`, `environmentIds` and `environments`; other references are checked by the module as for an administrator.
 - [Guest accounts](APPS.md#guests) are outside these permissions: they keep the viewer role and reach only the apps that admit them.
 - Background work that runs as a saved owner (Schedules, automation, fleets) still needs that owner to be an administrator.

@@ -57,18 +57,18 @@ Each node's agent enrols as a server named after the node, with its identity kep
 
 | Task | UI | CLI (`wmi`) | API |
 |---|---|---|---|
-| List policies and their last run | Backup policies | `wmi backup-policies list` | `GET /api/backup-policies` |
+| List policies and their last run | Backups → Policies | `wmi backup-policies list` | `GET /api/backup-policies` |
 | Back up now | ▶ on a policy | `wmi backup-policies run <policy>` | `POST /api/backup-policies/{id}/run` |
 | Follow an execution | Executions | waits and streams by default; `--detach` to not | `GET /api/jobs/{id}` |
-| List repositories | Repositories | `wmi repositories list` | `GET /api/backup-repositories` |
-| List a repository's snapshots | Snapshots | `wmi repositories snapshots <repository>` | `GET /api/backup-snapshots?repository=<id>` |
+| List repositories | Backups → Repositories | `wmi repositories list` | `GET /api/backup-repositories` |
+| List a repository's snapshots | Backups → Snapshots | `wmi repositories snapshots <repository>` | `GET /api/backup-snapshots?repository=<id>` |
 | Check integrity | 🛡 on a repository | `wmi repositories verify <repository> --server <s> [--mode full]` | `POST /api/backup-repositories/{id}/verify` |
 | Restore a directory | Restore from… | `wmi repositories restore <repository> --server <s> --target /restore [--snapshot ID] [--path /srv/app]` | `POST /api/backup-repositories/{id}/restore` |
 | Restore a container or a whole machine | Recovery → Restore… | `wmi call` with the recovery operations | `POST /api/backup-recovery/container/plan`, `/machine/plan`, then `/api/backup-recovery/plans/{id}/run` |
 | Test restoring a container or machine | Recovery → flask | `wmi call` | `POST /api/backup-snapshots/{id}/container-test`, `/machine-test` |
-| Recovery media for bare metal | Recovery → Recovery media | — | `POST /api/agents/install` with method `recovery` |
+| Recovery media for bare metal | Recovery → Recovery Media | — | `POST /api/agents/install` with method `recovery` |
 | Repository keys | 🔑 on a repository | `wmi repositories keys <repository> --server <s>` | `GET /api/backup-repositories/{id}/keys` |
-| Back up Core's database | Backups → Core database | `wmi backups create`, `wmi backups download latest` | `POST /api/backups` |
+| Back up Core's database | Backups → Core Database | `wmi backups create`, `wmi backups download latest` | `POST /api/backups` |
 | Anything else | | `wmi call <operation>` (`wmi ops` lists them) | the [contract](openapi.json) |
 
 The CLI signs in with an API key (`wmi login`, or `WMI_URL` and `WMI_API_KEY`; `WMI_CA_FILE` for a private CA). Policies and repositories are named by name or ID. Commands that queue work wait for it, print its output and exit non-zero when it fails, so they fit scripts and CI.

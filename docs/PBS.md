@@ -17,10 +17,10 @@ A connection only reads until **Allow changes** is turned on under its **Connect
 
 ## Upgrading from the built-in integration
 
-WeManageIt used to read PBS servers itself under **Backup & recovery → Proxmox Backup Server**. That page, the `/api/pbs` routes and the `pbs.save` and `pbs.delete` Activity entries are gone. Nothing is lost on upgrade:
+WeManageIt used to read PBS servers itself under **Backup & Recovery → Proxmox Backup Server**. That page, the `/api/pbs` routes and the `pbs.save` and `pbs.delete` Activity entries are gone. Nothing is lost on upgrade:
 
 1. **The saved servers are kept.** Upgrading leaves the `pbs_servers` table, with each server's address, token ID, encrypted secret, pinned fingerprint and last inventory, exactly as it was.
-2. **WeManageIt says they are waiting.** While the table holds servers and the plugin is not installed, **Backup & recovery → Backups** shows how many servers wait for the plugin, with a link to install it. An old link to the Proxmox Backup Server page opens Backups there. `GET /api/plugins/legacy` reports the same.
+2. **WeManageIt says they are waiting.** While the table holds servers and the plugin is not installed, **Backup & Recovery → Backups** shows how many servers wait for the plugin, with a link to install it. An old link to the Proxmox Backup Server page opens Backups there. `GET /api/plugins/legacy` reports the same.
 3. **Installing the plugin carries them over.** The install step recreates each server as a connection under its old ID, with the same address, token, secret and fingerprint, and keeps its last inventory. The install's Execution, in **Executions** and **Activity**, lists each server and what happened to it. A secret that cannot be decrypted is left out, and the connection asks for it again.
 4. **Carried-over connections only read**, as the built-in integration did, and their tokens keep their Audit role. To run jobs or change PBS from WeManageIt, turn on **Allow changes** and give the token a role that allows the change (such as DatastoreAdmin on `/datastore`).
 

@@ -2,7 +2,7 @@
 
 Core add-ons are optional services that WeManageIt can deploy and use directly, such as VictoriaMetrics for long-term metrics or ntfy for push notifications to phones. A fresh install needs nothing beyond Postgres. Add-ons are for instances that outgrow it, or that want a feature only a dedicated service gives. Redis, Elasticsearch and OpenSearch are not add-ons and are never required.
 
-They are listed in **Integrations → Marketplace → Core add-ons**, and in their own section at the end of **Discover**. That section is separate from the plugin shelves.
+They are listed in **Integrations → Marketplace → Core Add-Ons**, and in their own section at the end of **Discover**. That section is separate from the plugin shelves.
 
 ## Add-ons are not plugins
 
@@ -21,10 +21,11 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 
 | Add-on | What it improves | Footprint (approx.) | Core uses it |
 |---|---|---|---|
-| [VictoriaMetrics](https://victoriametrics.com/products/open-source/) | Long-term metrics and PromQL | 0.5 vCPU, 150–500 MB | **Planned**: [observability workspace](design/observability-workspace.md) |
-| [VictoriaLogs](https://docs.victoriametrics.com/victorialogs/) | Log search at scale; a lightweight alternative to Elasticsearch or OpenSearch | 0.5 vCPU, 200–500 MB | **Today**: Core's own logs through OpenTelemetry export. **Planned**: log store for [observability](design/observability-workspace.md) and [search](design/search.md) |
-| [VictoriaTraces](https://docs.victoriametrics.com/victoriatraces/) | Trace storage, with a Jaeger-compatible query API | 0.5 vCPU, 200–500 MB | **Today**: Core's own traces through OpenTelemetry export. **Planned**: trace views in [observability](design/observability-workspace.md) |
-| [ntfy](https://ntfy.sh/) | Phone push for alerts and on-call | 0.1 vCPU, 30–100 MB | **Today**: the ntfy Alerter kind. **Planned**: on-call contact methods with an Acknowledge button ([incidents and on-call](design/incidents-oncall.md)) |
+| [VictoriaMetrics](https://victoriametrics.com/products/open-source/) | Long-term metrics and PromQL | 0.5 vCPU, 150–500 MB | **Today**: the metrics store under **Observe → Telemetry Storage** ([Observability](OBSERVABILITY.md)), for dashboards and metric alert rules over long ranges |
+| [VictoriaLogs](https://docs.victoriametrics.com/victorialogs/) | Log search at scale; a lightweight alternative to Elasticsearch or OpenSearch | 0.5 vCPU, 200–500 MB | **Today**: the log store under **Observe → Telemetry Storage**, read by Explore, log panels, log alert rules and [Search](SEARCH.md); Core's own logs through OpenTelemetry export |
+| [VictoriaTraces](https://docs.victoriametrics.com/victoriatraces/) | Trace storage, with a Jaeger-compatible query API | 0.5 vCPU, 200–500 MB | **Today**: the trace store under **Observe → Telemetry Storage** (experimental; Jaeger is the stable choice); Core's own traces through OpenTelemetry export |
+| [Jaeger](https://www.jaegertracing.io/) | Trace storage (Jaeger v2 with local Badger storage) beyond what Postgres keeps comfortably | 0.5 vCPU, 200–600 MB | **Today**: the stable trace store under **Observe → Telemetry Storage**, and a Jaeger data source |
+| [ntfy](https://ntfy.sh/) | Phone push for alerts and on-call | 0.1 vCPU, 30–100 MB | **Today**: the ntfy Alerter kind, and personal on-call contact methods whose pages carry an Acknowledge button ([Incidents and on-call](INCIDENTS.md#paging)) |
 | [Garage](https://garagehq.deuxfleurs.fr/) | A local S3 target for backups, the log archive and Automation object storage | 0.25 vCPU, 100–300 MB | **Today**: every S3 setting in Core takes a custom endpoint |
 | [PgBouncer](https://www.pgbouncer.org/) | Postgres connection pooling for HA and many workers | 0.1 vCPU, 10–50 MB | **Today**: in **session** mode, by pointing `DATABASE_URL` at it |
 | [guacd](https://guacamole.apache.org/) | A browser RDP and VNC gateway | 0.25 vCPU, plus 50–150 MB per desktop | **Planned**: Guacamole and Authentik RAC plugins |
@@ -39,7 +40,7 @@ Each card shows its integration state honestly:
 - **Core integration planned**: no Core feature uses it yet. The card links the design.
 - **Not used by Core**: install it only for your own use.
 
-An add-on's page lists the Core features that use it under **Used by**, each marked **Today** or **Planned**. Under **Connect it** are the steps and addresses that point Core at an installation. For Garage that is the S3 endpoint, region and path-style addressing. For VictoriaTraces it is the endpoint for **Settings › OpenTelemetry**.
+An add-on's page lists the Core features that use it under **Used By**, each marked **Today** or **Planned**. Under **Connect It** are the steps and addresses that point Core at an installation. For Garage that is the S3 endpoint, region and path-style addressing. For the VictoriaMetrics, VictoriaLogs, Jaeger and VictoriaTraces stores it is choosing the installation under **Observe → Telemetry Storage**; VictoriaLogs and VictoriaTraces also give the endpoint for **Settings → OpenTelemetry**.
 
 ## Installing
 
@@ -56,12 +57,12 @@ The install is an ordinary application deployment. It uses the same path as a te
 - **Rendering**: values are substituted inside YAML scalars, so a value cannot change the document's structure.
 - **Governance**: enforced policies of the server's groups check the rendered definition. A blocked install fails with the policy's findings.
 - **Secrets**: the values are sealed with the vault in the deployment, and the stack definition is sealed too. Secrets left empty are generated: random hex, for example Garage's RPC secret and admin token, Meilisearch's master key and CrowdSec's bouncer key. They are never returned by the API or shown in the browser. The audit trail's copy of the request redacts `values`.
-- **Execution**: the deployment runs as a stack execution, visible in **Executions**. The stack appears in **Stacks** like any other.
+- **Execution**: the deployment runs as a stack execution, visible in **Executions**. The stack appears in **Compose Stacks** like any other.
 - **Audit**: installs are audited as `addon.install` and uninstalls as `addon.uninstall`.
 
 Add-on templates cannot be deployed through `POST /api/templates/deploy` or added to a template catalog. Operators therefore cannot self-serve them. Installing and uninstalling are for administrators only.
 
-To require a step-up for installs, add `POST /api/addons/{id}/install` (and `DELETE /api/addons/{id}/installations/{installation}`) to the step-up operations in **Settings › Security**.
+To require a step-up for installs, add `POST /api/addons/{id}/install` (and `DELETE /api/addons/{id}/installations/{installation}`) to the step-up operations in **Security & Access → Identity & Access → Security Policy → Step-Up**.
 
 ## Status
 
