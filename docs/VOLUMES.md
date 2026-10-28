@@ -1,18 +1,18 @@
 # Docker volumes
 
-**Volumes** shows every Docker volume on an environment and manages them. It works on the local socket, Docker over TLS and agent-managed servers.
+**Infrastructure → Volumes** (and the **Storage** tab of a Server's page) shows every Docker volume on an environment and manages them. It works on the local socket, Docker over TLS and agent-managed servers.
 
 ## What you can do
 
 | Action | Who | Notes |
 |---|---|---|
-| View volumes | Everyone | Name, driver, scope and mountpoint, and the containers that mount each volume (running or stopped). Anonymous volumes, which Docker names itself, are marked and listed last. **Measure sizes** asks Docker for disk usage, which can be slow on large hosts. |
+| View volumes | Everyone | Name, driver, scope and mountpoint, and the containers that mount each volume (running or stopped). Anonymous volumes, which Docker names itself, are marked and listed last. **Measure Sizes** asks Docker for disk usage, which can be slow on large hosts. |
 | Inspect | Everyone | **Details** shows the full name, driver, mountpoint, creation time, driver options, labels, and each container with its mount path, read-only flag and state. `GET …/volumes/{volume}` returns Docker's raw inspection. |
 | Create | Administrators | Name, driver (`local` by default; plugin drivers must be installed on the engine host), driver options and labels. With the `local` driver, options mount NFS or CIFS shares, for example `type=nfs`, `o=addr=10.0.0.5,rw` and `device=:/exports/data`. An existing name is refused rather than reused. |
-| Attach to a container | Administrators | Choose a container, a path inside it and read-only if needed. Docker cannot add a mount to an existing container, so this queues the same replacement the container editor uses: the container is recreated with all its settings plus the new mount, and restarted if it was running. Follow it in **Executions**. Containers managed by a Git deployment are refused, as in the editor. |
-| Browse files | Administrators, with host management | When [host management](HOSTS.md#host-management-filesystem-pci-devices-disks) is enabled for the environment, **Details → Browse files on the host** lists a `local` volume's data, read-only, without leaving its mountpoint. |
+| Attach to a container | Administrators | **Attach and Replace**: choose a container, a path inside it and read-only if needed. Docker cannot add a mount to an existing container, so this queues the same replacement the container editor uses: the container is recreated with all its settings plus the new mount, and restarted if it was running. Follow it in **Executions**. Containers managed by a Git deployment are refused, as in the editor. |
+| Browse files | Administrators, with host management | When [host management](HOSTS.md#host-management-filesystem-pci-devices-disks) is enabled for the environment, **Details → Browse Files on the Host** lists a `local` volume's data, read-only, without leaving its mountpoint. |
 | Remove | Administrators | Refused while any container uses the volume, even a stopped one; remove those containers first. The data is deleted. |
-| Remove unused | Administrators | **Remove anonymous** removes anonymous volumes no container uses. **Remove all unused** also removes named ones (Docker API 1.42 and later). |
+| Remove unused | Administrators | **Remove Unused** offers **Remove Anonymous**, which removes anonymous volumes no container uses, and **Remove All Unused**, which also removes named ones (Docker API 1.42 and later). |
 
 Every change is recorded in **Activity** (`volume.create`, `volume.remove`, `volume.prune`, `volume.attach`). Viewers and operators can only look; they cannot create, attach, remove or prune volumes, or browse their files.
 
@@ -33,7 +33,7 @@ Host files are read through the existing `GET /api/environments/{id}/host/files?
 ## Not included
 
 - Changing a volume after creation. Docker cannot change one in place.
-- Copying, backing up or uploading volume data.
+- Copying or uploading volume data. To back up volumes, use a container source in a [backup policy](BACKUP-POLICIES.md#containers-and-whole-machines); to take them to another server, [move](MOVES.md) their container or Stack.
 - Restricting bind mounts for non-administrators (WMI-0413). Only administrators can create or edit containers today.
 - Kubernetes persistent volumes. Swarm cluster volumes are on the Swarm's page: see [Docker Swarm](SWARM.md#volumes).
 

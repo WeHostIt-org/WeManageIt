@@ -1,6 +1,14 @@
 # Docker Compose stack management
 
-Administrators manage stacks from **Compose stacks**. All deployment and lifecycle actions use the persistent Jobs queue, including service-only actions. Procedures and schedules capture the same advanced stack settings when they submit work.
+Administrators manage stacks from **Infrastructure → Compose Stacks**. All deployment and lifecycle actions use the persistent Jobs queue, including service-only actions. Procedures and schedules capture the same advanced stack settings when they submit work.
+
+## A Stack's page
+
+Opening a Stack opens its page (`#stack/<stack>/<tab>`). The header shows the services, the Server, health, the saved version and the Stack's **Links**; **Review and Deploy** opens its configuration. A summary strip shows services (and how many are ignored for health), instances running, the source (WeManageIt, host files, the Git repository with the commit deployed or available, or the Resource Sync that owns it, with whether it drifted) and the version. Its tabs:
+
+- **Overview**: **Services** with their containers, **Deployment Source** and **Operational Context**.
+- **Configuration**: the Stack's settings, in **General** (Server, Source, Compose Files, Environment, Image Updates, Git Polling, Links, Webhooks) and **Advanced** (Project Name, Extra Args, Ignore Services, Image Registry, Deploy Steps) sections, and its deploy and lifecycle actions.
+- **Logs**: all services' logs together.
 
 ## Definitions and host files
 
@@ -42,7 +50,7 @@ A [Git repository deployment](GIT.md#deploying-compose-from-git) keeps working u
 
 Stack `.env` contents accept one `KEY=value` assignment per line, with blank lines, comments and single-line quoted values. Multiline quoted values and `export` prefixes are not supported. Compose performs native `${NAME}`, default/required-value and `.env` interpolation. The application always supplies the saved `.env` contents explicitly; it does not load an implicit host `.env`.
 
-**Shared values** manages workspace variables and secrets for Compose. All values are encrypted at rest. Plain variables are visible to administrators; secret values are omitted from list responses and cannot be recovered through this API. Leave the secret field blank when editing to retain its value. API callers may send an explicit empty string to clear a value. Converting a secret into a visible variable requires supplying a replacement value.
+**Shared Values** manages workspace variables and secrets for Compose. All values are encrypted at rest. Plain variables are visible to administrators; secret values are omitted from list responses and cannot be recovered through this API. Leave the secret field blank when editing to retain its value. API callers may send an explicit empty string to clear a value. Converting a secret into a visible variable requires supplying a replacement value.
 
 Bind an environment name to a shared value using `PASSWORD=PRODUCTION_DB_PASSWORD`, then use `${PASSWORD}` in the Compose YAML. Bound values override matching stack `.env` values and are snapshotted when a direct job or Procedure is submitted. Updating or deleting a shared value does not modify accepted jobs. Deleting a referenced value rejects future submissions until the binding is fixed. Compose/Docker/process-control environment names are reserved, so bindings and `.env` contents cannot override the selected endpoint, project, credential directory or Compose file list.
 
@@ -64,9 +72,9 @@ File/project/endpoint overrides, arbitrary subcommands, attached output, volume 
 
 ## Services, health and import
 
-**Services** groups engine containers using exact `com.docker.compose.project` and `com.docker.compose.service` labels. One-off containers are excluded. It shows container names, images and states. A service is unhealthy if any discovered container is stopped or unhealthy; health checks still starting produce a starting state. Running containers without a health check count as healthy in this operational summary. Ignored services remain visible and manageable but do not affect the aggregate. With no included containers, health is unknown. This is a discovered-container view: missing or never-created services and desired replica counts are not evaluated. Use refresh to update the view.
+**Services** groups engine containers using exact `com.docker.compose.project` and `com.docker.compose.service` labels. One-off containers are excluded. It shows container names, images and states. A service is unhealthy if any discovered container is stopped or unhealthy; health checks still starting produce a starting state. Running containers without a health check count as healthy in this operational summary. Ignored services remain visible and manageable but do not affect the aggregate. With no included containers, health is unknown. This is a discovered-container view: missing or never-created services and desired replica counts are not evaluated. Use **Refresh Services** to update the view.
 
-**Import project** discovers existing projects on the chosen environment. Select the exact project name, supply its Compose definition or host paths, then save. The server rechecks the project exists. Importing does not reconstruct YAML from containers and does not immediately change workloads. A later deployment can recreate services and adopt existing containers/networks according to Compose semantics. Project name and environment remain fixed after saving; saved definitions remain unique per environment/project. Forgetting a stack leaves its containers and volumes in place.
+**Import Project** discovers existing projects on the chosen environment. Select the exact project name, supply its Compose definition or host paths, then save. The server rechecks the project exists. Importing does not reconstruct YAML from containers and does not immediately change workloads. A later deployment can recreate services and adopt existing containers/networks according to Compose semantics. Project name and environment remain fixed after saving; saved definitions remain unique per environment/project. Forgetting a stack leaves its containers and volumes in place.
 
 ## API additions
 

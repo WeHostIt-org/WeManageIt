@@ -1,6 +1,6 @@
 # Azure Container Instances
 
-**Azure containers** (Infrastructure) manages [Azure Container Instances](https://learn.microsoft.com/azure/container-instances/) container groups beside your servers. It calls the Azure Resource Manager REST API (`Microsoft.ContainerInstance`, API version 2023-05-01); there is no agent or Docker engine involved.
+**Infrastructure → Azure Containers** manages [Azure Container Instances](https://learn.microsoft.com/azure/container-instances/) container groups beside your servers. It calls the Azure Resource Manager REST API (`Microsoft.ContainerInstance`, API version 2023-05-01); there is no agent or Docker engine involved.
 
 ## Connecting a subscription
 
@@ -10,7 +10,7 @@ Create an app registration (service principal) and give it the **Contributor** r
 - the client secret, stored encrypted with Core's master key and never shown again;
 - optionally a default resource group and region for new container groups.
 
-**Check connection** signs in and lists container groups, and reports Azure's error when that fails. Core signs in with the OAuth client-credentials flow at `login.microsoftonline.com` for each use.
+**Check Connection** signs in and lists container groups, and reports Azure's error when that fails. Core signs in with the OAuth client-credentials flow at `login.microsoftonline.com` for each use.
 
 ## Container groups
 
@@ -27,14 +27,14 @@ Start and restart are applied by Azure in the background; the state updates when
 
 ## Creating a group
 
-**New container group** takes a name (lowercase letters, digits and hyphens), resource group, region and restart policy (Always, On failure or Never), then one or more containers:
+**New Container Group** takes a name (lowercase letters, digits and hyphens), resource group, region and restart policy (Always, On failure or Never), then one or more containers:
 
 - image, CPU (0.1–4 cores) and memory (0.1–16 GB);
 - ports, such as `80, 443` or `53/UDP`;
 - variables (`NAME=value`) and secure variables, which Azure keeps hidden and WeManageIt does not store;
 - optionally a private registry server, username and password.
 
-**Public address** gives the group a public IP with the containers' ports, and a **DNS name label** makes it reachable at `<label>.<region>.azurecontainer.io`. An existing group with the same name is never replaced; create returns 409.
+**Give the group a public IP address** with the containers' ports, and a **DNS name label** makes it reachable at `<label>.<region>.azurecontainer.io`. An existing group with the same name is never replaced; create returns 409.
 
 ## Limits
 

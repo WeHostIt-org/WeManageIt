@@ -1,6 +1,6 @@
 # Container registries
 
-**Registries** (administrators only) stores credentials for private container registries. WeManageIt uses them automatically whenever an environment pulls an image from that registry: image pulls, container creation and redeployment, Procedures, Resource Syncs, and Compose stacks, including Git-backed stacks. You can also browse a registry's repositories and tags and pull a tag to any environment. Source product names identify requirements; this is not Komodo or Portainer compatibility.
+**Integrations → Registries** (administrators only) stores credentials for private container registries. WeManageIt uses them automatically whenever an environment pulls an image from that registry: image pulls, container creation and redeployment, Procedures, Resource Syncs, and Compose stacks, including Git-backed stacks. You can also browse a registry's repositories and tags and pull a tag to any environment. Source product names identify requirements; this is not Komodo or Portainer compatibility.
 
 ## Supported registries
 
@@ -36,8 +36,8 @@ The registry is chosen by the image's host. `nginx` and `team/app` are Docker Hu
 
 ## Testing and browsing
 
-- **Test connection** signs in to the registry API from Core and reports whether the credentials were accepted.
-- **List repositories** lists repositories from:
+- **Test Connection** signs in to the registry API from Core and reports whether the credentials were accepted.
+- **List Repositories** lists repositories from:
   - the registry catalog (self-hosted registries, Harbor, Azure, Google);
   - the Docker Hub account;
   - Amazon ECR.
@@ -54,11 +54,10 @@ See the [OpenAPI contract](openapi.json):
 - `GET /api/registries/{id}/repositories`;
 - `GET /api/registries/{id}/tags?repository=team/app`.
 
-Pull with `POST /api/environments/{id}/images/pull`.
+Pull with `POST /api/environments/{id}/images/pull`. [Image builds](BUILDS.md) push with the same credentials when **Push** is on.
 
 ## Not included
 
-- Pushing images, which needs builds (WMI-0107).
 - Registry credentials held on agents instead of Core.
 - Searching Docker Hub's public catalogue.
 - Business Edition governance: registry policies, per-team registry access, and fleet-wide rules (WMI-0438–0440). Registries are administrator-only.

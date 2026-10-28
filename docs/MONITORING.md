@@ -1,6 +1,6 @@
 # Host/server monitoring
 
-The **Monitoring** screen shows CPU, memory and disk usage for agent-managed servers. It includes multi-server history charts and per-server warning/critical thresholds. Source product names identify requirements; this is not Komodo wire compatibility.
+**Infrastructure → Monitoring** shows CPU, memory and disk usage for agent-managed servers. It includes multi-server history charts and per-server warning/critical thresholds. Source product names identify requirements; this is not Komodo wire compatibility.
 
 Core's own health (requests, executions, agents, workers, backups, its database pool and runtime) is exported for Prometheus; see [Prometheus metrics](METRICS.md).
 
@@ -19,13 +19,13 @@ These are aggregate counters, so collection does not need host management or `-h
 ## Collection, history and retention
 
 - Core polls all agent environments, eight at a time, with a 20-second limit per server. Offline or failing servers keep their last sample, and the collection error is shown on their card.
-- Administrators set the **collection interval** (15–3600 seconds, default 60) and **history retention** (1–365 days, default 30) under **Monitoring → Collection and retention**. Expired samples and resolved alerts are pruned hourly. Changes are recorded in Activity.
+- Administrators set the **collection interval** (15–3600 seconds, default 60) and **history retention** (1–365 days, default 30) under **Monitoring → Collection and Retention**. Expired samples and resolved alerts are pruned hourly. Changes are recorded in Activity.
 - History charts cover 1 hour, 6 hours, 24 hours, 7 days or 30 days. Samples are averaged into about 300 buckets per range: 1, 2, 5, 30 or 120 minutes. Missing buckets break the line instead of bridging the gap. Charts use the same 0–100% scale for every server and show up to eight servers in name order, each in a fixed color. Every chart has a legend, a crosshair tooltip listing every server, and a table view. Every server, including those beyond eight, is listed in the cards below the charts.
 - Storage is one row per server per sample. At the default interval, 30 days is about 43,000 rows per server.
 
 ## Thresholds and alerts
 
-Each server has warning and critical percentages for CPU, memory and disk. The defaults are CPU 80/95, memory 85/95 and disk 80/90. Administrators edit them from the server's card. Warnings must be below critical levels, and changes are audited.
+Each server has warning and critical percentages for CPU, memory and disk. The defaults are CPU 80/95, memory 85/95 and disk 80/90. Administrators change them with **Edit Thresholds** on the server's card. Warnings must be below critical levels, and changes are audited.
 
 Core evaluates every new sample in the same transaction that stores it:
 
@@ -40,15 +40,15 @@ Active alerts appear at the top of Monitoring and on each server's card. `GET /a
 
 **Infrastructure → Overview** is the first page of the Infrastructure workspace. It brings these Servers together with what needs attention:
 
-- **Summary counts:** Servers online and offline, alerts firing, warnings, waiting image updates and failed deployments.
-- **Needs Attention:** critical first, then newest. It lists open Server, container, Stack, Kubernetes and Swarm alerts, threshold breaches, offline agents, waiting image updates and Stacks whose latest deployment in the last 24 hours failed. Each item links to the page that handles it, and to its incident when one is open. A source that cannot be read is named as not checked; the rest still shows.
-- **Servers:** one card per Server, with its health, agent online or offline, when it last reported, and live CPU, memory and disk against its thresholds. Cards can be filtered to those needing attention or offline.
+- **Summary counts:** Servers online and offline, alerts firing (with how many are critical), warnings, waiting image updates and failed deployments.
+- **Needs Attention:** critical first, then newest; the first 12 show, and **Show All** lists the rest. It lists open Server, container, Stack, Kubernetes and Swarm alerts, threshold breaches, offline agents, waiting image updates and Stacks whose latest deployment in the last 24 hours failed. Each item links to the page that handles it, and to its incident when one is open. A source that cannot be read is named as not checked; the rest still shows.
+- **Servers:** one card per Server, with its health, agent online or offline, when it last reported, and live CPU, memory and disk against its thresholds. Each card opens the [Server's page](HOSTS.md#server-pages); administrators also get **Edit Thresholds**, which opens Monitoring. **All**, **Needs Attention** and **Offline** filter the cards. Kubernetes clusters and directly connected engines are listed without usage, since host metrics need an agent-managed Server.
 
 Everyone sees only the Servers, Stacks and Swarms they may read. Counts include only those.
 
 ### Live usage
 
-While anyone has the overview open, the active Core samples standard agents every 10 seconds, on top of the collection interval. These live samples replace each Server's latest value only. History, retention and threshold alerts stay on the collection interval, so the page adds no rows and opens no alerts. Asynchronous servers still report at check-in. The page polls `GET /api/infrastructure/overview` every 5 seconds while the tab is visible. Each poll keeps live sampling on for 30 seconds, through `monitoring_settings.live_until`, so it also works when another Core replica serves the page.
+While anyone has the overview open, the active Core samples standard agents every 10 seconds, on top of the collection interval. These live samples replace each Server's latest value only. History, retention and threshold alerts stay on the collection interval, so the page adds no rows and opens no alerts. Asynchronous servers still report at check-in. The page polls `GET /api/infrastructure/overview` every 5 seconds while the tab is visible, and its header shows **Live** with how fresh the data is (**Live paused · retrying** when a refresh fails). Each poll keeps live sampling on for 30 seconds, through `monitoring_settings.live_until`, so it also works when another Core replica serves the page.
 
 ## Roles
 

@@ -24,7 +24,7 @@ The Swarm's page opens on **Overview** and checks the Swarm then. Core also chec
 | Degraded | Any problem above: a manager server unreachable, a node down, a manager node unreachable, a service with fewer running tasks than desired, or a paused update. |
 | Down | No manager server answers, the Swarm has no leader, or no more than half the managers are reachable (quorum lost). |
 
-The metric strip shows nodes ready, managers reachable with quorum, services (and how many are below their desired task count) and running against desired tasks. **Manager servers** lists each configured manager's connection and Raft role (leader or follower).
+The metric strip shows nodes ready, managers reachable with quorum, services (and how many are below their desired task count) and running against desired tasks. **Manager Servers** lists each configured manager's connection and Raft role (leader or follower).
 
 ### Alerts
 
@@ -41,7 +41,7 @@ Administrators **Manage** a node:
 - **Labels:** the node labels placement constraints such as `node.labels.zone==a` use.
 - **Remove:** for a node that has left the Swarm. A node that is still up needs removal by force; managers must be demoted first.
 
-**Join commands** (administrators) shows the `docker swarm join` commands for a new worker and a new manager. The join tokens are secrets: anyone holding one can add a node. Every read is audited.
+**Join Commands** (administrators) shows the `docker swarm join` commands for a new worker and a new manager. The join tokens are secrets: anyone holding one can add a node. Every read is audited.
 
 ## Services
 
@@ -56,17 +56,17 @@ A service's page shows a metric strip (tasks running, image and whether it is pi
 
 ### Creating and changing services
 
-Administrators create services with **Create service** and change them with **Edit**. The editor's sections:
+Administrators create services with **Create Service** and change them with **Edit**. The editor's sections:
 
 | Section | Settings |
 |---|---|
 | General | Name, image, mode (replicated, global, replicated job, global job) and replicas or completions. The mode cannot change after creation. |
-| Command and environment | Entrypoint, arguments (quoted words stay together), working directory, user, environment values. |
-| Ports and networks | Published ports with protocol and mode (the routing mesh on every node, or only the task's node), and overlay networks with aliases. |
+| Command and Environment | Entrypoint, arguments (quoted words stay together), working directory, user, environment values. |
+| Ports and Networks | Published ports with protocol and mode (the routing mesh on every node, or only the task's node), and overlay networks with aliases. |
 | Storage | Volumes, cluster volumes, host paths and tmpfs, read-only or not. |
 | Placement | Constraints (`node.role==worker`, `node.labels.zone!=b`, all must match), spread preferences over a node attribute, and tasks per node. |
 | Resources | CPU and memory limits and reservations, and a process limit. Reservations cannot exceed limits. |
-| Restart and rollout | Restart condition, delay and attempts; update and rollback parallelism, order (stop-first or start-first), delay and failure action (pause, continue, or roll back for updates). |
+| Restart and Rollout | Restart condition, delay and attempts; update and rollback parallelism, order (stop-first or start-first), delay and failure action (pause, continue, or roll back for updates). |
 | Labels | Service labels and labels on every task's container. |
 
 Changing a service keeps everything the editor does not show (health checks, DNS, extra hosts, log drivers and others), and environment values left masked keep their current value. The change is made at the version that was read, so a service changed in the meantime is refused (409) instead of overwritten. Docker rolls the change out with the update policy. Registry credentials that apply to the manager server are sent with the image, so private images pull on every node.
@@ -79,13 +79,13 @@ Operators and administrators:
 
 - **Scale** a replicated service to 0–1000 replicas. Global services and jobs cannot be scaled.
 - **Restart** replaces every task with the same definition (`docker service update --force`), following the update policy, to pick up a moved image tag or changed configs.
-- **Roll back** returns to the definition before the last update, following the rollback policy.
+- **Roll Back** returns to the definition before the last update, following the rollback policy.
 
 Administrators **Remove** a service; its volumes, configs, secrets and networks stay.
 
 ### Deploying a container as a service
 
-**Services → From a container** (administrators) turns a container on a Docker server into a Swarm service. Choose the server, the container, a name, replicas and the overlay networks to join (a container's local bridge network cannot be joined by a service). **Check what carries over** previews the conversion:
+**Services → From a Container** (administrators) turns a container on a Docker server into a Swarm service. Choose the server, the container, a name, replicas and the overlay networks to join (a container's local bridge network cannot be joined by a service). **Check What Carries Over** previews the conversion:
 
 - Carried over: image, command, environment, container labels (not Compose's), published ports (through the routing mesh), volumes and host paths, the restart policy, and from additional docker run options the memory and memory reservation, CPUs, process limit, working directory, user and entrypoint.
 - Listed instead of dropped silently: ports bound to one address only, host paths (which must exist on every node), docker run options with no service equivalent (such as `--privileged` or `--cap-add`), images from saved builds, and shared values (written in as their current values).
@@ -96,18 +96,18 @@ The container itself is left as it is. The API also takes a container definition
 
 **Stacks** lists the Swarm's stacks, found by Docker's `com.docker.stack.namespace` label on services, networks, configs and secrets, so stacks deployed with `docker stack deploy` elsewhere appear too. Each shows its tasks, services, networks, configs and secrets, and, for stacks deployed from WeManageIt, who deployed them last and when.
 
-A stack's page has its services (each opens its service page), current tasks, networks, configs and secrets, and, for administrators, the Compose file and deployment settings last deployed from here. **Last deployment** opens that execution's output.
+A stack's page has tabs for its **Services** (each opens its service page), **Tasks**, **Networks, Configs and Secrets** and, for administrators, the **Definition**: the Compose file and deployment settings last deployed from here. **Last Deployment** opens that execution's output.
 
 ### Deploying a stack
 
-**Deploy a stack** (administrators) runs `docker stack deploy` as an execution:
+**Deploy a Stack** (administrators) runs `docker stack deploy` as an execution:
 
 - **Compose file:** Compose format 3 with `deploy` keys, up to 256 KiB. `build` is ignored by Swarm.
 - **Variables:** `NAME=value` lines interpolated as `${NAME}`. They are stored encrypted with the definition; when redeploying, masked values keep the saved ones.
 - **Resolve images:** always (the default), only when the tag changed, or never.
 - **Remove services left out** adds `--prune`.
 
-The deployment goes through the first reachable manager server: directly over its local socket or Docker over TLS, and for agent-managed servers through a loopback proxy that only answers under a random path, so other local processes cannot use it. Registry credentials that apply to the manager server are passed with `--with-registry-auth`, so every node can pull private images. The security restrictions of every manager server are checked against the Compose file before the deployment is queued and again when it runs. **Edit and redeploy** reopens the saved definition.
+The deployment goes through the first reachable manager server: directly over its local socket or Docker over TLS, and for agent-managed servers through a loopback proxy that only answers under a random path, so other local processes cannot use it. Registry credentials that apply to the manager server are passed with `--with-registry-auth`, so every node can pull private images. The security restrictions of every manager server are checked against the Compose file before the deployment is queued and again when it runs. **Edit and Redeploy** reopens the saved definition.
 
 **Remove** deletes the stack's services, then its networks, configs and secrets, as `docker stack rm` does, and forgets the saved definition. Volumes stay. Docker can refuse to remove a network while tasks are still stopping; the page lists what was refused, and removing again finishes the job.
 
@@ -122,13 +122,13 @@ Administrators:
 - **Rotate** with new content. Configs and secrets cannot change, so rotation creates the next version (`name.v2`, then `name.v3`, labelled with the name they share and kept in their stack) and moves every service that uses the old version onto it, keeping each file's path, owner and mode. Each service rolls out with its update policy. The old version is kept for rolling back unless **Remove once every service has moved** is chosen; it is kept anyway if Docker refused to update a service, and the result names each one. Secrets kept by an external driver are rotated in their store.
 - **Remove** one no service uses; Docker refuses while one does.
 
-Services attach them in the editor's **Configs and secrets** section: by name, with the file's path in the container (configs default to `/name`, secrets to `/run/secrets/name`), mode (octal, `0444` by default) and owner.
+Services attach them in the editor's **Configs and Secrets** section: by name, with the file's path in the container (configs default to `/name`, secrets to `/run/secrets/name`), mode (octal, `0444` by default) and owner.
 
 ## Networks
 
 **Networks** lists the Swarm-scoped networks: the ingress network that carries the routing mesh first, then overlay networks, with their subnets, settings (attachable, internal, encrypted), stack and the services attached. Services that publish ports through the routing mesh count as using ingress.
 
-Administrators **Create overlay network** with a name, an optional subnet and gateway, and:
+Administrators **Create Overlay Network** with a name, an optional subnet and gateway, and:
 
 - **Attachable:** standalone containers can join, not only services.
 - **Internal:** no traffic to or from outside the network.
@@ -140,8 +140,8 @@ They **Remove** networks no service uses. The ingress network is not removed fro
 
 **Volumes** has two parts:
 
-- **Cluster volumes:** CSI volumes the Swarm schedules with its tasks (Docker 23 or later on the manager). Each shows its plugin and group, availability, access (one node or many; one task, read-only by many, one writer with many readers, or read-write by many), size, the nodes it is published to and the services that mount it. Administrators create them (plugin, group, access, size range, driver options and labels), set their availability (active, pause: no new tasks, drain: tasks moved off) and remove them; a volume that is not drained is only removed by force.
-- **Local volumes in services:** named volumes services mount. Each node running a task has its own copy, managed on that server's **Volumes** page.
+- **Cluster Volumes:** CSI volumes the Swarm schedules with its tasks (Docker 23 or later on the manager). Each shows its plugin and group, availability, access (one node or many; one task, read-only by many, one writer with many readers, or read-write by many), size, the nodes it is published to and the services that mount it. Administrators create them (plugin, group, access, size range, driver options and labels), set their availability (active, pause: no new tasks, drain: tasks moved off) and remove them; a volume that is not drained is only removed by force.
+- **Local Volumes in Services:** named volumes services mount. Each node running a task has its own copy, managed on that server's **Volumes** page.
 
 Services mount cluster volumes with the **Cluster volume** mount type in the editor's **Storage** section.
 

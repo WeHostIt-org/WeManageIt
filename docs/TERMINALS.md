@@ -1,6 +1,6 @@
 # Terminals
 
-Administrators can open interactive shells from the browser, the [CLI](CLI.md) and the [API](openapi.json):
+Administrators, and people with execute and the **Terminal** permission on a server ([Permissions](PERMISSIONS.md#resource-permissions)), can open interactive shells from the browser, the [CLI](CLI.md) and the [API](openapi.json):
 
 - **Server terminals:** host shells on agent-managed servers.
 - **Container terminals:** shells inside running containers on any engine connection.
@@ -9,12 +9,13 @@ Source product names identify requirements; this is not Komodo or Portainer comp
 
 ## Opening a terminal
 
-- **Terminals** page (administrators only): **New terminal** opens a shell inside a container, or on the server for an agent-managed environment.
-- **Containers:** the terminal button on a running container.
-- **Compose stacks → services:** the terminal button next to a service's running container. This covers stack service and deployment terminals.
+- **Terminals** page (**Infrastructure → Terminals**, administrators only): **New Terminal** opens a shell inside a container, or on the server for an agent-managed environment.
+- **A Server's page:** **Open Host Terminal** on agent-managed Servers.
+- **Containers:** the terminal button on a running container, or the **Terminal** tab of its page.
+- **Compose Stacks → Services:** the terminal button next to a service's running container. This covers stack service and deployment terminals.
 - **CLI:** `wmi ssh <server>` and `wmi exec <environment> <container>`.
 
-Each session has a name, which defaults to the server or container and is made unique, for example `web 2`. You can open several sessions on the same server or container: up to 32 open in total, and 8 per environment. The shell is the one chosen when opening, otherwise the default shell from **Terminal settings**. Without either, WeManageIt starts `bash` when the server or container has it, otherwise `sh`. Host shells are login shells.
+Each session has a name, which defaults to the server or container and is made unique, for example `web 2`. You can open several sessions on the same server or container: up to 32 open in total, and 8 per environment. The shell is the one chosen when opening, otherwise the default shell from **Terminal Settings**. Without either, WeManageIt starts `bash` when the server or container has it, otherwise `sh`. Host shells are login shells.
 
 ## Sessions persist and can be shared
 
@@ -41,11 +42,11 @@ Actions call it as `wmi.runCommandInTerminal(id, { command })`, and other client
 
 ## Settings
 
-**Terminals → Terminal settings**, or `GET/PUT /api/terminals/settings`:
+**Terminals → Terminal Settings**, or `GET/PUT /api/terminals/settings`:
 
 | Setting | Default | Effect |
 |---|---|---|
-| Allow server terminals | on | Turning it off closes open server terminals and refuses new ones. |
+| Allow Server terminals | on | Turning it off closes open server terminals and refuses new ones. |
 | Allow container terminals | on | The same, for container terminals. |
 | Default shell | empty | A shell path without arguments, such as `/bin/bash`. Empty means bash when available, otherwise sh. |
 | Idle timeout | 480 minutes | Closes sessions with nobody attached and no activity (5–10080 minutes). |
@@ -61,7 +62,7 @@ The drop-in adds `-terminal` and lifts the default unit's sandbox (`ProtectSyste
 
 ## Security
 
-- **Administrators only:** opening, attaching, running commands and changing settings all need an administrator. API keys must have the administrator role. Every open, attach, command, close and settings change is audited.
+- **Who:** opening, attaching and running commands need an administrator, or execute with the **Terminal** permission on the server (and **Attach** to join other people's sessions there). Changing settings needs an administrator. API keys need the same. Every open, attach, command, close and settings change is audited.
 - **Transport:** container terminals on direct socket or TLS engines connect from Core to the engine. On agent-managed servers, the agent receives the request through its normal outbound poll, then opens a WebSocket back to Core. That connection is signed with its certificate like every other agent request, so servers still need no inbound ports. Terminals do not use the agent's four operation slots.
 - **Browser connections:** browsers must send a matching `Origin` (as for `/api/ws`). Credentials in WebSocket URLs are rejected.
 - **What a terminal can do:** a container terminal can do whatever the container's user can. A host shell can do whatever root can. Granting administrator access, or an administrator API key, grants this.
@@ -85,7 +86,6 @@ See the [OpenAPI contract](openapi.json):
 
 ## Not included
 
-- Per-resource terminal permissions. These are part of granular RBAC (WMI-0242, WMI-0243).
 - Recording or replaying sessions.
 - Terminals on Core's own host.
 - Sessions that survive a Core restart.
