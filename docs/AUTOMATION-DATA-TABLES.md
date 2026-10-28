@@ -1,6 +1,6 @@
 # Data tables
 
-Each [automation workspace](WORKSPACES.md) can have **data tables**: a PostgreSQL database for the workspace's own data, such as orders, inventories, audit trails and job state. Runs query it with parameterized SQL, and **Automation → Data tables** (Database Studio) explores and edits it.
+Each [automation workspace](WORKSPACES.md) can have **data tables**: a PostgreSQL database for the workspace's own data, such as orders, inventories, audit trails and job state. Runs query it with parameterized SQL, and **Automation → Data Tables** (Database Studio) explores and edits it.
 
 ## Choosing the database
 
@@ -40,10 +40,10 @@ const rows = await wmi.datatable.query<{ item: string; qty: number }>(
 ## Database Studio
 
 - **Tables**: the workspace's schemas with their tables and views.
-- **Data**: a table's rows, 100 at a time in key order. **Add row** and the edit and delete buttons change one row at a time by its primary key; an update or delete that does not match exactly one row changes nothing. Values are sent as text and converted by PostgreSQL. Tables without a primary key are edited in the SQL console.
-- **Structure**: columns with their types, nullability and defaults, and **Add column**, drop column and **Drop table**.
-- **New table**: columns, types (from a list), defaults (from a list), nullability and the primary key.
-- Every schema change shows its SQL first (**Preview SQL**) and runs only when you choose **Run it**. Names are checked and quoted; nothing typed becomes SQL except in the console.
+- **Data**: a table's rows, 100 at a time in key order. **Add Row** and the edit and delete buttons change one row at a time by its primary key; an update or delete that does not match exactly one row changes nothing. Values are sent as text and converted by PostgreSQL. Tables without a primary key are edited in the SQL console.
+- **Structure**: columns with their types, nullability and defaults, and **Add Column**, drop column and **Drop Table**.
+- **New Table**: columns, types (from a list), defaults (from a list), nullability and the primary key.
+- Every schema change shows its SQL first (**Preview SQL**) and runs only when you choose **Run It**. Names are checked and quoted; nothing typed becomes SQL except in the console.
 - **SQL**: a console for any single statement, with parameters as a JSON list.
 - **History**: each table's recorded reads and writes.
 

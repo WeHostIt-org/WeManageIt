@@ -1,12 +1,21 @@
 # Procedures / workflow automation
 
-Procedures combine existing operations into named, versioned workflows. Administrators can create, edit, reorder stages, delete definitions, and run them from **Procedures**, the API, or a signed webhook. Runs and their child operations remain available in **Executions**, including after leaving the page or deleting a definition.
+Procedures combine existing operations into named, versioned workflows. Administrators can create, edit, reorder stages, delete definitions, and run them from **Automation → Procedures**, the API, or a signed webhook. Runs and their child operations remain available in **Executions**, including after leaving the page or deleting a definition.
 
 Procedures belong to an [automation workspace](WORKSPACES.md): **Procedures** lists and creates them in the selected workspace, and names are unique per workspace. Deleting moves a Procedure to the workspace's trash; one that Schedules run cannot be deleted until they are. Moving a Procedure to another workspace takes its Schedules along.
 
 ## Actions and targets
 
-Supported actions are `git.sync`, `git.deploy`, `compose.validate`, `compose.deploy`, `compose.start`, `compose.stop`, `compose.down`, `image.pull` (public images) and `action.run`. Git actions retain the Git module's HTTPS, credentials, branch/pin, stale-version and single-file Compose restrictions. Compose and image actions use the existing execution handlers, including agent routing. This module does not implement the separate build, backup, script or registry backlogs. Recurring runs are available through the separate [Schedules module](SCHEDULES.md).
+Supported actions are:
+
+- Git: `git.sync`, `git.deploy`. They keep the Git module's HTTPS, credentials, branch/pin, stale-version and Compose restrictions.
+- Compose stacks: `compose.validate`, `compose.deploy`, `compose.start`, `compose.stop`, `compose.down`.
+- Environments: `image.pull` (public images), `image.updates` (an [image update](IMAGE-UPDATES.md) check) and `vulnerability.scan`.
+- [Checkouts](CHECKOUTS.md): `checkout.pull`, `checkout.run`; [image builds](BUILDS.md): `build.run`.
+- Backups: `database.backup`, `backup.run` and `backup.restoretest` (backup policies), `backup.verify` and `backup.replicate` (backup repositories). Backup policies and database backups create their own Procedures; see [Backup policies](BACKUP-POLICIES.md).
+- `action.run` (below), and steps installed plugins add (`plugin:<plugin>:<step>`, such as the Pangolin plugin's changes and recoveries).
+
+Compose, image and other actions use the existing execution handlers, including agent routing. Recurring runs are available through the separate [Schedules module](SCHEDULES.md).
 
 Each action selects either explicit resource IDs or a set of environment tags. All tags must match. Stack tags come from their environment; repository tags come from the configured deployment environment. Sync-only repositories without an environment can be selected explicitly. Image pulls target environments and require an image reference. Missing explicit resources or a tag filter matching nothing reject the run instead of silently skipping work.
 

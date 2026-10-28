@@ -4,7 +4,7 @@ Implemented on 2026-09-29. The module supports multiple repositories, accounts a
 
 ## Accounts and repositories
 
-In **Git repositories**, use **Accounts** to add a named account with its HTTPS server address, optional group path, username and read-access token. A custom PEM CA certificate is optional for self-hosted servers. Certificate verification remains enabled. An account's address is immutable; add a new account for another address. Tokens/CA material are encrypted at rest and never returned by list/edit APIs. Omit token/CA on update to retain them; explicit empty values clear them. Account removal is blocked while repositories reference it.
+In **Integrations → Git Repositories**, use **Accounts** and **Add Account** to add a named account with its HTTPS server address, optional group path, username and read-access token. A custom PEM CA certificate is optional for self-hosted servers. Certificate verification remains enabled. An account's address is immutable; add a new account for another address. Tokens/CA material are encrypted at rest and never returned by list/edit APIs. Omit token/CA on update to retain them; explicit empty values clear them. Account removal is blocked while repositories reference it.
 
 Add each repository with its direct HTTPS clone URL, provider, selected account (or public access), short branch name, and optional full 40-character commit SHA. A pin overrides the branch. Credentials cannot be embedded in URLs; HTTP, SSH, file transports and redirects are rejected. The repository URL must remain inside its account's exact host/port and optional path scope. Use the username/token convention required by your provider. No provider account is created or changed by this module.
 
@@ -45,7 +45,7 @@ An account can also be a **GitHub App** installation, for which Core mints short
 
 ## Push webhooks
 
-Enable webhooks on a repository, save, then use **Webhook secret** to generate a secret. The UI displays the secret once and shows `/hooks/git/{repository-id}`. Configure a publicly reachable HTTPS URL, JSON payloads and push events in your provider. Generating a replacement secret immediately invalidates the old one. Saving a repository does not automatically register a webhook at the provider.
+Turn on **Enable push webhooks** on a repository, save, then use **Webhook Secret** to generate a secret. The UI displays the secret once and shows `/hooks/git/{repository-id}`. Configure a publicly reachable HTTPS URL, JSON payloads and push events in your provider. Generating a replacement secret immediately invalidates the old one. Saving a repository does not automatically register a webhook at the provider.
 
 - GitHub: HMAC-SHA256 in `X-Hub-Signature-256`.
 - GitLab: secret token in `X-Gitlab-Token`.
@@ -54,7 +54,7 @@ Enable webhooks on a repository, save, then use **Webhook secret** to generate a
 
 Only push events for the configured branch are accepted. Deleted branches, other event types/branches and pinned repositories are ignored. Events trigger sync by default; a repository converted to Git Stacks deploys those Stacks instead (see [Git Stacks](STACKS.md#updates-polling-and-webhooks)). Enabling **Automatically deploy** authorizes matching pushes to deploy the selected project, including replacing/removing orphan services. People who can push that branch can thereby change its Docker workloads.
 
-Authentication is checked before processing payload content. Payloads are limited to 1 MiB. A hash of each accepted body is deduplicated transactionally with queue insertion; replaying it returns the original job ID without scheduling again, even after completion. Conflicting active jobs return 409 and are not recorded as delivered. There is no automatic coalescing, polling, provider retry management or catch-up: check delivery results and manually sync/redeploy after a conflict if needed. Jobs fetch the branch's current head when executed, rather than promising the exact commit in a webhook body. The repository's last-saving administrator owns webhook jobs; role revocation prevents new webhook jobs and queued jobs are rechecked by the worker.
+Authentication is checked before processing payload content. Payloads are limited to 1 MiB. A hash of each accepted body is deduplicated transactionally with queue insertion; replaying it returns the original job ID without scheduling again, even after completion. Conflicting active jobs return 409 and are not recorded as delivered. There is no automatic coalescing, provider retry management or catch-up for webhook deliveries ([GitOps automation](GITOPS-AUTOMATION.md) can poll the branch instead): check delivery results and manually sync/redeploy after a conflict if needed. Jobs fetch the branch's current head when executed, rather than promising the exact commit in a webhook body. The repository's last-saving administrator owns webhook jobs; role revocation prevents new webhook jobs and queued jobs are rechecked by the worker.
 
 Webhook routes are outside `/api` and use webhook authentication instead of browser session/CSRF headers. All account, repository, snapshot, manual action and secret-management APIs require administrator access. Job transitions are transactionally audited; other configuration actions follow the existing audit model. Deduplication/history retention and audit export remain future work.
 
@@ -74,7 +74,7 @@ All paths below start with `/api/git` and require the normal authenticated sessi
 | POST /repositories/{id}/webhook-secret | Generate/rotate secret; returned once |
 | POST /repositories/{id}/convert | Convert the repository's deployment to a Git Stack; nothing is deployed |
 
-Repository fields: `name`, `url`, `provider`, `accountId`, `branch`, `commit`, `composePath`, `environmentId`, `project`, `webhook`, `autoDeploy`. Updates also require the current `version`. Empty account ID means public access; empty deployment environment/project means sync only. Lists include `lastCommit` and `syncedAt`. Snapshot success means fetch success, not deployment health; use execution history for deployment status.
+Repository fields: `name`, `url`, `provider`, `accountId`, `branch`, `commit`, `composePath`, `environmentId`, `project`, `webhook`, `autoDeploy`, `repositoryFiles`. Updates also require the current `version`. Empty account ID means public access; empty deployment environment/project means sync only. Lists include `lastCommit` and `syncedAt`. Snapshot success means fetch success, not deployment health; use execution history for deployment status.
 
 `POST /hooks/git/{id}` requires provider authentication headers, not a session. Responses: 202 accepted Job or ignored event, 200 duplicate with jobId, 401 invalid secret/signature, 403 revoked owner, 404 disabled/unknown webhook, 409 active resource conflict, 413 oversized payload. Do not blindly retry manual job submission after a lost response; inspect history first.
 

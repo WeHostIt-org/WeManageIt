@@ -21,7 +21,7 @@ Operations are executions, one at a time per checkout:
 
 - **Clone/Pull:** fetches the current branch head (or the pinned commit), updates the server, then runs the on-clone or on-pull script. The commit is recorded when the pull and its script succeed.
 - **Run:** runs the saved command, or a command typed in the dialog or sent with the API.
-- **Remove from server:** deletes the checkout directory, including build outputs. **Delete** only forgets the checkout in WeManageIt, and its files stay on the server.
+- **Remove From Server:** deletes the checkout directory, including build outputs. **Delete** only forgets the checkout in WeManageIt, and its files stay on the server.
 
 Renaming a checkout or moving it to another server leaves the old copy in place. The next pull clones afresh.
 
@@ -33,11 +33,11 @@ Scripts inherit the unit's sandbox and can write only below `/var/lib/wemanageit
 
 ## Using checkouts
 
-1. Add the repository under **Git repositories**. A Compose file and deployment are optional.
-2. Open **Checkouts → New checkout**. Choose a name (also the directory name), the repository, the server, scripts and variables (`NAME=value` lines, stored encrypted).
+1. Add the repository under **Integrations → Git Repositories**. A Compose file and deployment are optional.
+2. Open **Automation → Checkouts → New Checkout**. Choose a name (also the directory name), the repository, the server, scripts and variables (`NAME=value` lines, stored encrypted).
 3. Click **Clone**. The execution shows the fetch, the transfer and the script's output.
 
-**Procedures** have **Pull checkout on its server** and **Run a checkout's saved command** steps. Steps choose checkouts directly or by their server's tags, so a Procedure can update and run a tool across many servers. Schedules can run those Procedures. Checkouts also appear in **Resources**, with tags, descriptions and quick links.
+**Procedures** have **Pull checkout on its Server** and **Run a checkout's saved command** steps. Steps choose checkouts directly or by their server's tags, so a Procedure can update and run a tool across many servers. Schedules can run those Procedures. Checkouts also appear in **Infrastructure → Inventory**, with tags, descriptions and quick links.
 
 ## API
 

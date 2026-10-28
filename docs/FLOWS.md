@@ -6,12 +6,12 @@ Flows are stored in the [OpenFlow](https://www.windmill.dev/docs/openflow) forma
 
 ## Building a flow
 
-Open **Flows** in the Automation area and choose **New Flow**. The graph runs top-down, from **Inputs** to **Result**.
+Open **Automation → Flows** and choose **New Flow**. The graph runs top-down, from **Inputs** to **Result**.
 
 - **Adding steps:** the **+** between steps adds one. Inside loops and branches, each lane has its own **+**.
 - **Editing a step:** selecting a step opens it on the right.
 - **Selecting several steps:** Ctrl-, ⌘- or Shift-click. **Move up** and **Move down** reorder them within their list. **Duplicate** copies them with new IDs, nested steps included. **Delete** removes them. **Group** puts consecutive steps of one list in a named group that collapses to one row.
-- **Notes:** **Add note** adds a Markdown sticky note. On a wide canvas, notes can be dragged anywhere; on a narrow one they stack above the steps.
+- **Notes:** **Add Note** adds a Markdown sticky note. On a wide canvas, notes can be dragged anywhere; on a narrow one they stack above the steps.
 - **Subflows:** a subflow step has **Expand**, which shows the other Flow's steps inside the graph, and **Open**, which goes to it.
 
 | Step | Does |
@@ -60,7 +60,7 @@ Under **Options** on each step:
 - **Mock in test runs:** in test runs, the step returns a pinned result without running. Saved runs, Schedules and callers always run it.
 - **Priority:** orders the step's executions among waiting work (−100 to 100; higher first).
 - **Worker tag:** runs a script or Action step on [workers](WORKERS.md) with the tag, instead of the script's own placement.
-- **Delete its arguments, output and result once the flow has used them:** for steps that handle secrets. The flow passes the result on, then deletes the step's execution arguments, output and result, and keeps no copy in the run's records or the step cache. The step shows *deleted after use*.
+- **Delete its arguments, output and result once the Flow has used them:** for steps that handle secrets. The flow passes the result on, then deletes the step's execution arguments, output and result, and keeps no copy in the run's records or the step cache. The step shows *deleted after use*.
 - **Wait for an approval after this step:** the run pauses, holding nothing, until someone approves; **Add a step → Approval** adds a step that only waits. See [Approvals](APPROVALS.md).
 
 **Settings** has the flow-wide options:
@@ -77,8 +77,8 @@ Both open the run in **Runs**: the graph shows each step's state, and loop steps
 
 - **Executions:** each run is a `flow.run` execution in Jobs & Executions, whose output narrates the steps. Script and Action steps are child executions, which can run on any server. Expressions, branches, loops, waits and subflows run in the coordinator.
 - **Limits:** Flows and Procedures each have up to four coordinators at a time, outside the worker limit. One run of a saved Flow runs at a time, as with Actions. Test runs don't count against that.
-- **Stopping:** **Cancel the run** cancels its pending steps and asks running ones to stop, or stops a run waiting for an approval. The execution timeout covers each execution, waits and sleeps included.
-- **Restart:** a finished run can **restart from one of its top-level steps**, with the same inputs: the steps before it keep their results, and the rest run again, with the run's version or the latest saved one. A step whose result was deleted after use runs again when restarting from it or before it; restarting after it leaves it without a result. `POST /api/flow-runs/{job}/restart` takes `{from, latest}`.
+- **Stopping:** **Cancel the Run** cancels its pending steps and asks running ones to stop, or stops a run waiting for an approval. The execution timeout covers each execution, waits and sleeps included.
+- **Restart:** a finished run can restart from one of its top-level steps (**Restart From This Step**), with the same inputs: the steps before it keep their results, and the rest run again, with the run's version or the latest saved one. A step whose result was deleted after use runs again when restarting from it or before it; restarting after it leaves it without a result. `POST /api/flow-runs/{job}/restart` takes `{from, latest}`.
 - **Approvals:** a run waiting for an approval ends its execution; it resumes on a new one once the approval is answered, keeping the results of finished steps. The run view shows the prompt.
 
 ## OpenFlow
@@ -112,7 +112,7 @@ Flows are administrator-only, like Actions; their runs act as the administrator 
 
 ## Not included
 
-- Durable workflows written as code.
+- Durable workflows written as code: write them as [workflow Actions](ACTIONS.md#durable-workflows) instead.
 - Concurrency limits per flow.
 - Running a Flow as a step of a Procedure.
 - Editing a flow together live, as Actions allow.
