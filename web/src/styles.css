@@ -3584,6 +3584,31 @@ td .resource-details {
 .plan-items p {
   margin: 6px 0;
 }
+/* A step that never runs: excluded, or managed outside WeManageIt. */
+.plan-items li.excluded > :not(.step-exclusions) {
+  opacity: 0.55;
+}
+.step-exclusions {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.step-exclusion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.step-exclusion small {
+  flex-basis: 100%;
+}
+.step-exclusions > .link-button {
+  justify-self: start;
+}
+.exclude-form input:not([type="checkbox"]) {
+  flex: 1 1 220px;
+  width: auto;
+}
 .sla-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }

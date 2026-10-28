@@ -153,7 +153,7 @@ var Rights = []Right{
 			"GET /api/builds", "POST /api/builds/{id}/run", "GET /api/procedures", "POST /api/procedures/{id}/run", "GET /api/git/repositories", "POST /api/git/repositories/{id}/{action}",
 			"GET /api/checkouts", "POST /api/checkouts/{id}/{action}", "GET /api/jobs*", "POST /api/jobs/{id}/cancel"}},
 	{Name: "security.analyze", Label: "Security analysis", Description: "Vulnerability and compliance findings, SBOMs, scans, triage, exceptions, waiver requests, drift and reports; not approving or running remediation, or changing policies.",
-		match: []string{"* /api/vulnerabilities*", "!PUT /api/vulnerabilities/plans/{id}/review", "!PUT /api/vulnerabilities/plans/{id}/amendment", "!POST /api/vulnerabilities/plans/{id}/runs", "!DELETE /api/vulnerabilities/runs/{id}",
+		match: []string{"* /api/vulnerabilities*", "!PUT /api/vulnerabilities/plans/{id}/review", "!PUT /api/vulnerabilities/plans/{id}/amendment", "!* /api/vulnerabilities/plans/{id}/exclusions*", "!POST /api/vulnerabilities/plans/{id}/runs", "!DELETE /api/vulnerabilities/runs/{id}",
 			"GET /api/compliance*", "POST /api/compliance/scans", "POST /api/compliance/drift/check", "POST /api/compliance/waivers", "POST /api/compliance/waivers/{id}/renew", "POST /api/compliance/policies/test",
 			"POST /api/compliance/plans", "POST /api/compliance/plans/{id}/dry-run", "POST /api/compliance/plans/{id}/approval", "POST /api/compliance/baselines", "POST /api/compliance/endpoints"}},
 	{Name: "compliance.approve", Label: "Compliance approval", Separated: true, Description: "Approve changes compliance policies hold, waivers and host baselines.",
@@ -190,7 +190,7 @@ var Rights = []Right{
 	{Name: "recovery.export", Label: "Recovery-material export", Separated: true, Description: "Download database backups and snapshots, and reveal repository passwords.",
 		match: []string{"GET /api/backups/{name}/download", "POST /api/backup-snapshots/{id}/download", "POST /api/backup-repositories/{id}/keys/reveal"}},
 	{Name: "remediation.approve", Label: "Remediation approval", Separated: true, Description: "Review and run vulnerability remediation plans, and cancel scheduled runs.",
-		match: []string{"PUT /api/vulnerabilities/plans/{id}/review", "PUT /api/vulnerabilities/plans/{id}/amendment", "POST /api/vulnerabilities/plans/{id}/runs", "DELETE /api/vulnerabilities/runs/{id}"}},
+		match: []string{"PUT /api/vulnerabilities/plans/{id}/review", "PUT /api/vulnerabilities/plans/{id}/amendment", "* /api/vulnerabilities/plans/{id}/exclusions*", "POST /api/vulnerabilities/plans/{id}/runs", "DELETE /api/vulnerabilities/runs/{id}"}},
 	{Name: "auth.policy", Label: "Authentication policy", Separated: true, Description: "Change the security policy, authentication settings and the permission mode.",
 		match: []string{"PUT /api/authentication/policy", "PUT /api/authentication/settings", "PUT /api/iam/settings"}},
 }

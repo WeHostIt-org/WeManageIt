@@ -26,6 +26,10 @@ const runTone: Record<string, string> = {
 const stepTone: Record<string, string> = {
   succeeded: "good",
   skipped: "neutral",
+  excluded: "neutral",
+  manual: "warn",
+  stale: "bad",
+  proposed: "good",
   stopped: "neutral",
   failed: "bad",
   "rolled-back": "warn",
@@ -247,6 +251,20 @@ export function RunsPanel({
                   <small className="muted">on {s.environment}</small>
                 )}
                 <small>{s.detail}</small>
+                {s.status === "succeeded" &&
+                  s.manual &&
+                  s.manual.length > 0 && (
+                    <ul
+                      className="plain-list step-manual"
+                      aria-label="To do by hand"
+                    >
+                      {s.manual.map((m) => (
+                        <li key={m}>
+                          <small className="muted">By hand: {m}</small>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 {s.backup && (
                   <small className="muted">
                     Backup: {s.backup.policy} run {s.backup.runId.slice(0, 8)}{" "}

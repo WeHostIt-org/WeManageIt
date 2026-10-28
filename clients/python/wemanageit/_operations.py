@@ -10123,6 +10123,25 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/vulnerabilities/plans/{id}/amendment", {"id": id}), None, body)
 
+    def exclude_steps_of_remediation_plan(self, id: str, body: Any) -> Any:
+        """Exclude steps of a remediation plan.
+
+        Excludes the steps listed (from 0), or without steps every executable step on environmentId, for the Compose project project or the container container; those narrow a listed step to part of it. reason is required. Excluded steps, servers and containers never run and a run records them as excluded or manual, not failed. Excluding only shrinks the plan, so it keeps its review or approval (a waiting approval's description is updated). Audited as vulnerability.plan.exclude. Plans list automatic exclusions too: containers of Compose projects that are not saved Stacks (auto true), which give way to a substituted Procedure.
+
+        ``PUT /api/vulnerabilities/plans/{id}/exclusions`` · requires administrator.
+        Body schema: ``ExcludeRequest`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/vulnerabilities/plans/{id}/exclusions", {"id": id}), None, body)
+
+    def undo_exclusion(self, id: str, index: str) -> Any:
+        """Undo an exclusion.
+
+        index is the exclusion's position in exclusions. The plan covers more than was approved, so it returns to draft and is reviewed or approved again, by another administrator with noSelfApproval. 409 for automatic exclusions, stale or automatic plans, and while a run of the plan is scheduled, queued or running.
+
+        ``DELETE /api/vulnerabilities/plans/{id}/exclusions/{index}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/vulnerabilities/plans/{id}/exclusions/{index}", {"id": id, "index": index}), None, None)
+
     def dry_run_remediation_plan(self, id: str) -> Any:
         """Dry-run a remediation plan.
 

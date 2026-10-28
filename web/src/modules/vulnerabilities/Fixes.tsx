@@ -520,7 +520,8 @@ export function PlanReview({
             {d.steps.map((s, i) => (
               <li key={i}>
                 <strong>
-                  Step {s.index + 1} on {s.environment}
+                  Step {s.index + 1}
+                  {s.environment && ` on ${s.environment}`}
                 </strong>{" "}
                 <Status tone={s.ok ? "good" : "warn"}>
                   {s.ok ? "Would run" : "Would not run as planned"}
@@ -528,7 +529,19 @@ export function PlanReview({
                 <ul className="dry-checks">
                   {s.checks.map((c, j) => (
                     <li key={j}>
-                      <Status tone={c.ok ? "good" : "bad"}>{c.name}</Status>{" "}
+                      <Status
+                        tone={
+                          !c.ok
+                            ? "bad"
+                            : c.detail.startsWith("Warns:")
+                              ? "warn"
+                              : c.name === "Excluded"
+                                ? "neutral"
+                                : "good"
+                        }
+                      >
+                        {c.name}
+                      </Status>{" "}
                       <span className="muted">{c.detail}</span>
                     </li>
                   ))}

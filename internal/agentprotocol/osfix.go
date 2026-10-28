@@ -49,6 +49,9 @@ type PackageCandidate struct {
 	Fixed      string `json:"fixed"`
 	Compare    string `json:"compare"`
 	Evidence   string `json:"evidence"`
+	// Current is the version installed now, where the package manager
+	// says (apt); Installed is the one asked about.
+	Current string `json:"current,omitempty"`
 }
 
 // OSCandidates answers an "os-candidates" task.
@@ -61,6 +64,19 @@ type OSCandidates struct {
 	Candidates   []PackageCandidate `json:"candidates"`
 	Command      string             `json:"command"`
 	Error        string             `json:"error,omitempty"`
+	// Repositories are the repositories a refresh could not read (Error)
+	// or warned about; agents before them only set Error.
+	Repositories []RepositoryProblem `json:"repositories,omitempty"`
+}
+
+// RepositoryProblem is a package repository a metadata refresh could not
+// read, or warned about: its name (the sources file or repository ID),
+// URL and what the package manager said.
+type RepositoryProblem struct {
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	Message string `json:"message"`
+	Error   bool   `json:"error"`
 }
 
 // OSProcessesRequest is the body of an "os-processes" task: only files of

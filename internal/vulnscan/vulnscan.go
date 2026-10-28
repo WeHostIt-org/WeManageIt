@@ -24,21 +24,25 @@ type DB struct {
 
 // Finding is one advisory for one package, as a scanner reports it.
 type Finding struct {
-	Advisory  string     `json:"advisory"`
-	Aliases   []string   `json:"aliases"`
-	Package   string     `json:"package"`
-	Ecosystem string     `json:"ecosystem"`
-	PURL      string     `json:"purl"`
-	Installed string     `json:"installed"`
-	Fixed     string     `json:"fixed"`
-	Status    string     `json:"status"`
-	Severity  string     `json:"severity"`
-	Score     float64    `json:"score"`
-	Title     string     `json:"title"`
-	URL       string     `json:"url"`
-	Source    string     `json:"source"`
-	SourceURL string     `json:"sourceUrl"`
-	Published *time.Time `json:"published"`
+	Advisory string   `json:"advisory"`
+	Aliases  []string `json:"aliases"`
+	Package  string   `json:"package"`
+	// SourcePackage is the distribution source package the binary package
+	// was built from (Debian's linux for linux-image-*), when the scanner
+	// says; one advisory of one source package counts once.
+	SourcePackage string     `json:"sourcePackage,omitempty"`
+	Ecosystem     string     `json:"ecosystem"`
+	PURL          string     `json:"purl"`
+	Installed     string     `json:"installed"`
+	Fixed         string     `json:"fixed"`
+	Status        string     `json:"status"`
+	Severity      string     `json:"severity"`
+	Score         float64    `json:"score"`
+	Title         string     `json:"title"`
+	URL           string     `json:"url"`
+	Source        string     `json:"source"`
+	SourceURL     string     `json:"sourceUrl"`
+	Published     *time.Time `json:"published"`
 }
 
 // Report is a scanner's answer for one SBOM. Coverage is supported, eosl
@@ -101,6 +105,9 @@ func Normalize(in []Finding) []Finding {
 			kept.Aliases = aliases(kept.Advisory, append(kept.Aliases, f.Aliases...))
 			if kept.Fixed == "" {
 				kept.Fixed = f.Fixed
+			}
+			if kept.SourcePackage == "" {
+				kept.SourcePackage = f.SourcePackage
 			}
 			if rank(f.Severity) > rank(kept.Severity) {
 				kept.Severity = f.Severity

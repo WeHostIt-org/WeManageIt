@@ -71,8 +71,15 @@ type ContainerState struct {
 // StepResult is what a remediation step did. Status is succeeded (healthy
 // and the findings no longer reported, so they are verified), failed,
 // skipped, rolled-back (unhealthy, previous images restored),
-// rollback-failed or stopped (not run after too many failures).
+// rollback-failed, stopped (not run after too many failures), stale,
+// excluded (the plan excludes it) or manual (all or part of it is done by
+// hand: Compose projects WeManageIt does not manage, or excluded places;
+// Manual lists them). Failed, rolled-back, rollback-failed and stale count
+// towards the failure limit; skipped, excluded and manual do not.
 type StepResult struct {
+	Manual []string `json:"manual,omitempty"`
+	// ran is set once the step changed something, which makes it a canary.
+	ran         bool
 	Index       int               `json:"index"`
 	Action      string            `json:"action"`
 	Target      string            `json:"target"`
@@ -382,10 +389,21 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	}
 	results := make([]StepResult, len(plan.Items))
 	order := []int{}
+	excluded := func(i int) []string {
+		kept, why := splitPlaces(plan.Items[i].Places, stepExclusions(plan, i, run.Procedures))
+		if len(why) > 0 && len(kept) == 0 {
+			return why
+		}
+		return nil
+	}
 	for i, item := range plan.Items {
 		results[i] = StepResult{Index: i, Action: item.Action, Target: item.Target, Findings: item.Findings, Before: []ContainerState{}, After: []ContainerState{},
 			Resolved: []string{}, Remaining: []string{}, Status: "skipped"}
 		if run.Procedures[strconv.Itoa(i)] != "" || slices.Contains(executable, item.Action) {
+			if why := excluded(i); why != nil {
+				results[i].Status, results[i].Detail, results[i].Manual = "excluded", "Excluded from the plan: "+strings.Join(why, "; "), why
+				continue
+			}
 			order = append(order, i)
 			continue
 		}
@@ -395,16 +413,16 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 		raw, _ := json.Marshal(results)
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET steps=$2 WHERE id=$1`, run.ID, raw)
 	}
-	batches := [][]int{}
-	if len(order) > 0 {
-		batches = append(batches, order[:1])
-		for i := 1; i < len(order); i += g.Remediation.BatchSize {
-			batches = append(batches, order[i:min(i+g.Remediation.BatchSize, len(order))])
+	fmt.Fprintf(out, "Remediation of %s: %d steps to run, the first that changes something as a canary, then in batches of %d.\n", plan.Name, len(order), g.Remediation.BatchSize)
+	failures, succeeded, manual := 0, 0, 0
+	canary := true
+	for b, next := 0, 0; next < len(order); b++ {
+		size := g.Remediation.BatchSize
+		if canary {
+			size = 1
 		}
-	}
-	fmt.Fprintf(out, "Remediation of %s: %d steps to run in %d batches (the first is a canary).\n", plan.Name, len(order), len(batches))
-	failures, succeeded := 0, 0
-	for b, batch := range batches {
+		batch := order[next:min(next+size, len(order))]
+		next += len(batch)
 		if failures >= g.Remediation.FailureLimit || ctx.Err() != nil {
 			for _, i := range batch {
 				results[i].Status, results[i].Detail = "stopped", fmt.Sprintf("Not run: the run stopped after %d failed steps", failures)
@@ -412,18 +430,36 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			continue
 		}
 		label := fmt.Sprintf("Batch %d", b+1)
-		if b == 0 {
+		if canary {
 			label = "Canary"
 		}
 		fmt.Fprintf(out, "%s: %d steps.\n", label, len(batch))
 		for _, i := range batch {
 			results[i].Batch = b + 1
-			m.step(ctx, run, plan.Filter.Environment, plan.Items[i], &results[i], g, out)
-			save()
-			if results[i].Status == "succeeded" || results[i].Status == "proposed" {
-				succeeded++
+			// Exclusions added since the run started still apply.
+			var raw []byte
+			if m.DB.QueryRow(ctx, `SELECT exclusions FROM vuln_plans WHERE id::text=$1`, plan.ID).Scan(&raw) == nil {
+				_ = json.Unmarshal(raw, &plan.Exclusions)
+			}
+			if why := excluded(i); why != nil {
+				results[i].Status, results[i].Detail, results[i].Manual = "excluded", "Excluded from the plan: "+strings.Join(why, "; "), why
+				fmt.Fprintf(out, "Step %d: %s\n", i+1, results[i].Detail)
 			} else {
+				m.step(ctx, run, plan.Filter.Environment, plan.Items[i], stepExclusions(plan, i, run.Procedures), &results[i], g, out)
+			}
+			save()
+			switch results[i].Status {
+			case "succeeded", "proposed":
+				succeeded++
+			case "manual", "skipped", "excluded":
+				manual++
+			default:
 				failures++
+			}
+			if canary && (results[i].ran || failures > 0) {
+				canary = false
+			} else if canary {
+				fmt.Fprintf(out, "  Step %d changed nothing, so the next step is the canary.\n", i+1)
 			}
 		}
 	}
@@ -440,7 +476,7 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET status=$2,finished_at=now() WHERE id=$1`, run.ID, status); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Remediation %s: %d steps succeeded, %d failed or rolled back.\n", status, succeeded, failures)
+	fmt.Fprintf(out, "Remediation %s: %d steps succeeded, %d failed or rolled back, %d left to do by hand, excluded or not in use.\n", status, succeeded, failures, manual)
 	if status != "succeeded" {
 		return fmt.Errorf("Remediation %s: %d of %d steps did not complete", status, failures, len(order))
 	}
@@ -478,17 +514,19 @@ func containerStates(ctx context.Context, e *containers.Engine, names []string) 
 }
 
 // targets turns containers into redeploy targets: saved stacks by their
-// Compose project, other containers by name.
-func (m *Module) targets(ctx context.Context, e *containers.Engine, env string, names []string) ([]Target, error) {
+// Compose project, other containers by name. Containers of Compose
+// projects that are not saved stacks are not WeManageIt's to redeploy:
+// unmanaged lists them, for the step to leave to a person.
+func (m *Module) targets(ctx context.Context, e *containers.Engine, env string, names []string) (out []Target, unmanaged []string, err error) {
 	stacks := map[string]*Target{}
-	out := []Target{}
+	out, unmanaged = []Target{}, []string{}
 	for _, name := range names {
 		b, err := e.Call(ctx, "GET", "/containers/"+url.PathEscape(name)+"/json", nil)
 		var c struct {
 			Config struct{ Labels map[string]string }
 		}
 		if err != nil || json.Unmarshal(b, &c) != nil {
-			return nil, fmt.Errorf("Container %s is gone", name)
+			return nil, nil, fmt.Errorf("Container %s is gone", name)
 		}
 		project, service := c.Config.Labels["com.docker.compose.project"], c.Config.Labels["com.docker.compose.service"]
 		if project == "" {
@@ -497,9 +535,10 @@ func (m *Module) targets(ctx context.Context, e *containers.Engine, env string, 
 		}
 		t := stacks[project]
 		if t == nil {
-			var id string
-			if err = m.DB.QueryRow(ctx, `SELECT id::text FROM stacks WHERE environment_id::text=$1 AND name=$2`, env, project).Scan(&id); err != nil {
-				return nil, fmt.Errorf("%s belongs to the Compose project %s, which is not a saved stack; update it there", name, project)
+			id := m.savedStack(ctx, env, project)
+			if id == "" {
+				unmanaged = append(unmanaged, name+": "+unmanagedReason(project)+"; update it there, or save it as a Stack")
+				continue
 			}
 			t = &Target{Kind: "stack", Name: project, StackID: id, Services: []string{}}
 			stacks[project] = t
@@ -516,7 +555,7 @@ func (m *Module) targets(ctx context.Context, e *containers.Engine, env string, 
 	for _, k := range keys {
 		out = append(out, *stacks[k])
 	}
-	return out, nil
+	return out, unmanaged, nil
 }
 
 // healthy waits until every container that ran before runs again and none
@@ -555,7 +594,7 @@ var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~-]{0,127}$`)
 // step runs one plan step on the servers and containers it was approved
 // for that still run its images; scope is the plan's server (all when
 // empty).
-func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem, res *StepResult, g Governance, out io.Writer) {
+func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem, exclusions []Exclusion, res *StepResult, g Governance, out io.Writer) {
 	now := m.now()
 	res.StartedAt = &now
 	defer func() {
@@ -590,7 +629,10 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		fail("%v", err)
 		return
 	}
-	for _, p := range within(item.Places, current) {
+	// Without what the plan excludes, which a person does instead.
+	kept, excluded := splitPlaces(within(item.Places, current), exclusions)
+	res.Manual = append(res.Manual, excluded...)
+	for _, p := range kept {
 		env, _, err := m.Environments.Get(ctx, p.EnvironmentID)
 		if err != nil {
 			fail("Server unavailable")
@@ -598,11 +640,18 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		}
 		places = append(places, place{env, p.Containers})
 	}
+	if len(places) == 0 && len(res.Manual) > 0 {
+		res.Status, res.Detail = "excluded", "Excluded from the plan: "+strings.Join(res.Manual, "; ")
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
 	if len(places) == 0 {
 		res.Status, res.Detail = "skipped", "Not in use now on any server it was planned for"
 		fmt.Fprintf(out, "  %s\n", res.Detail)
 		return
 	}
+	// Places where the action ran; the others were left to a person.
+	acted := 0
 	procedure := run.Procedures[strconv.Itoa(res.Index)]
 	type proposal struct {
 		environment string
@@ -625,6 +674,22 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		}
 		defer e.Close()
 		e.HTTP.Timeout = 0
+		// What WeManageIt redeploys: containers of Compose projects that are
+		// not saved stacks are left to a person, without failing the step.
+		var targets []Target
+		changes := item.Action == "update-image" && len(item.Changes) > 0 && procedure == ""
+		if item.Kind == "image" && procedure == "" && !changes {
+			var unmanaged []string
+			if targets, unmanaged, err = m.targets(ctx, e, p.env.ID, p.names); err != nil {
+				fail("%v", err)
+				return
+			}
+			res.Manual = append(res.Manual, unmanaged...)
+			if len(targets) == 0 {
+				fmt.Fprintf(out, "  %s: WeManageIt redeploys nothing here: %s\n", p.env.Name, strings.Join(unmanaged, "; "))
+				continue
+			}
+		}
 		// Backup gate.
 		if g.Remediation.BackupMaxAgeHours > 0 {
 			if m.Backup == nil {
@@ -677,18 +742,12 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		}
 		before := containerStates(ctx, e, names)
 		res.Before = append(res.Before, before...)
-		var targets []Target
-		changes := item.Action == "update-image" && len(item.Changes) > 0 && procedure == ""
-		if item.Kind == "image" && procedure == "" && !changes {
-			if targets, err = m.targets(ctx, e, p.env.ID, names); err != nil {
-				fail("%v", err)
-				return
-			}
-		}
 		// Containers given another image, to go back from.
 		replaced := []replacement{}
 		var st *changeState
 		// The action.
+		acted++
+		res.ran = true
 		switch {
 		case procedure != "":
 			res.Rollback.Condition = "A Procedure has its own rollback; restore from the backup if it leaves the workload unhealthy"
@@ -847,6 +906,12 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 			fmt.Fprintf(out, "  Rescan: %v\n", err)
 		}
 	}
+	// Nothing here was WeManageIt's to change.
+	if acted == 0 {
+		res.Status, res.Detail = "manual", "To do by hand: "+strings.Join(res.Manual, "; ")
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
 	// Changes proposed to Git: the findings are fix pending until what
 	// they change runs.
 	if len(proposals) > 0 {
@@ -878,6 +943,12 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 	}
 	if err = m.verify(ctx, run, item, res, ids, envIDs); err != nil {
 		fail("%v", err)
+		return
+	}
+	if len(res.Remaining) > 0 && len(res.Manual) > 0 {
+		// What was left to a person still runs the image.
+		res.Status, res.Detail = "manual", fmt.Sprintf("Healthy where it ran; %d of %d findings are still reported while these run the image: %s", len(res.Remaining), len(ids), strings.Join(res.Manual, "; "))
+		fmt.Fprintf(out, "  %s\n", res.Detail)
 		return
 	}
 	if len(res.Remaining) > 0 {

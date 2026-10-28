@@ -28,6 +28,7 @@ import {
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import type { Job } from "../jobs/Executions";
+import { StepExclusions, wholeStep } from "./Exclusions";
 import {
   bucketTone,
   buckets,
@@ -711,7 +712,10 @@ export function Plans({
           <PlanSummary plan={open} />
           <ol className="plain-list plan-items" aria-label="Plan steps">
             {open.items.map((item, i) => (
-              <li key={i}>
+              <li
+                key={i}
+                className={wholeStep(open, i) ? "excluded" : undefined}
+              >
                 <Badge
                   tone={
                     item.action === "no-fix"
@@ -733,6 +737,15 @@ export function Plans({
                 <p>{item.detail}</p>
                 <StepDetail item={item} />
                 <StepPlaces item={item} />
+                <StepExclusions
+                  plan={open}
+                  index={i}
+                  admin={role === "admin" && !open.auto}
+                  onChanged={(p) => {
+                    setOpen(p);
+                    void load();
+                  }}
+                />
                 {open.procedures?.[String(i)] && (
                   <p>
                     <Badge tone="warn">Procedure</Badge> Runs the Procedure{" "}
