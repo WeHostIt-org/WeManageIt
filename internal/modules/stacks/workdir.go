@@ -275,7 +275,7 @@ func (m *Module) adoptDirectories(w http.ResponseWriter, r *http.Request) {
 			a.Outcome, a.Message = "failed", "Could not read its containers: "+err.Error()
 		case dir == "":
 			a.Outcome = "none"
-		case strings.Contains(dir, "/wemanageit-agent/projects/") || strings.HasPrefix(filepath.ToSlash(dir), filepath.ToSlash(m.ProjectsDir)+"/"):
+		case strings.Contains(dir, "/wemanageit-agent/projects/") || m.ProjectsDir != "" && strings.HasPrefix(filepath.ToSlash(dir), filepath.ToSlash(m.ProjectsDir)+"/"):
 			a.Outcome, a.Message = "unchanged", "Its containers already run from the projects directory"
 		default:
 			c := s.Configuration
