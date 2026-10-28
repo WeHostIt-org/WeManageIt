@@ -3266,9 +3266,31 @@ impl Client {
 
     /// List managed servers.
     ///
+    /// trustMode is what the agent reports it trusts for Core's certificate (pinned, both or public); trustProblem is its latest report that it cannot verify Core's certificate although the system's authorities trust it, until it reaches Core again; install is systemd for agents that upgrade their own binary.
+    ///
     /// `GET /api/agents` · requires any role.
     pub async fn list_managed_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/agents", query, None).await
+    }
+
+    /// Read Agent Trust.
+    ///
+    /// Which authorities Core tells agents to trust for its certificate (mode: empty, pinned, both or public), what each server's agent reports, trust problems, and whether Core's public address is publicly trusted (checked at most hourly), with a warning when agents that pin Core's authority would refuse it.
+    ///
+    /// `GET /api/agents/trust` · requires administrator.
+    pub async fn read_agent_trust(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/agents/trust", query, None).await
+    }
+
+    /// Set Agent Trust.
+    ///
+    /// Sets the mode Core sends agents in its trust answer: both before moving Core to a publicly trusted certificate, public after, pinned for Core's own authority only, or empty to send nothing. Agents take it at start and hourly, only when Core's current certificate verifies under it. Needs a recent sign-in (step-up). Audited (agents.trust).
+    ///
+    /// `PUT /api/agents/trust` · requires administrator.
+    ///
+    /// Body schema: `AgentTrustInput` in the OpenAPI contract.
+    pub async fn set_agent_trust<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/agents/trust", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Update server name and tags.
@@ -3410,6 +3432,15 @@ impl Client {
     /// Body schema: `StackWebhookSecretInput` in the OpenAPI contract.
     pub async fn set_git_stack_s_webhook_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/stacks/{id}/webhook/secret", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read every stack's state.
+    ///
+    /// For the list's filters: state is running, partial, stopped or unknown (the server did not answer within a few seconds, or may not be read), counted without ignored services, with the latest finished deploy (succeeded or failed). Lists each server's containers once.
+    ///
+    /// `GET /api/stacks/status` · requires administrator.
+    pub async fn read_every_stack_s_state(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/stacks/status", query, None).await
     }
 
     /// Adopt Git Stacks' running directories.
@@ -8821,7 +8852,7 @@ impl Client {
 
     /// Upgrade agents in place.
     ///
-    /// Agents on the :latest image, one at a time, through each agent: pulls the image on its server and starts a helper that replaces the agent, then waits for it to reconnect with the new version; stops at the first that does not upgrade. 409 while Core is older than the newest release, for an agent that cannot be upgraded here (with why), or while another upgrade runs. Audited.
+    /// Agents on the :latest image, and agents that run as the systemd service (upgrade.method native), one at a time, through each agent: pulls the image on its server and starts a helper that replaces the agent, or sends the binary the signed release names, which the agent checks against the release key it carries and swaps with a helper that rolls back if the new agent does not reach Core within 5 minutes; then waits for it to reconnect with the new version, and stops at the first that does not upgrade (rolled-back when the previous version runs again). 409 while Core is older than the newest release, for an agent that cannot be upgraded here (with why), or while another upgrade runs. Audited.
     ///
     /// `POST /api/versions/upgrade/agents` · requires administrator.
     ///
@@ -10543,11 +10574,33 @@ impl Client {
 
     /// List remediation plans.
     ///
-    /// Newest first, with their items and review.
+    /// Newest first (up to 500), with their items, review and lastRun (the latest run's status and times). Archived plans are left out; archived=true lists only them.
     ///
     /// `GET /api/vulnerabilities/plans` · requires any role.
     pub async fn list_remediation_plans(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/vulnerabilities/plans", query, None).await
+    }
+
+    /// Archive remediation plans.
+    ///
+    /// Archives up to 500 plans by ID: they leave the list, keep their runs, approvals and audit history, and are not changed, dry-run, approved or run until restored. Plans waiting in Approvals or with a run scheduled, queued or running are skipped, with the reason, and the rest are archived. Each plan is recorded in the audit log (vulnerability.plan.archive; refused for skipped plans). Also done by the policy's retention.planArchiveDays.
+    ///
+    /// `POST /api/vulnerabilities/plans/archive` · requires administrator.
+    ///
+    /// Body schema: `PlanSelection` in the OpenAPI contract.
+    pub async fn archive_remediation_plans<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/plans/archive", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore archived remediation plans.
+    ///
+    /// Returns archived plans to the list with the status they had; plans not archived are skipped with the reason. Recorded in the audit log (vulnerability.plan.restore).
+    ///
+    /// `POST /api/vulnerabilities/plans/restore` · requires administrator.
+    ///
+    /// Body schema: `PlanSelection` in the OpenAPI contract.
+    pub async fn restore_archived_remediation_plans<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/vulnerabilities/plans/restore", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Generate a remediation plan.
@@ -10590,6 +10643,26 @@ impl Client {
         self.call("PUT", &crate::path("/api/vulnerabilities/plans/{id}/amendment", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Exclude steps of a remediation plan.
+    ///
+    /// Excludes the steps listed (from 0), or without steps every executable step on environmentId, for the Compose project project or the container container; those narrow a listed step to part of it. reason is required. Excluded steps, servers and containers never run and a run records them as excluded or manual, not failed. Excluding only shrinks the plan, so it keeps its review or approval (a waiting approval's description is updated). Audited as vulnerability.plan.exclude. Plans list automatic exclusions too: containers of Compose projects that are not saved Stacks (auto true), which give way to a substituted Procedure.
+    ///
+    /// `PUT /api/vulnerabilities/plans/{id}/exclusions` · requires administrator.
+    ///
+    /// Body schema: `ExcludeRequest` in the OpenAPI contract.
+    pub async fn exclude_steps_of_remediation_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/vulnerabilities/plans/{id}/exclusions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Undo an exclusion.
+    ///
+    /// index is the exclusion's position in exclusions. The plan covers more than was approved, so it returns to draft and is reviewed or approved again, by another administrator with noSelfApproval. 409 for automatic exclusions, stale or automatic plans, and while a run of the plan is scheduled, queued or running.
+    ///
+    /// `DELETE /api/vulnerabilities/plans/{id}/exclusions/{index}` · requires administrator.
+    pub async fn undo_exclusion(&self, id: &str, index: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/vulnerabilities/plans/{id}/exclusions/{index}", &[("id", id), ("index", index)]), &[], None).await
+    }
+
     /// Dry-run a remediation plan.
     ///
     /// Queues a vulnerability.dryrun execution that checks every step without changing anything: whether it still matches what it was planned from, the maintenance window, the backup gate, that the registry still serves the checked image, the Compose and Git lines it would change, and for packages the package manager's simulation (removals flagged) and the services that would restart. The result is saved on the plan as dryRun.
@@ -10619,6 +10692,8 @@ impl Client {
     }
 
     /// Delete a remediation plan.
+    ///
+    /// Deletes an archived plan and its runs; 409 when the plan is not archived. Needs a step-up by default. The audit log keeps the plan's history (vulnerability.plan.delete, with its name and how many runs went). Also done by the policy's retention.planDeleteDays.
     ///
     /// `DELETE /api/vulnerabilities/plans/{id}` · requires administrator.
     pub async fn delete_remediation_plan(&self, id: &str) -> Result<Value> {
