@@ -1186,7 +1186,7 @@ Not covered here: `PODMAN-LIVE`, `ACI-LIVE` and `PROJECTS-LIVE`.
 
 ## Identity and access management — 2026-10-12
 
-Branch `claude/identity-access-management-c92f85`, merge request !74. Covers WMI-1145–1168 in [Authentication](AUTHENTICATION.md) and [Pangolin identity and role alignment](PANGOLIN.md#identity-and-role-alignment).
+Branch `claude/identity-access-management-c92f85`, merge request !74. Covers WMI-1145–1168 in [Authentication](AUTHENTICATION.md) and Pangolin identity and role alignment (now part of the Pangolin plugin; see [Pangolin](PANGOLIN.md)).
 
 - **Go:** `go vet` and gofmt; OpenAPI document and clients regenerated. `internal/modules/auth`, `api`, `alerts` and `pangolin` pass against PostgreSQL. The full `internal/server` suite, with `WMI_TEST_RESTIC` set so backup and Pangolin tests run instead of skipping, passed except `TestBackupReplication`: its backup succeeded but the job hit its execution timeout while the browser suite ran alongside. It passes alone. Earlier full runs (parts 1 and 3) passed; `TestWebsites` once timed out publishing under load and passes alone.
 - **New tests** (all against PostgreSQL and a signed OIDC stand-in that issues whatever claims a test registers):

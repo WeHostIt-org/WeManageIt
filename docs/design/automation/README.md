@@ -1,5 +1,7 @@
 # Automation: Windmill parity design notes
 
+> **Status:** Partly built — sections 1–3 (resources and secrets, object storage, data tables and pipelines) are built (v1.19.0, the Automation stack !137 merged through !190); low-code apps, AI-assisted development, AI agents and the component catalog are not built. User docs: [Connection resources](../../AUTOMATION-RESOURCES.md), [Object storage](../../AUTOMATION-STORAGE.md), [Data tables](../../AUTOMATION-DATA-TABLES.md), [Pipelines](../../AUTOMATION-PIPELINES.md).
+
 Short design notes for the remaining Automation sections of the [feature checklist](../../FEATURE-CHECKLIST.md#automation). They apply the [Automation design plan](../../AUTOMATION-DESIGN-PLAN.md) and the [Graphite evolution](../graphite-evolution/README.md) direction to one section each. The checklist stays the source of scope; a note records what one change builds, what it leaves out and why.
 
 The sections are built in dependency order, each as its own merge request into the Automation master branch:

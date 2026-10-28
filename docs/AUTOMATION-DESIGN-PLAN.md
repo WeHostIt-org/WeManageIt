@@ -1,5 +1,7 @@
 # Automation workspace design plan
 
+> **Status:** Largely built. The Automation workspace this plan describes (workspaces with their catalog and folders, Scripts, Flows, runs and approvals, versions and promotion, full-code apps, workers, resources, storage, data tables and pipelines) shipped from v1.9.0 (!62) to v1.19.0 (!137 through !190). Not built: the low-code drag-and-drop app builder, AI sessions and AI agents, and the component catalog (see [Remaining](FEATURE-CHECKLIST.md#remaining)). The "proposed" status line below records the plan as written on 2026-10-09. User docs: [Automation workspaces](WORKSPACES.md).
+
 Status: proposed design contract for future implementation; no runtime features are introduced by this document.
 Owner: Codex — interaction architecture, Graphite visual system and design review. Claude — feature/module implementation and automated verification. Reviewed 2026-10-09.
 

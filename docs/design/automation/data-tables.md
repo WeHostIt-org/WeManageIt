@@ -1,5 +1,7 @@
 # Data tables and Database Studio
 
+> **Status:** Built (v1.19.0, the Automation stack !137 merged through !190). User docs: [Data tables](../../AUTOMATION-DATA-TABLES.md).
+
 Checklist: WMI-0867–0875. Reference: Windmill [data tables](https://www.windmill.dev/platform/datatables), read 2026-10-21.
 
 ## Decisions

@@ -1,5 +1,7 @@
 # Dashboard: a customizable workspace for everything WeManageIt knows
 
+> **Status:** Built (v1.19.0, merged in !177 and !142, the latter through !190). User docs: [Dashboards](../DASHBOARDS.md).
+
 Status: design, for review before the build. Built in phases (see [Phases](#14-phases)), each phase its own merge request.
 
 **Goal.** A new **Dashboard** workspace where every person builds the screens they want. They choose the look: theme, accent, density, background and the style of each widget. They choose the layout: drag, resize and snap every box, keep several dashboards, share them with people and teams, and keep a separate layout per screen size. They choose the content: any data WeManageIt holds, from servers to plugins, plus shortcuts to services, bookmarks, notes, clocks, feeds and charts built from any metric.

@@ -1,5 +1,7 @@
 # Connection resources and secrets
 
+> **Status:** Built (v1.19.0, the Automation stack !137 merged through !190). User docs: [Connection resources](../../AUTOMATION-RESOURCES.md).
+
 Checklist: WMI-0912–0914, WMI-0919–0926. Reference: Windmill [resources and resource types](https://www.windmill.dev/docs/core_concepts/resources_and_types), [variables and secrets](https://www.windmill.dev/docs/core_concepts/variables_and_secrets) and [workspace secret encryption](https://www.windmill.dev/docs/core_concepts/workspace_secret_encryption), read 2026-10-20.
 
 ## What exists
