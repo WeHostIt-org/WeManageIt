@@ -21,6 +21,7 @@ import { HTTPS } from "./HTTPS";
 import { Encryption } from "./Encryption";
 import { Replicas } from "./Replicas";
 import { SearchSettings } from "../search/SearchSettings";
+import { pageHash } from "../../lib/workspaces";
 export default function Settings({
   settings,
   onSaved,
@@ -217,23 +218,36 @@ export default function Settings({
           <div className="role-info">
             <strong>Administrator</strong>
             <p>
-              Manage all environments, users, configuration, containers, and
-              Compose stacks.
+              Manage every Server, Stack, build, Procedure, user and setting,
+              and open terminals.
             </p>
             <strong>Operator</strong>
             <p>
-              View inventory, read container logs, and start, stop, restart,
-              pause, or unpause containers.
+              What viewers can, and start, stop, restart, pause or kill
+              containers, check images for updates, resolve alerts and post
+              incidents.
             </p>
             <strong>Viewer</strong>
             <p>
-              Read environment health and container inventory. No logs,
-              inspection, or changes.
+              Read Server health, container inventory, alerts and status pages.
+              Logs and inspections follow the roles set in Settings.
             </p>
           </div>
           <div className="notice">
-            Roles apply across this workspace. Per-environment and per-resource
-            permissions are planned.
+            These are baseline roles. Groups, resource permissions (Read,
+            Execute or Write on Servers, Stacks and other resources, plus Logs,
+            Inspect and Terminal) and role templates refine them per resource.
+            {admin && (
+              <>
+                {" "}
+                <a
+                  className="text-button"
+                  href={pageHash("Identity & access") + "?tab=access"}
+                >
+                  Open Groups & Permissions
+                </a>
+              </>
+            )}
           </div>
         </section>
         {admin && (
