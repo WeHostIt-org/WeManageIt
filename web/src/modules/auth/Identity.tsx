@@ -163,10 +163,13 @@ export function browser(agent: string) {
 export default function Identity() {
   // Tabs installed plugins add, such as Pangolin roles, as plugin:<id>.
   const pluginTabs = useContributions("identityTab").list ?? [];
+  // ?tab=<id> after the page's hash opens a tab, as Settings links to
+  // Groups & Permissions.
   const [tab, setTab] = useState(() =>
       new URLSearchParams(location.search).get("provider")
         ? "providers"
-        : "users",
+        : (new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab") ??
+          "users"),
     ),
     [users, setUsers] = useState<AuthUser[] | null>(null),
     [providers, setProviders] = useState<IdentityProvider[]>([]),
