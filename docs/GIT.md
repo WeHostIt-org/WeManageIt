@@ -14,7 +14,7 @@ The worker uses temporary bare Git repositories, an isolated Git environment, ve
 
 ## Git Stacks
 
-For several Compose files, a run directory, an environment and env files, deploy steps, image updates, polling and per-Stack webhooks, deploy from a **Git Stack**: a Compose Stack whose source is a repository saved here. See [Git Stacks](STACKS.md#git-stacks). A repository a Git Stack deploys from cannot be deleted. **Convert to Git Stack** turns a repository deployment (below) into one; after that the repository keeps only its source settings and webhook, and pushes to `/hooks/git/{id}` deploy its Git Stacks that have webhooks on.
+For several Compose files, a run directory, an environment and env files, deploy steps, image updates, polling and per-Stack webhooks, deploy from a **Git Stack**: a Compose Stack whose source is a repository saved here. See [Git Stacks](STACKS.md#git-stacks). A repository a Git Stack deploys from cannot be deleted. **Convert to Git Stack** turns a repository deployment (below) into one; after that the repository keeps only its source settings and webhook, and pushes to `/hooks/git/{id}` deploy its Git Stacks that have webhooks on. A Git Stack's **Info** tab shows the commit deployed and the branch's latest, how far behind it is, and its Compose and env files at both, fetched by Core; see [Info](STACKS.md#info).
 
 ## Deploying Compose from Git
 

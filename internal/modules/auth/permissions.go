@@ -147,7 +147,7 @@ var Rights = []Right{
 	{Name: "infrastructure.admin", Label: "Infrastructure administration", Description: "Servers, agents, enrollment keys, hosts and their updates, clusters, Docker Swarms, Proxmox, registries, monitoring, fleets and certificates.",
 		match: []string{"* /api/environments*", "* /api/agents*", "* /api/agent-keys*", "* /api/host-updates*", "* /api/kubernetes*", "* /api/kubeconfig*", "* /api/swarms*", "* /api/proxmox*", "* /api/registries*", "* /api/monitoring*", "* /api/fleets*", "* /api/tls*", "* /api/aci*"}},
 	{Name: "deployment.operate", Label: "Deployment operations", Description: "Read and run stacks, containers, builds, checkouts, repositories and Procedures: deploy, start, stop, restart, pull, build and run, without changing their definitions.",
-		match: []string{"GET /api/stacks", "GET /api/stacks/{id}/services", "GET /api/stacks/{id}/logs", "POST /api/stacks/{id}/{action}",
+		match: []string{"GET /api/stacks", "GET /api/stacks/{id}/services", "GET /api/stacks/{id}/logs", "GET /api/stacks/{id}/git", "POST /api/stacks/{id}/{action}",
 			"GET /api/environments", "GET /api/environments/{id}/health", "GET /api/environments/{id}/stats", "GET /api/environments/{id}/containers*", "!GET /api/environments/{id}/containers/{container}/definition",
 			"POST /api/environments/{id}/containers/{container}/{action}", "POST /api/environments/{id}/images/pull", "POST /api/environments/{id}/images/updates", "GET /api/environments/{id}/images",
 			"GET /api/builds", "POST /api/builds/{id}/run", "GET /api/procedures", "POST /api/procedures/{id}/run", "GET /api/git/repositories", "POST /api/git/repositories/{id}/{action}",

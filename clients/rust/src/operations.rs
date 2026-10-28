@@ -3423,9 +3423,18 @@ impl Client {
         self.call("POST", "/api/stacks/working-directories", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read a Git Stack's commits and files.
+    ///
+    /// The commit deployed and the branch's latest (subject, author, time, a link on the Git host), how many commits behind the Stack is (unknown beyond 500 or off the branch), who deployed it and when, and its Compose and repository env files at both commits. Core fetches them with the repository's account and reuses them for a minute; fresh=true fetches again and records the latest commit. Env values are masked; reveal=true shows them to administrators (not through a permission) when Settings allow, and is audited. deployments are the last 10 deploy records, newest first; the newest carries its Compose files, env keys and the configuration docker compose config rendered on the Server before up, with values masked.
+    ///
+    /// `GET /api/stacks/{id}/git` · requires administrator.
+    pub async fn read_git_stack_s_commits_and_files(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/git", &[("id", id)]), query, None).await
+    }
+
     /// Read stack services and health.
     ///
-    /// Observed containers only; ignored services do not affect aggregate health.
+    /// Observed containers only; ignored services do not affect aggregate health. digests=true adds each container's image registry digests.
     ///
     /// `GET /api/stacks/{id}/services` · requires administrator.
     pub async fn read_stack_services_and_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {

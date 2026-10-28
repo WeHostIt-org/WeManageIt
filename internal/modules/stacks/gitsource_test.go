@@ -77,7 +77,7 @@ func TestGitStackDeploy(t *testing.T) {
 	compose := "services:\n  web:\n    image: nginx\n    volumes: [./conf/site.conf:/etc/nginx/conf.d/site.conf]\n"
 	files := map[string]string{"deploy/compose.yaml": compose, "deploy/compose.prod.yaml": "services: {web: {restart: always}}\n", "deploy/common.env": "A=1\n", "deploy/conf/site.conf": "v1", "README.md": "readme"}
 	var fetched []GitSource
-	m.GitFetch = func(_ context.Context, g GitSource, out io.Writer) (*GitCheckout, error) {
+	m.GitFetch = func(_ context.Context, g GitSource, _ []string, out io.Writer) (*GitCheckout, error) {
 		fetched = append(fetched, g)
 		return &GitCheckout{Commit: strings.Repeat("c", 40), Archive: tarOf(t, files), Files: []string{compose, files["deploy/compose.prod.yaml"]}, Close: func() {}}, nil
 	}
@@ -113,6 +113,9 @@ func TestGitStackDeploy(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Fatalf("lacks %q:\n%s", want, got)
 		}
+	}
+	if strings.Contains(got, "WMI-DEPLOYED-CONFIG") {
+		t.Fatalf("the rendered configuration's marker reached the output:\n%s", got)
 	}
 	if strings.Index(got, "Running Compose down") > strings.Index(got, "Running Compose up") {
 		t.Fatalf("down after up:\n%s", got)

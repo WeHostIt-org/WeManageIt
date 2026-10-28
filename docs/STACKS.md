@@ -37,6 +37,19 @@ So a Git Stack can keep its **working directory** (Configuration, Advanced): the
 - **Adopting:** importing a running Stack records its containers' `com.docker.compose.project.working_dir` as its working directory. For Stacks imported before, **Adopt Running Directories** on Compose Stacks lists each Git Stack's running directory and records them (`POST /api/stacks/working-directories`); a Stack's own Working Directory setting also offers the directory its containers run from.
 - **Guard:** before a deploy recreates containers, the Server checks the project's existing containers. When they ran from another directory and bind-mount paths inside it, the deploy stops and names the directory to set, whether or not a working directory is set. Absolute bind mounts and named volumes never move, so they do not stop a deploy.
 
+### Info
+
+A Git Stack's page has an **Info** tab showing what is deployed and what Git has now:
+
+- **Deployed:** the repository, branch and run directory, and the commit deployed: its SHA (a link to it on GitHub, GitLab, Gitea, Forgejo and Bitbucket), subject, author and time. It also shows who ran the last successful deploy, and when.
+- **Latest:** the branch's head, or the pinned commit. The Stack is **Up to date** or **N commits behind**. Core counts up to 500 commits; beyond that, or when the deployed commit is no longer on the branch, it says so. **Refresh** fetches again and records the latest commit. **Deploy** deploys the branch's head; it needs execute permission on the Stack.
+- **Compose Files:** each file (run directory plus file paths), read-only and highlighted, at the deployed or the latest commit, with a line diff between them.
+- **Env Files:** the env file and additional env files the repository holds, with keys only: values are masked. **Reveal Values** shows them to administrators, when Settings allow it (not to people reading through a permission). Each reveal is audited.
+- **Services:** each service's containers with their image, the registry digest of the image in use, and their status.
+- **Deployed Config:** what the last deploy ran, recorded at the deploy: the configuration `docker compose config` rendered on the Server just before `up`, the Compose files, and the env keys (repository env files and the Stack's own environment). Every environment value is masked in the rendered configuration, and values from the environment, env files and shared values are masked wherever they appear; nothing unmasked is kept. Records are sealed like other Stack settings, and each Stack keeps its last 10, listed under **Deploy History** with who deployed which commit and when. A deploy through an agent that does not render the configuration records its files only.
+
+Core fetches the commits with the repository's account, so credentials never reach the browser. It reuses what it fetched for a minute. Counting commits behind fetches commits only, without files, from Git servers that support partial fetches (GitHub, GitLab, Gitea and Forgejo do); others may be slower. Reading the Info needs read permission on the Stack (`GET /api/stacks/{id}/git`).
+
 ### Updates, polling and webhooks
 
 - **Image updates:** turn on **Auto update** in the Stack's settings to redeploy it when the image update check finds new images (an automatic update policy). By default only the services with new images are redeployed; **Full stack** redeploys every service but the ignored ones. **Ignore services during auto update** keeps those services' images.
