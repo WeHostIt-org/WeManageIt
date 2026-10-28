@@ -3135,9 +3135,30 @@ class Operations:
     def list_managed_servers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List managed servers.
 
+        trustMode is what the agent reports it trusts for Core's certificate (pinned, both or public); trustProblem is its latest report that it cannot verify Core's certificate although the system's authorities trust it, until it reaches Core again; install is systemd for agents that upgrade their own binary.
+
         ``GET /api/agents`` · requires any role.
         """
         return self.call("GET", "/api/agents", query, None)
+
+    def read_agent_trust(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Agent Trust.
+
+        Which authorities Core tells agents to trust for its certificate (mode: empty, pinned, both or public), what each server's agent reports, trust problems, and whether Core's public address is publicly trusted (checked at most hourly), with a warning when agents that pin Core's authority would refuse it.
+
+        ``GET /api/agents/trust`` · requires administrator.
+        """
+        return self.call("GET", "/api/agents/trust", query, None)
+
+    def set_agent_trust(self, body: Any) -> Any:
+        """Set Agent Trust.
+
+        Sets the mode Core sends agents in its trust answer: both before moving Core to a publicly trusted certificate, public after, pinned for Core's own authority only, or empty to send nothing. Agents take it at start and hourly, only when Core's current certificate verifies under it. Needs a recent sign-in (step-up). Audited (agents.trust).
+
+        ``PUT /api/agents/trust`` · requires administrator.
+        Body schema: ``AgentTrustInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/agents/trust", None, body)
 
     def update_server_name_and_tags(self, id: str, body: Any) -> Any:
         """Update server name and tags.
@@ -8436,7 +8457,7 @@ class Operations:
     def upgrade_agents_in_place(self, body: Any) -> Any:
         """Upgrade agents in place.
 
-        Agents on the :latest image, one at a time, through each agent: pulls the image on its server and starts a helper that replaces the agent, then waits for it to reconnect with the new version; stops at the first that does not upgrade. 409 while Core is older than the newest release, for an agent that cannot be upgraded here (with why), or while another upgrade runs. Audited.
+        Agents on the :latest image, and agents that run as the systemd service (upgrade.method native), one at a time, through each agent: pulls the image on its server and starts a helper that replaces the agent, or sends the binary the signed release names, which the agent checks against the release key it carries and swaps with a helper that rolls back if the new agent does not reach Core within 5 minutes; then waits for it to reconnect with the new version, and stops at the first that does not upgrade (rolled-back when the previous version runs again). 409 while Core is older than the newest release, for an agent that cannot be upgraded here (with why), or while another upgrade runs. Audited.
 
         ``POST /api/versions/upgrade/agents`` · requires administrator.
         Body schema: ``VersionUpgradeAgents`` in the OpenAPI contract.
